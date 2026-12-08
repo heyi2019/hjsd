@@ -313,45 +313,45 @@ def test_search_parser_uses_only_training_examples():
 
 def test_search_matches_ownership_words_without_losing_exclusions():
     from app.workbench.ai_finder import service
-    from app.workbench.ai_finder.service import _matches, _rank_key, _requirement_match
+    from app.workbench.ai_finder.matching import matches, rank_key, requirement_match
 
     filters = FinderFilters(keywords=["有武则天"], exclude_keywords=["带封号"])
     good = {"title": "安卓QQ 武则天", "price": "200"}
     bad = {"title": "安卓QQ 武则天 有封号记录", "price": "200"}
-    assert _matches(good, filters)
-    score, _, _, unverified = _requirement_match(good, filters, False)
+    assert matches(good, filters)
+    score, _, _, unverified = requirement_match(good, filters, False)
     assert score is None and unverified == ["排除:带封号"]
-    assert not _matches(bad, filters)
+    assert not matches(bad, filters)
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['武则天', '天鹅之梦'])):
         required = service.parse_with_ai(None, '必须有武则天和天鹅之梦', [])
-    assert not _matches({'title': '武则天'}, required)
-    assert not _matches({'title': '天鹅之梦'}, required)
-    assert _matches({'title': '武则天 天鹅之梦'}, required)
+    assert not matches({'title': '武则天'}, required)
+    assert not matches({'title': '天鹅之梦'}, required)
+    assert matches({'title': '武则天 天鹅之梦'}, required)
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['武则天', '天鹅之梦'])):
         preferred = service.parse_with_ai(None, '必须有武则天，最好有天鹅之梦', [])
-    assert _matches({'title': '武则天'}, preferred)
-    assert not _matches({'title': '天鹅之梦'}, preferred)
-    assert _rank_key({'title': '武则天 天鹅之梦'}, preferred, False) < _rank_key({'title': '武则天'}, preferred, False)
+    assert matches({'title': '武则天'}, preferred)
+    assert not matches({'title': '天鹅之梦'}, preferred)
+    assert rank_key({'title': '武则天 天鹅之梦'}, preferred, False) < rank_key({'title': '武则天'}, preferred, False)
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['武则天', '天鹅之梦'])):
         alternatives = service.parse_with_ai(None, '必须有武则天或者天鹅之梦', [])
-    assert _matches({'title': '武则天'}, alternatives)
-    assert _matches({'title': '天鹅之梦'}, alternatives)
+    assert matches({'title': '武则天'}, alternatives)
+    assert matches({'title': '天鹅之梦'}, alternatives)
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['实名可改', '武则天'])):
         identity = service.parse_with_ai(None, '实名必须可改，最好有武则天', [])
     assert '必须:实名可改' in identity.keywords
-    assert not _matches({'title': '实名不可改 武则天'}, identity)
-    assert _matches({'title': '实名可改 武则天'}, identity)
+    assert not matches({'title': '实名不可改 武则天'}, identity)
+    assert matches({'title': '实名可改 武则天'}, identity)
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(exclude_keywords=['二次'])):
         face = service.parse_with_ai(None, '不要二次，实名必须可改', [])
     assert face.exclude_keywords == ['二次人脸']
-    assert not _matches({'title': '需要二次人脸验证'}, face)
-    assert _matches({'title': '无需二次人脸验证'}, face)
-    assert _requirement_match({'title': '无需二次人脸验证'}, face, False)[0] == 100
-    assert _requirement_match({'title': '未说明'}, face, False)[3] == ['排除:二次人脸']
-    assert _matches({'title': '需要二次实名'}, face)
-    assert _requirement_match({'title': '需要二次实名'}, face, False)[3] == ['排除:二次人脸']
-    assert _requirement_match({'title': '没有二次人脸记录'}, face, False)[3] == ['排除:二次人脸']
-    assert _requirement_match({'title': '无需二次人脸，需要二次人脸'}, face, False)[3] == ['排除:二次人脸']
+    assert not matches({'title': '需要二次人脸验证'}, face)
+    assert matches({'title': '无需二次人脸验证'}, face)
+    assert requirement_match({'title': '无需二次人脸验证'}, face, False)[0] == 100
+    assert requirement_match({'title': '未说明'}, face, False)[3] == ['排除:二次人脸']
+    assert matches({'title': '需要二次实名'}, face)
+    assert requirement_match({'title': '需要二次实名'}, face, False)[3] == ['排除:二次人脸']
+    assert requirement_match({'title': '没有二次人脸记录'}, face, False)[3] == ['排除:二次人脸']
+    assert requirement_match({'title': '无需二次人脸，需要二次人脸'}, face, False)[3] == ['排除:二次人脸']
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(exclude_keywords=['二次实名'])):
         other = service.parse_with_ai(None, '不要二次实名', [])
     assert other.exclude_keywords == ['二次实名']
@@ -359,21 +359,21 @@ def test_search_matches_ownership_words_without_losing_exclusions():
         with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['二次人脸', '实名可改'])):
             allowed = service.parse_with_ai(None, request, [])
         assert allowed.keywords == ['必须:实名可改']
-        assert _matches({'title': '实名可改 无需二次人脸'}, allowed)
-        assert _matches({'title': '实名可改 需要二次人脸'}, allowed)
+        assert matches({'title': '实名可改 无需二次人脸'}, allowed)
+        assert matches({'title': '实名可改 需要二次人脸'}, allowed)
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(exclude_keywords=['二次'])):
         mixed = service.parse_with_ai(None, '可以二次实名，不要二次', [])
     assert mixed.exclude_keywords
-    assert _matches({'title': '实名可以修改 武则天'}, identity)
-    assert not _matches({'title': '实名不能修改 武则天'}, identity)
+    assert matches({'title': '实名可以修改 武则天'}, identity)
+    assert not matches({'title': '实名不能修改 武则天'}, identity)
     unknown = {'title': '武则天'}
-    assert _matches(unknown, identity)
-    assert '必须:实名可改' in _requirement_match(unknown, identity, False)[3]
-    assert '必须:实名可改' in _requirement_match({'title': '实名可改，实名不可改'}, identity, False)[3]
+    assert matches(unknown, identity)
+    assert '必须:实名可改' in requirement_match(unknown, identity, False)[3]
+    assert '必须:实名可改' in requirement_match({'title': '实名可改，实名不可改'}, identity, False)[3]
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['实名可改', '武则天'])):
         identity = service.parse_with_ai(None, '实名可改就行，武则天最好有', [])
-    assert not _matches({'title': '实名不可改 武则天'}, identity)
-    assert _matches({'title': '实名可改 武则天'}, identity)
+    assert not matches({'title': '实名不可改 武则天'}, identity)
+    assert matches({'title': '实名可改 武则天'}, identity)
 
 
 def test_ai_parse_preserves_skin_many_intent_when_model_returns_generic_skin():
@@ -406,35 +406,35 @@ def test_ai_parse_preserves_skin_many_intent_when_model_returns_generic_skin():
 
 
 def test_qualitative_skin_request_stays_unverified_without_fixed_threshold():
-    from app.workbench.ai_finder.service import _matches, _requirement_match
+    from app.workbench.ai_finder.matching import matches, requirement_match
 
     filters = FinderFilters(game='王者荣耀', keywords=['皮肤多', '天鹅'])
     for count in (499, 500):
         item = {'title': '安卓QQ', 'sub_title': f'{count}皮肤 天鹅', 'price': '100'}
-        assert _matches(item, filters)
-        score, matched, missed, unverified = _requirement_match(item, filters, True)
+        assert matches(item, filters)
+        score, matched, missed, unverified = requirement_match(item, filters, True)
         assert score is None
         assert '天鹅' in matched and '皮肤多' not in matched
         assert '皮肤多' in unverified and '皮肤多' not in missed
-    assert _matches({'title': '天鹅 皮肤丰富', 'price': '100'}, filters)
+    assert matches({'title': '天鹅 皮肤丰富', 'price': '100'}, filters)
 
 
 def test_explicit_skin_count_compares_actual_quantity():
     from app.workbench.ai_finder import service
-    from app.workbench.ai_finder.service import _matches, _rank_key, _requirement_match
+    from app.workbench.ai_finder.matching import matches, rank_key, requirement_match
 
     filters = FinderFilters(game='王者荣耀', keywords=['皮肤至少500个'])
-    assert _matches({'title': '500皮肤'}, filters)
-    assert not _matches({'title': '499皮肤'}, filters)
+    assert matches({'title': '500皮肤'}, filters)
+    assert not matches({'title': '499皮肤'}, filters)
     unknown = {'title': '皮肤丰富'}
-    assert _matches(unknown, filters)
-    assert _requirement_match(unknown, filters, True)[3] == ['皮肤至少500个']
-    assert _matches({'title': '500皮肤'}, FinderFilters(game='王者荣耀', keywords=['至少500个皮肤']))
+    assert matches(unknown, filters)
+    assert requirement_match(unknown, filters, True)[3] == ['皮肤至少500个']
+    assert matches({'title': '500皮肤'}, FinderFilters(game='王者荣耀', keywords=['至少500个皮肤']))
     combined = FinderFilters(game='王者荣耀', keywords=['皮肤至少500个', '武则天'])
-    assert not _matches({'title': '499皮肤 武则天'}, combined)
-    assert _matches({'title': '500皮肤 武则天'}, combined)
-    assert _matches({'title': '武则天'}, combined)
-    assert _requirement_match({'title': '武则天'}, combined, True)[3] == ['皮肤至少500个']
+    assert not matches({'title': '499皮肤 武则天'}, combined)
+    assert matches({'title': '500皮肤 武则天'}, combined)
+    assert matches({'title': '武则天'}, combined)
+    assert requirement_match({'title': '武则天'}, combined, True)[3] == ['皮肤至少500个']
     cases = [
         ('皮肤不少于500，也可以400以上', ['皮肤至少500个', '皮肤400以上'], 400, 500),
         ('皮肤至少500，最好600以上', ['皮肤至少500个', '皮肤600以上'], 500, 600),
@@ -447,28 +447,28 @@ def test_explicit_skin_count_compares_actual_quantity():
         below = {'title': f'{minimum - 1}皮肤', 'price': '100'}
         acceptable = {'title': f'{minimum}皮肤', 'price': '100'}
         ideal = {'title': f'{preferred}皮肤', 'price': '100'}
-        assert not _matches(below, filters)
-        assert _matches(acceptable, filters) and _matches(ideal, filters)
-        assert _rank_key(ideal, filters, True) < _rank_key(acceptable, filters, True)
-        assert _requirement_match({'title': '皮肤丰富'}, filters, True)[3]
+        assert not matches(below, filters)
+        assert matches(acceptable, filters) and matches(ideal, filters)
+        assert rank_key(ideal, filters, True) < rank_key(acceptable, filters, True)
+        assert requirement_match({'title': '皮肤丰富'}, filters, True)[3]
     for request in ('最好皮肤500个以上', '皮肤最好500个以上', '皮肤最好有500个以上', '最好有500个皮肤以上'):
         with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['皮肤至少500个'])):
             preference = service.parse_with_ai(None, request, [])
         assert preference.keywords == ['皮肤偏好500个']
         fewer = {'title': '400皮肤', 'price': '100'}
         ideal = {'title': '500皮肤', 'price': '100'}
-        assert _matches(fewer, preference) and _matches(ideal, preference)
-        assert _rank_key(ideal, preference, True) < _rank_key(fewer, preference, True)
-        assert _requirement_match({'title': '皮肤丰富'}, preference, True)[3] == ['皮肤偏好500个']
+        assert matches(fewer, preference) and matches(ideal, preference)
+        assert rank_key(ideal, preference, True) < rank_key(fewer, preference, True)
+        assert requirement_match({'title': '皮肤丰富'}, preference, True)[3] == ['皮肤偏好500个']
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['皮肤至少500个'])):
         minimum = service.parse_with_ai(None, '至少500个皮肤，最好皮肤500个以上', [])
-    assert not _matches({'title': '400皮肤'}, minimum)
+    assert not matches({'title': '400皮肤'}, minimum)
     for parsed in (['皮肤500左右'], ['皮肤至少500个']):
         with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=parsed)):
             approximate = service.parse_with_ai(None, '王者500皮左右', [])
         for title in ('400皮肤', '500皮肤', '皮肤丰富'):
-            assert _matches({'title': title}, approximate)
-            assert _requirement_match({'title': title}, approximate, True)[3] == ['皮肤500左右']
+            assert matches({'title': title}, approximate)
+            assert requirement_match({'title': title}, approximate, True)[3] == ['皮肤500左右']
 
 
 def test_search_returns_reported_skin_count_without_claiming_vague_match(client, headers):
@@ -489,43 +489,43 @@ def test_search_returns_reported_skin_count_without_claiming_vague_match(client,
 
 
 def test_search_uses_subtitle_for_platform_and_region_consistently():
-    from app.workbench.ai_finder.service import _matches, _requirement_match
+    from app.workbench.ai_finder.matching import matches, requirement_match
 
     filters = FinderFilters(platform="安卓QQ", region="华东一区")
     matching = {"title": "王者荣耀账号", "sub_title": "安卓QQ 华东一区", "price": "100"}
     other = {"title": "王者荣耀账号", "sub_title": "苹果微信 华东一区", "price": "100"}
-    assert _matches(matching, filters)
-    score, matched, missed, unverified = _requirement_match(matching, filters, False)
+    assert matches(matching, filters)
+    score, matched, missed, unverified = requirement_match(matching, filters, False)
     assert score == 100 and len(matched) == 2 and not missed and not unverified
-    assert not _matches(other, filters)
+    assert not matches(other, filters)
 
 
 def test_search_excludes_unknown_price_when_budget_is_required():
-    from app.workbench.ai_finder.service import _matches
+    from app.workbench.ai_finder.matching import matches
 
     filters = FinderFilters(price_max=3000)
-    assert _matches({"title": "账号", "price": "2999"}, filters)
+    assert matches({"title": "账号", "price": "2999"}, filters)
     for price in (None, "", "未知", "NaN", "Infinity"):
-        assert not _matches({"title": "账号", "price": price}, filters)
+        assert not matches({"title": "账号", "price": price}, filters)
 
 
 def test_search_distinguishes_explicitly_absent_items_from_owned_items():
-    from app.workbench.ai_finder.service import _matches, _requirement_match
+    from app.workbench.ai_finder.matching import matches, requirement_match
 
     filters = FinderFilters(keywords=["有武则天"], exclude_keywords=["封号"])
     missing = {"title": "安卓QQ 没有武则天，无封号", "price": "200"}
     present = {"title": "安卓QQ 武则天，无封号", "price": "200"}
     banned = {"title": "安卓QQ 武则天，有封号记录", "price": "200"}
-    assert not _matches(missing, filters)
-    assert not _matches(missing, FinderFilters(keywords=["有武则天"]))
-    assert _matches(present, filters)
-    assert _requirement_match(present, filters, False)[0] == 100
-    assert not _matches(banned, filters)
-    assert _matches({"title": "没有天鹅，但有武则天，无封号"}, filters)
-    assert not _matches({"title": "没有武则天，有封号"}, filters)
+    assert not matches(missing, filters)
+    assert not matches(missing, FinderFilters(keywords=["有武则天"]))
+    assert matches(present, filters)
+    assert requirement_match(present, filters, False)[0] == 100
+    assert not matches(banned, filters)
+    assert matches({"title": "没有天鹅，但有武则天，无封号"}, filters)
+    assert not matches({"title": "没有武则天，有封号"}, filters)
     unknown = {"title": "安卓QQ 武则天", "price": "200"}
-    assert _matches(unknown, filters)
-    score, matched, missed, unverified = _requirement_match(unknown, filters, False)
+    assert matches(unknown, filters)
+    score, matched, missed, unverified = requirement_match(unknown, filters, False)
     assert score is None
     assert "排除:封号" in unverified and "排除:封号" not in matched
     assert not missed
@@ -557,15 +557,16 @@ def test_fallback_recognizes_budget_units_and_preserves_positive_words():
 
 
 def test_fallback_recognizes_budget_ranges_without_changing_other_conditions():
-    from app.workbench.ai_finder.service import parse_fallback, _matches
+    from app.workbench.ai_finder.service import parse_fallback
+    from app.workbench.ai_finder.matching import matches
 
     filters = parse_fallback("王者荣耀 安卓QQ 预算1000到3000，要天鹅，不要封号")
     assert (filters.price_min, filters.price_max) == (1000, 3000)
     assert filters.keywords == ["天鹅"]
     assert filters.exclude_keywords == ["封号"]
-    assert _matches({"title": "安卓QQ 天鹅", "price": "2000"}, filters)
-    assert not _matches({"title": "安卓QQ 天鹅", "price": "999"}, filters)
-    assert not _matches({"title": "安卓QQ 天鹅", "price": "3001"}, filters)
+    assert matches({"title": "安卓QQ 天鹅", "price": "2000"}, filters)
+    assert not matches({"title": "安卓QQ 天鹅", "price": "999"}, filters)
+    assert not matches({"title": "安卓QQ 天鹅", "price": "3001"}, filters)
     units = parse_fallback("王者荣耀 预算1万到2万 要天鹅")
     assert (units.price_min, units.price_max) == (10000, 20000)
     shared_unit = parse_fallback("王者荣耀 预算1到2万元 要天鹅")
@@ -579,14 +580,15 @@ def test_fallback_recognizes_budget_ranges_without_changing_other_conditions():
 
 
 def test_fallback_recognizes_minimum_price_without_turning_it_into_maximum():
-    from app.workbench.ai_finder.service import parse_fallback, _matches
+    from app.workbench.ai_finder.service import parse_fallback
+    from app.workbench.ai_finder.matching import matches
 
     for text in ("王者荣耀 预算5000以上 要天鹅", "王者荣耀 5000元以上 要天鹅"):
         filters = parse_fallback(text)
         assert (filters.price_min, filters.price_max) == (5000, None)
         assert filters.keywords == ["天鹅"]
-        assert _matches({"title": "天鹅", "price": "5000"}, filters)
-        assert not _matches({"title": "天鹅", "price": "4999"}, filters)
+        assert matches({"title": "天鹅", "price": "5000"}, filters)
+        assert not matches({"title": "天鹅", "price": "4999"}, filters)
     normal = parse_fallback("王者荣耀 预算5000以内 要天鹅")
     assert (normal.price_min, normal.price_max) == (None, 5000)
     upper = parse_fallback("王者荣耀 预算不超过1万元 要天鹅")

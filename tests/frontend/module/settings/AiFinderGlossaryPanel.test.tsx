@@ -1,5 +1,5 @@
 // AIFINDER-01 找号模型训练：按游戏分组、游戏/英雄/皮肤/道具四类别配置，双阶段生效。
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
@@ -8,6 +8,8 @@ import { gameTypesApi } from "@/shared/api/misc.api";
 import { AiFinderGlossaryPanel } from "@/settings/ai_finder_glossary/AiFinderGlossaryPanel";
 import { AiSettingsPanel } from "@/settings/ai_configuration/AiSettingsPanel";
 import { downloadBlob } from "@/shared/api/download";
+import * as clientApi from "@/shared/api/client";
+import projectVersion from "../../../../VERSION?raw";
 
 vi.mock("@/shared/api/aiFinder.api");
 vi.mock("@/shared/api/misc.api");
@@ -31,6 +33,7 @@ beforeEach(() => {
   ] as never);
   vi.mocked(aiFinderApi.glossary.get).mockResolvedValue(entries);
   vi.mocked(aiFinderApi.glossary.save).mockImplementation(async (next) => next);
+  vi.spyOn(clientApi, "getBackendVersion").mockResolvedValue(projectVersion.trim());
   vi.mocked(aiFinderApi.glossary.supplement).mockResolvedValue({ proposed: [], skipped: 0 });
   vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([]);
   vi.mocked(aiFinderApi.glossary.candidates.accept).mockImplementation(async () => entries);
@@ -437,6 +440,33 @@ describe("AI 找号简称库", () => {
     await waitFor(() => expect(inTable().getByText("青莲")).toBeInTheDocument());
   });
 
+  it("AI 补充前发现页面版本过旧时提示刷新并停止生成", async () => {
+    vi.mocked(clientApi.getBackendVersion).mockResolvedValue("999.0.0");
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    await waitFor(() => expect(inTable().getByText("瑶瑶")).toBeInTheDocument());
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("combobox", { name: "按游戏类型筛选" }));
+    await ui.click(await screen.findByTitle("王者荣耀"));
+    await ui.click(screen.getByRole("button", { name: "AI 补充" }));
+    expect(await screen.findByText(/系统已更新.*刷新页面/)).toBeInTheDocument();
+    expect(aiFinderApi.glossary.supplement).not.toHaveBeenCalled();
+  });
+
+  it("AI 补充进行中不能切换目标游戏和英雄", async () => {
+    let resolveVersion!: (value: string) => void;
+    vi.mocked(clientApi.getBackendVersion).mockImplementation(() => new Promise((resolve) => { resolveVersion = resolve; }));
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    await waitFor(() => expect(inTable().getByText("瑶瑶")).toBeInTheDocument());
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("combobox", { name: "按游戏类型筛选" }));
+    await ui.click(await screen.findByTitle("王者荣耀"));
+    await ui.click(screen.getByRole("button", { name: "AI 补充" }));
+    expect(screen.getByRole("combobox", { name: "按游戏类型筛选" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "按英雄或道具筛选" })).toBeDisabled();
+    await act(async () => { resolveVersion(projectVersion.trim()); });
+    await waitFor(() => expect(aiFinderApi.glossary.supplement).toHaveBeenCalled());
+  });
+
   it("AI 补充：选了英雄后按 skin 范围补该英雄的皮肤", async () => {
     vi.mocked(aiFinderApi.glossary.supplement).mockResolvedValue({
       proposed: [], skipped: 0,
@@ -450,6 +480,10 @@ describe("AI 找号简称库", () => {
     await ui.click(await screen.findByRole("option", { name: "英雄·瑶" }));
     await ui.click(screen.getByRole("button", { name: "AI 补充" }));
     await waitFor(() => expect(aiFinderApi.glossary.supplement).toHaveBeenCalledWith("王者荣耀", "skin", "瑶"));
+    expect(await screen.findByText(/AI 补充预览：/)).toBeInTheDocument();
+    await ui.click(screen.getByRole("combobox", { name: "按游戏类型筛选" }));
+    await ui.click(await screen.findByRole("option", { name: "全部游戏" }));
+    expect(screen.queryByText(/AI 补充预览：/)).not.toBeInTheDocument();
   });
 
   it("AI 补充：未选具体游戏时提示先选择，不发起请求", async () => {

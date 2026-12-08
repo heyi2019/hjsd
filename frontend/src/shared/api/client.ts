@@ -74,6 +74,14 @@ export async function checkBackendHealth(): Promise<void> {
   await api.get("/health", { timeout: 3_000, bypassCache: true } as CacheAwareRequestConfig);
 }
 
+export async function getBackendVersion(): Promise<string> {
+  const { data } = await api.get<{ app_version: string }>("/health", { timeout: 3_000, bypassCache: true } as CacheAwareRequestConfig);
+  if (typeof data?.app_version !== "string" || !data.app_version.trim()) {
+    throw new Error("无法确认系统版本，请稍后重试");
+  }
+  return data.app_version;
+}
+
 export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
   if (!oldPassword.trim()) throw new Error("当前密码不能为空");
   const token = localStorage.getItem(ACCESS_TOKEN_KEY);

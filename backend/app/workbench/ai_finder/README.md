@@ -1,6 +1,7 @@
 # AI 找号后端模块
 
-本目录负责找号业务：`router.py` 提供接口，`service.py` 解析需求并筛选、排序，
+本目录负责找号业务：`router.py` 提供接口，`service.py` 解析需求并编排搜索，
+`matching.py` 核验商品条件并排序，
 `glossary.py` 管理训练词和候选词，`client.py` 访问选号站，`image_proxy.py`
 处理图片访问，`schemas.py` 定义接口数据；`samples.py` 管理话术样本及识别参考，
 `evaluation.py` 独立评测模型识别结果。

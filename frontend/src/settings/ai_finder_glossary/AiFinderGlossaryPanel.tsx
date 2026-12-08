@@ -1,6 +1,7 @@
 import { Alert, Card, Checkbox, Form, Input, Space, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiFinderApi, type AiFinderGlossaryCandidate, type AiFinderGlossaryEntry } from "../../shared/api/aiFinder.api";
+import { getBackendVersion } from "../../shared/api/client";
 import type { GameTypeOption } from "../../shared/api/types/org";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
@@ -8,6 +9,7 @@ import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { DataTable, ErrorBanner, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
+import projectVersion from "../../../../VERSION?raw";
 import "./AiFinderGlossaryPanel.css";
 
 type Row = AiFinderGlossaryEntry & { key: string };
@@ -128,11 +130,17 @@ export function AiFinderGlossaryPanel() {
   const canManage = !loading && !error && !write.pending;
 
   const onGameChange = (value: string) => {
+    if (supplement.isPending() || write.isPending()) return;
+    setPreview(null);
+    setSelectedPreview([]);
     setGameFilter(value);
     setSubjectFilter(ALL_SUBJECT);
     setSkinFilter(ALL_SKIN);
   };
   const onSubjectChange = (value: string) => {
+    if (supplement.isPending() || write.isPending()) return;
+    setPreview(null);
+    setSelectedPreview([]);
     setSubjectFilter(value);
     setSkinFilter(ALL_SKIN);
   };
@@ -150,6 +158,11 @@ export function AiFinderGlossaryPanel() {
     setPreview(null);
     setSelectedPreview([]);
     await supplement.run(async () => {
+      const serverVersion = await getBackendVersion();
+      if (!session.isCurrent(token)) return;
+      if (serverVersion.trim() !== projectVersion.trim()) {
+        throw new Error("系统已更新，请保存当前操作并刷新页面后重试");
+      }
       const result = await aiFinderApi.glossary.supplement(gameFilter, scope, hero);
       if (!session.isCurrent(token)) return;
       const target = scope === "skin" ? `${hero}的皮肤` : "英雄/道具";
@@ -282,10 +295,10 @@ export function AiFinderGlossaryPanel() {
         </div>
       )}
       <div className="ai-glossary__filter">
-        <Select className="ai-glossary__game-filter" value={gameFilter} onChange={onGameChange}
+        <Select className="ai-glossary__game-filter" value={gameFilter} onChange={onGameChange} disabled={supplement.pending || write.pending}
           options={gameOptions} aria-label="按游戏类型筛选" />
         <Select className="ai-glossary__subject-filter" value={subjectFilter} onChange={onSubjectChange}
-          disabled={!specificGame} options={[{ value: ALL_SUBJECT, label: "全部英雄/道具" }, ...subjectOptions]}
+          disabled={!specificGame || supplement.pending || write.pending} options={[{ value: ALL_SUBJECT, label: "全部英雄/道具" }, ...subjectOptions]}
           aria-label="按英雄或道具筛选" />
         <Select className="ai-glossary__skin-filter" value={skinFilter} onChange={setSkinFilter}
           disabled={!heroSelected} options={[{ value: ALL_SKIN, label: "全部皮肤" }, ...skinOptions]}

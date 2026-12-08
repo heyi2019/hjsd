@@ -9,6 +9,7 @@ import {
   ACCESS_TOKEN_KEY,
   DEV_USER_KEY,
   checkBackendHealth,
+  getBackendVersion,
   changePassword,
   currentDevUser,
   errorMessage,
@@ -16,6 +17,18 @@ import {
   logout,
   setDevUser,
 } from "@/shared/api/client";
+
+it("读取后端版本时绕过缓存", async () => {
+  const get = vi.spyOn(api, "get").mockResolvedValueOnce({ data: { app_version: "1.3.2" } } as never);
+  try {
+    await expect(getBackendVersion()).resolves.toBe("1.3.2");
+    expect(get).toHaveBeenCalledWith("/health", expect.objectContaining({ bypassCache: true }));
+    get.mockResolvedValueOnce({ data: {} } as never);
+    await expect(getBackendVersion()).rejects.toThrow("无法确认系统版本");
+  } finally {
+    get.mockRestore();
+  }
+});
 
 it("订单详情拒绝缺失上架状态的响应，并接受空上架列表", async () => {
   const get = vi.spyOn(api, "get");

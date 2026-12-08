@@ -1,0 +1,29 @@
+.ai-glossary {
+  width: 100%;
+}
+
+.ai-glossary__filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-glossary__form {
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  row-gap: 8px;
+}
+
+.ai-glossary__game-filter { width: 220px; }
+.ai-glossary__draft-game { width: 170px; }
+.ai-glossary__draft-type { width: 120px; }
+
+@media (max-width: 640px) {
+  .ai-glossary__form {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

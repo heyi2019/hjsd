@@ -1,4 +1,5 @@
 import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
 
 export interface AiFinderFilters {
   game: string | null;
@@ -31,6 +32,13 @@ export interface AiFinderResult {
   notice: string | null;
 }
 
+export interface AiFinderGlossaryEntry {
+  alias: string;
+  canonical: string;
+  game: string;
+  type: string;
+}
+
 export interface AiFinderProperty { name: string; value: string }
 
 export interface AiFinderDetail {
@@ -59,4 +67,10 @@ export const aiFinderApi = {
     ).then((response) => response.data),
   detail: (id: number) =>
     api.get<AiFinderDetail>(`/ai-finder/detail/${id}`, { timeout: 30_000 }).then((response) => response.data),
+  glossary: {
+    get: () => api.get<{ entries: AiFinderGlossaryEntry[] }>("/ai-finder/glossary", { bypassCache: true } as CacheAwareRequestConfig)
+      .then((response) => response.data.entries),
+    save: (entries: AiFinderGlossaryEntry[]) => api.put<{ entries: AiFinderGlossaryEntry[] }>("/ai-finder/glossary", { entries })
+      .then((response) => response.data.entries),
+  },
 };

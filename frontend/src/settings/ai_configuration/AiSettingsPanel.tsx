@@ -1,10 +1,12 @@
 import { Tabs } from "antd";
 import { AiConfigurationPanel } from "./AiConfigurationPanel";
 import { AiSearchConfigurationPanel } from "../ai_search_configuration/AiSearchConfigurationPanel";
+import { AiFinderGlossaryPanel } from "../ai_finder_glossary/AiFinderGlossaryPanel";
 
 export function AiSettingsPanel() {
   return <Tabs destroyOnHidden items={[
     { key: "access", label: "AI 接入", children: <AiConfigurationPanel /> },
     { key: "search", label: "AI 找号", children: <AiSearchConfigurationPanel /> },
+    { key: "glossary", label: "简称库", children: <AiFinderGlossaryPanel /> },
   ]} />;
 }

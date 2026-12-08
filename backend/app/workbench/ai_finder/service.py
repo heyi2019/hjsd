@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.options import OptionSet
 from app.settings.ai_configuration import CODE as AI_CONFIG_CODE, cipher
-from app.workbench.ai_finder import client, image_proxy
+from app.workbench.ai_finder import client, glossary, image_proxy
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderFilters, FinderItem, PropertyPair
 
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
@@ -48,7 +48,7 @@ def _load_llm(db: Session) -> tuple[str, str] | None:
     return api_key, row.label or "deepseek-flash"
 
 
-def parse_with_ai(db: Session, requirement: str) -> FinderFilters | None:
+def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = None) -> FinderFilters | None:
     """调用 DeepSeek 解析要求；失败返回 None 由调用方降级。
 
     DeepSeek 偶发返回空 content（实测 5 次中 2 次），单次调用即降级会误伤，
@@ -58,10 +58,14 @@ def parse_with_ai(db: Session, requirement: str) -> FinderFilters | None:
     if llm is None:
         return None
     api_key, model = llm
+    system_prompt = FILTER_SYSTEM_PROMPT
+    hint = glossary.prompt_hint(entries or [])
+    if hint:
+        system_prompt = f"{system_prompt}\n\n{hint}"
     body = json.dumps({
         "model": model,
         "messages": [
-            {"role": "system", "content": FILTER_SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": requirement},
         ],
         "max_tokens": 500,
@@ -148,8 +152,8 @@ def _detail_url(website_url: str, item_id: int, account_id: str) -> str:
     return f"{origin}/#/game/{account_id}/detail?{query}"
 
 
-def _keyword_forms(keyword: str) -> list[str]:
-    """把"皮肤多/段位高/皮肤丰富"还原为可字面匹配的核心词。"""
+def _keyword_forms(keyword: str, entries: list[dict] | None = None) -> list[str]:
+    """把"皮肤多/段位高/皮肤丰富"还原为可字面匹配的核心词，并按简称库双向扩展。"""
     value = keyword.strip().lower()
     if not value:
         return []
@@ -157,10 +161,13 @@ def _keyword_forms(keyword: str) -> list[str]:
     for suffix in ("多", "高", "丰富", "好", "高段位", "以上"):
         if value.endswith(suffix) and len(value) > len(suffix):
             forms.append(value[:-len(suffix)])
-    return forms
+    # 简称库：瑶瑶→瑶、天鹅→天鹅之梦；反向也扩展，确保标准词输入能命中简称描述。
+    for form in list(forms):
+        forms.extend(glossary.expand_term(form, entries or []))
+    return list(dict.fromkeys(forms))
 
 
-def _matches(item: dict, filters: FinderFilters) -> bool:
+def _matches(item: dict, filters: FinderFilters, entries: list[dict] | None = None) -> bool:
     title = str(item.get("title") or "")
     desc = str(item.get("sub_title") or "")
     if filters.platform and filters.platform.lower() not in title.lower():
@@ -181,15 +188,15 @@ def _matches(item: dict, filters: FinderFilters) -> bool:
     if filters.keywords:
         # 期望关键词按「任一命中」：用户说"皮肤多"时描述里是"皮肤数: 780"，
         # 要求全部字面命中会误杀。命中数在排序阶段进一步拉开差距。
-        if not any(form in haystack for keyword in filters.keywords for form in _keyword_forms(keyword)):
+        if not any(form in haystack for keyword in filters.keywords for form in _keyword_forms(keyword, entries)):
             return False
     for keyword in filters.exclude_keywords:
-        if any(form in haystack for form in _keyword_forms(keyword)):
+        if any(form in haystack for form in _keyword_forms(keyword, entries)):
             return False
     return True
 
 
-def _requirement_match(item: dict, filters: FinderFilters, game_resolved: bool) -> tuple[int, list[str], list[str]]:
+def _requirement_match(item: dict, filters: FinderFilters, game_resolved: bool, entries: list[dict] | None = None) -> tuple[int, list[str], list[str]]:
     """逐项核对用户要求，返回 (命中度百分比, 命中项, 未命中项)。
 
     分母只计可核对的条件：game 在游戏名解析成功时视为已满足（按 game_id 拉取），
@@ -225,10 +232,10 @@ def _requirement_match(item: dict, filters: FinderFilters, game_resolved: bool) 
         (matched if amount is not None and amount <= Decimal(str(filters.price_max)) else missed).append(label)
 
     for keyword in filters.keywords:
-        hit = any(form in haystack for form in _keyword_forms(keyword))
+        hit = any(form in haystack for form in _keyword_forms(keyword, entries))
         (matched if hit else missed).append(keyword)
     for keyword in filters.exclude_keywords:
-        hit = not any(form in haystack for form in _keyword_forms(keyword))
+        hit = not any(form in haystack for form in _keyword_forms(keyword, entries))
         (matched if hit else missed).append(f"排除:{keyword}")
 
     total = len(matched) + len(missed)
@@ -236,9 +243,9 @@ def _requirement_match(item: dict, filters: FinderFilters, game_resolved: bool) 
     return score, matched, missed
 
 
-def _rank_key(item: dict, filters: FinderFilters, game_resolved: bool) -> tuple:
+def _rank_key(item: dict, filters: FinderFilters, game_resolved: bool, entries: list[dict] | None = None) -> tuple:
     """要求命中度越高越靠前；其次按价格从低到高。"""
-    score, _, _ = _requirement_match(item, filters, game_resolved)
+    score, _, _ = _requirement_match(item, filters, game_resolved, entries)
     try:
         price = Decimal(str(item.get("price") or "0"))
     except InvalidOperation:
@@ -248,9 +255,13 @@ def _rank_key(item: dict, filters: FinderFilters, game_resolved: bool) -> tuple:
 
 def search(db: Session, requirement: str, website_url: str, limit: int) -> tuple[FinderFilters, list[FinderItem], int, int, bool, str | None]:
     """返回 (filters, items, scanned, matched, ai_parsed, notice)。matched 为截断前命中总数。"""
-    parsed = parse_with_ai(db, requirement)
+    # 词库在搜索开始时读一次：解析阶段用全量词表（游戏尚未确定），
+    # 解析出 filters.game 后收敛到「当前游戏 + 通用」供匹配阶段使用。
+    all_entries = glossary.load(db)
+    parsed = parse_with_ai(db, requirement, all_entries)
     ai_parsed = parsed is not None
     filters = parsed or parse_fallback(requirement)
+    entries = glossary.scope_entries(all_entries, filters.game)
     notice = None if ai_parsed else "AI 未配置或解析失败，已改用关键词匹配"
 
     games_payload = client.call_api("/api/misc/home/game", {"account_id": client.account_id_from_url(website_url) or "nnOv"})
@@ -267,14 +278,14 @@ def search(db: Session, requirement: str, website_url: str, limit: int) -> tuple
         payload = client.call_api("/api/account/goods/lists", params)
         batch = list((payload.get("data") or {}).get("list") or [])
         scanned += len(batch)
-        raw_items.extend(item for item in batch if _matches(item, filters))
+        raw_items.extend(item for item in batch if _matches(item, filters, entries))
         if not batch or scanned >= SCAN_CAP:
             break
 
-    raw_items.sort(key=lambda item: _rank_key(item, filters, game_id is not None))
+    raw_items.sort(key=lambda item: _rank_key(item, filters, game_id is not None, entries))
     items = []
     for item in raw_items[:limit]:
-        score, matched_conditions, missed_conditions = _requirement_match(item, filters, game_id is not None)
+        score, matched_conditions, missed_conditions = _requirement_match(item, filters, game_id is not None, entries)
         items.append(FinderItem(
             id=int(item.get("id")),
             title=str(item.get("title") or ""),

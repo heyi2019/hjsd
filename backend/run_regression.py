@@ -412,6 +412,7 @@ GROUPS = {
         "tests/backend/integration/workbench/notifications/test_profit_notifications.py",
         "tests/backend/integration/workbench/notifications/test_overdue_notifications.py",
         "tests/backend/integration/workbench/notifications/test_profit_notifications_settings.py",
+        "tests/backend/integration/workbench/ai_finder/test_ai_finder_glossary.py",
     ],
     "migration": [
         "tests/backend/integration/system/test_migration.py",

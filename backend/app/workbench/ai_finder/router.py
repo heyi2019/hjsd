@@ -9,15 +9,36 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import CurrentUser, PERM_ORDER_CREATE
+from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_ORDER_CREATE
 from app.domain.options import OptionSet
 from app.settings.ai_search_configuration import CODE as AI_SEARCH_CODE
 from app.settings.auth.session import require_permissions
-from app.workbench.ai_finder import client, image_proxy, service
+from app.workbench.ai_finder import client, glossary, image_proxy, service
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderSearchIn, FinderSearchOut
 
 router = APIRouter(tags=["AI 找号"])
 access = require_permissions(PERM_ORDER_CREATE)
+glossary_access = require_permissions(PERM_OPTION_SET_MANAGE)
+
+
+@router.get("/ai-finder/glossary")
+def ai_finder_glossary_get(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = glossary_access,
+) -> dict:
+    """读取简称库；未保存过则返回内置种子词。"""
+    return {"entries": glossary.load(db)}
+
+
+@router.put("/ai-finder/glossary")
+def ai_finder_glossary_save(
+    payload: glossary.GlossaryIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = glossary_access,
+) -> dict:
+    """全量保存简称库并留审计。"""
+    glossary.validate_payload(payload)
+    return {"entries": glossary.save(db, payload.entries, user.username)}
 
 
 @router.post("/ai-finder/search", response_model=FinderSearchOut)

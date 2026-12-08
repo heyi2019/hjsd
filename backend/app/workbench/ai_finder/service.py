@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.options import OptionSet
 from app.settings.ai_configuration import CODE as AI_CONFIG_CODE, cipher
-from app.workbench.ai_finder import client
+from app.workbench.ai_finder import client, image_proxy
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderFilters, FinderItem, PropertyPair
 
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
@@ -273,7 +273,7 @@ def search(db: Session, requirement: str, website_url: str, limit: int) -> tuple
             title=str(item.get("title") or ""),
             price=str(item.get("price") or ""),
             sub_title=str(item.get("sub_title") or ""),
-            image=(item.get("images") or [None])[0] if item.get("images") else None,
+            image=image_proxy.signed_url((item.get("images") or [None])[0] if item.get("images") else None),
             source_url=f"{source_url.split('#')[0]}#/goods/detail?id={item.get('id')}",
             match_score=score,
             matched_conditions=matched_conditions,
@@ -315,6 +315,7 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
             screenshots.append(str(value))
 
     origin = (website_url or "https://yxjyzh.com/").split("#")[0]
+    screenshots = [signed for url in screenshots if (signed := image_proxy.signed_url(url))]
     return FinderDetailOut(
         id=int(data["id"]),
         game=str(data.get("game_title") or ""),
@@ -324,7 +325,7 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
         status=str(data.get("status_desc") or ""),
         title=str(data.get("game_nickname") or ""),
         description=str(data.get("sub_title") or ""),
-        cover=data.get("first_image") or data.get("image"),
+        cover=image_proxy.signed_url(data.get("first_image") or data.get("image")),
         screenshots=screenshots[:9],
         properties=pairs("basePropertyPairs"),
         safety=pairs("safePropertyPairs"),

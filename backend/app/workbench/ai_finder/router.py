@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,7 +13,7 @@ from app.core.security import CurrentUser, PERM_ORDER_CREATE
 from app.domain.options import OptionSet
 from app.settings.ai_search_configuration import CODE as AI_SEARCH_CODE
 from app.settings.auth.session import require_permissions
-from app.workbench.ai_finder import client, service
+from app.workbench.ai_finder import client, image_proxy, service
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderSearchIn, FinderSearchOut
 
 router = APIRouter(tags=["AI 找号"])
@@ -39,6 +40,25 @@ def ai_finder_search(
             notice=f"暂时无法访问选号站：{error}",
         )
     return FinderSearchOut(filters=filters, items=items, scanned=scanned, matched=matched, ai_parsed=ai_parsed, notice=notice)
+
+
+@router.get("/ai-finder/image", response_class=Response)
+def ai_finder_image(
+    url: str = Query(min_length=1, max_length=2048),
+    exp: int = Query(),
+    sig: str = Query(min_length=1, max_length=128),
+) -> Response:
+    """代理选号站图片。`<img>` 无法携带 Authorization，端点靠签名 URL 鉴权。"""
+    try:
+        image_proxy.verify(url, exp, sig)
+        data, content_type = image_proxy.fetch(url)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={"Cache-Control": "private, max-age=300"},
+    )
 
 
 @router.get("/ai-finder/detail/{item_id}", response_model=FinderDetailOut)

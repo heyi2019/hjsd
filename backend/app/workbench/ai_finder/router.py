@@ -11,14 +11,38 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_ORDER_CREATE
 from app.domain.options import OptionSet
-from app.settings.ai_search_configuration import CODE as AI_SEARCH_CODE
+from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE as AI_SEARCH_CODE
 from app.settings.auth.session import require_permissions
-from app.workbench.ai_finder import client, glossary, image_proxy, service
+from app.workbench.ai_finder import client, glossary, image_proxy, samples, service
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderSearchIn, FinderSearchOut
 
 router = APIRouter(tags=["AI 找号"])
 access = require_permissions(PERM_ORDER_CREATE)
 glossary_access = require_permissions(PERM_OPTION_SET_MANAGE)
+
+
+@router.get("/ai-finder/samples")
+def ai_finder_samples_get(db: Annotated[Session, Depends(get_db)], user: CurrentUser = glossary_access) -> dict:
+    return {"items": samples.load(db)}
+
+
+@router.post("/ai-finder/samples")
+def ai_finder_samples_create(payload: samples.SampleIn, db: Annotated[Session, Depends(get_db)],
+                             user: CurrentUser = glossary_access) -> dict:
+    return samples.save(db, payload, user.username)
+
+
+@router.put("/ai-finder/samples/{sample_id}")
+def ai_finder_samples_update(sample_id: str, payload: samples.SampleUpdate,
+                             db: Annotated[Session, Depends(get_db)], user: CurrentUser = glossary_access) -> dict:
+    return samples.save(db, payload, user.username, sample_id)
+
+
+@router.delete("/ai-finder/samples/{sample_id}")
+def ai_finder_samples_delete(sample_id: str, db: Annotated[Session, Depends(get_db)],
+                             version: int = Query(ge=1), user: CurrentUser = glossary_access) -> dict:
+    samples.delete(db, sample_id, version, user.username)
+    return {"deleted": True}
 
 
 @router.get("/ai-finder/glossary")
@@ -109,12 +133,12 @@ def ai_finder_search(
     website_url = (row.description or "") if row else ""
     try:
         filters, items, scanned, matched, ai_parsed, notice = service.search(
-            db, payload.requirement.strip(), website_url, payload.limit
+            db, payload.requirement.strip(), website_url, payload.limit, payload.filters
         )
     except client.FinderUpstreamError as error:
         # 上游故障归一化为友好提示，不暴露堆栈/内部细节。
         return FinderSearchOut(
-            filters=service.parse_fallback(payload.requirement.strip()),
+            filters=payload.filters or service.parse_fallback(payload.requirement.strip()),
             items=[], scanned=0, matched=0, ai_parsed=False,
             notice=f"暂时无法访问选号站：{error}",
         )

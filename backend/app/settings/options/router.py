@@ -29,7 +29,8 @@ from app.settings.field_definitions.catalog_seed import accounting_attribute_opt
 from app.settings.options import schemas
 from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
 from app.settings.ai_configuration import CODE as AI_CONFIGURATION_CODE
-from app.settings.ai_search_configuration import CODE as AI_SEARCH_CONFIGURATION_CODE
+from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE as AI_SEARCH_CONFIGURATION_CODE
+from app.shared.fixed_option_codes import AI_FINDER_SAMPLES_CODE
 from app.settings.options.output import option_set_output
 from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories
 from app.shared.reminder_config import REMINDER_SWITCH_KEYS, validate_reminder_options
@@ -84,7 +85,7 @@ def _audit_snapshot(row: OptionSet) -> dict:
 
 
 def _locked_option_set(db: Session, code: str) -> OptionSet:
-    if code in {AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
+    if code in {AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE, AI_FINDER_SAMPLES_CODE}:
         raise Validation("AI 配置请通过专用接口维护")
     db.flush()
     row = db.scalar(select(OptionSet).where(OptionSet.code == code)
@@ -100,7 +101,7 @@ def create_option_set(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = _write_access,
 ) -> schemas.OptionSetOut:
-    if payload.code in {BUSINESS_DICTIONARY_TEXT, AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
+    if payload.code in {BUSINESS_DICTIONARY_TEXT, AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE, AI_FINDER_SAMPLES_CODE}:
         raise Validation("业务字典说明请通过专用入口维护")
     if payload.code == COMPANY_PROFIT_CODE:
         raise Validation("请通过公司分润设置修改")

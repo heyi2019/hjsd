@@ -14,6 +14,29 @@
   flex: 1;
 }
 
+.ai-finder__conditions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+
+.ai-finder__condition-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.ai-finder__condition-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .ai-finder__examples {
   display: flex;
   flex-wrap: wrap;

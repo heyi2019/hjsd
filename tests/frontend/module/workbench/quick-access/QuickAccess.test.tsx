@@ -40,6 +40,43 @@ beforeEach(() => {
 });
 
 describe("QuickAccess 快捷入口", () => {
+  it("修改条件重试失败后保留输入", async () => {
+    const filters = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: 3000, keywords: [], exclude_keywords: [] };
+    vi.mocked(aiFinderApi.search).mockResolvedValueOnce({ filters, items: [], scanned: 0, matched: 0, ai_parsed: true, notice: null }).mockRejectedValueOnce(new Error("网络错误"));
+    renderLight(<QuickAccess />, { user: "employee" });
+    fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+    const dialog = await screen.findByRole("dialog");
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.type(within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多"), "王者");
+    await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
+    await ui.click(await within(dialog).findByRole("button", { name: "修改条件" }));
+    await ui.clear(within(dialog).getByLabelText("预算上限（元）"));
+    await ui.type(within(dialog).getByLabelText("预算上限（元）"), "2000");
+    await ui.click(within(dialog).getByRole("button", { name: "按修改条件重新找号" }));
+    expect(await within(dialog).findByText(/网络错误/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("预算上限（元）")).toHaveValue(2000);
+  });
+  it("直接找号后可修改识别条件重新搜索", async () => {
+    const initial = { game: "王者荣耀", platform: "安卓QQ", region: null, price_min: null, price_max: 3000, keywords: ["孙悟空"], exclude_keywords: ["不可改实名"] };
+    vi.mocked(aiFinderApi.search).mockResolvedValue({ filters: initial, items: [], scanned: 0, matched: 0, ai_parsed: true, notice: null });
+    renderLight(<QuickAccess />, { user: "employee" });
+    fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+    const dialog = await screen.findByRole("dialog");
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.type(within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多"), "王者猴子");
+    await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
+    await waitFor(() => expect(aiFinderApi.search).toHaveBeenCalledWith("王者猴子", 20, undefined));
+    expect(await within(dialog).findByText(/扫描 0 个候选/)).toBeInTheDocument();
+    expect(within(dialog).queryByText("确认识别条件")).not.toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "修改条件" }));
+    expect(within(dialog).getByLabelText("预算上限（元）")).toHaveValue(3000);
+    await ui.clear(within(dialog).getByLabelText("预算上限（元）"));
+    await ui.type(within(dialog).getByLabelText("预算上限（元）"), "2000");
+    await ui.clear(within(dialog).getByLabelText("需要包含"));
+    await ui.type(within(dialog).getByLabelText("需要包含"), "孙悟空，天鹅之梦");
+    await ui.click(within(dialog).getByRole("button", { name: "按修改条件重新找号" }));
+    await waitFor(() => expect(aiFinderApi.search).toHaveBeenCalledWith("王者猴子", 20, expect.objectContaining({ price_max: 2000, keywords: ["孙悟空", "天鹅之梦"], exclude_keywords: ["不可改实名"] })));
+  });
   it("AI 找号入口提供输入框，输入要求后展示筛选结果", async () => {
     vi.mocked(aiFinderApi.search).mockResolvedValue({
       filters: { game: "王者荣耀", platform: "安卓QQ", region: null, price_min: null, price_max: 3000, keywords: ["皮肤"], exclude_keywords: [] },
@@ -53,7 +90,7 @@ describe("QuickAccess 快捷入口", () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.type(input, "王者荣耀 皮肤多");
     await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
-    await waitFor(() => expect(aiFinderApi.search).toHaveBeenCalledWith("王者荣耀 皮肤多"));
+    await waitFor(() => expect(aiFinderApi.search).toHaveBeenCalledWith("王者荣耀 皮肤多", 20, undefined));
     expect(await within(dialog).findByText(/扫描 160 个候选，命中 20 个/)).toBeInTheDocument();
     expect(within(dialog).getByText("100%")).toBeInTheDocument();
     expect(within(dialog).getByText(/命中 100%/)).toBeInTheDocument();

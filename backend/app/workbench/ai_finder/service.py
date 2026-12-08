@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.options import OptionSet
 from app.settings.ai_configuration import CODE as AI_CONFIG_CODE, cipher
-from app.workbench.ai_finder import client, glossary, image_proxy
+from app.workbench.ai_finder import client, glossary, image_proxy, samples
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderFilters, FinderItem, PropertyPair
 
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
@@ -118,12 +118,15 @@ def _call_llm_json(
     return None
 
 
-def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = None) -> FinderFilters | None:
+def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = None, *, include_training_examples: bool = True) -> FinderFilters | None:
     """调用 DeepSeek 解析要求；失败返回 None 由调用方降级。"""
     system_prompt = FILTER_SYSTEM_PROMPT
-    hint = glossary.prompt_hint(entries or [])
+    hint = glossary.prompt_hint(entries or [], requirement)
     if hint:
         system_prompt = f"{system_prompt}\n\n{hint}"
+    examples = samples.prompt_examples(samples.load(db), requirement) if db is not None and include_training_examples else ""
+    if examples:
+        system_prompt = f"{system_prompt}\n\n{examples}"
     result = _call_llm_json(db, system_prompt, requirement, validate=FinderFilters.model_validate)
     return result if isinstance(result, FinderFilters) else None
 
@@ -183,38 +186,61 @@ def supplement_with_ai(
 
 
 def parse_fallback(requirement: str) -> FinderFilters:
-    """无 AI 时的降级：提取价格上限、平台、游戏名，其余整句作为关键词。"""
+    """无 AI 时尽量保留明确的游戏、预算、平台和正反向关键词。"""
     text = requirement.strip()
     price_max: float | None = None
-    match = re.search(r"(\d+(?:\.\d+)?)\s*(?:元|块|万)?\s*(?:以内|以下|以内|之内|以内|预算)", text)
+    match = re.search(
+        r"(?:预算\s*(?P<budget>\d+(?:\.\d+)?)\s*(?P<budget_unit>万(?:元|块)?|元|块)?\s*(?:以内|以下|之内)?"
+        r"|(?P<limit>\d+(?:\.\d+)?)\s*(?P<limit_unit>万(?:元|块)?|元|块)?\s*(?:以内|以下|之内|预算))",
+        text,
+    )
     if match:
         try:
-            value = Decimal(match.group(1))
-            if "万" in text[match.end():match.end() + 1]:
+            value = Decimal(match.group("budget") or match.group("limit"))
+            if (match.group("budget_unit") or match.group("limit_unit") or "").startswith("万"):
                 value *= 10000
             price_max = float(value)
         except InvalidOperation:
             price_max = None
+        text = text[:match.start()] + " " + text[match.end():]
     platform = None
-    for candidate in ("安卓QQ", "安卓微信", "苹果QQ", "苹果微信", "安卓qq", "苹果qq"):
-        if candidate in text:
-            platform = candidate.replace("qq", "QQ")
+    platform_match = re.search(r"(安卓|苹果)\s*(QQ|微信)", text, re.IGNORECASE)
+    if platform_match:
+        platform = platform_match.group(1) + platform_match.group(2).replace("qq", "QQ").replace("Qq", "QQ").replace("qQ", "QQ")
+        text = text[:platform_match.start()] + " " + text[platform_match.end():]
+    game = None
+    for name, aliases in (
+        ("王者荣耀", ("王者荣耀", "王者")), ("和平精英", ("和平精英",)),
+        ("火影忍者", ("火影忍者",)), ("金铲铲之战", ("金铲铲之战",)),
+        ("暗区突围", ("暗区突围",)), ("部落冲突", ("部落冲突",)),
+        ("第五人格", ("第五人格",)), ("光遇", ("光遇",)),
+    ):
+        found = next((alias for alias in aliases if alias in text), None)
+        if found:
+            game = name
+            text = text.replace(found, " ", 1)
             break
-    cleaned = re.sub(r"[\d]+(?:\.\d+)?(?:元|块|万)?(?:以内|以下|预算)?", "", text)
-    cleaned = re.sub(r"(安卓|苹果)(QQ|微信|qq)", "", cleaned)
-    keywords = [part for part in re.split(r"[，,、\s]+", cleaned) if len(part) >= 2][:6]
-    # 整句无分隔时（如"王者荣耀绿巧瑶瑶全皮天鹅…"），长串在 sub_title 里
-    # 永远匹配不到。剥离已知游戏名后按 3 字滑窗切分，保证降级仍能命中。
-    if len(keywords) == 1 and len(keywords[0]) > 6:
-        phrase = keywords[0]
-        for game in ("王者荣耀", "和平精英", "火影忍者", "金铲铲之战", "暗区突围", "部落冲突", "第五人格", "光遇"):
-            if phrase.startswith(game):
-                phrase = phrase[len(game):]
-                break
-        chunks = [phrase[i:i + 3] for i in range(0, len(phrase) - 2, 3)]
-        keywords = [chunk for chunk in chunks if len(chunk) >= 2][:6] or keywords
-    return FinderFilters(game=None, platform=platform, region=None, price_min=None,
-                         price_max=price_max, keywords=keywords, exclude_keywords=[])
+
+    keywords: list[str] = []
+    excluded: list[str] = []
+    negative = False
+    for part in re.split(r"[，,、；;\s]+|和|以及", text):
+        part = part.strip()
+        if not part:
+            continue
+        if part.startswith(("不要", "排除")):
+            negative = True
+            part = part[2:]
+        elif part.startswith(("需要", "必须")):
+            negative = False
+            part = part[2:]
+        elif part.startswith("要"):
+            negative = False
+            part = part[1:]
+        if part:
+            (excluded if negative else keywords).append(part)
+    return FinderFilters(game=game, platform=platform, region=None, price_min=None,
+                         price_max=price_max, keywords=keywords[:6], exclude_keywords=excluded[:4])
 
 
 def _resolve_game_id(games: list[dict], name: str | None) -> int | None:
@@ -339,16 +365,16 @@ def _rank_key(item: dict, filters: FinderFilters, game_resolved: bool, entries: 
     return (-score, price)
 
 
-def search(db: Session, requirement: str, website_url: str, limit: int) -> tuple[FinderFilters, list[FinderItem], int, int, bool, str | None]:
+def search(db: Session, requirement: str, website_url: str, limit: int, confirmed_filters: FinderFilters | None = None) -> tuple[FinderFilters, list[FinderItem], int, int, bool, str | None]:
     """返回 (filters, items, scanned, matched, ai_parsed, notice)。matched 为截断前命中总数。"""
     # 词库在搜索开始时读一次：解析阶段用全量词表（游戏尚未确定），
     # 解析出 filters.game 后收敛到「当前游戏 + 通用」供匹配阶段使用。
     all_entries = glossary.load(db)
-    parsed = parse_with_ai(db, requirement, all_entries)
+    parsed = parse_with_ai(db, requirement, all_entries) if confirmed_filters is None else None
     ai_parsed = parsed is not None
-    filters = parsed or parse_fallback(requirement)
+    filters = confirmed_filters if confirmed_filters is not None else (parsed or parse_fallback(requirement))
     entries = glossary.scope_entries(all_entries, filters.game)
-    notice = None if ai_parsed else "AI 未配置或解析失败，已改用关键词匹配"
+    notice = None if ai_parsed or confirmed_filters is not None else "AI 未配置或解析失败，已改用关键词匹配"
 
     games_payload = client.call_api("/api/misc/home/game", {"account_id": client.account_id_from_url(website_url) or "nnOv"})
     games = list((games_payload.get("data") or {}).get("list") or [])

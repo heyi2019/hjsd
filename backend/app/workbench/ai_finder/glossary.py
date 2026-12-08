@@ -269,9 +269,17 @@ def scope_entries(entries: list[dict], game: str | None) -> list[dict]:
     ]
 
 
-def prompt_hint(entries: list[dict]) -> str:
-    """拼进 DeepSeek system prompt 的简称对照段。"""
-    usable = [item for item in entries if item.get("alias") and item.get("canonical")][:PROMPT_LIMIT]
+def prompt_hint(entries: list[dict], requirement: str = "") -> str:
+    """优先提示需求中出现的词，再用其他词补足提示额度。"""
+    usable = [item for item in entries if item.get("alias") and item.get("canonical")]
+    text = requirement.casefold()
+    if text:
+        def mentioned(item: dict) -> bool:
+            return any(str(item.get(key) or "").strip().casefold() in text
+                       for key in ("alias", "canonical") if str(item.get(key) or "").strip())
+
+        usable.sort(key=lambda item: not mentioned(item))
+    usable = usable[:PROMPT_LIMIT]
     if not usable:
         return ""
     lines = [

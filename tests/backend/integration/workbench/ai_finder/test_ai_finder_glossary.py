@@ -8,8 +8,122 @@ from unittest.mock import patch
 from app.workbench.ai_finder.schemas import FinderFilters
 
 
+def test_parse_and_search_use_confirmed_filters(client, headers):
+    from app.workbench.ai_finder import service
+
+    confirmed = {'game': '王者荣耀', 'keywords': ['天鹅'], 'exclude_keywords': ['不可改']}
+    with patch.object(service, 'parse_with_ai', side_effect=AssertionError('不能重新解析')), \
+         patch.object(service.client, 'call_api', side_effect=[
+             {'data': {'list': [{'id': 1, 'title': '王者荣耀'}]}},
+             {'data': {'list': [{'id': 1, 'title': '天鹅', 'price': '100'}]}},
+             {'data': {'list': []}},
+         ]):
+        result = client.post('/api/ai-finder/search', headers=headers,
+                             json={'requirement': '王者猴子', 'filters': confirmed})
+    assert result.status_code == 200, result.text
+    assert result.json()['filters']['keywords'] == ['天鹅']
+    assert result.json()['matched'] == 1
+
+
 URL = "/api/ai-finder/glossary"
 CAND_URL = f"{URL}/candidates"
+
+
+def test_training_examples_do_not_apply_to_different_game_or_opposite_requirement():
+    from app.workbench.ai_finder.samples import prompt_examples
+
+    entries = [{"requirement": "王者荣耀安卓QQ三千以内要天鹅", "expected": {"game": "王者荣耀"}, "purpose": "train"}]
+    assert prompt_examples(entries, "王者荣耀安卓QQ三千以内不要天鹅") == ""
+    assert prompt_examples(entries, "和平精英安卓QQ三千以内要天鹅") == ""
+    assert prompt_examples(entries, "王者荣耀 安卓QQ 三千以内 要天鹅")
+
+
+def test_requirement_samples_protect_access_and_keep_individual_versions(client, headers, viewer_headers, db):
+    from sqlalchemy import select
+    from app.domain.foundation import AuditLog
+
+    url = "/api/ai-finder/samples"
+    sample = {"requirement": "王者安卓QQ 1万以内要天鹅", "expected": {
+        "game": "王者荣耀", "platform": "安卓QQ", "price_max": 10000,
+        "keywords": ["天鹅之梦"], "exclude_keywords": ["实名不可改"],
+    }}
+    assert client.get(url, headers=viewer_headers).status_code == 403
+    assert client.post(url, headers=viewer_headers, json=sample).status_code == 403
+    assert client.get(url, headers=headers).json() == {"items": []}
+    created = client.post(url, headers=headers, json=sample)
+    assert created.status_code == 200, created.text
+    first = created.json()
+    assert first["requirement"] == sample["requirement"]
+    assert first["expected"]["price_max"] == 10000
+    assert first["version"] == 1
+    assert first["purpose"] == "eval"
+    assert client.post(url, headers=headers, json={**sample, "purpose": "train"}).status_code == 422
+    second = client.post(url, headers=headers, json={**sample, "requirement": "王者要猴子"}).json()
+    changed = client.put(f"{url}/{first['id']}", headers=headers,
+                         json={**sample, "requirement": "王者要天鹅", "version": 1})
+    assert changed.status_code == 200 and changed.json()["version"] == 2
+    assert client.put(f"{url}/{first['id']}", headers=headers, json={**sample, "version": 1}).status_code == 409
+    assert client.delete(f"{url}/{first['id']}?version=1", headers=headers).status_code == 409
+    assert len(client.get(url, headers=headers).json()["items"]) == 2
+    assert client.delete(f"{url}/{first['id']}?version=2", headers=headers).json() == {"deleted": True}
+    assert [item["id"] for item in client.get(url, headers=headers).json()["items"]] == [second["id"]]
+    assert client.get("/api/option-sets/AI_FINDER_SAMPLES", headers=headers).status_code == 404
+    assert "AI_FINDER_SAMPLES" not in client.get("/api/option-sets", headers=headers).text
+    assert client.delete("/api/option-sets/AI_FINDER_SAMPLES", headers=headers).status_code == 422
+    assert db.scalar(select(AuditLog).where(AuditLog.entity_type == "ai_finder_sample"))
+
+
+def test_requirement_sample_examples_exclude_eval_and_unrelated():
+    from app.workbench.ai_finder.samples import prompt_examples
+
+    entries = [
+        {"requirement": "王者荣耀安卓QQ三千以内要天鹅", "expected": {"game": "王者荣耀"}, "purpose": "train"},
+        {"requirement": "王者荣耀安卓QQ三千以内要天鹅和猴子", "expected": {"game": "王者荣耀"}, "purpose": "eval"},
+        {"requirement": "和平精英苹果微信两千以内", "expected": {"game": "和平精英"}, "purpose": "train"},
+    ]
+    text = prompt_examples(entries, "王者荣耀安卓QQ三千以内要天鹅和猴子")
+    assert text == ""
+    assert "王者荣耀安卓QQ三千以内要天鹅" in prompt_examples(entries, "王者荣耀安卓QQ三千以内要天鹅")
+
+
+def test_search_parser_uses_only_training_examples():
+    from app.workbench.ai_finder import service
+
+    entries = [
+        {"requirement": "王者安卓QQ要天鹅", "expected": {"game": "王者荣耀"}, "purpose": "train"},
+        {"requirement": "王者安卓QQ要天鹅和猴子", "expected": {"game": "王者荣耀"}, "purpose": "eval"},
+    ]
+    with patch.object(service.samples, "load", return_value=entries), \
+         patch.object(service, "_call_llm_json", return_value=FinderFilters()) as call:
+        service.parse_with_ai(object(), "王者安卓QQ要天鹅", [])
+    prompt = call.call_args.args[1]
+    assert "王者安卓QQ要天鹅\"" in prompt
+    assert "王者安卓QQ要天鹅和猴子" not in prompt
+
+
+def test_fallback_extracts_game_budget_platform_and_exclusion():
+    from app.workbench.ai_finder.service import parse_fallback
+
+    filters = parse_fallback("王者荣耀 安卓QQ 1万以内 要猴子和天鹅 不要实名不可改")
+    assert filters.game == "王者荣耀"
+    assert filters.platform == "安卓QQ"
+    assert filters.price_max == 10000
+    assert filters.keywords == ["猴子", "天鹅"]
+    assert filters.exclude_keywords == ["实名不可改"]
+
+
+def test_fallback_recognizes_budget_units_and_preserves_positive_words():
+    from app.workbench.ai_finder.service import parse_fallback
+
+    filters = parse_fallback("和平精英 预算3000元，皮肤多，不要封号")
+    assert filters.game == "和平精英"
+    assert filters.price_max == 3000
+    assert filters.keywords == ["皮肤多"]
+    assert filters.exclude_keywords == ["封号"]
+
+    ten_thousand = parse_fallback("王者荣耀 预算1.5万元 要天鹅")
+    assert ten_thousand.price_max == 15000
+    assert ten_thousand.keywords == ["天鹅"]
 
 
 def test_glossary_requires_permission_and_seeds_when_empty(client, headers, viewer_headers):
@@ -76,6 +190,27 @@ def test_glossary_scope_and_expand_are_game_aware():
     assert "瑶" in glossary.expand_term("瑶瑶", entries)
     assert "瑶瑶" in glossary.expand_term("瑶", entries)
     assert "瑶瑶 → 瑶" in glossary.prompt_hint(entries)
+
+
+def test_ai_parse_prioritizes_requirement_terms_beyond_first_fifty():
+    from app.workbench.ai_finder import service
+
+    entries = [{"alias": f"无关简称{i}", "canonical": f"无关标准{i}"} for i in range(60)]
+    entries += [
+        {"alias": "猴子", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero"},
+        {"alias": "天鹅", "canonical": "天鹅之梦", "game": "王者荣耀", "type": "skin", "hero": "小乔"},
+    ]
+    captured = {}
+
+    def fake_ai(db, system_prompt, user_prompt, **kwargs):
+        captured["prompt"] = system_prompt
+        return FinderFilters(game="王者荣耀")
+
+    with patch.object(service, "_call_llm_json", side_effect=fake_ai):
+        service.parse_with_ai(None, "王者安卓QQ，想要猴子和天鹅", entries)
+
+    assert "猴子 → 孙悟空" in captured["prompt"]
+    assert "天鹅 → 天鹅之梦（小乔的皮肤，王者荣耀）" in captured["prompt"]
 
 
 def test_glossary_skin_hero_persists_and_prompt_carries_ownership(client, headers):

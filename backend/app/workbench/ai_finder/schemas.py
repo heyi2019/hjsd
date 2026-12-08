@@ -4,11 +4,6 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 
-class FinderSearchIn(BaseModel):
-    requirement: str = Field(min_length=1, max_length=500, description="自然语言找号要求")
-    limit: int = Field(default=20, ge=1, le=100, description="最多返回条数")
-
-
 class FinderFilters(BaseModel):
     """AI 从自然语言解析出的结构化筛选条件（全部可选，空表示不限）。"""
 
@@ -19,6 +14,12 @@ class FinderFilters(BaseModel):
     price_max: float | None = None
     keywords: list[str] = Field(default_factory=list)
     exclude_keywords: list[str] = Field(default_factory=list)
+
+
+class FinderSearchIn(BaseModel):
+    requirement: str = Field(min_length=1, max_length=500, description="自然语言找号要求")
+    limit: int = Field(default=20, ge=1, le=100, description="最多返回条数")
+    filters: FinderFilters | None = None
 
 
 class FinderItem(BaseModel):

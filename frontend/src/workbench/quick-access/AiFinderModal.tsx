@@ -1,11 +1,12 @@
 import { Alert, Empty, Input, Modal, Spin, Typography } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { aiFinderApi, type AiFinderResult } from "../../shared/api/aiFinder.api";
+import { aiFinderApi, type AiFinderFilters, type AiFinderResult } from "../../shared/api/aiFinder.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { ErrorBanner, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { AiFinderDetail } from "./AiFinderDetail";
+import { AiFinderConditions } from "./AiFinderConditions";
 import "./AiFinderModal.css";
 
 const EXAMPLES = ["王者荣耀 安卓QQ 3000以内 皮肤多", "和平精英 苹果微信 段位高", "光遇 1000以内"];
@@ -36,28 +37,36 @@ function diffSingleToken(before: string, after: string): { alias: string; canoni
 export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [requirement, setRequirement] = useState("");
   const [result, setResult] = useState<AiFinderResult | null>(null);
+  const [editingConditions, setEditingConditions] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [learningItemId, setLearningItemId] = useState<number | null>(null);
   const [learning, setLearning] = useState({ canonical: "", alias: "", type: "item" });
   const action = useAsyncAction();
-  const session = useRequestSession("ai-finder");
+  const session = useRequestSession(open);
   const lastSearch = useRef<LastSearch | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setEditingConditions(false);
+      setResult(null);
+      return;
+    }
+    let current = true;
     void aiFinderApi.glossary.candidates.list()
-      .then((list) => setPendingCount(list.length))
+      .then((list) => { if (current) setPendingCount(list.length); })
       .catch(() => undefined);
+    return () => { current = false; };
   }, [open]);
 
-  const search = useCallback(async () => {
+  const search = useCallback(async (confirmed?: AiFinderFilters) => {
     const value = requirement.trim();
     if (!value || action.isPending()) return;
     const token = session.start();
+    if (!confirmed) { setResult(null); setEditingConditions(false); }
     await action.run(async () => {
-      const data = await aiFinderApi.search(value);
+      const data = await aiFinderApi.search(value, 20, confirmed);
       if (!session.isCurrent(token)) return;
       const previous = lastSearch.current;
       const pair = previous && previous.matched === 0 && data.matched > 0
@@ -68,11 +77,12 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
         void aiFinderApi.glossary.candidates.suggest({
           ...pair, game: data.filters.game ?? "", type: "term",
         }).then(() => aiFinderApi.glossary.candidates.list())
-          .then((list) => setPendingCount(list.length))
+          .then((list) => { if (session.isCurrent(token)) setPendingCount(list.length); })
           .catch(() => undefined);
       }
       lastSearch.current = { requirement: value, matched: data.matched, game: data.filters.game };
       setResult(data);
+      setEditingConditions(false);
       setExpandedId(null);
     });
   }, [requirement, action, session]);
@@ -112,6 +122,7 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
         filters.price_min != null ? `${filters.price_min}元以上` : null,
         filters.price_max != null ? `${filters.price_max}元以内` : null,
         ...filters.keywords,
+        ...filters.exclude_keywords.map((word) => `排除：${word}`),
       ].filter(Boolean).join(" · ")
     : "";
 
@@ -152,7 +163,7 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
         <div className="ai-finder__input">
           <Input.TextArea
             value={requirement}
-            onChange={(event) => setRequirement(event.target.value)}
+            onChange={(event) => { setRequirement(event.target.value); setEditingConditions(false); setResult(null); }}
             placeholder="例如：王者荣耀 安卓QQ 3000以内 皮肤多"
             autoSize={{ minRows: 2, maxRows: 4 }}
             maxLength={500}
@@ -182,7 +193,7 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
               type="button"
               className="ai-finder__example"
               disabled={action.pending}
-              onClick={() => setRequirement(example)}
+              onClick={() => { setRequirement(example); setEditingConditions(false); setResult(null); }}
             >
               {example}
             </button>
@@ -195,14 +206,17 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
         )}
         {result?.notice && <Alert type="info" showIcon message={result.notice} />}
 
-        {action.pending && <div className="ai-finder__loading"><Spin /> 正在筛选账号…</div>}
+        {action.pending && <div className="ai-finder__loading"><Spin /> 正在识别需求并筛选账号…</div>}
 
-        {result && !action.pending && (
+        {result && (
           <>
             <div className="ai-finder__summary">
               <Typography.Text>
                 识别条件：<strong>{conditionSummary || "未识别到具体条件"}</strong>
               </Typography.Text>
+              <button type="button" className="ai-finder__expand" onClick={() => setEditingConditions((value) => !value)}>
+                {editingConditions ? "收起条件" : "修改条件"}
+              </button>
               <Typography.Text type="secondary">扫描 {result.scanned} 个候选，命中 {result.matched} 个</Typography.Text>
               {result.items.length > 0 && (
                 <Typography.Text>
@@ -212,6 +226,7 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
                 </Typography.Text>
               )}
             </div>
+            {editingConditions && <AiFinderConditions initial={result.filters} pending={action.pending} onConfirm={(value) => void search(value)} />}
             {result.items.length === 0 ? (
               <Empty description="没有符合条件的账号，试试放宽要求" />
             ) : (

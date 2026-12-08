@@ -23,6 +23,7 @@ const entries: AiFinderGlossaryEntry[] = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(aiFinderApi.samples.list).mockResolvedValue([]);
   vi.mocked(gameTypesApi.list).mockResolvedValue([
     { id: 1, value: "game_001", name: "王者荣耀", sort_order: 0, is_active: true, is_default: true, channel_regions: [] },
   ] as never);
@@ -35,6 +36,41 @@ beforeEach(() => {
 });
 
 describe("AI 找号简称库", () => {
+  it("模型训练中可录入完整找号话术及期望条件", async () => {
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "模型训练" }));
+    expect(screen.getByText(/评测时使用词库，不引用训练样本/)).toBeInTheDocument();
+    await ui.click(await screen.findByRole("button", { name: "新增话术样本" }));
+    await ui.type(screen.getByLabelText("找号原话"), "王者3000内要猴子");
+    await ui.type(screen.getByLabelText("游戏"), "王者荣耀");
+    await ui.type(screen.getByLabelText("最高预算"), "3000");
+    await ui.type(screen.getByLabelText("需要包含（逗号分隔）"), "孙悟空");
+    await ui.click(screen.getByRole("button", { name: "保存样本" }));
+    await waitFor(() => expect(aiFinderApi.samples.create).toHaveBeenCalledWith({
+      requirement: "王者3000内要猴子", purpose: "eval", expected: {
+        game: "王者荣耀", platform: null, region: null, price_min: null, price_max: 3000,
+        keywords: ["孙悟空"], exclude_keywords: [],
+      },
+    }));
+  });
+
+  it("评测样本可手动测试并显示不同字段，训练样本不提供测试", async () => {
+    const expected = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: 3000, keywords: ["孙悟空"], exclude_keywords: [] };
+    vi.mocked(aiFinderApi.samples.list).mockResolvedValue([
+      { id: "eval1", requirement: "王者三千内", purpose: "eval", version: 1, expected },
+      { id: "train1", requirement: "王者要猴子", purpose: "train", version: 1, expected },
+    ]);
+    vi.mocked(aiFinderApi.samples.evaluate).mockResolvedValue({ sample_id: "eval1", success: true, elapsed_ms: 100, expected, actual: { ...expected, price_max: 1000 }, fields: { price_max: false }, notice: null });
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "模型训练" }));
+    expect(await screen.findByText(/王者要猴子/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "测试识别" })).toHaveLength(1);
+    await ui.click(screen.getByRole("button", { name: "测试识别" }));
+    expect(await screen.findByText(/期望 3000，识别为 1000/)).toBeInTheDocument();
+    expect(aiFinderApi.samples.evaluate).toHaveBeenCalledWith("eval1");
+  });
   it("按游戏类型分类展示，通用词在所有筛选下可见", async () => {
     renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
     expect(await screen.findByText("瑶瑶")).toBeInTheDocument();

@@ -11,6 +11,12 @@ export interface AiFinderFilters {
   exclude_keywords: string[];
 }
 
+export interface AiFinderSample { id: string; requirement: string; expected: AiFinderFilters; version: number; purpose: "train" | "eval" }
+export interface AiFinderEvaluation {
+  sample_id: string; success: boolean; elapsed_ms: number; expected: AiFinderFilters;
+  actual: AiFinderFilters | null; fields: Partial<Record<keyof AiFinderFilters, boolean>>; notice: string | null;
+}
+
 export interface AiFinderItem {
   id: number;
   title: string;
@@ -70,10 +76,17 @@ export interface AiFinderDetail {
 }
 
 export const aiFinderApi = {
-  search: (requirement: string, limit = 20) =>
+  samples: {
+    list: () => api.get<{ items: AiFinderSample[] }>("/ai-finder/samples", { bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data.items),
+    create: (value: Pick<AiFinderSample, "requirement" | "expected" | "purpose">) => api.post<AiFinderSample>("/ai-finder/samples", value).then((r) => r.data),
+    update: (sample: AiFinderSample) => api.put<AiFinderSample>(`/ai-finder/samples/${sample.id}`, { requirement: sample.requirement, expected: sample.expected, purpose: sample.purpose, version: sample.version }).then((r) => r.data),
+    remove: (sample: AiFinderSample) => api.delete(`/ai-finder/samples/${sample.id}`, { params: { version: sample.version } }),
+    evaluate: (id: string) => api.post<AiFinderEvaluation>(`/ai-finder/samples/${id}/evaluate`, {}, { timeout: 70_000 }).then((r) => r.data),
+  },
+  search: (requirement: string, limit = 20, filters?: AiFinderFilters) =>
     api.post<AiFinderResult>(
       "/ai-finder/search",
-      { requirement, limit },
+      { requirement, limit, filters },
       { timeout: 60_000 },
     ).then((response) => response.data),
   detail: (id: number) =>

@@ -7,7 +7,17 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 
-def test_ai_search_website_configuration(client, headers, viewer_headers):
+def test_ai_search_website_configuration_owned_by_finder():
+    from importlib.util import find_spec
+
+    assert find_spec("app.workbench.ai_finder.website_configuration") is not None
+
+
+def test_ai_search_website_configuration(client, headers, viewer_headers, db):
+    from sqlalchemy import select
+    from app.domain.foundation import AuditLog
+    from app.workbench.ai_finder.schemas import FinderFilters
+
     url = "/api/ai-search-configuration"
     assert client.get(url, headers=viewer_headers).status_code == 403
     assert client.get(url, headers=headers).json()["website_url"] == ""
@@ -16,6 +26,10 @@ def test_ai_search_website_configuration(client, headers, viewer_headers):
     saved = client.put(url, headers=headers, json={"website_url": value})
     assert saved.status_code == 200 and saved.json()["website_url"] == value
     assert client.get(url, headers=headers).json()["website_url"] == value
+    with patch("app.workbench.ai_finder.service.search", return_value=(FinderFilters(), [], 0, 0, True, None)) as search:
+        assert client.post("/api/ai-finder/search", headers=headers, json={"requirement": "王者"}).status_code == 200
+        assert search.call_args.args[2] == value
+    assert db.scalar(select(AuditLog).where(AuditLog.entity_id == "AI_SEARCH_WEBSITE", AuditLog.entity_type == "ai_search_configuration"))
     assert client.put(url, headers=headers, json={"website_url": "javascript:alert(1)"}).status_code == 422
     assert client.put(url, headers=headers, json={"website_url": "https://user:pass@example.com/"}).status_code == 422
     assert client.get("/api/option-sets/AI_SEARCH_WEBSITE", headers=headers).status_code == 404

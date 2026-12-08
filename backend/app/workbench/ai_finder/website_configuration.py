@@ -14,8 +14,9 @@ from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
 from app.domain.options import OptionSet
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
+from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE
 
-CODE = "AI_SEARCH_WEBSITE"
+CODE = AI_SEARCH_WEBSITE_CODE
 router = APIRouter(tags=["AI search configuration"])
 access = require_permissions(PERM_OPTION_SET_MANAGE)
 

@@ -18,7 +18,8 @@ export async function selectParty(page: Page, request: APIRequestContext, dialog
   const control = dialog.getByRole("combobox", { name: kind === "customer" ? /客户\s*:?$/ : /合作方\s*:?$/ });
   await control.click();
   await control.fill(number);
-  const details = kind === "counterparty" ? page.waitForResponse((response) => response.url().endsWith(`/counterparties/${row.id}`) && response.request().method() === "GET") : null;
+  const details = page.waitForResponse((response) => response.url().endsWith(`/${resource}/${row.id}`) && response.request().method() === "GET");
   await page.getByTitle(`${number} · ${name}`, { exact: true }).click();
-  if (details) expect((await details).status()).toBe(200);
+  expect((await details).status()).toBe(200);
+  if (kind === "customer") await expect(dialog.getByText("正在加载客户资料")).toHaveCount(0);
 }

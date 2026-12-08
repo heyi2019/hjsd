@@ -134,7 +134,7 @@ describe("CustomersPage：客户档案", () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.mocked(window.matchMedia).mockImplementation((query) => ({ ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media) }));
     renderLight(<CustomersPage />, { user: "admin" });
-    const row = await screen.findByRole("button", { name: /张三/ });
+    const row = await screen.findByRole("button", { name: /张三/ }, { timeout: 10000 });
     expect(screen.queryByRole("button", { name: "更多字段" })).toBeNull();
     await userEvent.click(row);
     expect(await screen.findByText("经营概览")).toBeVisible();

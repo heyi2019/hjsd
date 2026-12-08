@@ -77,6 +77,10 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
   const game = `取消入库-${suffix}`;
+  const customerSource = `取消入库客户来源-${suffix}`;
+  const supplierSource = `取消入库合作方来源-${suffix}`;
+  expect((await request.post(`${apiBase}/option-sets/CUSTOMER_SOURCE/items`, { headers, data: { label: customerSource } })).status()).toBe(201);
+  expect((await request.post(`${apiBase}/option-sets/SUPPLIER_SOURCE/items`, { headers, data: { label: supplierSource } })).status()).toBe(201);
   expect((await request.post(`${apiBase}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
   async function createInventoryOrder(scenario: { type: string; account: string; price: string }, amount: string) {
     await page.goto("/");
@@ -93,9 +97,19 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     if (scenario.type === "回收") {
       await create.getByLabel("有无二次").click();
       await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("无", { exact: true }).click();
-      await create.getByLabel("客户昵称").fill(`上家-${suffix}`);
+      const customer = create.locator("#customer_id");
+      await customer.click();
+      await customer.fill(`上家-${suffix}`, { timeout: 10000 });
+      await page.getByRole("button", { name: `新建客户：上家-${suffix}` }).click();
+      await create.getByRole("combobox", { name: "客户来源" }).click();
+      await page.getByTitle(customerSource, { exact: true }).click();
     } else {
-      await create.getByLabel("供货方昵称").fill(`上家-${suffix}`);
+      const counterparty = create.locator("#counterparty_id");
+      await counterparty.click();
+      await counterparty.fill(`供货方-${suffix}`, { timeout: 10000 });
+      await page.getByRole("button", { name: `新建合作方：供货方-${suffix}` }).click();
+      await create.getByRole("combobox", { name: "合作方来源" }).click();
+      await page.getByTitle(supplierSource, { exact: true }).click();
     }
     await create.locator(`#${scenario.price}`).fill(amount);
     await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
@@ -433,7 +447,7 @@ test("建单流程：关闭未保存表单时可继续编辑或确认放弃", as
   const confirm = page.locator(".heijin-fast-confirm");
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /^(凌晨好|上午好|中午好|晚上好)，.+$/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^(凌晨好|上午好|中午好|下午好|晚上好)，.+$/ })).toBeVisible();
 
   await page.getByText("自营·回收").first().click();
   await expect(mainModal).toBeVisible();
@@ -484,7 +498,6 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
   const originalPhone = `138${String(suffix).slice(-8)}`;
-  const updatedPhone = `139${String(suffix).slice(-8)}`;
   const supplier = `核对同行-${suffix}`;
   const buyer = `链路买家-${suffix}`;
   const game = `建单游戏-${suffix}`;
@@ -496,6 +509,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   const party = await createdParty.json();
   const createdBuyer = await request.post(`${apiBase}/customers`, { headers, data: { display_name: buyer } });
   expect(createdBuyer.status()).toBe(201);
+  const buyerRecord = (await createdBuyer.json()).customer;
   const configured = await request.post(`${apiBase}/game-types`, {
     headers, data: { name: game, channel_regions: [{ label: "测试区" }] },
   });
@@ -514,8 +528,11 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await modal.locator("#th_purchase_amount").fill("100");
   await modal.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
   await page.locator("#payment_pool_id_list [role=option]").first().click();
-  await modal.getByLabel("供货方昵称").fill(supplier);
-  await modal.locator("#supplier_phone").fill(updatedPhone);
+  await modal.locator("#counterparty_id").click();
+  await modal.locator("#counterparty_id").fill(supplier);
+  const loadedParty = page.waitForResponse((response) => response.url().endsWith(`/counterparties/${party.id}`) && response.request().method() === "GET");
+  await page.getByTitle(`${party.counterparty_no} · ${supplier}`, { exact: true }).click();
+  expect((await loadedParty).status()).toBe(200);
 
   const keys: Array<string | null> = [];
   let order: { id: number; order_no: string } | undefined;
@@ -531,9 +548,6 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   });
   const submit = modal.getByRole("button", { name: "创建订单" });
   await submit.click();
-  await expect(modal.getByText(`手机 ${originalPhone}`)).toBeVisible();
-  await modal.getByRole("radio", { name: `更新档案 ${party.counterparty_no} 并使用` }).check();
-  await submit.click();
   await expect(modal.locator(".ui-error-banner")).toBeVisible();
   expect(order?.id).toBeTruthy();
   await submit.click();
@@ -541,7 +555,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await expect(link).toHaveAttribute("href", `#/business/ledger?keyword=${order!.order_no}`);
   await link.click();
   await expect(page.getByRole("row").filter({ hasText: order!.order_no }).first()).toBeVisible();
-  expect(keys).toHaveLength(3);
+  expect(keys).toHaveLength(2);
   expect(keys[0]).toMatch(/^[0-9a-f]{32}$/);
   expect(new Set(keys).size).toBe(1);
   const ledger = await (await request.get(`${apiBase}/orders`, { headers, params: { keyword: gameAccount } })).json();
@@ -560,7 +574,9 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await expect(stockRow).toBeVisible();
   await stockRow.getByRole("button", { name: "售出" }).click();
   const sale = page.getByRole("dialog", { name: "售出提号账号" });
-  await sale.getByLabel("客户昵称").fill(buyer);
+  await sale.getByRole("combobox", { name: /客户/ }).click();
+  await sale.getByRole("combobox", { name: /客户/ }).fill(buyer);
+  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
   await sale.getByLabel("售出金额").fill("160");
   await expect(sale.getByLabel("资金账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]")).toContainText("投资款荷包");
   const saleResponse = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/stock-sale`) && r.request().method() === "POST", { timeout: 15000 });
@@ -618,7 +634,9 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await stockRow.getByRole("button", { name: "售出" }).click();
   const resale = page.getByRole("dialog", { name: "售出提号账号" });
-  await resale.getByLabel("客户昵称").fill(buyer);
+  await resale.getByRole("combobox", { name: /客户/ }).click();
+  await resale.getByRole("combobox", { name: /客户/ }).fill(buyer);
+  await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
   await resale.getByPlaceholder("请输入金额").fill("200");
   const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/stock-sale`) && r.request().method() === "POST", { timeout: 15000 });
   await resale.getByRole("button", { name: "确认售出" }).click();
@@ -642,7 +660,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   return profitRow;
 }
 
-test("提号建单核对同名档案，回执丢失后重试只扣一次款", async ({ page, request }) => {
+test("提号建单选择已有合作方，回执丢失后重试只扣一次款", async ({ page, request }) => {
   const profit = await verifyPickupRefundAndResale(page, request, "60");
   await expect(profit.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
 });

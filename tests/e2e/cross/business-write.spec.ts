@@ -576,7 +576,10 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   const sale = page.getByRole("dialog", { name: "售出提号账号" });
   await sale.getByRole("combobox", { name: /客户/ }).click();
   await sale.getByRole("combobox", { name: /客户/ }).fill(buyer);
+  const buyerLoaded = page.waitForResponse((response) => response.url().endsWith(`/customers/${buyerRecord.id}`) && response.request().method() === "GET");
   await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  expect((await buyerLoaded).status()).toBe(200);
+  await expect(sale.getByRole("status")).toHaveCount(0);
   await sale.getByLabel("售出金额").fill("160");
   await expect(sale.getByLabel("资金账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]")).toContainText("投资款荷包");
   const saleResponse = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/stock-sale`) && r.request().method() === "POST", { timeout: 15000 });
@@ -636,7 +639,10 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   const resale = page.getByRole("dialog", { name: "售出提号账号" });
   await resale.getByRole("combobox", { name: /客户/ }).click();
   await resale.getByRole("combobox", { name: /客户/ }).fill(buyer);
+  const resaleBuyerLoaded = page.waitForResponse((response) => response.url().endsWith(`/customers/${buyerRecord.id}`) && response.request().method() === "GET");
   await page.getByTitle(`${buyerRecord.customer_no} · ${buyer}`, { exact: true }).click();
+  expect((await resaleBuyerLoaded).status()).toBe(200);
+  await expect(resale.getByRole("status")).toHaveCount(0);
   await resale.getByPlaceholder("请输入金额").fill("200");
   const resold = page.waitForResponse(r => r.url().endsWith(`/orders/${order!.id}/stock-sale`) && r.request().method() === "POST", { timeout: 15000 });
   await resale.getByRole("button", { name: "确认售出" }).click();

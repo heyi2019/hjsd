@@ -7,6 +7,8 @@ import { Button, Form, type FormInstance } from "antd";
 import { renderLight } from "@fixtures/render";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { CustomerField } from "@/shared/forms/party-input/CustomerField";
+import { CustomerSection } from "@/business/shared/forms/CustomerSection";
+import { customersApi } from "@/shared/api/customers.api";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { FinanceExpenseItems } from "@/business/shared/order-create/finance/FinanceExpenseItems";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
@@ -65,6 +67,15 @@ describe("CustomerField：客户来源", () => {
     await user.click(screen.getByRole("button", { name: "提交" }));
     await waitFor(() => expect(screen.getByTestId("submitted")).toBeInTheDocument());
   });
+});
+
+it("选择已有客户时提示资料加载，加载完成后关闭提示", async () => {
+  let finish!: (value: Awaited<ReturnType<typeof customersApi.get>>) => void;
+  vi.mocked(customersApi.get).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  renderLight(<Form initialValues={{ customer_id: 1 }}><CustomerSection createPermission="customer.create" /></Form>, { user: "admin" });
+  expect(await screen.findByRole("status")).toHaveTextContent("正在加载客户资料");
+  await act(async () => finish({ id: 1, customer_no: "CUS0001", display_name: "客户" } as never));
+  await waitFor(() => expect(screen.queryByText("正在加载客户资料")).toBeNull());
 });
 
 describe("FinanceExpenseItems：支出明细字段", () => {

@@ -50,6 +50,7 @@ export function CustomerSection(props: { createPermission: React.ComponentProps<
         <Form.Item name={`${prefix}source`} hidden><Input /></Form.Item>
         <Form.Item name={`${prefix}nickname`} hidden><Input /></Form.Item>
         <Form.Item name="__customer_profile_ready" hidden initialValue="ready" rules={[{ validator: () => customerReady ? Promise.resolve() : Promise.reject(new Error("请先加载客户资料")) }]}><Input /></Form.Item>
+        {!customerReady && !(lookup?.id === customerId && lookup.error) && <div role="status">正在加载客户资料</div>}
         <ErrorBanner error={lookup && lookup.id === customerId ? lookup.error : null} onRetry={() => setRetry((value) => value + 1)} />
       </>
       {customerMode !== "new" && <>

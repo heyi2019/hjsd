@@ -494,6 +494,18 @@ def test_income_options_drill_allows_only_declared_0012_creation():
     assert "migration_applied=crossed_0012" in drill
 
 
+@pytest.mark.parametrize(("after", "success"), [
+    ([[{"value": "studio_income_item_01", "label": "货款"}, {"value": "studio_income_item_02", "label": "其他"}]], True),
+    ([], False),
+    ([[{"value": "unexpected", "label": "异常"}]], False),
+])
+def test_deploy_checks_0012_income_dictionary(after, success):
+    import json
+    data = {"before_revision": "0011", "after_revision": "0012", "before": [], "after": after}
+    result = subprocess.run([sys.executable, "scripts/release_form_field_impact.py", "--income-options"], cwd=PROJECT_ROOT / "backend", input=json.dumps(data), text=True, capture_output=True)
+    assert (result.returncode == 0) is success, result.stderr
+
+
 def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path):
     import hashlib
     import importlib.util

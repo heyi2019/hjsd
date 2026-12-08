@@ -164,6 +164,17 @@ def verify_migration_fields(before_revision, after_revision, before_rows, after_
 if __name__ == "__main__":
     try:
         data = json.load(sys.stdin)
+        if sys.argv[1:] == ["--income-options"]:
+            if set(data) != {"before_revision", "after_revision", "before", "after"}:
+                raise ValueError("收入科目校验输入格式异常")
+            before, after = data["before"], data["after"]
+            if not isinstance(before, list) or not isinstance(after, list) or len(before) > 1 or len(after) > 1 or any(x is None for x in before + after):
+                raise ValueError("收入科目快照格式异常")
+            scripts = ScriptDirectory.from_config(Config("alembic.ini"))
+            crossed = any(rev.revision == "0012" for rev in scripts.iterate_revisions(data["after_revision"], data["before_revision"]))
+            verify_0012_income_options(before[0] if before else None, after[0] if after else None, migration_applied=crossed)
+            print("收入科目迁移校验通过")
+            raise SystemExit(0)
         if not isinstance(data, dict) or set(data) != {"before_revision", "after_revision", "before_rows", "after_rows"}:
             raise ValueError("字段校验输入格式异常")
         verify_migration_fields(data["before_revision"], data["after_revision"], data["before_rows"], data["after_rows"], Config("alembic.ini"))

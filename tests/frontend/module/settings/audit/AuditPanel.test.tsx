@@ -525,7 +525,8 @@ describe("AuditPanel：审计记录", () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([
       { ...rows[0], id: 1, entity_type: "inventory_cancel", entity_id: "TH0090", action: "ORDER_CANCEL" },
       { ...rows[0], id: 2, entity_type: "order", entity_id: "HS0011-EV", action: "ORDER_UPDATE" },
-      { ...rows[0], id: 3, entity_type: "future_entity", entity_id: "X1", action: "ORDER_UPDATE" },
+      { ...rows[0], id: 3, entity_type: "Pool", entity_id: "3", action: "POOL_DISABLE" },
+      { ...rows[0], id: 4, entity_type: "future_entity", entity_id: "X1", action: "ORDER_UPDATE" },
     ]));
     renderLight(<AuditPanel />, { user: "admin" });
     expect(await screen.findByText("TH0090")).toBeInTheDocument();
@@ -538,6 +539,11 @@ describe("AuditPanel：审计记录", () => {
     const orderRow = screen.getByText("HS0011-EV").closest("tr") as HTMLElement;
     expect(within(orderRow).getByRole("link", { name: "去处理" }))
       .toHaveAttribute("href", "/#/business/ledger?keyword=HS0011");
+
+    // 后端资金账户审计实际写 "Pool"（大写类名），「处理」列同样要能跳资金中心。
+    const poolRow = screen.getByText("3").closest("tr") as HTMLElement;
+    expect(within(poolRow).getByRole("link", { name: "去处理" }))
+      .toHaveAttribute("href", "/#/funds");
 
     const unknownRow = screen.getByText("X1").closest("tr") as HTMLElement;
     const cells = unknownRow.querySelectorAll("td");

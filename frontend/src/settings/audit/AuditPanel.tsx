@@ -64,7 +64,8 @@ function recoveryTarget(row: AuditLogRow): { href: string; label: string } | nul
     // 直达资金明细并预填订单号/流水号搜索，免去手动切 tab、找流水。
     return { href: `/#/funds?tab=cashflows&keyword=${encodeURIComponent(orderNo)}`, label: "去处理" };
   }
-  if (entityType === "pool") {
+  // 后端资金账户审计写 "Pool"（类名），历史数据/选项另有小写 "pool"，两种都要能跳。
+  if (entityType === "pool" || entityType === "Pool") {
     return { href: "/#/funds", label: "去处理" };
   }
   if (entityType === "deposit") {

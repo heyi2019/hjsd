@@ -630,3 +630,25 @@ def test_offline_channel_blocks_database_urls_and_preserves_selection(tmp_path):
             assert url.database == database
             assert url.query.get("host") == "/dev/null"
         assert lines[2:] == ["-m", "pytest", *args]
+
+
+def test_expired_e2e_cleanup_tolerates_other_process_dropping_database(tmp_path, monkeypatch):
+    import tempfile
+    from scripts import ephemeral_test_db
+    from psycopg import errors, sql
+
+    name = 'heijin_tmp_e2e_1234567890_abcdef123456'
+    class Cursor:
+        def __enter__(self): return self
+        def __exit__(self, *_args): pass
+        def fetchall(self): return [(1, name, ephemeral_test_db.MARKER)]
+        def fetchone(self): return None
+        def execute(self, query, *_args):
+            if isinstance(query, sql.Composed):
+                if 'IF EXISTS' not in query.as_string():
+                    raise errors.InvalidCatalogName('another process already removed the database')
+    class Connection:
+        def cursor(self): return Cursor()
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    monkeypatch.setattr(ephemeral_test_db.time, 'time', lambda: 2_000_000_000)
+    ephemeral_test_db.cleanup_expired_e2e(Connection())

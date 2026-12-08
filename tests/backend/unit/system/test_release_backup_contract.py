@@ -55,8 +55,13 @@ case "$*" in *"CREATE DATABASE"*) exit {1 if fail_create else 0};; *"pg_restore 
 exit 0
 ''', encoding="utf-8")
     docker.chmod(0o755)
+    notifications = tmp_path / "notifications.log"
+    osascript = fake_bin / "osascript"
+    osascript.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {shlex.quote(str(notifications))}\n', encoding="utf-8")
+    osascript.chmod(0o755)
     source = (PROJECT_ROOT / "deploy/scripts/restore_drill.sh").read_text(encoding="utf-8")
     source = source.replace("export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", f'export PATH="{fake_bin}:/usr/bin:/bin"')
+    source = source.replace('/tmp/restore_drill.err', str(tmp_path / 'restore_drill.err'))
     script = scripts / "restore_drill.sh"
     script.write_text(source, encoding="utf-8")
     dump = tmp_path / "backup.dump"
@@ -67,6 +72,7 @@ exit 0
     assert "CREATE DATABASE" in commands
     assert ("DROP DATABASE" in commands) is expect_drop
     assert "ON_ERROR_STOP=1" in commands
+    assert "ERP恢复演练" in notifications.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("schema_changed", [False, True])

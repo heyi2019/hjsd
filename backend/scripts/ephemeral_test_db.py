@@ -83,7 +83,7 @@ def cleanup_expired_e2e(conn: psycopg.Connection) -> None:
                 continue
             cur.execute("SELECT 1 FROM pg_stat_activity WHERE datname = %s LIMIT 1", (name,))
             if not cur.fetchone():
-                cur.execute(sql.SQL("DROP DATABASE {} ").format(sql.Identifier(name)))
+                cur.execute(sql.SQL("DROP DATABASE IF EXISTS {} ").format(sql.Identifier(name)))
                 existing.discard(name)
     pattern = re.compile(r"heijin-e2e-attachments-(heijin_tmp_e2e_[0-9]{10}_[0-9a-f]{12})-[a-z0-9_]{8}")
     with os.scandir(tempfile.gettempdir()) as entries:

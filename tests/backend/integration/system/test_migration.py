@@ -38,6 +38,14 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
 EXPECTED_HEAD = "0012"
 
 
+def test_migration_template_names_are_unique_across_sessions():
+    env = {**os.environ, "PYTEST_XDIST_WORKER": "gw0", "PYTHONPATH": os.pathsep.join(sys.path)}
+    command = [sys.executable, "-c", "from migration_support import _template_db_name; print(_template_db_name())"]
+    names = [subprocess.check_output(command, env=env, cwd=os.path.dirname(__file__), text=True).strip() for _ in range(2)]
+    assert names[0] != names[1]
+    assert all(len(name) <= 63 for name in names)
+
+
 @pytest.mark.parametrize("existing", [False, True])
 def test_income_options_upgrade_preserves_existing_configuration(migration_db, existing):
     from app.shared.option_codes import option_sequence_key

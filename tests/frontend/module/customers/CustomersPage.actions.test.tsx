@@ -2,7 +2,7 @@ import { CustomerEditModal } from "@/customers/profiles/CustomerEditModal";
 import { CustomerCreateModal } from "@/customers/profiles/CustomerCreateModal";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { Form } from "antd";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
@@ -19,6 +19,16 @@ import { customerDetail, customerSummary, pageResponse } from "@fixtures/api-res
 import { currentReportPeriod } from "@/shared/lib/reportPeriod";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
+
+async function changeAndFlushMergeSearch(input: HTMLElement, value: string) {
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(input, { target: { value } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  } finally {
+    vi.useRealTimers();
+  }
+}
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -226,7 +236,9 @@ describe("CustomersPage：行内动作", () => {
       await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
       const modal = await screen.findByRole("dialog");
       expect(await within(modal).findByText(/候选加载失败/)).toBeVisible();
-      await ui.type(within(modal).getByLabelText("目标客户（需为有效客户）"), "李四");
+      const input = within(modal).getByLabelText("目标客户（需为有效客户）");
+      await ui.click(input);
+      await changeAndFlushMergeSearch(input, "李四");
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
       await waitFor(() => expect(within(modal).queryByText(/候选加载失败/)).not.toBeInTheDocument());
     });
@@ -238,7 +250,9 @@ describe("CustomersPage：行内动作", () => {
       await screen.findByText("CUS-0001");
       await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
       const modal = await screen.findByRole("dialog");
-      await ui.type(within(modal).getByLabelText("目标客户（需为有效客户）"), "李四");
+      const input = within(modal).getByLabelText("目标客户（需为有效客户）");
+      await ui.click(input);
+      await changeAndFlushMergeSearch(input, "李四");
       expect(await within(modal).findByText("候选加载失败")).toBeVisible();
       await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
       await waitFor(() => expect(customersApi.options).toHaveBeenLastCalledWith("李四"));

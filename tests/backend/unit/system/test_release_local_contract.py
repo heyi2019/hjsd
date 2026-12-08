@@ -206,13 +206,15 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
     commit = "a" * 40
     monkeypatch.setattr(module, "ROOT", tmp_path)
     monkeypatch.delenv("HEIJIN_RELEASE_PARALLEL", raising=False)
+    monkeypatch.setenv("HEIJIN_E2E_SHARDS", "3")
     monkeypatch.setattr(module, "start_parallel_gate", lambda *_: pytest.fail("默认发布不得并行"))
     monkeypatch.setattr(module, "check_locks", lambda _env: None)
     monkeypatch.setattr(module, "check_production_schema", lambda _env: "b" * 64)
     monkeypatch.setattr(module, "git", lambda operation, *_: commit if operation == "rev-parse" else "")
 
     def call_gate(_cwd, args, _env):
-        if fail_e2e and "test:e2e" in args:
+        assert "HEIJIN_E2E_SHARDS" not in _env
+        if fail_e2e and "test:e2e:parallel" in args:
             error = subprocess.CalledProcessError(7, args)
             error.safe_locations = ["tests/backend/unit/test_example.py:2"]
             raise error
@@ -885,7 +887,7 @@ def test_selected_release_gates_use_same_complete_diff():
     assert gates['后端选测'][-2:] == ['--changed-paths', paths]
     assert 'TEST_CHANGED_PATHS=' + paths in gates['前端选测']
     assert gates['前端选测'][-2:] == ['run', 'test:changed']
-    assert 'test:e2e' in gates['浏览器 E2E']
+    assert 'test:e2e:parallel' in gates['浏览器 E2E']
 
 
 def test_release_diff_uses_ancestor_and_includes_both_sides_of_rename(tmp_path, monkeypatch):
@@ -922,3 +924,12 @@ def test_release_versions_report_pc_and_h5_with_unknown_baseline(monkeypatch):
     result = module.release_versions('a' * 40, '1.3.2', {'version': '1.3.1', 'commit': 'b' * 40})
     assert result == {'pc_before': '1.3.1', 'pc_after': '1.3.2', 'h5_before': '1.0.1', 'h5_after': '1.0.2'}
     assert module.release_versions('a' * 40, '1.3.2', {'version': '1.3.1'})['h5_before'] is None
+
+
+def test_release_runs_full_e2e_with_isolated_parallel_entry():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_parallel_e2e', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    commands = {name: args for name, _, args in module.gate_commands()}
+    assert commands['浏览器 E2E'] == ['npm', 'run', 'test:e2e:parallel']

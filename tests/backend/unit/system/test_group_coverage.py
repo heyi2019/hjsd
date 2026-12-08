@@ -711,3 +711,48 @@ def test_all_paths_cover_every_group() -> None:
     assert not missing, "all / ci 未覆盖以下已登记路径：\n" + "\n".join(
         f"  - {item}" for item in missing
     )
+
+
+def test_e2e_shards_cover_every_spec_once_and_balance_slow_files():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('e2e_parallel', REPO / 'scripts/ops/test-e2e-parallel.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    files = ['a.spec.ts', 'b.spec.ts', 'c.spec.ts', 'new.spec.ts']
+    weights = {'a.spec.ts': 100, 'b.spec.ts': 80, 'c.spec.ts': 20}
+    shards = module.balance_specs(files, weights, default_seconds=10)
+    assert sorted(path for shard in shards for path in shard) == sorted(files)
+    assert len(set(shards[0]) & set(shards[1])) == 0
+    assert sorted(sum(weights.get(path, 10) for path in shard) for shard in shards) == [100, 110]
+    assert module.balance_specs(list(reversed(files)), weights, default_seconds=10) == shards
+    three = module.balance_specs(files, weights, default_seconds=10, count=3)
+    assert len(three) == 3
+    assert sorted(path for shard in three for path in shard) == sorted(files)
+    assert all(three)
+    four = module.balance_specs(files, weights, count=4)
+    assert len(four) == 4 and all(four)
+    assert sorted(path for shard in four for path in shard) == sorted(files)
+    with pytest.raises(ValueError):
+        module.balance_specs(files, weights, count=5)
+
+
+def test_xdist_scheduler_splits_only_isolated_deploy_contracts(request, monkeypatch):
+    plugin = request.config.pluginmanager.get_plugin(str((REPO / 'tests/backend/conftest.py').resolve()))
+    assert plugin is not None
+    monkeypatch.setattr(request.config.option, 'dist', 'loadfile')
+    monkeypatch.setattr(request.config.option, 'tx', ['popen', 'popen'])
+    scheduler = plugin.pytest_xdist_make_scheduler(request.config, None)
+    a = 'tests/backend/unit/system/test_deploy_migration_contract.py::test_example[first]'
+    b = 'tests/backend/unit/system/test_deploy_migration_contract.py::test_example[second]'
+    assert scheduler._split_scope(a) != scheduler._split_scope(b)
+    backup = 'tests/backend/unit/system/test_release_backup_contract.py'
+    assert scheduler._split_scope(backup + '::test_first') != scheduler._split_scope(backup + '::test_second')
+    local = 'tests/backend/unit/system/test_release_local_contract.py'
+    assert scheduler._split_scope(local + '::test_first') != scheduler._split_scope(local + '::test_second')
+    for name in ('test_migration.py', 'test_migration_dictionary_forms.py', 'test_migration_finance_profit.py'):
+        migration = 'tests/backend/integration/system/' + name
+        assert scheduler._split_scope(migration + '::test_first') != scheduler._split_scope(migration + '::test_second')
+    other = 'tests/backend/integration/business/orders/test_orders.py'
+    assert scheduler._split_scope(other + '::test_first') == scheduler._split_scope(other + '::test_second') == other
+    monkeypatch.setattr(request.config.option, 'dist', 'load')
+    assert plugin.pytest_xdist_make_scheduler(request.config, None) is None

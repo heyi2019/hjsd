@@ -400,7 +400,7 @@ def gate_commands(plan: dict | None = None) -> list[tuple[str, Path, list[str]]]
         ("后端选测" if selected else "后端全量", backend, [*(["env", "CI=true"] if selected else []), PY313, "run_regression.py", "changed" if selected else "ci", "--backend-only", "--parallel", *(["--changed-paths", paths] if selected else [])]),
         ("前端类型检查", frontend, ["npm", "run", "check"]),
         ("前端选测" if selected else "前端全量", frontend, (["env", "TEST_CHANGED_PATHS=" + paths, "npm", "run", "test:changed"] if selected else ["npm", "run", "test:full:all"])),
-        ("浏览器 E2E", frontend, ["npm", "run", "test:e2e", "--", "--workers=1"]),
+        ("浏览器 E2E", frontend, ["npm", "run", "test:e2e:parallel"]),
         ("前端生产构建", frontend, ["npm", "run", "build"]),
     ]
 
@@ -616,7 +616,7 @@ def run_serial_gate(cwd: Path, args: list[str], env: dict[str, str]) -> list[str
 
 def run_gates(commit: str, version: str, plan: dict | None = None, versions: dict | None = None) -> tuple[list[str], str]:
     base_env = dict(os.environ)
-    for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB"):
+    for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB", "HEIJIN_E2E_SHARDS"):
         base_env.pop(key, None)
     base_env["TEST_REDIS_URL"] = "redis://127.0.0.1:6389/0"
     env = dict(base_env)

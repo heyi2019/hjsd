@@ -4,6 +4,7 @@ import os
 import random
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -44,14 +45,8 @@ def _admin_engine() -> Engine:
     return create_engine(base, isolation_level="AUTOCOMMIT")
 
 def _template_db_name() -> str:
-    """xdist 下每个 worker 一个独立模板库；串行时保持原名，行为零变化。
-
-    固定名 `heijin_erp_migration_tpl` 会被 4 个 worker 的会话级 fixture 同时
-    DROP+CREATE，互相拆台（实测 -n4 时 7 个迁移用例报库被 drop）。加 worker
-    后缀与 conftest 的 `heijin_erp_test_gwN` 隔离策略一致。
-    """
-    worker = os.environ.get("PYTEST_XDIST_WORKER")
-    return f"heijin_erp_migration_tpl_{worker}" if worker else "heijin_erp_migration_tpl"
+    """每次创建使用独立名称，避免并发会话或 worker 互相删除模板。"""
+    return f"heijin_migration_tpl_{uuid.uuid4().hex}"
 
 @pytest.fixture(scope="session")
 def _migration_template() -> str:
@@ -74,24 +69,23 @@ def _migration_template() -> str:
     admin = _admin_engine()
     try:
         with admin.connect() as conn:
-            conn.exec_driver_sql(f'DROP DATABASE IF EXISTS "{template_db}" WITH (FORCE)')
             conn.exec_driver_sql(f'CREATE DATABASE "{template_db}"')
     finally:
         admin.dispose()
 
-    target = base.replace(f"/{parsed.path.lstrip('/')}", f"/{template_db}")
-    env = {"DATABASE_URL": target, "APP_ENV": "development"}
-    result = _alembic(env, "upgrade", "head")
-    assert result.returncode == 0, result.stdout + result.stderr
-
-    yield template_db
-
-    admin = _admin_engine()
     try:
-        with admin.connect() as conn:
-            conn.exec_driver_sql(f'DROP DATABASE IF EXISTS "{template_db}" WITH (FORCE)')
+        target = base.replace(f"/{parsed.path.lstrip('/')}", f"/{template_db}")
+        env = {"DATABASE_URL": target, "APP_ENV": "development"}
+        result = _alembic(env, "upgrade", "head")
+        assert result.returncode == 0, result.stdout + result.stderr
+        yield template_db
     finally:
-        admin.dispose()
+        admin = _admin_engine()
+        try:
+            with admin.connect() as conn:
+                conn.exec_driver_sql(f'DROP DATABASE IF EXISTS "{template_db}" WITH (FORCE)')
+        finally:
+            admin.dispose()
 
 def _provision_probe_db(template: str | None) -> tuple[str, dict[str, str]]:
     """从模板拷贝或创建空的隔离临时库。"""

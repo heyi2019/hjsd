@@ -66,6 +66,17 @@ async function settleFieldConfig() {
   });
 }
 
+async function changeAndFlushPartySearch(input: HTMLElement, value: string, clearFirst = false) {
+  vi.useFakeTimers();
+  try {
+    if (clearFirst) fireEvent.change(input, { target: { value: "" } });
+    fireEvent.change(input, { target: { value } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 describe("OrderDetail", () => {
   it("未显式传订单 ID 时使用库存来源订单编辑参与方", async () => {
     const sourceAccount = { ...account, source_order_id: 22, source_order_no: "HS0022" } as Account;
@@ -321,7 +332,8 @@ describe("OrderDetail", () => {
     const { rerender } = renderApp(<OrderDetail row={account} detail={detail(22)} contextOrderId={22} loading={false} editing={account} employees={[]} />);
     const seller = await screen.findByRole("combobox", { name: "选择卖家" });
     await waitFor(() => expect(seller).toBeEnabled());
-    await userEvent.type(seller, "旧");
+    await userEvent.click(seller);
+    await changeAndFlushPartySearch(seller, "旧");
     await waitFor(() => expect(customersApi.options).toHaveBeenCalledWith("旧"));
     rerender(<OrderDetail row={account} detail={detail(23)} contextOrderId={23} loading={false} editing={account} employees={[]} />);
     await act(async () => { finishOld([{ id: 1, customer_no: "C001", display_name: "旧订单候选" }]); await old; });
@@ -338,9 +350,12 @@ describe("OrderDetail", () => {
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
     const seller = await screen.findByRole("combobox", { name: "选择卖家" });
     await waitFor(() => expect(seller).toBeEnabled());
-    await userEvent.type(seller, "甲");
+    await userEvent.click(seller);
+    await changeAndFlushPartySearch(seller, "甲");
     expect(await screen.findByRole("option", { name: /客户甲/ })).toBeInTheDocument();
-    await userEvent.type(screen.getByRole("combobox", { name: "选择买家" }), "乙");
+    const buyer = screen.getByRole("combobox", { name: "选择买家" });
+    await userEvent.click(buyer);
+    await changeAndFlushPartySearch(buyer, "乙");
     expect(await screen.findByRole("option", { name: /客户乙/ })).toBeInTheDocument();
     await userEvent.click(seller);
     expect(await screen.findByRole("option", { name: /客户甲/ })).toBeInTheDocument();
@@ -354,7 +369,8 @@ describe("OrderDetail", () => {
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
     const seller = await screen.findByRole("combobox", { name: "选择卖家" });
     await waitFor(() => expect(seller).toBeEnabled());
-    await userEvent.type(seller, "搜索");
+    await userEvent.click(seller);
+    await changeAndFlushPartySearch(seller, "搜索");
     await userEvent.click(await screen.findByRole("option", { name: /搜索客户/ }));
     await userEvent.click(screen.getByRole("combobox", { name: "选择买家" }));
     expect(await screen.findByRole("option", { name: /默认客户/ })).toBeInTheDocument();
@@ -368,7 +384,8 @@ describe("OrderDetail", () => {
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
     const seller = await screen.findByRole("combobox", { name: "选择卖家" });
     await waitFor(() => expect(seller).toBeEnabled());
-    await userEvent.type(seller, "查询");
+    await userEvent.click(seller);
+    await changeAndFlushPartySearch(seller, "查询");
     await waitFor(() => expect(customersApi.options).toHaveBeenCalledWith("查询"));
     await userEvent.click(screen.getByRole("combobox", { name: "选择买家" }));
     const options = await screen.findAllByRole("option", { name: /待选客户/ });
@@ -451,10 +468,10 @@ describe("OrderDetail", () => {
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
     const select = await screen.findByRole("combobox", { name: "选择合作方" });
     await waitFor(() => expect(select).toBeEnabled());
-    await userEvent.type(select, "旧");
+    await userEvent.click(select);
+    await changeAndFlushPartySearch(select, "旧");
     await waitFor(() => expect(counterpartiesApi.options).toHaveBeenCalledWith(undefined, "旧"));
-    await userEvent.clear(select);
-    await userEvent.type(select, "新");
+    await changeAndFlushPartySearch(select, "新", true);
     expect(await screen.findByRole("option", { name: /新渠道/ })).toBeInTheDocument();
     await act(async () => { resolveOld([{ id: 1, counterparty_no: "CP1", display_name: "旧渠道" }]); await old; });
     expect(screen.queryByRole("option", { name: /旧渠道/ })).not.toBeInTheDocument();
@@ -474,7 +491,7 @@ describe("OrderDetail", () => {
     await userEvent.click(select);
     await waitFor(() => expect(document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option").length).toBeGreaterThan(0));
     expect(document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option").length).toBeLessThan(100);
-    await userEvent.type(select, "客户500");
+    await changeAndFlushPartySearch(select, "客户500");
     expect(await screen.findByRole("option", { name: /客户500/ })).toBeInTheDocument();
   });
 
@@ -487,7 +504,7 @@ describe("OrderDetail", () => {
     renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
     const select = await screen.findByRole("combobox", { name: "选择卖家" });
     await userEvent.click(select);
-    await userEvent.type(select, "末尾客户");
+    await changeAndFlushPartySearch(select, "末尾客户");
     expect(await screen.findByRole("option", { name: /末尾客户/ })).toBeInTheDocument();
   });
 

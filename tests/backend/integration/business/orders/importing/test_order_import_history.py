@@ -335,14 +335,25 @@ def test_import_history_never_deletes_recorded_rebates(seeded_client, seeded_db,
     assert seeded_db.scalar(select(RebateRecord.id).where(RebateRecord.rebate_no == "DG0957-RB01")) is not None
 
 
-def test_reverting_inventory_addition_allows_prior_import_to_be_reverted(seeded_client, seeded_db, headers):
-    import time
+def test_reverting_inventory_addition_allows_prior_import_to_be_reverted(seeded_client, seeded_db, headers, monkeypatch):
+    from datetime import datetime, timedelta
     from sqlalchemy import func, select
+    from app.core import time as app_time
+    from app.domain.enums import AuditAction
+    from app.domain.foundation import AuditLog
     from app.domain.trade_models.account import Account
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
 
+    clock = [datetime.now().replace(microsecond=0)]
+
+    class ControlledDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0] if tz is None else clock[0].astimezone(tz)
+
+    monkeypatch.setattr(app_time, "datetime", ControlledDateTime)
     create_pool(seeded_db, name="补库存撤回账户", actor="pytest", is_default=True)
     seeded_db.commit()
     initial = ("订单号,业务类型,入库操作人,入库时间,回收价,提号价\n"
@@ -354,10 +365,17 @@ def test_reverting_inventory_addition_allows_prior_import_to_be_reverted(seeded_
     second = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "inventory"},
                                 files={"file": ("库存.csv", enriched, "text/csv")})
     assert second.status_code == 200, second.text
-    time.sleep(1.1)  # 审计时间精确到秒，确保撤回时与导入时不在同一秒。
+    imported_at = clock[0]
+    clock[0] += timedelta(seconds=2)  # 明确跨过秒级审计时间边界，无需等待真实时间。
     reverted = seeded_client.post(f"/api/order-imports/history/{second.json()['batch_id']}/revert", headers=headers)
     assert reverted.status_code == 200, reverted.text
     seeded_db.expire_all()
+    audit = seeded_db.scalar(select(AuditLog).where(
+        AuditLog.entity_type == "order_import_batch",
+        AuditLog.entity_id == str(second.json()["batch_id"]),
+        AuditLog.action == AuditAction.ORDER_IMPORT_REVERT.value,
+    ))
+    assert audit is not None and audit.occurred_at == imported_at + timedelta(seconds=2)
     order = seeded_db.scalar(select(Order).where(Order.order_no == "TH0958"))
     assert order.account_id is None
     assert seeded_db.scalar(select(func.count()).select_from(Account)) == 0

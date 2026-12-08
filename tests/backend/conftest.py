@@ -139,6 +139,30 @@ DB_STATS_ATTR = "_hei_db_channel_stats"
 _XDIV_WORKER_URL: str | None = None
 
 
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_make_scheduler(config: pytest.Config, log):
+    """仅将已核对资源隔离的测试拆到各 worker。"""
+    if config.getoption("dist", default="no") != "loadfile":
+        return None
+    from xdist.scheduler.loadfile import LoadFileScheduling
+
+    class IsolatedDeployScheduling(LoadFileScheduling):
+        def _split_scope(self, nodeid: str) -> str:
+            path = nodeid.split("::", 1)[0]
+            if path in {
+                "tests/backend/unit/system/test_deploy_migration_contract.py",
+                "tests/backend/unit/system/test_release_backup_contract.py",
+                "tests/backend/unit/system/test_release_local_contract.py",
+                "tests/backend/integration/system/test_migration.py",
+                "tests/backend/integration/system/test_migration_dictionary_forms.py",
+                "tests/backend/integration/system/test_migration_finance_profit.py",
+            }:
+                return nodeid
+            return super()._split_scope(nodeid)
+
+    return IsolatedDeployScheduling(config, log)
+
+
 def _provision_xdist_worker_db(base_url: str) -> None:
     """xdist worker 启动时建独立库并把 URL 存进模块全局（不写 os.environ）。
 

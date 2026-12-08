@@ -208,6 +208,21 @@ test "$(docker compose exec -T rate-limit redis-cli ping </dev/null)" = PONG
 curl -fsS --max-time 10 http://127.0.0.1/api/health | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("status")=="ok" and d.get("database_status")=="ok" and d.get("app_version")==sys.argv[1]' "$version"
 revision=$(docker compose exec -T db sh -c 'exec psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "BEGIN TRANSACTION READ ONLY; SELECT version_num FROM alembic_version; COMMIT;"' </dev/null)
 printf '%s\n%s\n%s\n%s\n' "$version" "$backend_image" "$frontend_image" "$revision"
+python3 - "$version" "$backend_image" "$frontend_image" <<'PY'
+import glob, json, re, sys
+commits = set()
+for path in glob.glob('/opt/heijin/releases/local-*/release.json'):
+    try:
+        with open(path, encoding='utf-8') as f:
+            record = json.load(f)
+        if (record.get('version'), record.get('backend_image'), record.get('frontend_image')) == tuple(sys.argv[1:]):
+            commit = record.get('commit')
+            if isinstance(commit, str) and re.fullmatch(r'[0-9a-f]{40}', commit):
+                commits.add(commit)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+print(next(iter(commits)) if len(commits) == 1 else '-')
+PY
 '''
     try:
         lines = call([*ssh_command(), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", SSH_TARGET, "bash", "-s"],
@@ -215,10 +230,10 @@ printf '%s\n%s\n%s\n%s\n' "$version" "$backend_image" "$frontend_image" "$revisi
     except subprocess.CalledProcessError as exc:
         hint = diagnose_ssh_route()
         raise RuntimeError("生产 SSH 或远端预检失败。" + hint) from exc
-    if (len(lines) != 4 or not all(re.fullmatch(r"sha256:[0-9a-f]{64}", x) for x in lines[1:3])
-            or not re.fullmatch(r"[A-Za-z0-9_]+", lines[3])):
+    if (len(lines) != 5 or not all(re.fullmatch(r"sha256:[0-9a-f]{64}", x) for x in lines[1:3])
+            or not re.fullmatch(r"[A-Za-z0-9_]+", lines[3]) or not re.fullmatch(r"(?:[0-9a-f]{40}|-)", lines[4])):
         raise ValueError("无法确认线上版本和可回滚镜像")
-    return {"version": lines[0], "backend_image": lines[1], "frontend_image": lines[2], "revision": lines[3]}
+    return {"version": lines[0], "backend_image": lines[1], "frontend_image": lines[2], "revision": lines[3], "commit": lines[4] if lines[4] != '-' else ''}
 
 
 def crosses_form_cleanup(revision: str) -> bool:
@@ -296,26 +311,103 @@ def candidate_state(production: dict[str, str]) -> tuple[str, str]:
     return commit, version
 
 
-def gate_commands() -> list[tuple[str, Path, list[str]]]:
+def release_diff_paths(base: str, commit: str) -> list[str] | None:
+    try:
+        subprocess.run(['git', 'merge-base', '--is-ancestor', base, commit], cwd=ROOT, check=True, capture_output=True)
+        result = subprocess.run(['git', 'diff', '--name-only', '-z', '--no-renames', base, commit], cwd=ROOT, check=True, capture_output=True)
+        paths = result.stdout.decode('utf-8').split('\0')
+        paths = sorted(set(filter(None, paths)))
+        if not paths or sum(len(p.encode('utf-8')) + 1 for p in paths) > 20000 or any(',' in p or '\n' in p or '\r' in p for p in paths):
+            return None
+        return paths
+    except (subprocess.SubprocessError, UnicodeError, OSError):
+        return None
+
+
+def backend_selection_understood(paths: list[str]) -> bool:
+    if not any(path.startswith('tests/backend/') for path in paths):
+        return True
+    env = dict(os.environ)
+    env['PYTHONPATH'] = os.pathsep.join((str(ROOT / 'dependencies/python313-runtime'), str(ROOT / 'backend')))
+    env['CI'] = 'true'
+    try:
+        result = subprocess.run([PY313, 'run_regression.py', 'changed', '--backend-only', '--list',
+                                 '--changed-paths', ','.join(paths)], cwd=ROOT / 'backend', env=env,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def release_test_plan(commit: str, production: dict) -> dict:
+    full = {'mode': 'full', 'base': None, 'paths': []}
+    base = production.get('commit')
+    if not isinstance(base, str) or not re.fullmatch(r'[0-9a-f]{40}', base):
+        return full
+    paths = release_diff_paths(base, commit)
+    if not paths:
+        return full
+    allowed = ('backend/app/', 'tests/backend/', 'frontend/src/', 'frontend/H5/',
+               'tests/frontend/', 'tests/e2e/', 'docs/')
+    if any(path != 'VERSION' and not path.startswith(allowed) for path in paths):
+        return full
+    for path in paths:
+        if path.startswith('tests/frontend/'):
+            parts = path.split('/')
+            if len(parts) < 5 or parts[2] not in ('unit', 'module'):
+                return full
+    if not backend_selection_understood(paths):
+        return full
+    return {'mode': 'selected', 'base': base, 'paths': paths}
+
+
+def validate_test_plan(plan: dict, commit: str, production: dict) -> None:
+    if plan != release_test_plan(commit, production):
+        raise ValueError('发布包测试计划与线上提交及完整差异不一致')
+
+
+def release_versions(commit: str, version: str, production: dict) -> dict:
+    def h5_version(revision: str) -> str:
+        value = git('show', f'{revision}:frontend/H5/VERSION').strip()
+        if not re.fullmatch(r'\d+\.\d+\.\d+', value):
+            raise ValueError('H5 版本格式无效')
+        return value
+
+    after = h5_version(commit)
+    before = None
+    base = production.get('commit')
+    if isinstance(base, str) and re.fullmatch(r'[0-9a-f]{40}', base):
+        try:
+            before = h5_version(base)
+        except (subprocess.SubprocessError, ValueError):
+            pass
+    return {'pc_before': production['version'], 'pc_after': version,
+            'h5_before': before, 'h5_after': after}
+
+
+def gate_commands(plan: dict | None = None) -> list[tuple[str, Path, list[str]]]:
     backend = ROOT / "backend"
     frontend = ROOT / "frontend"
     venv = backend / ".venv" / "bin"
+    selected = plan and plan.get('mode') == 'selected'
+    paths = ','.join(plan['paths']) if selected else ''
     return [
         ("测试依赖", ROOT, ["python3", "backend/scripts/setup_test_environment.py", "--check"]),
         ("后端静态检查", backend, [str(venv / "python3"), "run_regression.py", "lint"]),
         ("导入分层", backend, [str(venv / "lint-imports")]),
         ("共享层检查", backend, [str(venv / "python3"), "scripts/check_shared_layer.py"]),
         ("迁移基线", backend, ["bash", "scripts/check_baseline.sh"]),
-        ("后端全量", backend, [PY313, "run_regression.py", "ci", "--backend-only", "--parallel"]),
+        ("后端选测" if selected else "后端全量", backend, [*(["env", "CI=true"] if selected else []), PY313, "run_regression.py", "changed" if selected else "ci", "--backend-only", "--parallel", *(["--changed-paths", paths] if selected else [])]),
         ("前端类型检查", frontend, ["npm", "run", "check"]),
-        ("前端全量", frontend, ["npm", "run", "test:full:all"]),
+        ("前端选测" if selected else "前端全量", frontend, (["env", "TEST_CHANGED_PATHS=" + paths, "npm", "run", "test:changed"] if selected else ["npm", "run", "test:full:all"])),
         ("浏览器 E2E", frontend, ["npm", "run", "test:e2e", "--", "--workers=1"]),
         ("前端生产构建", frontend, ["npm", "run", "build"]),
     ]
 
 
-def required_gates() -> list[str]:
-    return ["依赖锁文件一致性", *[entry[0] for entry in gate_commands()],
+def required_gates(plan: dict | None = None) -> list[str]:
+    commands = gate_commands(plan) if plan else gate_commands()
+    return ["依赖锁文件一致性", *[entry[0] for entry in commands],
             "线上结构恢复演练", "镜像架构和内容"]
 
 
@@ -324,13 +416,17 @@ def validate_bundle(directory: Path) -> dict:
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
         version, commit = manifest["version"], manifest["commit"]
         production = manifest["production"]
+        plan = manifest['test_plan']
+        validate_test_plan(plan, commit, production)
+        if manifest['versions'] != release_versions(commit, version, production):
+            raise ValueError('发布包 PC 或 H5 版本与候选提交不一致')
         validate_candidate("dev", commit, commit, False, version, production["version"])
         for key in ("backend_image", "frontend_image"):
             if not re.fullmatch(r"sha256:[0-9a-f]{64}", production[key]):
                 raise ValueError("旧镜像标识无效")
         validate_form_review(production["revision"], manifest["form_config_sha256"])
         expected = [f"heijin-local-{part}:{version}-{commit[:12]}" for part in ("backend", "frontend")]
-        if manifest["images"] != expected or manifest["gates"] != required_gates():
+        if manifest["images"] != expected or manifest["gates"] != required_gates(plan):
             raise ValueError("发布包缺少完整门禁或镜像标识不匹配")
         if not re.fullmatch(r"[0-9a-f]{64}", manifest["schema_sha256"]):
             raise ValueError("结构快照校验值无效")
@@ -518,7 +614,7 @@ def run_serial_gate(cwd: Path, args: list[str], env: dict[str, str]) -> list[str
     return locations
 
 
-def run_gates(commit: str, version: str) -> tuple[list[str], str]:
+def run_gates(commit: str, version: str, plan: dict | None = None, versions: dict | None = None) -> tuple[list[str], str]:
     base_env = dict(os.environ)
     for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB"):
         base_env.pop(key, None)
@@ -533,15 +629,17 @@ def run_gates(commit: str, version: str) -> tuple[list[str], str]:
     run_dir = Path(tempfile.mkdtemp(prefix=f"{version}-{commit[:12]}-{started:%Y%m%dT%H%M%SZ}-", dir=reports))
     path = run_dir / "release-test-report.md"
 
-    commands = gate_commands()
+    commands = gate_commands(plan) if plan else gate_commands()
     gates = ["依赖锁文件一致性", *[entry[0] for entry in commands], "线上结构恢复演练"]
     statuses = {gate: "未执行" for gate in gates}
     durations: dict[str, float] = {}
     failures: dict[str, str] = {}
     test_locations: dict[str, list[str]] = {}
     by_title = {title: (cwd, args) for title, cwd, args in commands}
-    backend_titles = ["后端静态检查", "导入分层", "共享层检查", "迁移基线", "后端全量"]
-    frontend_titles = ["前端类型检查", "前端全量", "浏览器 E2E"]
+    backend_test = "后端选测" if plan and plan['mode'] == 'selected' else "后端全量"
+    frontend_test = "前端选测" if plan and plan['mode'] == 'selected' else "前端全量"
+    backend_titles = ["后端静态检查", "导入分层", "共享层检查", "迁移基线", backend_test]
+    frontend_titles = ["前端类型检查", frontend_test, "浏览器 E2E"]
 
     def check_candidate() -> None:
         if git("rev-parse", "HEAD") != commit or git("status", "--porcelain", "--untracked-files=normal"):
@@ -566,7 +664,7 @@ def run_gates(commit: str, version: str) -> tuple[list[str], str]:
     def run_command(title: str) -> None:
         cwd, args = by_title[title]
         try:
-            test_locations[title] = run_serial_gate(cwd, args, env if title in {"迁移基线", "后端全量"} else base_env)
+            test_locations[title] = run_serial_gate(cwd, args, env if title in {"迁移基线", backend_test} else base_env)
         except subprocess.CalledProcessError as exc:
             test_locations[title] = getattr(exc, "safe_locations", [])
             raise
@@ -597,7 +695,7 @@ def run_gates(commit: str, version: str) -> tuple[list[str], str]:
                     statuses[title] = "运行中"
                     start = time.time()
                     try:
-                        process = start_parallel_gate(cwd, args, env if title in {"迁移基线", "后端全量"} else base_env)
+                        process = start_parallel_gate(cwd, args, env if title in {"迁移基线", backend_test} else base_env)
                     except BaseException as exc:
                         statuses[title] = "中断" if isinstance(exc, KeyboardInterrupt) else "失败"
                         failures[title] = failure_detail(exc)
@@ -673,14 +771,18 @@ def run_gates(commit: str, version: str) -> tuple[list[str], str]:
         finished = datetime.now(timezone.utc)
         result = "通过" if succeeded else "失败"
         report = [
-            "# ERP 发布前全量测试报告",
+            "# ERP 发布前测试报告",
             "",
             "| 项目 | 内容 |",
             "| --- | --- |",
             f"| ERP 版本 | `{version}` |",
+            f"| PC 版本变化 | {versions['pc_before']} → {versions['pc_after']} |" if versions else "| PC 版本变化 | 未提供 |",
+            f"| H5 版本变化 | {versions['h5_before'] or '线上版本无法确认'} → {versions['h5_after']} |" if versions else "| H5 版本变化 | 未提供 |",
             f"| 候选提交 | `{commit}` |",
             "| 通道 | 本地发布 |",
-            "| 范围 | 后端全量、前端全量、浏览器 E2E 及发布预检 |",
+            f"| 范围 | {backend_test}、{frontend_test}、浏览器 E2E 全量及发布预检 |",
+            f"| 基准提交 | `{plan.get('base') or '无法确认，回退全量' if plan else '全量'}` |",
+            f"| 变更文件 | {', '.join(plan.get('paths', [])) if plan else '全量'} |",
             f"| 开始时间 | {started.isoformat(timespec='seconds')} |",
             f"| 结束时间 | {finished.isoformat(timespec='seconds')} |",
             f"| 结果 | {result} |",
@@ -718,7 +820,7 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def build_package(commit: str, version: str, production: dict[str, str], gates: list[str], schema_digest: str, form_digest: str | None) -> Path:
+def build_package(commit: str, version: str, production: dict[str, str], gates: list[str], schema_digest: str, form_digest: str | None, plan: dict | None = None, versions: dict | None = None) -> Path:
     out_root = ROOT / "outputs" / "local-release"
     out_root.mkdir(parents=True, exist_ok=True, mode=0o700)
     output = out_root / f"{version}-{commit[:12]}-{secrets.token_hex(4)}"
@@ -771,6 +873,10 @@ test "$(find "$sp" -maxdepth 1 \( -iname 'uvloop*' -o -iname 'httptools*' -o -in
             "images": tags, "schema_sha256": schema_digest, "form_config_sha256": form_digest,
             "sha256": {images.name: sha256(images), deployment.name: sha256(deployment)},
         }
+        if plan is not None:
+            manifest['test_plan'] = plan
+        if versions is not None:
+            manifest['versions'] = versions
         (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     return output
 
@@ -905,12 +1011,14 @@ def main() -> int:
         return 0
     form_digest = audit_production_form_cleanup(production["revision"]) if crosses_form_cleanup(production["revision"]) else None
     validate_form_review(production["revision"], form_digest)
-    gates, schema_digest = run_gates(commit, version)
+    plan = release_test_plan(commit, production)
+    versions = release_versions(commit, version, production)
+    gates, schema_digest = run_gates(commit, version, plan, versions)
     if remote_state() != production:
         raise RuntimeError("线上状态在检查期间发生变化，已中止")
     if candidate_state(production) != (commit, version):
         raise RuntimeError("候选提交发生变化，已中止")
-    output = build_package(commit, version, production, gates, schema_digest, form_digest)
+    output = build_package(commit, version, production, gates, schema_digest, form_digest, plan, versions)
     print(f"\n本地 CI 完成，待审核发布包：{output}\n尚未部署生产。")
     return 0
 

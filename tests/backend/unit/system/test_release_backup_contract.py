@@ -233,6 +233,8 @@ print(json.dumps({'status':'ok','database_status':'ok','app_version':'1.0.1' if 
             assert (tmp_path / "backed-up").exists() and (tmp_path / "deployed").exists()
             record = json.loads((root / ("releases/local-1.0.1-" + "c" * 12) / "release.json").read_text())
             assert record["version"] == "1.0.1" and record["previous_version"] == "1.0.0"
+            assert record["commit"] == "c" * 40
+            assert record["backend_image"] == backend_id and record["frontend_image"] == frontend_id
     finally:
         shutil.rmtree(stage)
 

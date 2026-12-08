@@ -98,7 +98,8 @@ def test_local_prepare_automatically_binds_audited_snapshot(monkeypatch, tmp_pat
     monkeypatch.setattr(module, "candidate_state", lambda _: ("a" * 40, "1.0.1"))
     monkeypatch.setattr(module, "audit_production_form_cleanup", lambda rev: events.append(("audit", rev)) or "d" * 64)
     monkeypatch.setattr(module, "run_gates", lambda *_: events.append(("gates",)) or ([], "b" * 64))
-    monkeypatch.setattr(module, "build_package", lambda *args: events.append(("package", args[-1])) or tmp_path)
+    monkeypatch.setattr(module, "release_versions", lambda *_: {'pc_before': '1.0.0', 'pc_after': '1.0.1', 'h5_before': None, 'h5_after': '1.0.0'})
+    monkeypatch.setattr(module, "build_package", lambda *args: events.append(("package", args[-3])) or tmp_path)
     assert module.main() == 0
     assert events == [("audit", "0005"), ("gates",), ("package", "d" * 64)]
 
@@ -226,6 +227,8 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
     monkeypatch.setattr(module, "remote_state", lambda: {"version": "1.0.0", "revision": "0007"})
     monkeypatch.setattr(module, "crosses_form_cleanup", lambda _revision: False)
     monkeypatch.setattr(module, "candidate_state", lambda _production: (commit, "1.0.1"))
+    versions = {'pc_before': '1.0.0', 'pc_after': '1.0.1', 'h5_before': None, 'h5_after': '1.0.0'}
+    monkeypatch.setattr(module, "release_versions", lambda *_: versions)
     bundles = []
 
     def build_package(*args):
@@ -241,7 +244,7 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
         else:
             assert module.main() == 0
 
-    expected_bundle = (commit, "1.0.1", {"version": "1.0.0", "revision": "0007"}, module.required_gates()[:-1], "b" * 64, None)
+    expected_bundle = (commit, "1.0.1", {"version": "1.0.0", "revision": "0007"}, module.required_gates()[:-1], "b" * 64, None, {'mode': 'full', 'base': None, 'paths': []}, versions)
     assert bundles == ([] if fail_e2e else [expected_bundle, expected_bundle])
 
     reports = sorted((tmp_path / "outputs/local-release/reports").glob("1.0.1-aaaaaaaaaaaa-*/release-test-report.md"))
@@ -250,6 +253,8 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
         report = path.read_text(encoding="utf-8")
         assert "ERP 版本 | `1.0.1`" in report
         assert f"候选提交 | `{commit}`" in report
+        assert "PC 版本变化 | 1.0.0 → 1.0.1" in report
+        assert "H5 版本变化 | 线上版本无法确认 → 1.0.0" in report
         assert "| 后端全量 | 通过 |" in report
         assert "| 前端全量 | 通过 |" in report
         assert "| 阶段耗时 | 秒 |" in report
@@ -506,7 +511,7 @@ def test_deploy_checks_0012_income_dictionary(after, success):
     assert (result.returncode == 0) is success, result.stderr
 
 
-def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path):
+def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path, monkeypatch):
     import hashlib
     import importlib.util
     import io
@@ -518,6 +523,8 @@ def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path):
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    versions = {'pc_before': '1.0.0', 'pc_after': '1.0.1', 'h5_before': None, 'h5_after': '1.0.0'}
+    monkeypatch.setattr(module, 'release_versions', lambda *_: versions)
     images = tmp_path / "images.tar.gz"
     images.write_bytes(b"images")
     source = tmp_path / "deployment.tar.gz"
@@ -534,10 +541,35 @@ def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path):
                        "frontend_image": "sha256:" + "c" * 64},
         "images": ["heijin-local-backend:1.0.1-aaaaaaaaaaaa", "heijin-local-frontend:1.0.1-aaaaaaaaaaaa"],
         "gates": module.required_gates(), "schema_sha256": "d" * 64, "form_config_sha256": None,
+        "test_plan": {"mode": "full", "base": None, "paths": []},
+        "versions": versions,
         "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (images, source)},
     }
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     assert module.validate_bundle(tmp_path)["commit"] == "a" * 40
+    manifest['versions'] = {**versions, 'h5_after': '9.9.9'}
+    (tmp_path / 'manifest.json').write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match='版本'):
+        module.validate_bundle(tmp_path)
+    manifest['versions'] = versions
+    manifest['production']['commit'] = 'b' * 40
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['frontend/src/workbench/example.tsx'])
+    selected = {'mode': 'selected', 'base': 'b' * 40, 'paths': ['frontend/src/workbench/example.tsx']}
+    manifest['test_plan'] = selected
+    manifest['gates'] = module.required_gates(selected)
+    (tmp_path / 'manifest.json').write_text(json.dumps(manifest))
+    assert module.validate_bundle(tmp_path)['test_plan'] == selected
+    manifest['test_plan'] = {**selected, 'paths': []}
+    (tmp_path / 'manifest.json').write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match='测试计划'):
+        module.validate_bundle(tmp_path)
+    del manifest['production']['commit']
+    manifest['gates'] = module.required_gates()
+    del manifest["test_plan"]
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError):
+        module.validate_bundle(tmp_path)
+    manifest["test_plan"] = {"mode": "full", "base": None, "paths": []}
     manifest["production"]["revision"] = "0005"
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="摘要"):
@@ -808,3 +840,85 @@ def test_consolidated_0011_only_allows_declared_dictionary_changes():
                     {**expected, "QUALITY_SEVERITY": before["QUALITY_SEVERITY"]}):
         with pytest.raises(ValueError):
             verify_0011_options(before, invalid, migration_applied=True)
+
+
+def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_diff(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_scope', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    candidate, base = 'a' * 40, 'b' * 40
+    assert module.release_test_plan(candidate, {}) == {'mode': 'full', 'base': None, 'paths': []}
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/src/workbench/example.tsx', 'VERSION'])
+    plan = module.release_test_plan(candidate, {'commit': base})
+    assert plan == {'mode': 'selected', 'base': base, 'paths': ['frontend/src/workbench/example.tsx', 'VERSION']}
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: None)
+    assert module.release_test_plan(candidate, {'commit': base})['mode'] == 'full'
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['backend/alembic/versions/0012.py'])
+    assert module.release_test_plan(candidate, {'commit': base})['mode'] == 'full'
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['tests/backend/unit/system/test_unmapped.py'])
+    monkeypatch.setattr(module, 'backend_selection_understood', lambda paths: False)
+    assert module.release_test_plan(candidate, {'commit': base})['mode'] == 'full'
+
+
+def test_release_plan_rejects_changed_manifest(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_plan_check', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/src/workbench/example.tsx'])
+    production = {'commit': 'b' * 40}
+    plan = module.release_test_plan('a' * 40, production)
+    module.validate_test_plan(plan, 'a' * 40, production)
+    with pytest.raises(ValueError):
+        module.validate_test_plan({**plan, 'paths': []}, 'a' * 40, production)
+
+
+def test_selected_release_gates_use_same_complete_diff():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_selected_gates', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    plan = {'mode': 'selected', 'base': 'b' * 40, 'paths': ['backend/app/finance/example.py', 'frontend/src/finance/Test.tsx']}
+    gates = {name: args for name, _, args in module.gate_commands(plan)}
+    paths = ','.join(plan['paths'])
+    assert gates['后端选测'][-2:] == ['--changed-paths', paths]
+    assert 'TEST_CHANGED_PATHS=' + paths in gates['前端选测']
+    assert gates['前端选测'][-2:] == ['run', 'test:changed']
+    assert 'test:e2e' in gates['浏览器 E2E']
+
+
+def test_release_diff_uses_ancestor_and_includes_both_sides_of_rename(tmp_path, monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_git_diff', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=tmp_path, text=True).strip()
+    git('init', '-q')
+    git('config', 'user.email', 'test@example.invalid')
+    git('config', 'user.name', 'Test')
+    (tmp_path / 'old').write_text('test')
+    git('add', 'old')
+    git('commit', '-qm', 'base')
+    base = git('rev-parse', 'HEAD')
+    git('mv', 'old', 'new')
+    git('commit', '-qm', 'rename')
+    head = git('rev-parse', 'HEAD')
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    assert module.release_diff_paths(base, head) == ['new', 'old']
+    assert module.release_diff_paths(head, base) is None
+
+
+def test_release_versions_report_pc_and_h5_with_unknown_baseline(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_versions', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    def fake_git(*args):
+        assert args[0] == 'show'
+        return {'a' * 40 + ':frontend/H5/VERSION': '1.0.2', 'b' * 40 + ':frontend/H5/VERSION': '1.0.1'}[args[1]]
+    monkeypatch.setattr(module, 'git', fake_git)
+    result = module.release_versions('a' * 40, '1.3.2', {'version': '1.3.1', 'commit': 'b' * 40})
+    assert result == {'pc_before': '1.3.1', 'pc_after': '1.3.2', 'h5_before': '1.0.1', 'h5_after': '1.0.2'}
+    assert module.release_versions('a' * 40, '1.3.2', {'version': '1.3.1'})['h5_before'] is None

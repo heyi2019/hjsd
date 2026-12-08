@@ -198,6 +198,12 @@ def apply(stage: Path, version: str, commit: str, previous: str,
             running = set(output(["docker", "compose", "ps", "--status", "running", "--services"]).splitlines())
             if not {"backend", "frontend", "db", "rate-limit"}.issubset(running):
                 raise RuntimeError("部署后服务未全部运行")
+            for service in ("backend", "frontend"):
+                container = output(["docker", "compose", "ps", "-q", service])
+                running_image = output(["docker", "inspect", "--format", "{{.Image}}", container])
+                expected_image = output(["docker", "image", "inspect", "--format", "{{.Id}}", f"heijin-{service}:{version}"])
+                if not container or running_image != expected_image:
+                    raise RuntimeError("部署后运行镜像与候选镜像不一致")
         except Exception:
             print(f"部署失败；容器或配置可能已变化，已保留现场和备份，请先检查后再回滚：{history}", file=sys.stderr)
             raise
@@ -208,6 +214,8 @@ def apply(stage: Path, version: str, commit: str, previous: str,
             raise
         record = {"version": version, "commit": commit, "previous_version": previous,
                   "previous_backend_image": backend_id, "previous_frontend_image": frontend_id,
+                  "backend_image": output(["docker", "image", "inspect", "--format", "{{.Id}}", f"heijin-backend:{version}"]),
+                  "frontend_image": output(["docker", "image", "inspect", "--format", "{{.Id}}", f"heijin-frontend:{version}"]),
                   "published_at": datetime.now(timezone.utc).isoformat()}
         (history / "release.json").write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
         print(f"部署和健康检查完成；记录与回滚配置：{history}", flush=True)

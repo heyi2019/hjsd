@@ -15,7 +15,10 @@
 .company-profit-settings__actions {
   display: flex;
   justify-content: flex-start;
+  flex-wrap: wrap;
 }
+
+.company-profit-settings__actions .ant-space-item { max-width: 100%; }
 
 @media (max-width: 480px) {
   .company-profit-settings__fields {
@@ -25,5 +28,6 @@
 }
 
 .company-profit-settings__actions .ant-btn {
-  min-width: 108px;
+  min-width: min(108px, 100%);
+  max-width: 100%;
 }

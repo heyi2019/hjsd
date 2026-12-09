@@ -30,6 +30,10 @@ def set_person_allocations(
     """按人分润：姓名 + 比例或金额（二者都选填，同一行不可同时填）。"""
     if not items:
         raise Validation("分润不能为空", details={"field": "items"})
+    # 公司比例恒来自规则/配置，不信任客户端在公司行提交的 rate。
+    if company_rate_override is None:
+        raise Validation("分润规则公司比例未配置")
+    company_rate = company_rate_override
 
     total_rate = Decimal("0")
     total_amount = Decimal("0")
@@ -55,6 +59,7 @@ def set_person_allocations(
             company_rows += 1
             if company_rows > 1:
                 raise Validation("公司归属只能有一行", details={"field": "items"})
+            # 公司比例恒来自配置（company_rate），公司行提交的 rate 填值不参与人员比例合计。
         else:
             # 去重键与 DB 唯一约束 uq_order_profit_alloc(order_id, allocation_type, user_id, role) 对齐：
             # 同一人可担任多个角色（如既做销售又做服务），但不能在同一角色下拿两份。
@@ -65,7 +70,7 @@ def set_person_allocations(
                 )
             person_roles.add((int(user_id), role))
             user_ids.add(int(user_id))
-        total_rate += rate
+            total_rate += rate
         total_amount += amount
 
     existing_user_ids = {
@@ -111,10 +116,10 @@ def set_person_allocations(
                 "固定金额与比例换算后的分润合计不能超过订单利润",
                 details={"total_amount": str(total_amount + rate_amount), "profit": str(profit)},
             )
-    elif total_rate != Decimal("100.00"):
+    elif total_rate + company_rate != Decimal("100.00"):
         raise Validation(
-            "有效分配比例合计必须为 100%",
-            details={"total": str(total_rate), "items": len(items)},
+            "有效分配比例合计必须为 100%（人员比例 + 公司比例）",
+            details={"total": str(total_rate + company_rate), "items": len(items)},
         )
 
     for old in session.scalars(
@@ -138,9 +143,7 @@ def set_person_allocations(
         session.add(row)
         created.append(row)
     # 按人录入也保存当时的公司比例，供以后调整比例时保留原分配口径。
-    if company_rate_override is None:
-        raise Validation("分润规则公司比例未配置")
-    company_rate = company_rate_override
+    # company_rate 已在函数开头确定（恒来自配置），公司行落库即用该配置值。
     company = next((row for row in created if row.user_id is None), None)
     if company is None:
         company = OrderProfitAllocation(order_id=order.id, user_id=None, role="OWNER", allocation_type=None)

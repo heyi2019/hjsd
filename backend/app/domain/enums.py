@@ -399,7 +399,7 @@ class AuditAction(StrEnum):
     DELIVER_CREATE = "DELIVER_CREATE"
     REBATE_CREATE = "REBATE_CREATE"
     REBATE_UPDATE = "REBATE_UPDATE"
-    REBATE_DELETE = "REBATE_DELETE"
+    REBATE_DELETE = "REBATE_DELETE"  # 误登记返点撤销已下线（12-10）：不再写入，保留枚举值仅供历史 audit_logs 正确显示
     # 分次结算模型层已下线（11-05）：以下三个动作不再写入，保留枚举值仅供
     # 历史 audit_logs 正确显示（前端 labels.ts 有对应中文标签）。
     REBATE_SETTLE = "REBATE_SETTLE"
@@ -410,7 +410,7 @@ class AuditAction(StrEnum):
     CASHFLOW_CREATE = "CASHFLOW_CREATE"
     CASHFLOW_UPDATE = "CASHFLOW_UPDATE"
     CASHFLOW_DELETE = "CASHFLOW_DELETE"
-    CASHFLOW_REVERSE = "CASHFLOW_REVERSE"
+    CASHFLOW_REVERSE = "CASHFLOW_REVERSE"  # 资金流水冲销已下线（12-10）：不再写入，保留枚举值仅供历史 audit_logs 正确显示
     TRANSFER_CREATE = "TRANSFER_CREATE"
     TRANSFER_REPAIR = "TRANSFER_REPAIR"
     USER_CREATE = "USER_CREATE"

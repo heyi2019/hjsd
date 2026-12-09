@@ -1,0 +1,88 @@
+"""库存台账查询计划优化 + 编号/中文标签模糊搜 GIN 索引（A+B+C 档合并为单次迁移 0013）。
+
+本轮性能优化原拆成 0013/0014/0015 三次迁移，因都未上线，按「每次升级只 +1 个
+数据库迁移版本」纪律合并为单一 0013（down_revision=0012，线上 0012 升级直接到 0013）。
+
+- A（索引）：stocks.inventory_status / orders.status / stocks.inventory_entry_at 补 btree 索引，
+  消除库存台账/工作台提醒/在途成本第一步的 Seq Scan。
+- B（json→jsonb）：orders.account_snapshot / orders.form_extra 改 jsonb，消除逐行重解析、
+  cast(json as jsonb) 隐式转换，且 jsonb 可建 GIN。
+- C（模糊搜 GIN）：stocks.stock_no / orders.order_no 建 pg_trgm GIN；account_snapshot 的
+  game_type_label / channel_region_label（中文标签）建表达式 pg_trgm GIN，中文关键词模糊搜命中索引。
+
+全新库由基线 0001 的 create_all 直接建出（扩展已在 create_all 前安装），本迁移对已有库幂等。
+"""
+import sqlalchemy as sa
+from sqlalchemy import inspect
+from sqlalchemy.dialects import postgresql
+
+from alembic import op
+
+revision = "0013"
+down_revision = "0012"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    # C：pg_trgm 扩展（trgm 索引依赖，幂等安装）
+    op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+
+    # B：json → jsonb（幂等：已是 jsonb 则跳过；兼容全新库 create_all 已建 jsonb）
+    bind = op.get_bind()
+    order_columns = {column["name"]: column["type"] for column in inspect(bind).get_columns("orders")}
+    for column_name in ("account_snapshot", "form_extra"):
+        if not isinstance(order_columns[column_name], postgresql.JSONB):
+            op.alter_column(
+                "orders",
+                column_name,
+                existing_type=postgresql.JSON(),
+                type_=postgresql.JSONB(),
+                existing_nullable=True,
+                postgresql_using=f"{column_name}::jsonb",
+            )
+
+    # A：btree 索引（幂等）
+    op.create_index("ix_accounts_inventory_status", "stocks", ["inventory_status"], if_not_exists=True)
+    op.create_index("ix_accounts_inventory_entry_at", "stocks", ["inventory_entry_at"], if_not_exists=True)
+    op.create_index("ix_orders_status", "orders", ["status"], if_not_exists=True)
+
+    # C：编号模糊搜 trgm GIN
+    op.create_index(
+        "ix_accounts_stock_no_trgm",
+        "stocks",
+        ["stock_no"],
+        postgresql_using="gin",
+        postgresql_ops={"stock_no": "gin_trgm_ops"},
+        if_not_exists=True,
+    )
+    op.create_index(
+        "ix_orders_order_no_trgm",
+        "orders",
+        ["order_no"],
+        postgresql_using="gin",
+        postgresql_ops={"order_no": "gin_trgm_ops"},
+        if_not_exists=True,
+    )
+
+    # C：中文标签模糊搜表达式 GIN（JSONB 提取表达式）
+    op.create_index(
+        "ix_orders_snapshot_game_type_label_trgm",
+        "orders",
+        [sa.literal_column("(account_snapshot ->> 'game_type_label')").label("game_type_label")],
+        postgresql_using="gin",
+        postgresql_ops={"game_type_label": "gin_trgm_ops"},
+        if_not_exists=True,
+    )
+    op.create_index(
+        "ix_orders_snapshot_channel_region_label_trgm",
+        "orders",
+        [sa.literal_column("(account_snapshot ->> 'channel_region_label')").label("channel_region_label")],
+        postgresql_using="gin",
+        postgresql_ops={"channel_region_label": "gin_trgm_ops"},
+        if_not_exists=True,
+    )
+
+
+def downgrade() -> None:
+    raise RuntimeError("不能自动降级；回退需恢复迁移前备份")

@@ -101,6 +101,9 @@
 .studio-ledger-modal .studio-ledger-form .ant-form-item-label > label {
   height: auto;
   min-height: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   padding-top: 0;
   /* font-size / color 必须 !important：antd-adapter.css 用
      `:where(.ant-form-item-label > label){ font: var(--font-body-s) !important }`

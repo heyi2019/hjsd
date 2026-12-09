@@ -469,17 +469,23 @@
   }
   .business-registration-modal .ant-form-item-row {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
     align-items: center;
     column-gap: var(--space-2);
   }
   .business-registration-modal .ant-form-item-label {
-    width: max-content !important;
-    min-width: max-content;
-    max-width: none;
+    width: auto !important;
+    min-width: 0;
+    max-width: 100%;
     flex: 0 0 auto !important;
     padding-inline-end: 0 !important;
     overflow: visible;
+  }
+  .business-registration-modal .ant-form-item-label > label {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .business-registration-modal .ant-form-item-control {
     min-width: 0;

@@ -1,4 +1,4 @@
-import { Button, Modal, Spin, Typography } from "antd";
+import { Modal, Spin } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { OrderDetail } from "./OrderDetail";
 import "./OrderDetailDialog.css";
@@ -11,6 +11,7 @@ import type { Order } from "../../../shared/api/types/orders";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
 import { UnboundOrderDetail } from "../../orders/UnboundOrderDetail";
+import { ErrorBanner } from "../../../shared/ui";
 
 export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged }: { orderId: number; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {
   const mobile = useMobileViewport();
@@ -58,7 +59,7 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
   return (
     <Modal open wrapClassName={mobile ? "order-detail-dialog mobile-order-detail" : "order-detail-dialog"} title="订单详情" onCancel={onClose} footer={null} width={mobile ? "100%" : 1200} destroyOnHidden>
       {loading || resolvedOrderId !== orderId ? <div className="order-detail-dialog__loading"><Spin /></div> : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
-        <div><Typography.Text type="warning">{error ?? "订单详情加载失败"}</Typography.Text><Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button></div>
+        <ErrorBanner error={{ message: error ?? "订单详情加载失败" }} onRetry={() => setAttempt((n) => n + 1)} />
       ) : <OrderDetail onCashflowChanged={() => {
         if (currentView.current.orderId === orderId && currentView.current.detail === detail) setAttempt((n) => n + 1);
         onChanged?.();

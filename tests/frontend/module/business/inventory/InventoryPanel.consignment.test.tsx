@@ -40,10 +40,11 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
-  it("上架记录为三级标题，便于按标题浏览详情", async () => {
+  it("上架记录保留可访问区域，不显示重复标题", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }] } as never);
     renderLight(<OrderConsignmentModal account={accounts[0] as Account} orderId={21} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
-    expect(await screen.findByRole("heading", { name: "已上架记录", level: 3 })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "已上架记录" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "已上架记录" })).not.toBeInTheDocument();
   });
   it.each([false, true])("寄售平台默认项按已上架状态处理：已上架=%s", async (alreadyListed) => {
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set) => set.code === "INTERMEDIARY_PLATFORM"

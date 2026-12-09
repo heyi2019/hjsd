@@ -83,7 +83,7 @@ export function MobileOrdersList({ rows, columns, loading, error, page, pageSize
             {visible.has("order_no") && <span>{order.order_no}</span>}
             {visible.has("customers") && order.customers?.length ? <span className="orders-mobile-row__customers">{formatOrderCustomers(order.customers)}</span> : null}
             {summary(order)}
-            {visible.has("allocation_status") && <span>分润状态 {order.allocation_status ? ALLOCATION_STATUS_LABEL[order.allocation_status] : "—"}</span>}
+            {visible.has("allocation_status") && <span>分润状态 {order.allocation_status ? <StatusTag status={order.allocation_status} label={ALLOCATION_STATUS_LABEL[order.allocation_status]} color={order.allocation_status === "allocated" ? "green" : "red"} /> : "—"}</span>}
           </span>
           <RightOutlined className="orders-mobile-row__arrow" aria-hidden />
         </button>;

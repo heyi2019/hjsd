@@ -23,7 +23,7 @@ export async function resolveCancellationOperators(
   }
 }
 
-export const ALLOCATION_STATUS_LABEL = { pending: "待分润", allocated: "已分润" } as const;
+export const ALLOCATION_STATUS_LABEL = { pending: "未分润", allocated: "已分润" } as const;
 
 export type BusinessFilterKey = "all" | "HS" | "TH" | "DG";
 export type BusinessModeFilterKey = "all" | "SELF" | "DISTRIBUTION";

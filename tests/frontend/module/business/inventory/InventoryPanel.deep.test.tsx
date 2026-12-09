@@ -366,6 +366,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     const modal = await screen.findByRole("dialog");
     expect(await within(modal).findByRole("img", { name: "作图1" })).toHaveAttribute("src", "data:image/png;base64,cHJvZmlsZQ==");
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(21, { fresh: true });
+    await ui.click(within(modal).getByRole("button", { name: "编辑" }));
     await ui.click(within(modal).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(21, expect.objectContaining({
       profile: { account_images: ["data:image/png;base64,cHJvZmlsZQ=="] },

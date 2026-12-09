@@ -44,7 +44,7 @@ export function useLedgerColumns(actions: LedgerActionContext) {
     { title: "在手时间", key: "in_hand_time", width: "var(--col-w-80)", ellipsis: true, render: (_v, order) => order.in_hand_time ?? "-" },
     { title: "订单状态", dataIndex: "status", width: "var(--col-w-80)", ellipsis: true, render: (v: string) => <StatusTag status={v} optionSet="ORDER_STATUS" /> },
     { title: "库存状态", dataIndex: "account_status", width: "var(--col-w-80)", ellipsis: true, render: (v: string | null) => v ? <StatusTag status={v} label={ACCOUNT_STATUS_LABEL[v] ?? v} /> : "-" },
-    { title: "分润状态", dataIndex: "allocation_status", width: "var(--col-w-80)", ellipsis: true, render: (_, order) => order.allocation_status ? ALLOCATION_STATUS_LABEL[order.allocation_status] : "—" },
+    { title: "分润状态", dataIndex: "allocation_status", width: "var(--col-w-80)", ellipsis: true, render: (_, order) => order.allocation_status ? <StatusTag status={order.allocation_status} label={ALLOCATION_STATUS_LABEL[order.allocation_status]} color={order.allocation_status === "allocated" ? "green" : "red"} /> : "—" },
     { title: "利润", dataIndex: "profit_base", width: "var(--col-w-90)", align: "right", ellipsis: true, render: (_v, order) => {
       const profit = getLedgerProfit(order);
       return profit == null ? "-" : `¥${money(profit)}`;

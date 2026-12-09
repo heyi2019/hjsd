@@ -24,13 +24,31 @@
   margin-top: -4px;
 }
 
-.consignment-records-title {
-  font-size: inherit;
+.inventory-consignment-records-table .ant-table-content > table {
+  min-width: 0 !important;
+}
+
+.consignment-record-actions .ant-btn {
+  padding-inline: 0;
+}
+
+.business-registration-modal .inventory-consignment-records-table .ant-form-item {
+  margin-bottom: 0;
+}
+
+.business-registration-modal .inventory-consignment-records-table .ant-form-item .ant-form-item-row {
+  grid-template-columns: minmax(0, 1fr) !important;
+  column-gap: 0;
+}
+
+.business-registration-modal .inventory-consignment-records-table .ant-form-item-control {
+  grid-column: 1;
 }
 
 .inventory-consignment-records-table .ant-table-thead > tr > th,
 .inventory-consignment-records-table .ant-table-tbody > tr > td {
   padding: var(--space-1-half) var(--space-2-half);
+  padding-inline: var(--space-2) !important;
   line-height: 1.35;
 }
 

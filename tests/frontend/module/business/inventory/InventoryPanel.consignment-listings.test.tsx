@@ -117,6 +117,36 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     expect(await screen.findByText("盼之")).toBeInTheDocument();
   });
 
+  it("上架记录逐行编辑价格，保存时保留事件原值并刷新记录", async () => {
+    const event = { id: 901, amount: "0.00", note: "寄售上架：盼之", occurred_at: "2026-10-12T09:10:00", operator: "管理员", operator_user_ids: [1], form_extra: { operation_type: "CONSIGNMENT", consignment_platforms: ["盼之"], consignment_price: "100.00", listed_at: "2026-10-12T09:10:00" } };
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1, status: "IN_STOCK" }, orders: [{ order_id: 22, order_no: "DG-2026-0003", status: "ACTIVE", active_consignments: [{ event_id: 901, platform: "盼之", price: "100.00", listed_at: event.occurred_at }], events: [event] }] } as never);
+    vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
+    renderConsignment();
+    const row = (await screen.findByText("盼之")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "编辑" }));
+    const price = within(row).getByLabelText("编辑寄售价格");
+    await ui.clear(price);
+    await ui.type(price, "150");
+    await ui.click(within(row).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(22, expect.objectContaining({
+      events: [expect.objectContaining({ id: 901, expected_amount: "0.00", amount: "0.00", expected: expect.objectContaining({ form_extra: event.form_extra }), form_extra: expect.objectContaining({ consignment_price: "150" }) })],
+    })));
+    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledTimes(2));
+  });
+
+  it("取消上架记录编辑保留上方登记草稿且不写入", async () => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1, status: "IN_STOCK" }, orders: [{ order_id: 22, order_no: "DG-2026-0003", status: "ACTIVE", active_consignments: [{ event_id: 901, platform: "盼之", price: "100.00", listed_at: "2026-10-12T09:10:00" }], events: [{ id: 901, amount: "0.00", operator: "管理员", form_extra: { operation_type: "CONSIGNMENT", consignment_platforms: ["盼之"] } }] }] } as never);
+    renderConsignment();
+    const row = (await screen.findByText("盼之")).closest("tr")!;
+    await ui.type(screen.getByLabelText("寄售价格"), "345");
+    await ui.click(within(row).getByRole("button", { name: "编辑" }));
+    await ui.clear(within(row).getByLabelText("编辑寄售价格"));
+    await ui.click(within(row).getByRole("button", { name: "取消" }));
+    expect(screen.getByLabelText("寄售价格")).toHaveValue("345");
+    expect(within(row).getByText("100.00")).toBeVisible();
+    expect(ordersApi.updateExecution).not.toHaveBeenCalled();
+  });
+
   it("已上架记录显示对应操作人，并可下架选中的平台", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: { id: 1, status: "IN_STOCK" },
@@ -323,7 +353,7 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
 
     renderConsignment();
 
-    expect(await screen.findByText("已上架记录")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "已上架记录" })).toBeInTheDocument();
     // VOID 账号按源码逻辑清空列表；不得渲染平台名
     await waitFor(() => expect(screen.queryByText("寄售平台A")).not.toBeInTheDocument());
   });

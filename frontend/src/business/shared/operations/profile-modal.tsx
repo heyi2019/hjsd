@@ -1,5 +1,5 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { Form, Input, Space, Upload } from "antd";
+import { Button, Form, Input, Space, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import dayjs from "dayjs";
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -37,6 +37,8 @@ export function OrderProfileModal({
   const descriptionId = useId();
   const [description, setDescription] = useState("");
   const [images, setImages] = useState<UploadFile[]>([]);
+  const [hasExisting, setHasExisting] = useState(false);
+  const [editing, setEditing] = useState(false);
   const targetKey = `${target?.account.id ?? "closed"}:${target?.orderId ?? target?.account.source_order_id ?? "none"}:${target?.mode ?? "none"}`;
   const write = useKeyedAsyncAction("profile", targetKey);
   const saving = write.pending;
@@ -52,6 +54,9 @@ export function OrderProfileModal({
   useLayoutEffect(() => {
     if (!target) return;
     const { account } = target;
+    const existing = target.mode === "images" ? Boolean(account.account_images?.length) : Boolean(account.account_description?.trim());
+    setHasExisting(existing);
+    setEditing(!existing);
     initialProfile.current = {
       description: account.account_description ?? null,
       images: account.account_images ? [...account.account_images] : null,
@@ -66,6 +71,16 @@ export function OrderProfileModal({
     setValidationError(null);
     form.resetFields();
   }, [form, targetKey]);
+
+  function cancelEdit() {
+    setDescription(initialProfile.current.description ?? "");
+    setImages((initialProfile.current.images ?? []).slice(0, 9).map((url, index) => ({
+      uid: `${target?.account.id}-${index}`, name: `作图${index + 1}`, status: "done", url,
+    })));
+    setValidationError(null);
+    form.resetFields();
+    setEditing(false);
+  }
 
   async function imageValues(): Promise<string[]> {
     return (await Promise.all(images.slice(0, 9).map(async (file) => {
@@ -137,23 +152,26 @@ export function OrderProfileModal({
       mobileCard
       open={Boolean(target)}
       title={target.mode === "images" ? "作图" : "描述"}
-      okText="保存"
-      cancelText="取消"
-      cancelButtonProps={{ style: { display: "none" } }}
+      okText={hasExisting && !editing ? "编辑" : "保存"}
+      footer={(_, { OkBtn }) => <>
+        {hasExisting && editing ? <Button disabled={saving} onClick={cancelEdit}>取消</Button> : null}
+        <OkBtn />
+      </>}
       confirmLoading={saving}
-      okButtonProps={{ disabled: !employeesReady }}
+      okButtonProps={{ disabled: saving || (editing && !employeesReady) }}
       onCancel={close}
-      onOk={() => void save()}
+      onOk={() => { if (hasExisting && !editing) setEditing(true); else void save(); }}
     >
       <InlineError error={validationError} />
       {employeeError ? <ErrorBanner error={{ ...normalizeError(employeeError), message: `员工目录加载失败：${normalizeError(employeeError).message}` }} retrying={employeesLoading} onRetry={() => { void reloadFresh().catch(() => undefined); }} /> : null}
       <InventoryAccountSummary account={target.account} />
-      <BusinessRegistrationForm layout="horizontal" labelAlign="left" labelCol={{ flex: "108px" }} wrapperCol={{ flex: "auto" }} form={form} disabled={saving}>
+      <BusinessRegistrationForm layout="horizontal" labelAlign="left" labelCol={{ flex: "108px" }} wrapperCol={{ flex: "auto" }} form={form} disabled={saving || !editing}>
         <BusinessRegistrationSection title={target.mode === "images" ? "作图信息" : "描述信息"}>
       {target.mode === "images" ? (
         <Space className="order-profile-description-editor" direction="vertical" size="middle">
           <Upload
-            disabled={saving}
+            disabled={saving || !editing}
+            showUploadList={{ showRemoveIcon: editing && !saving }}
             listType="picture-card"
             accept="image/*"
             maxCount={9}
@@ -161,8 +179,7 @@ export function OrderProfileModal({
             beforeUpload={() => false}
             onChange={({ fileList }) => setImages(fileList.slice(0, 9))}
           >
-            <span aria-hidden="true">＋</span>
-            <div>添加图片</div>
+            {editing ? <><span aria-hidden="true">＋</span><div>添加图片</div></> : null}
           </Upload>
         </Space>
       ) : (
@@ -171,7 +188,7 @@ export function OrderProfileModal({
             <label htmlFor={descriptionId}>账号描述</label>
             <Input.TextArea
               id={descriptionId}
-              disabled={saving}
+              disabled={saving || !editing}
               rows={8}
               maxLength={400}
               showCount

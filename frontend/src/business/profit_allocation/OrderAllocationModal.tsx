@@ -43,6 +43,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     allocationForm,
     allocationIsLoss,
     allocationOpen,
+    allocationSaved,
     allocationProfit,
     allocationOrderProfit,
     companyRateEditable,
@@ -67,11 +68,16 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
   const [writeError, setWriteError] = useState<NormalizedError | null>(null);
   const clearError = useCallback(() => setWriteError(null), []);
   const [showOrderDetail, setShowOrderDetail] = useState(false);
+  const [editingSaved, setEditingSaved] = useState(false);
+  const editSnapshot = useRef<Record<string, unknown> | null>(null);
+  const peopleSnapshot = useRef<RemainderRecipient[]>([]);
   const editedInputs = useRef<Record<number, "rate" | "amount">>({});
   const configuredPeople = useRef<RemainderRecipient[]>([]);
   useEffect(() => {
     clearError();
     setShowOrderDetail(false);
+    setEditingSaved(false);
+    editSnapshot.current = null;
     editedInputs.current = {};
     const rows = allocationForm.getFieldValue("allocations") as AllocationFormRow[] | undefined;
     const people = (rows ?? []).flatMap((row): RemainderRecipient[] => {
@@ -81,6 +87,20 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     const saved = savedRemainderRecipient && people.find((person) => person.allocation_type === savedRemainderRecipient.allocation_type && person.user_id === savedRemainderRecipient.user_id);
     configuredPeople.current = saved ? [...people.filter((person) => person !== saved), saved] : people;
   }, [allocationOpen, actionOrder?.id, allocationForm, savedRemainderRecipient, clearError]);
+
+  const startEditing = () => {
+    editSnapshot.current = allocationForm.getFieldsValue(true) as Record<string, unknown>;
+    peopleSnapshot.current = [...configuredPeople.current];
+    setEditingSaved(true);
+  };
+  const cancelEditing = () => {
+    allocationForm.resetFields();
+    if (editSnapshot.current) allocationForm.setFieldsValue(editSnapshot.current);
+    configuredPeople.current = [...peopleSnapshot.current];
+    editedInputs.current = {};
+    clearError();
+    setEditingSaved(false);
+  };
 
   const rememberPerson = (person: RemainderRecipient) => {
     configuredPeople.current = [
@@ -154,10 +174,15 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       fieldCount={21}
       open={allocationOpen}
       confirmLoading={write.pending}
+      okText={allocationSaved ? editingSaved ? "保存" : "编辑" : "确定"}
       okButtonProps={{ disabled: !ruleConfigured || Boolean(allocationBlockReason) }}
+      footer={(_, { OkBtn }) => <>
+        {allocationSaved && editingSaved ? <Button disabled={write.pending} onClick={cancelEditing}>取消</Button> : null}
+        <OkBtn />
+      </>}
       wrapClassName="allocation-modal"
       onCancel={finishAllocation}
-      onOk={() => void allocationForm.submit()}
+      onOk={allocationSaved && !editingSaved ? startEditing : () => allocationForm.submit()}
     >
       <ErrorBanner error={writeError} />
       {actionOrder ? <InventoryAccountSummary order={actionOrder} /> : null}
@@ -168,7 +193,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
         wrapperCol={{ flex: "auto" }}
         scope="ALLOCATION"
         form={allocationForm}
-        disabled={write.pending}
+        disabled={write.pending || (allocationSaved && !editingSaved)}
         onFinish={(values) => void submitAllocations(values as AllocationFormValues)}
       >
         <Alert
@@ -183,7 +208,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
               <span>{companyRateEditable || !ruleConfigured ? "订单利润：" : "可分配利润："}<MoneyText value={companyRateEditable || !ruleConfigured ? allocationOrderProfit : allocationProfit} tone="auto" strong />
                 {allocationIsLoss ? "（亏损）金额分润请填负数，表示该人分担的亏损额" : null}
               </span>
-              <Button htmlType="button" onClick={() => setShowOrderDetail(true)}>查看订单详情</Button>
+              <Button htmlType="button" disabled={false} onClick={() => setShowOrderDetail(true)}>查看订单详情</Button>
             </span>
           )}
         />

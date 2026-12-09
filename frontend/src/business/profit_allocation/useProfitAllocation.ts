@@ -13,6 +13,7 @@ import { unconfiguredCompanyRate } from "./allocationResponse";
 
 export function useProfitAllocation(selectedOrder: Order | null, actionRequest: LatestRequest) {
   const [allocationOpen, setAllocationOpen] = useState(false);
+  const [allocationSaved, setAllocationSaved] = useState(false);
   const [allocationForm] = Form.useForm();
   /** 扣除公司配置比例后的可分配利润，负数表示可分配的亏损分担额。 */
   const [allocationProfit, setAllocationProfit] = useState<string>("0");
@@ -66,6 +67,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
       setNeedsAdjustment(result.needs_adjustment);
       setAllocationBlockReason(result.allocation_allowed ? null : result.allocation_block_reason ?? "当前订单不能配置分润");
       setSavedRemainderRecipient(result.remainder_recipient ?? null);
+      setAllocationSaved(result.items.length > 0);
       setAllocationOpen(true);
     } catch (error) {
       if (actionRequest.isCurrent(session)) appMessage.error(normalizeError(error).message);
@@ -81,7 +83,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
 
   return {
     actionOrder, allocationCandidates, allocationForm, allocationIsLoss, companyRateEditable, companyRateConfigured, ruleConfigured, needsAdjustment, allocationBlockReason, savedRemainderRecipient,
-    allocationOpen, allocationProfit, allocationOrderProfit, closeAllocations,
+    allocationOpen, allocationSaved, allocationProfit, allocationOrderProfit, closeAllocations,
     getAllocationSession, employeeOptions, openAllocations, allocationOverrideFlags,
   };
 }

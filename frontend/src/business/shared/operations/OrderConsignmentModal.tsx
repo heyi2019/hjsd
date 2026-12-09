@@ -1,12 +1,13 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号寄售：每次只登记一个中介平台及其实际上架时间。 */
-import { Form } from "antd";
+import { Form, Space } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
+import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import { normalizeError } from "../../../shared/api/client";
 import { useOptionSetResource } from "../../../shared/lib/optionSets";
 import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, Select } from "../../../shared/ui";
@@ -14,7 +15,7 @@ import { moneyRules } from "../../../shared/lib/validators";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
-import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
+import { EmployeeSelectControl, ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
@@ -25,7 +26,7 @@ import { OrderPlatformOffsaleModal } from "./offsale-modal";
 import "./consignment-modal.css";
 import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
 
-type ListedPlatform = ConsignmentListing & { operator: string };
+type ListedPlatform = ConsignmentListing & { operator: string; event?: AccountExecutionEvent };
 
 export function OrderConsignmentModal(props: {
   account: Account | null;
@@ -39,6 +40,8 @@ export function OrderConsignmentModal(props: {
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
   const [listed, setListed] = useState<ListedPlatform[]>([]);
+  const [editTarget, setEditTarget] = useState<ListedPlatform | null>(null);
+  const [editForm] = Form.useForm();
   const [offsaleTarget, setOffsaleTarget] = useState<{ listing: ListedPlatform; sessionToken: number } | null>(null);
   const [listingReady, setListingReady] = useState(false);
   const listingKey = useRef<string | null>(null);
@@ -82,7 +85,7 @@ export function OrderConsignmentModal(props: {
     if (!requestGeneration.isCurrent(generation)) return;
     const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
     setSourceOrderId(sourceOrder?.order_id ?? null);
-    const current = detail.account.status === "VOID" || !sourceOrder ? [] : consignmentListings([sourceOrder]).map((item) => ({ ...item, operator: item.operator || "-" }));
+    const current = detail.account.status === "VOID" || !sourceOrder ? [] : consignmentListings([sourceOrder]).map((item) => ({ ...item, operator: item.operator || "-", event: sourceOrder.events.find((event) => event.id === item.eventId) }));
     setListed(current);
     if (current.some((item) => item.platform === form.getFieldValue("platform_ids"))) form.setFieldValue("platform_ids", undefined);
     listingKey.current = actionKey;
@@ -106,13 +109,15 @@ export function OrderConsignmentModal(props: {
     listingKey.current = null;
     initializedPlatformKey.current = null;
     setOffsaleTarget(null);
+    setEditTarget(null);
+    editForm.resetFields();
     if (!open) {
       setEmployeeData(null);
       return;
     }
     form.resetFields();
     form.setFieldsValue({ listed_at: dayjs().second(0).millisecond(0) });
-  }, [actionKey, form, open]);
+  }, [actionKey, editForm, form, open]);
 
   useEffect(() => {
     if (!open || !listingReady || listingKey.current !== actionKey || !platformResource.options || initializedPlatformKey.current === actionKey) return;
@@ -184,6 +189,56 @@ export function OrderConsignmentModal(props: {
     props.onClose();
   };
 
+  const startEdit = (row: ListedPlatform) => {
+    if (!row.event) return;
+    setError(null);
+    editForm.setFieldsValue({ platform: row.platform, price: row.price == null ? "" : String(row.price), listedAt: dayjs(row.listedAt), operatorIds: row.event.operator_user_ids ?? [] });
+    setEditTarget(row);
+  };
+
+  const saveEdit = async () => {
+    const row = editTarget;
+    const account = props.account;
+    if (!row?.event || !account || submitting) return;
+    const token = session.current();
+    const event = row.event;
+    try {
+      const values = await editForm.validateFields();
+      if (!session.isCurrent(token)) return;
+      await write.run(async () => {
+        setError(null);
+        try {
+          const extra: Record<string, unknown> = { ...(event.form_extra ?? {}), consignment_platforms: [values.platform] };
+          if (values.price === "" || values.price == null) delete extra.consignment_price;
+          else extra.consignment_price = values.price;
+          const occurredAt = values.listedAt.format("YYYY-MM-DDTHH:mm:ss");
+          const oldTime = event.occurred_at ?? "";
+          const timeChanged = oldTime && dayjs(oldTime).format("YYYY-MM-DDTHH:mm") !== values.listedAt.format("YYYY-MM-DDTHH:mm");
+          if (timeChanged) extra.listed_at = occurredAt;
+          const operatorsChanged = JSON.stringify(values.operatorIds ?? []) !== JSON.stringify(event.operator_user_ids ?? []);
+          const platformLabel = platforms.find((item) => item.value === values.platform)?.label ?? values.platform;
+          await ordersApi.updateExecution(row.orderId, { profile: {}, expected_profile: {}, events: [{
+            id: event.id, expected_amount: event.amount, amount: event.amount,
+            note: values.platform === row.platform ? event.note ?? null : `寄售上架：${platformLabel}`,
+            expected: { note: event.note ?? null, form_extra: event.form_extra ?? {}, ...(timeChanged ? { occurred_at: oldTime } : {}), ...(operatorsChanged ? { operator_user_ids: event.operator_user_ids ?? [] } : {}) },
+            form_extra: extra, ...(timeChanged ? { occurred_at: occurredAt } : {}), ...(operatorsChanged ? { operator_user_ids: values.operatorIds } : {}),
+          }] });
+          if (session.isCurrent(token)) {
+            setEditTarget(null);
+            await reloadListed(row.orderId);
+          }
+          void Promise.resolve().then(() => props.onCreated(account, row.orderId)).catch(() => appMessage.warning("已保存，但页面刷新失败，请手动刷新"));
+          appMessage.success("寄售记录已保存");
+        } catch (cause) {
+          if (session.isCurrent(token)) setError(normalizeError(cause));
+          else appMessage.error(`寄售记录保存失败：${normalizeError(cause).message}`);
+        }
+      });
+    } catch (cause) {
+      if (!(cause && typeof cause === "object" && "errorFields" in cause) && session.isCurrent(token)) setError(normalizeError(cause));
+    }
+  };
+
   return (<>
     <BusinessActionModal
       fieldCount={4 + customFieldCount}
@@ -194,7 +249,7 @@ export function OrderConsignmentModal(props: {
       destroyOnHidden
       onCancel={close}
       footer={
-          <PermissionButton permission="order.create" type="primary" aria-label="确认上架" loading={submitting} disabled={!configReady || platformResource.loading || Boolean(platformResource.error) || listingLoading || Boolean(listingError) || !listingReady || listingKey.current !== actionKey} onClick={() => form.submit()}>
+          <PermissionButton permission="order.create" type="primary" aria-label="确认上架" loading={submitting} disabled={Boolean(editTarget) || !configReady || platformResource.loading || Boolean(platformResource.error) || listingLoading || Boolean(listingError) || !listingReady || listingKey.current !== actionKey} onClick={() => form.submit()}>
             确认上架
           </PermissionButton>
       }
@@ -250,7 +305,7 @@ export function OrderConsignmentModal(props: {
           </BusinessRegistrationSection>
           <p className="muted">每次确认只登记一个平台；可继续选择下一个平台并填写其上架时间。</p>
           <section aria-label="已上架记录">
-            <h3 className="consignment-records-title">已上架记录</h3>
+            <Form form={editForm} component={false} disabled={submitting}>
             <DataTable<ListedPlatform>
               className="inventory-consignment-records-table"
               size="small"
@@ -265,13 +320,14 @@ export function OrderConsignmentModal(props: {
               scroll={listed.length > 5 ? { x: "max-content", y: 180 } : { x: "max-content" }}
               emptyText={listingError || !listingReady ? "上架记录不可用，请重新加载" : "暂无上架记录"}
               columns={[
-                { title: "上架平台", dataIndex: "platform", render: (value: string, row: ListedPlatform) => row.platformLabel ?? value },
-                { title: "寄售价格", dataIndex: "price", width: 120, align: "right", render: (value: number | string | null) => value == null ? "-" : <MoneyText value={value} tone="plain" /> },
-                { title: "上架时间", dataIndex: "listedAt", width: 180 },
-                { title: "操作人", dataIndex: "operator", width: 120 },
-                { title: "操作", key: "actions", width: 80, render: (_: unknown, row: ListedPlatform) => <PermissionButton permission="order.update" type="link" onClick={() => setOffsaleTarget({ listing: row, sessionToken: session.current() })}>下架</PermissionButton> },
+                { title: "上架平台", dataIndex: "platform", width: 140, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="platform" rules={[{ required: true, message: "请选择平台" }]}><Select aria-label="编辑上架平台" options={[{ value: row.platform, label: row.platformLabel ?? row.platform }, ...availablePlatforms]} /></Form.Item> : row.platformLabel ?? value },
+                { title: "寄售价格", dataIndex: "price", width: 120, align: "left", render: (value: number | string | null, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="price" rules={moneyRules("寄售价格")}><MoneyInput aria-label="编辑寄售价格" /></Form.Item> : value == null ? "-" : <MoneyText value={value} tone="plain" /> },
+                { title: "上架时间", dataIndex: "listedAt", width: 210, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="listedAt" rules={[{ required: true, message: "请选择时间" }]}><DateField aria-label="编辑上架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} /></Form.Item> : value },
+                { title: "操作人", dataIndex: "operator", width: 120, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="operatorIds"><EmployeeSelectControl aria-label="编辑上架操作人" mode="multiple" employees={employees} /></Form.Item> : value },
+                { title: "操作", key: "actions", width: 100, render: (_: unknown, row: ListedPlatform) => editTarget?.id === row.id ? <Space className="consignment-record-actions" size={8}><PermissionButton permission="order.update" type="link" size="small" loading={submitting} onClick={() => void saveEdit()}>保存</PermissionButton><PermissionButton permission="order.update" type="link" size="small" disabled={submitting} onClick={() => { setEditTarget(null); setError(null); }}>取消</PermissionButton></Space> : <Space className="consignment-record-actions" size={8}><PermissionButton permission="order.update" type="link" size="small" disabled={!row.event || Boolean(editTarget) || submitting} onClick={() => startEdit(row)}>编辑</PermissionButton><PermissionButton permission="order.update" type="link" size="small" disabled={Boolean(editTarget) || submitting} onClick={() => setOffsaleTarget({ listing: row, sessionToken: session.current() })}>下架</PermissionButton></Space> },
               ]}
             />
+            </Form>
           </section>
           <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inventory-consignment" /></SectionLabelsContext.Provider>
         </BusinessRegistrationForm>

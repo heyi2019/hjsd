@@ -302,6 +302,35 @@ async function clickModalOk(modal: HTMLElement) {
 }
 
 describe("OrdersPage：订单分润", () => {
+  it("首次配置直接填写，已有分润须点击编辑并可取消或保存", async () => {
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValueOnce(profitAllocationResponse([]));
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const first = await modalOf(/分润 · HS-2026-0001/);
+    expect(within(first).queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
+    expect(within(first).getByRole("button", { name: "确定" })).toBeVisible();
+    fireEvent.click(first.querySelector(".ant-modal-close") as HTMLElement);
+    await waitFor(() => expect(first).not.toBeVisible());
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const saved = await modalOf(/分润 · HS-2026-0001/);
+    expect(within(saved).getByRole("button", { name: "编辑" })).toBeVisible();
+    expect(within(saved).queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
+    const rate = within(saved).getAllByLabelText("比例")[0];
+    const original = (rate as HTMLInputElement).value;
+    expect(rate).toBeDisabled();
+    await ui.click(within(saved).getByRole("button", { name: "编辑" }));
+    expect(rate).toBeEnabled();
+    expect(within(saved).getByRole("button", { name: "保存" })).toBeVisible();
+    fireEvent.change(rate, { target: { value: "20" } });
+    await ui.click(within(saved).getByRole("button", { name: "取消" }));
+    expect(within(saved).getAllByLabelText("比例")[0]).toBeDisabled();
+    expect(within(saved).getAllByLabelText("比例")[0]).toHaveValue(original);
+    expect(within(saved).getByRole("button", { name: "编辑" })).toBeVisible();
+    expect(profitAllocationApi.set).not.toHaveBeenCalled();
+    await ui.click(within(saved).getByRole("button", { name: "编辑" }));
+    await ui.click(within(saved).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledOnce());
+  });
   it("分润入口以服务端许可为准，缺少许可时不按售出状态推断", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([
       { ...order1, sale_at: "2026-10-03T00:00:00", profit_allocation_allowed: undefined },
@@ -361,6 +390,7 @@ describe("OrdersPage：订单分润", () => {
       onAllocationExit={onExit} />, { user: "admin" });
     const modal = await modalOf(/分润 · HS-2026-0001/);
     if (action === "保存") {
+      await ui.click(within(modal).getByRole("button", { name: "编辑" }));
       await clickModalOk(modal);
       await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalled());
     } else {
@@ -848,7 +878,7 @@ describe("OrdersPage：订单分润", () => {
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse(actionAllocationRows, { order_profit: "5000.00", allocatable_profit: "3000.00", company_rate: "40.00" }));
     await openLedger();
     await ui.click(screen.getByRole("combobox", { name: "分润状态筛选" }));
-    await ui.click(screen.getByRole("option", { name: "待分润" }));
+    await ui.click(screen.getByRole("option", { name: "未分润" }));
     await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending" })));
     await openRowMenu("HS-2026-0001", "分润配置");
     const modal = await modalOf(/分润 · HS-2026-0001/);
@@ -857,6 +887,7 @@ describe("OrdersPage：订单分润", () => {
     vi.mocked(ordersApi.listPage).mockReturnValueOnce(slowReload);
     vi.mocked(ordersApi.ledgerSummary).mockClear();
     vi.mocked(ordersApi.ledgerSummary).mockResolvedValueOnce(orderLedgerSummary({ total_count: 0 }));
+    await ui.click(within(modal).getByRole("button", { name: "编辑" }));
     await clickModalOk(modal);
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /分润 · HS-2026-0001/ })).toBeNull());
@@ -879,6 +910,7 @@ describe("OrdersPage：订单分润", () => {
     await openRowMenu("HS-2026-0001", "分润配置");
     const modal = await modalOf(/分润 · HS-2026-0001/);
     expect(within(modal).getAllByLabelText("比例")).toHaveLength(3);
+    await ui.click(within(modal).getByRole("button", { name: "编辑" }));
     await ui.type(await within(modal).findByLabelText("分润凭据"), "分润凭据A");
     await ui.type(within(modal).getByLabelText("分润附加数字"), "17");
     await ui.clear(within(modal).getByLabelText("分润附加数字"));

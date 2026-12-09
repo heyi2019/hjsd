@@ -57,8 +57,28 @@
 /* 主金额卡片只放两个字段，降列断点对齐普通二级容器（520px），
    避免在 520~760px 区间提前塌成单列、输入框占满整行。 */
 @container (max-width: 520px) {
+  .finance-card-with-expense-action {
+    margin-inline: calc(-1 * var(--space-2));
+    padding-inline: var(--space-2);
+  }
+
+  .business-registration-modal .business-registration-form .finance-card-with-expense-action .ant-form-item-row {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+
   .business-form-layout-build-order .business-registration-form .finance-card-with-expense-action--reserved > .business-registration-group__fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 360px) {
+  .business-registration-modal .business-registration-form .finance-card-with-expense-action .ant-form-item-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-1);
+  }
+
+  .business-registration-modal .business-registration-form .finance-card-with-expense-action .ant-form-item-label {
+    text-align: start !important;
   }
 }
 

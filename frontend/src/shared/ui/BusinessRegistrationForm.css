@@ -429,9 +429,10 @@
 }
 .business-registration-field__label {
   flex: 0 0 auto;
-  /* 统一标签列宽（4em = 最长 3 字标签 + 冒号），让短标签右对齐、冒号对齐到控件左缘，
-     与 .ant-form-item 的 108px 右对齐标签列保持一致观感。 */
-  min-width: 4em;
+  /* 与一级/二级字段的 .ant-form-item 标签列统一为 108px（全站 labelCol 约定），
+     右对齐让冒号对齐到控件左缘；三级字段行不再用 4em 短列宽——那会让输入框
+     比一/二级多撑出约 60px，显得过宽。 */
+  width: 108px;
   color: var(--color-text-secondary);
   font-size: var(--field-font-size, var(--fs-caption-1));
   font-weight: 400;

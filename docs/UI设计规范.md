@@ -125,7 +125,7 @@
 |---|---|---|---|
 | 一级分区 | `BusinessRegistrationSection` | 15px（`--fs-subheadline`） | 大标题 + 外框，如游戏账号信息、资金明细、客户信息 |
 | 二级分组 | `BusinessRegistrationGroup` | 13px（`--fs-footnote`） | 小标题 + 外框，如交付信息、主金额卡片、联系方式 |
-| 三级字段行 | `BusinessRegistrationField` | 12px（`--fs-caption-1`） | 左标签 + 右控件；短标签统一列宽（`min-width: 4em`）+ 右对齐（`text-align: end`），冒号对齐控件左缘 |
+| 三级字段行 | `BusinessRegistrationField` | 12px（`--fs-caption-1`） | 左标签 + 右控件；标签列宽与一/二级统一为 108px + 右对齐（`text-align: end`），冒号对齐控件左缘，输入框宽度与一/二级一致 |
 
 ## 5. 组件规范
 

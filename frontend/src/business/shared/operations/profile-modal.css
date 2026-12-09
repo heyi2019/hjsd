@@ -41,11 +41,12 @@
 }
 
 .order-profile-context__item strong {
-  overflow: hidden;
+  min-width: 0;
   color: var(--color-text-primary);
   font-size: var(--fs-14);
   font-weight: 600;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {

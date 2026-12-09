@@ -178,7 +178,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await expect(deleteDialog).toHaveCount(0);
     await expect(originalRow).toHaveCount(0);
     await page.getByRole("tab", { name: "资金明细" }).click();
-    await expect(page.getByText("暂无资金流水")).toBeVisible();
+    await expect(page.getByText("没有符合条件的资金流水，请调整筛选条件")).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: note })).toHaveCount(0);
     expect(errors).toEqual([]);
   });

@@ -1,7 +1,8 @@
 import { Alert, Input } from "antd";
 import { useState } from "react";
 import type { AiFinderFilters } from "../../shared/api/aiFinder.api";
-import { PermissionButton } from "../../shared/ui";
+import { MoneyInput, PermissionButton } from "../../shared/ui";
+import { moneyValidationError } from "../../shared/lib/validators";
 
 export function AiFinderConditions({ initial, pending, onConfirm }: {
   initial: AiFinderFilters;
@@ -17,6 +18,8 @@ export function AiFinderConditions({ initial, pending, onConfirm }: {
   const [exclude, setExclude] = useState(initial.exclude_keywords.join("，"));
   const [error, setError] = useState("");
   const submit = () => {
+    const invalid = (min.trim() && moneyValidationError(min, "预算下限")) || (max.trim() && moneyValidationError(max, "预算上限"));
+    if (invalid) { setError(invalid); return; }
     const lower = min.trim() === "" ? null : Number(min);
     const upper = max.trim() === "" ? null : Number(max);
     if ((lower !== null && (!Number.isFinite(lower) || lower < 0)) ||
@@ -38,8 +41,8 @@ export function AiFinderConditions({ initial, pending, onConfirm }: {
       <label>游戏<Input aria-label="游戏" value={game} onChange={(event) => setGame(event.target.value)} disabled={pending} /></label>
       <label>平台<Input aria-label="平台" value={platform} onChange={(event) => setPlatform(event.target.value)} disabled={pending} /></label>
       <label>区服<Input aria-label="区服" value={region} onChange={(event) => setRegion(event.target.value)} disabled={pending} /></label>
-      <label>预算下限（元）<Input aria-label="预算下限（元）" type="number" min={0} value={min} onChange={(event) => setMin(event.target.value)} disabled={pending} /></label>
-      <label>预算上限（元）<Input aria-label="预算上限（元）" type="number" min={0} value={max} onChange={(event) => setMax(event.target.value)} disabled={pending} /></label>
+      <label>预算下限（元）<MoneyInput aria-label="预算下限（元）" value={min} onChange={(event) => setMin(event.target.value)} disabled={pending} /></label>
+      <label>预算上限（元）<MoneyInput aria-label="预算上限（元）" value={max} onChange={(event) => setMax(event.target.value)} disabled={pending} /></label>
       <label>需要包含<Input aria-label="需要包含" value={keywords} onChange={(event) => setKeywords(event.target.value)} disabled={pending} /></label>
       <label>需要排除<Input aria-label="需要排除" value={exclude} onChange={(event) => setExclude(event.target.value)} disabled={pending} /></label>
     </div>

@@ -209,7 +209,7 @@ function SignedInShell() {
           ref={timingRootRef}
           id="main-content"
           tabIndex={-1}
-          className="page-content"
+          className={`page-content${mobile ? "" : " page-content--desktop"}`}
           onClickCapture={(event) => startTabTiming(event.target)}
           onKeyDownCapture={(event) => {
             if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) startTabTiming(event.target, true);

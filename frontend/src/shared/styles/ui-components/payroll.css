@@ -6,3 +6,6 @@
   .payroll-panel .payroll-toolbar { width: 100%; }
   .payroll-panel .payroll-detail > div { margin-bottom: 8px; overflow-wrap: anywhere; }
 }
+
+/* 标题与工具栏分离，保留可识别的页面层级。 */
+.payroll-panel .payroll-panel__title { margin-bottom: var(--space-3); }

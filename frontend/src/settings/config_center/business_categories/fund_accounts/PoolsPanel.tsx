@@ -218,7 +218,7 @@ export function PoolsPanel() {
       >
         {creatingOpen && <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm className="settings-editor pool-create-form" form={form} layout="inline" onFinish={submit} disabled={writePending}>
           {createError && <Form.Item><InlineError error={createError} /></Form.Item>}
-          <CfgItem name="name" rules={[{ required: true }]}>
+          <CfgItem name="name" label="名称" rules={[{ required: true }]}>
             <Input placeholder="显示名" />
           </CfgItem>
           <CfgItem name="pool_type" label="类型" rules={[{ required: true, message: "请选择类型" }]}>

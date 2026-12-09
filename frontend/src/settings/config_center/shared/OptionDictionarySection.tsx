@@ -125,9 +125,13 @@ export function OptionDictionarySection({ code, title, description, linkedField,
         setEditingValue(row.value);
         if (!keepDraft) form.setFieldsValue({ option: row.label });
       }}>编辑</PermissionButton>
-      {allowDisable && <PermissionButton permission={permission} size="small" disabled={!canEdit}
-          onClick={() => void updateOptions(rows.map((item) => item.value === row.value
-            ? { ...item, disabled: !item.disabled, ...(item.is_default ? { is_default: false } : {}) } : item))}>{row.disabled ? "启用" : "停用"}</PermissionButton>}
+      {allowDisable && (row.disabled ? <PermissionButton permission={permission} size="small" disabled={!canEdit}
+        onClick={() => void updateOptions(rows.map((item) => item.value === row.value
+          ? { ...item, disabled: false, ...(item.is_default ? { is_default: false } : {}) } : item))}>启用</PermissionButton>
+        : <ConfirmButton permission={permission} size="small" disabled={!canEdit}
+          title={`停用${title}「${row.label}」`} description={`停用后不能用于新选择；原有记录保留。${row.is_default ? "该选项的默认状态也会取消。" : ""}`}
+          okText="确认停用" onConfirm={() => updateOptions(rows.map((item) => item.value === row.value
+            ? { ...item, disabled: true, ...(item.is_default ? { is_default: false } : {}) } : item))}>停用</ConfirmButton>)}
       {!renameOnly && <>
         <ConfirmButton
           permission={permission}

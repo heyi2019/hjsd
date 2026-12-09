@@ -1,6 +1,6 @@
 /** 审计查询：按对象、动作、操作人、时间追溯操作记录，数据范围由后端权限控制。 */
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
-import { Input } from "antd";
+import { Button, Input } from "antd";
 import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -123,6 +123,7 @@ export function AuditPanel() {
   const [observedEntityTypes, setObservedEntityTypes] = useState<string[]>([]);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
+  const hasFilters = Boolean(configItem || entityType || entityId || action || actor || fromDate || toDate);
   const load = useCallback(async () => {
     const request = ++requestRef.current;
     if (invalidDateRange) {
@@ -266,7 +267,10 @@ export function AuditPanel() {
           />
         </>}>
         <DataTable<AuditLogRow> className="settings-summary-records" mobileSummary={["action", "occurred_at", "actor"]} scroll={{ x: 900 }}
-          columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
+          columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : hasFilters ? <div>
+            <div>没有符合条件的审计记录，请调整筛选条件</div>
+            <Button type="link" onClick={() => { setConfigItem(""); setEntityType(""); setEntityId(""); setAction(""); setActor(""); setFromDate(""); setToDate(""); setPage(1); }}>清空审计筛选条件</Button>
+          </div> : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
       </ListPanelCard>
     </section>
   );

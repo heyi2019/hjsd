@@ -39,6 +39,16 @@ beforeEach(() => {
 });
 
 describe("AuditPanel：审计记录", () => {
+  it("筛选没有匹配记录时可清空条件并恢复审计列表", async () => {
+    vi.mocked(auditApi.list).mockImplementation(async (params) => listResponse(params?.entity_id ? [] : rows));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await screen.findByText("审计经办人");
+    await ui.type(screen.getByLabelText("对象编号"), "不存在");
+    expect(await screen.findByText("没有符合条件的审计记录，请调整筛选条件")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "清空审计筛选条件" }));
+    expect(await screen.findByText("审计经办人")).toBeVisible();
+    expect(screen.getByLabelText("对象编号")).toHaveValue("");
+  });
   it("角色操作显示中文并可在动作筛选中查找", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: "role", entity_id: "CUSTOM_AUDIT", action: "ROLE_DELETE" }]));
     vi.mocked(auditApi.actions).mockResolvedValue(["ROLE_CREATE", "ROLE_UPDATE", "ROLE_STATUS_CHANGE", "ROLE_DELETE"]);

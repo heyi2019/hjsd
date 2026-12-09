@@ -10,7 +10,7 @@ import type { OrderProfitReport, OrderProfitRow } from "../../shared/api/types/r
 import { ORDER_TYPE_LABEL } from "../../shared/lib/labels";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow, StatusTag } from "../../shared/ui";
-import { type ReportRange, useReport, useReportPagination } from "./shared";
+import { ReportEmpty, type ReportRange, useReport, useReportPagination } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
@@ -69,7 +69,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
          page={page}
          pageSize={pageSize}
          total={count}
-         emptyText={error ? "报表数据不可用，请点击重新加载" : "所选区间无订单"}
+         emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无订单" range={range} />}
          onPageChange={onPageChange}
       />
     </ListPanelCard>

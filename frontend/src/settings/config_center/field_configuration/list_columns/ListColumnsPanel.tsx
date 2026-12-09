@@ -172,6 +172,7 @@ export function ListColumnsPanel() {
       <div className="list-columns__toolbar" data-testid="list-columns-master">
         <Typography.Text strong>列表</Typography.Text>
         <Select
+          aria-label="选择列表"
           className="ui-control-width-260"
           value={activeScope || undefined}
           onChange={switchScope}

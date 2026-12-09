@@ -350,3 +350,49 @@
     margin-inline-start: 84px;
   }
 }
+
+/* 桌面控件遵循全站 36px 规格；手机保留原有触控尺寸。 */
+@media (min-width: 641px) {
+  .studio-ledger-modal .studio-ledger-form :is(.ant-input, .ant-select-selector, .ant-picker, .ant-input-affix-wrapper, .ant-input-number) {
+    height: var(--ui-control-height) !important;
+    min-height: var(--ui-control-height) !important;
+    border-radius: var(--radius-control) !important;
+  }
+  .studio-ledger-modal .studio-ledger-form .ant-input-affix-wrapper > .ant-input {
+    height: auto !important;
+    min-height: 0 !important;
+    border-radius: 0 !important;
+  }
+  .studio-ledger-modal .studio-ledger-form textarea.ant-input {
+    height: auto !important;
+    min-height: 84px !important;
+  }
+  .studio-ledger-modal .studio-ledger-form .ant-form-item-control-input {
+    min-height: var(--ui-control-height);
+  }
+  .studio-ledger-modal .studio-ledger-form .ant-select {
+    height: var(--ui-control-height);
+  }
+  .studio-ledger-modal .studio-ledger-form .ant-form-item-label > label {
+    padding-top: 8px;
+  }
+  .studio-ledger-modal .studio-ledger-form .ant-form-item:has(textarea) .ant-form-item-label > label {
+    padding-top: 13px;
+  }
+  .studio-ledger-modal .studio-ledger-form .ant-select-single .ant-select-selector :is(.ant-select-selection-item, .ant-select-selection-placeholder) {
+    line-height: 34px;
+  }
+  .studio-ledger-modal .studio-ledger-form .ant-segmented {
+    height: var(--ui-control-height);
+    border-radius: var(--radius-control);
+  }
+  .studio-ledger-modal .studio-ledger-form .ant-segmented .ant-segmented-item-label {
+    height: 26px;
+    line-height: 26px;
+  }
+  .studio-ledger-modal .studio-ledger-form > .ant-btn[type="submit"] {
+    height: var(--ui-control-height) !important;
+    min-height: var(--ui-control-height) !important;
+    border-radius: var(--radius-control);
+  }
+}

@@ -90,9 +90,9 @@ export function CustomerDetailDrawer({
               <Descriptions.Item label="创建操作人">{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
               <Descriptions.Item label="备注" span={mobile ? 1 : 2}>{customer.note || "-"}</Descriptions.Item>
             </Descriptions>
-            <Typography.Title level={5} className="ui-title-spaced">
+            <h3 className="ui-title-spaced customer-detail__section-title">
               扩展字段
-            </Typography.Title>
+            </h3>
             {fieldConfigResource.error ? <ErrorBanner error={{ ...fieldConfigResource.error, message: `字段配置加载失败：${fieldConfigResource.error.message}` }} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} /> : !fieldConfigResource.ready ? <div role="status">正在加载字段配置…</div> : (() => {
               const items = buildFormExtraDisplay(customer.extra_values, fieldDefs);
               if (items.length === 0) {
@@ -119,7 +119,7 @@ export function CustomerDetailDrawer({
             })()}
             {detailData ? (
               <>
-                <Typography.Title level={5} className="ui-title-spaced">经营概览</Typography.Title>
+                <h3 className="ui-title-spaced customer-detail__section-title">经营概览</h3>
                 <StatRow
                   items={[
                     { label: "关联订单", amount: detailData.overview.order_count, kind: "count" },
@@ -132,7 +132,7 @@ export function CustomerDetailDrawer({
                     { label: "逾期期数", amount: detailData.overview.overdue_period_count, kind: "count", tone: detailData.overview.overdue_period_count > 0 ? "warn" : "plain" },
                   ]}
                 />
-                <Typography.Title level={5} className="ui-title-spaced">关联订单</Typography.Title>
+                <h3 className="ui-title-spaced customer-detail__section-title">关联订单</h3>
                 <DataTable<CustomerBusiness>
                   rowKey="order_id"
                   mobileSummary={["order_no", "status", "roles", "trade_date"]}
@@ -158,15 +158,15 @@ export function CustomerDetailDrawer({
                   pagination={false}
                   emptyText="暂无关联订单"
                />
-                <Typography.Title level={5} className="ui-title-spaced">分期收款</Typography.Title>
+                <h3 className="ui-title-spaced customer-detail__section-title">分期收款</h3>
                 <DataTable<CustomerInstallment>
                   mobileSummary={["inst_no", "display_status", "remaining_amount", "overdue_periods"]}
                   columns={[
                     { title: "合约", dataIndex: "inst_no" },
                     { title: "订单", dataIndex: "order_no" },
                     { title: "状态", dataIndex: "display_status", render: (status: string) => <StatusTag status={status} optionSet="INSTALLMENT_STATUS" /> },
-                    { title: "已收", render: (_value, row) => `¥${money(row.paid_amount)}` },
-                    { title: "剩余", dataIndex: "remaining_amount", render: (_value, row) => `¥${money(row.remaining_amount)}` },
+                    { title: "已收", align: "right", render: (_value, row) => `¥${money(row.paid_amount)}` },
+                    { title: "剩余", dataIndex: "remaining_amount", align: "right", render: (_value, row) => `¥${money(row.remaining_amount)}` },
                     { title: "逾期", dataIndex: "overdue_periods", render: (_value, row) => row.overdue_periods > 0 ? `逾期 ${row.overdue_periods} 期` : "-" },
                   ]}
                   rows={detailData.installments}

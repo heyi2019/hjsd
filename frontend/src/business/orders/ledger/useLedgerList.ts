@@ -213,6 +213,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     ledgerSortDesc,
     setLedgerSortDesc,
     ledgerExporting,
+    mineOrders,
     setMineOrders,
     exportLedger,
     exportLedgerXlsx,

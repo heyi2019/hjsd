@@ -7,7 +7,7 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
-import { DataTable, ErrorBanner, PermissionButton, Select } from "../../shared/ui";
+import { ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import projectVersion from "../../../../VERSION?raw";
 import "./AiFinderGlossaryPanel.css";
@@ -220,9 +220,7 @@ export function AiFinderGlossaryPanel() {
     void persist([...rest, { ...entry, key: `new-${entry.alias}-${Date.now()}` }]);
   };
 
-  const remove = (key: string) => {
-    void persist(rows.filter((row) => row.key !== key));
-  };
+  const remove = (key: string) => persist(rows.filter((row) => row.key !== key));
 
   const acceptCandidate = async (candidate: AiFinderGlossaryCandidate) => {
     if (write.isPending()) return;
@@ -310,20 +308,20 @@ export function AiFinderGlossaryPanel() {
 
       {draft && <Form key={editingKey ?? "new"} className="ai-glossary__form" form={form} layout="inline"
         initialValues={draft} onFinish={submitDraft} disabled={write.pending}>
-        <Form.Item name="alias" rules={[{ required: true, message: "请输入训练词" }]}>
+        <Form.Item label="训练词" name="alias" rules={[{ required: true, message: "请输入训练词" }]}>
           <Input placeholder="训练词，如：瑶瑶" aria-label="训练词" />
         </Form.Item>
-        <Form.Item name="canonical" rules={[{ required: true, message: "请输入标准词" }]}>
+        <Form.Item label="标准词" name="canonical" rules={[{ required: true, message: "请输入标准词" }]}>
           <Input placeholder="标准词，如：瑶" aria-label="标准词" />
         </Form.Item>
-        <Form.Item name="game">
+        <Form.Item label="游戏类型" name="game">
           <Select className="ai-glossary__draft-game" options={gameOptions.filter((option) => option.value !== ALL_GAMES)}
             placeholder="游戏类型" aria-label="游戏类型" />
         </Form.Item>
-        <Form.Item name="type">
+        <Form.Item label="分组" name="type">
           <Select className="ai-glossary__draft-type" options={TYPE_OPTIONS} aria-label="分组" />
         </Form.Item>
-        {watchedType === "skin" && <Form.Item name="hero">
+        {watchedType === "skin" && <Form.Item label="所属英雄" name="hero">
           <Input className="ai-glossary__draft-hero" placeholder="所属英雄，如：瑶" aria-label="所属英雄" />
         </Form.Item>}
         <Form.Item>
@@ -348,7 +346,9 @@ export function AiFinderGlossaryPanel() {
             render: (_, row) => <Space>
               <PermissionButton permission="option-set.manage" type="link" disabled={!canManage || !!draft}
                 onClick={() => openDraft({ alias: row.alias, canonical: row.canonical, game: row.game, type: row.type, hero: row.hero }, row.key)}>编辑</PermissionButton>
-              <PermissionButton permission="option-set.manage" type="link" danger disabled={!canManage || !!draft} onClick={() => remove(row.key)}>删除</PermissionButton>
+              <ConfirmButton permission="option-set.manage" type="link" danger disabled={!canManage || !!draft}
+                title="删除训练词" description={`删除后，“${row.alias}”将不再用于找号识别。`}
+                okText="确认删除" onConfirm={() => remove(row.key)}>删除</ConfirmButton>
             </Space>,
           },
         ]}

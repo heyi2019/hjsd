@@ -89,7 +89,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
 
   return {
     rows, total, summary, loading, summaryLoading, error, summaryError,
-    searchInput, setSearchInput, setKeyword, sortDesc, setSortDesc,
+    searchInput, setSearchInput, keyword, setKeyword, sortDesc, setSortDesc,
     page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary,
   };
 }

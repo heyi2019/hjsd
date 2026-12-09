@@ -16,6 +16,7 @@ import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "./configCatalog";
 import { PANEL_REGISTRY } from "./panels/panelRegistry";
 import { MobileSettings } from "@h5/settings/MobileSettings";
 import { ConfigCenterPanel } from "./config_center/ConfigCenterPanel";
+import "./SettingsPage.css";
 
 /** 设置页左侧页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */
 export function SettingsPage({ active = true }: { active?: boolean } = {}) {
@@ -64,7 +65,11 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
         items={items.map(({ render, ...item }) => ({
           ...item,
           // 隐藏 Tab 不挂载，避免打开设置页时提前请求所有管理数据。
-          children: activeTab === item.key ? render() : null,
+          children: activeTab === item.key ? <>
+            {(["config-center", "ai-configuration", "organization", "roles"].includes(item.key)) &&
+              <h2 className="settings-page__section-title">{item.label}</h2>}
+            {render()}
+          </> : null,
         }))}
       />
     </section>

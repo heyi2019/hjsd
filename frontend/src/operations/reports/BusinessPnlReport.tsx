@@ -8,7 +8,7 @@ import { useListViewColumns } from "../../shared/lib/listColumns";
 import { useSession } from "../../shared/state/session";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { type ReportRange, useReport } from "./shared";
+import { ReportEmpty, type ReportRange, useReport } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 
 export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
@@ -66,7 +66,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         page={1}
         pageSize={10}
         total={data?.items.length ?? 0}
-        emptyText={error ? "报表数据不可用，请点击重新加载" : "所选区间无业务数据"}
+        emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无业务数据" range={range} />}
         onPageChange={() => undefined}
       />
     </ListPanelCard>

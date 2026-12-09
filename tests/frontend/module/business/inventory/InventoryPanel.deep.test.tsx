@@ -173,6 +173,16 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
+  it("桌面筛选无库存时可清空查询恢复列表", async () => {
+    const normal = inventoryLedgerResponse([{ account: inStockRow, order: { id: 21, order_no: "HS-2026-0001", order_type: "HS", account_id: 1, status: "ACTIVE" } }]);
+    vi.mocked(stocksApi.inventoryLedger).mockImplementation(async (params) => params.keyword ? inventoryLedgerResponse([]) as never : normal as never);
+    renderInventory("admin");
+    const search = await screen.findByRole("searchbox", { name: "搜索库存账号" });
+    await ui.type(search, "无匹配账号");
+    expect(await screen.findByText("没有符合条件的库存")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "清空查询条件" }));
+    await waitFor(() => expect(search).toHaveValue(""));
+  });
   it("电脑库存统计可筛选在途成本", async () => {
     await openPanel([inStockRow]);
     await ui.click(await screen.findByRole("button", { name: /超7天库存账号/ }));

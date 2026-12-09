@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
+import { AiFinderConditions } from "@/workbench/quick-access/AiFinderConditions";
 import { poolsApi } from "@/shared/api/pools.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
@@ -40,6 +41,15 @@ beforeEach(() => {
 });
 
 describe("QuickAccess 快捷入口", () => {
+  it("修改找号预算时拒绝超过两位小数", async () => {
+    const onConfirm = vi.fn();
+    renderLight(<AiFinderConditions initial={{ game: null, platform: null, region: null, price_min: null, price_max: null, keywords: [], exclude_keywords: [] }} pending={false} onConfirm={onConfirm} />, { user: "employee" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.type(screen.getByLabelText("预算上限（元）"), "1.234");
+    await ui.click(screen.getByRole("button", { name: "按修改条件重新找号" }));
+    expect(screen.getByText(/最多两位小数/)).toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
   it("修改条件重试失败后保留输入", async () => {
     const filters = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: 3000, keywords: [], exclude_keywords: [] };
     vi.mocked(aiFinderApi.search).mockResolvedValueOnce({ filters, items: [], scanned: 0, matched: 0, ai_parsed: true, notice: null }).mockRejectedValueOnce(new Error("网络错误"));
@@ -54,7 +64,7 @@ describe("QuickAccess 快捷入口", () => {
     await ui.type(within(dialog).getByLabelText("预算上限（元）"), "2000");
     await ui.click(within(dialog).getByRole("button", { name: "按修改条件重新找号" }));
     expect(await within(dialog).findByText(/网络错误/)).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("预算上限（元）")).toHaveValue(2000);
+    expect(within(dialog).getByLabelText("预算上限（元）")).toHaveValue("2000");
   });
   it("直接找号后可修改识别条件重新搜索", async () => {
     const initial = { game: "王者荣耀", platform: "安卓QQ", region: null, price_min: null, price_max: 3000, keywords: ["孙悟空"], exclude_keywords: ["不可改实名"] };
@@ -69,7 +79,7 @@ describe("QuickAccess 快捷入口", () => {
     expect(await within(dialog).findByText(/扫描 0 个候选/)).toBeInTheDocument();
     expect(within(dialog).queryByText("确认识别条件")).not.toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "修改条件" }));
-    expect(within(dialog).getByLabelText("预算上限（元）")).toHaveValue(3000);
+    expect(within(dialog).getByLabelText("预算上限（元）")).toHaveValue("3000");
     await ui.clear(within(dialog).getByLabelText("预算上限（元）"));
     await ui.type(within(dialog).getByLabelText("预算上限（元）"), "2000");
     await ui.clear(within(dialog).getByLabelText("需要包含"));

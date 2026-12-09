@@ -144,6 +144,15 @@ beforeEach(() => {
 });
 
 describe("InstallmentsPanel：分期合约", () => {
+  it("状态筛选无结果时提示调整条件，清除筛选后恢复合约", async () => {
+    installmentListFixture.mockImplementation(async (params) => params?.status ? [] : withBackendActions(installments));
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    await screen.findByText("HS0001-INS01");
+    await userEvent.click(screen.getByRole("button", { name: /逾期合约/ }));
+    expect(await screen.findByText("没有符合条件的分期合约，请调整筛选条件")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "清空分期筛选条件" }));
+    expect(await screen.findByText("HS0001-INS01")).toBeVisible();
+  });
   it("分期页面卸载后旧刷新回调不再发出请求", async () => {
     let reload!: () => Promise<void>;
     function Probe() {

@@ -107,6 +107,17 @@ async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
 }
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it("筛选无工作室流水时可清空筛选恢复列表", async () => {
+    vi.mocked(studioExpensesApi.summary).mockImplementation(async (params) =>
+      params?.category ? studioExpenseSummary([]) : studioExpenseSummary(expenseFlows as never));
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    await screen.findByText("CF-001");
+    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
+    await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
+    expect(await screen.findByText("没有符合条件的工作室收支，请调整筛选条件")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "清空工作室筛选条件" }));
+    expect(await screen.findByText("CF-001")).toBeVisible();
+  });
   it("工作室页面停用或卸载后旧刷新回调不再请求", async () => {
     const { result, rerender, unmount } = renderHook(({ active }) => useStudioLedger({ ready: true, period: null } as never, active), { initialProps: { active: true } });
     await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenCalled());

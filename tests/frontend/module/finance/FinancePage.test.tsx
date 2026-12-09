@@ -48,6 +48,11 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金总览", () => {
+  it("总览提供二级标题供读屏用户定位", async () => {
+    renderLight(<FinancePage />, { user: "admin" });
+    const panel = await screen.findByRole("tabpanel", { name: "总览" });
+    expect(within(panel).getByRole("heading", { level: 2, name: "总览" })).toBeInTheDocument();
+  });
   it("资金总览不分页并完整显示超过十个资金账户", async () => {
     const items = Array.from({ length: 12 }, (_, index) => ({
       ...balance, pool_id: index + 1, pool_code: `POOL-${index + 1}`,
@@ -553,7 +558,7 @@ describe("FinancePage：资金总览", () => {
     }
     await waitFor(() => expect(changed).toBe(true));
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    if (action === "删除") expect(await screen.findByText("暂无资金流水")).toBeInTheDocument();
+    if (action === "删除") expect(await screen.findByText("没有符合条件的资金流水，请调整筛选条件")).toBeInTheDocument();
     else expect(await screen.findByText("UPDATED-FLOW")).toBeInTheDocument();
     await ui.click(screen.getByRole("tab", { name: "总览" }));
     await waitFor(() => expect(screen.getByText("可用余额合计").closest(".ui-stat")).toHaveTextContent(action === "删除" ? "1,700.00" : "1,500.00"));

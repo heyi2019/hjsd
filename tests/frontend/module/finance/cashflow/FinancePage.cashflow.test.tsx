@@ -29,6 +29,18 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金流水", () => {
+  it("筛选无流水时说明当前条件并能清空筛选恢复列表", async () => {
+    vi.mocked(cashflowsApi.list).mockImplementation(async (params) =>
+      params?.keyword ? cashflowPage([]) : cashflowPage([cashflows[0]]));
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    await screen.findByText("ZC00001");
+    await ui.type(screen.getByLabelText("流水搜索"), "无匹配流水");
+    expect(await screen.findByText("没有符合条件的资金流水，请调整筛选条件")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "清空资金流水筛选条件" }));
+    expect(await screen.findByText("ZC00001")).toBeVisible();
+    expect(screen.getByLabelText("流水搜索")).toHaveValue("");
+  });
   it("资金流水卸载后旧刷新回调不再发起请求", async () => {
     vi.mocked(cashflowsApi.list).mockClear();
     const { result, unmount } = renderHook(() => useCashflowResources(false, { period: null } as never));

@@ -8,7 +8,7 @@ import type { MonthlyPnlReport, MonthlyPnlRow } from "../../shared/api/types/rep
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { type ReportRange, useReport } from "./shared";
+import { ReportEmpty, type ReportRange, useReport } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 
 export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
@@ -60,7 +60,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
         page={1}
         pageSize={10}
         total={data?.items.length ?? 0}
-        emptyText={error ? "报表数据不可用，请点击重新加载" : "所选区间无数据"}
+        emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无数据" range={range} />}
         onPageChange={() => undefined}
       />
     </ListPanelCard>

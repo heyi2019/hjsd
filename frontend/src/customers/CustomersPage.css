@@ -34,3 +34,8 @@
 .counterparty-detail-stats .ui-stat__value {
   font-size: var(--fs-title-3);
 }
+.customer-detail__section-title {
+  font: var(--font-card-title);
+  color: var(--color-text-primary);
+  margin-block-end: var(--space-2);
+}

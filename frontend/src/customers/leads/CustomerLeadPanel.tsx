@@ -11,7 +11,7 @@ import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
-import { Checkbox, Form, Input, Space, Typography } from "antd";
+import { Button, Checkbox, Form, Input, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Lead } from "../../shared/api/types/customers";
@@ -30,12 +30,12 @@ import { useCustomerLeadActions } from "./useCustomerLeadActions";
 
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
 
-type CustomerLeadPanelProps = { active?: boolean; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode };
+type CustomerLeadPanelProps = { active?: boolean; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
 export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
   const routed = useInRouterContext();
   return routed ? <CustomerLeadPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CustomerLeadPanelContent {...props} /></MemoryRouter>;
 }
-function CustomerLeadPanelContent({ active = true, createdPeriod, createdPicker }: CustomerLeadPanelProps) {
+function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreatedPeriod, createdPicker }: CustomerLeadPanelProps) {
   const mobile = useMobileViewport();
   const match = useMatch("/customers/leads/:id");
   const location = useLocation();
@@ -49,7 +49,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, createdPicker 
   const leadStatuses = useOptionSet("LEAD_STATUS");
   const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
   const { rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
-    setKeyword, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary } = useCustomerLeadList(active, createdPeriod);
+    keyword, setKeyword, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary } = useCustomerLeadList(active, createdPeriod);
   const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const employeeBanner = <ErrorBanner error={employeeError ? { message: "员工目录加载失败，请重新加载" } : null} onRetry={() => void reloadEmployees().catch(() => undefined)} retrying={employeesLoading} />;
@@ -144,7 +144,10 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, createdPicker 
         pageSize={pageSize}
         total={error ? 0 : total}
         controlledPaging
-        emptyText={error ? "客户需求数据不可用，请点击重新加载" : "暂无客户需求"}
+        emptyText={error ? "客户需求数据不可用，请点击重新加载" : keyword.trim() || createdPeriod ? <div>
+          <div>没有符合条件的客户需求，请调整筛选条件</div>
+          {(!createdPeriod || onClearCreatedPeriod) && <Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); onClearCreatedPeriod?.(); setPage(1); }}>清空需求筛选条件</Button>}
+        </div> : "暂无客户需求"}
         pagination={error ? false : undefined}
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
       />

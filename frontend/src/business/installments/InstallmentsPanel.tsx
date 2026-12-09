@@ -5,7 +5,7 @@ import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
  * 收款必须选择首付或期次；未结清不可换绑交付。 */
-import { Dropdown, Space, Typography } from "antd";
+import { Button, Dropdown, Space, Typography } from "antd";
 import { BusinessDateRangeFilter } from "../shared/BusinessDateRangeFilter";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -224,7 +224,10 @@ function ContractTable({
           pageSize={pageSize}
           total={pageTotal}
           controlledPaging
-          emptyText={listError ? "分期合约数据不可用，请点击重新加载" : "暂无分期合约"}
+          emptyText={listError ? "分期合约数据不可用，请点击重新加载" : status || dateRange ? <div>
+            <div>没有符合条件的分期合约，请调整筛选条件</div>
+            <Button type="link" onClick={() => { setStatus(undefined); setDateRange(null); setPage(1); }}>清空分期筛选条件</Button>
+          </div> : "暂无分期合约"}
           pagination={listError ? false : undefined}
           onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
           expandable={{

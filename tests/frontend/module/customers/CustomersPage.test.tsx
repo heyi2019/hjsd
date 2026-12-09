@@ -130,6 +130,43 @@ beforeEach(() => {
   }));
 });
 describe("CustomersPage：客户档案", () => {
+  it("客户筛选无结果时可清空条件并恢复列表", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(customerRows).mockImplementation(async (params) => params?.keyword ? [] : customers);
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await user.type(screen.getByRole("searchbox", { name: "搜索客户" }), "不存在{enter}");
+    expect(await screen.findByText("没有符合条件的客户档案，请调整筛选条件")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "清空客户筛选条件" }));
+    expect(await screen.findByText("CUS-0001")).toBeVisible();
+    expect(screen.getByRole("searchbox", { name: "搜索客户" })).toHaveValue("");
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.not.objectContaining({ created_from: expect.anything() })));
+  });
+  it("客户详情区块标题层级清晰，分期金额右对齐", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<CustomersPage />, { user: "admin" });
+    await user.click(await screen.findByRole("link", { name: "CUS-0001" }));
+    const heading = await screen.findByRole("heading", { name: "分期收款", level: 3 });
+    expect(heading).toBeVisible();
+    expect(screen.getByRole("heading", { name: "经营概览", level: 3 })).toBeVisible();
+    const row = (await screen.findByText("HS-2026-0010-INS01")).closest("tr")!;
+    expect(within(row).getByText("¥100.00").closest("td")).toHaveStyle({ textAlign: "right" });
+    expect(within(row).getByText("¥900.00").closest("td")).toHaveStyle({ textAlign: "right" });
+  });
+
+  it("合作方详情区块标题层级清晰，成单利润右对齐", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
+    vi.mocked(counterpartiesApi.get).mockResolvedValue({ ...counterparties[0], orders: [{
+      order_id: 10, order_no: "TH-2026-0010", order_type: "TH", status: "COMPLETED", trade_date: "2026-10-18", roles: ["PEER"], profit: "350.00",
+    }] });
+    renderLight(<CustomersPage />, { user: "admin" });
+    await user.click(await screen.findByRole("tab", { name: /合作方/ }));
+    await user.click(await screen.findByRole("link", { name: "CP-0001" }));
+    expect(await screen.findByRole("heading", { name: "成单明细", level: 3 })).toBeVisible();
+    const row = (await screen.findByText("TH-2026-0010")).closest("tr")!;
+    expect(within(row).getByText("350.00").closest("td")).toHaveStyle({ textAlign: "right" });
+  });
   it("手机点击客户整行进入详情并返回列表", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.mocked(window.matchMedia).mockImplementation((query) => ({ ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media) }));

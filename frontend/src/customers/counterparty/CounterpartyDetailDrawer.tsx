@@ -88,7 +88,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
               ]}
             />
           ) : null}
-          <Typography.Title level={5} className="ui-title-spaced">成单明细</Typography.Title>
+          <h3 className="ui-title-spaced customer-detail__section-title">成单明细</h3>
           <DataTable
             rowKey="order_id"
             mobileSummary={["order_no", "status", "trade_date", "profit"]}
@@ -97,7 +97,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
               { title: "业务", render: (_value, row) => orderTypeLabel(row.order_type) },
               { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
               { title: "日期", dataIndex: "trade_date" },
-              { title: "利润", dataIndex: "profit", render: (_value, row) => money(row.profit) },
+              { title: "利润", dataIndex: "profit", align: "right", render: (_value, row) => money(row.profit) },
             ]}
             rows={detailData.orders ?? []}
             page={1}
@@ -107,7 +107,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             pagination={false}
             emptyText="暂无成单明细"
           />
-          <Typography.Title level={5} className="ui-title-spaced">扩展字段</Typography.Title>
+          <h3 className="ui-title-spaced customer-detail__section-title">扩展字段</h3>
           {fieldConfigResource.error ? <ErrorBanner error={{ ...fieldConfigResource.error, message: `字段配置加载失败：${fieldConfigResource.error.message}` }} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} /> : !fieldConfigResource.ready ? <div role="status">正在加载字段配置…</div> : (() => {
             const items = buildFormExtraDisplay(detailData.extra_values, fieldDefs);
             if (items.length === 0) {

@@ -55,6 +55,40 @@ beforeEach(() => {
 });
 
 describe("ConfigCenterPanel", () => {
+  it("停用选项必须确认，取消不提交，确认后才停用", async () => {
+    const options = [{ value: "source_01", label: "渠道甲", is_default: true }];
+    vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code: "SUPPLIER_SOURCE", options }));
+    vi.mocked(optionSetsApi.update).mockResolvedValue(optionSet({ code: "SUPPLIER_SOURCE", options: [{ ...options[0], disabled: true, is_default: false }] }));
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "合作方建档" }));
+    await ui.click(screen.getByRole("tab", { name: "供货方来源" }));
+    const row = (await screen.findAllByText("渠道甲"))[0].closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "停用" }));
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
+    await ui.click(await screen.findByRole("button", { name: "取消" }));
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
+    await ui.click(within(row).getByRole("button", { name: "停用" }));
+    await ui.click(await screen.findByRole("button", { name: "确认停用" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("SUPPLIER_SOURCE", {
+      options: [{ value: "source_01", label: "渠道甲", disabled: true, is_default: false }], expected_options: options,
+    }));
+  });
+  it("表单字段的范围选择器有可访问名称", async () => {
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(orderFormFieldsApi.scopes).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await ui.click(screen.getByTestId("center-nav-form-fields"));
+    expect(await screen.findByRole("combobox", { name: "选择表单" })).toBeInTheDocument();
+  });
+  it("列表字段的范围选择器有可访问名称", async () => {
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    await ui.click(screen.getByTestId("center-nav-list-columns"));
+    expect(await screen.findByRole("combobox", { name: "选择列表" })).toBeInTheDocument();
+  });
   it("交易角色直接维护字段选项", async () => {
     const field = { field_id: 37, order_type_code: "CUSTOMER", field_key: "trade_role",
       field_label: "交易角色", scope_label: "客户建档", field_type: "MULTI_SELECT", is_active: true };
@@ -88,6 +122,7 @@ describe("ConfigCenterPanel", () => {
     await ui.click(await screen.findByRole("tab", { name: "交易角色" }));
     const row = (await screen.findByText("卖家")).closest("tr")!;
     await ui.click(within(row).getByRole("button", { name: "停用" }));
+    await ui.click(await screen.findByRole("button", { name: "确认停用" }));
     await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(37, {
       options: [{ ...options[0], disabled: true }], expected_options: options,
     }));
@@ -164,6 +199,7 @@ describe("ConfigCenterPanel", () => {
     await ui.click(screen.getByRole("tab", { name: tab }));
     const row = (await screen.findAllByText(label))[0].closest("tr")!;
     await ui.click(within(row).getByRole("button", { name: "停用" }));
+    await ui.click(await screen.findByRole("button", { name: "确认停用" }));
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith(code, {
       options: [{ value, label, disabled: true }], expected_options: options,
     }));

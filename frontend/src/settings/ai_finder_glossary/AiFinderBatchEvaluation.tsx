@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { aiFinderApi, type AiFinderEvaluation, type AiFinderSample } from "../../shared/api/aiFinder.api";
-import { PermissionButton, Select } from "../../shared/ui";
+import { ConfirmButton, PermissionButton, Select } from "../../shared/ui";
 
 type Outcome = { version: number; result?: AiFinderEvaluation; error?: string; stale?: boolean };
 const fields = { game: "游戏", platform: "平台", region: "区服", price_min: "最低预算", price_max: "最高预算", keywords: "需要包含", exclude_keywords: "需要排除" } as const;
@@ -81,9 +81,9 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
       <span>评测分组</span><Select aria-label="评测分组" value={group} disabled={running} options={[{ value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} onChange={(value: "validation" | "test") => { setGroup(value); setSelected([]); }} />
       <PermissionButton permission="option-set.manage" disabled={running || !available.length || disabled} onClick={() => setSelected(available.map((sample) => sample.id))}>选择本组未完成</PermissionButton>
       <PermissionButton permission="option-set.manage" disabled={running || !completed.length} onClick={exportReport}>导出本组报告</PermissionButton>
-      <Popconfirm title="清空本组当前页面的评测结果？之后可以重新选择并付费评测。" okText="确认清空" onConfirm={() => { const ids = new Set(samples.filter((sample) => sample.purpose === group || (group === "test" && sample.purpose === "eval")).map((sample) => sample.id)); setOutcomes((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => !ids.has(id)))); setSelected([]); setProgress({ completed: 0, total: 0, stopped: false }); }}>
-        <PermissionButton permission="option-set.manage" disabled={running || !completed.length}>清空本组结果</PermissionButton>
-      </Popconfirm>
+      <ConfirmButton permission="option-set.manage" disabled={running || !completed.length} danger title="清空本组评测结果"
+        description="清空当前页面的结果后，可重新选择样本并付费评测。" okText="确认清空"
+        onConfirm={async () => { const ids = new Set(samples.filter((sample) => sample.purpose === group || (group === "test" && sample.purpose === "eval")).map((sample) => sample.id)); setOutcomes((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => !ids.has(id)))); setSelected([]); setProgress({ completed: 0, total: 0, stopped: false }); }}>清空本组结果</ConfirmButton>
       <Popconfirm title={`将逐条发送 ${chosen.length} 条样本及相关词库至 DeepSeek，每条最多调用 3 次，会产生费用。已发送的请求无法取消。`} okText="确认开始评测" onConfirm={() => void start()}>
         <PermissionButton permission="option-set.manage" type="primary" disabled={running || !chosen.length || disabled}>开始批量评测</PermissionButton>
       </Popconfirm>

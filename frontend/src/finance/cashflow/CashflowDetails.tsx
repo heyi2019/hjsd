@@ -124,7 +124,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
     { title: "收支备注", dataIndex: "note", width: 115, render: (value: string, row) => target?.id === row.id && row.kind === "MANUAL"
       ? <Form.Item name="note" rules={[{ required: true, whitespace: true, message: "请输入收支备注" }]}><Input aria-label="编辑收支备注" /></Form.Item> : value || (row.category ? CASHFLOW_CATEGORY_LABEL[row.category] ?? row.category : "-") },
     { title: "收支", dataIndex: "direction", width: 54, render: (value: string) => value === "IN" ? "收入" : "支出" },
-    { title: "金额", dataIndex: "amount", width: 105, render: (value: string, row) => target?.id === row.id
+    { title: "金额", dataIndex: "amount", width: 105, align: "right", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : <MoneyText value={value} /> },
     { title: "创建时间", dataIndex: "created_at", width: 165, render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="created_at" rules={[{ required: true, message: "请选择创建时间" }]} getValueProps={dateValueProps} getValueFromEvent={(date) => date?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}><DateField aria-label="编辑创建时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" /></Form.Item>

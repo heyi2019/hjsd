@@ -21,8 +21,9 @@ import { useCustomerList } from "./useCustomerList";
 import { useSession } from "../../shared/state/session";
 import type { ReactNode } from "react";
 import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
+import { Button } from "antd";
 
-export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode }) {
+export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, onClearCreatedPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode }) {
   const mobile = useMobileViewport();
   const { username } = useSession();
   const match = useMatch("/customers/profiles/:id");
@@ -34,7 +35,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   const {
     rows, total, summary, summaryLoading, summaryError, error, loading,
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
-    searchInput, setSearchInput, setKeyword, statusFilter, setStatusFilter,
+    searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
     creatorFilter, setCreatorFilter, exporting, exportCustomers, load,
   } = useCustomerList({ active, orderFilter, createdPeriod });
   const {
@@ -152,7 +153,10 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           controlledPaging
           className="customer-table"
 
-          emptyText={error || rows === null ? "客户数据不可用，请点击重新加载" : "暂无客户档案"}
+          emptyText={error || rows === null ? "客户数据不可用，请点击重新加载" : keyword.trim() || statusFilter || creatorFilter.length || createdPeriod || orderFilter ? <div>
+            <div>没有符合条件的客户档案，请调整筛选条件</div>
+            {(!createdPeriod || onClearCreatedPeriod) && (!orderFilter || onClearOrderFilter) && <Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); setStatusFilter(undefined); setCreatorFilter([]); onClearOrderFilter?.(); onClearCreatedPeriod?.(); setPage(1); }}>清空客户筛选条件</Button>}
+          </div> : "暂无客户档案"}
           onPageChange={(nextPage, nextSize) => {
             setPage(nextPage);
             setPageSize(nextSize);

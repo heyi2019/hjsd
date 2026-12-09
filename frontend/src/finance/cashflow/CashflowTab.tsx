@@ -72,6 +72,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   const viewLoading = cashflowLoading || (!cashflowsReady && !cashflowError && !periodState.error);
   const cashflowUnavailable = !cashflowsReady || Boolean(cashflowError);
   const filtersDisabled = Boolean(cashflowError) || (!cashflowsReady && !cashflowLoading);
+  const hasFilters = Boolean(periodState.period || cashflowKeyword.trim() || cashflowPoolId || cashflowDirection || cashflowLedgerType || cashflowAttribute || cashflowCategory);
   const { arrange: arrangeCashflowColumns } = useListViewColumns("CASHFLOW");
   // 类别筛选使用工作室收支科目配置及历史选项。
   // value 用 category 原文，与后端精确匹配（Cashflow.category == category）对齐。
@@ -172,7 +173,13 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
         pageSize={cashflowPageSize}
         total={cashflowUnavailable ? 0 : cashflowTotal}
         controlledPaging
-        emptyText={cashflowUnavailable ? "资金流水数据不可用，请点击重新加载" : "暂无资金流水"}
+        emptyText={cashflowUnavailable ? "资金流水数据不可用，请点击重新加载" : hasFilters ? <div>
+          <span role="status">没有符合条件的资金流水，请调整筛选条件</span>
+          <div><button type="button" className="ui-period-shortcut" onClick={() => {
+            periodState.useAllPeriods(); setCashflowKeyword(""); setCashflowPoolId(undefined); setCashflowDirection(undefined);
+            setCashflowLedgerType(""); setCashflowAttribute(""); setCashflowCategory("");
+          }}>清空资金流水筛选条件</button></div>
+        </div> : "暂无资金流水"}
         loading={viewLoading}
         onPageChange={setCashflowPage}
       />

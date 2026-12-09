@@ -1,6 +1,6 @@
 import { AppstoreOutlined, FileTextOutlined, WalletOutlined } from "@ant-design/icons";
 
-export function LoginAside() {
+export function LoginAside({ primaryHeading = true }: { primaryHeading?: boolean }) {
   return (
     <section className="login-aside" aria-label="产品介绍">
       <div className="login-aside__topline">
@@ -9,7 +9,9 @@ export function LoginAside() {
       </div>
       <div className="login-aside__content">
         <p className="login-kicker">宜游轩 · 业务工作台</p>
-        <h1>让经营更清晰，<br /><em>让每一步更从容。</em></h1>
+        {primaryHeading
+          ? <h1 className="login-aside__headline">让经营更清晰，<br /><em>让每一步更从容。</em></h1>
+          : <p className="login-aside__headline">让经营更清晰，<br /><em>让每一步更从容。</em></p>}
         <p className="login-aside__copy">从库存、订单到资金，让日常业务在一个工作台有序流转。</p>
         <div className="login-overview" aria-label="工作台功能">
           <div className="login-overview__heading"><span>一个工作台，连接日常业务</span><span>WORKSPACE</span></div>

@@ -80,7 +80,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
   let emptyText: ReactNode = "暂无账号";
   if (list.listError) {
     emptyText = "库存数据不可用，请点击重新加载";
-  } else if (mobile && !list.listLoading && list.inventoryStats && list.totalCount === 0 && (list.activeFilterCount > 0 || list.keyword.trim())) {
+  } else if (!list.listLoading && list.inventoryStats && list.totalCount === 0 && (list.activeFilterCount > 0 || list.keyword.trim())) {
     emptyText = (
       <div className="inventory-query-empty">
         <span role="status">没有符合条件的库存</span>

@@ -12,7 +12,7 @@ import type { CommissionOrderGroup, CommissionReport, CommissionRow } from "../.
 import { normalizeError } from "../../shared/api/client";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../shared/ui";
-import { Note, type ReportRange, useReport, useReportPagination } from "./shared";
+import { Note, ReportEmpty, type ReportRange, useReport, useReportPagination } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 import { CommissionDetailsTable } from "./CommissionDetailsTable";
 import { useSession } from "../../shared/state/session";
@@ -117,7 +117,8 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
              <CommissionDetailsTable row={row} personName={personName} />
            ),
          }}
-         emptyText={error ? "分润数据不可用，请点击重新加载" : "所选区间无分润记录"}
+         emptyText={error ? "分润数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无分润记录" range={range}
+           clearPerson={!mine && selectedUserId ? () => setSelectedUserId(0) : undefined} />}
          onPageChange={onPageChange}
       />
     </ListPanelCard>

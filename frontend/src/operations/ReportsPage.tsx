@@ -43,6 +43,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   const reportRange: ReportRange = {
     params: periodState.period ?? {},
     picker: <BusinessPeriodPicker label="报表日期区间" state={periodState} showAll />,
+    showAll: periodState.useAllPeriods,
   };
   const tabItems = [
     { key: "data-center", label: "数据中心", render: () => <DataCenterPanel onNavigate={onNavigate} range={reportRange} /> },

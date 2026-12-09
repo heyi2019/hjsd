@@ -1,15 +1,16 @@
-import { Alert, Card, Form, Input, InputNumber, Popconfirm, Space } from "antd";
+import { Alert, Card, Form, Input, Popconfirm, Space } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { aiFinderApi, type AiFinderEvaluation, type AiFinderSample } from "../../shared/api/aiFinder.api";
 import { downloadBlob } from "../../shared/api/download";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
-import { ErrorBanner, PermissionButton, Select } from "../../shared/ui";
+import { ConfirmButton, ErrorBanner, MoneyInput, PermissionButton, Select } from "../../shared/ui";
+import { moneyRules } from "../../shared/lib/validators";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { AiFinderBatchEvaluation } from "./AiFinderBatchEvaluation";
 
-type Values = { requirement: string; purpose: "train" | "validation" | "test"; game?: string; platform?: string; region?: string; price_min?: number | null; price_max?: number | null; keywords?: string; exclude_keywords?: string };
+type Values = { requirement: string; purpose: "train" | "validation" | "test"; game?: string; platform?: string; region?: string; price_min?: string | number | null; price_max?: string | number | null; keywords?: string; exclude_keywords?: string };
 const words = (value?: string) => (value ?? "").split(/[，,、\n]/).map((x) => x.trim()).filter(Boolean);
 const text = (value?: string) => value?.trim() || null;
 const group = (purpose: AiFinderSample["purpose"]) => purpose === "train" ? "训练集" : purpose === "validation" ? "验证集" : "测试集";
@@ -57,12 +58,14 @@ export function AiFinderSamplesPanel() {
     else form.setFieldsValue({ purpose: "test" });
   };
   const save = async (value: Values) => {
-    if (value.price_min != null && value.price_max != null && value.price_min > value.price_max) {
+    const priceMin = value.price_min == null || value.price_min === "" ? null : Number(value.price_min);
+    const priceMax = value.price_max == null || value.price_max === "" ? null : Number(value.price_max);
+    if (priceMin != null && priceMax != null && priceMin > priceMax) {
       form.setFields([{ name: "price_max", errors: ["最高预算不能低于最低预算"] }]); return;
     }
     const payload = { requirement: value.requirement.trim(), purpose: value.purpose, expected: {
       game: text(value.game), platform: text(value.platform), region: text(value.region),
-      price_min: value.price_min ?? null, price_max: value.price_max ?? null,
+      price_min: priceMin, price_max: priceMax,
       keywords: words(value.keywords), exclude_keywords: words(value.exclude_keywords),
     } };
     const token = session.start();
@@ -106,7 +109,7 @@ export function AiFinderSamplesPanel() {
       if (session.isCurrent(token)) setSimilar(findCrossGroupSimilar(fresh));
     });
   };
-  return <Card className="glass" title="找号话术样本" extra={<PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning} onClick={() => open(null)}>新增话术样本</PermissionButton>}>
+  return <Card className="glass" title={<h3 className="ui-card-heading">找号话术样本</h3>} extra={<PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning} onClick={() => open(null)}>新增话术样本</PermissionButton>}>
     <p>记录真实找号原话和正确条件。训练样本审核通过后用于识别时提供参考，不改变模型参数；评测时使用词库，不引用训练样本。新增或修改样本须重新审核。</p>
     <p>按组导出已审核样本为 JSONL，历史沿用样本需先审核；导出后仍需按训练工具要求转换格式，并人工复核跨组近似话术。</p>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
@@ -119,7 +122,7 @@ export function AiFinderSamplesPanel() {
       <Popconfirm title="将原话和相关词库发送给 DeepSeek，可能产生费用；识别结果会覆盖当前条件。请独立核对，尤其验证集和测试集不能把 AI 建议直接当成标准答案。" okText="确认识别" onConfirm={() => void suggest()}><PermissionButton permission="option-set.manage" disabled={!requirement?.trim() || action.pending || batchRunning} loading={action.pending}>AI 识别填写</PermissionButton></Popconfirm>
       <Form.Item name="purpose" label="样本用途" rules={[{ required: true }]}><Select options={[{ value: "train", label: "训练集" }, { value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} /></Form.Item>
       <Form.Item name="game" label="游戏"><Input /></Form.Item><Form.Item name="platform" label="平台"><Input /></Form.Item><Form.Item name="region" label="区服"><Input /></Form.Item>
-      <Form.Item name="price_min" label="最低预算"><InputNumber min={0} /></Form.Item><Form.Item name="price_max" label="最高预算"><InputNumber min={0} /></Form.Item>
+      <Form.Item name="price_min" label="最低预算" rules={moneyRules("最低预算")}><MoneyInput /></Form.Item><Form.Item name="price_max" label="最高预算" rules={moneyRules("最高预算")}><MoneyInput /></Form.Item>
       <Form.Item name="keywords" label="需要包含（逗号分隔）"><Input /></Form.Item><Form.Item name="exclude_keywords" label="需要排除（逗号分隔）"><Input /></Form.Item>
       <Space><PermissionButton permission="option-set.manage" type="primary" htmlType="submit" disabled={batchRunning} loading={action.pending}>保存样本</PermissionButton><PermissionButton permission="option-set.manage" disabled={action.pending || batchRunning} onClick={() => setEditing(undefined)}>取消</PermissionButton></Space>
     </Form>}
@@ -130,7 +133,9 @@ export function AiFinderSamplesPanel() {
       <Space><PermissionButton permission="option-set.manage" disabled={action.pending || batchRunning} onClick={() => open(sample)}>编辑样本</PermissionButton>
         {sample.status !== "approved" && <PermissionButton permission="option-set.manage" disabled={action.pending || batchRunning} onClick={() => { if (action.isPending()) return; const token = session.start(); void action.run(async () => { await aiFinderApi.samples.review(sample.id, sample.version, "approved"); if (session.isCurrent(token)) await reload(); }); }}>审核通过</PermissionButton>}
         {sample.status !== "rejected" && <PermissionButton permission="option-set.manage" disabled={action.pending || batchRunning} onClick={() => { if (action.isPending()) return; const token = session.start(); void action.run(async () => { await aiFinderApi.samples.review(sample.id, sample.version, "rejected"); if (session.isCurrent(token)) await reload(); }); }}>审核拒绝</PermissionButton>}
-        <Popconfirm title="删除这个话术样本？" onConfirm={() => { if (action.isPending()) return; const token = session.start(); void action.run(async () => { await aiFinderApi.samples.remove(sample); if (!session.isCurrent(token)) return; setEditing(undefined); setEvaluation(null); await reload(); }); }}><PermissionButton permission="option-set.manage" disabled={action.pending || batchRunning}>删除样本</PermissionButton></Popconfirm>
+        <ConfirmButton permission="option-set.manage" disabled={action.pending || batchRunning} danger title="删除话术样本"
+          description="删除后无法恢复，该样本将不再用于训练或评测。" okText="确认删除"
+          onConfirm={async () => { if (action.isPending()) return; const token = session.start(); await action.run(async () => { await aiFinderApi.samples.remove(sample); if (!session.isCurrent(token)) return; setEditing(undefined); setEvaluation(null); await reload(); }); }}>删除样本</ConfirmButton>
         {sample.purpose !== "train" && (sample.status === "approved" || sample.status === "legacy" || !sample.status) && <Popconfirm title="将发送样本及相关词库至 DeepSeek，最多调用 3 次并产生费用，确认测试？" okText="确认测试" onConfirm={() => { if (action.isPending()) return; const token = session.start(); setEvaluation(null); setEvaluatingId(sample.id); void action.run(async () => { try { const value = await aiFinderApi.samples.evaluate(sample.id, sample.version); if (session.isCurrent(token)) setEvaluation(value); } finally { if (session.isCurrent(token)) setEvaluatingId(null); } }); }}><PermissionButton permission="option-set.manage" disabled={batchRunning || (action.pending && evaluatingId !== sample.id)} loading={action.pending && evaluatingId === sample.id}>测试识别</PermissionButton></Popconfirm>}</Space>
       {evaluation?.sample_id === sample.id && <Alert type={evaluation.success ? "info" : "warning"} showIcon message={evaluation.notice || `识别耗时 ${evaluation.elapsed_ms} 毫秒`} description={evaluation.success && evaluation.actual ? Object.entries({ game: "游戏", platform: "平台", region: "区服", price_min: "最低预算", price_max: "最高预算", keywords: "需要包含", exclude_keywords: "需要排除" }).map(([key, label]) => { const field = key as keyof typeof evaluation.fields; const actual = evaluation.actual?.[field]; const expected = evaluation.expected[field]; const show = (v: unknown) => Array.isArray(v) ? v.join("、") || "不限" : v ?? "不限"; return <div key={key}>{label}：{evaluation.fields[field] ? "一致" : `期望 ${show(expected)}，识别为 ${show(actual)}`}</div>; }) : "本次未完成识别"} />}
     </div>)}

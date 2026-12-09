@@ -51,6 +51,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("设置面板：资金账户", () => {
+  it("缺少字段配置时新增账户名称仍有可见标签", async () => {
+    renderLight(<PoolsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "新增资金账户" }));
+    const name = await screen.findByRole("textbox", { name: "名称" });
+    await ui.type(name, "新账户");
+    expect(screen.getByText("名称", { selector: "label" })).toBeVisible();
+  });
   it("停用资金账户期间锁定其他写操作", async () => {
     vi.mocked(poolsApi.setStatus).mockReturnValueOnce(new Promise(() => {}));
     renderLight(<PoolsPanel />, { user: "admin" });

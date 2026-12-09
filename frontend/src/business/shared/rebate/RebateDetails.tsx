@@ -28,7 +28,7 @@ export function RebateDetails({ rebates, employees, editTarget, editForm, editEr
   const { arrange: arrangeRebateColumns } = useListViewColumns("REBATE_DETAIL");
   const rebateColumns: ColumnsType<Rebate> = [
     { title: "类型", dataIndex: "rebate_type", width: 150, render: (value: string) => value === "BUY" ? "买号返点" : "卖号返点" },
-    { title: "金额", dataIndex: "amount", width: 150, render: (value: string, row) => editTarget?.id === row.id
+    { title: "金额", dataIndex: "amount", width: 150, align: "right", render: (value: string, row) => editTarget?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("返点金额")}><MoneyInput aria-label="编辑返点金额" /></Form.Item>
       : <MoneyText value={value} /> },
     { title: "返点时间", dataIndex: "collected_on", width: 200, render: (_value, row) => editTarget?.id === row.id

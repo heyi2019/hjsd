@@ -29,7 +29,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
   return (
     <Card
       className="glass"
-      title="总览"
+      title={<h2 className="ui-card-heading">总览</h2>}
       extra={
         <PermissionButton permission="finance.transfer" type="primary" disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
           划转

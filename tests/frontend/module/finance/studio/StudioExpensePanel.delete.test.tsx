@@ -143,7 +143,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(modal).toBeVisible();
     const callsBeforeRefresh = summary.mock.calls.length;
     await act(async () => { finish(); await pending; });
-    expect(await screen.findByText("暂无工作室收支")).toBeInTheDocument();
+    expect(await screen.findByText("没有符合条件的工作室收支，请调整筛选条件")).toBeInTheDocument();
     expect(summary).toHaveBeenCalledTimes(callsBeforeRefresh + 1);
     expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ category: "房租" }));
     expect(screen.queryByRole("cell", { name: "CF-001" })).toBeNull();
@@ -192,7 +192,7 @@ describe("StudioExpensePanel：工作室支出", () => {
         expect(await screen.findByRole("dialog", { name: "删除工作室收支" })).toHaveTextContent("1,200.00");
         expect(warning).toHaveBeenCalledWith(expect.stringContaining("重新核对"));
       } else {
-        expect(await screen.findByText("暂无工作室收支")).toBeVisible();
+        expect(await screen.findByText("没有符合条件的工作室收支，请调整筛选条件")).toBeVisible();
         expect(warning).toHaveBeenCalledWith(expect.stringContaining("不可见"));
       }
       expect(cashflowsApi.remove).toHaveBeenCalledTimes(1);

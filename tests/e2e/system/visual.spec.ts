@@ -79,6 +79,53 @@ async function dragMouseSteps(
  * 纯截图基线与样式测量已按 E2E 功能化口径移除。
  */
 test.describe("UI visual baseline", () => {
+  test("桌面数据内容保持实底，玻璃透明度仍作用于导航", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/#/business/inventory");
+    const panel = page.getByRole("tabpanel", { name: "库存中心", exact: true });
+    const card = panel.locator(".ant-card").first();
+    const stat = panel.locator(".ui-stat").first();
+    const table = panel.locator(".ant-table").first();
+    const sidebar = page.locator(".sidebar");
+    await expect(card).toBeVisible();
+    await expect(stat).toBeVisible();
+    await expect(table).toBeVisible();
+
+    for (const [theme, surface] of [["浅色", "rgb(255, 255, 255)"], ["深色", "rgb(20, 38, 62)"]] as const) {
+      await page.getByRole("radio", { name: theme }).click();
+      await page.evaluate(() => document.documentElement.style.setProperty("--glass-alpha", "0.2"));
+      const navigationBefore = await sidebar.evaluate((element) => getComputedStyle(element).backgroundColor);
+      for (const target of [card, stat, table]) {
+        await expect.poll(() => target.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(surface);
+      }
+      for (const target of [card, stat]) {
+        expect(await target.evaluate((element) => getComputedStyle(element).backdropFilter)).toBe("none");
+      }
+      await page.evaluate(() => document.documentElement.style.setProperty("--glass-alpha", "1.6"));
+      for (const target of [card, stat, table]) {
+        expect(await target.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(surface);
+      }
+      expect(await sidebar.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(navigationBefore);
+    }
+  });
+
+  test.describe("手机数据表面保持原有材质", () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    test("竖屏及横屏不会套用桌面实底", async ({ page }) => {
+      for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto("/#/business/inventory");
+        const panel = page.getByRole("tabpanel", { name: "库存中心", exact: true });
+        const card = panel.locator(".ant-card").first();
+        await expect(card).toBeVisible();
+        await page.evaluate(() => document.documentElement.style.setProperty("--glass-alpha", "0.2"));
+        const before = await card.evaluate((element) => getComputedStyle(element).backgroundColor);
+        await page.evaluate(() => document.documentElement.style.setProperty("--glass-alpha", "1"));
+        expect(await card.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(before);
+      }
+    });
+  });
+
   test.describe("手机导航", () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 

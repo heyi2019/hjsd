@@ -41,6 +41,55 @@ beforeEach(() => {
 });
 
 describe("AI 找号简称库", () => {
+  it("删除话术样本前说明影响，取消不会删除", async () => {
+    const expected = { game: null, platform: null, region: null, price_min: null, price_max: null, keywords: [], exclude_keywords: [] };
+    vi.mocked(aiFinderApi.samples.list).mockResolvedValue([{ id: "one", requirement: "王者找号", purpose: "test", status: "approved", version: 1, expected }]);
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "模型训练" }));
+    await ui.click(await screen.findByRole("button", { name: "删除样本" }));
+    expect(screen.getByText(/删除后无法恢复/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "确认删除" })).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    expect(aiFinderApi.samples.remove).not.toHaveBeenCalled();
+  });
+  it("话术样本预算超过两位小数时提示并阻止保存", async () => {
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "模型训练" }));
+    await ui.click(await screen.findByRole("button", { name: "新增话术样本" }));
+    await ui.type(screen.getByLabelText("找号原话"), "测试预算");
+    await ui.type(screen.getByLabelText("最高预算"), "1.234");
+    await ui.click(screen.getByRole("button", { name: "保存样本" }));
+    expect(await screen.findByText("最高预算必须是数字，最多两位小数")).toBeInTheDocument();
+    expect(aiFinderApi.samples.create).not.toHaveBeenCalled();
+  });
+  it("训练词草稿填写后仍显示各字段标签", async () => {
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(await screen.findByRole("button", { name: "新增训练词" }));
+    await ui.type(screen.getByLabelText("训练词"), "新简称");
+    await ui.type(screen.getByLabelText("标准词"), "新标准词");
+    for (const label of ["训练词", "标准词", "游戏类型", "分组"]) {
+      expect(screen.getByText(label, { selector: "label" })).toBeVisible();
+    }
+  });
+
+  it("删除训练词前须确认，取消保留词条，确认后才保存删除", async () => {
+    renderLight(<AiFinderGlossaryPanel />, { user: "admin" });
+    const row = (await screen.findByText("瑶瑶")).closest("tr")!;
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(within(row).getByRole("button", { name: "删除" }));
+    expect(aiFinderApi.glossary.save).not.toHaveBeenCalled();
+    await ui.click(await screen.findByRole("button", { name: "取消" }));
+    expect(screen.getByText("瑶瑶")).toBeInTheDocument();
+    expect(aiFinderApi.glossary.save).not.toHaveBeenCalled();
+    await ui.click(within(row).getByRole("button", { name: "删除" }));
+    await ui.click(await screen.findByRole("button", { name: "确认删除" }));
+    await waitFor(() => expect(screen.queryByText("瑶瑶")).not.toBeInTheDocument());
+    expect(aiFinderApi.glossary.save).toHaveBeenCalledWith(entries.filter((entry) => entry.alias !== "瑶瑶"));
+  });
+
   it("同一简称在不同游戏可分别保存", async () => {
     vi.mocked(gameTypesApi.list).mockResolvedValue([
       { id: 1, value: "game_001", name: "王者荣耀", sort_order: 0, is_active: true, is_default: true, channel_regions: [] },

@@ -252,7 +252,7 @@ export function OrderConsignmentModal(props: {
           <ResponsibleEmployeeSelect key={actionKey} name="operator_user_ids" label="操作人" employees={employees} />
           <p className="muted">每次确认只登记一个平台；可继续选择下一个平台并填写其上架时间。</p>
           <section aria-label="已上架记录">
-            <h4>已上架记录</h4>
+            <h3 className="consignment-records-title">已上架记录</h3>
             <DataTable<ListedPlatform>
               className="inventory-consignment-records-table"
               size="small"

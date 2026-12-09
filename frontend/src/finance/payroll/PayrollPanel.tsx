@@ -179,7 +179,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const periodLocked = Boolean(action) || write.pending;
   const columns: ColumnsType<PayrollDisplayRow> = [
     { title: "员工", dataIndex: "user_name", fixed: "left" as const },
-    ...[["分润", "profit"], ["奖金", "bonus"], ["扣款", "deduction"], ["上期结转", "carry"], ["扣款前工资", "gross"], ["应付实发", "payable"], ["已发", "paid"], ["待发", "remaining"]].map(([title, dataIndex]) => ({ title, dataIndex, render: (value: string) => <MoneyText value={value} /> })),
+    ...[["分润", "profit"], ["奖金", "bonus"], ["扣款", "deduction"], ["上期结转", "carry"], ["扣款前工资", "gross"], ["应付实发", "payable"], ["已发", "paid"], ["待发", "remaining"]].map(([title, dataIndex]) => ({ title, dataIndex, align: "right" as const, render: (value: string) => <MoneyText value={value} /> })),
     { title: "状态", dataIndex: "status", render: (value: PayrollRow["status"], row) => row.placeholder ? "未登记" : row.pending_orders.length ? "分润待处理" : STATUS[value] },
     { title: "操作", key: "actions", fixed: "right", width: 250, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap>
       {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
@@ -189,6 +189,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   ];
 
   return <section className="payroll-panel">
+    <h2 className="ui-page-header__title payroll-panel__title">工资发放</h2>
     <Space wrap className="ui-filter-bar payroll-toolbar">
       <DatePicker value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
       <span>{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>

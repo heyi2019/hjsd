@@ -1,4 +1,5 @@
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,7 +98,7 @@ vi.mock("@/business/shared/order_detail/OrderDetail", () => ({
 vi.mock("@/shared/ui", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const { LightweightDataTable } = await import("@fixtures/LightweightDataTable");
-  const DataTable = (props: Parameters<typeof LightweightDataTable>[0] & { emptyText?: string }) => <>
+  const DataTable = (props: Parameters<typeof LightweightDataTable>[0] & { emptyText?: ReactNode }) => <>
     <LightweightDataTable {...props} />
     {!props.loading && props.rows.length === 0 && <div>{props.emptyText ?? "暂无数据"}</div>}
   </>;
@@ -133,6 +134,24 @@ async function gotoTab(label: string) {
 }
 
 describe("ReportsPage：经营中心报表", () => {
+  it("订单利润的空筛选结果可查看全部时间并重新加载", async () => {
+    renderLight(<ReportsPage />, { user: "admin" });
+    await gotoTab("订单利润");
+    await screen.findByText("所选区间无订单");
+    await ui.click(screen.getByRole("button", { name: "查看全部时间" }));
+    await waitFor(() => expect(reportsApi.orderProfit).toHaveBeenLastCalledWith(firstReportPage));
+    expect(screen.queryByRole("button", { name: "查看全部时间" })).not.toBeInTheDocument();
+  });
+  it("分润对账的空筛选结果可清除人员而保留日期", async () => {
+    renderLight(<ReportsPage initialReportTab="commission" />, { user: "admin" });
+    await screen.findByText("所选区间无分润记录");
+    await ui.click(screen.getByRole("combobox", { name: "分润人员筛选" }));
+    await ui.click(await screen.findByText("业务同事", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith(expect.objectContaining({ user_id: 7, ...currentReportPeriod() })));
+    await ui.click(screen.getByRole("button", { name: "清空人员筛选" }));
+    await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...firstReportPage, all_people: true, ...currentReportPeriod() }));
+    expect(screen.queryByRole("button", { name: "清空人员筛选" })).not.toBeInTheDocument();
+  });
   it("订单利润保留未知业务类型编码", async () => {
     resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([{
       order_id: 42, order_no: "XX0042", order_type: "FUTURE_TYPE", sale_date: "2026-11-01",

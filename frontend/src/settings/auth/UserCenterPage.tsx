@@ -121,6 +121,7 @@ function PasswordForm({ title }: { title?: string }) {
         <Form.Item
           name="new_password"
           label="新密码"
+          extra="密码长度为 8 至 128 位"
           rules={[{ required: true, min: 8, message: "密码至少 8 位" }]}
         >
           <Input.Password autoComplete="new-password" iconRender={passwordIcon(action.pending)} />

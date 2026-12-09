@@ -135,6 +135,38 @@
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
   }
+
+/* 桌面数据工作面使用不透明内容表面；导航和门户浮层继续使用玻璃材质。
+   桌面标记复用 AppShell 的手机判定，包含横屏手机例外，避免误改 H5。 */
+:root .page-content--desktop .ant-card:not(.login-card),
+:root .page-content--desktop .ant-collapse,
+:root[data-theme="dark"] .page-content--desktop .ant-card:not(.login-card),
+:root[data-theme="dark"] .page-content--desktop .ant-collapse,
+:root[data-theme="dark"] .page-content--desktop .ant-table-wrapper .ant-table,
+:root .page-content--desktop .ant-table-wrapper .ant-table {
+  background: var(--color-antd-bg-container) !important;
+}
+:root .page-content--desktop .ant-card:not(.login-card),
+:root .page-content--desktop .ant-collapse {
+  border-color: var(--color-border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root .page-content--desktop .ui-stat,
+:root .page-content--desktop .ui-entry-card {
+  background: var(--color-antd-bg-container);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root .page-content--desktop .ui-stat--warn {
+  background: color-mix(in srgb, var(--color-warning) 3%, var(--color-antd-bg-container));
+}
+:root .page-content--desktop .ui-entry-card--primary {
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-antd-bg-container));
+}
+:root .page-content--desktop .ant-table-wrapper .ant-table-thead > tr > th {
+  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container)) !important;
+}
 /* 弹层（Modal/Drawer/Popover）比卡片「更浮」，用 --e2 抬一档；
    Popover/Tooltip 类小气泡不叠玻璃，避免多层 backdrop 相互加重模糊。 */
 .ant-modal-content,

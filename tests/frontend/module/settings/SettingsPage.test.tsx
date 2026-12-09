@@ -27,6 +27,29 @@ beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: { overrides: {}, revision: "v1" } });
 });
 
+it("配置中心与 AI 配置提供二级标题，供读屏用户理解设置层级", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/business-dictionary"
+    ? { overrides: {}, revision: "v1" } : path === "/ai-configuration"
+      ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false } : [] }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "配置中心" }));
+  expect(screen.getByRole("heading", { name: "配置中心", level: 2 })).toBeInTheDocument();
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  expect(screen.getByRole("heading", { name: "AI 配置", level: 2 })).toBeInTheDocument();
+});
+
+it("人员与团队、角色与权限页提供二级标题", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/business-dictionary"
+    ? { overrides: {}, revision: "v1" } : [] }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "人员与团队" }));
+  expect(screen.getByRole("heading", { name: "人员与团队", level: 2 })).toBeInTheDocument();
+  await ui.click(screen.getByRole("tab", { name: "角色与权限" }));
+  expect(screen.getByRole("heading", { name: "角色与权限", level: 2 })).toBeInTheDocument();
+});
+
 it("电脑设置可查看 ERP 和 H5 版本记录", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   renderLight(<SettingsPage />, { user: "employee" });

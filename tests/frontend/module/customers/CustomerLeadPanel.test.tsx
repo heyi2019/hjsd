@@ -115,6 +115,27 @@ describe("合作方双端权限", () => {
 });
 
 describe("客户中心工具栏搜索", () => {
+  it("合作方筛选无结果时可清空条件并恢复列表", async () => {
+    vi.mocked(counterpartiesApi.page).mockImplementation(async (params) => pageResponse(params?.keyword ? [] : [
+      { id: 11, counterparty_no: "CP-11", display_name: "同行甲", type: "PEER", status: "ACTIVE" },
+    ]));
+    renderLight(<CounterpartyPanel />, { user: "admin" });
+    await screen.findByText("CP-11");
+    await ui.type(screen.getByRole("searchbox", { name: "搜索合作方" }), "不存在{enter}");
+    expect(await screen.findByText("没有符合条件的合作方，请调整筛选条件")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "清空合作方筛选条件" }));
+    expect(await screen.findByText("CP-11")).toBeVisible();
+  });
+
+  it("需求筛选无结果时可清空条件并恢复列表", async () => {
+    vi.mocked(leadsApi.page).mockImplementation(async (params) => pageResponse(params?.keyword ? [] : leads));
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await screen.findByText("LD-1");
+    await ui.type(screen.getByRole("searchbox", { name: "搜索客户需求" }), "不存在{enter}");
+    expect(await screen.findByText("没有符合条件的客户需求，请调整筛选条件")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "清空需求筛选条件" }));
+    expect(await screen.findByText("LD-1")).toBeVisible();
+  });
   it("手机需求详情按状态和权限显示操作", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));

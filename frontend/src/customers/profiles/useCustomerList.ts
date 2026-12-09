@@ -133,7 +133,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   return {
     rows, total, summary, summaryLoading, summaryError, error, loading,
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
-    searchInput, setSearchInput, setKeyword, statusFilter, setStatusFilter,
+    searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
     creatorFilter, setCreatorFilter, exporting: exportAction.pending, exportCustomers, load,
   };
 }

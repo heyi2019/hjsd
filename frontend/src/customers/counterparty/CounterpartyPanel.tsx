@@ -10,7 +10,7 @@ import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
-import { Space, Typography } from "antd";
+import { Button, Space, Typography } from "antd";
 import { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -28,12 +28,12 @@ import { useCounterpartyList } from "./useCounterpartyList";
 import { CounterpartyDetailDrawer, type CounterpartyDetailSelection } from "./CounterpartyDetailDrawer";
 import { CounterpartyFormModals } from "./CounterpartyFormModals";
 
-type CounterpartyPanelProps = { active?: boolean; focusId?: number; createdPeriod?: { from: string; to: string } | null; createdPicker?: ReactNode };
+type CounterpartyPanelProps = { active?: boolean; focusId?: number; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
 export function CounterpartyPanel(props: CounterpartyPanelProps) {
   const routed = useInRouterContext();
   return routed ? <CounterpartyPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CounterpartyPanelContent {...props} /></MemoryRouter>;
 }
-function CounterpartyPanelContent({ active = true, focusId, createdPeriod, createdPicker }: CounterpartyPanelProps) {
+function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onClearCreatedPeriod, createdPicker }: CounterpartyPanelProps) {
   const mobile = useMobileViewport();
   const match = useMatch("/customers/counterparties/:id");
   const location = useLocation();
@@ -43,7 +43,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, creat
   const mobileSelection = useMemo(() => mobileId ? { id: mobileId } : null, [mobileId]);
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS");
-  const { statusFilter, setStatusFilter, searchInput, setSearchInput, setKeyword, creatorFilter, setCreatorFilter,
+  const { statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
     rows, total, counts, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load } = useCounterpartyList(active, createdPeriod);
   const { employees, settled: employeesSettled } = useEmployeeOptions();
   const creatorOptions = employeesSettled ? employees.map((item) => ({ label: item.display_name || item.username, value: item.username })) : null;
@@ -171,7 +171,10 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, creat
           pageSize={pageSize}
           total={error ? 0 : total}
           controlledPaging
-          emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
+          emptyText={error ? "合作方数据不可用，请点击重新加载" : keyword.trim() || statusFilter || creatorFilter.length || createdPeriod ? <div>
+            <div>没有符合条件的合作方，请调整筛选条件</div>
+            {(!createdPeriod || onClearCreatedPeriod) && <Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); setStatusFilter(undefined); setCreatorFilter([]); onClearCreatedPeriod?.(); setPage(1); }}>清空合作方筛选条件</Button>}
+          </div> : "暂无合作方"}
           onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
         />
         )}

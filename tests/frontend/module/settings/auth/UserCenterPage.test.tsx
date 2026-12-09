@@ -39,6 +39,10 @@ afterEach(async () => {
 });
 
 describe("UserCenterPage：账号信息与修改密码", () => {
+  it("填写新密码前显示允许的长度范围", () => {
+    renderLight(<UserCenterPage section="password" />, { user: "admin" });
+    expect(screen.getByText("密码长度为 8 至 128 位")).toBeVisible();
+  });
   it("密码可见性按钮可通过键盘切换并说明当前动作", async () => {
     renderLight(<UserCenterPage section="password" />, { user: "admin" });
     const input = screen.getByLabelText("新密码");

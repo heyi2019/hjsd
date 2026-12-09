@@ -69,7 +69,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
   }, [active, loadList, page, resetKey, request]);
 
   return {
-    statusFilter, setStatusFilter, searchInput, setSearchInput, setKeyword, creatorFilter, setCreatorFilter,
+    statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
     rows, total, counts, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load,
   };
 }

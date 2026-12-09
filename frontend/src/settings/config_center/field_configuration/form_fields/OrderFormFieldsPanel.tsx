@@ -69,6 +69,7 @@ export function OrderFormFieldsPanel({
         <div className="order-form-fields__toolbar">
           <Typography.Text strong>表单</Typography.Text>
           <Select
+            aria-label="选择表单"
             className="ui-control-width-260"
             value={activeType}
             onChange={(value) => { setCreateOpen(false); changeScope(value); }}

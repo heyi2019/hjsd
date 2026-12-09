@@ -1,7 +1,7 @@
 import { RightOutlined } from "@ant-design/icons";
 import { Drawer, Pagination, Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 import type { ContractAction } from "@/business/installments/contractColumns";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";
@@ -17,6 +17,7 @@ export function MobileContracts({ rows, columns, contractActions: getContractAct
   renderDetails: (row: Installment) => ReactNode;
 }) {
   const { can } = useSession();
+  const summaryId = useId();
   const location = useLocation();
   const navigate = useNavigate();
   const selectedId = typeof location.state?.mobileContractId === "number" ? location.state.mobileContractId : null;
@@ -36,8 +37,9 @@ export function MobileContracts({ rows, columns, contractActions: getContractAct
     <section aria-label="分期合约列表" aria-busy={loading}>
       {!error && rows.map((row, index) => <button className="contract-mobile-row" type="button" key={row.id}
         disabled={loading} aria-label={summary.some(field => columnKey(field) === "inst_no") ? row.inst_no : "合约详情"}
+        aria-describedby={summary.length ? `${summaryId}-${row.id}` : undefined}
         onClick={() => open(row.id)}>
-        <span className="contract-mobile-summary">
+        <span className="contract-mobile-summary" id={`${summaryId}-${row.id}`}>
           {summary.length ? <RecordFields fields={summary} row={row} index={index} /> : "合约详情"}
         </span>
         <RightOutlined aria-hidden />

@@ -309,7 +309,9 @@ describe("InstallmentsPanel：动作与减免", () => {
       { ...installments[0], remaining_receivable: "1234567.89" },
     ]));
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
+    const row = await screen.findByRole("button", { name: "HS0001-INS01" });
+    expect(row).toHaveAccessibleDescription(/剩余.*1,234,567\.89/);
+    await ui.click(row);
     expect(await screen.findByText("¥1,234,567.89")).toBeVisible();
   });
 

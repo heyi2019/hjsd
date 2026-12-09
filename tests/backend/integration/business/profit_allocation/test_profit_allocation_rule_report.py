@@ -5,7 +5,7 @@
 - **按人模式**（items 不带 allocation_type）：每行一个姓名（user_id，空=公司归属），
   比例与金额都选填、同一行只能填一个。
   - 2026 年 10 月及之后的订单：公司占固定比例，未分配部分归最后一名人员。
-- **按动作模式**（items 都带 allocation_type）：买号、售出、运营和公司四项。
+- **按动作模式**（items 都带 allocation_type）：入库、售出、运营和公司四项。
 """
 
 
@@ -85,7 +85,7 @@ def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
     )
     post_event(
         seeded_db, order.id, event_type="SELL", amount=Decimal(sell),
-        occurred_on=sale_date, actor="pytest", pool_id=1,
+        occurred_on=sale_date, actor="pytest", pool_id=1, operator_user_ids=[1],
     )
     return order.id
 

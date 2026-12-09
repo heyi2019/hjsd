@@ -1,4 +1,4 @@
-"""按动作分润写路径：买号/售出/运营/公司四项，收益人绑定动作执行人。"""
+"""按动作分润写路径：入库/售出/运营/公司四项，收益人绑定动作执行人。"""
 from __future__ import annotations
 
 from decimal import Decimal
@@ -40,7 +40,7 @@ def set_action_allocations(
     allocation_types: set[str] = set()
     # 四类必须齐全，但每个动作可以有多行（一个动作多人时按人数分别录一行，份额均分）。
     if any(not item.get("allocation_type") for item in normalized_items):
-        raise Validation("利润分配项必须标注买号、售出、运营或公司归属")
+        raise Validation("利润分配项必须标注入库、售出、运营或公司归属")
     # 类型合法性先判：否则一个 BAD 会先被「四类不齐全」吞掉，用户看到的不是真实原因。
     for item in normalized_items:
         candidate = str(item["allocation_type"]).upper()
@@ -51,7 +51,7 @@ def set_action_allocations(
             )
     present_types = {str(item["allocation_type"]).upper() for item in normalized_items}
     if present_types != ACTION_TYPES:
-        raise Validation("利润分配必须包含买号、售出、运营和公司归属四项")
+        raise Validation("利润分配必须包含入库、售出、运营和公司归属四项")
     action_actor_ids = resolve_action_actor_ids(session, order)
     action_person_keys: set[tuple[str, int | None]] = set()
     for item in normalized_items:
@@ -66,7 +66,7 @@ def set_action_allocations(
                 details={"field": "role", "value": item.get("role")},
             )
         allocation_type = str(item["allocation_type"]).upper()
-        # 公司归属只能有一行；买号/售出/运营允许多人各占一行，但同一人不可重复。
+        # 公司归属只能有一行；入库/售出/运营允许多人各占一行，但同一人不可重复。
         if allocation_type == "COMPANY" and allocation_type in allocation_types:
             raise Validation("公司归属只能有一行", details={"allocation_type": allocation_type})
         allocation_types.add(allocation_type)

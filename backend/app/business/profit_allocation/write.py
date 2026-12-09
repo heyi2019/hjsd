@@ -71,7 +71,7 @@ def set_allocations(
 
     两种录入口径，整单只能选其一：
 
-    - **按动作**（items 都带 allocation_type）：买号/售出/运营/公司四项，可按比例或金额；
+    - **按动作**（items 都带 allocation_type）：入库/售出/运营/公司四项，可按比例或金额；
       前端提交每项合计和人员，服务端校验并拆分到具体人员。
     - **按人**（items 都不带 allocation_type）：每行一个姓名（user_id；为空表示
       公司归属），比例与金额都选填——填比例按利润占比分、填金额按固定额分。
@@ -123,7 +123,6 @@ def set_allocations(
     if typed and any(item.get("employee_ids") for item in typed):
         # 责任人由本次分润选择派生，不信任客户端重复提交的人员字段。
         for kind, key in (("BUY", "business_responsible_ids"),
-                          ("SELL", "sell_delivery_responsible_ids"),
                           ("OPERATION", "operation_responsible_ids")):
             submitted_extra[key] = list(dict.fromkeys(
                 uid for item in typed if str(item.get("allocation_type")).upper() == kind

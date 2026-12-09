@@ -50,9 +50,9 @@ class TestProfitAllocation:
             policy_allocations.set_allocations(seeded_db, order.id, items=items)
 
     def test_allocation_splits_one_action_across_multiple_executors(self, seeded_db):
-        """一个动作多人：买号 2 人各占一半份额（30% → 15% / 15%），允许 5 行落库。"""
+        """一个动作多人：入库 2 人各占一半份额（30% → 15% / 15%），允许 5 行落库。"""
         order = self._sold_order(seeded_db)
-        # 买号动作登记了 2 位业务负责人 → 分润按 2 行均分。
+        # 入库动作登记了 2 位业务负责人 → 分润按 2 行均分。
         order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [1, 7]}
         seeded_db.flush()
         items = [
@@ -277,7 +277,6 @@ class TestProfitAllocation:
         order.form_extra = {
             "business_responsible_ids": [3],
             "delivery_responsible_ids": [1],
-            "sell_delivery_responsible_ids": [3],
         }
         seeded_db.add_all([
             OrderEvent(
@@ -297,6 +296,7 @@ class TestProfitAllocation:
                 amount=200,
                 occurred_on=date(2026, 6, 2),
                 is_posted=True,
+                operator_user_ids=[3],
                 created_by="seeduser2",
                 updated_by="seeduser2",
             ),

@@ -5,7 +5,7 @@
 - **按人模式**（items 不带 allocation_type）：每行一个姓名（user_id，空=公司归属），
   比例与金额都选填、同一行只能填一个。
   - 2026 年 10 月及之后的订单：公司占固定比例，未分配部分归最后一名人员。
-- **按动作模式**（items 都带 allocation_type）：买号、售出、运营和公司四项。
+- **按动作模式**（items 都带 allocation_type）：入库、售出、运营和公司四项。
 """
 
 from __future__ import annotations
@@ -96,7 +96,7 @@ def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
     )
     post_event(
         seeded_db, order.id, event_type="SELL", amount=Decimal(sell),
-        occurred_on=sale_date, actor="pytest", pool_id=1,
+        occurred_on=sale_date, actor="pytest", pool_id=1, operator_user_ids=[1],
     )
     return order.id
 
@@ -601,11 +601,11 @@ def test_allocation_candidates_follow_order_responsibles_and_events(seeded_db, s
     sell = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL"))
     buy.operator_user_ids = [2, 2]
     sell.operator_user_ids = [2]
-    order.form_extra = {"business_responsible_ids": [1, 1], "sell_delivery_responsible_ids": [1]}
+    order.form_extra = {"business_responsible_ids": [1, 1]}
     seeded_db.flush()
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     candidates = get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]
-    assert candidates == {"BUY": [1], "SELL": [1], "OPERATION": [1], "COMPANY": []}
+    assert candidates == {"BUY": [1], "SELL": [2], "OPERATION": [1], "COMPANY": []}
     response = seeded_client.get(f"/api/orders/{order_id}/profit-allocations", headers=headers)
     assert response.status_code == 200, response.text
     assert response.json()["action_candidates"] == candidates
@@ -619,6 +619,42 @@ def test_allocation_candidates_follow_order_responsibles_and_events(seeded_db, s
     assert get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]["SELL"] == resolve_action_actor_ids(seeded_db, order)["SELL"]
 
 
+def test_operation_candidates_only_from_operate_events(seeded_db):
+    """运营操作人取运营动作（OPERATE）+交付动作的操作人，不混入返点(REBATE)。"""
+    from app.business.profit_allocation.candidates import allocation_candidates
+
+    order_id = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, order_id)
+    order.form_extra = {}
+    seeded_db.add(OrderEvent(order_id=order_id, event_no="OP-REBATE", event_type="REBATE", amount=0,
+                             occurred_on=date(2026, 6, 3), is_posted=True, operator_user_ids=[2],
+                             created_by="pytest", updated_by="pytest"))
+    seeded_db.add(OrderEvent(order_id=order_id, event_no="OP-OPERATE", event_type="OPERATE", amount=0,
+                             occurred_on=date(2026, 6, 4), is_posted=True, operator_user_ids=[3],
+                             created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    candidates = allocation_candidates(seeded_db, order)
+    assert candidates["OPERATION"] == [3]
+    # 返点登记人 [2] 不得混入运营操作人。
+    assert 2 not in candidates["OPERATION"]
+
+
+def test_operation_candidates_include_delivery_responsibles(seeded_db):
+    """无运营动作时，运营操作人回退到交付操作人（买号交付优先，卖号交付次之）。"""
+    from app.business.profit_allocation.candidates import allocation_candidates
+
+    order_id = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, order_id)
+    # 买号交付操作人 [4] 优先于入库兜底 [1]
+    order.form_extra = {"business_responsible_ids": [1], "delivery_responsible_ids": [4]}
+    seeded_db.flush()
+    assert allocation_candidates(seeded_db, order)["OPERATION"] == [4]
+    # 无买号交付时，回退到卖号交付操作人 [5]
+    order.form_extra = {"business_responsible_ids": [1], "sell_delivery_responsible_ids": [5]}
+    seeded_db.flush()
+    assert allocation_candidates(seeded_db, order)["OPERATION"] == [5]
+
+
 def test_grouped_allocation_derives_responsible_ids_on_server(seeded_db):
     order_id = _order_with_profit(seeded_db)
     order = seeded_db.get(Order, order_id)
@@ -628,8 +664,10 @@ def test_grouped_allocation_derives_responsible_ids_on_server(seeded_db):
         {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_amount": "0"},
     ], form_extra={"business_responsible_ids": [999], "sell_delivery_responsible_ids": [999]})
     assert order.form_extra["business_responsible_ids"] == [1]
-    assert order.form_extra["sell_delivery_responsible_ids"] == [1]
     assert order.form_extra["operation_responsible_ids"] == [1]
+    # 售出收益人直接取 SELL 事件 operator_user_ids，不回写 form_extra，
+    # 因此传入的 sell_delivery_responsible_ids 保持原值不变。
+    assert order.form_extra.get("sell_delivery_responsible_ids") == [999]
 
 
 @pytest.mark.parametrize(("buy", "sell", "amounts_changed", "expected_status"), [

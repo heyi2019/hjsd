@@ -21,10 +21,12 @@ def _ids(value: object) -> list[int]:
 def resolve_action_actor_ids(
     session: Session, order: Order, *, strict: bool = True, posted_events: Sequence[OrderEvent] | None = None
 ) -> dict[str, list[int]]:
-    """动作执行人候选：建单/卖出表单中的业务负责人是业务事实来源；
-    没有表单负责人时，再回退到事件 operator_user_ids / created_by。"""
+    """动作执行人候选：入库取建单表单业务负责人；售出直接取售出(SELL)事件的
+    operator_user_ids（售出操作人）；没有表单负责人/操作人时再回退 created_by。"""
     action_actor_ids: dict[str, list[int]] = {}
-    configured_keys = {"BUY": "business_responsible_ids", "SELL": "sell_delivery_responsible_ids"}
+    # 售出无表单负责人字段——售出操作人落在 SELL 事件 operator_user_ids 上，因此以
+    # None 标记恒走事件回退，不再读交付操作人快照 sell_delivery_responsible_ids。
+    configured_keys = {"BUY": "business_responsible_ids", "SELL": None}
     configured_by_action = {
         action_type: [
             uid
@@ -96,8 +98,8 @@ def resolve_action_actor_ids(
                     raise Validation("售出动作执行人不存在，无法绑定收益人")
                 action_actor_ids[action_type] = [int(actor_id)] if actor_id is not None else []
         elif action_type == "BUY" and order.order_type in OrderType.values():
-            # 回收、提号、代挂都属于买号业务动作；DG 沿用标准 SELL
-            # 资金事件，因此其买号收益人取建单操作人员。
+            # 回收、提号、代挂都属于入库业务动作；DG 沿用标准 SELL
+            # 资金事件，因此其入库收益人取建单操作人员。
             creator_id = user_id_for_actor(session, order.created_by)
             if creator_id is not None:
                 action_actor_ids[action_type] = [int(creator_id)]
@@ -113,8 +115,13 @@ def allocation_candidates(session: Session, order: Order) -> dict[str, list[int]
     actors = resolve_action_actor_ids(session, order, strict=False, posted_events=events)
     buy = actors.get("BUY", [])
     sell = actors.get("SELL", [])
+    # 运营操作人 = 运营动作（OPERATE：寄售/下架/图片/描述）+ 交付动作（买号交付
+    # delivery_responsible_ids / 卖号交付 sell_delivery_responsible_ids）的操作人；
+    # 返点(REBATE)事件的操作人不属于运营，不混入。
     operation = (_ids(extra.get("operation_responsible_ids"))
-                 or _ids([uid for event in events if event.event_type not in {"BUY", "SELL", "CANCEL"}
+                 or _ids([uid for event in events if event.event_type == "OPERATE"
                           for uid in (event.operator_user_ids or [])])
+                 or _ids(extra.get("delivery_responsible_ids"))
+                 or _ids(extra.get("sell_delivery_responsible_ids"))
                  or _ids(extra.get("business_responsible_ids")))
     return {"BUY": buy, "SELL": sell, "OPERATION": operation, "COMPANY": []}

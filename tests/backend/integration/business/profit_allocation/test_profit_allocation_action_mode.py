@@ -5,7 +5,7 @@
 - **按人模式**（items 不带 allocation_type）：每行一个姓名（user_id，空=公司归属），
   比例与金额都选填、同一行只能填一个。
   - 2026 年 10 月及之后的订单：公司占固定比例，未分配部分归最后一名人员。
-- **按动作模式**（items 都带 allocation_type）：买号、售出、运营和公司四项。
+- **按动作模式**（items 都带 allocation_type）：入库、售出、运营和公司四项。
 """
 
 
@@ -84,7 +84,7 @@ def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
     )
     post_event(
         seeded_db, order.id, event_type="SELL", amount=Decimal(sell),
-        occurred_on=sale_date, actor="pytest", pool_id=1,
+        occurred_on=sale_date, actor="pytest", pool_id=1, operator_user_ids=[1],
     )
     return order.id
 
@@ -133,13 +133,14 @@ def test_fallback_action_actors_use_latest_posted_events_in_one_query(seeded_db)
     assert len(user_statements) == 1
 
 
-def test_configured_action_actors_are_loaded_in_one_user_query(seeded_db):
+def test_action_actors_load_with_bounded_user_queries(seeded_db):
     from sqlalchemy import event
     from app.business.profit_allocation.candidates import resolve_action_actor_ids
 
     order_id = _order_with_profit(seeded_db)
     order = seeded_db.get(Order, order_id)
-    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [1], "sell_delivery_responsible_ids": [2]}
+    # BUY 走表单负责人；SELL 无表单字段，直接取 SELL 事件 operator_user_ids（[1]）。
+    order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [1]}
     seeded_db.flush()
     statements = []
     connection = seeded_db.connection()
@@ -148,16 +149,17 @@ def test_configured_action_actors_are_loaded_in_one_user_query(seeded_db):
             statements.append(statement)
     event.listen(connection, "before_cursor_execute", capture)
     try:
-        assert resolve_action_actor_ids(seeded_db, order) == {"BUY": [1], "SELL": [2]}
+        assert resolve_action_actor_ids(seeded_db, order) == {"BUY": [1], "SELL": [1]}
     finally:
         event.remove(connection, "before_cursor_execute", capture)
-    assert len(statements) == 1
+    # BUY 表单负责人 + SELL 事件操作人，users 各查一次，无 N+1。
+    assert len(statements) == 2
     from app.domain.users import User
     seeded_db.get(User, 1).is_active = False
     seeded_db.flush()
     with pytest.raises(Validation, match="BUY 动作操作人不存在或已停用"):
         resolve_action_actor_ids(seeded_db, order)
-    assert resolve_action_actor_ids(seeded_db, order, strict=False) == {"BUY": [], "SELL": [2]}
+    assert resolve_action_actor_ids(seeded_db, order, strict=False) == {"BUY": [], "SELL": [1]}
 
 
 def test_pending_action_allocation_can_be_fixed_through_form_api(seeded_db, seeded_client, headers):

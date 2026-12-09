@@ -65,12 +65,12 @@ def expand_action_form_rows(
     for row in rows:
         kind = str(row.get("allocation_type") or "").upper()
         if kind not in required:
-            raise Validation("分润配置只允许买号、售出、运营、公司四项")
+            raise Validation("分润配置只允许入库、售出、运营、公司四项")
         if kind in by_type:
             raise Validation("分润配置每项只能有一行")
         by_type[kind] = row
     if set(by_type) != required:
-        raise Validation("分润配置必须包含买号、售出、运营、公司四项")
+        raise Validation("分润配置必须包含入库、售出、运营、公司四项")
 
     parsed: dict[str, dict[str, Any]] = {}
     rate_total = Decimal("0")

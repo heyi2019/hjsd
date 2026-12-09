@@ -310,7 +310,7 @@ class AllocationRole(StrEnum):
     """订单利润分配角色（BAS-06-03：固定结构化比例与人员角色）。"""
 
     OWNER = "OWNER"  # 主责
-    BUYER = "BUYER"  # 采买
+    BUYER = "BUYER"  # 入库
     SALES = "SALES"  # 销售
     SERVICE = "SERVICE"  # 服务
 

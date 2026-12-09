@@ -1,6 +1,6 @@
 export type AllocationType = "BUY" | "SELL" | "OPERATION" | "COMPANY";
 export const ALLOCATION_TYPE_LABEL: Record<AllocationType, string> = {
-  BUY: "买号",
+  BUY: "入库",
   SELL: "售出",
   OPERATION: "运营",
   COMPANY: "公司",

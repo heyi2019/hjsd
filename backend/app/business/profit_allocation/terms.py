@@ -86,7 +86,7 @@ def convert_action_allocation(
 ) -> Decimal | None:
     """Convert a grouped action share using the server's canonical order profit.
 
-    比例分母与落库/对账统一为**订单总利润**：四项（买号/售出/运营/公司）合计
+    比例分母与落库/对账统一为**订单总利润**：四项（入库/售出/运营/公司）合计
     100%、公司占其中的配置比例，故每一项的 rate 本就是相对总利润的百分比。
     换算若改用「可分配利润（扣公司后）」做基数，同一比例会算出偏小的金额
     （如利润 1000、公司 40%、BUY 20% → 换算 120 但对账 200），前端展示与

@@ -109,7 +109,7 @@
   grid-column: 2;
 }
 
-@media (max-width: 640px) {
+@container (max-width: 520px) {
   .business-registration-modal .custom-field-section { grid-template-columns: 1fr; }
   .business-registration-modal .custom-field-section > .ant-typography,
   .business-registration-modal .custom-field-section > .ant-form-item { grid-column: 1; }

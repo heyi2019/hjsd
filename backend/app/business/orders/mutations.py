@@ -15,7 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.domain.trade_models.order import Order
-from app.domain.enums import AuditAction
+from app.domain.enums import AuditAction, CONSIGNMENT_ORDER_TYPE
+from app.business.shared.system_offsale_metadata import SYSTEM_OFFSALE_METADATA_KEYS, validate_system_offsale_metadata_edit
 
 from .date_shift import shift_accounting_dates
 
@@ -59,6 +60,8 @@ def update_order(
         ).scalar_one()
     if trade_date is not _UNSET and trade_date is None:
         raise Validation("订单日期不能清空", details={"field": "trade_date"})
+    if form_extra is not _UNSET and form_extra:
+        validate_system_offsale_metadata_edit(order, form_extra)
     checked_extra = (
         validate_form_extra(
             session, order_type_code=order.order_type,
@@ -66,6 +69,9 @@ def update_order(
         )
         if form_extra is not _UNSET and form_extra else None
     )
+    if order.order_type == CONSIGNMENT_ORDER_TYPE and checked_extra:
+        # 账期平移后的系统下架时间由订单自身保留，不能被请求中的旧快照覆盖。
+        checked_extra = {key: value for key, value in checked_extra.items() if key not in SYSTEM_OFFSALE_METADATA_KEYS}
     before = {
         "trade_date": order.trade_date,
         "account_snapshot": order.account_snapshot,

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Account } from "@/shared/api/types/accounts";
@@ -161,7 +161,19 @@ describe("OrderDetail", () => {
     const unlist = { id: 9, event_type: "OPERATE", operation_type: "UNLIST", amount: "0", occurred_at: "2026-10-02T11:00:00", form_extra: { operation_type: "UNLIST", platform_unlist_scope: "SYSTEM" } } as never;
     renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} editing orderType="DG" operationEvents={{ unlist: [unlist] }} />);
     expect(screen.getByRole("combobox", { name: "编辑下架平台" })).toBeDisabled();
-    expect(screen.getByLabelText("编辑下架平台时间")).not.toBeDisabled();
+    expect(screen.getByLabelText("编辑本系统下架时间")).not.toBeDisabled();
+  });
+  it("运营记录区分寄售平台下架和本系统下架", async () => {
+    const platform = { id: 8, event_type: "OPERATE", operation_type: "UNLIST", amount: "0", occurred_at: "2026-10-02T10:00:00", form_extra: { operation_type: "UNLIST", platform_unlist_scope: "PLATFORM", consignment_platforms: ["平台甲"] } } as never;
+    const system = { id: 9, event_type: "OPERATE", operation_type: "UNLIST", amount: "0", occurred_at: "2026-10-03T10:00:00", form_extra: { operation_type: "UNLIST", platform_unlist_scope: "SYSTEM" } } as never;
+    renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} operationEvents={{ unlist: [platform, system] }} />);
+    await settleFieldConfig();
+    const platformRow = screen.getAllByRole("row").find((row) => row.textContent?.includes("平台甲"));
+    const systemRow = screen.getAllByRole("row").find((row) => row.textContent?.includes("本系统"));
+    expect(platformRow).toBeDefined();
+    expect(systemRow).toBeDefined();
+    expect(within(platformRow!).getByText("下架平台")).toBeInTheDocument();
+    expect(within(systemRow!).getByText("本系统下架")).toBeInTheDocument();
   });
   it("多条运营记录按各自事件展示平台和寄售价", () => {
     expect(resolveOperationEventContent("consignment", "盼之 / 寄售价 ¥88.00", {

@@ -9,6 +9,67 @@ from openpyxl import Workbook
 from openpyxl import load_workbook
 from app.business.orders.importing.parser import parse_order_import
 
+
+@pytest.mark.parametrize("has_platform", [False, True])
+def test_existing_system_offsale_event_matches_full_export_without_duplicate(seeded_client, seeded_db, headers, has_platform):
+    import json
+    from datetime import date
+    from sqlalchemy import select
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.creation.create import create_order
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.business.shared.operations.consignment import register_consignment
+    from app.core.security import DEV_USERS
+    from app.domain.trade_models.order import OrderEvent
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.operations.reports.profit import order_profit_detail
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": f"offsale-roundtrip-{has_platform}"})
+    if has_platform:
+        register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                             form_extra={"consignment_platforms": ["平台甲"]})
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=date(2026, 11, 1), actor="pytest",
+                    direction="IN", category="OTHER", accounting_attribute="OTHER_INCOME", amount="100")
+    inventory_offsale(order.id, InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 12, 3),
+                      unlisted_at="2026-12-03T12:00"), seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    seeded_db.commit()
+    event_ids = seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all()
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", "keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    files = {"file": ("订单.xlsx", exported.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "update", "sections": "events"}, files=files)
+    assert preview.status_code == 200 and preview.json()["detail_errors"] == [], preview.text
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update", "sections": "events"}, files=files)
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["events_created"] == 0 and imported.json()["events_matched"] == len(event_ids)
+    assert seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all() == event_ids
+    rows = order_profit_detail(seeded_db, from_date=date(2026, 12, 3), to_date=date(2026, 12, 3))["items"]
+    assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, 100)]
+    for change in ("different_time", "new_event"):
+        book = load_workbook(BytesIO(exported.content))
+        sheet = book["操作明细"]
+        columns = {cell.value: cell.column for cell in sheet[1]}
+        for row_number in range(2, sheet.max_row + 1):
+            cell = sheet.cell(row_number, columns["运营详情(JSON)"])
+            extra = json.loads(cell.value or "{}")
+            if extra.get("platform_unlist_scope") != "SYSTEM":
+                continue
+            if change == "different_time":
+                extra["platform_unlisted_at"] = "2027-01-04T09:00:00"
+                cell.value = json.dumps(extra, ensure_ascii=False)
+            else:
+                sheet.cell(row_number, columns["事件号"]).value = f"{order.order_no}-EV-OPERATE-99999"
+            break
+        content = BytesIO()
+        book.save(content)
+        rejected = seeded_client.post("/api/order-imports/execute", headers=headers,
+            data={"existing": "update", "sections": "events"},
+            files={"file": ("订单.xlsx", content.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+        assert rejected.status_code == 422, rejected.text
+        assert seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all() == event_ids
+
+
 def test_large_cashflow_survives_order_export_and_roundtrip(seeded_client, seeded_db, headers):
     from datetime import date
     from app.business.orders.creation.create import create_order

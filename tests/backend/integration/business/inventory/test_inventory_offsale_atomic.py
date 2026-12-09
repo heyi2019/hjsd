@@ -575,6 +575,35 @@ def test_system_offsale_cancels_order_and_unlists_platform(seeded_db):
     assert seeded_db.get(Account, order.account_id).status == "VOID"
 
 
+@pytest.mark.parametrize("invalid", ["sold", "out_of_stock", "wrong_inventory_type"])
+def test_active_consignment_offsale_rejects_invalid_inventory_state(seeded_db, seeded_client, headers, invalid):
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": f"invalid-active-inventory-{invalid}"})
+    register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                         form_extra={"consignment_platforms": ["测试平台"]})
+    account = seeded_db.get(Account, order.account_id)
+    if invalid == "sold":
+        account.status = "SOLD"
+    elif invalid == "out_of_stock":
+        account.inventory_status = "OUT_OF_STOCK"
+    else:
+        account.business_mode = "SELF"
+        account.inventory_type = "RECOVERY"
+    seeded_db.commit()
+    state_before = (order.status, account.status, account.inventory_status, account.inventory_type)
+    event_ids = seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id)).all()
+
+    response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2026-11-03", "unlisted_at": "2026-11-03T12:00"})
+
+    assert response.status_code == 422, response.text
+    seeded_db.refresh(order)
+    seeded_db.refresh(account)
+    assert (order.status, account.status, account.inventory_status, account.inventory_type) == state_before
+    assert seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id)).all() == event_ids
+
+
 @pytest.mark.parametrize(
     ("cycles", "with_listing"),
     [
@@ -707,6 +736,41 @@ def test_finalized_consignment_sale_can_offsale_with_retained_income(seeded_db, 
     listed = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
     assert listed.status_code == 200, listed.text
     assert listed.json()["items"][0]["system_offsale_profit_date"] == "2026-12-03"
+
+
+def test_sale_refund_is_not_labeled_as_system_offsale_in_detail_or_export(seeded_db, seeded_client, headers):
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": "sale-refund-distinct-from-system-offsale"})
+    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="1600",
+                         occurred_on=date(2026, 11, 1), actor="pytest")
+    seeded_db.commit()
+    refund = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"event_type": "CANCEL", "finalize_sale_cancel": True, "amount": "600", "occurred_on": "2026-11-02",
+              "offset_event_id": sale.id, "pool_id": sale.pool_id, "reason": "取消售出"})
+    assert refund.status_code == 201, refund.text
+    offsale = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2026-12-03", "unlisted_at": "2026-12-03T12:00"})
+    assert offsale.status_code == 200, offsale.text
+
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert detail.status_code == 200, detail.text
+    event_rows = detail.json()["detail_view"]["execution_rows"]
+    refund_id = refund.json()["event"]["id"]
+    assert next(row["platform"] for row in event_rows if row["event_id"] == refund_id) == "-"
+    system_event = next(event for event in detail.json()["orders"][0]["events"]
+                        if (event["form_extra"] or {}).get("platform_unlist_scope") == "SYSTEM")
+    assert next(row["platform"] for row in event_rows if row["event_id"] == system_event["id"]) == "本系统"
+
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", "keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    values = list(load_workbook(BytesIO(exported.content), data_only=True)["操作明细"].values)
+    rows = [dict(zip(values[0], row)) for row in values[1:]]
+    assert next(row["平台"] for row in rows if row["事件号"] == refund.json()["event"]["event_no"]) == "-"
+    assert next(row["平台"] for row in rows if row["事件号"] == system_event["event_no"]) == "本系统"
 
 
 @pytest.mark.parametrize("case", ["partial", "wrong_refund_flow", "missing_refund_flow", "new_unrefunded_sale", "account_sold"])
@@ -870,7 +934,10 @@ def test_system_offsale_retires_cancelled_consignment_inventory(seeded_db, has_l
         (order.id, "2026-11-03", "-25.50")
     ]
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
-    assert sum((event.form_extra or {}).get("operation_type") == "UNLIST" for event in events) == int(has_listing)
+    unlistings = [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"]
+    assert len(unlistings) == 1
+    assert unlistings[0].form_extra["platform_unlist_scope"] == "SYSTEM"
+    assert (unlistings[0].form_extra.get("consignment_event_id") is not None) == has_listing
 
 
 def test_system_offsale_ignores_unposted_platform_unlisting(seeded_db):
@@ -902,7 +969,10 @@ def test_system_offsale_ignores_unposted_platform_listing(seeded_db):
     payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 11, 3), unlisted_at="2026-11-03T12:00")
     inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
-    assert not [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"]
+    unlistings = [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"]
+    assert len(unlistings) == 1
+    assert unlistings[0].form_extra["platform_unlist_scope"] == "SYSTEM"
+    assert unlistings[0].form_extra.get("consignment_event_id") is None
     assert order.status == "CANCELLED"
     assert seeded_db.get(Account, order.account_id).status == "VOID"
 
@@ -918,7 +988,12 @@ def test_system_offsale_does_not_repeat_whitespace_platform_unlisting(seeded_db)
     inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     unlisted = [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"]
-    assert len(unlisted) == 1
+    assert len(unlisted) == 2
+    platform = [event for event in unlisted if event.form_extra.get("platform_unlist_scope") == "PLATFORM"]
+    system = [event for event in unlisted if event.form_extra.get("platform_unlist_scope") == "SYSTEM"]
+    assert len(platform) == len(system) == 1
+    assert platform[0].form_extra["consignment_event_id"] == listing.id
+    assert system[0].form_extra.get("consignment_event_id") is None
     assert order.status == "CANCELLED"
 
 

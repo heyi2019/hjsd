@@ -121,6 +121,9 @@ def validate_event_edits(
             protected = ("operation_type", "consignment_event_id", "consignment_platforms", "platform_unlist_scope")
             if any(item.form_extra.get(key) != original_extra.get(key) for key in protected):
                 raise Validation("已关联上架记录的下架平台及范围不能直接修改")
+            if (original_extra.get("platform_unlist_scope") == "SYSTEM" and item.occurred_at is None
+                    and item.form_extra.get("platform_unlisted_at") != original_extra.get("platform_unlisted_at")):
+                raise Validation("本系统下架时间请通过下架记录的时间字段修改")
         if event.event_type == "OPERATE" and original_extra.get("operation_type") == "UNLIST" and original_extra.get("platform_unlist_scope") != "SYSTEM" and item.form_extra is not None and item.form_extra.get("platform_unlist_scope") == "SYSTEM":
             raise Validation("本系统下架请通过下架操作执行")
         if event.event_type == "OPERATE" and (event.form_extra or {}).get("operation_type") == "CONSIGNMENT" and item.form_extra is not None:

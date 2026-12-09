@@ -239,6 +239,179 @@ def test_edit_system_offsale_time_updates_profit_and_linked_records(seeded_clien
     assert stale.status_code == 409, stale.text
 
 
+@pytest.mark.parametrize(("field", "value"), [
+    ("platform_unlisted_at", "2026-11-15T10:00:00"),
+    ("platform_unlist_scope", "PLATFORM"),
+])
+@pytest.mark.parametrize("writer", ["detail", "order_update"])
+def test_order_extra_cannot_change_system_offsale_recognition(seeded_client, seeded_db, headers, field, value, writer):
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.mutations import update_order
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.business.shared.operations.consignment import register_consignment
+    from app.core.errors import Validation
+    from app.core.security import DEV_USERS
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.operations.reports.profit import order_profit_detail
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": f"protected-system-offsale-{field}"})
+    register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                         form_extra={"consignment_platforms": ["平台甲"]})
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=date(2026, 11, 1), actor="pytest",
+                    direction="IN", category="OTHER", accounting_attribute="OTHER_INCOME", amount="100")
+    inventory_offsale(order.id, InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 12, 3),
+                      unlisted_at="2026-12-03T12:00"), seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    seeded_db.commit()
+    original = (order.form_extra or {}).get(field)
+    if writer == "detail":
+        response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+            "events": [], "orders": [{"order_id": order.id, "form_extra": {field: value},
+                                       "expected": {"form_extra": {field: original}}}],
+        })
+        assert response.status_code == 422, response.text
+    else:
+        with pytest.raises(Validation):
+            update_order(seeded_db, order.id, actor="pytest", form_extra={field: value})
+    seeded_db.refresh(order)
+    assert order.form_extra[field] == original
+    values = {"platform_unlisted_at": order.form_extra["platform_unlisted_at"],
+              "platform_unlist_scope": "SYSTEM", "handover_note": "已核对"}
+    if writer == "detail":
+        expected = {key: order.form_extra.get(key) for key in values}
+        saved = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+            "events": [], "orders": [{"order_id": order.id, "form_extra": values,
+                                       "expected": {"form_extra": expected}}],
+        })
+        assert saved.status_code == 200, saved.text
+        seeded_db.refresh(order)
+    else:
+        update_order(seeded_db, order.id, actor="pytest", form_extra=values)
+        seeded_db.flush()
+    assert order.form_extra["handover_note"] == "已核对"
+    rows = order_profit_detail(seeded_db, from_date=date(2026, 12, 3), to_date=date(2026, 12, 3))["items"]
+    assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, 100)]
+
+
+def test_system_unlisting_time_cannot_be_changed_only_in_event_extra(seeded_client, seeded_db, headers):
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.business.shared.operations.consignment import register_consignment
+    from app.core.security import DEV_USERS
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": "protected-system-unlisting-time"})
+    register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                         form_extra={"consignment_platforms": ["平台甲", "平台乙"]})
+    inventory_offsale(order.id, InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 12, 3),
+                      unlisted_at="2026-12-03T12:00"), seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    seeded_db.commit()
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
+    unlistings = [event for event in events if (event.form_extra or {}).get("platform_unlist_scope") == "SYSTEM"]
+    assert len(unlistings) == 2
+    event = unlistings[0]
+    changed_extra = {**event.form_extra, "platform_unlisted_at": "2026-12-03T15:00:00"}
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+        "id": event.id, "amount": "0", "expected_amount": "0", "form_extra": changed_extra,
+        "expected": event_original(seeded_db, event.id, "form_extra"),
+    }]})
+    assert response.status_code == 422, response.text
+    seeded_db.refresh(order)
+    assert order.form_extra["platform_unlisted_at"] == "2026-12-03T12:00"
+    for event in unlistings:
+        seeded_db.refresh(event)
+        assert event.form_extra["platform_unlisted_at"] == "2026-12-03T12:00"
+
+
+def test_order_date_shift_with_unchanged_extra_keeps_offsale_profit_in_sync(seeded_db):
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.mutations import update_order
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.business.shared.operations.consignment import register_consignment
+    from app.core.security import DEV_USERS
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.operations.reports.profit import order_profit_detail
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": "system-offsale-shift-with-extra"})
+    register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                         form_extra={"consignment_platforms": ["平台甲"]})
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=date(2026, 11, 1), actor="pytest",
+                    direction="IN", category="OTHER", accounting_attribute="OTHER_INCOME", amount="100")
+    inventory_offsale(order.id, InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 12, 3),
+                      unlisted_at="2026-12-03T12:00"), seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    extra = {**order.form_extra, "handover_note": "已核对"}
+    update_order(seeded_db, order.id, actor="pytest", trade_date=date(2026, 11, 2), form_extra=extra)
+    seeded_db.flush()
+    event = next(event for event in seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id))
+                 if (event.form_extra or {}).get("platform_unlist_scope") == "SYSTEM")
+    assert order.form_extra["platform_unlisted_at"] == "2026-12-04T12:00:00"
+    assert event.form_extra["platform_unlisted_at"] == "2026-12-04T12:00:00"
+    assert order.form_extra["handover_note"] == "已核对"
+    assert order_profit_detail(seeded_db, from_date=date(2026, 12, 3), to_date=date(2026, 12, 3))["items"] == []
+    rows = order_profit_detail(seeded_db, from_date=date(2026, 12, 4), to_date=date(2026, 12, 4))["items"]
+    assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, 100)]
+
+
+@pytest.mark.parametrize("scenario", ["never_listed", "all_platforms_unlisted", "cancelled_in_stock"])
+def test_system_offsale_without_active_platform_has_editable_record(seeded_client, seeded_db, headers, scenario):
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.business.shared.cancellation_model import cancel_order
+    from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
+    from app.core.security import DEV_USERS
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.operations.reports.profit import order_profit_detail
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": f"system-offsale-no-platform-{scenario}"})
+    platform_event = None
+    if scenario == "all_platforms_unlisted":
+        listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                                         form_extra={"consignment_platforms": ["平台甲"]})
+        platform_event, _ = platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 2), actor="pytest",
+            form_extra={"platform_unlist_scope": "PLATFORM", "consignment_event_id": listing.id,
+                        "consignment_platforms": ["平台甲"]})
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=date(2026, 11, 1), actor="pytest",
+                    direction="IN", category="OTHER", accounting_attribute="OTHER_INCOME", amount="100")
+    if scenario == "cancelled_in_stock":
+        cancel_order(seeded_db, order.id, actor="pytest", reason="取消代挂")
+    seeded_db.commit()
+    flows_before = seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                                     .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all()
+    inventory_offsale(order.id, InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 12, 3),
+                      unlisted_at="2026-12-03T12:00"), seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    seeded_db.commit()
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
+    assert detail.status_code == 200, detail.text
+    events = [event for event in detail.json()["orders"][0]["events"]
+              if event["event_type"] == "OPERATE" and event["form_extra"].get("platform_unlist_scope") == "SYSTEM"]
+    assert len(events) == 1
+    event_id = events[0]["id"]
+    assert events[0]["occurred_at"] == "2026-12-03T12:00:00"
+    assert any(row["event_id"] == event_id for row in detail.json()["detail_view"]["execution_rows"])
+    operation = next(row for row in detail.json()["detail_view"]["operation_rows"] if row["key"] == "unlist")
+    assert operation["action"] == "本系统下架" and operation["content"] == "本系统"
+    assert seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                             .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all() == flows_before
+    saved = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+        "id": event_id, "amount": "0", "expected_amount": "0", "occurred_at": "2027-01-04T09:00:00",
+        "expected": event_original(seeded_db, event_id, "occurred_at"),
+    }]})
+    assert saved.status_code == 200, saved.text
+    seeded_db.refresh(order)
+    assert order.form_extra["platform_unlisted_at"] == "2027-01-04T09:00:00"
+    assert order_profit_detail(seeded_db, from_date=date(2026, 12, 3), to_date=date(2026, 12, 3))["items"] == []
+    rows = order_profit_detail(seeded_db, from_date=date(2027, 1, 4), to_date=date(2027, 1, 4))["items"]
+    assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, 100)]
+    if platform_event is not None:
+        seeded_db.refresh(platform_event)
+        assert platform_event.occurred_on == date(2026, 11, 2)
+    assert seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                             .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all() == flows_before
+
+
 def test_edit_platform_unlisting_keeps_system_offsale_time(seeded_client, seeded_db, headers):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale

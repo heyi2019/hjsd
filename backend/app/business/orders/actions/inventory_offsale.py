@@ -6,7 +6,7 @@ from app.core.actor import actor_name as _actor
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
-from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, EventType, InventoryStatus, OrderStatus
+from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, EventType, InventoryStatus, InventoryType, OrderStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
@@ -41,16 +41,17 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
     )
     events = list(db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all())
     cancelled_consignment = order.order_type == CONSIGNMENT_ORDER_TYPE and order.status == OrderStatus.CANCELLED.value
-    if cancelled_consignment:
+    if order.order_type == CONSIGNMENT_ORDER_TYPE:
         account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
         if (account is None or account.status != AccountStatus.WAITING.value
-                or account.inventory_status != InventoryStatus.IN_STOCK.value):
-            raise Validation("只有在库账号才能办理系统出库")
+                or account.inventory_status != InventoryStatus.IN_STOCK.value
+                or account.inventory_type != InventoryType.CONSIGNMENT.value):
+            raise Validation("只有仍在库的代挂账号才能办理系统出库")
         posted_events = [event for event in events if event.is_posted]
         if any(event.event_type in {EventType.BUY.value, EventType.SELL.value, EventType.CANCEL.value}
                for event in posted_events):
             if not can_offsale_after_returned_sales(
-                db, order, posted_events, allow_recorded_rebate=True, allow_cancelled_order=True,
+                db, order, posted_events, allow_recorded_rebate=True, allow_cancelled_order=cancelled_consignment,
             ):
                 raise Validation("代挂订单尚未确认取消售出，或售出、退款的资金记录不一致，请核对后再办理本系统下架")
     if order.order_type != "DG":
@@ -67,6 +68,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
             raise Validation("只有在库账号才能取消入库")
     active_listings = active_listings_from_events(events)
     extra_base = {**checked_extra, "platform_unlist_scope": "SYSTEM", "platform_unlisted_at": payload.unlisted_at.isoformat(timespec="minutes")}
+    system_unlist_recorded = False
     for event in events:
         extra = event.form_extra or {}
         if not event.is_posted or event.event_type != "OPERATE" or extra.get("operation_type") != "CONSIGNMENT":
@@ -84,6 +86,13 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
                 note="系统下架同步取消寄售平台上架", form_extra_scope=form_scope, form_extra_context=field_context,
                 form_extra={**extra_base, "platform_unlist_scope": "SYSTEM" if order.order_type == CONSIGNMENT_ORDER_TYPE else "PLATFORM", "consignment_event_id": event.id, "consignment_platforms": [platform]}, user=user,
                 allow_cancelled_system_unlist=cancelled_consignment)
+            if order.order_type == CONSIGNMENT_ORDER_TYPE:
+                system_unlist_recorded = True
+    if order.order_type == CONSIGNMENT_ORDER_TYPE and not system_unlist_recorded:
+        orders_post_event(db, order.id, event_type="OPERATE", operation_type="UNLIST",
+            occurred_on=payload.occurred_on, actor=_actor(user), operator_user_ids=payload.operator_user_ids,
+            note="本系统下架", reason=payload.reason, form_extra_scope=form_scope, form_extra_context=field_context,
+            form_extra=extra_base, user=user, allow_cancelled_system_unlist=cancelled_consignment)
     if order.order_type == CONSIGNMENT_ORDER_TYPE:
         if cancelled_consignment:
             account.status = transition(ACCOUNT_TRANSITIONS, account.status, "VOID", entity="账号")

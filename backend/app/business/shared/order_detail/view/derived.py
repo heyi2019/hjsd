@@ -60,6 +60,8 @@ def _event_platform(order: AccountExecutionOrderOut, event: Any, has_system_unli
         return platform or "-"
     if event.event_type != "CANCEL":
         return "-"
+    if order.order_type == OrderType.DG.value:
+        return "-"
     scope = order.extra_values.get("platform_unlist_scope")
     if scope == "SYSTEM" or (scope is None and has_system_unlisted):
         return "本系统"

@@ -135,8 +135,6 @@ def import_events(
             extra["consignment_event_id"] = parent.id
         elif extra.get("consignment_event_id") is not None:
             raise Validation("下架资料缺少可核对的关联上架事件号", details=details)
-        if operation_type == "UNLIST" and extra.get("platform_unlist_scope") == "SYSTEM":
-            raise Validation("系统下架须与订单状态及库存来源一同处理", details=details)
         operator_name = row.get("操作人", "").strip()
         if operator_name not in operators_by_name:
             operators_by_name[operator_name] = resolve_operators(session, operator_name, details)
@@ -173,6 +171,8 @@ def import_events(
                 raise Validation("返点事件与来源返点单不一致", details=details)
             matched += 1
             continue
+        if operation_type == "UNLIST" and extra.get("platform_unlist_scope") == "SYSTEM":
+            raise Validation("系统下架须与订单状态及库存来源一同处理", details=details)
         if event_type == "REBATE":
             raise Validation("返点事件须连同来源返点明细导入", details=details)
         kwargs = {"occurred_on": occurred, "actor": user.username, "note": note, "reason": reason,

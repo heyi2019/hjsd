@@ -507,6 +507,7 @@ def _groups_for_source_path(path: str) -> set[str]:
             "backend/app/business/orders/mutations.py", "backend/app/business/orders/date_shift.py",
             "backend/app/business/shared/cancellation_model.py",
             "backend/app/business/shared/consignment_return_validation.py",
+            "backend/app/business/shared/system_offsale_metadata.py",
         )
         or path.startswith("backend/app/business/orders/actions/")
         or path.startswith("backend/app/business/orders/event_processing/")
@@ -515,7 +516,11 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.add("finance")
     if path in (
         "backend/app/business/orders/actions/inventory_offsale.py",
+        "backend/app/business/orders/mutations.py",
         "backend/app/business/shared/consignment_return_validation.py",
+        "backend/app/business/shared/system_offsale_metadata.py",
+        "backend/app/business/shared/order_detail/editing/events.py",
+        "backend/app/business/shared/order_detail/editing/orders.py",
         "backend/app/business/shared/order_detail/editing/system_offsale_time.py",
         "backend/app/business/shared/order_detail/editing/editor.py",
         "backend/app/business/shared/order_detail/editing/event_writes.py",

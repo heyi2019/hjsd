@@ -29,9 +29,10 @@ def build_operation_rows(
     if price not in (None, ""):
         listed_content = f"{listed_content} / 寄售价 ¥{to_money(price):,.2f}" if listed_content else f"寄售价 ¥{to_money(price):,.2f}"
     unlisted_content = operation_platform_text(unlist.operation_type, unlist.form_extra) if unlist else ""
+    unlisted_action = "本系统下架" if unlist and unlist.form_extra.get("platform_unlist_scope") == "SYSTEM" else "下架平台"
     return [
         DetailOperationRowOut(key="consignment", action="上架平台", content=listed_content or "-", occurred_at=consignment.occurred_at if consignment else None, operator=consignment.operator if consignment else "-", event_id=consignment.id if consignment else None),
-        DetailOperationRowOut(key="unlist", action="下架平台", content=unlisted_content or "-", occurred_at=unlist.occurred_at if unlist else None, operator=unlist.operator if unlist else "-", event_id=unlist.id if unlist else None),
+        DetailOperationRowOut(key="unlist", action=unlisted_action, content=unlisted_content or "-", occurred_at=unlist.occurred_at if unlist else None, operator=unlist.operator if unlist else "-", event_id=unlist.id if unlist else None),
         DetailOperationRowOut(key="description", action="描述", content=account_description or "-", occurred_at=description.occurred_at if description else None, operator=description.operator if description else "-", event_id=description.id if description else None),
         DetailOperationRowOut(key="images", action="作图", content=f"已上传 {len(account_images or [])} 张" if account_images else "-", occurred_at=image.occurred_at if image else None, operator=image.operator if image else "-", event_id=image.id if image else None),
     ]

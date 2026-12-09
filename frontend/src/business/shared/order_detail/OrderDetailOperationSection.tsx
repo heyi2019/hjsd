@@ -142,7 +142,9 @@ export function OrderDetailOperationSection({
       const editableEvents = operationKey === "consignment" || operationKey === "unlist" ? events : events.slice(0, 1);
       if (!editableEvents.length) return [{ key: operationKey, operationKey, action, content, occurredAt, operator }];
       return editableEvents.map((event, index) => ({
-        key: `${operationKey}-${event.id}`, operationKey, action, content: resolveOperationEventContent(operationKey, content, event),
+        key: `${operationKey}-${event.id}`, operationKey,
+        action: operationKey === "unlist" && event.form_extra?.platform_unlist_scope === "SYSTEM" ? "本系统下架" : action,
+        content: resolveOperationEventContent(operationKey, content, event),
         occurredAt: event.occurred_at ?? occurredAt,
         operator: event.operator || operator,
         event, events: [event], ariaLabelSuffix: index ? ` ${index + 1}` : "",

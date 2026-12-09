@@ -11,6 +11,7 @@ from app.core.security import CurrentUser
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.orders.date_shift import shift_accounting_dates
+from app.business.shared.system_offsale_metadata import validate_system_offsale_metadata_edit
 from app.shared.form_field_rules import validate_business_responsible
 from ..timestamps import business_timestamp
 
@@ -51,6 +52,7 @@ def apply_order_edits(db: Session, account: Account, target_order_id: int, items
         if "note" in item.model_fields_set:
             order.note = item.note
         if "form_extra" in item.model_fields_set and item.form_extra is not None:
+            validate_system_offsale_metadata_edit(order, item.form_extra)
             next_extra = {**(order.form_extra or {}), **item.form_extra}
             validate_business_responsible(db, order_type_code=order.order_type, values=next_extra)
             order.option_label_snapshot = update_option_label_snapshot(db, order.option_label_snapshot, order.form_extra, next_extra, scopes=(order.order_type,)) or None

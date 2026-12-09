@@ -58,6 +58,8 @@ def _event_platform(event: dict, detail: dict) -> str | None:
         return operation_platform_text(event.get("operation_type"), extra) or "-"
     if event.get("event_type") != "CANCEL":
         return "-"
+    if detail.get("order_type") == "DG":
+        return "-"
     extra = detail.get("form_extra") or {}
     if extra.get("platform_unlist_scope") == "SYSTEM":
         return "本系统"

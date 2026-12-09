@@ -10,10 +10,12 @@
 }
 
 .business-registration-modal .business-registration-form > .rebate-core-fields {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.business-registration-modal.business-form-layout-1x5 .business-registration-form > .rebate-core-fields {
-  grid-template-columns: minmax(0, 1fr);
+@container (max-width: 520px) {
+  .business-registration-modal .business-registration-form > .rebate-core-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* 类型、金额和操作人共用标签列，字段在手机与桌面保持同一输入起点。 */

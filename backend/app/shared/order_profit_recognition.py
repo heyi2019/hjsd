@@ -34,7 +34,7 @@ def recognized_profit_date_expression():
             Account.id == Order.account_id,
             or_(Account.status != AccountStatus.SOLD.value,
                 Account.inventory_status != InventoryStatus.OUT_OF_STOCK.value,
-                Account.inventory_type != InventoryType.CONSIGNMENT.value),
+                Account.inventory_type.is_distinct_from(InventoryType.CONSIGNMENT.value)),
         ).correlate(Order)),
     )
     return case(

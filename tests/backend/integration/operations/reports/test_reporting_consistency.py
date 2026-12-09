@@ -151,7 +151,7 @@ def test_system_offsale_profit_keeps_valid_historical_local_times(seeded_db, loc
     assert [(row["order_id"], row["sale_date"], row["net_profit"]) for row in rows] == [(order.id, "2026-10-17", Decimal("20"))]
 
 
-@pytest.mark.parametrize("inconsistent_state", ["returned", "stock_flag", "void_account", "wrong_type"])
+@pytest.mark.parametrize("inconsistent_state", ["returned", "stock_flag", "void_account", "wrong_type", "missing_type"])
 def test_consignment_sale_profit_requires_sold_inventory_state(seeded_db, seeded_client, headers, inconsistent_state):
     from app.domain.trade_models.account import Account
     from app.shared.order_amounts import order_cashflow_profit
@@ -174,6 +174,8 @@ def test_consignment_sale_profit_requires_sold_inventory_state(seeded_db, seeded
         account.inventory_status = "IN_STOCK"
     elif inconsistent_state == "void_account":
         account.status = "VOID"
+    elif inconsistent_state == "missing_type":
+        account.inventory_type = None
     else:
         account.business_mode = "SELF"
         account.inventory_type = "RECOVERY"
@@ -190,6 +192,24 @@ def test_consignment_sale_profit_requires_sold_inventory_state(seeded_db, seeded
     ledger = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
     assert ledger.status_code == 200, ledger.text
     assert ledger.json()["items"][0]["consignment_profit_recognition_date"] is None
+
+
+def test_historical_unbound_consignment_sale_keeps_profit_recognition(seeded_db, seeded_client, headers):
+    order = create_order(seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
+                         bind_inventory=False, imported_order_no="DG0997")
+    assert order.account_id is None
+    events.post_event(seeded_db, order.id, event_type="SELL", amount="300", occurred_on=TODAY,
+                      actor="pytest", historical_import=True)
+
+    detail = order_profit_detail(seeded_db, from_date=TODAY, to_date=TODAY)
+    assert [(row["order_id"], row["net_profit"]) for row in detail["items"]] == [(order.id, Decimal("300"))]
+    assert business_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)["total"]["main_profit"] == Decimal("300")
+    assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)["total"]["operating_profit"] == Decimal("300")
+    assert data_center_summary(seeded_db, from_date=TODAY, to_date=TODAY)["account_sale_profit"] == Decimal("300")
+    seeded_db.commit()
+    ledger = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
+    assert ledger.status_code == 200, ledger.text
+    assert ledger.json()["items"][0]["consignment_profit_recognition_date"] == TODAY.isoformat()
 
 
 def test_installment_payment_after_sale_month_is_reported_in_sale_month(seeded_db, seeded_client, headers):

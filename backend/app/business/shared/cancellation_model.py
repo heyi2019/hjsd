@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.input_validation import required_text
@@ -26,11 +26,13 @@ from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, trans
 from app.domain.enums import (
     AccountStatus,
     AuditAction,
+    CashflowSourceType,
     CONSIGNMENT_ORDER_TYPE,
     Direction,
     EventType,
 )
 from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.shared.consignment_return_validation import can_offsale_after_returned_sales
 from app.shared.form_field_rules import validate_form_extra
@@ -67,6 +69,17 @@ def cancellation_direction_for_offset_type(event_type: str) -> str:
     if event_type == EventType.BUY.value:
         return Direction.IN.value
     return Direction.OUT.value
+
+
+def assert_original_funding_consistent(session: Session, original: OrderEvent) -> None:
+    """存在原交易流水时，不能凭不一致的事件账户登记或更正退款。"""
+    mismatch = session.scalar(select(Cashflow.id).where(
+        Cashflow.source_type == CashflowSourceType.ORDER_EVENT.value,
+        Cashflow.source_id == original.event_no,
+        or_(Cashflow.order_id.is_distinct_from(original.order_id), Cashflow.pool_id.is_distinct_from(original.pool_id)),
+    ).limit(1))
+    if mismatch is not None:
+        raise Validation("原交易事件与资金流水账户不一致，请先核对", details={"offset_event_id": original.id})
 
 
 def get_cancellation_offset(
@@ -237,6 +250,7 @@ def cancel_order(
 __all__ = [
     "apply_cancellation_account_effect",
     "apply_installment_cancellation_account_effect",
+    "assert_original_funding_consistent",
     "cancel_order",
     "cancellation_direction_for_offset_type",
     "get_cancellation_offset",

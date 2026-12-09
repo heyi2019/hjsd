@@ -13,6 +13,7 @@ from app.domain.foundation import Pool
 from app.domain.users import User
 from app.settings.field_definitions.pools import assert_pool_usable
 
+from ...cancellation_model import assert_original_funding_consistent
 from ..timestamps import business_timestamp
 from .events import EventEdit
 from .expected import before_date_shift, check_expected
@@ -70,6 +71,40 @@ def lock_edit_pools(db: Session, order_id: int, payload: ExecutionEditRequest, u
         db.scalars(select(Pool.id).where(Pool.id.in_(pool_ids)).order_by(Pool.id).with_for_update(key_share=True)).all()
 
 
+def _sync_transaction_pool(db: Session, order: Order, event: OrderEvent | None, flow: Cashflow, pool_id: int, actor: str) -> None:
+    """单笔交易流水改账户时同步事件；已有退款的原交易不能单独迁移。"""
+    if event is None or not event.is_posted or event.event_type != flow.category:
+        raise Validation("交易事件与资金流水关联异常，请先核对", details={"flow_no": flow.flow_no})
+    related = db.scalars(select(Cashflow.id).where(
+        Cashflow.source_type == CashflowSourceType.ORDER_EVENT.value,
+        Cashflow.source_id == event.event_no,
+    ).limit(2)).all()
+    if len(related) != 1 or related[0] != flow.id:
+        raise Validation("交易关联多笔流水，请先核对资金账户", details={"flow_no": flow.flow_no})
+    if event.pool_id != flow.pool_id and pool_id != event.pool_id:
+        raise Validation("交易事件与资金流水账户不一致，请先核对", details={"flow_no": flow.flow_no})
+    if event.event_type in {"BUY", "SELL"}:
+        refunded = db.scalar(select(OrderEvent.id).where(
+            OrderEvent.offset_event_id == event.id, OrderEvent.event_type == "CANCEL",
+            OrderEvent.is_posted.is_(True), OrderEvent.amount > 0,
+        ).limit(1))
+        if refunded is not None:
+            raise Validation("原交易已有退款，不能单独修改资金账户，请先核对", details={"flow_no": flow.flow_no})
+    else:
+        original = db.scalar(select(OrderEvent).where(
+            OrderEvent.id == event.offset_event_id, OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True),
+        ).with_for_update().execution_options(populate_existing=True))
+        if original is None or original.event_type not in {"BUY", "SELL"} or original.pool_id != pool_id:
+            raise Validation("退款资金账户必须与原交易一致", details={"flow_no": flow.flow_no})
+        assert_original_funding_consistent(db, original)
+    if event.pool_id != pool_id:
+        before_pool = event.pool_id
+        event.pool_id = pool_id
+        event.updated_by = actor
+        record_audit(db, action="ORDER_UPDATE", entity_type="inventory_event_edit", entity_id=event.id,
+                     actor=actor, before={"pool_id": before_pool}, after={"pool_id": pool_id})
+
+
 def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, items: list[ExecutionCashflowEditItem], user: CurrentUser, shifted_days: int = 0, *, checked_flows: set[str]) -> None:
     requested_operator_ids = {
         operator_id
@@ -81,6 +116,14 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
         select(User.id).where(User.id.in_(requested_operator_ids), User.is_active.is_(True))
     ).all()) if requested_operator_ids else set()
     for item in items:
+        linked_event = None
+        if item.pool_id is not None:
+            linked_event = db.scalar(select(OrderEvent).join(Cashflow, and_(
+                Cashflow.source_type == CashflowSourceType.ORDER_EVENT.value,
+                Cashflow.source_id == OrderEvent.event_no,
+            )).where(Cashflow.flow_no == item.flow_no, Cashflow.order_id == target_order.id,
+                     OrderEvent.order_id == target_order.id, OrderEvent.event_type.in_(("BUY", "SELL", "CANCEL")))
+              .with_for_update(of=OrderEvent).execution_options(populate_existing=True))
         flow = db.scalar(select(Cashflow).where(Cashflow.flow_no == item.flow_no, Cashflow.order_id == target_order.id)
                          .with_for_update().execution_options(populate_existing=True))
         if flow is None or not user.can_see_pool(flow.pool_id):
@@ -112,6 +155,9 @@ def apply_cashflow_edits(db: Session, account_id: int, target_order: Order, item
                 raise Validation("关联业务的金额或日期请通过原业务修改", details={"flow_no": flow.flow_no})
             if pool_changed and flow.source_type in {CashflowSourceType.DEPOSIT.value, CashflowSourceType.TRANSFER.value}:
                 raise Validation("押金或划转资金账户请通过原业务修改", details={"flow_no": flow.flow_no})
+            if (pool_changed and flow.source_type == CashflowSourceType.ORDER_EVENT.value
+                    and (linked_event is not None or flow.category in {"BUY", "SELL", "CANCEL"})):
+                _sync_transaction_pool(db, target_order, linked_event, flow, item.pool_id, user.username)
         before = {
             "pool_id": flow.pool_id,
             "amount": str(flow.amount),

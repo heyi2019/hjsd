@@ -66,6 +66,49 @@ def _returned_sale_events(
     return financial_events
 
 
+def _historical_pool_corrections_match(
+    session: Session, sale: OrderEvent, flow_no: str, original_pool: int, current_pool: int, after_id: int,
+) -> bool:
+    """核对历史导入后逐次同步修改交易事件和流水账户的审计。"""
+    if sale.pool_id != current_pool:
+        return False
+    if original_pool == current_pool:
+        return True
+
+    def changes(entity_type: str, entity_id: str) -> list[AuditLog] | None:
+        rows = session.scalars(select(AuditLog).where(
+            AuditLog.entity_type == entity_type, AuditLog.entity_id == entity_id,
+            AuditLog.action == AuditAction.ORDER_UPDATE.value, AuditLog.id > after_id,
+        ).order_by(AuditLog.id)).all()
+        result = []
+        for row in rows:
+            before, after = row.before_json, row.after_json
+            if not isinstance(before, dict) or not isinstance(after, dict):
+                return None
+            if "pool_id" not in before and "pool_id" not in after:
+                continue
+            if "pool_id" not in before or "pool_id" not in after:
+                return None
+            if before["pool_id"] != after["pool_id"]:
+                result.append(row)
+        return result
+
+    event_changes = changes("inventory_event_edit", str(sale.id))
+    flow_changes = changes("inventory_cashflow_edit", flow_no)
+    if not event_changes or flow_changes is None or len(event_changes) != len(flow_changes):
+        return False
+    previous = original_pool
+    for event_edit, flow_edit in zip(event_changes, flow_changes):
+        if (not event_edit.request_id or event_edit.request_id != flow_edit.request_id
+                or event_edit.id >= flow_edit.id
+                or event_edit.before_json["pool_id"] != previous or flow_edit.before_json["pool_id"] != previous
+                or event_edit.after_json["pool_id"] != flow_edit.after_json["pool_id"]
+                or type(event_edit.after_json["pool_id"]) is not int):
+            return False
+        previous = event_edit.after_json["pool_id"]
+    return previous == current_pool
+
+
 def _historical_profit_only_sale_matches(
     session: Session, order: Order, sale: OrderEvent, flows: list[tuple[int, str, int, Decimal]],
 ) -> bool:
@@ -78,7 +121,7 @@ def _historical_profit_only_sale_matches(
     if (audit is None or not audit.request_id or not isinstance(details, dict)
             or details.get("order_no") != order.order_no or details.get("event_type") != EventType.SELL.value
             or not details.get("historical_sale_at") or "flow_no" not in details or details["flow_no"] is not None
-            or details.get("pool_id") != sale.pool_id):
+            or type(details.get("pool_id")) is not int):
         return False
     try:
         if to_money(details.get("amount")) != to_money(sale.amount):
@@ -111,7 +154,7 @@ def _historical_profit_only_sale_matches(
     if following is None:
         return False
     if following.entity_type != "cashflow" or following.action != AuditAction.CASHFLOW_CREATE.value:
-        if flows:
+        if flows or sale.pool_id != details["pool_id"]:
             return False
         if following.id == batch.id:
             return True
@@ -133,8 +176,9 @@ def _historical_profit_only_sale_matches(
     try:
         return (flow_id in cash_ids and flow_no == following.entity_id
                 and flow_audit.get("direction") == Direction.IN.value
-                and flow_audit.get("pool_id") == pool_id == sale.pool_id
-                and to_money(flow_audit.get("amount")) == amount)
+                and flow_audit.get("pool_id") == details["pool_id"]
+                and to_money(flow_audit.get("amount")) == amount
+                and _historical_pool_corrections_match(session, sale, flow_no, details["pool_id"], pool_id, following.id))
     except (TypeError, ValueError):
         return False
 

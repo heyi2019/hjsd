@@ -360,7 +360,6 @@ GROUPS = {
         "tests/backend/integration/finance/reconciliation/test_finance_reconciliation_service.py",
         "tests/backend/integration/finance/transfers/test_finance_transfers_service.py",
         "tests/backend/unit/finance/rebates/test_rebate_current_contract.py",
-        "tests/backend/integration/finance/cashflow/test_finance_reversal_service.py",
         "tests/backend/integration/business/shared/test_flow_distribution.py",
         "tests/backend/integration/finance/cashflow/test_cashflow_totals.py",
         "tests/backend/integration/finance/shared/test_cashflow_write_concurrency.py",

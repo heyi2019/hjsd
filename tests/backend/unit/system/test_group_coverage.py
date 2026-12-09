@@ -570,7 +570,6 @@ def test_funds_regressions_include_cross_domain_import_and_installment_flows():
 
 
 @pytest.mark.parametrize("path", [
-    "backend/app/finance/cashflow/writes/reverse.py",
     "backend/app/finance/cashflow/writes/order_details.py",
     "backend/app/finance/deposits/writes.py",
     "backend/app/finance/rebate/rebates.py",

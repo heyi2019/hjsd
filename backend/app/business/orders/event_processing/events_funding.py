@@ -13,7 +13,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.order_types import get_order_type_by_code
 from app.settings.field_definitions.pools import require_default_pool
 
-from ...shared.cancellation_model import cancellation_direction_for_offset_type
+from ...shared.cancellation_model import assert_original_funding_consistent, cancellation_direction_for_offset_type
 from .events_rules import _assert_pool_active
 
 
@@ -36,6 +36,8 @@ def _resolve_event_funding_context(
     """
     cancel_fully_consumed = False
     if offset is not None:
+        if has_cashflow and money > 0:
+            assert_original_funding_consistent(session, offset)
         if pool_id is not None and pool_id != offset.pool_id:
             raise Validation(
                 "退款必须使用原交易的资金账户",

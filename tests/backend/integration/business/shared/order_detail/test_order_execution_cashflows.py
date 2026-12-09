@@ -157,12 +157,192 @@ def test_order_detail_edit_updates_cashflow_amount_and_pool(seeded_client, seede
     assert edited.pool_id == target_pool.id
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.event_no == edited.source_id))
     assert action.amount == Decimal("88.50")
+    assert action.pool_id == target_pool.id
     assert seeded_db.get(Account, account.id).cost_amount == Decimal("88.50")
     detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
     assert detail.status_code == 200
     shown = detail.json()["detail_view"]["finance_rows"][0]
     assert shown["amount"] == "88.50"
     assert shown["pool_id"] == target_pool.id
+
+
+@pytest.mark.parametrize("zero_refund_first", [False, True])
+def test_consignment_sale_pool_edit_is_used_by_later_refund(seeded_client, seeded_db, headers, zero_refund_first):
+    from uuid import uuid4
+    from app.operations.reports.profit import order_profit_detail
+
+    day = date(2026, 10, 1)
+    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+                         account_snapshot={"game_account": "consignment-sale-pool-edit"})
+    sale, flow = post_event(seeded_db, order.id, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
+    target = seeded_db.scalar(select(Pool).where(Pool.id != flow.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
+    seeded_db.commit()
+    if zero_refund_first:
+        refund = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"event_type": "CANCEL", "amount": "0", "occurred_on": "2026-10-02", "offset_event_id": sale.id,
+                  "pool_id": sale.pool_id, "reason": "取消售出", "finalize_sale_cancel": True})
+        assert refund.status_code == 201, refund.text
+    changed = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": flow.flow_no, "pool_id": target.id,
+                                     "expected": _cashflow_original(flow, "pool_id")}],
+    })
+    assert changed.status_code == 200, changed.text
+    seeded_db.refresh(sale)
+    seeded_db.refresh(flow)
+    assert sale.pool_id == flow.pool_id == target.id
+    if not zero_refund_first:
+        refund = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"event_type": "CANCEL", "amount": "200", "occurred_on": "2026-10-02", "offset_event_id": sale.id,
+                  "pool_id": target.id, "reason": "取消售出", "finalize_sale_cancel": True})
+        assert refund.status_code == 201, refund.text
+    offsale = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2026-10-03", "unlisted_at": "2026-10-03T12:00"})
+    assert offsale.status_code == 200, offsale.text
+    rows = order_profit_detail(seeded_db, from_date=date(2026, 10, 3), to_date=date(2026, 10, 3))["items"]
+    expected = Decimal("1000") if zero_refund_first else Decimal("800")
+    assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, expected)]
+
+
+@pytest.mark.parametrize("case", ["split", "wrong_category"])
+def test_consignment_sale_pool_edit_rejects_ambiguous_cashflow_links(seeded_client, seeded_db, headers, case):
+    from app.finance.cashflow.writes.create import create_cashflow
+
+    day = date(2026, 10, 1)
+    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+                         account_snapshot={"game_account": f"consignment-pool-{case}"})
+    sale, flow = post_event(seeded_db, order.id, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
+    target = seeded_db.scalar(select(Pool).where(Pool.id != flow.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
+    if case == "split":
+        flow.amount = Decimal("600")
+        create_cashflow(seeded_db, order_id=order.id, pool_id=target.id, occurred_on=day, actor="pytest",
+                        direction="IN", category="SELL", accounting_attribute="DG_REVENUE", amount="400",
+                        source_type="ORDER_EVENT", source_id=sale.event_no)
+    else:
+        flow.category = "OTHER"
+    seeded_db.commit()
+    old_pool = flow.pool_id
+    changed = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": flow.flow_no, "pool_id": target.id,
+                                     "expected": _cashflow_original(flow, "pool_id")}],
+    })
+    assert changed.status_code == 422, changed.text
+    seeded_db.refresh(sale)
+    seeded_db.refresh(flow)
+    assert sale.pool_id == flow.pool_id == old_pool
+
+
+@pytest.mark.parametrize("kind", ["sale", "refund"])
+def test_consignment_offsale_rejects_moving_only_one_refunded_transaction_pool(seeded_client, seeded_db, headers, kind):
+    from uuid import uuid4
+    from app.operations.reports.profit import order_profit_detail
+
+    day = date(2026, 10, 1)
+    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+                         account_snapshot={"game_account": f"consignment-refund-pool-{kind}"})
+    sale, sale_flow = post_event(seeded_db, order.id, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
+    target = seeded_db.scalar(select(Pool).where(Pool.id != sale_flow.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
+    seeded_db.commit()
+    refund = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"event_type": "CANCEL", "amount": "200", "occurred_on": "2026-10-02", "offset_event_id": sale.id,
+              "pool_id": sale.pool_id, "reason": "取消售出", "finalize_sale_cancel": True})
+    assert refund.status_code == 201, refund.text
+    refund_event = seeded_db.get(OrderEvent, refund.json()["event"]["id"])
+    refund_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == refund_event.event_no))
+    offsale = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2026-10-03", "unlisted_at": "2026-10-03T12:00"})
+    assert offsale.status_code == 200, offsale.text
+    edited_flow = sale_flow if kind == "sale" else refund_flow
+    original_pool = sale.pool_id
+    changed = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": edited_flow.flow_no, "pool_id": target.id,
+                                     "expected": _cashflow_original(edited_flow, "pool_id")}],
+    })
+    assert changed.status_code == 422, changed.text
+    for item in (sale, sale_flow, refund_event, refund_flow):
+        seeded_db.refresh(item)
+        assert item.pool_id == original_pool
+    rows = order_profit_detail(seeded_db, from_date=date(2026, 10, 3), to_date=date(2026, 10, 3))["items"]
+    assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, Decimal("800"))]
+
+
+def test_consignment_refund_cashflow_can_be_corrected_back_to_original_pool(seeded_client, seeded_db, headers):
+    from uuid import uuid4
+    from app.operations.reports.profit import order_profit_detail
+
+    day = date(2026, 10, 1)
+    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+                         account_snapshot={"game_account": "consignment-refund-pool-repair"})
+    sale, sale_flow = post_event(seeded_db, order.id, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
+    other = seeded_db.scalar(select(Pool).where(Pool.id != sale_flow.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
+    seeded_db.commit()
+    refund = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"event_type": "CANCEL", "amount": "200", "occurred_on": "2026-10-02", "offset_event_id": sale.id,
+              "pool_id": sale.pool_id, "reason": "取消售出", "finalize_sale_cancel": True})
+    assert refund.status_code == 201, refund.text
+    refund_event = seeded_db.get(OrderEvent, refund.json()["event"]["id"])
+    refund_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == refund_event.event_no))
+    offsale = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2026-10-03", "unlisted_at": "2026-10-03T12:00"})
+    assert offsale.status_code == 200, offsale.text
+    refund_flow.pool_id = other.id  # 模拟历史上只修改了退款流水账户。
+    seeded_db.commit()
+    corrected = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": refund_flow.flow_no, "pool_id": sale.pool_id,
+                                     "expected": _cashflow_original(refund_flow, "pool_id")}],
+    })
+    assert corrected.status_code == 200, corrected.text
+    for item in (sale, sale_flow, refund_event, refund_flow):
+        seeded_db.refresh(item)
+        assert item.pool_id == sale.pool_id
+    rows = order_profit_detail(seeded_db, from_date=date(2026, 10, 3), to_date=date(2026, 10, 3))["items"]
+    assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, Decimal("800"))]
+
+
+@pytest.mark.parametrize("action", ["register", "correct", "register_zero"])
+def test_consignment_refund_rejects_inconsistent_original_account(seeded_client, seeded_db, headers, action):
+    from uuid import uuid4
+
+    day = date(2026, 10, 1)
+    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+                         account_snapshot={"game_account": f"consignment-inconsistent-{action}"})
+    sale, sale_flow = post_event(seeded_db, order.id, event_type="SELL", amount="1000", occurred_on=day, actor="pytest")
+    other = seeded_db.scalar(select(Pool).where(Pool.id != sale.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
+    seeded_db.commit()
+    refund_flow = None
+    if action == "correct":
+        refund = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"event_type": "CANCEL", "amount": "200", "occurred_on": "2026-10-02", "offset_event_id": sale.id,
+                  "pool_id": sale.pool_id, "reason": "取消售出", "finalize_sale_cancel": True})
+        assert refund.status_code == 201, refund.text
+        refund_event = seeded_db.get(OrderEvent, refund.json()["event"]["id"])
+        refund_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == refund_event.event_no))
+        refund_flow.pool_id = other.id
+    sale_flow.pool_id = other.id  # 模拟旧版本只修改了售出流水账户。
+    seeded_db.commit()
+    if action in {"register", "register_zero"}:
+        result = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"event_type": "CANCEL", "amount": "0" if action == "register_zero" else "200",
+                  "occurred_on": "2026-10-02", "offset_event_id": sale.id,
+                  "pool_id": sale.pool_id, "reason": "取消售出", "finalize_sale_cancel": True})
+    else:
+        result = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+            "events": [], "cashflows": [{"flow_no": refund_flow.flow_no, "pool_id": sale.pool_id,
+                                         "expected": _cashflow_original(refund_flow, "pool_id")}],
+        })
+    assert result.status_code == (201 if action == "register_zero" else 422), result.text
+    seeded_db.refresh(sale_flow)
+    assert sale_flow.pool_id == other.id
+    if refund_flow is None:
+        recorded = seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.offset_event_id == sale.id))
+        assert (recorded is not None) == (action == "register_zero")
+        if action == "register_zero":
+            assert result.json()["cashflow_no"] is None
+    else:
+        seeded_db.refresh(refund_flow)
+        assert refund_flow.pool_id == other.id
 
 
 @pytest.mark.parametrize("target", ["original", "reversal"])

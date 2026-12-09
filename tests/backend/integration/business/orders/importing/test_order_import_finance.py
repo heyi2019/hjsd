@@ -287,11 +287,15 @@ def test_import_generates_historical_cashflows_with_default_pool(seeded_client, 
 
 @pytest.mark.parametrize(("recorded_profit", "refund", "expected_profit", "tamper"), [
     ("30", "0", "30", None), ("30", "15", "15", None), ("0", "0", "0", None),
+    ("30", "0", "30", "pool_correction"),
+    ("30", "0", None, "pool_correction_unpaired"),
     ("30", "0", None, "amount"), ("30", "0", None, "missing"),
     ("30", "0", None, "relinked"), ("30", "0", None, "extra"),
     ("0", "0", None, "extra"), ("30", "0", None, "sale_amount"),
     ("30", "0", None, "event_audit"), ("30", "0", None, "batch_audit"),
     ("30", "0", None, "malformed_batch"), ("30", "0", None, "interleaved_audit"),
+    ("30", "0", None, "flow_pool"), ("30", "0", None, "event_pool"), ("30", "0", None, "both_pool"),
+    ("0", "0", None, "event_pool"),
 ])
 def test_historical_consignment_profit_only_sale_can_be_returned_and_offsaled(
     seeded_client, seeded_db, headers, recorded_profit, refund, expected_profit, tamper, monkeypatch,
@@ -327,7 +331,7 @@ def test_historical_consignment_profit_only_sale_can_be_returned_and_offsaled(
     assert imported.status_code == 200, imported.text
     order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0985"))
     sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
-    from app.domain.foundation import AuditLog
+    from app.domain.foundation import AuditLog, Pool
     batch = seeded_db.get(AuditLog, imported.json()["batch_id"])
     event_audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "order_event", AuditLog.entity_id == sale.event_no,
                                                         AuditLog.action == "EVENT_POST"))
@@ -337,6 +341,21 @@ def test_historical_consignment_profit_only_sale_can_be_returned_and_offsaled(
     assert sale.amount == Decimal("1000")
     sale_flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
     assert sum((flow.amount for flow in sale_flows), Decimal("0")) == Decimal(recorded_profit)
+    if tamper in {"pool_correction", "pool_correction_unpaired"}:
+        flow = sale_flows[0]
+        targets = seeded_db.scalars(select(Pool).where(Pool.id != flow.pool_id, Pool.status == "ACTIVE").order_by(Pool.id)).all()
+        assert len(targets) >= 2
+        for target in targets[:2]:
+            changed = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+                "events": [], "cashflows": [{"flow_no": flow.flow_no, "pool_id": target.id,
+                                             "expected": {"pool_id": flow.pool_id}}],
+            })
+            assert changed.status_code == 200, changed.text
+            seeded_db.refresh(sale)
+            seeded_db.refresh(flow)
+            assert sale.pool_id == flow.pool_id == target.id
+        if tamper == "pool_correction":
+            tamper = None
     cancelled = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
         json={"event_type": "CANCEL", "amount": refund, "occurred_on": "2026-10-04", "offset_event_id": sale.id,
               "pool_id": sale.pool_id, "reason": "取消售出", "finalize_sale_cancel": True})
@@ -359,6 +378,19 @@ def test_historical_consignment_profit_only_sale_can_be_returned_and_offsaled(
         seeded_db.delete(batch)
     elif tamper == "malformed_batch":
         batch.after_json = {"created_rows": None}
+    elif tamper == "pool_correction_unpaired":
+        correction = seeded_db.scalar(select(AuditLog).where(
+            AuditLog.entity_type == "inventory_event_edit", AuditLog.entity_id == str(sale.id),
+            AuditLog.action == "ORDER_UPDATE",
+        ).order_by(AuditLog.id.desc()).limit(1))
+        assert correction is not None
+        seeded_db.delete(correction)
+    elif tamper in {"flow_pool", "event_pool", "both_pool"}:
+        other = seeded_db.scalar(select(Pool).where(Pool.id != sale.pool_id, Pool.status == "ACTIVE").order_by(Pool.id))
+        if tamper != "event_pool":
+            sale_flows[0].pool_id = other.id
+        if tamper != "flow_pool":
+            sale.pool_id = other.id
     elif tamper == "extra":
         from app.finance.cashflow.writes.create import create_cashflow
         create_cashflow(seeded_db, order_id=order.id, pool_id=sale.pool_id, occurred_on=date(2026, 10, 3),

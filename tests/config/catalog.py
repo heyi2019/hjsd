@@ -112,7 +112,6 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_finance_reconciliation.py": "D01",
     "test_finance_rebates_service.py": "D04",
     "test_finance_reconciliation_service.py": "D03",
-    "test_finance_reversal_service.py": "D03",
     "test_cashflow_write_concurrency.py": "D03",
     "test_rebate_reconciliation_concurrency.py": "D03",
     "test_pool_transfer_concurrency.py": "D03",

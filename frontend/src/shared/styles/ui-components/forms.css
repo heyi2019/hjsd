@@ -72,7 +72,7 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .compact-form-modal .ant-form-vertical .ant-form-item-control {
   flex: 1 1 0 !important;
@@ -123,14 +123,27 @@
   min-height: 0 !important;
   align-items: stretch;
 }
-/* 多行输入的标签改为顶对齐：Apple 表单里标签与控件首行基线对齐；垂直居中会让
-   标签悬在 80+px 高的文本框中央（实测观感失衡）。:has() 不被支持时整条规则丢弃，
-   回退到居中，不会破坏布局。 */
-.compact-form-modal .ant-form-item:has(textarea) .ant-form-item-row {
-  align-items: flex-start;
-}
-.compact-form-modal .ant-form-item:has(textarea) .ant-form-item-label > label {
-  padding-top: var(--space-2);
+/* 多行字段有校验或辅助说明时，标签只跟输入框对齐，不计入说明区高度。 */
+@supports (grid-template-rows: subgrid) {
+  :is(.business-registration-modal .business-registration-form, .payroll-modal .ant-form) .ant-form-item:has(textarea):is(.ant-form-item-has-error, :has(.ant-form-item-extra)) > .ant-form-item-row {
+    display: grid;
+    grid-template-rows: auto auto auto;
+    row-gap: 0;
+  }
+  :is(.business-registration-modal .business-registration-form, .payroll-modal .ant-form) .ant-form-item:has(textarea):is(.ant-form-item-has-error, :has(.ant-form-item-extra)) > .ant-form-item-row > .ant-form-item-label {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+  :is(.business-registration-modal .business-registration-form, .payroll-modal .ant-form) .ant-form-item:has(textarea):is(.ant-form-item-has-error, :has(.ant-form-item-extra)) > .ant-form-item-row > .ant-form-item-control {
+    display: grid;
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    grid-template-rows: subgrid;
+  }
+  :is(.business-registration-modal .business-registration-form, .payroll-modal .ant-form) .ant-form-item:has(textarea):is(.ant-form-item-has-error, :has(.ant-form-item-extra)) > .ant-form-item-row > .ant-form-item-control > .ant-form-item-control-input { grid-row: 1; }
+  :is(.business-registration-modal .business-registration-form, .payroll-modal .ant-form) .ant-form-item:has(textarea):is(.ant-form-item-has-error, :has(.ant-form-item-extra)) > .ant-form-item-row > .ant-form-item-control > .ant-form-item-explain { grid-row: 2; }
+  :is(.business-registration-modal .business-registration-form, .payroll-modal .ant-form) .ant-form-item:has(textarea):is(.ant-form-item-has-error, :has(.ant-form-item-extra)) > .ant-form-item-row > .ant-form-item-control > .ant-form-item-extra { grid-row: 3; }
 }
 /* 保留默认页脚的弹窗（footer 未被置空）：恢复 hairline 分隔并给出按钮间距。
    统一弹窗外壳的 border-top:0 是为大弹窗去掉分隔的，紧凑弹窗需要它来

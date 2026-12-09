@@ -5,12 +5,6 @@
   margin: 0;
 }
 
-.h5-installment-action [data-form-scope="INSTPAY"] .ant-form-item-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--space-1);
-}
-
 .h5-installment-action .installment-payment-summary {
   display: flex;
   flex-wrap: wrap;
@@ -29,13 +23,22 @@
   display: none;
 }
 
-.h5-installment-action .business-registration-form:not([data-form-scope="INSTPAY"]) .ant-form-item-row {
+.h5-installment-action .business-registration-form .ant-form-item-row {
   display: grid;
   grid-template-columns: minmax(0, 84px) minmax(0, 1fr);
   column-gap: var(--space-2);
 }
 
-.h5-installment-action .ant-form-item-label > label {
+.h5-installment-action .business-registration-form .ant-form-item .ant-form-item-label {
+  min-width: 0;
+  width: 100% !important;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.h5-installment-action .business-registration-form .ant-form-item .ant-form-item-label > label {
+  height: auto;
   max-width: 100%;
   white-space: normal;
+  overflow-wrap: anywhere;
 }

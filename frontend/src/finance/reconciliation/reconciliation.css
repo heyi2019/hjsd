@@ -2,6 +2,15 @@
   row-gap: var(--space-3);
 }
 
+/* 差异原因是单行输入，说明位于输入下方时标签仍与输入框居中。 */
+.reconciliation-modal .reconciliation-modal__reason .ant-form-item-label {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: var(--ui-control-height);
+}
+
 .reconciliation-modal .business-registration-form > .reconciliation-modal__difference,
 .reconciliation-modal .business-registration-form > .reconciliation-modal__message,
 .reconciliation-modal .business-registration-form > .reconciliation-modal__reason,
@@ -28,21 +37,6 @@
 }
 
 @media (max-width: 640px) {
-  .reconciliation-modal .business-registration-form > .ant-form-item .ant-form-item-row {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .reconciliation-modal .business-registration-form > .ant-form-item .ant-form-item-label {
-    width: 100% !important;
-    padding: 0 0 var(--space-1) !important;
-  }
-
-  .reconciliation-modal .business-registration-form > .ant-form-item .ant-form-item-control {
-    width: 100% !important;
-  }
-
   .reconciliation-modal__difference span {
     display: block;
     margin: 4px 0 0;

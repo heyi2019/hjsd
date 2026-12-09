@@ -35,6 +35,20 @@
   grid-template-columns: 84px minmax(0, 1fr);
 }
 
+.cashflow-modal .cashflow-form-grid .ant-form-item .ant-form-item-label {
+  min-width: 0;
+  width: 100% !important;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.cashflow-modal .cashflow-form-grid .ant-form-item .ant-form-item-label > label {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .cashflow-form-note {
   grid-column: 1 / -1;
 }

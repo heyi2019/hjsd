@@ -2,6 +2,32 @@
   background: var(--color-antd-bg-elevated) !important;
 }
 
+.payroll-modal .ant-form-item .ant-form-item-row {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+}
+.payroll-modal .ant-form-item .ant-form-item-label,
+.payroll-modal .ant-form-item .ant-form-item-control {
+  min-width: 0;
+  max-width: 100%;
+}
+.payroll-modal .ant-form-item .ant-form-item-label {
+  padding: 0;
+  text-align: end;
+}
+.payroll-modal .ant-form-item-has-error:not(:has(textarea)) .ant-form-item-label {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: var(--ui-control-height);
+}
+.payroll-modal .ant-form-item-control-input-content > :is(.ant-select, .ant-input-number, .ant-picker, .money-input) {
+  width: 100%;
+}
+
 @media (max-width: 640px) {
   .payroll-panel .payroll-toolbar { width: 100%; }
   .payroll-panel .payroll-detail > div { margin-bottom: 8px; overflow-wrap: anywhere; }

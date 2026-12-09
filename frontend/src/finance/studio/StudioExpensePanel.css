@@ -84,10 +84,9 @@
   margin-block-end: 10px !important;
 }
 .studio-ledger-modal .studio-ledger-form .ant-form-item-row {
-  /* 不能用 center：字段报错时错误文案插在 control 内，行变高后标签会被压到控件下方
-     （实测标签与控件错位一整行高）。改为顶对齐 + 标签自身 padding-top 对齐控件垂直中心。 */
-  align-items: flex-start;
-  gap: var(--space-3);
+  align-items: center;
+  grid-template-columns: 84px minmax(0, 1fr) !important;
+  gap: var(--space-2);
 }
 /* 标签列宽固定 84px：15px 字号下 4 字标签（「资金账户：」）实测 71px，
    76px 会让文字几乎贴住控件左缘；84px 留 13px 呼吸，且不小于最长字段名。
@@ -102,9 +101,7 @@
 .studio-ledger-modal .studio-ledger-form .ant-form-item-label > label {
   height: auto;
   min-height: 0;
-  /* 15px = (50px 控件 − 15px 字号 × 1.3 行高) / 2 ≈ 15px：让标签视觉中心与控件中心重合。
-     报错时行变高、标签不会被推到控件下方（配合 .ant-form-item-row 的顶对齐）。 */
-  padding-top: 15px;
+  padding-top: 0;
   /* font-size / color 必须 !important：antd-adapter.css 用
      `:where(.ant-form-item-label > label){ font: var(--font-body-s) !important }`
      的 font 简写整体压过 fontSize，实测会停在 15px。 */
@@ -121,9 +118,13 @@
 .studio-ledger-modal .studio-ledger-form .ant-form-item-has-error .ant-form-item-label > label {
   color: var(--color-error) !important;
 }
-/* 多行输入：标签顶对齐到首行基线（垂直居中会让标签悬在 80+px 文本框中央） */
-.studio-ledger-modal .studio-ledger-form .ant-form-item:has(textarea) .ant-form-item-label > label {
-  padding-top: 13px;
+/* 错误说明增加行高时，单行字段标签仍与控件居中，而不是与说明一起居中。 */
+.studio-ledger-modal .studio-ledger-form .ant-form-item-has-error:not(:has(textarea)) .ant-form-item-label {
+  align-self: start;
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 /* ④ 控件：统一 50px 触控高 + 14px 圆角（18–22 岁用户以手机为主，44 以上才稳）。
@@ -262,12 +263,12 @@
 }
 
 /* ⑧ 提交按钮：52px 品牌渐变（大弹窗里唯一的主行动，拇指可及）。
- * 宽度必须与控件区等宽：左缩进 = 标签列 84px + 行内 gap 12px，右缘与控件右缘重合。
+ * 宽度必须与控件区等宽：左缩进 = 标签列 84px + 行内间距 8px，右缘与控件右缘重合。
  * 满宽会让按钮左缘越过标签列、与上方每个字段错位（2026-11-02 视觉确认）。
  * 用 calc(100% - 偏移) 而不是 width:auto：Form 内是块级流，auto 会缩成文字宽。 */
 .studio-ledger-modal .studio-ledger-form > .ant-btn[type="submit"] {
-  width: calc(100% - 96px) !important;
-  margin-inline-start: 96px;
+  width: calc(100% - 92px) !important;
+  margin-inline-start: 92px;
   height: 52px !important;
   min-height: 52px !important;
   margin-top: 6px;
@@ -328,6 +329,9 @@
    圆角必须归零：640px 以下全站弹窗按整页铺满（`.business-registration-modal .ant-modal-content`
    固定 100dvh），留 22px 圆角会把四个角切出遮罩缝。 */
 @media (max-width: 640px) {
+  .studio-ledger-modal .studio-ledger-form .ant-form-item-row {
+    grid-template-columns: 72px minmax(0, 1fr) !important;
+  }
   .studio-ledger-modal .studio-ledger-form {
     grid-template-columns: minmax(0, 1fr) !important;
   }
@@ -344,10 +348,10 @@
   .studio-ledger-modal .studio-ledger-form .ant-form-item-label > label {
     font-size: var(--fs-14) !important;
   }
-  /* 标签列收到 72px，按钮缩进同步跟上（72 + 12 gap），否则窄屏又会错位。 */
+  /* 标签列收到 72px，按钮缩进同步跟上 8px 间距。 */
   .studio-ledger-modal .studio-ledger-form > .ant-btn[type="submit"] {
-    width: calc(100% - 84px) !important;
-    margin-inline-start: 84px;
+    width: calc(100% - 80px) !important;
+    margin-inline-start: 80px;
   }
 }
 
@@ -373,11 +377,8 @@
   .studio-ledger-modal .studio-ledger-form .ant-select {
     height: var(--ui-control-height);
   }
-  .studio-ledger-modal .studio-ledger-form .ant-form-item-label > label {
-    padding-top: 8px;
-  }
-  .studio-ledger-modal .studio-ledger-form .ant-form-item:has(textarea) .ant-form-item-label > label {
-    padding-top: 13px;
+  .studio-ledger-modal .studio-ledger-form .ant-form-item-has-error:not(:has(textarea)) .ant-form-item-label {
+    min-height: var(--ui-control-height);
   }
   .studio-ledger-modal .studio-ledger-form .ant-select-single .ant-select-selector :is(.ant-select-selection-item, .ant-select-selection-placeholder) {
     line-height: 34px;

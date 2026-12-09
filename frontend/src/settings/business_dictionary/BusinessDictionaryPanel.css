@@ -175,5 +175,13 @@
 
 .business-dictionary__editor-field {
   display: grid;
-  gap: 4px;
+  grid-template-columns: minmax(0, 108px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+}
+
+.business-dictionary__editor-field > span:first-child {
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
 }

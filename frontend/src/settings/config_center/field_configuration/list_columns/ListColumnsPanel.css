@@ -46,11 +46,12 @@
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-3) var(--space-2);
 }
 
 .list-columns__add-fields > .ant-typography {
   white-space: nowrap;
+  text-align: end;
 }
 
 @media (max-width: 760px) {

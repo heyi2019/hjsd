@@ -2,7 +2,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 import { Form, Input, Space, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import dayjs from "dayjs";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -45,6 +45,7 @@ export function OrderProfileModal({
   onSaved: (account: Account, target: OrderProfileTarget) => void;
   operationSource?: string;
 }) {
+  const descriptionId = useId();
   const [description, setDescription] = useState("");
   const [images, setImages] = useState<UploadFile[]>([]);
   const targetKey = `${target?.account.id ?? "closed"}:${target?.orderId ?? target?.account.source_order_id ?? "none"}:${target?.mode ?? "none"}`;
@@ -177,15 +178,19 @@ export function OrderProfileModal({
       ) : (
         <Space className="order-profile-description-editor" direction="vertical" size="middle">
           <ProfileContext account={target.account} />
-          <Input.TextArea
-            disabled={saving}
-            rows={8}
-            maxLength={400}
-            showCount
-            value={description}
-            placeholder="补充账号等级、资源、限制等信息"
-            onChange={(event) => setDescription(event.target.value)}
-          />
+          <div className="order-profile-description-field">
+            <label htmlFor={descriptionId}>账号描述</label>
+            <Input.TextArea
+              id={descriptionId}
+              disabled={saving}
+              rows={8}
+              maxLength={400}
+              showCount
+              value={description}
+              placeholder="补充账号等级、资源、限制等信息"
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </div>
         </Space>
       )}
     </BusinessActionModal>

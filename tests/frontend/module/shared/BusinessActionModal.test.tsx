@@ -90,7 +90,7 @@ describe("BusinessActionModal", () => {
 
   it.each([
     [2, "520px", "business-form-layout-1x5"],
-    [7, "600px", "business-form-layout-2x5"],
+    [7, "720px", "business-form-layout-2x5"],
     [12, "900px", "business-form-layout-3x5"],
     [17, "1080px", "business-form-layout-4x5"],
     [20, "1200px", "business-form-layout-build-order"],

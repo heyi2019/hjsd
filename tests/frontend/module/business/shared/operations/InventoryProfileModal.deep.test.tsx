@@ -82,7 +82,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
   });
   it("同一账号刷新时保留草稿与打开时的并发校验原值", async () => {
     const { rerender } = renderModal({ account, mode: "description" });
-    const area = await screen.findByPlaceholderText("补充账号等级、资源、限制等信息");
+    const area = await screen.findByLabelText("账号描述");
     fireEvent.change(area, { target: { value: "我的草稿" } });
     const refreshed = { ...account, account_description: "其他人已修改" };
     rerender(<OrderProfileModal target={{ account: refreshed, mode: "description" }} onClose={onClose} onSaved={onSaved} />);

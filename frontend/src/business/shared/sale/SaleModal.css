@@ -56,18 +56,33 @@
    仅作用于售表单作用域，不改共享组件本身。 */
 .inventory-sale-modal .ant-form-item-row {
   flex-direction: row !important;
-  align-items: flex-start !important;
+  align-items: center !important;
 }
 .inventory-sale-modal .ant-form-item-label {
   flex: 0 0 132px !important;
-  max-width: 132px !important;
-  overflow: hidden !important;
-  white-space: nowrap !important;
-  text-overflow: ellipsis !important;
-  text-align: left !important;
-  padding-right: var(--space-2) !important;
+  width: 100% !important;
+  min-width: 0;
+  max-width: 100% !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  text-align: end !important;
+  padding-right: 0 !important;
+}
+.inventory-sale-modal .ant-form-item-label > label {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .inventory-sale-modal .ant-form-item-control {
   flex: 1 1 auto !important;
   min-width: 0 !important;
+}
+/* 提示或错误占据额外高度时，标签仍与单行控件本身居中。 */
+.inventory-sale-modal :is(.ant-form-item-has-error, .ant-form-item:has(.ant-form-item-extra)):not(:has(textarea)) .ant-form-item-label {
+  align-self: start;
+  min-height: var(--ui-control-height);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }

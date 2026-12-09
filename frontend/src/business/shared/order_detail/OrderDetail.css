@@ -202,6 +202,47 @@
 .order-detail .ant-descriptions-bordered .ant-descriptions-item-content { border-color: var(--color-border); }
 .order-detail__footer { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) 0 var(--space-1); border-top: 1px solid var(--color-border); margin-top: var(--space-4); }
 .order-detail--editing { margin-top: var(--space-4); }
+.order-detail--editing .ant-descriptions-item-label {
+  padding-inline-end: var(--space-2) !important;
+  text-align: end;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.order-detail--editing .ant-descriptions-item-content {
+  padding-inline-start: 0 !important;
+  vertical-align: middle;
+}
+.order-detail--editing .custom-field-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.order-detail--editing .custom-field-section > .ant-form-item {
+  min-width: 0;
+  margin: 0;
+}
+.order-detail--editing .custom-field-section > .ant-form-item .ant-form-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 108px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+}
+.order-detail--editing .custom-field-section > .ant-form-item .ant-form-item-label {
+  width: auto !important;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 !important;
+  text-align: end;
+  white-space: normal;
+  overflow: visible;
+}
+.order-detail--editing .custom-field-section > .ant-form-item .ant-form-item-label > label {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .order-detail--editing .inventory-execution-list, .order-detail--editing .order-finance-list { margin-top: var(--space-4); }
 .inventory-edit-operator { min-width: var(--col-w-190); }
 .order-detail__section { display: grid; gap: var(--space-3); margin-top: 0; }
@@ -356,7 +397,7 @@
 }
 
 .order-detail__party-editor { width: 100%; }
-.order-detail__party-row { display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; }
-.order-detail__party-label { flex: 0 0 64px; padding-top: 6px; color: var(--color-text-secondary); }
+.order-detail__party-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; }
+.order-detail__party-label { flex: 0 0 64px; text-align: end; color: var(--color-text-secondary); }
 .order-detail__party-row .ant-select { flex: 1; min-width: 0; }
 .order-detail__party-create { border-top: 1px solid var(--color-border, #eee); padding: var(--space-1) var(--space-2); }

@@ -63,6 +63,9 @@
 .mobile-order-detail .order-detail--editing :is(.order-detail__editable, .order-detail__section) {
   grid-template-columns: minmax(0, 1fr);
 }
+.mobile-order-detail .order-detail--editing .ant-descriptions-item-label {
+  align-self: center;
+}
 .mobile-order-detail .order-detail--editing .ant-descriptions-item-content :is(.ant-select, .ant-input, .ant-input-number, .ant-picker) {
   width: 100%;
   min-width: 0;

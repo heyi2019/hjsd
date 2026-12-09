@@ -48,7 +48,7 @@ export type BusinessActionModalProps = ModalProps & {
 
 /**
  * 弹窗宽度优先按 fieldCount 取标准档位，无法统计字段数时再使用 size 默认值：
- *  - 1~5：520px；6~10：600px；11~15：900px；16~19：1080px；20+：1200px。
+ *  - 1~5：520px；6~10：720px；11~15：900px；16~19：1080px；20+：1200px。
  *  - full（默认）：建单/售出/返点等完整表单。1200 宽，页脚为满宽大按钮。
  *  - compact：只有 1~3 个字段的操作弹窗（重置密码、关闭工单、锁定账期 …）。
  *    520 宽，页脚按钮恢复语义宽度与标准控件高度——字段少的弹窗用满宽大按钮
@@ -69,7 +69,7 @@ function getBusinessFieldLayout(fieldCount?: number): BusinessFieldLayout | unde
 function getBusinessModalWidth(fieldCount?: number): number {
   if (fieldCount === undefined || !Number.isFinite(fieldCount)) return 1200;
   if (fieldCount <= 5) return 520;
-  if (fieldCount <= 10) return 600;
+  if (fieldCount <= 10) return 720;
   if (fieldCount <= 15) return 900;
   if (fieldCount < 20) return 1080;
   return 1200;

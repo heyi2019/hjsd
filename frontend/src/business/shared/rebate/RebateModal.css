@@ -16,6 +16,30 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* 类型、金额和操作人共用标签列，字段在手机与桌面保持同一输入起点。 */
+.business-registration-modal .inventory-rebate-form > .ant-form-item:first-child .ant-form-item-row,
+.business-registration-modal .inventory-rebate-form .rebate-core-fields > .ant-form-item .ant-form-item-row {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+}
+.business-registration-modal .inventory-rebate-form > .ant-form-item:first-child .ant-form-item-label,
+.business-registration-modal .inventory-rebate-form .rebate-core-fields > .ant-form-item .ant-form-item-label {
+  width: auto !important;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 !important;
+  overflow: visible;
+}
+.business-registration-modal .inventory-rebate-form > .ant-form-item:first-child .ant-form-item-label > label,
+.business-registration-modal .inventory-rebate-form .rebate-core-fields > .ant-form-item .ant-form-item-label > label {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* 标题与明细表属于同一组，去掉通用表单的额外上边距和表格自带间距，避免双重留白。 */
 .inventory-rebate-details {
   gap: var(--space-2);

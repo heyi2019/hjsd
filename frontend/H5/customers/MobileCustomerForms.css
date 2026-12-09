@@ -23,8 +23,19 @@
   column-gap: var(--space-2);
 }
 
-.h5-action-card.customer-merge-modal .ant-form-item .ant-form-item-row {
-  grid-template-columns: minmax(0, 1fr);
+.h5-action-card.customer-form-modal .business-registration-form .ant-form-item .ant-form-item-label {
+  min-width: 0;
+  width: 100% !important;
+  max-width: 100%;
+  white-space: normal;
+  overflow: visible;
+}
+
+.h5-action-card.customer-form-modal .business-registration-form .ant-form-item .ant-form-item-label > label {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .h5-action-card.customer-form-modal .form-cols-2 {

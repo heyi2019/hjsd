@@ -86,7 +86,7 @@
 
 .finance-expense-items__row .ant-form-item-label {
   flex: 0 0 auto;
-  padding: 0 var(--space-2) 0 0;
+  padding: 0;
 }
 
 .finance-expense-items__row .ant-form-item-control {

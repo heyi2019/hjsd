@@ -71,27 +71,44 @@ export function useOrderFormFieldsPanelController({
   const condFieldKey = Form.useWatch("cond_field", form) as string | undefined;
   const condOp = (Form.useWatch("cond_op", form) as string | undefined) ?? "eq";
   // 触发值候选取自依赖字段自身的选项；无选项时允许手输（tags 模式）。
+  // 基础候选只保留「当前生效」的选项（过滤停用游戏/渠道与 disabled 字典项）；
+  // 被停用/删除的历史触发值统一补回，避免编辑时 tags 显示为游离的原始编码。
   const conditionOptions = (field: string) => {
+    let options: Array<{ value: string; label: string }> = [];
+    let labelOf: (value: string) => string = (value) => value;
     if (field === "game_type" || field === "channel_region") {
-      const options = field === "game_type"
-        ? games.data.map((game) => ({ value: game.value, label: game.name }))
-        : games.data.flatMap((game) => game.channel_regions ?? []).map((region) => ({ value: region.value, label: region.label }));
-      const label = field === "game_type" ? games.gameLabel : games.channelLabel;
-      for (const row of rows) {
-        if (row.required_when?.field !== field) continue;
-        for (const value of row.required_when.values ?? []) {
-          if (!options.some((option) => option.value === value)) options.push({ value, label: label(value) });
-        }
+      const activeGames = games.data.filter((game) => game.is_active);
+      options = field === "game_type"
+        ? activeGames.map((game) => ({ value: game.value, label: game.name }))
+        : activeGames.flatMap((game) => game.channel_regions ?? []).map((region) => ({ value: region.value, label: region.label }));
+      labelOf = field === "game_type" ? games.gameLabel : games.channelLabel;
+    } else if (activeType === "LEAD" && field === "request_type") {
+      const lead = leadTypeOptions ?? [];
+      options = lead.filter((item) => !item.disabled);
+      labelOf = (value) => lead.find((item) => item.value === value)?.label ?? value;
+    } else {
+      const managed: Record<string, Array<{ value: string; label: string; disabled?: boolean }>> = {
+        intermediary_platform: intermediaryPlatformNames.options,
+        intermediary_type: intermediaryTypeNames.options,
+        compensation_type: compensationTypeNames.options,
+      };
+      const managedList = managed[field];
+      if (managedList) {
+        options = managedList.filter((item) => !item.disabled);
+        labelOf = (value) => managedList.find((item) => item.value === value)?.label ?? value;
+      } else {
+        const rawOptions = normalizeOptionItems(rows.find((row) => row.field_key === field)?.options);
+        options = rawOptions.filter((item) => !item.disabled);
+        labelOf = (value) => rawOptions.find((item) => item.value === value)?.label ?? value;
       }
-      return options;
     }
-    if (activeType === "LEAD" && field === "request_type") return leadTypeOptions ?? [];
-    const managedOptions: Record<string, Array<{ value: string; label: string }>> = {
-      intermediary_platform: intermediaryPlatformNames.options,
-      intermediary_type: intermediaryTypeNames.options,
-      compensation_type: compensationTypeNames.options,
-    };
-    return managedOptions[field] ?? normalizeOptionItems(rows.find((row) => row.field_key === field)?.options);
+    for (const row of rows) {
+      if (row.required_when?.field !== field) continue;
+      for (const value of row.required_when.values ?? []) {
+        if (!options.some((option) => option.value === value)) options.push({ value, label: labelOf(value) });
+      }
+    }
+    return options;
   };
   const triggerOptions = conditionOptions(condFieldKey ?? "");
   const visibleRows = rows.filter((row) => (

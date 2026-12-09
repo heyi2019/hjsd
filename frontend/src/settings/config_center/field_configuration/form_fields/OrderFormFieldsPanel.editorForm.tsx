@@ -158,7 +158,13 @@ export function renderOrderFormFieldEditorForm(params: {
             className="ui-control-width-180"
             classNames={{ popup: { root: "order-form-field-option-pop" } }}
             onChange={(value: string | undefined) => {
-              if (value) form.setFieldsValue({ required: false, cond_op: form.getFieldValue("cond_op") ?? "eq" });
+              if (value) {
+                form.setFieldsValue({ required: false, cond_op: form.getFieldValue("cond_op") ?? "eq" });
+              } else {
+                // 清空依赖字段 = 取消条件必填，恢复为「必填」态（与 tooltip 文案一致，
+                // 否则 required 仍停留 false，用户还需再手动点一次开关）。
+                form.setFieldsValue({ required: true, cond_values: [] });
+              }
             }}
           />
         </CfgItem>

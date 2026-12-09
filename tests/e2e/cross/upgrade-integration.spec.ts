@@ -1136,7 +1136,9 @@ test.describe("手机回收分期退款链路", () => {
     await expect(page.locator(".mobile-record").filter({ hasText: order.order_no })).toHaveCount(0);
     await page.goto("/#/business/inventory");
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
-    await page.getByRole("button", { name: new RegExp(order.order_no) }).tap();
+    const returnedToInventory = page.getByRole("button", { name: new RegExp(order.order_no) });
+    await expect(returnedToInventory).toBeVisible({ timeout: 25000 });
+    await returnedToInventory.tap();
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const resale = page.getByRole("dialog", { name: "售出回收账号" });

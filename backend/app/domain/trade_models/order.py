@@ -29,6 +29,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    literal_column,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import (
@@ -62,6 +63,23 @@ class Order(Base, AuditMixin):
             "order_no",
             postgresql_using="gin",
             postgresql_ops={"order_no": "gin_trgm_ops"},
+        ),
+        # 中文标签模糊搜（ilike %kw%）：game_type_label / channel_region_label 是
+        # 建单时写入 account_snapshot 的中文名（如「王者荣耀」「iOS QQ」），账号/游戏/渠道
+        # 的编码（game_type=game_01、channel_region=channel_01）本身不含中文，中文关键词
+        # 只能命中这两个标签字段。对 JSONB 提取表达式建 pg_trgm GIN，使 ilike 命中索引，
+        # 避免数据量增长后退化 JSONB 全行提取 + Seq Scan。
+        Index(
+            "ix_orders_snapshot_game_type_label_trgm",
+            literal_column("(account_snapshot ->> 'game_type_label')").label("game_type_label"),
+            postgresql_using="gin",
+            postgresql_ops={"game_type_label": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_orders_snapshot_channel_region_label_trgm",
+            literal_column("(account_snapshot ->> 'channel_region_label')").label("channel_region_label"),
+            postgresql_using="gin",
+            postgresql_ops={"channel_region_label": "gin_trgm_ops"},
         ),
         CheckConstraint(
             "account_snapshot IS NULL OR CAST(account_snapshot AS TEXT) = 'null' "

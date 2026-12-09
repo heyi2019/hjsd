@@ -32,7 +32,7 @@
 }
 
 .cashflow-modal .cashflow-form-grid .ant-form-item .ant-form-item-row {
-  grid-template-columns: 112px minmax(0, 260px);
+  grid-template-columns: minmax(0, min(112px, 45%)) minmax(0, 260px);
 }
 
 .cashflow-modal .cashflow-form-grid .ant-form-item .ant-form-item-label {

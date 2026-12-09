@@ -91,16 +91,20 @@ describe("InventoryRebateModal", () => {
   });
   it("返点登记跨日重试沿用草稿日期和幂等键", async () => {
     vi.spyOn(format, "today").mockReturnValueOnce("2026-11-30").mockReturnValue("2026-12-01");
-    vi.mocked(rebatesApi.create).mockRejectedValueOnce(new Error("网络超时")).mockResolvedValueOnce({} as never);
+    let finish!: (value: Awaited<ReturnType<typeof rebatesApi.create>>) => void;
+    vi.mocked(rebatesApi.create).mockRejectedValueOnce(new Error("网络超时"))
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     await ui.type(await screen.findByLabelText("返点金额"), "80");
     await ui.click(screen.getByRole("button", { name: "确认登记" }));
     expect(await screen.findByText(/网络超时/)).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "确认登记" }));
     await waitFor(() => expect(rebatesApi.create).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/网络超时/)).not.toBeInTheDocument();
     const [first, retry] = vi.mocked(rebatesApi.create).mock.calls;
     expect(retry[0].collected_on).toBe(first[0].collected_on);
     expect(retry[1]).toBe(first[1]);
+    await act(async () => { finish({} as never); });
   });
   it("同一账号刷新对象时保留返点登记草稿", async () => {
     const { rerender } = renderLight(<InventoryRebateModal account={accounts[0]} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });

@@ -156,6 +156,7 @@ export function useInventoryRebate(props: {
     if (!kind || !order) return;
     const submittedSession = session.current();
     await createWrite.run(async () => {
+      setError(null);
       try {
         const draft = idempotency.get(submittedSession);
         await rebatesApi.create({

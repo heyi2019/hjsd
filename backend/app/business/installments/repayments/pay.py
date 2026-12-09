@@ -22,7 +22,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from ..queries import last_payment_pools
 from .._shared import _merge_form_extra, _restore_when_overdue_cleared, get_installment
-from app.shared.installment_amounts import total_receivable
+from app.shared.installment_amounts import remaining_receivable, total_receivable
 
 
 def receipt_pool_id(session: Session, contract_number: str, selected: int | None) -> int:
@@ -71,7 +71,9 @@ def pay(
         )
 
     money = positive_amount(amount, field="amount")
-    remaining_total = total_receivable(installment) - to_money(installment.paid_amount)
+    # 剩余应收走 shared 权威口径（减坏账、CANCELLED 归零、min 0 兜底），
+    # 不再手写 total_receivable - paid 的复制公式，避免口径漂移。
+    remaining_total = remaining_receivable(installment)
     if money > remaining_total:
         raise Validation(
             "收款金额超过剩余应收",

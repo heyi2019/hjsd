@@ -42,6 +42,19 @@ def test_sale_installment_plan_preview(seeded_client, headers):
     assert Decimal(result["last_period"]) == Decimal("303.32")
 
 
+def test_sale_installment_plan_reflects_supplied_per_period(seeded_client, headers):
+    """显式传入每期金额时，per_period 回显传入值（而非建议值），last_period 基于传入值计算。"""
+    response = seeded_client.post("/api/installments/plan", headers=headers, json={
+        "sale_amount": "1000.00", "down_payment": "100.00", "service_fee": "10.00", "periods": 3,
+        "per_period": "300.00",
+    })
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert Decimal(result["per_period"]) == Decimal("300.00")
+    assert Decimal(result["last_period"]) == Decimal("310.00")
+    assert result["per_period_matches"] is True
+
+
 
 
 

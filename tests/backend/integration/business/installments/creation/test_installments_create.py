@@ -238,6 +238,30 @@ class TestCreateInstallmentValidation:
                 principal=Decimal(principal),
             )
 
+    def test_per_period_service_fee_must_reconcile_with_total(self, seeded_db):
+        order = _order(seeded_db)
+        with pytest.raises(Validation, match="每期服务费与总额不一致"):
+            _contract(
+                seeded_db,
+                order.id,
+                service_fee="10.00",
+                periods=3,
+                per_period_service_fee="5.00",
+            )
+
+    def test_per_period_service_fee_may_round_from_total(self, seeded_db):
+        # 每期服务费 = 总额 / 期数（四舍五入到分），累计尾差在容差内 → 通过
+        order = _order(seeded_db)
+        contract = _contract(
+            seeded_db,
+            order.id,
+            service_fee="10.00",
+            periods=3,
+            per_period_service_fee="3.33",
+        )
+        assert contract.service_fee == Decimal("10.00")
+        assert contract.per_period_service_fee == Decimal("3.33")
+
     def test_invalid_contract_type_rejected(self, seeded_db):
         order = _order(seeded_db)
         with pytest.raises(Validation) as exc:

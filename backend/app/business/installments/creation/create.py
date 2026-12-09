@@ -35,6 +35,7 @@ from app.shared.installment_amounts import total_receivable
 from app.business.installments.creation.create_details.link import link_recovered_sale
 from app.business.installments.creation.create_details.plan import (
     _assert_installment_amounts,
+    _assert_service_fee_reconciliation,
     _normalize_schedule,
 )
 
@@ -193,6 +194,11 @@ def create_installment(
         service_fee_amount=service_fee_amount,
         per_period_amount=per_period_amount,
         adjust_final_period=adjust_final_period,
+    )
+    _assert_service_fee_reconciliation(
+        per_period_service_fee=per_period_service_fee_amount,
+        service_fee=service_fee_amount,
+        periods=periods,
     )
 
     installment_no_value = order_installment_no(session, order_no=order.order_no, order_id=order.id)

@@ -37,7 +37,9 @@ def sale_installment_plan(
         "periods": periods,
         "base_amount": base,
         "total_schedule_amount": total,
-        "per_period": suggested,
+        # per_period 返回「本次生效的每期金额」：调用方显式传入则回显传入值，
+        # 否则回退到建议值 suggested。这样与基于 effective 计算的 last_period 口径一致。
+        "per_period": effective,
         "last_period": last,
         "per_period_service_fee": (fee / Decimal(periods)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
         "per_period_matches": None if supplied is None else (
@@ -103,3 +105,34 @@ def _assert_installment_amounts(
     if per_period_amount + adjustment < 0:
         raise Validation("每期金额过高，最后一期金额不能为负数", details={"field": "per_period"})
     return adjustment
+
+
+def _assert_service_fee_reconciliation(
+    *,
+    per_period_service_fee: Decimal,
+    service_fee: Decimal,
+    periods: int,
+) -> None:
+    """每期服务费勾稽：显式提供了每期服务费时，须与总额一致。
+
+    `per_period_service_fee` 是纯展示字段，总账以 `service_fee` 总额为准；应收公式
+    （`shared/installment_amounts.py::total_receivable`）不包含服务费字段。前端会自动把
+    每期服务费回填为「总额 / 期数（四舍五入到分）」，但允许手动修改——此守卫在
+    「每期服务费 × 期数」与总额明显脱节时拒绝，避免展示值与总账矛盾。
+
+    仅当每期服务费 > 0 时才校验（为 0 视为未提供，以总额为准），容差 `0.01 × 期数`
+    吸收每期四舍五入到分产生的累计尾差（如 10 / 3 → 3.33，累计 9.99，差 0.01）。
+    """
+    if per_period_service_fee <= 0:
+        return
+    tolerance = Decimal("0.01") * periods
+    if abs(per_period_service_fee * periods - service_fee) > tolerance:
+        raise Validation(
+            "每期服务费与总额不一致",
+            details={
+                "field": "per_period_service_fee",
+                "per_period_service_fee": str(per_period_service_fee),
+                "service_fee": str(service_fee),
+                "periods": periods,
+            },
+        )

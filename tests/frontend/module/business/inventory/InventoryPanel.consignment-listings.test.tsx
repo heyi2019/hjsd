@@ -157,7 +157,7 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     const row = (await screen.findByText("盼之")).closest("tr")!;
     await ui.click(within(row).getByRole("button", { name: "下架" }));
     const modal = await screen.findByRole("dialog", { name: "下架" });
-    await ui.click(within(modal).getByRole("button", { name: /取消|Cancel/ }));
+    await ui.click(within(modal).getByRole("button", { name: "Close" }));
     expect(await screen.findByLabelText("寄售价格")).toHaveValue("50");
   });
 

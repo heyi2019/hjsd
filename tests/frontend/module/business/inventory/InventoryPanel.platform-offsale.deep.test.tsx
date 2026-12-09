@@ -84,6 +84,7 @@ const consignmentDetail = {
       id: 801,
       event_type: "OPERATE",
       operation_type: "CONSIGNMENT",
+      operator: "李四",
       form_extra: { consignment_platforms: ["千寻"], listed_at: "2026-10-29T03:54" },
     }],
   }],
@@ -174,6 +175,17 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
+  it("上架记录显示操作人并可选择对应平台下架", async () => {
+    const records = consignmentListings(consignmentDetail.orders);
+    renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={records} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />, { user: "admin" });
+    const row = screen.getByText("千寻", { selector: "td" }).closest("tr")!;
+    expect(within(row).getByText("李四")).toBeInTheDocument();
+    await ui.click(within(row).getByRole("button", { name: "选择下架" }));
+    expect(screen.getByRole("button", { name: "确认下架" })).toBeInTheDocument();
+    await ui.type(screen.getByLabelText("下架原因"), "平台停售");
+    await ui.click(screen.getByRole("button", { name: "确认下架" }));
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(88, expect.objectContaining({ form_extra: expect.objectContaining({ consignment_event_id: 801 }) }), expect.any(String)));
+  });
   it("平台记录刷新时保留已选择的代挂出库模式", async () => {
     const records = consignmentListings(consignmentDetail.orders);
     const { rerender } = renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={[]} onClose={vi.fn()} onChanged={vi.fn()} onSystemOffsale={vi.fn()} />, { user: "admin" });

@@ -7,7 +7,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { BusinessActionModal, CompactActions, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
@@ -19,6 +19,7 @@ import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import "./offsale-modal.css";
 
 type SystemConsignment = {
   id: "SYSTEM";
@@ -28,6 +29,7 @@ type SystemConsignment = {
   platformLabel?: string;
   price: null;
   listedAt: string;
+  operator: string;
 };
 type DisplayConsignment = ConsignmentListing | SystemConsignment;
 
@@ -62,6 +64,7 @@ export function OrderPlatformOffsaleModal(props: {
       platform: "本系统",
       price: null,
       listedAt: formatDateTimeMinute(String(props.account.created_at ?? props.account.buy_date ?? "")),
+      operator: props.account.inventory_operator || "-",
     }
     : null;
   const displayRecords: DisplayConsignment[] = systemRecord ? [...props.records, systemRecord] : props.records;
@@ -168,17 +171,15 @@ export function OrderPlatformOffsaleModal(props: {
   };
 
   return (
-    <BusinessActionModal size="compact" fieldCount={4 + customFieldCount}
+    <BusinessActionModal size="compact" fieldCount={4 + customFieldCount} width={customFieldCount <= 6 ? 760 : customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
       title={selectedMode === "SYSTEM" ? "出库" : "下架"}
       open={open}
       destroyOnHidden
       onCancel={close}
       footer={
-        <CompactActions onCancel={close} divider={false}>
           <PermissionButton permission="order.update" danger type="primary" aria-label={selectedMode === "SYSTEM" ? "确认出库" : "确认下架"} loading={submitting} disabled={!configReady} onClick={() => form.submit()}>
             {selectedMode === "SYSTEM" ? "确认出库" : "确认下架"}
           </PermissionButton>
-        </CompactActions>
       }
     >
       <ErrorBanner error={error} />
@@ -186,6 +187,7 @@ export function OrderPlatformOffsaleModal(props: {
       <p className="muted">寄售平台下架只关闭所选平台，不结算利润；本系统下架使账号退出库存，并按本系统下架日期核算订单利润。</p>
       <FieldConfigContext.Provider value={config}>
         <BusinessRegistrationForm
+          className="offsale-form"
           layout="horizontal"
           labelAlign="left"
           labelCol={{ flex: "108px" }}
@@ -219,7 +221,12 @@ export function OrderPlatformOffsaleModal(props: {
         total={displayRecords.length}
         onPageChange={() => undefined}
         emptyText="暂无可下架的平台"
-        columns={[{ title: "上架平台", dataIndex: "platform", render: (value: string, row: DisplayConsignment) => row.platformLabel ?? value }, { title: "上架时间", dataIndex: "listedAt" }]}
+        columns={[
+          { title: "上架平台", dataIndex: "platform", render: (value: string, row: DisplayConsignment) => row.platformLabel ?? value },
+          { title: "上架时间", dataIndex: "listedAt" },
+          { title: "操作人", dataIndex: "operator", render: (value?: string) => value || "-" },
+          { title: "操作", key: "actions", render: (_: unknown, row: DisplayConsignment) => <PermissionButton permission="order.update" type="link" onClick={() => { form.setFieldValue("listing_id", row.id); setSelectedMode(row.id === "SYSTEM" ? "SYSTEM" : "PLATFORM"); }}>{row.id === "SYSTEM" ? "选择出库" : "选择下架"}</PermissionButton> },
+        ]}
       />
     </BusinessActionModal>
   );

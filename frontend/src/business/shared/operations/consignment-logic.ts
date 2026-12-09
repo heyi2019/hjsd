@@ -12,6 +12,7 @@ export type ConsignmentListing = {
   platformLabel?: string;
   price: number | string | null;
   listedAt: string;
+  operator?: string;
 };
 
 export function availableConsignmentPlatforms<T extends { value: string }>(options: T[], listed: Array<{ platform: string }>): T[] {
@@ -30,6 +31,7 @@ export function activeConsignmentListings(order: AccountExecutionOrder): Consign
     ...(item.platform_label ? { platformLabel: item.platform_label } : {}),
     price: item.price,
     listedAt: formatDateTimeMinute(item.listed_at),
+    operator: order.events.find((event) => event.id === item.event_id)?.operator || "-",
   }));
 }
 

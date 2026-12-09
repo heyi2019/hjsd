@@ -82,10 +82,7 @@ export function OrderConsignmentModal(props: {
     if (!requestGeneration.isCurrent(generation)) return;
     const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
     setSourceOrderId(sourceOrder?.order_id ?? null);
-    const current = detail.account.status === "VOID" || !sourceOrder ? [] : consignmentListings([sourceOrder]).map((item) => ({
-      ...item,
-      operator: sourceOrder.events.find((event) => event.id === item.eventId)?.operator || "-",
-    }));
+    const current = detail.account.status === "VOID" || !sourceOrder ? [] : consignmentListings([sourceOrder]).map((item) => ({ ...item, operator: item.operator || "-" }));
     setListed(current);
     if (current.some((item) => item.platform === form.getFieldValue("platform_ids"))) form.setFieldValue("platform_ids", undefined);
     listingKey.current = actionKey;

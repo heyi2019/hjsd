@@ -1,0 +1,5 @@
+@container (min-width: 521px) {
+  .business-form-layout-1x5 .business-registration-form.offsale-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

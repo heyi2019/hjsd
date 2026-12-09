@@ -3,8 +3,8 @@ from collections import defaultdict
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import Select, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Select, exists, select
+from sqlalchemy.orm import Session, defer
 
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
@@ -54,7 +54,21 @@ def matching_allocation_orders(session: Session, stmt: Select, status: Allocatio
         select(Installment.status).where(Installment.order_id == Order.id)
         .order_by(Installment.id.desc()).limit(1).correlate(Order).scalar_subquery()
     )
-    candidates = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT"))).add_columns(latest_contract_status)
+    narrowed = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT")))
+    # 「已分润」筛选的订单必然有分配记录：先用 EXISTS 圈定候选集，
+    # 避免全量加载所有完结订单后再逐个确认（完结订单越多收益越大）。
+    if status == "allocated":
+        narrowed = narrowed.where(
+            exists(select(OrderProfitAllocation.id).where(OrderProfitAllocation.order_id == Order.id))
+        )
+    # 分润状态判定只需 id/status/profit_rule_id/order_no 窄字段；
+    # defer 掉 JSONB 大字段（账号快照/表单扩展/选项快照）与备注，避免逐行搬运大字段。
+    candidates = narrowed.add_columns(latest_contract_status).options(
+        defer(Order.account_snapshot),
+        defer(Order.form_extra),
+        defer(Order.option_label_snapshot),
+        defer(Order.note),
+    )
     eligible = [order for order, contract in session.execute(candidates)
                 if allocation_block_reason(order.status, contract) is None]
     confirmed = confirmed_allocation_ids(session, eligible)

@@ -63,22 +63,11 @@
   }
 
   .business-registration-modal .business-registration-form .finance-card-with-expense-action .ant-form-item-row {
-    grid-template-columns: 88px minmax(0, 1fr);
+    grid-template-columns: minmax(0, min(88px, 45%)) minmax(0, 1fr);
   }
 
   .business-form-layout-build-order .business-registration-form .finance-card-with-expense-action--reserved > .business-registration-group__fields {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 360px) {
-  .business-registration-modal .business-registration-form .finance-card-with-expense-action .ant-form-item-row {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-1);
-  }
-
-  .business-registration-modal .business-registration-form .finance-card-with-expense-action .ant-form-item-label {
-    text-align: start !important;
   }
 }
 

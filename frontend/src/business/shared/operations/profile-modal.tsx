@@ -144,6 +144,7 @@ export function OrderProfileModal({
   return (
     <BusinessActionModal
       size="compact"
+      fieldCount={target.mode === "images" ? 1 : 2}
       mobileCard
       open={Boolean(target)}
       title={target.mode === "images" ? "作图" : "描述"}

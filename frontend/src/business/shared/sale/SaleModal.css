@@ -75,6 +75,12 @@
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--glass) 50%, transparent);
 }
+@container (max-width: 300px) {
+  .inventory-sale-cashflow,
+  .inventory-sale-plan {
+    padding: var(--space-2);
+  }
+}
 /* 提示或错误占据额外高度时，标签仍与单行控件本身居中。 */
 .inventory-sale-modal :is(.ant-form-item-has-error, .ant-form-item:has(.ant-form-item-extra)):not(:has(textarea)) .ant-form-item-label {
   align-self: start;

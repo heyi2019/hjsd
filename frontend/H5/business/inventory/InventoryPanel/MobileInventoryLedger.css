@@ -8,7 +8,7 @@
 
 .inventory-mobile-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 45%) auto;
   grid-template-areas: "identity age arrow" "ids cost arrow";
   align-items: baseline;
   gap: var(--space-1) var(--space-2);
@@ -37,12 +37,15 @@
   text-overflow: ellipsis;
 }
 .inventory-mobile-row__age, .inventory-mobile-row__cost {
+  min-width: 0;
   text-align: end;
   font: var(--font-caption);
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .inventory-mobile-row__age { grid-area: age; color: var(--color-text-secondary); }
 .inventory-mobile-row__cost { grid-area: cost; }
+.inventory-mobile-row__cost .ui-money { white-space: normal; overflow-wrap: anywhere; }
 .inventory-mobile-row__arrow { grid-area: arrow; align-self: center; color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
 .inventory-mobile-list__notice { padding: var(--space-4); color: var(--color-text-secondary); text-align: center; }
 .inventory-mobile-list__paging { margin-block: var(--space-3); justify-content: end; flex-wrap: wrap; }
@@ -67,7 +70,7 @@
   .inventory-mobile-ledger > .ant-card-head { min-height: var(--ui-control-height) !important; }
   .inventory-mobile-ledger :is(.ui-mobile-list-query, .ui-stat-row) { margin-block-end: 0; }
   .inventory-mobile-row:not(:has(.inventory-mobile-row__customer)) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, auto) minmax(0, 35%) auto;
     grid-template-areas: "identity ids age cost arrow";
     align-items: center;
     min-height: var(--ui-control-height);

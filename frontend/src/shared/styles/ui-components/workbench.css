@@ -269,7 +269,7 @@
   justify-content: center;
   padding: var(--space-1) var(--space-4) var(--space-1) var(--space-2);
 }
-.workbench-entry-group--studio .ui-entry-card__title { font-size: 12px; }
+.workbench-entry-group--studio .ui-entry-card__title { font-size: var(--fs-caption-1); }
 
 .workbench-entry-group .ui-entry-card__title {
   color: color-mix(in srgb, var(--workbench-accent) 50%, var(--color-text-primary));

@@ -34,6 +34,8 @@ type DisplayConsignment = ConsignmentListing | SystemConsignment;
 export function OrderPlatformOffsaleModal(props: {
   account: Account | null;
   records: ConsignmentListing[];
+  initialListingId?: string;
+  platformOnly?: boolean;
   onClose: () => void;
   onSystemOffsale: (payload: SystemOffsaleInput) => void | Promise<void>;
   onChanged: () => void | Promise<void>;
@@ -51,7 +53,7 @@ export function OrderPlatformOffsaleModal(props: {
   const [employeesLoading, setEmployeesLoading] = useState(false);
   const employees = employeeData?.key === accountKey ? employeeData.items : [];
   const open = Boolean(props.account);
-  const canSystemOffsale = props.account?.inventory_type === "CONSIGNMENT";
+  const canSystemOffsale = !props.platformOnly && props.account?.inventory_type === "CONSIGNMENT";
   const systemRecord: SystemConsignment | null = canSystemOffsale && props.account
     ? {
       id: "SYSTEM",
@@ -92,11 +94,11 @@ export function OrderPlatformOffsaleModal(props: {
     if (!open) return;
     setError(null);
     setSelectedMode(props.records.length ? "PLATFORM" : canSystemOffsale ? "SYSTEM" : "PLATFORM");
-    form.setFieldsValue({ unlisted_at: dayjs().second(0).millisecond(0) });
+    form.setFieldsValue({ listing_id: props.initialListingId, unlisted_at: dayjs().second(0).millisecond(0) });
     setEmployeeError(null);
     loadEmployees();
     return employeesRequest.invalidate;
-  }, [accountKey, canSystemOffsale, employeesRequest, form, loadEmployees, open, session]);
+  }, [accountKey, canSystemOffsale, employeesRequest, form, loadEmployees, open, props.initialListingId, session]);
 
   const submit = async (values: { listing_id: string; unlisted_at?: Dayjs; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;

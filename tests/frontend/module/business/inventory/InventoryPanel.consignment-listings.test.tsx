@@ -117,6 +117,74 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     expect(await screen.findByText("盼之")).toBeInTheDocument();
   });
 
+  it("已上架记录显示对应操作人，并可下架选中的平台", async () => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: { id: 1, status: "IN_STOCK" },
+      orders: [{
+        order_id: 22, order_no: "DG-2026-0003", status: "ACTIVE",
+        active_consignments: [
+          { event_id: 901, platform: "盼之", price: "100", listed_at: "2026-10-12T09:10:00" },
+          { event_id: 902, platform: "千寻", price: "200", listed_at: "2026-10-13T09:10:00" },
+        ],
+        events: [{ id: 901, operator: "张三" }, { id: 902, operator: "李四" }],
+      }],
+    } as never);
+    vi.mocked(ordersApi.postEvent).mockResolvedValue({} as never);
+    renderConsignment();
+    const row = (await screen.findByText("千寻")).closest("tr")!;
+    expect(within(row).getByText("李四")).toBeInTheDocument();
+    await ui.click(within(row).getByRole("button", { name: "下架" }));
+    const modal = await screen.findByRole("dialog", { name: "下架" });
+    expect(within(modal).getByRole("combobox", { name: "下架平台" }).closest(".ant-select")).toHaveTextContent("千寻");
+    await ui.type(within(modal).getByLabelText("下架原因"), "平台停售");
+    await ui.click(within(modal).getByRole("button", { name: "确认下架" }));
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(22, expect.objectContaining({
+      operation_type: "UNLIST", reason: "平台停售",
+      form_extra: expect.objectContaining({ consignment_event_id: 902, consignment_platforms: ["千寻"], platform_unlist_scope: "PLATFORM" }),
+    }), expect.any(String)));
+  });
+
+  it("从上架记录取消下架后保留未提交的寄售价格", async () => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: { id: 1, status: "IN_STOCK" },
+      orders: [{ order_id: 22, order_no: "DG-2026-0003", status: "ACTIVE",
+        active_consignments: [{ event_id: 901, platform: "盼之", price: null, listed_at: "2026-10-12T09:10:00" }],
+        events: [{ id: 901, operator: "张三" }],
+      }],
+    } as never);
+    renderConsignment();
+    await ui.type(await screen.findByLabelText("寄售价格"), "50");
+    const row = (await screen.findByText("盼之")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "下架" }));
+    const modal = await screen.findByRole("dialog", { name: "下架" });
+    await ui.click(within(modal).getByRole("button", { name: /取消|Cancel/ }));
+    expect(await screen.findByLabelText("寄售价格")).toHaveValue("50");
+  });
+
+  it("切换账号后旧平台下架完成不会覆盖新账号的上架记录", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof ordersApi.postEvent>>) => void;
+    vi.mocked(ordersApi.postEvent).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => ({
+      account: { id: id === 22 ? 1 : 2, status: "IN_STOCK" },
+      orders: [{ order_id: id, order_no: `DG${id}`, status: "ACTIVE",
+        active_consignments: [{ event_id: id === 22 ? 901 : 902, platform: id === 22 ? "盼之" : "千寻", price: null, listed_at: "2026-10-12T09:10:00" }],
+        events: [{ id: id === 22 ? 901 : 902, operator: "张三" }],
+      }],
+    }) as never);
+    const view = renderLight(<OrderConsignmentModal account={consignAccount} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+    const row = (await screen.findByText("盼之")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "下架" }));
+    const modal = await screen.findByRole("dialog", { name: "下架" });
+    await ui.type(within(modal).getByLabelText("下架原因"), "平台停售");
+    await ui.click(within(modal).getByRole("button", { name: "确认下架" }));
+    view.rerender(<OrderConsignmentModal account={{ ...consignAccount, id: 2, source_order_id: 23 }} onClose={vi.fn()} onCreated={vi.fn()} />);
+    expect(await screen.findByText("千寻")).toBeInTheDocument();
+    await act(async () => { finish({} as never); });
+    expect(screen.getByText("千寻")).toBeInTheDocument();
+    expect(screen.queryByText("盼之")).not.toBeInTheDocument();
+    expect(vi.mocked(ordersApi.executionDetail).mock.calls.filter(([id]) => id === 22)).toHaveLength(1);
+  });
+
   it("已上架平台不再出现在新增上架选项", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1, status: "WAITING" }, orders: [{
       order_id: 22, status: "ACTIVE", active_consignments: [{ event_id: 901, platform: "盼之", price: null, listed_at: "2026-10-12T09:10:00" }], events: [{ id: 901, event_type: "OPERATE", operation_type: "CONSIGNMENT", form_extra: { consignment_platforms: ["盼之"] } }],

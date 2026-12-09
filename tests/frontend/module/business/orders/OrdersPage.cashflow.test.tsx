@@ -33,6 +33,17 @@ import type { Order } from "@/shared/api/types/orders";
 import type { ProfitAllocation } from "@/shared/api/types/profitAllocation";
 import type { Pool } from "@/shared/api/types/finance";
 
+it("资金收支备注为单行并可通过右上角关闭", async () => {
+  const onClose = vi.fn();
+  renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={[]} onClose={onClose} onCreated={() => undefined} />, { user: "admin" });
+  const modal = await screen.findByRole("dialog", { name: /资金收支 · HS0001/ });
+  expect(within(modal).queryByRole("button", { name: /^(取消|Cancel)$/ })).not.toBeInTheDocument();
+  expect(within(modal).getByRole("button", { name: "保存" })).toBeInTheDocument();
+  expect(within(modal).getByLabelText("收支备注").tagName).toBe("INPUT");
+  await userEvent.click(within(modal).getByRole("button", { name: "Close" }));
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
 it("订单资金收支优先显示默认账户", async () => {
   const choices = [
     { id: 1, code: "A", name: "账户甲", pool_type: "OPERATING", status: "ACTIVE", is_default: false },

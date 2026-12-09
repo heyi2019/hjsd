@@ -83,6 +83,7 @@ export function CashflowModal({
       fieldCount={fieldCount}
       open={open}
       confirmLoading={submitting}
+      footer={(_, { OkBtn }) => <OkBtn />}
       okButtonProps={{ disabled: !fieldConfig.ready }}
       okText="保存"
       onCancel={close}
@@ -121,7 +122,7 @@ export function CashflowModal({
             />
           </CfgItem>
           <CfgItem className="cashflow-form-note" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
-            <Input.TextArea rows={2} placeholder="请输入收支备注" />
+            <Input placeholder="请输入收支备注" />
           </CfgItem>
           </div>
           <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />

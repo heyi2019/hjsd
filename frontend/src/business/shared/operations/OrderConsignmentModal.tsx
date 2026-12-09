@@ -9,7 +9,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { useOptionSetResource } from "../../../shared/lib/optionSets";
-import { BusinessActionModal, CompactActions, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, Select } from "../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, Select } from "../../../shared/ui";
 import { moneyRules } from "../../../shared/lib/validators";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
@@ -20,11 +20,12 @@ import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLa
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
-import { availableConsignmentPlatforms, consignmentListings } from "./consignment-logic";
+import { availableConsignmentPlatforms, consignmentListings, type ConsignmentListing } from "./consignment-logic";
+import { OrderPlatformOffsaleModal } from "./offsale-modal";
 import "./consignment-modal.css";
 import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
 
-type ListedPlatform = { key: number; platform: string; platformLabel?: string; price: number | string | null; listedAt: string };
+type ListedPlatform = ConsignmentListing & { operator: string };
 
 export function OrderConsignmentModal(props: {
   account: Account | null;
@@ -38,6 +39,7 @@ export function OrderConsignmentModal(props: {
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
   const [listed, setListed] = useState<ListedPlatform[]>([]);
+  const [offsaleTarget, setOffsaleTarget] = useState<{ listing: ListedPlatform; sessionToken: number } | null>(null);
   const [listingReady, setListingReady] = useState(false);
   const listingKey = useRef<string | null>(null);
   const initializedPlatformKey = useRef<string | null>(null);
@@ -81,11 +83,8 @@ export function OrderConsignmentModal(props: {
     const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
     setSourceOrderId(sourceOrder?.order_id ?? null);
     const current = detail.account.status === "VOID" || !sourceOrder ? [] : consignmentListings([sourceOrder]).map((item) => ({
-      key: item.eventId,
-      platform: item.platform,
-      platformLabel: item.platformLabel,
-      price: item.price,
-      listedAt: item.listedAt,
+      ...item,
+      operator: sourceOrder.events.find((event) => event.id === item.eventId)?.operator || "-",
     }));
     setListed(current);
     if (current.some((item) => item.platform === form.getFieldValue("platform_ids"))) form.setFieldValue("platform_ids", undefined);
@@ -109,6 +108,7 @@ export function OrderConsignmentModal(props: {
   useLayoutEffect(() => {
     listingKey.current = null;
     initializedPlatformKey.current = null;
+    setOffsaleTarget(null);
     if (!open) {
       setEmployeeData(null);
       return;
@@ -187,21 +187,20 @@ export function OrderConsignmentModal(props: {
     props.onClose();
   };
 
-  return (
+  return (<>
     <BusinessActionModal
       size="compact"
       fieldCount={4 + customFieldCount}
+      width={760}
       mobileCard
       title="登记寄售"
-      open={open}
+      open={open && !offsaleTarget}
       destroyOnHidden
       onCancel={close}
       footer={
-        <CompactActions onCancel={close} divider={false}>
           <PermissionButton permission="order.create" type="primary" aria-label="确认上架" loading={submitting} disabled={!configReady || platformResource.loading || Boolean(platformResource.error) || listingLoading || Boolean(listingError) || !listingReady || listingKey.current !== actionKey} onClick={() => form.submit()}>
             确认上架
           </PermissionButton>
-        </CompactActions>
       }
     >
       <ErrorBanner error={error} />
@@ -259,7 +258,7 @@ export function OrderConsignmentModal(props: {
               size="small"
               loading={listingLoading}
               pagination={false}
-              rowKey="key"
+              rowKey="id"
               rows={listed}
               page={1}
               pageSize={10}
@@ -271,6 +270,8 @@ export function OrderConsignmentModal(props: {
                 { title: "上架平台", dataIndex: "platform", render: (value: string, row: ListedPlatform) => row.platformLabel ?? value },
                 { title: "寄售价格", dataIndex: "price", width: 120, align: "right", render: (value: number | string | null) => value == null ? "-" : <MoneyText value={value} tone="plain" /> },
                 { title: "上架时间", dataIndex: "listedAt", width: 180 },
+                { title: "操作人", dataIndex: "operator", width: 120 },
+                { title: "操作", key: "actions", width: 80, render: (_: unknown, row: ListedPlatform) => <PermissionButton permission="order.update" type="link" onClick={() => setOffsaleTarget({ listing: row, sessionToken: session.current() })}>下架</PermissionButton> },
               ]}
             />
           </section>
@@ -278,5 +279,20 @@ export function OrderConsignmentModal(props: {
         </BusinessRegistrationForm>
       </FieldConfigContext.Provider>
     </BusinessActionModal>
-  );
+    <OrderPlatformOffsaleModal
+      account={offsaleTarget ? props.account : null}
+      records={offsaleTarget ? [offsaleTarget.listing] : []}
+      initialListingId={offsaleTarget?.listing.id}
+      platformOnly
+      onClose={() => setOffsaleTarget(null)}
+      onSystemOffsale={() => { throw new Error("此入口仅支持平台下架"); }}
+      onChanged={async () => {
+        const account = props.account;
+        const orderId = sourceOrderId;
+        if (!account || orderId == null || !offsaleTarget) return;
+        if (session.isCurrent(offsaleTarget.sessionToken)) await reloadListed(orderId);
+        await props.onCreated(account, orderId);
+      }}
+    />
+  </>);
 }

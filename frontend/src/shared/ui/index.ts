@@ -10,20 +10,14 @@ export { StatusTag } from "./StatusTag";
 export { PermissionButton, PermissionGate } from "./PermissionButton";
 export { ExportButton } from "./ExportButton";
 export { ConfirmButton } from "./ConfirmButton";
-export { ConfirmDialog } from "./ConfirmDialog";
 export { InlineError } from "./InlineError";
 export { ErrorBanner } from "./ErrorBanner";
 export { AdaptiveFormGrid } from "./AdaptiveFormGrid/AdaptiveFormGrid";
 export { FormField } from "./AdaptiveFormGrid/FormField";
 export { MoneyInput } from "./AdaptiveFormGrid/MoneyInput";
-export { ResizableModal } from "./AdaptiveFormGrid/ResizableModal";
-export { BusinessActionModal } from "./BusinessActionModal";
 export { CompactActions } from "./CompactActions";
-export {
-  BusinessRegistrationForm,
-  BusinessRegistrationField,
-  BusinessRegistrationGroup,
-  BusinessRegistrationSection,
-} from "./BusinessRegistrationForm";
-export { BusinessRegistrationModal } from "./BusinessRegistrationModal";
 export { DateField, dateValueFromEvent, dateValueProps } from "./DateField";
+
+// 弹窗族独立母文件：业务弹窗（外壳 / 建单式注册表 / 三级容器 / 确认框）
+// 统一从 ./modals 引用，不再在此逐个罗列。
+export * from "./modals";

@@ -22,7 +22,7 @@
 - **资金中心**：`finance/balances.py` 按收入 IN / 支出 OUT 汇总；业务名词全是「其中项」。内部划转 = 划出 OUT + 划入 IN（同 transfer_id）。`available = cash_balance`（押金占用已进 expense，不二次减）。工作室手工收支误录可确认删除，保留原凭证及删除审计，明细、笔数和汇总按有效流水计算。
 - **押金一套逻辑**：净额 = 收入 − 支出，+ 利润 / − 损失（**损失 = −利润，不是第二笔现金流出**）。交押金 OUT(DEPOSIT_HOLD)、实际退回 IN；误登记取消冲正入口已下线；判定用 `shared/order_amounts.py::business_cashflow_filter()`。
 - **押金两类账簿**：`deposits.ledger_type` 区分 `BUSINESS`（业务押金，合作方和来源订单均选填）与 `STUDIO`（工作室运营押金，合作方必填，**禁挂 source_order_id**）。两类押金均可选填客户，客户与合作方可同时填写。派生流水 HOLD/RELEASE/LOSS 及历史 CANCEL 同账簿；关联订单的业务押金，其占用和退回按收支计入订单利润及月度损益；未挂订单的押金不计入订单损益，**STUDIO 押金不进工作室收支面板**。两类押金均不二次扣可用余额。加押金列表列须三点联动：前端 tsx + `settings/lists/scopes.py` DEPOSITS registry + parity 测试。
-- **返点与退款**：登记即确认收入；系统不提供误登记冲销或撤销入口，误登记由用户自行处理。真实退回登记实际退款流水（`POST /cashflows` 或 `POST /orders/{id}/cashflows`）。金额唯一取 `rebate_records.amount`；没有独立 `rate` 字段，不按费率反推金额。
+- **返点与退款**：登记即确认收入；误登记可撤销（`REBATE_DELETE`）：保留原返点/事件/收入流水并生成等额反向冲销流水（`source_type='REVERSAL'` 回指原流水），不物理删除。真实退回登记实际退款流水（`POST /cashflows` 或 `POST /orders/{id}/cashflows`）。金额唯一取 `rebate_records.amount`；没有独立 `rate` 字段，不按费率反推金额。
 - **售出返点不限订单类型**：DG 代挂同样有售出返点；仅买号返点 BUY 限 HS/TH。
 - **DFQ 已下线**：仅 HS/TH/DG；零本金以 `OrderTypeDef.is_zero_principal` 布尔字段标记（当前仅 DG=true），不设 CapitalType 枚举；编号 HS/TH/DG+4、流水 ZC/SR+5、NTF≤9999。
 - **核算属性 13 值**：以 `domain/enums.py::AccountingAttribute` 为准；前端文案唯一源 `frontend/src/shared/lib/labels.ts::ACCOUNTING_ATTRIBUTE_LABEL`。「附加收入/支出」「自营」「代挂成本」概念已废弃。改枚举必须四库原地 DROP → 回填 → ADD。工作室收入锚 SELF_REVENUE。

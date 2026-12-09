@@ -37,10 +37,10 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
     order_ids = [item.id for item in orders]
     profit_rules = rules_for_orders(db, orders)
     amount_summaries, events_by_order = order_amount_summaries(db, orders)
-    ended_consignment_ids = [item.id for item in orders if item.order_type == "DG" and item.status == "CANCELLED"]
+    consignment_ids = [item.id for item in orders if item.order_type == "DG"]
     recognition_dates = dict(db.execute(
-        select(Order.id, recognized_profit_date_expression()).where(Order.id.in_(ended_consignment_ids))
-    ).all()) if ended_consignment_ids else {}
+        select(Order.id, recognized_profit_date_expression()).where(Order.id.in_(consignment_ids))
+    ).all()) if consignment_ids else {}
     confirmed = confirmed_allocation_ids(db, orders, rules=profit_rules,
                                         profits={key: summary.profit_base for key, summary in amount_summaries.items()})
     profit_start = read_reminder_config(db)["profit_start_date"]
@@ -182,7 +182,8 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             # 台账利润与利润分配、报表共用现金流口径：所有收入 − 所有支出，
             # 收入含返点，支出含非现金回收成本；不能用 SELL/BUY/COST 事件推导。
             "profit_base": amounts.profit_base,
-            "system_offsale_profit_date": recognition_dates.get(order.id),
+            "system_offsale_profit_date": recognition_dates.get(order.id) if order.status == "CANCELLED" else None,
+            "consignment_profit_recognition_date": recognition_dates.get(order.id),
             "last_event_type": latest.event_type if latest else None,
             "last_event_amount": latest.amount if latest else None,
             "last_event_on": latest.occurred_on if latest else None,

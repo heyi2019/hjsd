@@ -56,6 +56,7 @@ export interface Order {
   cost_amount?: string | null;
   profit_base?: string | null;
   system_offsale_profit_date?: string | null;
+  consignment_profit_recognition_date?: string | null;
   last_event_type?: string | null;
   last_event_amount?: string | null;
   last_event_on?: string | null;

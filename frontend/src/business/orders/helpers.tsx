@@ -80,7 +80,9 @@ export function formatOrderAmount(order: Order): string {
 }
 
 export function getLedgerProfit(order: Order): string | null {
-  const endedConsignment = order.order_type === "DG" && order.status === "CANCELLED" && order.system_offsale_profit_date != null;
-  const realized = endedConsignment || order.account_status === "SOLD" || (order.account_id == null && order.status === "COMPLETED");
+  if (order.order_type === "DG") {
+    return order.consignment_profit_recognition_date != null ? order.profit_base ?? null : null;
+  }
+  const realized = order.account_status === "SOLD" || (order.account_id == null && order.status === "COMPLETED");
   return realized ? order.profit_base ?? null : null;
 }

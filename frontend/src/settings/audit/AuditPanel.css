@@ -31,15 +31,13 @@
 }
 
 /* 审计表列较多：固定布局 + 列宽，让「处理」列紧挨「原因」且无需横向滚动即可见。
-   仅作用于审计表（settings-summary-records），不影响其他 DataTable。 */
-.settings-summary-records .ant-table table {
+   仅作用于审计表（audit-records），不影响其他 DataTable。 */
+.audit-records .ant-table table {
   table-layout: fixed;
 }
 
-.settings-summary-records .ant-table td,
-.settings-summary-records .ant-table th {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  word-break: break-all;
+.audit-records .ant-table td,
+.audit-records .ant-table th {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

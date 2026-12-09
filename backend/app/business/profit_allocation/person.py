@@ -85,18 +85,6 @@ def set_person_allocations(
 
         profit = order_amounts(session, order.id)["PROFIT"]
         validate_amount_directions(amounts, profit)
-        # 金额方向必须与订单盈亏一致：盈利单填正数、亏损单填负数（负数=该人分担的亏损额）。
-        # 方向反了等于把亏损记成收益，故直接拒绝而不是取绝对值。
-        if profit > 0 and total_amount < 0:
-            raise Validation(
-                f"该单为盈利单（利润 {profit}），分润金额不能为负数",
-                details={"total_amount": str(total_amount), "profit": str(profit)},
-            )
-        if profit < 0 and total_amount > 0:
-            raise Validation(
-                f"该单为亏损单（利润 {profit}），分润金额必须填负数（亏损分担额）",
-                details={"total_amount": str(total_amount), "profit": str(profit)},
-            )
         if profit == 0:
             raise Validation(
                 "该单利润为 0，按金额分润只能填 0；请改用比例分润",

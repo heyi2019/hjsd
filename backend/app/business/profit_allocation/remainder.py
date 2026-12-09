@@ -5,7 +5,7 @@ from typing import Any
 from app.core.errors import Validation
 from app.core.money import to_money
 
-from .terms import allocatable_profit_for, company_amount_for
+from .terms import allocatable_profit_for, company_amount_for, validate_amount_directions
 
 
 def complete_allocations(
@@ -47,9 +47,8 @@ def complete_allocations(
             amount = to_money(row.get("allocation_amount") or 0)
             rate = to_money(row.get("allocation_rate") or 0)
             amount = amount or (profit * rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            if (profit > 0 and amount < 0) or (profit < 0 and amount > 0):
-                raise Validation("每笔分润金额方向必须与订单利润一致")
             amounts.append(amount)
+        validate_amount_directions(amounts, profit)
         total = sum(amounts, Decimal("0"))
         if abs(total) > abs(personnel_amount):
             raise Validation("人员分润不能超过扣除公司比例后的可分配利润")

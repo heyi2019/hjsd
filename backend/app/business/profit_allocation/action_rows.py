@@ -111,10 +111,6 @@ def expand_action_form_rows(
         if rate_total > Decimal("100.001"):
             raise Validation(f"四项比例合计必须为 100%，当前 {rate_total}%")
     else:
-        if order_profit > 0 and amount_total < 0:
-            raise Validation("该单为盈利单，分润金额不能为负数")
-        if order_profit < 0 and amount_total > 0:
-            raise Validation("该单为亏损单，分润金额必须填负数（亏损分担额）")
         if order_profit == 0:
             raise Validation("该单利润为 0，按金额分润只能填 0，请改用比例")
         if abs(amount_total) > abs(order_profit):

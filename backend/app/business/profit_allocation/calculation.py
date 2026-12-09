@@ -9,6 +9,25 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from .terms import allocatable_profit_for, company_amount_for
 
 
+def _distribute_cents(target: Decimal, raw: dict[int, Decimal], rounded: dict[int, Decimal]) -> None:
+    """把 target 与 rounded 合计的尾差（按分）逐分补到 raw 值上，使合计精确等于 target。
+
+    规则：只给与尾差方向一致的 raw 值补（负数 raw 补负尾差）；每分按
+    「与舍入后差值最大优先、同差按 key 升序」分配，与写入端「余数归末位」
+    的口径一致。
+    """
+    cents = int((target - sum(rounded.values(), Decimal(0))) * 100)
+    if not cents:
+        return
+    direction = Decimal("0.01") if cents > 0 else Decimal("-0.01")
+    candidates = sorted(
+        (key for key, value in raw.items() if value * direction > 0),
+        key=lambda key: (-(abs(raw[key]) - abs(rounded[key])), key),
+    )
+    for key in candidates[:abs(cents)]:
+        rounded[key] += direction
+
+
 def allocation_bases(rows: list[OrderProfitAllocation], profit: Decimal) -> dict[int, Decimal]:
     """同一订单先统一分配尾差，再按人员筛选，确保各视图金额一致。"""
     fixed: dict[int, Decimal] = {}
@@ -22,15 +41,7 @@ def allocation_bases(rows: list[OrderProfitAllocation], profit: Decimal) -> dict
     rounded = {key: value.quantize(Decimal("0.01"), rounding=ROUND_DOWN) for key, value in raw_rates.items()}
     fixed_total = sum(fixed.values(), Decimal("0"))
     target = (fixed_total + sum(raw_rates.values(), Decimal("0"))).quantize(Decimal("0.01")) - fixed_total
-    cents = int((target - sum(rounded.values(), Decimal("0"))) * 100)
-    if cents:
-        direction = Decimal("0.01") if cents > 0 else Decimal("-0.01")
-        candidates = sorted(
-            (key for key, value in raw_rates.items() if value * direction > 0),
-            key=lambda key: (-(abs(raw_rates[key]) - abs(rounded[key])), key),
-        )
-        for key in candidates[:abs(cents)]:
-            rounded[key] += direction
+    _distribute_cents(target, raw_rates, rounded)
     return {**fixed, **rounded}
 
 
@@ -41,10 +52,7 @@ def _proportional(total: Decimal, weights: dict[int, Decimal]) -> dict[int, Deci
         return {key: Decimal('0.00') for key in weights}
     raw = {key: total * weight / weight_sum for key, weight in weights.items()}
     result = {key: value.quantize(Decimal('0.01'), rounding=ROUND_DOWN) for key, value in raw.items()}
-    cents = int((total - sum(result.values(), Decimal(0))) * 100)
-    direction = Decimal('0.01') if cents > 0 else Decimal('-0.01')
-    for key in sorted(raw, key=lambda key: (-(abs(raw[key]) - abs(result[key])), key))[:abs(cents)]:
-        result[key] += direction
+    _distribute_cents(total, raw, result)
     return result
 
 

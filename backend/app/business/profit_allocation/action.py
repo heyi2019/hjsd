@@ -132,8 +132,6 @@ def set_action_allocations(
         validate_amount_directions(amounts, profit)
         if total != 0:
             raise Validation("按金额分润时比例必须为 0")
-        if (profit > 0 and total_amount < 0) or (profit < 0 and total_amount > 0):
-            raise Validation("分润金额符号必须与订单利润一致")
         if profit == 0 or abs(total_amount) > abs(profit):
             raise Validation("分润金额合计不能超过订单总利润")
 

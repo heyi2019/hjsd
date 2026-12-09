@@ -22,7 +22,7 @@
 .business-registration-modal .inventory-rebate-form > .ant-form-item:first-child .ant-form-item-row,
 .business-registration-modal .inventory-rebate-form .rebate-core-fields > .ant-form-item .ant-form-item-row {
   display: grid;
-  grid-template-columns: 108px minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(108px, 45%)) minmax(0, 1fr);
   align-items: center;
   column-gap: var(--space-2);
 }

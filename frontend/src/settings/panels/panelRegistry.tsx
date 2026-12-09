@@ -31,6 +31,7 @@ import { CompanyProfitSettingsPanel } from "../config_center/business_rules/prof
 import { AuditPanel } from "../audit/AuditPanel";
 import { OrderImportPanel } from "../order-import/OrderImportPanel";
 import { AiSettingsPanel } from "../ai_configuration/AiSettingsPanel";
+import { VersionHistoryPanel } from "../version_history/VersionHistoryPanel";
 
 export type PanelRenderer = (navigate: (key: string) => void) => ReactElement;
 
@@ -65,4 +66,5 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "roles": () => <RolesPanel />,
   "audit": () => <AuditPanel />,
   "appearance": () => <AppearancePanel />,
+  "version-history": () => <VersionHistoryPanel />,
 };

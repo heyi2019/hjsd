@@ -48,6 +48,7 @@ export const SETTINGS_TAB_ORDER = [
   "roles",
   "audit",
   "appearance",
+  "version-history",
 ] as const;
 
 export const CONFIG_CENTER_GROUP_ORDER: ConfigGroupCode[] = [
@@ -60,6 +61,14 @@ export const CONFIG_CENTER_GROUP_ORDER: ConfigGroupCode[] = [
 export const POOL_AUDIT_ENTITY_TYPES = ["Pool", "pool"];
 
 export const SETTINGS_ITEMS: SettingsItemMeta[] = [
+  {
+    key: "version-history",
+    label: "版本记录",
+    summary: "查看当前版本及已发布的更新记录",
+    group: "OPS",
+    readOnly: true,
+    entityTypes: [],
+  },
   {
     key: "ai-configuration",
     label: "AI 配置",

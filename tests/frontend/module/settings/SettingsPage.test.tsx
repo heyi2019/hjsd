@@ -7,6 +7,8 @@ import { renderLight } from "@fixtures/render";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { BUSINESS_DICTIONARY_ENTRIES } from "@/settings/business_dictionary/businessDictionaryData";
 import { api } from "@/shared/api/client";
+import h5Version from "@h5/VERSION?raw";
+import projectVersion from "../../../../VERSION?raw";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),
@@ -23,6 +25,31 @@ function setUpTextareaLayout() {
 
 beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: { overrides: {}, revision: "v1" } });
+});
+
+it("电脑设置可查看 ERP 和 H5 版本记录", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  renderLight(<SettingsPage />, { user: "employee" });
+  await ui.click(screen.getByRole("tab", { name: "版本记录" }));
+  const current = screen.getByRole("region", { name: "当前版本" });
+  expect(current).toHaveTextContent(`V${projectVersion.trim()}`);
+  expect(current).toHaveTextContent(`V${h5Version.trim()}`);
+  expect(screen.getByRole("heading", { name: "发布记录" })).toBeInTheDocument();
+});
+
+it("手机设置可查看版本记录并返回", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const base = window.matchMedia("");
+  const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...base, media: query, matches: query.includes("max-width: 640px") || query.includes("max-width: 960px") }));
+  try {
+    renderLight(<MemoryRouter initialEntries={["/settings"]}><SettingsPage /></MemoryRouter>, { user: "employee" });
+    await ui.click(screen.getByRole("link", { name: "版本记录" }));
+    const current = screen.getByRole("region", { name: "当前版本" });
+    expect(current).toHaveTextContent(`V${projectVersion.trim()}`);
+    expect(current).toHaveTextContent(`V${h5Version.trim()}`);
+    await ui.click(screen.getByRole("button", { name: "返回设置" }));
+    expect(screen.getByRole("navigation", { name: "设置项目" })).toBeInTheDocument();
+  } finally { media.mockRestore(); }
 });
 
 it("AI 配置下可切换 AI 接入和 AI 找号", async () => {

@@ -945,6 +945,22 @@ test.describe("UI visual baseline", () => {
       await page.getByRole("button", { name: "返回我的", exact: true }).tap();
       await expect(nav.getByRole("button", { name: "我的", exact: true })).toHaveAttribute("aria-current", "page");
     });
+
+    test("手机设置可查看当前版本和已发布记录", async ({ page }) => {
+      await page.goto("/#/me");
+      const main = page.getByRole("main");
+      await main.getByRole("link", { name: "设置", exact: true }).tap();
+      await main.getByRole("link", { name: "版本记录", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings\/version-history$/);
+      const current = main.getByRole("region", { name: "当前版本" });
+      await expect(current).toContainText("ERP 系统");
+      await expect(current).toContainText("H5 手机端");
+      await expect(main.getByRole("heading", { name: "发布记录", exact: true })).toBeVisible();
+      await expect(main.getByText("最近发布", { exact: true })).toBeVisible();
+      await expect(main.locator(".version-history__details li").first()).toBeVisible();
+      await main.getByRole("button", { name: "返回设置", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings$/);
+    });
   });
 
   test("电脑端审计按配置中心筛选客户建档", async ({ page }) => {

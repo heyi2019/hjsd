@@ -24,7 +24,8 @@ backend/__pycache__
 .env.local
 **/.env.local
 deploy
-docs
+docs/*
+!docs/版本管理.md
 rawdata
 archive
 tests

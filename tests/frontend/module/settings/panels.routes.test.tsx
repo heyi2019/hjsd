@@ -25,6 +25,7 @@ describe("设置导航注册表", () => {
       "roles",
       "audit",
       "appearance",
+      "version-history",
     ]);
     expect(CONFIG_CENTER_GROUP_ORDER).toEqual(["FIELD", "MASTER", "BUSINESS", "SEQUENCE"]);
     expect(new Set(SETTINGS_TAB_ORDER).size).toBe(SETTINGS_TAB_ORDER.length);

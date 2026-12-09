@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
+import { versionHistoryPlugin } from "./scripts/versionHistoryPlugin";
 
 // 与 vitest.config.ts 保持同一套别名定义。两处分叉会让「测试能解析、构建不能」
 // 或反之，且症状是运行期才暴露。
@@ -31,7 +32,7 @@ export default defineConfig(({ mode }) => {
   const define = mode === "e2e" ? { "import.meta.env.DEV": "true" } : {};
 
   return {
-    plugins: [react()],
+    plugins: [versionHistoryPlugin(here("../docs/版本管理.md")), react()],
     define,
     resolve: {
       alias: { "@h5": here("./H5"), "@": here("./src") },

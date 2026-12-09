@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { versionHistoryPlugin } from "./scripts/versionHistoryPlugin";
 
 // ESM 项目（package.json 带 "type": "module"）下 __dirname 未定义 —— 这是最常见的
 // 落地失败点。若项目是 CJS（无 "type": "module"），可改回 resolve(__dirname, ...)。
@@ -44,7 +45,7 @@ import { fastTests, quickTests } from "./scripts/test-layers.mjs";
 
 export default defineConfig({
   root: REPO,
-  plugins: [react()],
+  plugins: [versionHistoryPlugin(here("../docs/版本管理.md")), react()],
   // Never inherit a developer machine's .env.local API address in jsdom.
   define: { "import.meta.env.VITE_API_BASE": JSON.stringify("http://127.0.0.1:8123/api") },
   resolve: {

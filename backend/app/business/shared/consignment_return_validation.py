@@ -10,6 +10,7 @@ from app.core.money import to_money
 from app.domain.cashflow_attributes import accounting_attribute_for_order_event
 from app.domain.enums import (
     AccountStatus,
+    AuditAction,
     CONSIGNMENT_ORDER_TYPE,
     CashflowLedgerType,
     CashflowSourceType,
@@ -25,6 +26,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.foundation import AuditLog
 
 
 def _returned_sale_events(
@@ -64,18 +66,93 @@ def _returned_sale_events(
     return financial_events
 
 
+def _historical_profit_only_sale_matches(
+    session: Session, order: Order, sale: OrderEvent, flows: list[tuple[int, str, int, Decimal]],
+) -> bool:
+    """仅在导入批次和原始审计可核对时，承认售出金额与利润收入不同。"""
+    audit = session.scalar(select(AuditLog).where(
+        AuditLog.entity_type == "order_event", AuditLog.entity_id == sale.event_no,
+        AuditLog.action == AuditAction.EVENT_POST.value,
+    ).order_by(AuditLog.id.desc()).limit(1))
+    details = audit.after_json if audit else None
+    if (audit is None or not audit.request_id or not isinstance(details, dict)
+            or details.get("order_no") != order.order_no or details.get("event_type") != EventType.SELL.value
+            or not details.get("historical_sale_at") or "flow_no" not in details or details["flow_no"] is not None
+            or details.get("pool_id") != sale.pool_id):
+        return False
+    try:
+        if to_money(details.get("amount")) != to_money(sale.amount):
+            return False
+    except (TypeError, ValueError):
+        return False
+
+    batches = session.scalars(select(AuditLog).where(
+        AuditLog.entity_type == "order_import_batch", AuditLog.action == AuditAction.ORDER_IMPORT.value,
+        AuditLog.request_id == audit.request_id, AuditLog.id > audit.id,
+    ).order_by(AuditLog.id)).all()
+    batch = None
+    created = None
+    for entry in batches:
+        metadata = entry.after_json
+        rows = metadata.get("created_rows") if isinstance(metadata, dict) else None
+        if not isinstance(rows, dict):
+            continue
+        order_ids, event_ids = rows.get("orders"), rows.get("order_events")
+        if isinstance(order_ids, list) and isinstance(event_ids, list) and order.id in order_ids and sale.id in event_ids:
+            batch, created = entry, rows
+            break
+    if batch is None:
+        return False
+    # 主表导入在售出审计后立即写入利润流水；零利润才进入下一订单或结束批次。
+    # 限定同一请求和批次，避免把丢失流水误判为零收入。
+    following = session.scalar(select(AuditLog).where(
+        AuditLog.request_id == audit.request_id, AuditLog.id > audit.id, AuditLog.id <= batch.id,
+    ).order_by(AuditLog.id).limit(1))
+    if following is None:
+        return False
+    if following.entity_type != "cashflow" or following.action != AuditAction.CASHFLOW_CREATE.value:
+        if flows:
+            return False
+        if following.id == batch.id:
+            return True
+        next_details = following.after_json
+        if (following.entity_type != "order" or following.action != AuditAction.ORDER_CREATE.value
+                or not isinstance(next_details, dict) or next_details.get("imported") is not True
+                or following.entity_id == order.order_no):
+            return False
+        return session.scalar(select(Order.id).where(
+            Order.order_no == following.entity_id, Order.id.in_(created["orders"]),
+        )) is not None
+    if len(flows) != 1:
+        return False
+    flow_id, flow_no, pool_id, amount = flows[0]
+    cash_ids = created.get("cashflow") if created is not None else None
+    flow_audit = following.after_json
+    if not isinstance(cash_ids, list) or not isinstance(flow_audit, dict):
+        return False
+    try:
+        return (flow_id in cash_ids and flow_no == following.entity_id
+                and flow_audit.get("direction") == Direction.IN.value
+                and flow_audit.get("pool_id") == pool_id == sale.pool_id
+                and to_money(flow_audit.get("amount")) == amount)
+    except (TypeError, ValueError):
+        return False
+
+
 def _cashflows_match_events(session: Session, order: Order, events: list[OrderEvent]) -> bool:
     """交易事件与其有效资金凭证按方向、金额和核算属性逐笔核对。"""
     expected = {event.event_no: event for event in events}
     totals = {event_no: Decimal("0.00") for event_no in expected}
+    event_flows: dict[str, list[tuple[int, str, int, Decimal]]] = {event_no: [] for event_no in expected}
     flows = session.execute(select(
-        Cashflow.source_id, Cashflow.order_id, Cashflow.ledger_type, Cashflow.direction,
+        Cashflow.source_id, Cashflow.id, Cashflow.flow_no, Cashflow.pool_id,
+        Cashflow.order_id, Cashflow.ledger_type, Cashflow.direction,
         Cashflow.category, Cashflow.accounting_attribute, Cashflow.amount, Cashflow.deleted_at,
     ).where(
         Cashflow.source_type == CashflowSourceType.ORDER_EVENT.value,
         Cashflow.source_id.in_(expected),
     )).all()
-    for source_id, order_id, ledger, direction, category, attribute, amount, deleted_at in flows:
+    for source_id, flow_id, flow_no, pool_id, order_id, ledger, direction, category, attribute, amount, deleted_at in flows:
         event = expected[source_id]
         is_sale = event.event_type == EventType.SELL.value
         if (order_id != order.id or ledger != CashflowLedgerType.BUSINESS.value or deleted_at is not None
@@ -84,7 +161,13 @@ def _cashflows_match_events(session: Session, order: Order, events: list[OrderEv
                 or attribute != accounting_attribute_for_order_event(order.order_type, event.event_type)):
             return False
         totals[source_id] += to_money(amount)
-    return all(totals[event_no] == to_money(event.amount) for event_no, event in expected.items())
+        event_flows[source_id].append((flow_id, flow_no, pool_id, to_money(amount)))
+    return all(
+        totals[event_no] == to_money(event.amount)
+        or (event.event_type == EventType.SELL.value
+            and _historical_profit_only_sale_matches(session, order, event, event_flows[event_no]))
+        for event_no, event in expected.items()
+    )
 
 
 def can_offsale_after_returned_sales(

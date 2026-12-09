@@ -285,6 +285,144 @@ def test_import_generates_historical_cashflows_with_default_pool(seeded_client, 
     assert seeded_db.scalar(select(func.count()).select_from(Cashflow)) == 5
 
 
+@pytest.mark.parametrize(("recorded_profit", "refund", "expected_profit", "tamper"), [
+    ("30", "0", "30", None), ("30", "15", "15", None), ("0", "0", "0", None),
+    ("30", "0", None, "amount"), ("30", "0", None, "missing"),
+    ("30", "0", None, "relinked"), ("30", "0", None, "extra"),
+    ("0", "0", None, "extra"), ("30", "0", None, "sale_amount"),
+    ("30", "0", None, "event_audit"), ("30", "0", None, "batch_audit"),
+    ("30", "0", None, "malformed_batch"), ("30", "0", None, "interleaved_audit"),
+])
+def test_historical_consignment_profit_only_sale_can_be_returned_and_offsaled(
+    seeded_client, seeded_db, headers, recorded_profit, refund, expected_profit, tamper, monkeypatch,
+):
+    from datetime import date
+    from decimal import Decimal
+    from uuid import uuid4
+    from sqlalchemy import select
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.operations.reports.profit import order_profit_detail
+    from app.settings.field_definitions.pools import create_pool
+
+    if tamper == "interleaved_audit":
+        from app.business.orders.importing import historical_finance_write
+        from app.shared.audit import record_audit
+        original_create = historical_finance_write.create_cashflow
+
+        def create_with_other_audit(session, **kwargs):
+            record_audit(session, action="ORDER_UPDATE", entity_type="order", entity_id="DG0985", actor="pytest")
+            return original_create(session, **kwargs)
+
+        monkeypatch.setattr(historical_finance_write, "create_cashflow", create_with_other_audit)
+    create_pool(seeded_db, name="历史代挂退款账户", actor="pytest", is_default=True)
+    seeded_db.commit()
+    content = (
+        "库存编号,订单号,业务模式,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,库存状态,代挂利润\n"
+        f"KU_00985,DG0985,分销,代挂,admin,2026-10-01,,,2026-10-03,admin,1000,已售,{recorded_profit}\n"
+    ).encode()
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+                                  files={"file": ("历史代挂.csv", content, "text/csv")})
+    assert imported.status_code == 200, imported.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0985"))
+    sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
+    from app.domain.foundation import AuditLog
+    batch = seeded_db.get(AuditLog, imported.json()["batch_id"])
+    event_audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "order_event", AuditLog.entity_id == sale.event_no,
+                                                        AuditLog.action == "EVENT_POST"))
+    assert event_audit.request_id and event_audit.request_id == batch.request_id
+    assert sale.id in batch.after_json["created_rows"]["order_events"]
+    assert order.id in batch.after_json["created_rows"]["orders"]
+    assert sale.amount == Decimal("1000")
+    sale_flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+    assert sum((flow.amount for flow in sale_flows), Decimal("0")) == Decimal(recorded_profit)
+    cancelled = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"event_type": "CANCEL", "amount": refund, "occurred_on": "2026-10-04", "offset_event_id": sale.id,
+              "pool_id": sale.pool_id, "reason": "取消售出", "finalize_sale_cancel": True})
+    assert cancelled.status_code == 201, cancelled.text
+    seeded_db.refresh(order)
+    account = seeded_db.get(Account, order.account_id)
+    seeded_db.refresh(account)
+    assert (order.status, account.status, account.inventory_status) == ("ACTIVE", "WAITING", "IN_STOCK")
+    if tamper == "amount":
+        sale_flows[0].amount = Decimal("29")
+    elif tamper in {"missing", "interleaved_audit"}:
+        seeded_db.delete(sale_flows[0])
+    elif tamper == "relinked":
+        sale_flows[0].source_id = "DG0985-ORPHAN"
+    elif tamper == "sale_amount":
+        sale.amount = Decimal("1001")
+    elif tamper == "event_audit":
+        seeded_db.delete(event_audit)
+    elif tamper == "batch_audit":
+        seeded_db.delete(batch)
+    elif tamper == "malformed_batch":
+        batch.after_json = {"created_rows": None}
+    elif tamper == "extra":
+        from app.finance.cashflow.writes.create import create_cashflow
+        create_cashflow(seeded_db, order_id=order.id, pool_id=sale.pool_id, occurred_on=date(2026, 10, 3),
+                        actor="pytest", direction="IN", category="SELL", accounting_attribute="DG_REVENUE", amount="5",
+                        source_type="ORDER_EVENT", source_id=sale.event_no)
+    seeded_db.commit()
+    original_flows = seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                                       .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all()
+    offsale = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"})
+    seeded_db.refresh(order)
+    seeded_db.refresh(account)
+    if tamper:
+        assert offsale.status_code == 422, offsale.text
+        assert (order.status, account.status, account.inventory_status) == ("ACTIVE", "WAITING", "IN_STOCK")
+        assert seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                                 .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all() == original_flows
+        assert order_profit_detail(seeded_db)["items"] == []
+        return
+    assert offsale.status_code == 200, offsale.text
+    assert (order.status, account.status, account.inventory_status) == ("CANCELLED", "VOID", "OUT_OF_STOCK")
+    assert seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                             .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all() == original_flows
+    assert order_profit_detail(seeded_db, from_date=date(2026, 10, 1), to_date=date(2026, 10, 31))["items"] == []
+    rows = order_profit_detail(seeded_db, from_date=date(2026, 11, 2), to_date=date(2026, 11, 2))["items"]
+    assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, Decimal(expected_profit))]
+
+
+@pytest.mark.parametrize("zero_first", [True, False])
+def test_historical_consignment_batch_keeps_profit_evidence_per_order(seeded_client, seeded_db, headers, zero_first):
+    from datetime import date
+    from decimal import Decimal
+    from uuid import uuid4
+    from sqlalchemy import select
+    from app.domain.trade_models.order import Order, OrderEvent
+    from app.operations.reports.profit import order_profit_detail
+    from app.settings.field_definitions.pools import create_pool
+
+    create_pool(seeded_db, name="批量历史代挂账户", actor="pytest", is_default=True)
+    seeded_db.commit()
+    heading = "库存编号,订单号,业务模式,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,库存状态,代挂利润\n"
+    zero = "KU_00985,DG0985,分销,代挂,admin,2026-10-01,,,2026-10-03,admin,1000,已售,0\n"
+    paid = "KU_00986,DG0986,分销,代挂,admin,2026-10-01,,,2026-10-03,admin,1000,已售,30\n"
+    content = (heading + (zero + paid if zero_first else paid + zero)).encode()
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "skip"},
+                                  files={"file": ("批量历史代挂.csv", content, "text/csv")})
+    assert imported.status_code == 200, imported.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0985"))
+    sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
+    cancelled = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"event_type": "CANCEL", "amount": "0", "occurred_on": "2026-10-04", "offset_event_id": sale.id,
+              "pool_id": sale.pool_id, "reason": "取消售出", "finalize_sale_cancel": True})
+    assert cancelled.status_code == 201, cancelled.text
+    offsale = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"})
+    assert offsale.status_code == 200, offsale.text
+    november = order_profit_detail(seeded_db, from_date=date(2026, 11, 2), to_date=date(2026, 11, 2))["items"]
+    assert [(row["order_id"], row["net_profit"]) for row in november] == [(order.id, Decimal("0"))]
+    october = order_profit_detail(seeded_db, from_date=date(2026, 10, 3), to_date=date(2026, 10, 3))["items"]
+    assert [(row["order_no"], row["net_profit"]) for row in october] == [("DG0986", Decimal("30"))]
+
+
 def test_historical_main_amounts_cannot_be_imported_with_cashflow_details(seeded_client, seeded_db, headers):
     from app.settings.field_definitions.pools import create_pool
 

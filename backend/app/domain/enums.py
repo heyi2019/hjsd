@@ -91,14 +91,6 @@ class CounterpartyStatus(StrEnum):
     DISABLED = "DISABLED"
 
 
-class CounterpartyType(StrEnum):
-    """同行 / 供货方 / 平台：与客户严格分离（BAS-02-05）。"""
-
-    PEER = "PEER"
-    SUPPLIER = "SUPPLIER"
-    PLATFORM = "PLATFORM"
-
-
 class CustomerRole(StrEnum):
     """订单客户角色（CUS-01-04）：同行/供货方不得写入客户角色。"""
 
@@ -458,7 +450,6 @@ __all__ = [
     "CashflowSourceType",
     "CounterpartyRole",
     "CounterpartyStatus",
-    "CounterpartyType",
     "CustomerRole",
     "CustomerStatus",
     "DepositStatus",

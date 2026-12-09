@@ -38,13 +38,13 @@ export function AiFinderConditions({ initial, pending, onConfirm }: {
     <span>可修改识别结果，多个要求用逗号分开。搜索结果可能仅满足部分需要包含的条件，请查看每个账号的未命中项。</span>
     {error && <Alert type="error" showIcon message={error} />}
     <div className="ai-finder__condition-grid">
-      <label>游戏<Input aria-label="游戏" value={game} onChange={(event) => setGame(event.target.value)} disabled={pending} /></label>
-      <label>平台<Input aria-label="平台" value={platform} onChange={(event) => setPlatform(event.target.value)} disabled={pending} /></label>
-      <label>区服<Input aria-label="区服" value={region} onChange={(event) => setRegion(event.target.value)} disabled={pending} /></label>
-      <label>预算下限（元）<MoneyInput aria-label="预算下限（元）" value={min} onChange={(event) => setMin(event.target.value)} disabled={pending} /></label>
-      <label>预算上限（元）<MoneyInput aria-label="预算上限（元）" value={max} onChange={(event) => setMax(event.target.value)} disabled={pending} /></label>
-      <label>需要包含<Input aria-label="需要包含" value={keywords} onChange={(event) => setKeywords(event.target.value)} disabled={pending} /></label>
-      <label>需要排除<Input aria-label="需要排除" value={exclude} onChange={(event) => setExclude(event.target.value)} disabled={pending} /></label>
+      <label><span>游戏</span><Input aria-label="游戏" value={game} onChange={(event) => setGame(event.target.value)} disabled={pending} /></label>
+      <label><span>平台</span><Input aria-label="平台" value={platform} onChange={(event) => setPlatform(event.target.value)} disabled={pending} /></label>
+      <label><span>区服</span><Input aria-label="区服" value={region} onChange={(event) => setRegion(event.target.value)} disabled={pending} /></label>
+      <label><span>预算下限（元）</span><MoneyInput aria-label="预算下限（元）" value={min} onChange={(event) => setMin(event.target.value)} disabled={pending} /></label>
+      <label><span>预算上限（元）</span><MoneyInput aria-label="预算上限（元）" value={max} onChange={(event) => setMax(event.target.value)} disabled={pending} /></label>
+      <label><span>需要包含</span><Input aria-label="需要包含" value={keywords} onChange={(event) => setKeywords(event.target.value)} disabled={pending} /></label>
+      <label><span>需要排除</span><Input aria-label="需要排除" value={exclude} onChange={(event) => setExclude(event.target.value)} disabled={pending} /></label>
     </div>
     <PermissionButton permission="order.create" type="primary" loading={pending} onClick={submit}>按修改条件重新找号</PermissionButton>
   </div>;

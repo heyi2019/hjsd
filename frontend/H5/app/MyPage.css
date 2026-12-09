@@ -20,7 +20,8 @@
 }
 
 .mobile-profile__identity-text { display: grid; gap: var(--space-1); min-width: 0; }
-.mobile-profile__identity-text span { color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.mobile-profile__identity-text :is(strong, span) { overflow-wrap: anywhere; }
+.mobile-profile__identity-text span { color: var(--color-text-secondary); }
 
 .mobile-profile .mobile-page-menu .profile-page__logout {
   justify-content: flex-start;

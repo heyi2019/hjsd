@@ -42,7 +42,7 @@
 /* ── StatCard / StatRow ───────────────────────────────────── */
 .ui-stat-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: var(--space-3);
 }
 @media (min-width: 961px) {

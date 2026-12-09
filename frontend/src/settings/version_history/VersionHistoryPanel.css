@@ -30,6 +30,7 @@
   color: var(--color-text-primary);
   font-size: var(--fs-title-2);
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .version-history__list .ant-collapse-item + .ant-collapse-item {

@@ -429,16 +429,15 @@
 }
 .business-registration-field__label {
   flex: 0 0 auto;
-  /* 与一级/二级字段的 .ant-form-item 标签列统一为 108px（全站 labelCol 约定），
-     右对齐让冒号对齐到控件左缘；三级字段行不再用 4em 短列宽——那会让输入框
-     比一/二级多撑出约 60px，显得过宽。 */
-  width: 108px;
+  /* 常规宽度与一级/二级字段的 108px 标签列对齐；窄容器缩小标签列，保留输入空间。 */
+  width: min(108px, 45%);
   color: var(--color-text-secondary);
   font-size: var(--field-font-size, var(--fs-caption-1));
   font-weight: 400;
   line-height: 1.5;
   text-align: end;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .business-registration-field > :not(.business-registration-field__label) {
   min-width: 0;

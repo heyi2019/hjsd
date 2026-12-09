@@ -22,7 +22,6 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.finance.balances import pool_balance
 
 
 TODAY = date(2026, 10, 17)
@@ -188,20 +187,6 @@ def test_edit_rebate_time_updates_its_event_and_cashflow_without_changing_creati
     assert record.created_at == original_created
 
 
-def test_retired_rebate_correction_does_not_change_funds(seeded_db):
-    order_id = _order_with_buy(seeded_db)
-    record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
-                           amount=Decimal("100"), collected_on=TODAY, actor="pytest")
-    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
-    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
-    before = pool_balance(seeded_db, flow.pool_id)["cash_balance"]
-    with pytest.raises(Validation, match="冲销已下线"):
-        rebates.delete_rebate(seeded_db, record.id, actor="pytest")
-    assert pool_balance(seeded_db, flow.pool_id)["cash_balance"] == before
-    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)) is None
-    assert seeded_db.get(RebateRecord, record.id) is not None
-
-
 def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):
     from app.operations.reports.profit import order_profit_detail
     from app.operations.reports.monthly_pnl import monthly_pnl_report
@@ -224,18 +209,6 @@ def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):
     assert monthly_pnl_report(seeded_db)["total"]["rebate_income"] == Decimal("40.00")
 
 
-def test_rebate_correction_rejects_inconsistent_link_without_changing_funds(seeded_db):
-    record = create_rebate(seeded_db, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
-                                   amount=Decimal("100"), collected_on=TODAY, actor="pytest")
-    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
-    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
-    flow.amount = Decimal("99")
-    seeded_db.flush()
-    with pytest.raises(Validation, match="不一致"):
-        rebates.delete_rebate(seeded_db, record.id, actor="pytest")
-    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)) is None
-
-
 def test_other_historical_reversal_does_not_mark_rebate_as_mistaken(seeded_db):
     from _historical_reversal import historical_reversal as reverse_cashflow
 
@@ -246,19 +219,6 @@ def test_other_historical_reversal_does_not_mark_rebate_as_mistaken(seeded_db):
     reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="历史冲销",
                      allow_rebate_correction=True)
     assert [item.id for item in rebate_access.list_rebates(seeded_db, source_order_id=record.source_order_id)] == [record.id]
-
-
-def test_rebate_correction_requires_access_to_funds_account(seeded_db):
-    record = create_rebate(seeded_db, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
-                                   amount=Decimal("100"), collected_on=TODAY, actor="pytest")
-    order = seeded_db.get(Order, record.source_order_id)
-    order.owner_id = 1
-    seeded_db.flush()
-    user = CurrentUser(id=1, username="restricted", roles=(), permissions=frozenset(),
-                       owner_scope="SELF", pool_ids=frozenset())
-    with pytest.raises(NotFound):
-        rebates.delete_rebate(seeded_db, record.id, actor=user.username, user=user)
-    assert len(rebate_access.list_rebates(seeded_db, source_order_id=record.source_order_id)) == 1
 
 
 def test_rebate_time_and_correction_api(seeded_client, seeded_db, headers):

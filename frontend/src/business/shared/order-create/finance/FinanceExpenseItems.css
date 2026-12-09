@@ -100,7 +100,7 @@
   margin-left: auto;
 }
 
-@container (max-width: 640px) {
+@container (max-width: 520px) {
   .finance-expense-items__row {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

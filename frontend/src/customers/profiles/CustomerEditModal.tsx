@@ -103,12 +103,12 @@ export function CustomerEditModal({
           <Form.Item name="qq" label="QQ">
             <Input />
           </Form.Item>
-          <Form.Item name="note" label="备注">
-            <Input.TextArea rows={3} />
-          </Form.Item>
           {activeDefs.map((def) => (
             <CustomFormField key={def.field_key} def={def} flat showValueTitle />
           ))}
+          <Form.Item name="note" label="客户备注">
+            <Input placeholder="可选填" />
+          </Form.Item>
           {!mobile && saveAction}
         </BusinessRegistrationForm>
       </BusinessActionModal>

@@ -206,7 +206,7 @@ export function CounterpartyFormModals({
             <Input />
           </Form.Item>
           <Form.Item name="note" label="备注">
-            <Input.TextArea rows={3} />
+            <Input placeholder="可选填" />
           </Form.Item>
           <CustomFieldSection testIdSuffix="counterparty-edit" />
           {!mobile && saveAction}

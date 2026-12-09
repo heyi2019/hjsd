@@ -102,12 +102,12 @@ export function CustomerCreateModal({
               <CfgItem name="qq" label="QQ">
                 <Input />
               </CfgItem>
-              <CfgItem name="note" label="备注">
-                <Input.TextArea rows={3} placeholder="选填：客户来源、偏好、注意事项等" />
-              </CfgItem>
               {activeDefs.map((def) => (
                 <CustomFormField key={def.field_key} def={def} flat />
               ))}
+              <CfgItem className="business-registration-section__field--full" name="note" fixedLabel="客户备注">
+                <Input placeholder="可选填" />
+              </CfgItem>
               <Typography.Paragraph type="secondary" className="customer-create-note">
                 联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。
               </Typography.Paragraph>

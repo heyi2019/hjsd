@@ -32,7 +32,7 @@
 }
 .mobile-customers .mobile-record > .mobile-record__fields:first-child > div:first-child { grid-column: 1 / 3; font-weight: 600; }
 .mobile-customers .mobile-record > dl:first-child > div { min-width: 0; overflow-wrap: anywhere; }
-.mobile-customers .mobile-record > dl:first-child > :is([data-field-key="display_name"],[data-field-key="customer_display_name"],[data-field-key="status"],[data-field-key="customer_no"],[data-field-key="counterparty_no"],[data-field-key="lead_no"],[data-field-key="actions"]) dt {
+.mobile-customers .mobile-record > dl:first-child > :is([data-field-key="display_name"],[data-field-key="customer_display_name"],[data-field-key="status"],[data-field-key="customer_no"],[data-field-key="counterparty_no"],[data-field-key="lead_no"],[data-field-key="actions"],[data-field-key="created_at"],[data-field-key="type"]) dt {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -47,7 +47,6 @@
 .mobile-customers .mobile-record > dl:first-child > :is([data-field-key="customer_no"],[data-field-key="counterparty_no"],[data-field-key="lead_no"]) { grid-column: 1; grid-row: 2; font: var(--font-caption-2); }
 .mobile-customers .mobile-record > dl:first-child > .mobile-record__actions { grid-column: 4; grid-row: 1; font: var(--font-caption-2); text-align: end; }
 .mobile-customers .mobile-record > dl:first-child > .mobile-record__actions:has(details[open]) { grid-column: 1 / -1; grid-row: 3; text-align: start; }
-.mobile-customers .mobile-record > dl:first-child > div:is([data-field-key="created_at"],[data-field-key="type"]) dt { display: none; }
 .mobile-customers .mobile-record .ant-tag { margin-inline-end: 0; }
 .mobile-customers .mobile-record > dl:first-child { position: relative; min-height: 46px; }
 .mobile-customers .customer-record-actions > summary { display: inline-flex; white-space: nowrap; align-items: center; width: fit-content; cursor: pointer; color: var(--color-primary-text); min-height: 28px; align-content: center; }

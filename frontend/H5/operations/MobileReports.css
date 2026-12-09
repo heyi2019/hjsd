@@ -67,7 +67,13 @@
   padding: 0;
 }
 .mobile-reports .order-profit-records .ant-tag { margin-inline-end: 0; }
-.mobile-reports .order-profit-records [data-field-key="status"] dt { display: none; }
+.mobile-reports .order-profit-records [data-field-key="status"] dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 
 .mobile-reports .order-profit-records .mobile-record__toggle {
   position: absolute;

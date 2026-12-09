@@ -60,6 +60,13 @@ describe("只读按钮守卫", () => {
         "src/finance/reconciliation/ReconciliationModal.tsx",
         "src/business/orders/ledger/OrdersLedgerExpandedRow.tsx",
         "src/finance/shared/FundsActionModal.tsx",
+        "src/business/installments/InstallmentsPanel.tsx",
+        "src/business/orders/ledger/OrdersLedgerTable.tsx",
+        "src/customers/counterparty/CounterpartyPanel.tsx",
+        "src/customers/leads/CustomerLeadPanel.tsx",
+        "src/customers/profiles/CustomerPanel.tsx",
+        "src/operations/reports/shared.tsx",
+        "src/settings/audit/AuditPanel.tsx",
       ];
       const runGuard = () => {
         const result = spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui_guards.mjs")], { cwd: frontend, encoding: "utf8" });

@@ -80,6 +80,32 @@ const BANNED = [
 ];
 // 精确豁免只读动作；后续在同一文件新增裸按钮仍会被守卫提示。
 const READ_ONLY_BUTTONS = new Map([
+  ["src/business/installments/InstallmentsPanel.tsx", [
+    '<Button type="link" onClick={() => { setStatus(undefined); setDateRange(null); setPage(1); }}>清空分期筛选条件</Button>',
+  ]],
+  ["src/business/orders/ledger/OrdersLedgerTable.tsx", [
+    `<Button type="link" onClick={() => {
+          list.setKeyword(""); list.setDateRange(null); list.setOrderStatusFilter("all"); list.setOrderTypeFilter("all");
+          list.setBusinessModeFilter("all"); list.setGameTypeFilter("all"); list.setAllocationStatus("all");
+          list.setInventoryStatusFilter("all"); list.setInventoryOperatorIds([]); list.setSaleOperatorIds([]); list.setMineOrders(false); setPage(1);
+        }}>清空订单筛选条件</Button>`,
+  ]],
+  ["src/customers/counterparty/CounterpartyPanel.tsx", [
+    '<Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); setStatusFilter(undefined); setCreatorFilter([]); onClearCreatedPeriod?.(); setPage(1); }}>清空合作方筛选条件</Button>',
+  ]],
+  ["src/customers/leads/CustomerLeadPanel.tsx", [
+    '<Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); onClearCreatedPeriod?.(); setPage(1); }}>清空需求筛选条件</Button>',
+  ]],
+  ["src/customers/profiles/CustomerPanel.tsx", [
+    '<Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); setStatusFilter(undefined); setCreatorFilter([]); onClearOrderFilter?.(); onClearCreatedPeriod?.(); setPage(1); }}>清空客户筛选条件</Button>',
+  ]],
+  ["src/operations/reports/shared.tsx", [
+    '<Button type="link" onClick={range.showAll}>查看全部时间</Button>',
+    '<Button type="link" onClick={clearPerson}>清空人员筛选</Button>',
+  ]],
+  ["src/settings/audit/AuditPanel.tsx", [
+    '<Button type="link" onClick={() => { setConfigItem(""); setEntityType(""); setEntityId(""); setAction(""); setActor(""); setFromDate(""); setToDate(""); setPage(1); }}>清空审计筛选条件</Button>',
+  ]],
   ["src/business/orders/ledger/OrdersLedgerExpandedRow.tsx", [
     '<Button size="small" onClick={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</Button>',
   ]],

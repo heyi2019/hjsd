@@ -1,4 +1,4 @@
-import { Alert, DatePicker, Form, Input, InputNumber, Modal, Space, Typography } from "antd";
+import { Alert, DatePicker, Form, Input, InputNumber, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +10,7 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { requiredMoneyRules } from "../../shared/lib/validators";
-import { ConfirmButton, DataTable, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { validatePayrollResources } from "./payrollResources";
 
@@ -224,11 +224,11 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       </div> }} />
     <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
     <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
-    <Modal title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
+    <BusinessActionModal size="compact" fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
       wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} okButtonProps={{ disabled: action === "payment" && !fundsReady }} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden>
       <InlineError error={write.error} />
       {action === "payment" && !fundsReady && <Alert type="warning" showIcon message="资金账户或余额未就绪，请重新加载后再登记发放。" />}
-      <Form form={form} layout="vertical" onFinish={values => void submit(values)} disabled={write.pending}>
+      <BusinessRegistrationForm form={form} onFinish={values => void submit(values)} disabled={write.pending}>
         {target && <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>}
         {action === "item" && <>
           {!target && <Form.Item name="user_id" label="员工" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={employees.map(item => ({ value: item.id, label: item.display_name || item.username }))} /></Form.Item>}
@@ -240,7 +240,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         {(action === "item" || action === "payment") && <Form.Item name="note" label="备注"><Input.TextArea /></Form.Item>}
         {action === "project" && <><Form.Item name="name" label="项目名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="kind" label="类型" rules={[{ required: true }]}><Select disabled={Boolean(projectEdit)} options={[{ value: "BONUS", label: "奖金" }, { value: "DEDUCTION", label: "扣款" }]} /></Form.Item></>}
         {action === "settings" && <Form.Item name="payday" label="每月发薪日" rules={[{ required: true }]}><InputNumber min={1} max={31} precision={0} /></Form.Item>}
-      </Form>
-    </Modal>
+      </BusinessRegistrationForm>
+    </BusinessActionModal>
   </section>;
 }

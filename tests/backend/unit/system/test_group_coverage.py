@@ -550,6 +550,14 @@ def test_system_offsale_time_changes_select_order_funds_and_reporting_regression
     assert {"orders", "finance", "reporting"}.issubset(rr.groups_for_changes([path]))
 
 
+@pytest.mark.parametrize("path", [
+    "backend/app/business/orders/actions/inventory_offsale.py",
+    "backend/app/business/shared/consignment_return_validation.py",
+])
+def test_system_offsale_changes_select_order_funds_and_reporting_regressions(path):
+    assert {"orders", "finance", "reporting"}.issubset(rr.groups_for_changes([path]))
+
+
 def test_funds_regressions_include_cross_domain_import_and_installment_flows():
     assert {
         "tests/backend/integration/business/orders/importing/test_order_import.py",

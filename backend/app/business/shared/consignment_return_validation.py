@@ -89,9 +89,13 @@ def _cashflows_match_events(session: Session, order: Order, events: list[OrderEv
 
 def can_offsale_after_returned_sales(
     session: Session, order: Order, events: list[OrderEvent], *, allow_recorded_rebate: bool,
+    allow_cancelled_order: bool = False,
 ) -> bool:
     """仅允许已取消售出、账号已回库且凭证一致的代挂从本系统出库。"""
-    if order.order_type != CONSIGNMENT_ORDER_TYPE or order.status != OrderStatus.ACTIVE.value or order.account_id is None:
+    allowed_statuses = {OrderStatus.ACTIVE.value}
+    if allow_cancelled_order:
+        allowed_statuses.add(OrderStatus.CANCELLED.value)
+    if order.order_type != CONSIGNMENT_ORDER_TYPE or order.status not in allowed_statuses or order.account_id is None:
         return False
     account = session.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
     if (account is None or account.status != AccountStatus.WAITING.value

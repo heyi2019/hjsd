@@ -6,7 +6,7 @@ from app.core.actor import actor_name as _actor
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
-from app.domain.enums import CONSIGNMENT_ORDER_TYPE
+from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, EventType, InventoryStatus, OrderStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
@@ -14,6 +14,7 @@ from app.shared.form_field_rules import validate_form_extra
 from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
 from app.business.orders.event_processing.events import post_event as orders_post_event
 from app.business.shared.cancellation_model import cancel_order as orders_cancel_order
+from app.business.shared.consignment_return_validation import can_offsale_after_returned_sales
 from app.business.shared.listing_state import active_listings_from_events
 
 
@@ -39,11 +40,19 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
         db, order_type_code=form_scope, values=payload.form_extra, context=field_context,
     )
     events = list(db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all())
-    cancelled_consignment = order.order_type == CONSIGNMENT_ORDER_TYPE and order.status == "CANCELLED"
+    cancelled_consignment = order.order_type == CONSIGNMENT_ORDER_TYPE and order.status == OrderStatus.CANCELLED.value
     if cancelled_consignment:
         account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
-        if account is None or account.status != "WAITING":
+        if (account is None or account.status != AccountStatus.WAITING.value
+                or account.inventory_status != InventoryStatus.IN_STOCK.value):
             raise Validation("只有在库账号才能办理系统出库")
+        posted_events = [event for event in events if event.is_posted]
+        if any(event.event_type in {EventType.BUY.value, EventType.SELL.value, EventType.CANCEL.value}
+               for event in posted_events):
+            if not can_offsale_after_returned_sales(
+                db, order, posted_events, allow_recorded_rebate=True, allow_cancelled_order=True,
+            ):
+                raise Validation("代挂订单尚未确认取消售出，或售出、退款的资金记录不一致，请核对后再办理本系统下架")
     if order.order_type != "DG":
         if payload.amount is None:
             raise Validation("请填写退回金额")

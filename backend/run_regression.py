@@ -514,6 +514,8 @@ def _groups_for_source_path(path: str) -> set[str]:
         or path.startswith("backend/app/business/shared/order_detail/editing/")):
         selected.add("finance")
     if path in (
+        "backend/app/business/orders/actions/inventory_offsale.py",
+        "backend/app/business/shared/consignment_return_validation.py",
         "backend/app/business/shared/order_detail/editing/system_offsale_time.py",
         "backend/app/business/shared/order_detail/editing/editor.py",
         "backend/app/business/shared/order_detail/editing/event_writes.py",

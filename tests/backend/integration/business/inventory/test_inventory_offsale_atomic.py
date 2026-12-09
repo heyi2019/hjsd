@@ -740,6 +740,101 @@ def test_refunded_consignment_offsale_rejects_unsettled_or_inconsistent_history(
     assert seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)).all() == original_flows
 
 
+@pytest.mark.parametrize("case", ["unconfirmed_partial", "wrong_refund_flow", "missing_refund_flow", "new_unrefunded_sale", "invalid_inventory_status"])
+def test_cancelled_consignment_offsale_rejects_inconsistent_sale_history(seeded_db, seeded_client, headers, case):
+    """历史已取消订单不能绕过售出、退款和资金凭证核对。"""
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": f"cancelled-bad-sale-{case}"})
+    register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                         form_extra={"consignment_platforms": ["测试平台"]})
+    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="1600",
+                         occurred_on=date(2026, 11, 1), actor="pytest")
+    _, refund_flow = post_event(seeded_db, order.id, event_type="CANCEL",
+                                amount="600" if case == "unconfirmed_partial" else "1600",
+                                offset_event_id=sale.id, pool_id=sale.pool_id, reason="售出退款",
+                                occurred_on=date(2026, 11, 2), actor="pytest")
+    if case == "wrong_refund_flow":
+        refund_flow.amount = "1599"
+    elif case == "missing_refund_flow":
+        seeded_db.delete(refund_flow)
+    elif case == "new_unrefunded_sale":
+        post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="200",
+                   occurred_on=date(2026, 11, 3), actor="pytest")
+    account = seeded_db.get(Account, order.account_id)
+    order.status = "CANCELLED"
+    account.status = "WAITING"
+    if case == "invalid_inventory_status":
+        account.inventory_status = "OUT_OF_STOCK"
+    seeded_db.commit()
+    original_events = seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all()
+    original_flows = seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                                       .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all()
+
+    response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2026-11-04", "unlisted_at": "2026-11-04T12:00"})
+    assert response.status_code == 422, response.text
+    seeded_db.refresh(order)
+    seeded_db.refresh(account)
+    inventory_status = "OUT_OF_STOCK" if case == "invalid_inventory_status" else "IN_STOCK"
+    assert (order.status, account.status, account.inventory_status) == ("CANCELLED", "WAITING", inventory_status)
+    assert seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all() == original_events
+    assert seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                             .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all() == original_flows
+
+
+@pytest.mark.parametrize(("refund", "finalize", "expected_profit"), [
+    ("1600", False, "80.00"), ("600", True, "1080.00"), ("0", True, "1680.00"),
+])
+def test_cancelled_consignment_offsale_accepts_valid_returned_sale_history(
+    seeded_db, seeded_client, headers, refund, finalize, expected_profit,
+):
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.finance.rebate.rebate_create import create_rebate
+    from app.operations.reports.profit import order_profit_detail
+    from app.shared.order_amounts import order_cashflow_profit
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": f"cancelled-valid-sale-{refund}"})
+    sale, _ = post_event(seeded_db, order.id, event_type="SELL", sale_mode="FULL", amount="1600",
+                         occurred_on=date(2026, 11, 1), actor="pytest")
+    create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="100",
+                  collected_on=date(2026, 11, 1), actor="pytest")
+    create_cashflow(seeded_db, order_id=order.id, pool_id=sale.pool_id, occurred_on=date(2026, 11, 1),
+                    actor="pytest", direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="20")
+    seeded_db.commit()
+    if finalize:
+        cancellation = seeded_client.post(f"/api/orders/{order.id}/events",
+            headers={**headers, "Idempotency-Key": uuid4().hex}, json={"event_type": "CANCEL", "amount": refund,
+                "occurred_on": "2026-11-02", "offset_event_id": sale.id, "pool_id": sale.pool_id,
+                "reason": "取消售出", "finalize_sale_cancel": True})
+        assert cancellation.status_code == 201, cancellation.text
+    else:
+        post_event(seeded_db, order.id, event_type="CANCEL", amount=refund, offset_event_id=sale.id,
+                   pool_id=sale.pool_id, reason="全额退款", occurred_on=date(2026, 11, 2), actor="pytest")
+    seeded_db.refresh(order)
+    account = seeded_db.get(Account, order.account_id)
+    seeded_db.refresh(account)
+    assert (order.status, account.status) == ("ACTIVE", "WAITING")
+    order.status = "CANCELLED"  # 历史订单已取消，但账号仍保留在库存。
+    seeded_db.commit()
+    assert order_profit_detail(seeded_db)["items"] == []
+    original_flows = seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                                       .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all()
+    response = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2026-12-03", "unlisted_at": "2026-12-03T12:00"})
+    assert response.status_code == 200, response.text
+    seeded_db.refresh(account)
+    assert account.status == "VOID" and account.inventory_status == "OUT_OF_STOCK"
+    assert seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                             .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all() == original_flows
+    assert str(order_cashflow_profit(seeded_db, order.id)) == expected_profit
+    assert order_profit_detail(seeded_db, from_date=date(2026, 11, 1), to_date=date(2026, 11, 30))["items"] == []
+    rows = order_profit_detail(seeded_db, from_date=date(2026, 12, 3), to_date=date(2026, 12, 3))["items"]
+    assert [(row["order_id"], str(row["net_profit"])) for row in rows] == [(order.id, expected_profit)]
+
+
 @pytest.mark.parametrize("has_listing", [False, True])
 def test_system_offsale_retires_cancelled_consignment_inventory(seeded_db, has_listing):
     from app.business.shared.cancellation_model import cancel_order

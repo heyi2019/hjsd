@@ -2,6 +2,7 @@
   grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr);
   column-gap: var(--space-3);
+  row-gap: var(--space-3);
 }
 :is(.business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .adaptive-form-grid.inventory-void-fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));

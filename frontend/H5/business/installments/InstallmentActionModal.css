@@ -25,7 +25,7 @@
 
 .h5-installment-action .business-registration-form .ant-form-item-row {
   display: grid;
-  grid-template-columns: minmax(0, 84px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(84px, 45%)) minmax(0, 1fr);
   column-gap: var(--space-2);
 }
 

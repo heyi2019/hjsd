@@ -224,7 +224,7 @@
 }
 .order-detail--editing .custom-field-section > .ant-form-item .ant-form-item-row {
   display: grid;
-  grid-template-columns: minmax(0, 108px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(108px, 45%)) minmax(0, 1fr);
   align-items: center;
   column-gap: var(--space-2);
 }

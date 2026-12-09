@@ -255,6 +255,25 @@ def validate_form_extra(
     for definition in active_custom:
         if field_is_required(definition, condition_values) and not has_field_value(effective_values.get(definition.field_key)):
             raise Validation(f"字段 {definition.label} 必填", details={"field_key": definition.field_key})
+
+    # 预置字段（is_custom=False）的条件必填此前被绕过：这些字段的值同样随 form_extra
+    # 上报，但上面的必填校验只遍历 is_custom 字段，导致 API 直连可绕过「条件必填」硬约束
+    # （前端已强制，后端却放行）。这里只补「带真实 required_when 条件」的预置字段；
+    # 普通必填预置字段（值走专门 payload，如金额/原因/业务负责人）仍由各自业务逻辑校验，
+    # 避免误伤。历史 JSON null 脏数据反序列化为 None，被 isinstance 过滤，不会误判。
+    preset_conditional = list(session.scalars(
+        select(OrderFormField).where(
+            OrderFormField.order_type_code == scope,
+            OrderFormField.is_custom.is_(False),
+            OrderFormField.is_active.is_(True),
+        )
+    ))
+    for definition in preset_conditional:
+        condition = definition.required_when
+        if not (isinstance(condition, Mapping) and condition.get("field")):
+            continue
+        if field_is_required(definition, condition_values) and not has_field_value(effective_values.get(definition.field_key)):
+            raise Validation(f"字段 {definition.label} 必填", details={"field_key": definition.field_key})
     return normalized
 
 

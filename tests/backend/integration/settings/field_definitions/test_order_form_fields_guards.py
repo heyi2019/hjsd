@@ -20,6 +20,7 @@ import app.business.shared.form_config.form_field_admin_ops.writes as field_writ
 import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_lifecycle
 import app.business.shared.form_config.section_labels as sections
 from app.business.shared.form_config.schemas import OrderFormFieldCreate, SectionLabelsSaveIn
+from app.shared.form_field_rules import validate_form_extra
 
 
 # --------------------------------------------------------------------------- #
@@ -481,3 +482,48 @@ def test_retired_form_config_cannot_be_read_or_changed(seeded_db, scope):
     for action in actions:
         with pytest.raises(Validation, match="已停用"):
             action()
+
+
+def test_validate_form_extra_enforces_preset_conditional(seeded_db):
+    """预置字段（is_custom=False）的条件必填也须后端强制（此前仅前端拦截，API 直连可绕过）。"""
+    seeded_db.add(OrderFormField(
+        order_type_code="HS", field_key="it_type", label="中介类型",
+        field_type="SELECT", options=[{"value": "baopei", "label": "包赔"}],
+        locked=True, is_active=True, required=False, is_custom=False,
+    ))
+    seeded_db.add(OrderFormField(
+        order_type_code="HS", field_key="comp_type", label="包赔类型",
+        field_type="SELECT", options=[{"value": "a", "label": "A"}],
+        locked=True, is_active=True, required=False, is_custom=False,
+        required_when={"field": "it_type", "op": "eq", "values": ["baopei"]},
+    ))
+    seeded_db.commit()
+
+    # 依赖命中但条件字段缺值 → 必填拦截
+    with pytest.raises(Validation, match="必填"):
+        validate_form_extra(seeded_db, order_type_code="HS", values={"it_type": "baopei"})
+
+    # 依赖命中且条件字段有值 → 通过
+    assert validate_form_extra(
+        seeded_db, order_type_code="HS",
+        values={"it_type": "baopei", "comp_type": "a"},
+    ) == {"it_type": "baopei", "comp_type": "a"}
+
+    # 依赖未命中 → 通过（条件字段缺值也不拦）
+    assert validate_form_extra(
+        seeded_db, order_type_code="HS", values={"it_type": "weixin"},
+    ) == {"it_type": "weixin"}
+
+
+def test_validate_form_extra_ignores_json_null_preset(seeded_db):
+    """JSON null 脏数据的预置字段不被误判为条件必填（反序列化为 None，isinstance 过滤）。"""
+    seeded_db.add(OrderFormField(
+        order_type_code="HS", field_key="legacy_preset", label="旧预置字段",
+        field_type="TEXT", locked=True, is_active=True, required=False, is_custom=False,
+        required_when=None,
+    ))
+    seeded_db.commit()
+    # 该字段缺值也不应被当作条件必填拦截（无 required_when）
+    assert validate_form_extra(
+        seeded_db, order_type_code="HS", values={"other": "x"},
+    ) == {"other": "x"}

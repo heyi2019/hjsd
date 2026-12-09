@@ -101,6 +101,13 @@ def upgrade() -> None:
         if_not_exists=True,
     )
 
+    # 数据卫生：order_form_fields.required_when 历史存在 JSON null（应为 SQL NULL），
+    # 规整为 SQL NULL，使 SQL 层 IS NOT NULL 统计准确、避免「条件必填」判空歧义。幂等。
+    op.execute(
+        "UPDATE order_form_fields SET required_when = NULL "
+        "WHERE required_when IS NOT NULL AND required_when::text = 'null'"
+    )
+
 
 def downgrade() -> None:
     raise RuntimeError("不能自动降级；回退需恢复迁移前备份")

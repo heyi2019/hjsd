@@ -344,6 +344,20 @@ describe("OrdersPage：操作与筛选分支", () => {
     />);
     expect(await screen.findByRole("button", { name: /HS-2026-0003/ })).toHaveTextContent("合约状态 逾期");
   });
+  it("手机订单列表只显示已核算的代挂售出和系统下架利润", async () => {
+    const rows: Order[] = [
+      { ...order2, id: 31, order_no: "DG-0031", status: "CANCELLED", account_status: "VOID", profit_base: "80.00", consignment_profit_recognition_date: "2026-12-03" },
+      { ...order2, id: 32, order_no: "DG-0032", status: "CANCELLED", account_status: "WAITING", profit_base: "30.00", consignment_profit_recognition_date: null },
+      { ...order2, id: 33, order_no: "DG-0033", status: "COMPLETED", account_status: "SOLD", profit_base: "60.00", consignment_profit_recognition_date: null },
+      { ...order2, id: 34, order_no: "DG-0034", status: "COMPLETED", account_status: "SOLD", profit_base: "50.00", consignment_profit_recognition_date: "2026-12-01" },
+    ];
+    renderLight(<MobileOrdersList rows={rows} columns={[{ dataIndex: "order_no" }, { dataIndex: "profit_base" }]}
+      loading={false} error={false} page={1} pageSize={10} total={4} onPageChange={() => {}} onOpen={() => {}} />);
+    expect(await screen.findByRole("button", { name: /DG-0031/ })).toHaveTextContent("利润 ¥80.00");
+    expect(screen.getByRole("button", { name: /DG-0032/ })).not.toHaveTextContent("¥30.00");
+    expect(screen.getByRole("button", { name: /DG-0033/ })).not.toHaveTextContent("¥60.00");
+    expect(screen.getByRole("button", { name: /DG-0034/ })).toHaveTextContent("利润 ¥50.00");
+  });
   it("在手时间使用服务端结果，缺失时不从日期重新推算", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([
       { ...order1, inventory_entry_at: "2026-10-01T09:30:00", sale_at: "2026-10-17T16:45:00", in_hand_time: null },

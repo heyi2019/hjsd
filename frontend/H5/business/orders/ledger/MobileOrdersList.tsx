@@ -34,11 +34,12 @@ export function MobileOrdersList({ rows, columns, loading, error, page, pageSize
   const contractStatuses = useOptionSetWithHistory("INSTALLMENT_STATUS");
 
   function summary(order: Order) {
+    const profit = getLedgerProfit(order);
     switch (order.status) {
       case "COMPLETED":
         return <>
           {visible.has("sale_amount") && <span>售出金额 {amount(order.sale_amount)}</span>}
-          {visible.has("profit_base") && <span>利润 {amount(getLedgerProfit(order))}</span>}
+          {visible.has("profit_base") && <span>利润 {amount(profit)}</span>}
         </>;
       case "INSTALLMENT": {
         const status = order.installment_display_status ?? "";
@@ -59,6 +60,7 @@ export function MobileOrdersList({ rows, columns, loading, error, page, pageSize
         if (order.status === "ACTIVE" && order.order_type !== "DG") return null;
         return <>
           <span>业务日期 {order.trade_date || "—"}</span>
+          {order.status === "CANCELLED" && order.order_type === "DG" && profit !== null && visible.has("profit_base") && <span>利润 {amount(profit)}</span>}
           {visible.has("inventory_operator") && <span>业务负责人 {order.business_operator || "—"}</span>}
         </>;
       default:

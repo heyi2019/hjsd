@@ -182,7 +182,10 @@ def test_consignment_sale_profit_requires_sold_inventory_state(seeded_db, seeded
     assert order_profit_detail(seeded_db)["items"] == []
     assert business_pnl_report(seeded_db)["total"]["main_profit"] == Decimal("0")
     assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == Decimal("0")
-    assert data_center_summary(seeded_db)["account_sale_profit"] == Decimal("0")
+    summary = data_center_summary(seeded_db)
+    assert summary["account_sale_profit"] == Decimal("0")
+    if inconsistent_state == "returned":
+        assert summary["in_transit_cost"] == Decimal("-1000")
     seeded_db.commit()
     ledger = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
     assert ledger.status_code == 200, ledger.text

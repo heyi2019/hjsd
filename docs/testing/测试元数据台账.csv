@@ -65,6 +65,7 @@ PROMISE,,,,,,,,STATE-01,L1,后端,非法状态流转必须拒绝，不得静默�
 PROMISE,,,,,,,,EVENT-01,L1,后端,订单事件只追加，不可改不可删,业务事实被篡改,test_orders_events_service.py,待核,,需确认无 update/delete 路径
 PROMISE,,,,,,,,ORDER-01,L1,后端,订单核心凭证不得物理删除，取消和冲销保留历史记录,订单及其关联数据丢失导致核算无法追溯,test_orders.py;test_orders_flows.py;test_orders_events.py;test_orders_roles.py,已覆盖,,现行口径见数据字典
 PROMISE,,,,,,,,AUTH-01,L2,双端,越权访问必须 403，不依赖前端隐藏按钮,跨客户数据越界,test_auth_contract.py;test_auth_users.py;test_auth_teams.py,已覆盖,,
+PROMISE,,,,,,,,ROLE-01,L2,后端,角色管理保护规则：ADMIN 角色不可修改/停用/删除，仍有用户的角色不可删除，未知权限拒绝，user.manage 不可下放给自定义角色,误改或误删角色导致越权访问或管理员被降权,test_auth_users.py,已覆盖,,2026-12-07 角色权限管理新增
 PROMISE,,,,,,,,CONTACT-01,L2,双端,客户与合作方联系方式按已建档原值展示,联系方式口径不一致,test_parties_masking.py,已覆盖,,
 PROMISE,,,,,,,,AUDIT-01,L2,后端,关键写路径必须留审计记录（record_audit）,无法追责,test_audit_contract.py,待核,,需按写路径清单逐条核对
 PROMISE,,,,,,,,TESTING-01,L2,双端,每个测试文件必须归属一条已登记承诺；清单证据文件必须真实存在,测试资产腐烂：不知在守什么，也无法判断哪条承诺无人守,test_promise_declaration.py,已覆盖,,

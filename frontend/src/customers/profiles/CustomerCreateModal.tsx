@@ -1,4 +1,4 @@
-import { Input, Select, Typography } from "antd";
+import { Input, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { useEffect, useRef } from "react";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -6,7 +6,7 @@ import { CustomFormField } from "../../shared/forms/configurable-field/custom-fi
 import { FieldConfigContext, type useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 
 const CUSTOMER_CREATE_FORM_ID = "customer-create-form";
 

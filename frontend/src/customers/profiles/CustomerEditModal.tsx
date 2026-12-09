@@ -1,13 +1,13 @@
 import { useId } from "react";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
-import { Form, Input, Select } from "antd";
+import { Form, Input } from "antd";
 import type { FormInstance } from "antd";
 import type { Customer } from "../../shared/api/types/customers";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
-import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 
 export function CustomerEditModal({
   editTarget,

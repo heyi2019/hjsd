@@ -205,7 +205,7 @@ def _execute_order_import(
     flow_renumbered = []
     if "cashflows" in sections:
         detail_flows, flow_matched, flow_renumbered = import_cashflows(session, tables, records, actions, user,
-                                                                     deferred_events=deferred_events, include_rebates="rebates" in sections)
+                                                                     deferred_events=deferred_events)
         flow_created += detail_flows
     session.flush()
     return {"created": created, "updated": updated, "skipped": skipped, "inventories_created": inventories_created,

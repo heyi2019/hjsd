@@ -48,7 +48,6 @@ class PreparedCashflow(NamedTuple):
 def import_cashflows(
     session: Session, tables: dict[str, ImportTable], records: list[dict[str, str]],
     actions: dict[str, str], user: CurrentUser, *, deferred_events: set[str] | None = None,
-    include_rebates: bool = False,
 ) -> tuple[int, int, list[dict[str, str]]]:
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记订单资金明细")

@@ -113,10 +113,14 @@ def inventory_ledger(
             query = query.where(entry_day < date.today() - timedelta(days=age_gt_days))
         if nonzero_transit_cost:
             signed = case((Cashflow.direction == "OUT", Cashflow.amount), else_=-Cashflow.amount)
-            cost = (select(func.coalesce(func.sum(signed), 0))
-                    .where(Cashflow.order_id == Order.id, business_cashflow_filter())
-                    .correlate(Order).scalar_subquery())
-            query = query.where(cost != 0)
+            # 独立 group by 子查询一次性算出「净成本非零」的订单，替代逐行 correlated 子查询（N+1）。
+            nonzero_orders = (
+                select(Cashflow.order_id)
+                .where(business_cashflow_filter())
+                .group_by(Cashflow.order_id)
+                .having(func.sum(signed) != 0)
+            )
+            query = query.where(Order.id.in_(nonzero_orders))
         if include_search_date:
             if search_keyword:
                 pattern, escape = like_contains(search_keyword)
@@ -147,7 +151,12 @@ def inventory_ledger(
 
     matching_stock = stmt()
     filtered = matching_stock.where(open_order)
-    total = int(session.scalar(select(func.count()).select_from(filtered.subquery())) or 0)
+    # count 只投影主键，避免 subquery 物化 Account.* + Order.*（含 account_snapshot/form_extra 等大字段）。
+    total = int(session.scalar(
+        select(func.count()).select_from(
+            filtered.with_only_columns(Account.id, maintain_column_froms=True).subquery()
+        )
+    ) or 0)
     order_by = Order.id.desc() if sort_desc else Order.id.asc()
     item_query = filtered.order_by(order_by).limit(limit).offset(offset)
     if not include_images:

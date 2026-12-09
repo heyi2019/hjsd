@@ -56,6 +56,13 @@ class Order(Base, AuditMixin):
         Index("ix_orders_profit_rule_id", "profit_rule_id"),
         # 库存台账 join 后按 status IN (ACTIVE, INSTALLMENT) 过滤，选择性 ~12%，缺索引时逐行 Filter。
         Index("ix_orders_status", "status"),
+        # 订单号模糊搜（ilike %kw%）走 pg_trgm GIN；等值/唯一走 uq_orders_no。
+        Index(
+            "ix_orders_order_no_trgm",
+            "order_no",
+            postgresql_using="gin",
+            postgresql_ops={"order_no": "gin_trgm_ops"},
+        ),
         CheckConstraint(
             "account_snapshot IS NULL OR CAST(account_snapshot AS TEXT) = 'null' "
             f"OR order_type IN {OrderType.values()!r}",

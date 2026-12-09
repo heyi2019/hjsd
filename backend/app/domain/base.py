@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, MetaData, String, func
+from sqlalchemy import DateTime, MetaData, String, event, func, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -37,6 +37,18 @@ class Base(DeclarativeBase):
     """全部领域模型的基类。"""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+@event.listens_for(Base.metadata, "before_create")
+def _install_postgres_extensions(target, connection, **kw):
+    """GIN trigram 索引（编号模糊搜）依赖 pg_trgm 扩展，create_all 前幂等安装。
+
+    挂在 Base.metadata 上，任何 ``create_all``（测试快速建库 / 独立并发库 /
+    基线 0001）都会在首张表建表前自动装扩展；PostgreSQL 之外方言无此需求直接跳过。
+    """
+    if connection.dialect.name != "postgresql":
+        return
+    connection.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
 
 
 def create_all(url: str | None = None) -> Engine:

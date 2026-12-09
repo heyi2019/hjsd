@@ -52,6 +52,13 @@ class Account(Base, AuditMixin):
         Index("ix_accounts_inventory_status", "inventory_status"),
         # 在途成本按入库日期汇总、库龄按 inventory_entry_at 过滤。
         Index("ix_accounts_inventory_entry_at", "inventory_entry_at"),
+        # 编号模糊搜（ilike %kw%）走 pg_trgm GIN；等值/唯一走 uq_accounts_stock_no。
+        Index(
+            "ix_accounts_stock_no_trgm",
+            "stock_no",
+            postgresql_using="gin",
+            postgresql_ops={"stock_no": "gin_trgm_ops"},
+        ),
         CheckConstraint("cost_amount >= 0", name="cost_nonneg"),
         CheckConstraint(
             f"business_mode IS NULL OR business_mode IN {BusinessMode.values()!r}",

@@ -9,16 +9,14 @@ from sqlalchemy.orm import Session
 from app.core.input_validation import positive_amount
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import CurrentUser
-from app.core.time import now_second
 from app.domain.enums import AuditAction
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.finance.cashflow.reads.order_details import detail_outputs
 from app.finance.cashflow.reads.order_editable import editable_rows
 from app.finance.cashflow.writes._shared import _get_cashflow
-from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.rebate.rebate_lock import LockedRebate, lock_rebate_links
-from app.finance.rebate.rebates import delete_locked_rebate, update_locked_rebate
+from app.finance.rebate.rebates import update_locked_rebate
 from app.shared.audit import record_audit
 from app.shared.operation_operators import validate_optional_operator_ids
 
@@ -86,13 +84,3 @@ def update_detail(session: Session, order_id: int, flow_id: int, payload, actor:
     record_audit(session, action=AuditAction.CASHFLOW_UPDATE, entity_type="cashflow", entity_id=flow.flow_no,
                  actor=actor, before=audit_values(before), after=audit_values(after))
     return after
-
-
-def remove_detail(session: Session, order_id: int, flow_id: int, expected, actor: str, user: CurrentUser) -> None:
-    flow, locked = _locked(session, order_id, flow_id, user)
-    _assert_expected(session, flow, locked.record if locked else None, expected)
-    if locked:
-        delete_locked_rebate(session, locked, actor=actor, user=user)
-    else:
-        reverse_cashflow(session, flow.id, actor=actor, user=user, reversed_on=now_second().date(),
-                         reason="资金收支误登记撤销")

@@ -16,7 +16,7 @@ from app.settings.users.schemas import (
     UserUpdate,
 )
 from app.finance.deposit_schemas import DepositCreate, DepositLoss, DepositReturn
-from app.finance.cashflow_schemas import CashflowCreate, CashflowReverse
+from app.finance.cashflow_schemas import CashflowCreate
 from app.finance.reconciliation_schemas import ReconciliationCreate, ReconciliationResolve
 from app.finance.transfers.transfer_schemas import TransferCreate, TransferRepair
 from app.finance.rebate.rebate_schemas import RebateCreate
@@ -92,7 +92,6 @@ def test_execution_edit_does_not_limit_batch_record_count(field, item, count):
             CashflowCreate,
             {"pool_id": 1, "occurred_on": date(2026, 10, 1), "direction": "IN", "category": "OTHER", "amount": "1.00"},
         ),
-        (CashflowReverse, {"reversed_on": date(2026, 10, 1), "reason": "重复"}),
         (
             ReconciliationCreate,
             {"pool_id": 1, "reconciled_on": date(2026, 10, 1), "account_label": "银行卡", "statement_balance": "1.00"},

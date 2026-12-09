@@ -13,24 +13,21 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-# 资金流水创建和冲销由资金域提供，调用与业务操作处于同一事务。
+# 资金流水创建由资金域提供，调用与业务操作处于同一事务。
 _cashflow_creator: Callable[..., Any] | None = None
-_cashflow_reverser: Callable[..., Any] | None = None
 _rebate_creator: Callable[..., Any] | None = None
 _rebate_updater: Callable[..., Any] | None = None
-_rebate_deleter: Callable[..., Any] | None = None
 
 
-def register_cashflow_operations(creator: Callable[..., Any], reverser: Callable[..., Any]) -> None:
-    """由资金域注册流水创建与冲销操作。"""
-    global _cashflow_creator, _cashflow_reverser
+def register_cashflow_operations(creator: Callable[..., Any]) -> None:
+    """由资金域注册流水创建操作。"""
+    global _cashflow_creator
     _cashflow_creator = creator
-    _cashflow_reverser = reverser
 
 
-def register_rebate_operations(creator: Callable[..., Any], updater: Callable[..., Any], deleter: Callable[..., Any]) -> None:
-    global _rebate_creator, _rebate_updater, _rebate_deleter
-    _rebate_creator, _rebate_updater, _rebate_deleter = creator, updater, deleter
+def register_rebate_operations(creator: Callable[..., Any], updater: Callable[..., Any]) -> None:
+    global _rebate_creator, _rebate_updater
+    _rebate_creator, _rebate_updater = creator, updater
 
 
 def create_rebate(*args: Any, **kwargs: Any) -> Any:
@@ -45,12 +42,6 @@ def update_rebate(*args: Any, **kwargs: Any) -> Any:
     return _rebate_updater(*args, **kwargs)
 
 
-def delete_rebate(*args: Any, **kwargs: Any) -> Any:
-    if _rebate_deleter is None:
-        raise RuntimeError("返点服务未注册")
-    return _rebate_deleter(*args, **kwargs)
-
-
 def create_cashflow(*args: Any, **kwargs: Any) -> Any:
     """创建业务资金流水（转发给资金域）。
 
@@ -63,19 +54,10 @@ def create_cashflow(*args: Any, **kwargs: Any) -> Any:
     return _cashflow_creator(*args, **kwargs)
 
 
-def reverse_cashflow(*args: Any, **kwargs: Any) -> Any:
-    """冲销业务资金流水（转发给资金域）。"""
-    if _cashflow_reverser is None:
-        raise RuntimeError("资金流水冲销器未注册（注册点 app.business.collaboration）")
-    return _cashflow_reverser(*args, **kwargs)
-
-
 __all__ = [
     "create_cashflow",
-    "reverse_cashflow",
     "register_cashflow_operations",
     "create_rebate",
     "update_rebate",
-    "delete_rebate",
     "register_rebate_operations",
 ]

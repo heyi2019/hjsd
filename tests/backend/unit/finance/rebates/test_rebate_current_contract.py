@@ -13,15 +13,14 @@ from app.finance.rebate import rebates_router
 
 
 def test_rebate_has_only_register_and_edit_lifecycle():
-    """误登记撤销仍可用，分次结算和作废接口已下线。"""
+    """返点仅有登记与编辑生命周期；作废、撤销与分次结算接口均已下线。"""
     legacy_names = (
         "settle_rebate",
         "list_rebate_settlements",
         "reverse_rebate_settlement",
         "settled_net_total",
         "void_rebate",
-        # delete_rebate 不是遗留：它是现行「误登记撤销」，保留原凭证 + 生成冲销流水
-        # 下线的是分次结算，不是撤销。
+        "delete_rebate",
         "SettlementCreate",
         "SettlementOut",
         "SettlementReverse",
@@ -33,8 +32,6 @@ def test_rebate_has_only_register_and_edit_lifecycle():
             assert not hasattr(module, name), f"{module.__name__}.{name} is obsolete"
     # 2026-11-12 去兼容：finance.service 再导出门面已删除
     assert importlib.util.find_spec("app.finance.service") is None
-    # 误登记撤销 = 冲销而非物理删除，符合数据字典 §8.4（勿再按旧守卫判它 obsolete）
-    assert callable(rebates.delete_rebate)
 
 
 def test_rebate_settlement_model_layer_is_removed():

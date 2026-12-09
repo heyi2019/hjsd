@@ -19,7 +19,6 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
 from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
-from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.deposits.writes import create_deposit, delete_deposit, update_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, return_deposit
 from app.finance.deposits.reads import deposit_held_total, list_deposits
@@ -29,13 +28,6 @@ from app.finance.reconciliation.create import create_reconciliation
 
 TODAY = date(2026, 10, 17)
 
-
-def test_retired_reversal_service_rejects_writes(seeded_db):
-    flow = create_cashflow(seeded_db, pool_id=1, occurred_on=TODAY, direction="IN",
-                           category="OTHER", amount="10", actor="pytest")
-    with pytest.raises(Validation, match="冲销已下线"):
-        reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="误登记")
-    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)) is None
 
 @pytest.mark.parametrize("attribute", ["EXTERNAL_FUNDING", "SERVICE_REVENUE", "REVERSAL"])
 def test_retired_accounting_attributes_are_rejected_before_creating_cashflow(seeded_db, attribute):
@@ -220,14 +212,6 @@ def test_retired_reverse_endpoint_does_not_create_cashflow(seeded_client, seeded
     assert not seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no))
     assert flow.form_extra == {"historical": "保留"}
 
-
-def test_retired_studio_reversal_rejects_form_values(seeded_db):
-    flow = _studio_flow(seeded_db)
-    with pytest.raises(Validation, match="冲销已下线"):
-        reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="pytest",
-                         reason="登记错误", form_extra={"evidence": "凭据编号"})
-    assert not seeded_db.scalar(select(Cashflow.id).where(
-        Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no))
 
 def test_delete_cashflow_rejects_non_studio_flow(seeded_db):
     flow = create_cashflow(

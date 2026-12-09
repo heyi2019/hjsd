@@ -45,8 +45,6 @@ from app.finance.reconciliation.resolve import resolve_reconciliation
 
 
 
-from app.finance.cashflow.writes.reverse import reverse_cashflow
-
 from app.settings.field_definitions.seeds import seed_foundation
 
 from app.business.orders.creation.create import create_order
@@ -55,7 +53,7 @@ from app.business.inventory.account_create import create_account
 
 from app.finance.rebate.rebate_create import create_rebate
 
-from app.finance.rebate.rebates import delete_rebate, update_rebate
+from app.finance.rebate.rebates import update_rebate
 
 pytestmark = pytest.mark.db
 
@@ -173,77 +171,6 @@ def test_reconciliation_and_amount_edit_serialize(v1_engine, concurrency_schema_
             connection.exec_driver_sql(f'DROP DATABASE "{database}"')
         admin.dispose()
 
-def test_rebate_edit_and_rejected_reversal_serialize(v1_engine, concurrency_schema_template):
-    database = f"heijin_rebate_reverse_test_{uuid4().hex}"
-    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
-    with admin.connect() as connection:
-        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
-    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
-    try:
-        factory = sessionmaker(bind=engine, autoflush=False)
-        day = date(2026, 11, 1)
-        with factory() as session:
-            seed_foundation(session, actor="pytest", include_example_data=True)
-            account = create_account(session, game_account="rebate-reversal", business_mode="SELF",
-                                     inventory_type="RECOVERY", actor="pytest")
-            order = create_order(session, order_type="HS", trade_date=day, actor="pytest", account_id=account.id)
-            rebate = create_rebate(session, source_order_id=order.id, rebate_type="BUY", amount="100",
-                                   collected_on=day, actor="pytest")
-            action = session.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
-            flow = session.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
-            rebate_id, event_id, flow_id, flow_no = rebate.id, action.id, flow.id, flow.flow_no
-            session.commit()
-
-        reached, proceed = Event(), Event()
-        def run_action(session, action_name):
-            if action_name == "reverse":
-                reverse_cashflow(session, flow_id, reversed_on=day, actor="pytest", reason="错录")
-            else:
-                update_rebate(session, rebate_id, amount="200", actor="pytest")
-
-        def second_action():
-            with factory() as session:
-                def before(_conn, _cursor, statement, _parameters, _context, _many):
-                    sql = statement.lower()
-                    if "from cashflow" in sql and "for update" in sql:
-                        reached.set()
-                def after(_conn, _cursor, statement, _parameters, _context, _many):
-                    sql = statement.lower()
-                    if "from cashflow" in sql and "for update" not in sql and not reached.is_set():
-                        reached.set()
-                        assert proceed.wait(10)
-                event.listen(session.connection(), "before_cursor_execute", before)
-                event.listen(session.connection(), "after_cursor_execute", after)
-                try:
-                    run_action(session, "reverse")
-                    session.commit()
-                    return "accepted"
-                except Validation:
-                    session.rollback()
-                    return "rejected"
-
-        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            run_action(first, "edit")
-            future = executor.submit(second_action)
-            try:
-                assert future.result(timeout=10) == "rejected"
-                first.commit()
-            finally:
-                proceed.set()
-
-        with factory() as session:
-            rebate = session.get(RebateRecord, rebate_id)
-            action = session.get(OrderEvent, event_id)
-            flow = session.get(Cashflow, flow_id)
-            reversal = session.scalar(select(Cashflow).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow_no))
-            assert [rebate.amount, action.amount, flow.amount] == [200] * 3
-            assert reversal is None
-    finally:
-        engine.dispose()
-        with admin.connect() as connection:
-            connection.exec_driver_sql(f'DROP DATABASE "{database}"')
-        admin.dispose()
-
 def test_concurrent_rebate_edits_keep_record_event_and_flow_consistent(v1_engine, concurrency_schema_template):
     database = f"heijin_rebate_concurrency_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -297,41 +224,6 @@ def test_concurrent_rebate_edits_keep_record_event_and_flow_consistent(v1_engine
             flow = session.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
             assert [rebate.amount, action.amount, flow.amount] == [200, 200, 200]
             assert [rebate.collected_on, action.occurred_on, flow.occurred_on] == [date(2026, 11, 2)] * 3
-    finally:
-        engine.dispose()
-        with admin.connect() as connection:
-            connection.exec_driver_sql(f'DROP DATABASE "{database}"')
-        admin.dispose()
-
-def test_concurrent_rebate_corrections_create_only_one_reversal(v1_engine, concurrency_schema_template):
-    database = f"heijin_rebate_correction_test_{uuid4().hex}"
-    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
-    with admin.connect() as connection:
-        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
-    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
-    try:
-        factory = sessionmaker(bind=engine, autoflush=False)
-        with factory() as session:
-            seed_foundation(session, actor="pytest", include_example_data=True)
-            order = create_order(session, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest")
-            rebate = create_rebate(session, source_order_id=order.id, rebate_type="SELL", amount="100",
-                                   collected_on=date(2026, 11, 1), actor="pytest")
-            rebate_id = rebate.id
-            session.commit()
-        def attempt():
-            with factory() as session:
-                try:
-                    delete_rebate(session, rebate_id, actor="pytest")
-                    session.commit()
-                    return "accepted"
-                except Validation:
-                    session.rollback()
-                    return "rejected"
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            assert [future.result(timeout=10) for future in [executor.submit(attempt), executor.submit(attempt)]] == ["rejected", "rejected"]
-        with factory() as session:
-            assert not session.scalars(select(Cashflow).where(Cashflow.source_type == "REVERSAL")).all()
-
     finally:
         engine.dispose()
         with admin.connect() as connection:

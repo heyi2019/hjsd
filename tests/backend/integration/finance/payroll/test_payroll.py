@@ -643,9 +643,6 @@ def test_payment_posts_studio_expense_and_locks_entire_order(seeded_client, seed
     allocation_view = seeded_client.get(f"/api/orders/{order.id}/profit-allocations", headers=headers).json()
     assert allocation_view["allocation_allowed"] is False
     assert "锁定" in allocation_view["allocation_block_reason"]
-    from app.finance.cashflow.writes.reverse import reverse_cashflow
-    with pytest.raises(Validation, match="冲销已下线"):
-        reverse_cashflow(seeded_db, flow.id, reversed_on=date(2026, 12, 1), actor="pytest", reason="误登记")
     cancelled = seeded_client.post(f"/api/payroll/payments/{response.json()['id']}/void", headers=headers,
                                     json={"reason": "金额登记错误", "reversed_on": "2026-12-01"})
     assert cancelled.status_code == 404

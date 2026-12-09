@@ -1,6 +1,6 @@
 """返点登记与查询 API。"""
 from typing import Annotated
-from fastapi import APIRouter, Depends, Header, Query, Response
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -20,7 +20,7 @@ from app.finance.rebate.rebate_schemas import RebateCreate, RebateOut, RebateUpd
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.finance.rebate.rebate_access import get_rebate as finance_get_rebate, list_rebates as finance_list_rebates
 from app.finance.rebate.rebate_create import create_rebate as finance_create_rebate
-from app.finance.rebate.rebates import update_rebate as finance_update_rebate, delete_rebate as finance_delete_rebate
+from app.finance.rebate.rebates import update_rebate as finance_update_rebate
 from app.shared.order_access import get_order
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
 from app.shared.rebate_links import active_rebate_filter, rebate_timestamps
@@ -106,15 +106,6 @@ def update_rebate(
 ) -> RebateOut:
     item = finance_update_rebate(db, rebate_id, actor=_actor(user), user=user, **payload.model_dump(exclude_unset=True))
     return _rebate_outputs(db, [item])[0]
-
-
-def delete_rebate(
-    rebate_id: int,
-    db: Session = Depends(get_db),
-    user: CurrentUser = post_rebate,
-) -> Response:
-    finance_delete_rebate(db, rebate_id, actor=_actor(user), user=user)
-    return Response(status_code=204)
 
 
 __all__ = ["router"]

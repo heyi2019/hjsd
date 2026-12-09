@@ -10,16 +10,13 @@ from app.core.input_validation import positive_amount
 from app.shared.audit import record_audit
 from app.core.errors import Validation
 from app.core.security import CurrentUser
-from app.core.time import now_second
 from app.domain.enums import (
     AuditAction,
     CashflowSourceType,
 )
-from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.operation_operators import validate_optional_operator_ids
 from app.shared.form_field_rules import validate_form_extra
-from app.shared.rebate_links import REBATE_CORRECTION_REASON
 from app.finance.rebate.rebate_lock import LockedRebate, lock_rebate_links
 
 
@@ -115,33 +112,7 @@ def update_locked_rebate(
     return record
 
 
-def delete_rebate(session: Session, rebate_id: int, *, actor: str, user: CurrentUser | None = None,
-                  reversed_on: date | None = None, operator_user_ids: list[int] | None = None) -> Cashflow:
-    """撤销误登记，保留原凭证并冲销唯一关联的收入流水。"""
-    locked = lock_rebate_links(session, rebate_id, user=user)
-    return delete_locked_rebate(session, locked, actor=actor, user=user, reversed_on=reversed_on, operator_user_ids=operator_user_ids)
-
-
-def delete_locked_rebate(session: Session, locked: LockedRebate, *, actor: str, user: CurrentUser | None = None,
-                         reversed_on: date | None = None, operator_user_ids: list[int] | None = None) -> Cashflow:
-    """撤销已锁定并核验的返点流水。"""
-    from app.finance.cashflow.writes.reverse import reverse_cashflow
-
-    record, event, flow = locked
-    # 经创建审计验证的历史缺失关联，在同一事务内修复后再撤销。
-    _restore_rebate_links(locked)
-    session.flush()
-    reversal = reverse_cashflow(session, flow.id, reversed_on=reversed_on or now_second().date(), actor=actor,
-                                reason=REBATE_CORRECTION_REASON, user=user,
-                                allow_rebate_correction=True, operator_user_ids=operator_user_ids)
-    record_audit(session, action=AuditAction.REBATE_DELETE, entity_type="rebate_record", entity_id=record.rebate_no,
-                 actor=actor, before={"amount": str(record.amount), "event_no": event.event_no, "flow_no": flow.flow_no},
-                 after={"reversal_flow_no": reversal.flow_no}, reason=REBATE_CORRECTION_REASON)
-    return reversal
-
-
 __all__ = [
     "update_rebate",
-    "delete_rebate",
 ]
 

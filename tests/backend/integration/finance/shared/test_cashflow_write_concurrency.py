@@ -18,7 +18,6 @@ from app.finance.deposits.writes import create_deposit
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
 from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
-from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.settings.field_definitions.seeds import seed_foundation
 from app.business.orders.creation.create import create_order
 from app.business.inventory.account_create import create_account
@@ -190,9 +189,8 @@ def test_concurrency_template_creates_independent_databases(v1_engine, concurren
 
 
 
-@pytest.mark.parametrize("action", ["reverse", "edit", "delete"])
-@pytest.mark.parametrize("first_action", ["delete"])
-def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_schema_template, action, first_action):
+@pytest.mark.parametrize("action", ["edit", "delete"])
+def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_schema_template, action):
     database = f"heijin_cashflow_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
@@ -229,9 +227,7 @@ def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_s
                 event.listen(connection, "before_cursor_execute", before)
                 event.listen(connection, "after_cursor_execute", after)
                 try:
-                    if action == "reverse":
-                        reverse_cashflow(session, flow_id, reversed_on=date(2026, 11, 2), actor="pytest", reason="重复")
-                    elif action == "edit":
+                    if action == "edit":
                         update_cashflow(session, flow_id, pool_id=pool_id, occurred_on=date(2026, 11, 1),
                                         direction="OUT", category="房租", amount="200", actor="pytest")
                     else:
@@ -243,19 +239,12 @@ def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_s
                     return "rejected"
 
         with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
-            if first_action == "reverse":
-                reverse_cashflow(first, flow_id, reversed_on=date(2026, 11, 2), actor="pytest", reason="错录")
-            else:
-                delete_cashflow(first, flow_id, expected=expected, actor="pytest")
+            delete_cashflow(first, flow_id, expected=expected, actor="pytest")
             future = executor.submit(competing_action)
-            if action == "reverse":
-                assert future.result(timeout=10) == "rejected"
-                first.commit()
-            else:
-                assert waiting.wait(10), "并发请求未到达流水校验"
-                first.commit()
-                release.set()
-                assert future.result(timeout=10) == "rejected"
+            assert waiting.wait(10), "并发请求未到达流水校验"
+            first.commit()
+            release.set()
+            assert future.result(timeout=10) == "rejected"
 
         with factory() as session:
             original = session.get(Cashflow, flow_id)
@@ -263,12 +252,8 @@ def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_s
                 Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow_no,
             )).all()
             assert original is not None and original.amount == 100
-            if first_action == "reverse":
-                assert original.deleted_at is None
-                assert len(reversals) == 1 and reversals[0].amount == 100
-            else:
-                assert original.deleted_at is not None
-                assert not reversals
+            assert original.deleted_at is not None
+            assert not reversals
     finally:
         engine.dispose()
         with admin.connect() as connection:

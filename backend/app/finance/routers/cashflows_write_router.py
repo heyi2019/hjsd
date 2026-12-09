@@ -9,10 +9,9 @@ from app.core.database import get_db
 from app.core.errors import NotFound, Validation
 from app.core.security import PERM_DEPOSIT_POST, PERM_ORDER_EVENT_POST, CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
-from app.finance.cashflow_schemas import CashflowCreate, CashflowOut, CashflowReverse, CashflowUpdate, StudioCashflowDelete
+from app.finance.cashflow_schemas import CashflowCreate, CashflowOut, CashflowUpdate, StudioCashflowDelete
 from app.finance.cashflow.output import cashflow_model_out
 from app.finance.cashflow.writes.create import create_cashflow as finance_create_cashflow
-from app.finance.cashflow.writes.reverse import reverse_cashflow as finance_reverse_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow as finance_delete_cashflow, update_cashflow as finance_update_cashflow
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
@@ -132,22 +131,3 @@ def delete_cashflow(
     user: CurrentUser = post_deposit,
 ) -> None:
     finance_delete_cashflow(db, cashflow_id, expected=payload.expected, actor=_actor(user), user=user)
-
-
-def reverse_cashflow(
-    cashflow_id: int,
-    payload: CashflowReverse,
-    db: Session = Depends(get_db),
-    user: CurrentUser = post_deposit,
-) -> CashflowOut:
-    flow = finance_reverse_cashflow(
-        db,
-        cashflow_id,
-        reversed_on=payload.reversed_on,
-        actor=_actor(user),
-        reason=payload.reason,
-        form_extra=payload.form_extra,
-        operator_user_ids=payload.operator_user_ids,
-        user=user,
-    )
-    return cashflow_model_out(db, flow)

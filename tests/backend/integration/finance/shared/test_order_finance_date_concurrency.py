@@ -43,10 +43,6 @@ from app.finance.reconciliation.create import create_reconciliation
 
 from app.finance.cashflow.writes.create import create_cashflow
 
-
-
-from app.finance.cashflow.writes.reverse import reverse_cashflow
-
 from app.settings.field_definitions.seeds import seed_foundation
 
 from app.business.orders.creation.create import create_order
@@ -299,53 +295,6 @@ def test_order_date_shift_keeps_concurrent_rebate_date_edit(v1_engine, concurren
             action = session.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate_no))
             flow = session.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
             assert rebate.collected_on == action.occurred_on == flow.occurred_on == new_day + timedelta(days=1)
-    finally:
-        engine.dispose()
-        with admin.connect() as connection:
-            connection.exec_driver_sql(f'DROP DATABASE "{database}"')
-        admin.dispose()
-
-def test_order_date_shift_and_cashflow_reversal_do_not_deadlock(v1_engine, concurrency_schema_template):
-    from app.business.orders.mutations import update_order
-
-    database = f"heijin_order_reverse_test_{uuid4().hex}"
-    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
-    with admin.connect() as connection:
-        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
-    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
-    try:
-        factory = sessionmaker(bind=engine, autoflush=False)
-        old_day, new_day = date(2026, 11, 1), date(2026, 11, 11)
-        with factory() as session:
-            seed_foundation(session, actor="pytest", include_example_data=True)
-            order = create_order(session, order_type="HS", trade_date=old_day, actor="pytest")
-            pool = session.scalar(select(Pool).where(Pool.code == "pool_01"))
-            flow = create_cashflow(session, pool_id=pool.id, order_id=order.id, amount="50", occurred_on=old_day,
-                                   direction="OUT", category="OTHER", actor="pytest")
-            order_id, flow_id, flow_no = order.id, flow.id, flow.flow_no
-            session.commit()
-
-        def reverse():
-            from app.core.errors import Validation
-            with factory() as session:
-                with pytest.raises(Validation, match="冲销已下线"):
-                    reverse_cashflow(session, flow_id, reversed_on=old_day, reason="更正", actor="pytest")
-
-        def shift():
-            with factory() as session:
-                update_order(session, order_id, trade_date=new_day, actor="pytest")
-                session.commit()
-
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            futures = [executor.submit(reverse), executor.submit(shift)]
-            for future in futures:
-                future.result(timeout=10)
-
-        with factory() as session:
-            flows = session.scalars(select(Cashflow).where(Cashflow.order_id == order_id)).all()
-            assert len(flows) == 1 and flows[0].flow_no == flow_no
-            assert flows[0].occurred_on == new_day
-
     finally:
         engine.dispose()
         with admin.connect() as connection:

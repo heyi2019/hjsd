@@ -106,14 +106,6 @@ class StudioCashflowDelete(RequestModel):
     expected: StudioCashflowDeleteExpected
 
 
-class CashflowReverse(RequestModel):
-    reversed_on: date
-    reason: str
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
-    # 表单字段配置体系（STUDIOREV 作用域）：落冲销流水 form_extra。
-    form_extra: dict[str, Any] | None = None
-
-
 class OrderCashflowDetailSnapshot(RequestModel):
     pool_id: DatabaseId | None = None
     direction: str | None = None
@@ -128,10 +120,6 @@ class OrderCashflowDetailUpdate(RequestModel):
     created_at: datetime
     operator_user_ids: list[int] = Field(max_length=30)
     note: str | None = None
-    expected: OrderCashflowDetailSnapshot
-
-
-class OrderCashflowDetailDelete(RequestModel):
     expected: OrderCashflowDetailSnapshot
 
 

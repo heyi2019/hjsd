@@ -51,14 +51,13 @@ from app.workbench.ai_finder.evaluation import router as ai_finder_evaluation_ro
 from app.settings.lists.router import router as lists_router
 from app.business.collaboration import register_cashflow_operations, register_rebate_operations
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.rebate.rebate_create import create_rebate
-from app.finance.rebate.rebates import delete_rebate, update_rebate
+from app.finance.rebate.rebates import update_rebate
 
 
 def _register_finance_operations() -> None:
-    register_cashflow_operations(create_cashflow, reverse_cashflow)
-    register_rebate_operations(create_rebate, update_rebate, delete_rebate)
+    register_cashflow_operations(create_cashflow)
+    register_rebate_operations(create_rebate, update_rebate)
 
 
 # 独立服务调用和应用工厂共用同一组资金操作。

@@ -39,8 +39,8 @@ def _studio_scope() -> Any:
             ),
         ),
     )
-    # 冲销流水：REVERSAL 属性 + REVERSAL 来源；账簿随原流水继承为 STUDIO，
-    # 由调用方 reverse_cashflow 保证。业务账簿的冲销不会进入本 scope。
+    # 冲销流水：REVERSAL 属性 + REVERSAL 来源；账簿随原流水继承为 STUDIO。
+    # 冲销写入已下线，本谓词保留以兼容历史 REVERSAL 流水。
     reversal = and_(
         Cashflow.source_type == CashflowSourceType.REVERSAL.value,
         Cashflow.accounting_attribute == AccountingAttribute.REVERSAL.value,

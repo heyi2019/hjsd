@@ -20,7 +20,6 @@ from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
 from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
-from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.deposits.writes import create_deposit, delete_deposit, update_deposit
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
@@ -398,24 +397,6 @@ def test_order_cashflow_allows_non_cost_attributes_on_dg(seeded_db):
         accounting_attribute=None,
     )
     assert in_flow.accounting_attribute == "OTHER_INCOME"
-
-def test_reverse_cashflow_rejects_deposit_flow(seeded_db):
-    from sqlalchemy import select
-
-    from app.domain.trade_models.cashflow import Cashflow
-
-    deposit = create_deposit(
-        seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest"
-    )
-    flow = seeded_db.scalar(select(Cashflow).where(
-        Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
-        Cashflow.source_id == str(deposit.id),
-    ))
-    with pytest.raises(Validation, match="冲销已下线"):
-        reverse_cashflow(
-            seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="x"
-        )
-
 
 def test_create_deposit_rejects_user_not_visible(seeded_db):
     with pytest.raises(NotFound, match="资金账户不存在"):

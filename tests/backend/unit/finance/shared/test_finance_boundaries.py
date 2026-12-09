@@ -124,21 +124,16 @@ def test_application_factory_registers_finance_operations(monkeypatch) -> None:
     from app.api import create_app
     from app.business import collaboration
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.finance.cashflow.writes.reverse import reverse_cashflow
     from app.finance.rebate.rebate_create import create_rebate
-    from app.finance.rebate.rebates import delete_rebate, update_rebate
+    from app.finance.rebate.rebates import update_rebate
 
     monkeypatch.setattr(collaboration, "_cashflow_creator", None)
-    monkeypatch.setattr(collaboration, "_cashflow_reverser", None)
     monkeypatch.setattr(collaboration, "_rebate_creator", None)
     monkeypatch.setattr(collaboration, "_rebate_updater", None)
-    monkeypatch.setattr(collaboration, "_rebate_deleter", None)
     create_app()
     assert collaboration._cashflow_creator is create_cashflow
-    assert collaboration._cashflow_reverser is reverse_cashflow
     assert collaboration._rebate_creator is create_rebate
     assert collaboration._rebate_updater is update_rebate
-    assert collaboration._rebate_deleter is delete_rebate
 
 
 def test_finance_list_queries_require_pagination():

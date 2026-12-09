@@ -16,7 +16,6 @@ from app.core.tokens import build_access_token
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.cashflow.writes.reverse import reverse_cashflow
 from app.finance.rebate.rebate_access import list_rebates
 from app.finance.rebate.rebate_create import create_rebate
 from app.business.orders.creation.create import create_order
@@ -131,24 +130,6 @@ class TestCashflowLifecycle:
         after = pool_balance(seeded_db, invest.id)
         assert after["expense"] == before["expense"] + Decimal("120.00")
         assert after["cash_balance"] == before["cash_balance"] - Decimal("120.00")
-
-    def test_manual_cashflow_can_be_reversed_once(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
-        flow = create_cashflow(
-            seeded_db,
-            pool_id=invest.id,
-            occurred_on=TODAY,
-            direction="OUT",
-            category="OPERATING",
-            amount=Decimal("60.00"),
-            actor="pytest",
-            note="可冲销费用",
-        )
-        with pytest.raises(Validation, match="冲销已下线"):
-            reverse_cashflow(seeded_db, flow.id, reversed_on=TODAY, actor="finance", reason="重复付款")
-        assert pool_balance(seeded_db, invest.id)["cash_balance"] == Decimal("-60.00")
-        assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "REVERSAL", Cashflow.source_id == flow.flow_no)) is None
-
 
 
 def test_rebate_receipt_cannot_be_voided_through_generic_cashflow_reversal(seeded_client, seeded_db, headers):

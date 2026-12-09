@@ -4,29 +4,29 @@
 }
 
 /* 返点类型独占第一行；金额、日期、操作人三个核心字段统一落在下一行。 */
-.business-registration-modal .inventory-rebate-form > .ant-form-item:first-child,
-.business-registration-modal .business-registration-form > .rebate-core-fields {
+.business-registration-modal .inventory-rebate-form .business-registration-section__fields > .ant-form-item:first-child,
+.business-registration-modal .business-registration-form .rebate-core-fields {
   grid-column: 1 / -1;
 }
 
-.business-registration-modal .business-registration-form > .rebate-core-fields {
+.business-registration-modal .business-registration-form .rebate-core-fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 @container (max-width: 520px) {
-  .business-registration-modal .business-registration-form > .rebate-core-fields {
+  .business-registration-modal .business-registration-form .rebate-core-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* 类型、金额和操作人共用标签列，字段在手机与桌面保持同一输入起点。 */
-.business-registration-modal .inventory-rebate-form > .ant-form-item:first-child .ant-form-item-row,
+.business-registration-modal .inventory-rebate-form .business-registration-section__fields > .ant-form-item:first-child .ant-form-item-row,
 .business-registration-modal .inventory-rebate-form .rebate-core-fields > .ant-form-item .ant-form-item-row {
   display: grid;
   grid-template-columns: minmax(0, min(108px, 45%)) minmax(0, 1fr);
   align-items: center;
   column-gap: var(--space-2);
 }
-.business-registration-modal .inventory-rebate-form > .ant-form-item:first-child .ant-form-item-label,
+.business-registration-modal .inventory-rebate-form .business-registration-section__fields > .ant-form-item:first-child .ant-form-item-label,
 .business-registration-modal .inventory-rebate-form .rebate-core-fields > .ant-form-item .ant-form-item-label {
   width: auto !important;
   min-width: 0;
@@ -34,7 +34,7 @@
   padding: 0 !important;
   overflow: visible;
 }
-.business-registration-modal .inventory-rebate-form > .ant-form-item:first-child .ant-form-item-label > label,
+.business-registration-modal .inventory-rebate-form .business-registration-section__fields > .ant-form-item:first-child .ant-form-item-label > label,
 .business-registration-modal .inventory-rebate-form .rebate-core-fields > .ant-form-item .ant-form-item-label > label {
   height: auto;
   max-width: 100%;

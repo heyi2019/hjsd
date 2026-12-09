@@ -85,16 +85,13 @@
 }
 .studio-ledger-modal .studio-ledger-form .ant-form-item-row {
   align-items: center;
-  grid-template-columns: 84px minmax(0, 1fr) !important;
+  grid-template-columns: minmax(0, min(108px, 45%)) minmax(0, 1fr) !important;
   gap: var(--space-2);
 }
-/* 标签列宽固定 84px：15px 字号下 4 字标签（「资金账户：」）实测 71px，
-   76px 会让文字几乎贴住控件左缘；84px 留 13px 呼吸，且不小于最长字段名。
-   不用 --col-w-* 系列（160/96/…）——那是语义栅格宽度，在 560 弹窗里会把控件挤窄。 */
+/* 标签列与业务弹窗的 108px 规范保持一致，窄容器允许收缩。 */
 .studio-ledger-modal .studio-ledger-form .ant-form-item-label {
-  flex: 0 0 84px !important;
-  width: 84px !important;
-  max-width: 84px !important;
+  width: 100% !important;
+  max-width: 100% !important;
   padding-inline-end: 0;
   text-align: right;
 }
@@ -108,7 +105,7 @@
   /* font-size / color 必须 !important：antd-adapter.css 用
      `:where(.ant-form-item-label > label){ font: var(--font-body-s) !important }`
      的 font 简写整体压过 fontSize，实测会停在 15px。 */
-  font-size: var(--fs-subheadline) !important;
+  font-size: var(--field-font-size, var(--fs-subheadline)) !important;
   font-weight: 500;
   line-height: 1.3;
   letter-spacing: 0.2px;
@@ -203,7 +200,7 @@
 
 /* ⑤ 金额：18px 半粗 + 等宽数字（金额是本弹窗最需要一眼读准的字段）。 */
 .studio-ledger-modal .studio-ledger-form .money-input input {
-  font-size: var(--fs-18);
+  font-size: var(--field-font-size, var(--fs-subheadline));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.2px;
@@ -333,7 +330,7 @@
    固定 100dvh），留 22px 圆角会把四个角切出遮罩缝。 */
 @media (max-width: 640px) {
   .studio-ledger-modal .studio-ledger-form .ant-form-item-row {
-    grid-template-columns: 72px minmax(0, 1fr) !important;
+    grid-template-columns: minmax(0, min(108px, 45%)) minmax(0, 1fr) !important;
   }
   .studio-ledger-modal .studio-ledger-form {
     grid-template-columns: minmax(0, 1fr) !important;
@@ -344,12 +341,11 @@
     border-radius: 0 !important;
   }
   .studio-ledger-modal .studio-ledger-form .ant-form-item-label {
-    flex: 0 0 72px !important;
-    width: 72px !important;
-    max-width: 72px !important;
+    width: 100% !important;
+    max-width: 100% !important;
   }
   .studio-ledger-modal .studio-ledger-form .ant-form-item-label > label {
-    font-size: var(--fs-14) !important;
+    font-size: var(--field-font-size, var(--fs-subheadline)) !important;
   }
   /* 标签列收到 72px，按钮缩进同步跟上 8px 间距。 */
   .studio-ledger-modal .studio-ledger-form > .ant-btn[type="submit"] {

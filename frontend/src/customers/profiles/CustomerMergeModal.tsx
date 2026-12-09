@@ -7,7 +7,7 @@ import type { Customer } from "../../shared/api/types/customers";
 import type { CustomerOption } from "../../shared/api/customers.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
-import { BusinessActionModal, BusinessRegistrationForm, CompactActions, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, CompactActions, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 
 export function CustomerMergeModal({
@@ -100,7 +100,6 @@ export function CustomerMergeModal({
       <BusinessActionModal
         mobileCard
         wrapClassName="customer-form-modal customer-merge-modal"
-        size="compact"
         title={mergeTarget ? `合并客户 · ${mergeTarget.customer_no}` : "合并客户"}
         open={Boolean(mergeTarget)}
         closable={!write.pending}
@@ -121,6 +120,7 @@ export function CustomerMergeModal({
           labelAlign="left"
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} scope="CUSTOMER" form={mergeForm} colon={false} className="form-no-colon" onFinish={submit}>
+          <BusinessRegistrationSection title="合并信息">
           <Form.Item name="target_customer_id" label="目标客户（需为有效客户）" rules={[{ required: true }]}>
             <Select
               showSearch
@@ -136,6 +136,7 @@ export function CustomerMergeModal({
           <Form.Item name="reason" label="合并原因" rules={[{ required: true }]}>
             <Input.TextArea rows={2} />
           </Form.Item>
+          </BusinessRegistrationSection>
           {!mobile && mergeActions}
         </BusinessRegistrationForm>
       </BusinessActionModal>

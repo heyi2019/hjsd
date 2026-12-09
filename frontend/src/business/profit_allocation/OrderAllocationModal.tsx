@@ -8,6 +8,7 @@ import { FieldConfigScope } from "../../shared/forms/configurable-field/context"
 import {
   BusinessActionModal,
   BusinessRegistrationForm,
+  BusinessRegistrationSection,
   ErrorBanner,
   MoneyText,
 } from "../../shared/ui";
@@ -183,7 +184,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
             </span>
           )}
         />
-        {ruleConfigured && !allocationBlockReason ? <AllocationFields
+        {ruleConfigured && !allocationBlockReason ? <BusinessRegistrationSection title="分润信息"><AllocationFields
           allocationCandidates={allocationCandidates}
           allocationForm={allocationForm}
           companyRateEditable={companyRateEditable}
@@ -192,7 +193,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
           onEdited={handleEdited}
           onPeopleChanged={handlePeopleChanged}
           watchedRows={watchedRows}
-        /> : null}
+        /></BusinessRegistrationSection> : null}
         <FieldConfigScope scope="ALLOCATION" active={allocationOpen}>
           <CustomFieldSections testIdSuffix="order-allocation" />
         </FieldConfigScope>

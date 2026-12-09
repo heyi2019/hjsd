@@ -23,7 +23,7 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "tra
       <CfgItem name="target_pool_id" fixedLabel="转入资金账户" rules={[{ required: true }]}><Select options={poolOptions(pools)} /></CfgItem>
       <CfgItem name="amount" label="划转金额" rules={requiredPositiveMoneyRules("划转金额")}><MoneyInput /></CfgItem>
       <CfgItem name="occurred_on" label="划转日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
-      <CfgItem name="note" label="说明"><Input.TextArea rows={2} /></CfgItem>
+      <CfgItem name="note" label="说明"><Input /></CfgItem>
     </FundsActionModal>
   );
 }

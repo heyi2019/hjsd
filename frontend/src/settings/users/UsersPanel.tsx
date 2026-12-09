@@ -11,7 +11,7 @@ import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { useKeyedLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import "./UsersPanel.css";
-import { BusinessActionModal, BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select, StatusTag } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select, StatusTag } from "../../shared/ui";
 import { OWNER_SCOPE_LABEL, USER_ROLE_LABEL } from "../../shared/lib/labels";
 import { useOptionSet } from "../../shared/lib/optionSets";
 
@@ -169,6 +169,7 @@ export function UsersPanel() {
           labelAlign="left"
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} name="editUser" form={editForm} onFinish={updateUser} disabled={editAction.pending}>
+        <BusinessRegistrationSection title="用户信息">
         <Form.Item name="display_name" label="姓名" rules={[{ required: true }]}><Input /></Form.Item>
         <Form.Item name="phone" label="手机号" rules={PHONE_RULES} extra="留空表示不启用免密登录">
           <Input placeholder="11 位手机号" autoComplete="tel" />
@@ -177,6 +178,7 @@ export function UsersPanel() {
         <Form.Item name="owner_scope" label="数据范围" rules={[{ required: true }]}><Select options={scopeOptions} aria-label="数据范围" /></Form.Item>
         <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} /></Form.Item>
         <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} /></Form.Item>
+        </BusinessRegistrationSection>
       </BusinessRegistrationForm>
     </BusinessActionModal>
     <BusinessActionModal size="compact" title={`重置密码：${resetting?.display_name ?? ""}`} open={Boolean(resetting)} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden>

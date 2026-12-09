@@ -7,7 +7,7 @@ import type { OrderFormField } from "../../shared/api/types/forms";
 import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
-import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 
 export function CustomerEditModal({
   editTarget,
@@ -79,6 +79,7 @@ export function CustomerEditModal({
               : undefined
           }
         >
+          <BusinessRegistrationSection className="customer-create-section" title="客户信息">
           <Form.Item name="display_name" label="名字" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
@@ -106,9 +107,10 @@ export function CustomerEditModal({
           {activeDefs.map((def) => (
             <CustomFormField key={def.field_key} def={def} flat showValueTitle />
           ))}
-          <Form.Item name="note" label="客户备注">
+          <Form.Item className="business-registration-section__field--full" name="note" label="客户备注">
             <Input placeholder="可选填" />
           </Form.Item>
+          </BusinessRegistrationSection>
           {!mobile && saveAction}
         </BusinessRegistrationForm>
       </BusinessActionModal>

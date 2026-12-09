@@ -1,5 +1,5 @@
 import "@h5/business/installments/InstallmentActionModal.css";
-import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton } from "../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
@@ -120,8 +120,12 @@ export function InstallmentActionModal({
           onFinish={onFinish}
         >
           {intro && <div className="ui-grid-full">{intro}</div>}
-          {children}
-          <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
+          <BusinessRegistrationSection title="操作信息">
+          <BusinessRegistrationGroup>
+            {children}
+            <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} />
+          </BusinessRegistrationGroup>
+          </BusinessRegistrationSection>
           <CustomFieldSections testIdSuffix={testIdSuffix} />
           {outro && <div className="ui-grid-full">{outro}</div>}
           {!mobile && submitButton}

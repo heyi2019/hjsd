@@ -1,6 +1,6 @@
 /* 四个字段的弹窗虽然按字段数默认单列，但加宽后应与资金收支保持两列。 */
 @container (min-width: 521px) {
-  .business-form-layout-1x5 .business-registration-form.consignment-compact-form {
+  .business-form-layout-1x5 .consignment-fields .business-registration-section__fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

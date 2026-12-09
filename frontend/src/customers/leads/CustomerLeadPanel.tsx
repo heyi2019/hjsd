@@ -15,7 +15,7 @@ import { Button, Checkbox, Form, Input, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Lead } from "../../shared/api/types/customers";
-import { BusinessActionModal, BusinessRegistrationForm, CompactActions, DataTable, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, CompactActions, DataTable, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
 import { moneyRules } from "../../shared/lib/validators";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
@@ -174,12 +174,14 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <FieldConfigContext.Provider value={config}>
         <BusinessRegistrationForm id={createFormId} scope="LEAD" form={createForm} onFinish={createLead} disabled={write.pending}>
           <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
+          <BusinessRegistrationSection title="需求信息">
           <CfgItem name="customer_id" label="客户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择客户" }]}><Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={customerSearch.loading} onSearch={customerSearch.schedule} options={customerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} /></CfgItem>
           <CfgItem name="request_type" label="需求类型" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
           <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
           <CfgItem name="target" label="需求目标" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
           <CfgItem name="note" label="备注"><Input.TextArea rows={2} /></CfgItem>
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+          </BusinessRegistrationSection>
           <CustomFieldSection testIdSuffix="lead-create" />
           {!mobile && createAction}
         </BusinessRegistrationForm>
@@ -188,7 +190,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     {closeTarget ? <BusinessActionModal
       mobileCard
       wrapClassName="customer-form-modal"
-      size="compact" title="关闭客户需求" fieldCount={2 + countExtra(closeConfig.config)} open
+      title="关闭客户需求" fieldCount={2 + countExtra(closeConfig.config)} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); closeForm.resetFields(); setCloseTarget(null); }}
       footer={null}
@@ -205,8 +207,10 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
           labelAlign="left"
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} id={closeFormId} scope="LEADCLOSE" form={closeForm} onFinish={closeLead}>
+          <BusinessRegistrationSection title="关闭信息">
           <CfgItem name="reason" label="关闭原因" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请输入关闭原因" }]}><Input.TextArea rows={3} /></CfgItem>
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+          </BusinessRegistrationSection>
           <CustomFieldSection testIdSuffix="lead-close" />
           {!mobile && closeActions}
         </BusinessRegistrationForm>
@@ -216,7 +220,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     {convertTarget ? <BusinessActionModal
       mobileCard
       wrapClassName="customer-form-modal"
-      size="compact" title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + countExtra(convertConfig.config)} open
+      title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + countExtra(convertConfig.config)} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); convertForm.resetFields(); setConvertTarget(null); }}
       footer={null}
@@ -236,6 +240,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
           onValuesChange={(changes) => {
             if ("order_id" in changes) { write.clearError(); convertForm.setFieldValue("confirm_cross", false); }
           }}>
+          <BusinessRegistrationSection title="转单信息">
           <Form.Item label="需求客户">{convertTarget.customer_display_name || convertTarget.customer_id}</Form.Item>
           <LeadOrderField key={convertTarget.id} lead={convertTarget} />
           {confirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="ui-grid-full"
@@ -245,6 +250,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
             <Checkbox>已核对，确认关联其他客户的订单 {confirmationOrder}</Checkbox>
           </Form.Item>}
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+          </BusinessRegistrationSection>
           <CustomFieldSection testIdSuffix="lead-convert" />
           {!mobile && convertActions}
         </BusinessRegistrationForm>

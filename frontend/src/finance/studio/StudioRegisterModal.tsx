@@ -5,7 +5,7 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
-import { BusinessActionModal, BusinessRegistrationForm, InlineError, MoneyInput, PermissionButton, Select } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, InlineError, MoneyInput, PermissionButton, Select } from "../../shared/ui";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
@@ -82,6 +82,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         >
           <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
           <FieldConfigStatus scope="STUDIOEXP" ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+          <BusinessRegistrationSection title="收支信息">
           <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
             <Select
               options={pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))}
@@ -117,6 +118,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
             <Input.TextArea rows={2} />
           </CfgItem>
           <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />
+          </BusinessRegistrationSection>
           <CustomFieldSections testIdSuffix="studio-expense" />
           <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady || !fundsReady}>
             {editTarget ? "保存修改" : "登记入账"}

@@ -6,7 +6,7 @@ import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFo
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { normalizeError } from "../../shared/api/client";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
-import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, MoneyInput, Select as UiSelect } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, MoneyInput, Select as UiSelect } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
@@ -102,6 +102,7 @@ export function CashflowModal({
       >
         <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
           <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+          <BusinessRegistrationSection title="收支信息">
           <div className="cashflow-form-grid">
           <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
             <UiSelect
@@ -125,6 +126,7 @@ export function CashflowModal({
             <Input placeholder="请输入收支备注" />
           </CfgItem>
           </div>
+          </BusinessRegistrationSection>
           <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />
         </SectionLabelsContext.Provider></FieldConfigContext.Provider>
       </BusinessRegistrationForm>

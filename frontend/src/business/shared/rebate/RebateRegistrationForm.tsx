@@ -2,7 +2,7 @@ import { Radio } from "antd";
 import type { FormInstance } from "antd";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
-import { BusinessRegistrationForm, MoneyInput } from "../../../shared/ui";
+import { BusinessRegistrationForm, BusinessRegistrationSection, MoneyInput } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext } from "../../../shared/forms/configurable-field/context";
@@ -48,6 +48,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
       onFinish={onSubmit}
     >
       <FieldConfigStatus scope="INVREBATE" ready={configReady} error={configError} retry={retryConfig} />
+      <BusinessRegistrationSection title="返点信息">
       <CfgItem
         name="rebate_type"
         label="返点类型"
@@ -72,6 +73,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
         </CfgItem>
         <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </div>
+      </BusinessRegistrationSection>
       <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inventory-rebate" /></SectionLabelsContext.Provider>
     </BusinessRegistrationForm>
   </FieldConfigContext.Provider>

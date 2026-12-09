@@ -12,12 +12,12 @@
 .order-profile-description-field > label {
   text-align: end;
   color: var(--color-text-secondary);
-  font: var(--font-body-s);
+  font-size: var(--field-font-size, var(--fs-subheadline));
 }
 
-/* 描述是长文本内容，按表单辅助输入字号呈现，避免和弹窗标题/账号上下文抢层级。 */
+/* 描述与同层字段的标签和输入文字保持同字号。 */
 .order-profile-description-editor textarea.ant-input {
-  font-size: var(--fs-14) !important;
+  font-size: var(--field-font-size, var(--fs-subheadline)) !important;
   line-height: 1.55;
 }
 
@@ -51,7 +51,7 @@
 
 @media (max-width: 640px) {
   .order-profile-description-field {
-    grid-template-columns: minmax(0, min(72px, 45%)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, min(108px, 45%)) minmax(0, 1fr);
   }
 
   .order-profile-context {

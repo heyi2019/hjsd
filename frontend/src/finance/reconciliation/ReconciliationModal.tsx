@@ -52,7 +52,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
       <Form.Item name="account_label" hidden><Input type="hidden" /></Form.Item>
       <CfgItem name="reason" label="差异原因" className="reconciliation-modal__reason" extra="有差异时必填"
         alwaysActive={showReason}><Input.TextArea rows={1} /></CfgItem>
-      <CfgItem name="note" label="说明"><Input.TextArea rows={2} /></CfgItem>
+      <CfgItem name="note" label="说明"><Input /></CfgItem>
     </FundsActionModal>
   );
 }

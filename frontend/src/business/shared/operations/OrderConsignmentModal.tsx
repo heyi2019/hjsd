@@ -9,7 +9,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { useOptionSetResource } from "../../../shared/lib/optionSets";
-import { BusinessActionModal, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, Select } from "../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, Select } from "../../../shared/ui";
 import { moneyRules } from "../../../shared/lib/validators";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
@@ -186,7 +186,6 @@ export function OrderConsignmentModal(props: {
 
   return (<>
     <BusinessActionModal
-      size="compact"
       fieldCount={4 + customFieldCount}
       width={760}
       mobileCard
@@ -218,6 +217,7 @@ export function OrderConsignmentModal(props: {
           onFinish={submit}
         >
           <FieldConfigStatus scope="CONSIGN" ready={configReady} error={configError} retry={retryConfig} />
+          <BusinessRegistrationSection className="consignment-fields" title="寄售信息">
           <CfgItem
             name="platform_ids"
             label="寄售平台"
@@ -247,6 +247,7 @@ export function OrderConsignmentModal(props: {
             <DateField aria-label="上架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
           </CfgItem>
           <ResponsibleEmployeeSelect key={actionKey} name="operator_user_ids" label="操作人" employees={employees} />
+          </BusinessRegistrationSection>
           <p className="muted">每次确认只登记一个平台；可继续选择下一个平台并填写其上架时间。</p>
           <section aria-label="已上架记录">
             <h3 className="consignment-records-title">已上架记录</h3>

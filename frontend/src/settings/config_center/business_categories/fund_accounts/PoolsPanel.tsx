@@ -14,7 +14,7 @@ import { POOL_STATUS_LABEL, POOL_TYPE_LABEL } from "../../../../shared/lib/label
 import { configurableLabel, useOptionSet, useOptionSetWithHistory } from "../../../../shared/lib/optionSets";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../../../shared/hooks/useReferenceRefresh";
-import { BusinessActionModal, BusinessRegistrationForm, Select } from "../../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, Select } from "../../../../shared/ui";
 
 /** 词典未加载/未打桩时的回落值，与改造前硬编码完全一致，保证零行为变化。 */
 const POOL_TYPE_FALLBACK: OptionItem[] = [
@@ -243,10 +243,12 @@ export function PoolsPanel() {
           labelAlign="left"
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} form={editForm} onFinish={update} disabled={writePending}>
+          <BusinessRegistrationSection title="账户信息">
           <CfgItem name="name" label="名称" rules={[{ required: true }]}><Input /></CfgItem>
           <CfgItem name="pool_type" label="用途类型" rules={[{ required: true }]}><Select options={poolTypeOptionsWithHistory} /></CfgItem>
           <CfgItem name="is_default" label="默认" fixedLabel="默认" valuePropName="checked" extra="未指定资金账户的流水进默认账户"><Checkbox /></CfgItem>
           <CfgItem name="note" label="备注"><Input.TextArea rows={3} /></CfgItem>
+          </BusinessRegistrationSection>
         </BusinessRegistrationForm></FieldConfigScope>
       </BusinessActionModal>
     </Card>

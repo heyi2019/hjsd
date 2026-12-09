@@ -8,7 +8,7 @@ import { CustomFieldSection } from "../../shared/forms/configurable-field/custom
 import { FieldConfigContext, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useOptionSet } from "../../shared/lib/optionSets";
-import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { collectExtras } from "../shared/customer-form-extra";
 
@@ -122,6 +122,7 @@ export function CounterpartyFormModals({
           labelAlign="left"
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} scope="COUNTERPARTY" form={form} colon={false} className="form-no-colon" onFinish={submit}>
+          <BusinessRegistrationSection title="合作方信息">
           <CfgItem name="display_name" label="名称" rules={[{ required: true }]}>
             <Input />
           </CfgItem>
@@ -137,6 +138,7 @@ export function CounterpartyFormModals({
           <CfgItem name="wechat" label="微信号">
             <Input />
           </CfgItem>
+          </BusinessRegistrationSection>
           <CustomFieldSection testIdSuffix="counterparty-create" />
           {!mobile && createAction}
         </BusinessRegistrationForm>
@@ -190,6 +192,7 @@ export function CounterpartyFormModals({
               : undefined
           }
         >
+          <BusinessRegistrationSection title="合作方信息">
           <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
@@ -208,6 +211,7 @@ export function CounterpartyFormModals({
           <Form.Item name="note" label="备注">
             <Input placeholder="可选填" />
           </Form.Item>
+          </BusinessRegistrationSection>
           <CustomFieldSection testIdSuffix="counterparty-edit" />
           {!mobile && saveAction}
         </BusinessRegistrationForm>

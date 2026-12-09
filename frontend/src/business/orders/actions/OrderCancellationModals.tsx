@@ -2,7 +2,7 @@ import { Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
-import { DateField, MoneyInput, Select, BusinessActionModal, BusinessRegistrationForm, ErrorBanner, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { DateField, MoneyInput, Select, BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { executionActionLabel, money } from "../../../shared/lib/format";
 import { cancelRefundIntro } from "../../../shared/lib/cancellationCopy";
@@ -123,6 +123,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
                 ? "登记入库退款，退回金额进入所选资金账户，可登记部分退款。"
                 : "登记售出退款，金额退还客户，可登记部分退款。"}
           </Typography.Paragraph>
+          <BusinessRegistrationSection title="取消信息">
           {cancelInstallmentTarget && <InstallmentRefundFields paidAmount={cancelInstallmentTarget.paid_amount} />}
           {cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length > 0 ? (
             <div className="order-cancel-meta">
@@ -164,6 +165,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
           <CfgItem name="reason" label="取消原因" rules={[{ required: true, message: "请输入取消原因" }]}>
             <Input.TextArea rows={3} placeholder="请输入退款及取消原因" />
           </CfgItem>
+          </BusinessRegistrationSection>
           <CustomFieldSections testIdSuffix="order-cancel" />
           </SectionLabelsContext.Provider></FieldConfigContext.Provider>
         </BusinessRegistrationForm>

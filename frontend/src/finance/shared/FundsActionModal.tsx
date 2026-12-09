@@ -1,7 +1,7 @@
 import { Button, type FormInstance } from "antd";
 import { useId, type ReactNode } from "react";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
-import { BusinessActionModal as Modal, BusinessRegistrationForm, InlineError, PermissionButton } from "../../shared/ui";
+import { BusinessActionModal as Modal, BusinessRegistrationForm, BusinessRegistrationGroup, BusinessRegistrationSection, InlineError, PermissionButton } from "../../shared/ui";
 import type { NormalizedError } from "../../shared/api/client";
 import type { Permission } from "../../shared/state/session";
 import type { EmployeeOption } from "../../shared/api/types/org";
@@ -115,9 +115,13 @@ export function FundsActionModal({
           }}
           initialValues={initialValues}
         >
+          <BusinessRegistrationSection title="登记信息">
+          <BusinessRegistrationGroup>
           {children}
-          <CustomFieldSections testIdSuffix={scope.toLowerCase()} />
           {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
+          </BusinessRegistrationGroup>
+          </BusinessRegistrationSection>
+          <CustomFieldSections testIdSuffix={scope.toLowerCase()} />
           {compactActions ? <div className="funds-modal-actions--compact">
             <Button disabled={write.pending} onClick={() => { if (!write.isPending()) onCancel(); }}>取消</Button>
             {submitButton}

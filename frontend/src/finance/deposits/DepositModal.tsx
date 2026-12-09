@@ -66,7 +66,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
         <DateField />
       </CfgItem>
       <CfgItem name="note" label="说明" className="deposit-modal__note">
-        <Input.TextArea rows={2} />
+        <Input />
       </CfgItem>
     </FundsActionModal>
   );

@@ -736,6 +736,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     await gotoTab("订单利润");
     expect(await screen.findByText("HS-2026-0010")).toBeInTheDocument();
     expect(screen.getAllByText("160.00").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("columnheader", { name: "核算日期" })).toBeInTheDocument();
   });
 
   it("P1/FE-169：订单利润只展示统一成本口径且不展示旧口径说明", async () => {

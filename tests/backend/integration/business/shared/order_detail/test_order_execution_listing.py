@@ -187,6 +187,99 @@ def test_linked_unlisting_time_remains_editable(seeded_client, seeded_db, header
     assert unlisting.occurred_on == date(2026, 10, 3)
 
 
+@pytest.mark.parametrize("new_time", ["2026-11-30T09:15:00", "2026-12-05T09:15:00"])
+def test_edit_system_offsale_time_updates_profit_and_linked_records(seeded_client, seeded_db, headers, new_time):
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
+    from app.core.security import DEV_USERS
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.operations.reports.profit import order_profit_detail
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": "edit-system-offsale-time"})
+    listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                                     form_extra={"consignment_platforms": ["平台甲", "平台乙", "平台丙"]})
+    platform, _ = platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 2), actor="pytest",
+                                              form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["平台丙"], "platform_unlist_scope": "PLATFORM"})
+    income = create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=date(2026, 11, 1), actor="pytest",
+                             direction="IN", category="OTHER", accounting_attribute="OTHER_INCOME", amount="100")
+    inventory_offsale(order.id, InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 12, 3),
+                      unlisted_at="2026-12-03T12:00"), seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    seeded_db.commit()
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
+    system_events = [event for event in events if (event.form_extra or {}).get("platform_unlist_scope") == "SYSTEM"]
+    assert len(system_events) == 2
+    snapshots = {event.id: event_original(seeded_db, event.id, "occurred_at") for event in system_events}
+    url = f"/api/orders/{order.id}/execution-edit"
+    def edit(event, when):
+        return {"id": event.id, "amount": "0", "expected_amount": "0", "occurred_at": when, "expected": snapshots[event.id]}
+    conflict = seeded_client.patch(url, headers=headers, json={"events": [
+        edit(system_events[0], new_time), edit(system_events[1], "2026-12-08T09:15:00"),
+    ]})
+    assert conflict.status_code == 422, conflict.text
+    saved = seeded_client.patch(url, headers=headers, json={"events": [edit(system_events[0], new_time)]})
+    assert saved.status_code == 200, saved.text
+    seeded_db.refresh(order)
+    assert order.form_extra["platform_unlisted_at"] == new_time
+    for event in system_events:
+        seeded_db.refresh(event)
+        assert event.form_extra["platform_unlisted_at"] == new_time
+        assert event.occurred_on == date.fromisoformat(new_time[:10])
+    seeded_db.refresh(platform)
+    assert platform.occurred_on == date(2026, 11, 2)
+    seeded_db.refresh(income)
+    assert income.occurred_on == date(2026, 11, 1) and income.amount == 100
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    assert detail["detail_view"]["lifecycle"]["removed_at"] == new_time
+    report = order_profit_detail(seeded_db, from_date=date.fromisoformat(new_time[:10]), to_date=date.fromisoformat(new_time[:10]))
+    assert [(row["order_id"], row["sale_date"], row["net_profit"]) for row in report["items"]] == [(order.id, new_time[:10], 100)]
+    assert order_profit_detail(seeded_db, from_date=date(2026, 12, 3), to_date=date(2026, 12, 3))["items"] == []
+    stale = seeded_client.patch(url, headers=headers, json={"events": [edit(system_events[1], "2026-12-08T09:15:00")]})
+    assert stale.status_code == 409, stale.text
+
+
+def test_edit_platform_unlisting_keeps_system_offsale_time(seeded_client, seeded_db, headers):
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
+    from app.core.security import DEV_USERS
+    from app.domain.trade_models.account import Account
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.operations.reports.profit import order_profit_detail
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": "platform-time-separate-from-system"})
+    listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                                     form_extra={"consignment_platforms": ["平台甲", "平台乙"]})
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=date(2026, 11, 1), actor="pytest",
+                    direction="IN", category="OTHER", accounting_attribute="OTHER_INCOME", amount="100")
+    platform, _ = platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 2), actor="pytest",
+                                              form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["平台甲"], "platform_unlist_scope": "PLATFORM"})
+    assert order_profit_detail(seeded_db)["items"] == []
+    platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 3), actor="pytest",
+                                form_extra={"consignment_event_id": listing.id, "consignment_platforms": ["平台乙"], "platform_unlist_scope": "PLATFORM"})
+    assert order.status == "ACTIVE" and seeded_db.get(Account, order.account_id).status == "WAITING"
+    assert order_profit_detail(seeded_db)["items"] == []
+    inventory_offsale(order.id, InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 12, 3),
+                      unlisted_at="2026-12-03T12:00"), seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    seeded_db.commit()
+    response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+        "id": platform.id, "amount": "0", "expected_amount": "0", "occurred_at": "2026-12-05T09:15:00",
+        "expected": event_original(seeded_db, platform.id, "occurred_at"),
+    }]})
+    assert response.status_code == 200, response.text
+    seeded_db.refresh(order)
+    seeded_db.refresh(platform)
+    assert platform.form_extra["platform_unlisted_at"] == "2026-12-05T09:15:00"
+    assert order.form_extra["platform_unlisted_at"] == "2026-12-03T12:00"
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    assert detail["detail_view"]["lifecycle"]["removed_at"] == "2026-12-03T12:00:00"
+    report = order_profit_detail(seeded_db, from_date=date(2026, 12, 3), to_date=date(2026, 12, 3))
+    assert [(row["order_id"], row["sale_date"], row["net_profit"]) for row in report["items"]] == [(order.id, "2026-12-03", 100)]
+    assert order_profit_detail(seeded_db, from_date=date(2026, 12, 5), to_date=date(2026, 12, 5))["items"] == []
+
+
 
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
 def test_detail_edit_cannot_create_system_unlisting(seeded_client, seeded_db, headers, order_type):

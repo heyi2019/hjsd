@@ -15,7 +15,7 @@ from datetime import date
 from typing import Any
 from app.core.security import CurrentUser
 from app.shared.order_extra_values import merged_order_extra_values
-from app.shared.order_sale import recognized_sale_date_expression
+from app.shared.order_profit_recognition import recognized_profit_date_expression
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.account import Account
@@ -35,9 +35,9 @@ def order_profit_detail(
     user: CurrentUser | None = None, limit: int | None = None, offset: int = 0,
     sort_desc: bool = True,
 ) -> dict[str, Any]:
-    """订单利润明细：按售出日期筛选，金额包含该订单所有日期的收支。"""
+    """订单利润按核算日期筛选，金额包含该订单所有日期的收支。"""
     _validate_date_range(from_date, to_date)
-    sale_date = recognized_sale_date_expression()
+    sale_date = recognized_profit_date_expression()
     orders_stmt = _apply_order_scope(
         select(
             Order.id.label("id"),

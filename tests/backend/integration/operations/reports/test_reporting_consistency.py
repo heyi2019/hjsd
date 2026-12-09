@@ -6,6 +6,8 @@ from uuid import uuid4
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from app.business.orders.event_processing import events
 from app.business.orders.creation.create import create_order
 from app.business.inventory.account_create import create_account
@@ -38,6 +40,80 @@ def test_cross_month_order_profit_is_grouped_by_sale_date(seeded_db):
     set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}])
     assert commission_reconciliation(seeded_db, from_date=buy_date, to_date=buy_date)["order_groups"] == []
     assert commission_reconciliation(seeded_db, from_date=sale_date, to_date=sale_date)["total"]["profit_base"] == Decimal("60.00")
+
+
+def test_system_offsale_consignment_profit_is_recognized_on_offsale_date(seeded_db, seeded_client, headers):
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.core.security import DEV_USERS
+    from app.finance.rebate.rebate_create import create_rebate
+
+    rebate_date, offsale_date = date(2026, 11, 1), date(2026, 12, 3)
+    order = create_order(seeded_db, order_type="DG", trade_date=rebate_date, actor="pytest",
+                         account_snapshot={"game_account": "offsale-profit-recognition"})
+    create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="100",
+                  collected_on=rebate_date, actor="pytest")
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=rebate_date,
+                    actor="pytest", direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="20")
+    assert order_profit_detail(seeded_db)["items"] == []
+    payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=offsale_date, unlisted_at="2026-12-03T12:00")
+    inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    seeded_db.flush()
+
+    assert order_profit_detail(seeded_db, from_date=rebate_date, to_date=date(2026, 11, 30))["items"] == []
+    detail = order_profit_detail(seeded_db, from_date=offsale_date, to_date=offsale_date)
+    assert [(row["order_id"], row["sale_date"], row["net_profit"]) for row in detail["items"]] == [
+        (order.id, "2026-12-03", Decimal("80.00"))
+    ]
+    assert detail["total"]["income"] == Decimal("100.00")
+    assert detail["total"]["cost"] == Decimal("20.00")
+    assert detail["total"]["rebate"] == Decimal("100.00")
+    assert business_pnl_report(seeded_db, from_date=offsale_date, to_date=offsale_date)["total"]["main_profit"] == Decimal("80.00")
+    assert data_center_summary(seeded_db, from_date=offsale_date, to_date=offsale_date)["account_sale_profit"] == Decimal("80.00")
+    month = monthly_pnl_report(seeded_db, from_date=offsale_date, to_date=offsale_date)
+    assert [(item["month"], item["operating_profit"], item["rebate_income"]) for item in month["items"]] == [
+        ("2026-12", Decimal("80.00"), Decimal("100.00"))
+    ]
+    assert month["total"]["net_profit"] == Decimal("80.00")
+    assert commission_reconciliation(seeded_db, from_date=offsale_date, to_date=offsale_date)["order_groups"] == []
+    seeded_db.commit()
+    report = seeded_client.get("/api/reports/order-profit", params={"from": "2026-12-03", "to": "2026-12-03"}, headers=headers)
+    assert report.status_code == 200, report.text
+    assert report.json()["items"][0]["sale_date"] == "2026-12-03"
+    exported = seeded_client.get("/api/reports/order-profit/export.csv", params={"from": "2026-12-03", "to": "2026-12-03"}, headers=headers)
+    assert exported.status_code == 200, exported.text
+    assert "核算日期" in exported.text and "2026-12-03" in exported.text
+
+
+@pytest.mark.parametrize("bad_state", ["missing_date", "invalid_date", "invalid_time", "wrong_scope", "in_stock", "active", "other_type"])
+def test_system_offsale_profit_requires_valid_retired_consignment(seeded_db, bad_state):
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.core.security import DEV_USERS
+    from app.domain.trade_models.account import Account
+
+    order = create_order(seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
+                         account_snapshot={"game_account": f"invalid-offsale-{bad_state}"})
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=TODAY,
+                    actor="pytest", direction="IN", category="OTHER", accounting_attribute="OTHER_INCOME", amount="20")
+    inventory_offsale(order.id, InventoryOffsaleIn(reason="结束代挂", occurred_on=TODAY, unlisted_at="2026-10-17T12:00"),
+                      seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    if bad_state == "missing_date":
+        order.form_extra = {**order.form_extra, "platform_unlisted_at": None}
+    elif bad_state == "invalid_date":
+        order.form_extra = {**order.form_extra, "platform_unlisted_at": "2026-02-30T12:00"}
+    elif bad_state == "invalid_time":
+        order.form_extra = {**order.form_extra, "platform_unlisted_at": "2026-10-17T99:99"}
+    elif bad_state == "wrong_scope":
+        order.form_extra = {**order.form_extra, "platform_unlist_scope": "PLATFORM"}
+    elif bad_state == "in_stock":
+        seeded_db.get(Account, order.account_id).status = "WAITING"
+    elif bad_state == "active":
+        order.status = "ACTIVE"
+    else:
+        order.order_type = "HS"
+    seeded_db.flush()
+    assert order_profit_detail(seeded_db)["items"] == []
 
 
 def test_installment_payment_after_sale_month_is_reported_in_sale_month(seeded_db, seeded_client, headers):

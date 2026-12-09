@@ -200,7 +200,7 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
   it("统计周期变更同时触发月度与业务损益重新请求", async () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("经营损益");
-    await screen.findAllByText("销售收入"); // MonthlyPnl StatRow + 列标题一定渲染
+    await screen.findAllByText("订单收入"); // MonthlyPnl StatRow + 列标题一定渲染
     // 父级提升的区间选择器无 label，按激活 Tab 面板内定位（避开导出区的日期输入）
     const pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
     await setAntdDateRange(pane, ui, "2026-01-01", "2026-01-31");

@@ -1,0 +1,28 @@
+"""订单利润核算日期，供订单台账、经营报表和客户利润共用。"""
+from sqlalchemy import Date, and_, case, cast, exists, func, select
+
+from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, InventoryStatus, OrderStatus
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order
+from app.shared.order_sale import recognized_sale_date_expression
+
+
+def recognized_profit_date_expression():
+    """售出利润按售出日，结束代挂的利润按实际本系统下架日核算。"""
+    offsale_at = Order.form_extra["platform_unlisted_at"].as_string()
+    offsale_date = func.substr(offsale_at, 1, 10)
+    retired_account = exists(select(Account.id).where(
+        Account.id == Order.account_id,
+        Account.status == AccountStatus.VOID.value,
+        Account.inventory_status == InventoryStatus.OUT_OF_STOCK.value,
+    ).correlate(Order))
+    is_system_offsale = and_(
+        Order.order_type == CONSIGNMENT_ORDER_TYPE,
+        Order.status == OrderStatus.CANCELLED.value,
+        Order.form_extra["platform_unlist_scope"].as_string() == "SYSTEM",
+        retired_account,
+        offsale_date.op("~")(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"),
+        func.pg_input_is_valid(offsale_at, "timestamp without time zone"),
+        func.pg_input_is_valid(offsale_date, "date"),
+    )
+    return case((is_system_offsale, cast(offsale_date, Date)), else_=recognized_sale_date_expression())

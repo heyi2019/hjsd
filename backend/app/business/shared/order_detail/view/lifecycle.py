@@ -19,6 +19,7 @@ def build_lifecycle(orders: list[AccountExecutionOrderOut]) -> DetailLifecycleOu
     )
     unlisted = latest_operation(orders, "UNLIST")
     removed_times = [unlisted.occurred_at] if unlisted and unlisted.occurred_at else []
+    system_removed_times = []
     for order in orders:
         value = order.extra_values.get("platform_unlisted_at")
         if order.status != "CANCELLED" or not isinstance(value, str):
@@ -28,8 +29,11 @@ def build_lifecycle(orders: list[AccountExecutionOrderOut]) -> DetailLifecycleOu
         except ValueError:
             continue
         if timestamp.tzinfo is None:
-            removed_times.append(timestamp)
+            if order.order_type == "DG" and order.extra_values.get("platform_unlist_scope") == "SYSTEM":
+                system_removed_times.append(timestamp)
+            else:
+                removed_times.append(timestamp)
     return DetailLifecycleOut(
         sold_at=sell.occurred_at if sell else None,
-        removed_at=max(removed_times, default=None),
+        removed_at=max(system_removed_times or removed_times, default=None),
     )

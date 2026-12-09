@@ -1,7 +1,7 @@
 """取消模型。
 
 取消分为两类：
-- 无已登记资金事件，或 DG 本系统出库保留已登记返点：将订单置为已取消；
+- 无已登记资金事件，或 DG 本系统出库保留已回库交易及已登记返点：将订单置为已取消；
 - 有已登记资金事件：以 ``CANCEL`` 反向冲销原事件，并派生反向资金流水。
 
 本模块集中保存取消的校验、资金方向和账号状态规则，避免散落在订单编辑、
@@ -32,6 +32,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
+from app.business.shared.consignment_return_validation import can_offsale_after_returned_sales
 from app.shared.form_field_rules import validate_form_extra
 
 from app.shared.order_access import get_order
@@ -189,6 +190,7 @@ def cancel_order(
     form_extra_context: Mapping[str, Any] | None = None,
     user: CurrentUser | None = None,
     allow_recorded_rebate: bool = False,
+    allow_returned_sales: bool = False,
 ) -> Order:
     """取消符合条件的订单，并在代挂出库时保留已登记返点。"""
     reason = required_text(reason, field="reason", message="取消必须填写原因")
@@ -203,7 +205,13 @@ def cancel_order(
         ).all()
     )
     if posted_events and not _can_cancel_after_consignment(order, posted_events, allow_recorded_rebate=allow_recorded_rebate):
-        raise Validation("订单已有登记事件，不能直接取消，请通过相应的业务操作处理")
+        is_returned_offsale = (allow_returned_sales and form_extra_scope == "INVOID"
+                               and (form_extra or {}).get("platform_unlist_scope") == "SYSTEM"
+                               and can_offsale_after_returned_sales(
+                                   session, order, posted_events, allow_recorded_rebate=allow_recorded_rebate,
+                               ))
+        if not is_returned_offsale:
+            raise Validation("订单已有登记事件，不能直接取消，请通过相应的业务操作处理")
     checked = validate_form_extra(
         session, order_type_code=form_extra_scope or "ORDERCANC", values=form_extra,
         context={**(form_extra_context or {}), "reason": reason},

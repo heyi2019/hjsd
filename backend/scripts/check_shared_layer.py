@@ -48,6 +48,7 @@ REGISTRY: dict[str, str] = {
     "order_extra_values": "合并订单、库存与历史快照的扩展字段，business/operations 共用",
     "order_filters": "订单日期、负责人和操作人范围筛选，business/customers/workbench 共用",
     "order_noncash": "返点与分期回收的非现金利润事实，经订单金额口径供多业务域共用",
+    "order_profit_recognition": "订单利润核算日期，订单台账、客户利润和经营报表共用",
     "order_sale": "订单售出日期口径，business、operations 和 workbench 共用",
     "profit_allocation": "订单分润资格判定，business 和 workbench 共用",
     "rebate_links": "返点审计关联校验，由 finance 和订单金额口径跨域共用",

@@ -22,6 +22,7 @@ from .event_writes import apply_event_edits
 from .operation_creates import apply_operation_event_creates
 from .orders import apply_order_edits
 from .parties import apply_party_edits
+from .system_offsale_time import apply_system_offsale_time_change, prepare_system_offsale_time_change
 
 
 def _checked_profile(account: Account, profile: dict, expected: dict[str, object]) -> dict:
@@ -109,7 +110,10 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
         )
     elif payload.expected_profile is not None:
         raise Validation("账号资料的并发检查缺少修改内容")
+    system_offsale_change = prepare_system_offsale_time_change(db, order, event_changes)
     apply_event_edits(db, event_changes, user.username)
+    if system_offsale_change is not None:
+        apply_system_offsale_time_change(db, order, system_offsale_change, user.username)
     if any(change.event.event_type == "SELL" and change.item.occurred_at is not None for change in event_changes):
         from app.business.profit_allocation.rules import assign_sale_rule
         from app.shared.order_sale import order_sale_dates

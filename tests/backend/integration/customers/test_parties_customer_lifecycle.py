@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal
+import re
 import pytest
 from sqlalchemy import select
 
@@ -60,6 +61,36 @@ def _audit_actions(seeded_db, action: AuditAction) -> list[str]:
         select(AuditLog).where(AuditLog.action == action.value)
     ).all()
     return [row.entity_id for row in rows]
+
+
+def test_consignment_offsale_profit_is_shared_by_customer_and_counterparty(seeded_db, seeded_client):
+    from uuid import uuid4
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.core.security import DEV_USERS
+    from app.customers.counterparty.counterparty_detail import get_counterparty_detail
+    from app.finance.cashflow.writes.create import create_cashflow
+
+    customer = _customer(seeded_db, "代挂客户")
+    counterparty = create_counterparty(seeded_db, display_name="代挂平台", type="PLATFORM", actor="pytest")
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         customer_roles=[(customer.id, "CONSIGNOR")], counterparty_roles=[(counterparty.id, "PLATFORM")],
+                         account_snapshot={"game_account": "customer-offsale-profit"})
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=date(2026, 11, 1),
+                    actor="pytest", direction="IN", category="OTHER", accounting_attribute="OTHER_INCOME", amount="100")
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=date(2026, 11, 1),
+                    actor="pytest", direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="20")
+    assert get_customer_detail(seeded_db, customer.id)["overview"]["cumulative_profit"] == 0
+    assert get_counterparty_detail(seeded_db, counterparty.id)["overview"]["cumulative_profit"] == 0
+    payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=date(2026, 12, 3), unlisted_at="2026-12-03T12:00")
+    inventory_offsale(order.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    seeded_db.flush()
+    assert get_customer_detail(seeded_db, customer.id)["overview"]["cumulative_profit"] == Decimal("80")
+    assert get_counterparty_detail(seeded_db, counterparty.id)["overview"]["cumulative_profit"] == Decimal("80")
+    customer_rows = seeded_client.get(CUSTOMERS, headers={"X-Dev-User": "admin"}).json()["items"]
+    counterparty_rows = seeded_client.get(f"{COUNTERPARTIES}/page", headers={"X-Dev-User": "admin"}).json()["items"]
+    assert Decimal(next(row["cumulative_profit"] for row in customer_rows if row["id"] == customer.id)) == Decimal("80")
+    assert Decimal(next(row["cumulative_profit"] for row in counterparty_rows if row["id"] == counterparty.id)) == Decimal("80")
 
 class TestCreateCustomerGuards:
     def test_empty_display_name_rejected(self, seeded_db):
@@ -292,7 +323,8 @@ class TestListAndGetCustomers:
         assert schedule_rows == [1]
         assert len(order_queries) == 1
         assert "orders.account_snapshot" not in order_queries[0]
-        assert "orders.form_extra" not in order_queries[0]
+        # 可在 SQL 中提取下架日期核算利润，但不能把整份扩展字段取回。
+        assert not re.search(r"\borders\.form_extra(?:\s*,|\s+as\s+\w+|\s+from\b)", order_queries[0])
         assert {item["order_no"] for item in detail["business"]} == {
             dg_order.order_no, th.order_no,
         }
@@ -391,7 +423,7 @@ class TestListAndGetCustomers:
         assert detail["overview"]["cumulative_profit"] == Decimal("350.00")
         assert len(order_queries) == 1
         assert "orders.account_snapshot" not in order_queries[0]
-        assert "orders.form_extra" not in order_queries[0]
+        assert not re.search(r"\borders\.form_extra(?:\s*,|\s+as\s+\w+|\s+from\b)", order_queries[0])
 
         response = seeded_client.get(
             f"{COUNTERPARTIES}/{counterparty['id']}", headers={"X-Dev-User": "admin"}

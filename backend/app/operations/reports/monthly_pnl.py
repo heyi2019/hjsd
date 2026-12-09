@@ -1,9 +1,9 @@
 """月度经营损益。
 
-订单贡献口径（2026-11-05 用户裁决）：销售收入 / 成本按各订单
+订单贡献口径：订单收入 / 成本按各订单
 「所有收入 − 所有支出」取数，与订单利润明细、业务级损益、分润基数同源。
 资金走向只有收入 / 支出两种：返点记录是收入，未收款坏账不重复计入支出。返点收益列是「其中返点」的展示项，
-已含在销售收入里，不重复加进经营利润；该列独立聚合 RebateRecord，
+已含在订单收入里，不重复加进经营利润；该列独立聚合 RebateRecord，
 与利润明细同源。
 运营费用仍是期间调整项，独立成列。
 """
@@ -29,7 +29,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.shared.order_sale import recognized_sale_date_expression
+from app.shared.order_profit_recognition import recognized_profit_date_expression
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 
 from app.core.money import to_money_or_zero
@@ -54,8 +54,8 @@ def monthly_pnl_report(
     revenue: dict[str, Decimal] = defaultdict(lambda: ZERO)
     cost: dict[str, Decimal] = defaultdict(lambda: ZERO)
 
-    # 按售出日期选单和归月；该订单全部收入、支出和非现金成本同订单利润明细同源。
-    sale_date = recognized_sale_date_expression()
+    # 按利润核算日期选单和归月；订单全部收入、支出和非现金成本与利润明细同源。
+    sale_date = recognized_profit_date_expression()
     orders_stmt = _apply_order_scope(
         select(Order.id, sale_date.label("sale_date")).where(*profit_report_filters(sale_date, from_date, to_date)), user, session,
     )
@@ -66,7 +66,7 @@ def monthly_pnl_report(
         revenue[month] += income
         cost[month] += expense
 
-    # 返点是收入其中项；单列按订单售出月份汇总，不再次计入经营利润。
+    # 返点是收入其中项；单列按订单核算月份汇总，不再次计入经营利润。
     rebate_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for order_id, amount in active_rebate_totals_by_order(session, sale_dates).items():
         rebate_income[_month_key(sale_dates[order_id])] += amount

@@ -181,7 +181,7 @@ export function OrderPlatformOffsaleModal(props: {
     >
       <ErrorBanner error={error} />
       <ErrorBanner error={employeeError} onRetry={loadEmployees} retrying={employeesLoading} />
-      <p className="muted">选择寄售平台时只取消对应平台的上架记录；选择本系统时按 ERP 出库处理，账号退出库存中心。</p>
+      <p className="muted">寄售平台下架只关闭所选平台，不结算利润；本系统下架使账号退出库存，并按本系统下架日期核算订单利润。</p>
       <FieldConfigContext.Provider value={config}>
         <BusinessRegistrationForm
           layout="horizontal"

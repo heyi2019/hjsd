@@ -142,7 +142,7 @@ def order_profit(
     offset: int = Query(default=0, ge=0),
     sort_desc: bool = Query(default=True),
 ) -> OrderProfitOut:
-    """订单利润明细：按售出日期筛选，金额汇总该订单全部收支。"""
+    """订单利润明细：按核算日期筛选，金额汇总该订单全部收支。"""
     return order_profit_detail(db, from_date=from_date, to_date=to_date, user=user, limit=limit, offset=offset, sort_desc=sort_desc)
 
 
@@ -184,7 +184,7 @@ def export_report(
     if not isinstance(rows, list) or not isinstance(total, dict):
         raise TypeError("report export requires a list of items and a total dictionary")
     if scope.code == "RPT_ORDER_PROFIT":
-        # 沿用原列表列键，保留用户显示配置；页面和导出都显示售出日期。
+        # 沿用原列表列键，保留用户显示配置；页面和导出都显示利润核算日期。
         rows = [{**row, "trade_date": row["sale_date"]} for row in rows]
     csv_text, export_meta = build_list_csv(
         db, scope.code, rows, total=total,

@@ -66,6 +66,7 @@ class OrderListOut(OrderBaseOut):
     sale_amount: Decimal | None = None
     cost_amount: Decimal | None = None
     profit_base: Decimal | None = None
+    system_offsale_profit_date: date | None = None
     last_event_type: str | None = None
     last_event_amount: Decimal | None = None
     last_event_on: date | None = None

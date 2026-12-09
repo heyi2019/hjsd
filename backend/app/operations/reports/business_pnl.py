@@ -21,7 +21,7 @@ from app.settings.field_definitions.classification import classification_for_ord
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order
-from app.shared.order_sale import recognized_sale_date_expression
+from app.shared.order_profit_recognition import recognized_profit_date_expression
 
 from .._shared import (
     ZERO,
@@ -36,12 +36,12 @@ def business_pnl_report(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None,
 ) -> dict[str, Any]:
-    """业务级损益：按售出日期选单，汇总各订单全部收支。"""
+    """业务级损益：按利润核算日期选单，汇总各订单全部收支。"""
     _validate_date_range(from_date, to_date)
     orders_stmt = _apply_order_scope(
         select(Order.id, Order.order_type), user, session
     )
-    sale_date = recognized_sale_date_expression()
+    sale_date = recognized_profit_date_expression()
     orders_stmt = orders_stmt.where(*profit_report_filters(sale_date, from_date, to_date))
     order_rows = session.execute(orders_stmt).all()
     cashflow_by_order = cashflow_totals_by_order(

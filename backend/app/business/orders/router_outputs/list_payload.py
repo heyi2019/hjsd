@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+from app.shared.order_profit_recognition import recognized_profit_date_expression
 from app.shared.order_sale import latest_sale_event
 from app.shared.reminder_config import read_reminder_config
 from sqlalchemy import func, select
@@ -16,6 +17,7 @@ from app.domain.parties import (
 )
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.shared.installment_overdue import installment_display_status, overdue_contract_condition
 from app.shared.option_snapshots import option_label_maps
@@ -35,6 +37,10 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
     order_ids = [item.id for item in orders]
     profit_rules = rules_for_orders(db, orders)
     amount_summaries, events_by_order = order_amount_summaries(db, orders)
+    ended_consignment_ids = [item.id for item in orders if item.order_type == "DG" and item.status == "CANCELLED"]
+    recognition_dates = dict(db.execute(
+        select(Order.id, recognized_profit_date_expression()).where(Order.id.in_(ended_consignment_ids))
+    ).all()) if ended_consignment_ids else {}
     confirmed = confirmed_allocation_ids(db, orders, rules=profit_rules,
                                         profits={key: summary.profit_base for key, summary in amount_summaries.items()})
     profit_start = read_reminder_config(db)["profit_start_date"]
@@ -176,6 +182,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             # 台账利润与利润分配、报表共用现金流口径：所有收入 − 所有支出，
             # 收入含返点，支出含非现金回收成本；不能用 SELL/BUY/COST 事件推导。
             "profit_base": amounts.profit_base,
+            "system_offsale_profit_date": recognition_dates.get(order.id),
             "last_event_type": latest.event_type if latest else None,
             "last_event_amount": latest.amount if latest else None,
             "last_event_on": latest.occurred_on if latest else None,

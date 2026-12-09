@@ -23,7 +23,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
   const columns: ColumnsType<MonthlyPnlRow> = [
     { title: "月份", dataIndex: "month", width: 110 },
     { title: "当期净利润", dataIndex: "net_profit", align: "right", render: (v: string) => <MoneyText value={v} tone="auto" strong /> },
-    { title: "销售收入", dataIndex: "sales_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
+    { title: "订单收入", dataIndex: "sales_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "工作室其他收入", dataIndex: "studio_other_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
     { title: "运营费用", dataIndex: "operating_expense", align: "right", render: (v: string) => <MoneyText value={v} /> },
@@ -47,7 +47,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
     >
       <StatRow
         items={[
-          { label: "销售收入", amount: data?.total.sales_income ?? "-" },
+          { label: "订单收入", amount: data?.total.sales_income ?? "-" },
           { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
       />

@@ -38,7 +38,7 @@ def order_sale_date_expression():
 
 
 def recognized_sale_date_expression():
-    """利润在有效售出期间核算，回库后原售出日期仅用于历史记录。"""
+    """分润等售出口径使用有效售出日期，回库后原日期仅用于历史记录。"""
     return case((
         Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value)),
         order_sale_date_expression(),

@@ -503,12 +503,22 @@ def _groups_for_source_path(path: str) -> set[str]:
     if path.startswith("backend/app/finance/") or "finance" in path or "rebate" in path:
         selected.add("finance")
     # 订单日期、事件与详情资金编辑会改同一批资金凭证；资金写入也影响订单和经营报表。
-    if (path in ("backend/app/business/orders/mutations.py", "backend/app/business/orders/date_shift.py")
+    if (path in (
+            "backend/app/business/orders/mutations.py", "backend/app/business/orders/date_shift.py",
+            "backend/app/business/shared/cancellation_model.py",
+            "backend/app/business/shared/consignment_return_validation.py",
+        )
         or path.startswith("backend/app/business/orders/actions/")
         or path.startswith("backend/app/business/orders/event_processing/")
         or path.startswith("backend/app/business/orders/importing/")
         or path.startswith("backend/app/business/shared/order_detail/editing/")):
         selected.add("finance")
+    if path in (
+        "backend/app/business/shared/order_detail/editing/system_offsale_time.py",
+        "backend/app/business/shared/order_detail/editing/editor.py",
+        "backend/app/business/shared/order_detail/editing/event_writes.py",
+    ):
+        selected.add("reporting")
     if (path.startswith(("backend/app/finance/cashflow/writes/", "backend/app/finance/deposits/", "backend/app/finance/rebate/"))):
         selected.update(("orders", "reporting"))
     if path == "backend/app/finance/cashflow/reads/studio.py":
@@ -522,6 +532,7 @@ def _groups_for_source_path(path: str) -> set[str]:
         "backend/app/business/shared/order_detail/view/extras.py",
         "backend/app/business/shared/order_detail/view/execution.py",
         "backend/app/business/shared/order_detail/view/execution_export.py",
+        "backend/app/business/shared/order_detail/view/lifecycle.py",
     ):
         selected.add("platform")
     if any(t in path for t in ("customers", "parties", "leads")):

@@ -534,9 +534,20 @@ def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypat
     "backend/app/business/orders/importing/cashflows.py",
     "backend/app/business/shared/order_detail/editing/cashflows.py",
     "backend/app/business/shared/order_detail/editing/event_writes.py",
+    "backend/app/business/shared/cancellation_model.py",
+    "backend/app/business/shared/consignment_return_validation.py",
 ])
 def test_order_financial_changes_select_order_and_funds_regressions(path):
     assert {"orders", "finance"}.issubset(rr.groups_for_changes([path]))
+
+
+@pytest.mark.parametrize("path", [
+    "backend/app/business/shared/order_detail/editing/system_offsale_time.py",
+    "backend/app/business/shared/order_detail/editing/editor.py",
+    "backend/app/business/shared/order_detail/editing/event_writes.py",
+])
+def test_system_offsale_time_changes_select_order_funds_and_reporting_regressions(path):
+    assert {"orders", "finance", "reporting"}.issubset(rr.groups_for_changes([path]))
 
 
 def test_funds_regressions_include_cross_domain_import_and_installment_flows():
@@ -572,13 +583,18 @@ def test_studio_summary_changes_select_finance_and_reporting_regressions():
     "backend/app/business/shared/order_detail/view/extras.py",
     "backend/app/business/shared/order_detail/view/execution.py",
     "backend/app/business/shared/order_detail/view/execution_export.py",
+    "backend/app/business/shared/order_detail/view/lifecycle.py",
 ])
 def test_inventory_export_changes_select_export_regressions(path):
     assert "platform" in rr.groups_for_changes([path])
 
 
-def test_shared_order_amounts_are_structural_for_test_selection():
-    assert rr.is_structural_change(["backend/app/shared/order_amounts.py"])
+@pytest.mark.parametrize("path", [
+    "backend/app/shared/order_amounts.py",
+    "backend/app/shared/order_profit_recognition.py",
+])
+def test_shared_order_amounts_are_structural_for_test_selection(path):
+    assert rr.is_structural_change([path])
 
 
 def test_runtime_check_detects_missing_and_stale_locked_dependencies(tmp_path):

@@ -20,7 +20,7 @@ from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.order_amounts import order_cashflow_profit_by_order
-from app.shared.order_sale import recognized_sale_date_expression
+from app.shared.order_profit_recognition import recognized_profit_date_expression
 from app.shared.installment_amounts import remaining_receivable, total_receivable
 
 from app.customers.profiles.customer_ops.queries import get_customer
@@ -99,7 +99,7 @@ def get_customer_detail(
         Order.status,
         Order.trade_date,
         Order.owner_id,
-        recognized_sale_date_expression(),
+        recognized_profit_date_expression(),
     ).join(
         Order, Order.id == OrderCustomerRole.order_id
     ).where(OrderCustomerRole.customer_id == customer.id)

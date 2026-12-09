@@ -47,7 +47,7 @@ describe("DataCenterPanel：经营指标", () => {
     expect(screen.getByText("在途成本").closest(".ui-stat")?.textContent).toContain("70.00");
     expect(screen.getByText("押金占用").closest(".ui-stat")?.textContent).toContain("50.00");
     expect(screen.getByText("工作室成本").closest(".ui-stat")?.textContent).toContain("30.00");
-    expect(screen.getByText("账号售出利润").closest(".ui-stat")?.textContent).toContain("60.00");
+    expect(screen.getByText("订单利润").closest(".ui-stat")?.textContent).toContain("60.00");
     expect(screen.getByText("工作室其他收入").closest(".ui-stat")?.textContent).toContain("20.00");
     expect(screen.getByText("利润").closest(".ui-stat")?.textContent).toContain("50.00");
     expect(screen.getByText("当期净利润").closest(".ui-stat")?.textContent).toContain("80.00");

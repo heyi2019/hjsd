@@ -32,7 +32,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
   const columns: ColumnsType<OrderProfitRow> = [
     { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => <Button type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</Button> },
     { title: "业务类型", dataIndex: "order_type", width: 90, render: (v: string) => ORDER_TYPE_LABEL[v] ?? v },
-    { title: "售出日期", key: "trade_date", dataIndex: "sale_date", width: 110 },
+    { title: "核算日期", key: "trade_date", dataIndex: "sale_date", width: 110 },
     { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} /> },
     { title: "收入", dataIndex: "income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} /> },

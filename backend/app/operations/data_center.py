@@ -12,7 +12,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.shared.order_sale import recognized_sale_date_expression
+from app.shared.order_profit_recognition import recognized_profit_date_expression
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 from app.finance.deposits.reads import deposit_held_total
 from app.business.orders.querying.query_summaries import order_status_counts
@@ -31,9 +31,9 @@ def data_center_summary(
 ) -> dict[str, Decimal | int]:
     """返回数据中心订单规模、成本、利润来源及利润合计。
 
-    订单规模按订单交易日期统计；订单利润按有效售出日期统计，退款回库后暂缓核算；
+    订单规模按订单交易日期统计；订单利润按售出日期或代挂本系统下架日期统计；
     售出成本只统计当前已售账号，在途成本统计当前在库账号；押金占用统计可见资金账户的在押金额；
-    工作室收支沿用资金中心的已入账手工收支口径。利润合计为账号售出利润
+    工作室收支沿用资金中心的已入账手工收支口径。利润合计为订单利润
     加工作室其他收入，再减工作室成本。
     """
     _validate_date_range(from_date, to_date)
@@ -48,7 +48,7 @@ def data_center_summary(
         status_counts.get(status, 0)
         for status in ("ACTIVE", "INSTALLMENT")
     )
-    sale_date = recognized_sale_date_expression()
+    sale_date = recognized_profit_date_expression()
     sold_orders_stmt = _apply_order_scope(
         select(Order.id, Account.status, Account.cost_amount)
         .outerjoin(Account, Account.id == Order.account_id)

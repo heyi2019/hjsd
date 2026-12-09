@@ -224,7 +224,7 @@
 }
 :is(.business-form-layout-1x5, .business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .business-registration-form .ant-form-item .ant-form-item-row {
   display: grid;
-  grid-template-columns: 108px minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(108px, 45%)) minmax(0, 1fr);
   align-items: center;
   column-gap: var(--space-2);
 }
@@ -492,7 +492,7 @@
     width: auto !important;
   }
   .business-form-layout-2x5 .business-registration-form > .ant-form-item .ant-form-item-row {
-    grid-template-columns: 120px minmax(0, 1fr);
+    grid-template-columns: minmax(0, min(120px, 45%)) minmax(0, 1fr);
   }
   .business-form-layout-2x5 .business-registration-form > .ant-form-item .ant-form-item-label {
     min-width: 0;

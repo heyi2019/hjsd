@@ -160,7 +160,9 @@
 :is(.inventory-sale-modal, .deposit-modal):not(.compact-form-modal) .business-registration-form .ant-picker-input > input,
 :is(.inventory-sale-modal, .deposit-modal):not(.compact-form-modal) .business-registration-form .ant-picker-input > input::placeholder,
 .business-registration-modal:not(.compact-form-modal) .business-registration-form:is([data-form-scope="CONSIGN"], [data-form-scope="FUNDRELEASE"], [data-form-scope="FUNDLOSS"], [data-form-scope="FUNDTRANSFER"], [data-form-scope="FUNDRECON"], [data-form-scope="INVCANCEL"], [data-form-scope="INVOID"]) .ant-picker-input > input,
-.business-registration-modal:not(.compact-form-modal) .business-registration-form:is([data-form-scope="CONSIGN"], [data-form-scope="FUNDRELEASE"], [data-form-scope="FUNDLOSS"], [data-form-scope="FUNDTRANSFER"], [data-form-scope="FUNDRECON"], [data-form-scope="INVCANCEL"], [data-form-scope="INVOID"]) .ant-picker-input > input::placeholder {
+.business-registration-modal:not(.compact-form-modal) .business-registration-form:is([data-form-scope="CONSIGN"], [data-form-scope="FUNDRELEASE"], [data-form-scope="FUNDLOSS"], [data-form-scope="FUNDTRANSFER"], [data-form-scope="FUNDRECON"], [data-form-scope="INVCANCEL"], [data-form-scope="INVOID"]) .ant-picker-input > input::placeholder,
+.business-registration-modal:not(.compact-form-modal) .business-registration-form:is([data-form-scope="INSTPAY"], [data-form-scope="INSTSETTLE"], [data-form-scope="INSTRECOVER"], [data-form-scope="INSTCANCEL"], [data-form-scope="INSTDELIVER"]) .ant-picker-input > input,
+.business-registration-modal:not(.compact-form-modal) .business-registration-form:is([data-form-scope="INSTPAY"], [data-form-scope="INSTSETTLE"], [data-form-scope="INSTRECOVER"], [data-form-scope="INSTCANCEL"], [data-form-scope="INSTDELIVER"]) .ant-picker-input > input::placeholder {
   font-size: var(--field-font-size, var(--fs-caption-1));
 }
 

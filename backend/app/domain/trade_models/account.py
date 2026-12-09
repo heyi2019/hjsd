@@ -47,6 +47,11 @@ class Account(Base, AuditMixin):
         ),
         UniqueConstraint("stock_no", name="uq_accounts_stock_no"),
         Index("ix_accounts_status", "status"),
+        # 库存台账/工作台提醒/在途成本的第一步过滤都是 inventory_status，选择性极高（在库 ~8%）；
+        # 缺索引时全部 Seq Scan stocks，数据量增长后是慢查询主因。
+        Index("ix_accounts_inventory_status", "inventory_status"),
+        # 在途成本按入库日期汇总、库龄按 inventory_entry_at 过滤。
+        Index("ix_accounts_inventory_entry_at", "inventory_entry_at"),
         CheckConstraint("cost_amount >= 0", name="cost_nonneg"),
         CheckConstraint(
             f"business_mode IS NULL OR business_mode IN {BusinessMode.values()!r}",

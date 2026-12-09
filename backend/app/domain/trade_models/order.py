@@ -30,6 +30,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import (
     Mapped,
     mapped_column,
@@ -53,6 +54,8 @@ class Order(Base, AuditMixin):
         Index("ix_orders_type_date", "order_type", "trade_date"),
         Index("ix_orders_trade_date", "trade_date"),
         Index("ix_orders_profit_rule_id", "profit_rule_id"),
+        # 库存台账 join 后按 status IN (ACTIVE, INSTALLMENT) 过滤，选择性 ~12%，缺索引时逐行 Filter。
+        Index("ix_orders_status", "status"),
         CheckConstraint(
             "account_snapshot IS NULL OR CAST(account_snapshot AS TEXT) = 'null' "
             f"OR order_type IN {OrderType.values()!r}",
@@ -71,7 +74,9 @@ class Order(Base, AuditMixin):
     # ORM 有定义但 schema 从未暴露、前端零引用、486 行全 NULL 的死列；
     # 分期场景的 service_fee 走 installments.service_fee（活列），勿混淆。
     # HS/TH/DG 建单时的账号文本快照统一存于 account_snapshot。
-    account_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # jsonb：台账按快照字段（game_type/business_mode/game_account/channel_region）
+    # 高频提取，json 类型每次 -> 都重解析整文档；jsonb 预解析后直接读，且可建 GIN。
+    account_snapshot: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     account_id: Mapped[int | None] = mapped_column(
         ForeignKey("stocks.id", ondelete="SET NULL"), nullable=True
     )
@@ -88,7 +93,7 @@ class Order(Base, AuditMixin):
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # 建单表单「自定义字段」值存放处（与统一表单字段配置解耦，不违反治理约束）。
     # key 为 OrderFormField.field_key，value 为按 field_type 归一化后的值。
-    form_extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    form_extra: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     option_label_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 

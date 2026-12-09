@@ -6,7 +6,6 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import Date, case, cast, exists, func, or_, select
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, defer
 
 from app.core.money import to_money
@@ -107,7 +106,7 @@ def inventory_ledger(
             query = query.where(type_expr == inventory_type)
         if inventory_operator_ids:
             query = query.where(or_(*(
-                cast(Order.form_extra, JSONB).contains({"business_responsible_ids": [operator_id]})
+                Order.form_extra.contains({"business_responsible_ids": [operator_id]})
                 for operator_id in inventory_operator_ids
             )))
         if age_gt_days is not None:

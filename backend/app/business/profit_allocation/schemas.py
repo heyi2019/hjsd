@@ -107,6 +107,12 @@ class ActionCandidatesOut(BaseModel):
     COMPANY: list[int]
 
 
+class ProfitAllocationOverrideFlagsOut(BaseModel):
+    BUY: bool
+    SELL: bool
+    OPERATION: bool
+
+
 class AllocationFormRowOut(BaseModel):
     allocation_type: Literal["BUY", "SELL", "OPERATION", "COMPANY"]
     employee_ids: list[int]
@@ -133,6 +139,7 @@ class ProfitAllocationListOut(BaseModel):
     allocatable_profit: Decimal | None
     totals_by_type: dict[str, ProfitAllocationTypeTotal]
     action_candidates: ActionCandidatesOut
+    override_flags: ProfitAllocationOverrideFlagsOut
     form_rows: list[AllocationFormRowOut]
 
 

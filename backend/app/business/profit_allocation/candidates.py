@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.domain.enums import OrderType
 from app.shared.user_identity import user_id_for_actor
+from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
@@ -17,6 +18,35 @@ def _ids(value: object) -> list[int]:
     if not isinstance(value, list):
         return []
     return list(dict.fromkeys(item for item in value if isinstance(item, int) and not isinstance(item, bool) and item > 0))
+
+
+# 分润各档位「覆盖」开关：允许时，分润保存会把选中的人回写为订单操作人（入库/售出
+# 会联动台账/库存的操作人展示），前端据此放开下拉为全量在职员工；不允许则锁定为
+# 动作执行人候选。
+_OVERRIDE_FIELD_KEYS = {
+    "BUY": "business_responsible_ids",
+    "SELL": "sell_responsible_ids",
+    "OPERATION": "operation_responsible_ids",
+}
+_OVERRIDE_DEFAULTS = {
+    "business_responsible_ids": True,
+    "sell_responsible_ids": True,
+    "operation_responsible_ids": False,
+}
+
+
+def allocation_override_flags(session: Session) -> dict[str, bool]:
+    """各档位「覆盖」开关；未配置的字段回退默认（入库/售出覆盖、运营不覆盖）。"""
+    configured = {
+        row.field_key: row.override_allowed
+        for row in session.scalars(
+            select(OrderFormField).where(OrderFormField.order_type_code == "ALLOCATION")
+        )
+    }
+    return {
+        kind: configured.get(key, _OVERRIDE_DEFAULTS[key])
+        for kind, key in _OVERRIDE_FIELD_KEYS.items()
+    }
 
 def resolve_action_actor_ids(
     session: Session, order: Order, *, strict: bool = True, posted_events: Sequence[OrderEvent] | None = None

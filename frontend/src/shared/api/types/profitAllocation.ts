@@ -47,5 +47,6 @@ export interface ProfitAllocationList {
   allocatable_profit: string | null;
   totals_by_type: Partial<Record<ProfitAllocationType, ProfitAllocationTypeTotal>>;
   action_candidates: Record<ProfitAllocationType, number[]>;
+  override_flags: { BUY: boolean; SELL: boolean; OPERATION: boolean };
   form_rows: { allocation_type: ProfitAllocationType; employee_ids: number[]; role: string; allocation_rate: string; allocation_amount: string }[];
 }

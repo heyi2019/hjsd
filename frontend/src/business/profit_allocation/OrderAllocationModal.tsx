@@ -52,6 +52,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     allocationBlockReason,
     savedRemainderRecipient,
     employeeOptions,
+    allocationOverrideFlags,
     load,
     loadLedgerDetail,
     closeAllocations,
@@ -191,6 +192,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
           allocationForm={allocationForm}
           companyRateEditable={companyRateEditable}
           employeeOptions={employeeOptions}
+          overrideFlags={allocationOverrideFlags}
           orderProfit={allocationOrderProfit}
           onEdited={handleEdited}
           onPeopleChanged={handlePeopleChanged}

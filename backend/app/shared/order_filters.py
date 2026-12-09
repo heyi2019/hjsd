@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import case, cast, exists, or_, select
+from sqlalchemy import and_, case, cast, exists, func, not_, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased
 
@@ -15,7 +15,8 @@ from app.shared.scope import owner_scope_filter
 
 
 def latest_sale_operator_matches(operator_ids: list[int]):
-    """与订单台账展示一致：库存订单按事件编号取最近售出。"""
+    """与订单台账展示一致：售出覆盖字段 sell_responsible_ids 优先，
+    无覆盖值回退最近售出(SELL)事件的操作人。"""
     sale = aliased(OrderEvent)
     latest_sale_id = (
         select(sale.id)
@@ -28,13 +29,22 @@ def latest_sale_operator_matches(operator_ids: list[int]):
         .correlate(Order)
         .scalar_subquery()
     )
-    return exists(
+    event_match = exists(
         select(OrderEvent.id).where(
             OrderEvent.order_id == Order.id,
             OrderEvent.id == latest_sale_id,
             or_(*(cast(OrderEvent.operator_user_ids, JSONB).contains([operator_id]) for operator_id in operator_ids)),
         )
     )
+    form_extra = cast(Order.form_extra, JSONB)
+    has_override = func.coalesce(
+        func.jsonb_array_length(form_extra["sell_responsible_ids"]), 0
+    ) > 0
+    override_match = or_(*(
+        form_extra.contains({"sell_responsible_ids": [operator_id]})
+        for operator_id in operator_ids
+    ))
+    return or_(override_match, and_(not_(has_override), event_match))
 
 
 def mine_order_condition(user_id: int):

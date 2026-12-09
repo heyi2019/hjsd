@@ -12,6 +12,7 @@ export function AllocationFields({
   allocationForm,
   companyRateEditable,
   employeeOptions,
+  overrideFlags,
   orderProfit,
   onEdited,
   onPeopleChanged,
@@ -21,6 +22,7 @@ export function AllocationFields({
   allocationForm: FormInstance;
   companyRateEditable: boolean;
   employeeOptions: AllocationEmployeeOption[];
+  overrideFlags: { BUY: boolean; SELL: boolean; OPERATION: boolean };
   orderProfit: string;
   onEdited: (row: number, input: "rate" | "amount") => void;
   onPeopleChanged: (row: number, employeeIds: number[]) => void;
@@ -79,7 +81,9 @@ export function AllocationFields({
                   <EmployeeSelectControl
                     mode="multiple"
                     placeholder="选择动作操作人"
-                    options={kind === "BUY" || kind === "SELL" ? optionGroups[kind] : optionGroups.other}
+                    options={kind === "BUY" || kind === "SELL"
+                      ? (overrideFlags[kind] ? optionGroups.other : optionGroups[kind])
+                      : optionGroups.other}
                     onChange={(value) => onPeopleChanged(field.name, Array.isArray(value) ? value : [])}
                   />
                 </Form.Item>

@@ -207,7 +207,7 @@ const installmentCancelResult: InstallmentCancelResult = {
 const allocationRows: ProfitAllocation[] = [
   { id: 1, order_id: 1, user_id: 9, role: "OWNER", allocation_type: null, allocation_rate: "40" },
 ];
-// 按操作四项的存量数据：带 allocation_type 时弹窗走「买号/售出/运营/公司」视图。
+// 按操作四项的存量数据：带 allocation_type 时弹窗走「入库/售出/运营/公司」视图。
 const actionAllocationRows: ProfitAllocation[] = [
   { id: 1, order_id: 1, user_id: null, role: "BUYER", allocation_type: "BUY", allocation_rate: "30" },
   { id: 2, order_id: 1, user_id: null, role: "SALES", allocation_type: "SELL", allocation_rate: "40" },
@@ -760,7 +760,7 @@ describe("OrdersPage：订单分润", () => {
   });
 
   it("分润：只展示可分配动作，公司比例由规则配置补入", async () => {
-    // 空分润 → 只展示买号、售出、运营；公司 40% 隐藏并由规则配置自动补入。
+    // 空分润 → 只展示入库、售出、运营；公司 40% 隐藏并由规则配置自动补入。
     vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], { order_profit: "5000.00", allocatable_profit: "3000.00", company_rate: "40.00", action_candidates: { BUY: [11], SELL: [22], OPERATION: [33], COMPANY: [] } }));
     vi.mocked(ordersApi.get).mockResolvedValue({
       ...order1,
@@ -780,11 +780,11 @@ describe("OrdersPage：订单分润", () => {
     expect(within(modal).getByText(/可分配利润/)).toBeInTheDocument();
     expect(within(modal).getByText("3,000.00")).toBeInTheDocument();
     expect(within(modal).getAllByLabelText("比例")).toHaveLength(3);
-    for (const label of ["买号", "售出", "运营"]) {
+    for (const label of ["入库", "售出", "运营"]) {
       expect(within(modal).getByText(label)).toBeInTheDocument();
     }
     expect(within(modal).queryByText("公司")).toBeNull();
-    // 买号取建单操作人，售出取卖出表单操作人，运营取运营信息中的动作操作人，均自动带出。
+    // 入库取建单操作人，售出取卖出表单操作人，运营取运营信息中的动作操作人，均自动带出。
     expect(within(modal).getByText("回收员")).toBeInTheDocument();
     expect(within(modal).getByText("售出员")).toBeInTheDocument();
     expect(within(modal).getByText("运营员")).toBeInTheDocument();
@@ -825,8 +825,8 @@ describe("OrdersPage：订单分润", () => {
     await openRowMenu("HS-2026-0001", "分润配置");
     const modal = await modalOf(/分润 · HS-2026-0001/);
 
-    // 买号两人只占一行，人员多选后填写动作合计；比例随金额即时换算。
-    expect(within(modal).getByText("买号")).toBeInTheDocument();
+    // 入库两人只占一行，人员多选后填写动作合计；比例随金额即时换算。
+    expect(within(modal).getByText("入库")).toBeInTheDocument();
     expect(within(modal).getAllByLabelText("比例")).toHaveLength(3);
     const amounts = within(modal).getAllByLabelText("金额");
     fireEvent.change(amounts[0], { target: { value: "300.00" } });

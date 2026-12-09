@@ -60,8 +60,10 @@ def _form_responsible_label(
     form_extra: dict | None,
     user_names: dict[int, str],
     fallback: str | None,
+    *,
+    key: str = "business_responsible_ids",
 ) -> str | None:
-    values = (form_extra or {}).get("business_responsible_ids")
+    values = (form_extra or {}).get(key)
     if not isinstance(values, list):
         return fallback
     labels = [user_names[item] for item in values if isinstance(item, int) and item in user_names]

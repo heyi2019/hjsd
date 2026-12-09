@@ -14,7 +14,7 @@ from app.shared.order_access import get_order
 from app.shared.order_sale import order_sale_dates
 from app.shared.profit_allocation import order_allocation_block_reason
 from .calculation import calculate_distribution
-from .candidates import allocation_candidates
+from .candidates import allocation_candidates, allocation_override_flags
 from .listing import allocation_form_rows, summarize_allocations_by_type
 from .rules import rules_for_orders
 from .terms import allocation_terms, order_profit_of
@@ -71,6 +71,7 @@ def get_allocations_view(
         block_reason = "该订单利润分配已随工资结算锁定，不可更改"
     return {"items": items, "total": len(items), "totals_by_type": totals_by_type,
             "action_candidates": candidates,
+            "override_flags": allocation_override_flags(session),
             "company_rate_editable": rule is not None and rule.rule_type == "profit_allocation_rule_01", "sale_date": sale_date,
             "rule_configured": rule is not None, "profit_rule": rule.rule_type if rule else None,
             "allocation_allowed": block_reason is None, "allocation_block_reason": block_reason,

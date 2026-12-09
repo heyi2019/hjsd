@@ -68,6 +68,18 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
         item.id: item.display_name or item.username
         for item in db.scalars(select(User).where(User.id.in_(inventory_responsible_ids))).all()
     } if inventory_responsible_ids else {}
+    # 售出覆盖字段 sell_responsible_ids：台账「售卖操作人」优先显示分润售出收益人，
+    # 无覆盖值回退售出事件操作人（与入库「一起改」的对称口径）。
+    sell_responsible_ids = {
+        item
+        for source_order in orders
+        for item in ((source_order.form_extra or {}).get("sell_responsible_ids") or [])
+        if isinstance(item, int) and item > 0
+    }
+    sell_responsible_names = {
+        item.id: item.display_name or item.username
+        for item in db.scalars(select(User).where(User.id.in_(sell_responsible_ids))).all()
+    } if sell_responsible_ids else {}
 
     parties: dict[int, tuple[str, str, str | None, str, datetime, str, int]] = {}
     customers_by_order: dict[int, list[dict[str, str]]] = {}
@@ -129,7 +141,10 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             if sale_event
             else installment.created_at if installment else None
         )
-        sale_operator = (_selected_operator_label(sale_event, operator_names) or None) if sale_event else None
+        sale_operator = (
+            _form_responsible_label(order.form_extra, sell_responsible_names, None, key="sell_responsible_ids")
+            or ((_selected_operator_label(sale_event, operator_names) or None) if sale_event else None)
+        )
         inventory_entry_at = account.inventory_entry_at if account else None
         classification = classification_for_order_type(order.order_type) or {}
         business_operator = _form_responsible_label(order.form_extra, inventory_operator_names, None)

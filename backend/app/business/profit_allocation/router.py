@@ -68,6 +68,7 @@ def _allocation_response(view: dict) -> schemas.ProfitAllocationListOut:
         allocatable_profit=view["allocatable_profit"],
         totals_by_type=view["totals_by_type"],
         action_candidates=view["action_candidates"],
+        override_flags=view["override_flags"],
         form_rows=view["form_rows"],
     )
 

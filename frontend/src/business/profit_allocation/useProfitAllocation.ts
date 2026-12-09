@@ -25,6 +25,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
   const [savedRemainderRecipient, setSavedRemainderRecipient] = useState<RemainderRecipient | null>(null);
   /** 按操作分配时的动作执行人候选，来自建单/售出操作人和运营信息中的操作人。 */
   const [allocationCandidates, setAllocationCandidates] = useState<ActionAllocationCandidates>({ BUY: [], SELL: [], OPERATION: [], COMPANY: [] });
+  const [allocationOverrideFlags, setAllocationOverrideFlags] = useState<{ BUY: boolean; SELL: boolean; OPERATION: boolean }>({ BUY: true, SELL: true, OPERATION: false });
   const [actionOrder, setActionOrder] = useState<Order | null>(null);
   const [users, setUsers] = useState<Array<{ id: number; username: string; display_name: string; is_active: boolean }>>([]);
   const employeeOptions = users.map((item) => ({ value: item.id, label: item.display_name }));
@@ -56,6 +57,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
       setActionOrder(order);
       setUsers(userResult.filter((item) => item.is_active));
       setAllocationCandidates(candidates);
+      setAllocationOverrideFlags(result.override_flags ?? { BUY: true, SELL: true, OPERATION: false });
       setAllocationProfit(result.allocatable_profit ?? "0");
       setAllocationOrderProfit(result.order_profit);
       setCompanyRateEditable(result.company_rate_editable);
@@ -80,6 +82,6 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
   return {
     actionOrder, allocationCandidates, allocationForm, allocationIsLoss, companyRateEditable, companyRateConfigured, ruleConfigured, needsAdjustment, allocationBlockReason, savedRemainderRecipient,
     allocationOpen, allocationProfit, allocationOrderProfit, closeAllocations,
-    getAllocationSession, employeeOptions, openAllocations,
+    getAllocationSession, employeeOptions, openAllocations, allocationOverrideFlags,
   };
 }

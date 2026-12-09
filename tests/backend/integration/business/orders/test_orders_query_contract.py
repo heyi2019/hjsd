@@ -552,6 +552,23 @@ class TestGetAndListOrders:
         assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[0].id])} == {sale_hit.id}
         assert inventory_miss.id not in {order.id for order in list_orders(seeded_db, inventory_operator_ids=[users[0].id])}
 
+    def test_list_orders_sale_operator_prefers_sell_responsible_ids(self, seeded_db):
+        """台账售卖操作人优先显示分润覆盖字段 sell_responsible_ids，无覆盖值回退售出事件操作人。"""
+        users = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all())
+        # 售出事件操作人是 users[0]，但覆盖字段 sell_responsible_ids 改成 users[1]。
+        overridden = _order(seeded_db, form_extra={"sell_responsible_ids": [users[1].id]})
+        post_event(seeded_db, overridden.id, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
+        post_event(seeded_db, overridden.id, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
+        # 无覆盖值：回退售出事件操作人 users[0]。
+        plain = _order(seeded_db)
+        post_event(seeded_db, plain.id, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
+        post_event(seeded_db, plain.id, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
+
+        # 按售出操作人 users[1] 筛选：覆盖字段优先命中。
+        assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[1].id])} == {overridden.id}
+        # 按售出操作人 users[0] 筛选：无覆盖订单回退事件操作人命中，覆盖订单不再命中。
+        assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[0].id])} == {plain.id}
+
     def test_list_orders_mine_uses_inventory_or_sale_operator(self, seeded_db):
         users = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all())
         inventory_by_me = _order(seeded_db, form_extra={"business_responsible_ids": [users[0].id]})

@@ -730,6 +730,27 @@ def test_override_allowed_controls_writeback(seeded_db):
     assert "sell_responsible_ids" not in order.form_extra
 
 
+def test_allocation_view_returns_override_flags(seeded_db):
+    """视图返回各档位覆盖开关，未配置回退默认（入库/售出开、运营关）。"""
+    from app.domain.trade_models.form_config import OrderFormField
+    from app.settings.field_definitions.catalog_seed import seed_allocation_override_fields
+
+    order_id = _order_with_profit(seeded_db)
+    assert get_allocations_view(seeded_db, order_id)["override_flags"] == {
+        "BUY": True, "SELL": True, "OPERATION": False,
+    }
+
+    seed_allocation_override_fields(seeded_db, actor="pytest")
+    seeded_db.flush()
+    op_row = seeded_db.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == "ALLOCATION",
+        OrderFormField.field_key == "operation_responsible_ids",
+    ))
+    op_row.override_allowed = True
+    seeded_db.flush()
+    assert get_allocations_view(seeded_db, order_id)["override_flags"]["OPERATION"] is True
+
+
 @pytest.mark.parametrize(("buy", "sell", "amounts_changed", "expected_status"), [
     ("1000", "1000", False, 200),
     ("1000", "1000", True, 422),

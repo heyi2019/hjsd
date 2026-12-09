@@ -307,11 +307,12 @@ it("同名供货方先核对再建单，回执丢失时保留选择和请求键"
 });
 
 it("建单失败时错误落到弹窗内 ErrorBanner（不静默）", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof ordersApi.create>>) => void;
     vi.mocked(ordersApi.create).mockRejectedValueOnce({
       isAxiosError: true,
       response: { data: { code: "POOL_ROUTE_MISSING", message: "未配置唯一的默认资金账户" } },
       message: "Request failed",
-    });
+    }).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     await openTypedModal("TH");
     await chooseSupplier();
     await pickGame();
@@ -323,6 +324,10 @@ it("建单失败时错误落到弹窗内 ErrorBanner（不静默）", async () =
     await pickMainPool();
     await ui.click(screen.getByRole("button", { name: /创建订单/ }));
     expect(await screen.findByText(/设置 → 配置中心 → 业务主数据 → 资金账户/)).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: /创建订单/ }));
+    await waitFor(() => expect(ordersApi.create).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/设置 → 配置中心 → 业务主数据 → 资金账户/)).not.toBeInTheDocument();
+    await act(async () => { finish({ id: 31, order_no: "TH0031" } as never); });
   });
 
 it("FE-023：未售出的相同游戏账号由后端拒绝并保留表单", async () => {

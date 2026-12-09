@@ -125,6 +125,10 @@ export function CreateBusinessModal(props: {
     }
     const submittedSession = session.current();
     await write.run(async () => {
+      if (submitErrorVisible.current) {
+        submitErrorVisible.current = false;
+        setLoadError(null);
+      }
       let payload = confirmedPayload;
       try {
         // 判重已后移到后端（POST /orders）：未售出重复由后端返回 INVENTORY_ACCOUNT_IN_STOCK

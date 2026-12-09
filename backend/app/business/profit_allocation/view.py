@@ -45,6 +45,9 @@ def get_allocations_view(
         rates = {int(key): Decimal(value) for key, value in payroll_lock.snapshot["row_rates"].items()}
         needs_adjustment = False
     zero_profit = (Decimal(payroll_lock.snapshot["profit"]) == 0) if payroll_lock else terms["order_profit"] == 0
+    # 明细行只承载金额、不展示比例：正常利润下比例可由金额反推，故明细行 rate 恒填 0，
+    # 比例信息统一放到按类型汇总层 totals_by_type 承载（分润 UI 是「按动作四档」视图，
+    # 一个类型一行，比例天然是类型级汇总）。仅利润为 0 时金额无法反推，明细行才回退展示真实比例。
     items = [{"id": row.id, "order_id": order.id, "user_id": row.user_id, "role": row.role,
               "allocation_type": row.allocation_type, "allocation_rate": str(rates[row.id] if zero_profit else 0),
               "allocation_amount": str(amounts[row.id]), "total_rate": "0", "total_amount": "0"} for row in rows]
@@ -53,6 +56,8 @@ def get_allocations_view(
     for item in items:
         item.update(total_rate=str(total_rate), total_amount=str(total_amount))
     totals_by_type = summarize_allocations_by_type(items)
+    # 汇总层比例二次回填（明细行 rate 恒 0，此处才写入真实比例）：
+    # 有规则走余数口径——按各档真实比例累加；无规则按金额反推（金额 × 100 / 利润）。
     if not zero_profit:
         if use_remainder:
             for row in rows:

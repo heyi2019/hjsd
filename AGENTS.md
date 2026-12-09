@@ -21,7 +21,7 @@
 - **分润规则**：按售出日期匹配互不重叠的有效期，订单保留适用规则；规则一公司比例逐单填写，规则二按当期盈利/亏损公司比例执行，余数归最后实际配置人员。利润变化导致前序人员份额超额或固定金额方向不符时显示待调整，不自动缩减，不计入已确认分润合计。分期须已结清、已交付或已结案才能分润。未匹配规则允许售出但不能分润；新增有效期不得改写历史订单的公司比例。
 - **资金中心**：`finance/balances.py` 按收入 IN / 支出 OUT 汇总；业务名词全是「其中项」。内部划转 = 划出 OUT + 划入 IN（同 transfer_id）。`available = cash_balance`（押金占用已进 expense，不二次减）。工作室手工收支误录可确认删除，保留原凭证及删除审计，明细、笔数和汇总按有效流水计算。
 - **押金一套逻辑**：净额 = 收入 − 支出，+ 利润 / − 损失（**损失 = −利润，不是第二笔现金流出**）。交押金 OUT(DEPOSIT_HOLD)、实际退回 IN；误登记取消冲正入口已下线；判定用 `shared/order_amounts.py::business_cashflow_filter()`。
-- **押金两类账簿**：`deposits.ledger_type` 区分 `BUSINESS`（业务押金，合作方和来源订单均选填）与 `STUDIO`（工作室运营押金，合作方必填，**禁挂 source_order_id**）。两类押金均可选填客户，客户与合作方可同时填写。派生流水 HOLD/RELEASE/LOSS 及历史 CANCEL 同账簿；关联订单的业务押金，其占用和退回按收支计入订单利润及月度损益；未挂订单的押金不计入订单损益，**STUDIO 押金不进工作室收支面板**。两类押金均不二次扣可用余额。加押金列表列须三点联动：前端 tsx + `settings/lists/scopes.py` DEPOSITS registry + parity 测试。
+- **押金两类账簿**：`deposits.ledger_type` 区分 `BUSINESS`（业务押金，来源订单选填）与 `STUDIO`（工作室运营押金，**禁挂 source_order_id**）。两类合作方均遵循表单配置，缺失合作方时待关联；两类押金均可选填客户，客户与合作方可同时填写。派生流水 HOLD/RELEASE/LOSS 及历史 CANCEL 同账簿；关联订单的业务押金，其占用和退回按收支计入订单利润及月度损益；未挂订单的押金不计入订单损益，**STUDIO 押金不进工作室收支面板**。两类押金均不二次扣可用余额。加押金列表列须三点联动：前端 tsx + `settings/lists/scopes.py` DEPOSITS registry + parity 测试。
 - **返点与退款**：登记即确认收入；误登记可撤销（`REBATE_DELETE`）：保留原返点/事件/收入流水并生成等额反向冲销流水（`source_type='REVERSAL'` 回指原流水），不物理删除。真实退回登记实际退款流水（`POST /cashflows` 或 `POST /orders/{id}/cashflows`）。金额唯一取 `rebate_records.amount`；没有独立 `rate` 字段，不按费率反推金额。
 - **售出返点不限订单类型**：DG 代挂同样有售出返点；仅买号返点 BUY 限 HS/TH。
 - **DFQ 已下线**：仅 HS/TH/DG；零本金以 `OrderTypeDef.is_zero_principal` 布尔字段标记（当前仅 DG=true），不设 CapitalType 枚举；编号 HS/TH/DG+4、流水 ZC/SR+5、NTF≤9999。

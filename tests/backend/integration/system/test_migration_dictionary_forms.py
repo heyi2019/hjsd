@@ -27,7 +27,7 @@ from sqlalchemy import select, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0012"
+EXPECTED_HEAD = "0013"
 
 EXPECTED_TABLES = {
     "pools",
@@ -50,7 +50,7 @@ def test_custom_roles_migration_preserves_existing_users(migration_db):
     assert result.returncode == 0, result.stdout + result.stderr
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT role FROM users WHERE username='migration-role-user'")) == "VIEWER"
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
         assert connection.scalar(text("SELECT count(*) FROM custom_roles")) == 0
         assert connection.scalar(text("SELECT is_nullable FROM information_schema.columns WHERE table_name='custom_roles' AND column_name='is_active'")) == "NO"
 

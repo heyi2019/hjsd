@@ -4,7 +4,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
-from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from sqlalchemy import select
@@ -14,7 +13,7 @@ from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.domain.enums import AuditAction, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
-from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, get_installment
+from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, configured_reason, get_installment
 
 def extend_schedule(
     session: Session,
@@ -23,13 +22,14 @@ def extend_schedule(
     period_no: int,
     new_due_on: date,
     actor: str,
-    reason: str,
+    reason: str | None,
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
 ) -> InstallmentSchedule:
     """修改未收期次到期日，并通过审计保留原计划日期。"""
-    text_reason = required_text(reason, field="reason", message="展期必须填写原因")
+    context = {**(form_extra or {}), "new_due_on": new_due_on, "reason": reason, "period_no": period_no, "operator_user_ids": operator_user_ids}
+    text_reason = configured_reason(session, "INSTEXTEND", reason, context, "展期必须填写原因")
     installment = get_installment(session, installment_id, user, for_update=True)
     if installment.status in SCHEDULE_CLOSED_STATUSES:
         raise Validation("已结束的分期合约不能展期")

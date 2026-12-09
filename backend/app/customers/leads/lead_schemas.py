@@ -8,10 +8,10 @@ from app.core.schemas import RequestModel
 
 
 class LeadCreate(RequestModel):
-    customer_id: int = Field(gt=0)
-    request_type: str = Field(min_length=1, max_length=32)
+    customer_id: int | None = Field(default=None, gt=0)
+    request_type: str | None = Field(default=None, min_length=1, max_length=32)
     budget: Decimal | None = Field(default=None, ge=0)
-    target: str = Field(min_length=1, max_length=2000)
+    target: str | None = Field(default=None, min_length=1, max_length=2000)
     owner_id: int | None = Field(default=None, gt=0)
     note: str | None = Field(default=None, max_length=2000)
     extra_values: dict[str, Any] | None = None
@@ -19,6 +19,8 @@ class LeadCreate(RequestModel):
 
 
 class LeadUpdate(RequestModel):
+    customer_id: int | None = Field(default=None, gt=0)
+    request_type: str | None = Field(default=None, min_length=1, max_length=32)
     budget: Decimal | None = Field(default=None, ge=0)
     target: str | None = Field(default=None, min_length=1, max_length=2000)
     owner_id: int | None = Field(default=None, gt=0)
@@ -30,14 +32,14 @@ class LeadUpdate(RequestModel):
 class LeadConvert(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    order_no: str = Field(min_length=1, max_length=32)
+    order_no: str | None = Field(default=None, max_length=32)
     confirmed_order_no: str | None = Field(default=None, min_length=1, max_length=32)
     extra_values: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class LeadClose(RequestModel):
-    reason: str = Field(min_length=1, max_length=500)
+    reason: str | None = Field(default=None, max_length=500)
     extra_values: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
@@ -55,14 +57,15 @@ class LeadOut(BaseModel):
 
     id: int
     lead_no: str
-    customer_id: int
+    customer_id: int | None
     customer_display_name: str
-    request_type: str
+    request_type: str | None
     budget: Decimal | None = None
-    target: str
+    target: str | None
     status: str
     owner_id: int | None = None
     converted_order_id: int | None = None
+    pending_conversion: bool = False
     closed_reason: str | None = None
     note: str | None = None
     created_at: datetime

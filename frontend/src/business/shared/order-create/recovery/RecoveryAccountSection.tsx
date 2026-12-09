@@ -156,7 +156,7 @@ export function RecoveryAccountSection(props: {
           notFoundContent="没有匹配的库内选项"
         />
       </CfgItem>
-      <CfgItem alwaysActive alwaysRequired name={fieldNames.gameAccount} label="游戏账号" rules={[{ required: true, whitespace: true, message: "游戏账号必填" }]}>
+      <CfgItem name={fieldNames.gameAccount} label="游戏账号" rules={[{ required: true, whitespace: true, message: "游戏账号必填" }]}>
         <Input maxLength={128} placeholder="请输入游戏账号" />
       </CfgItem>
       <CfgItem name={fieldNames.gamePassword} label="账号密码" rules={[{ required: true, message: "账号密码必填" }]}>

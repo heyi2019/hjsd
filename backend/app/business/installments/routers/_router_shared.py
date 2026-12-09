@@ -10,7 +10,7 @@ from sqlalchemy import Integer, any_, cast, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
-from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.installment import Installment, InstallmentSchedule, PendingInstallmentPayment, PendingInstallmentCancellation
 from app.domain.trade_models.order import Order
 from app.business.installments.output_schema import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
 from app.business.installments import queries as inst_queries
@@ -84,6 +84,19 @@ def _installment_outputs(
     order_context = inst_queries.installment_order_context(db, list(orders.values()))
     today = date.today()
     item_ids = [item.id for item in items]
+    cancellations_by_installment: dict[int, list[dict[str, Any]]] = {}
+    for pending in db.scalars(select(PendingInstallmentCancellation).where(PendingInstallmentCancellation.installment_id.in_(item_ids), PendingInstallmentCancellation.completed_result.is_(None), PendingInstallmentCancellation.cancelled.is_(False)).order_by(PendingInstallmentCancellation.id)):
+        cancellations_by_installment.setdefault(pending.installment_id, []).append({"id": pending.id, "scope": pending.scope, "cancelled_on": pending.cancelled_on, "refund_amount": pending.refund_amount, "refund_pool_id": pending.refund_pool_id, "form_extra": pending.form_extra})
+    pending_by_installment: dict[int, list[dict[str, Any]]] = {}
+    pending_rows = db.execute(select(PendingInstallmentPayment, InstallmentSchedule.period_no).outerjoin(
+        InstallmentSchedule, InstallmentSchedule.id == PendingInstallmentPayment.schedule_id,
+    ).where(PendingInstallmentPayment.installment_id.in_(item_ids), PendingInstallmentPayment.pool_id.is_(None), PendingInstallmentPayment.cancelled.is_(False)).order_by(PendingInstallmentPayment.id)).all()
+    for pending, period_no in pending_rows:
+        pending_by_installment.setdefault(pending.installment_id, []).append({
+            "id": pending.id, "amount": pending.amount, "paid_on": pending.paid_on, "period_no": period_no,
+            "form_extra": pending.form_extra,
+            "scope": pending.scope,
+        })
     schedules: dict[int, list[ScheduleOut]] = {}
     dispositions_by_installment: dict[int, list] = {}
     if include_details:
@@ -123,6 +136,8 @@ def _installment_outputs(
             **item.__dict__,
             "operator": creators.get(item.created_by, item.created_by),
             "is_overdue": item.id in overdue_ids,
+            "pending_payments": pending_by_installment.get(item.id, []),
+            "pending_cancellations": cancellations_by_installment.get(item.id, []),
             "order": order_context[item.order_id],
             "schedules": schedules.get(item.id, []),
             "dispositions": [DispositionOut.model_validate(row) for row in dispositions_by_installment.get(item.id, [])],

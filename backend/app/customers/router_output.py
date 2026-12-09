@@ -26,7 +26,7 @@ def _lead_output(
     if creator_names is None:
         creator_names = actor_display_names(db, [item.created_by] if item.created_by else [])
     if customer_display_name is None:
-        customer = db.get(Customer, item.customer_id)
+        customer = db.get(Customer, item.customer_id) if item.customer_id is not None else None
         customer_display_name = customer.display_name if customer else ""
     if operation_operators is None:
         operators = list_operation_operators_bulk(

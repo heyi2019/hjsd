@@ -44,21 +44,29 @@ export const installmentsApi = {
     key: string,
   ) =>
     api
-      .post<{ installment: Installment; schedule: Schedule }>(
+      .post<{ installment: Installment; schedule: Schedule; pending_payment_id?: number | null }>(
         `/installments/${id}/payments`,
         payload,
         idempotencyConfig(key),
       )
       .then((r) => r.data),
-  cancel: (id: number, payload: { cancelled_on: string; reason: string; refund_amount: string; refund_pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string, origin?: "ORDER") =>
+  linkPendingPayment: (id: number, pendingId: number, pool_id: number, form_extra?: Record<string, unknown>) =>
+    api.post<{ installment: Installment; schedule: Schedule | null }>(`/installments/${id}/payments/pending/${pendingId}/link`, { pool_id, form_extra }).then((r) => r.data),
+  cancelPendingPayment: (id: number, pendingId: number) =>
+    api.delete(`/installments/${id}/payments/pending/${pendingId}`).then(() => undefined),
+  cancel: (id: number, payload: { cancelled_on: string; reason?: string; refund_amount?: string; refund_pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string, origin?: "ORDER") =>
     api.post<InstallmentCancelResult>(`/installments/${id}/${origin === "ORDER" ? "order-cancel" : "cancel"}`, payload, idempotencyConfig(key)).then((r) => r.data),
+  completePendingCancellation: (id: number, pendingId: number, payload: { refund_amount: string; refund_pool_id?: number; form_extra?: Record<string, unknown> }) =>
+    api.post<InstallmentCancelResult>(`/installments/${id}/cancellations/pending/${pendingId}/complete`, payload).then((r) => r.data),
+  discardPendingCancellation: (id: number, pendingId: number) =>
+    api.delete(`/installments/${id}/cancellations/pending/${pendingId}`).then(() => undefined),
   settleEarly: (id: number, payload: { paid_on: string; pool_id?: number; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
     api.post<Installment>(`/installments/${id}/settle-early`, payload, idempotencyConfig(key)).then((r) => r.data),
-  markDefault: (id: number, payload: { reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
+  markDefault: (id: number, payload: { reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
     api.post<Installment>(`/installments/${id}/default`, payload).then((r) => r.data),
-  waiveSchedule: (id: number, periodNo: number, payload: { amount: string; waived_on: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
+  waiveSchedule: (id: number, periodNo: number, payload: { amount: string; waived_on: string; reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
     api.post<Schedule>(`/installments/${id}/schedules/${periodNo}/waive`, payload, idempotencyConfig(key)).then((r) => r.data),
-  extendSchedule: (id: number, periodNo: number, payload: { new_due_on: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
+  extendSchedule: (id: number, periodNo: number, payload: { new_due_on: string; reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
     api.post<Schedule>(`/installments/${id}/schedules/${periodNo}/extend`, payload, idempotencyConfig(key)).then((r) => r.data),
   markOverdue: (asOf?: string) =>
     api.post<{ marked: number }>("/installments/mark-overdue", undefined, { params: asOf ? { as_of: asOf } : undefined }).then((r) => r.data),

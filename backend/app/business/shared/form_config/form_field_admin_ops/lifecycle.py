@@ -30,7 +30,8 @@ def set_order_form_field_active(
         raise Validation(f"业务必填字段「{definition.label}」不可停用", details={"field_key": definition.field_key})
     # 核心字段(locked)走前端硬编码 Section 渲染，不读 is_active；
     # 若允许停用则界面仍渲染可填、与「停用=不出现」语义矛盾，故禁止停用。
-    if not active and definition.locked:
+    configurable_field = (definition.order_type_code in {"HS", "TH", "DG"} and definition.field_key == "game_account") or (definition.order_type_code in {"INSTDEFAULT", "INSTWAIVE", "INSTEXTEND", "INSTCANCEL"} and definition.field_key == "reason") or (definition.order_type_code in {"INSTCANCEL", "INVCANCEL"} and definition.field_key in {"refund_amount", "refund_pool_id"}) or (definition.order_type_code, definition.field_key) in {("LEADCLOSE", "reason"), ("LEADCONVERT", "order_id"), ("LEAD", "customer_id"), ("LEAD", "request_type"), ("LEAD", "target"), ("INSTPAY", "pool_id"), ("INSTSETTLE", "pool_id")}
+    if not active and definition.locked and not configurable_field:
         raise Validation(
             f"核心字段「{definition.label}」已锁定，不可停用",
             details={"field_key": definition.field_key},

@@ -11,14 +11,14 @@ from app.domain.enums import CashflowSourceType, Direction
 from app.domain.cashflow_attributes import accounting_attribute_for_order_event
 from app.business.collaboration import create_cashflow
 from app.settings.field_definitions.pools import require_default_pool
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, EventType, InstallmentStatus, ScheduleStatus
-from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.installment import Installment, InstallmentSchedule, PendingInstallmentPayment
 from app.domain.trade_models.order import Order
 from ..queries import last_payment_pools
 from .._shared import _merge_form_extra, _restore_when_overdue_cleared, get_installment
@@ -46,6 +46,7 @@ def pay(
     operator_user_ids: list[int] | None = None,
     validate_form_fields: bool = True,
     user: CurrentUser | None = None,
+    pending_payment_id: int | None = None,
 ) -> tuple[Installment, InstallmentSchedule]:
     """收款：直接登记收入资金明细，不创建订单业务事件。"""
     installment = get_installment(session, installment_id, user, for_update=True)
@@ -86,14 +87,23 @@ def pay(
         )
 
     schedule = _pick_schedule(session, installment, period_no)
+    pending_conditions = [PendingInstallmentPayment.installment_id == installment.id,
+        PendingInstallmentPayment.pool_id.is_(None), PendingInstallmentPayment.cancelled.is_(False)]
+    if pending_payment_id is not None:
+        pending_conditions.append(PendingInstallmentPayment.id != pending_payment_id)
+    pending_total = to_money(session.scalar(select(func.coalesce(func.sum(PendingInstallmentPayment.amount), 0)).where(*pending_conditions)))
+    pending_period = to_money(session.scalar(select(func.coalesce(func.sum(PendingInstallmentPayment.amount), 0)).where(
+        *pending_conditions, PendingInstallmentPayment.schedule_id == schedule.id)))
+    if money + pending_total > remaining_total:
+        raise Validation("收款金额与待关联收款合计超过剩余应收")
     outstanding = (
         to_money(schedule.due_amount)
         - to_money(schedule.received_amount)
         - to_money(schedule.waived_amount)
     )
-    if money > outstanding:
+    if money + pending_period > outstanding:
         raise Validation(
-            f"第 {schedule.period_no} 期剩余应收 {outstanding}",
+            f"第 {schedule.period_no} 期可登记金额 {outstanding - pending_period}",
             code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
             details={"period_no": schedule.period_no, "outstanding": str(outstanding)},
         )
@@ -192,11 +202,15 @@ def _pick_schedule(
             )
         return schedule
     # 未指定期次：按到期日顺序取第一笔未收满的期次
+    reserved = select(func.coalesce(func.sum(PendingInstallmentPayment.amount), 0)).where(
+        PendingInstallmentPayment.schedule_id == InstallmentSchedule.id,
+        PendingInstallmentPayment.pool_id.is_(None), PendingInstallmentPayment.cancelled.is_(False),
+    ).correlate(InstallmentSchedule).scalar_subquery()
     schedule = session.scalars(
         select(InstallmentSchedule)
         .where(
             InstallmentSchedule.installment_id == installment.id,
-            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount
+            InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount + reserved
             < InstallmentSchedule.due_amount,
         )
         .order_by(InstallmentSchedule.due_on, InstallmentSchedule.period_no)

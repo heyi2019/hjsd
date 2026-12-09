@@ -344,7 +344,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(within(modal).getByText("C-LATER · 后续客户", { selector: ".ant-select-selection-item" })).toBeInTheDocument();
   });
 
-  it("新增需求核心字段在旧配置停用时仍展示并必填", async () => {
+  it("新增需求允许停用核心字段并保存", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
       { id: 1, order_type_code: "LEAD", field_key: "customer_id", label: "关联客户", field_type: "SELECT", required: false, is_active: false },
       { id: 2, order_type_code: "LEAD", field_key: "request_type", label: "需求类别", field_type: "SELECT", required: false, is_active: false },
@@ -353,12 +353,25 @@ describe("CustomerLeadPanel：客户需求池", () => {
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "新增需求" }));
     const modal = (await screen.findByText("新增客户需求")).closest(".ant-modal-content") as HTMLElement;
-    expect(await within(modal).findByLabelText("关联客户")).toBeInTheDocument();
-    expect(within(modal).getByLabelText("需求类别")).toBeInTheDocument();
-    expect(within(modal).getByLabelText("具体目标")).toBeInTheDocument();
+    await waitFor(() => expect(within(modal).queryByLabelText("关联客户")).not.toBeInTheDocument());
+    expect(within(modal).queryByLabelText("需求类别")).not.toBeInTheDocument();
+    expect(within(modal).queryByLabelText("具体目标")).not.toBeInTheDocument();
     await ui.click(within(modal).getByRole("button", { name: "创建需求" }));
-    await waitFor(() => expect(within(modal).getAllByText(/必填|请选择|请输入/).length).toBeGreaterThan(0));
-    expect(leadsApi.create).not.toHaveBeenCalled();
+    await waitFor(() => expect(leadsApi.create).toHaveBeenCalled());
+  });
+
+  it("缺失客户的需求可从列表补关联客户", async () => {
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{ ...leads[0], customer_id: null, customer_display_name: "" }]));
+    vi.mocked(leadsApi.update).mockResolvedValue(leads[0]);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const row = (await screen.findByText("LD-1")).closest("tr")!;
+    expect(within(row).getByText("待关联客户")).toBeVisible();
+    await ui.click(within(row).getByRole("button", { name: "补资料" }));
+    const modal = (await screen.findByText("补充需求资料")).closest(".ant-modal-content") as HTMLElement;
+    await ui.click(within(modal).getByLabelText("客户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" }));
+    await ui.click(within(modal).getByRole("button", { name: "保存资料" }));
+    await waitFor(() => expect(leadsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({ customer_id: 1 })));
   });
   it("新增需求时立即打开表单并等待客户名单", async () => {
     let finish!: (value: Customer[]) => void;
@@ -810,22 +823,46 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await waitFor(() => expect(message.success).toHaveBeenCalledWith(method === "close" ? "需求已关闭" : "需求已转单"));
   });
 
-  it.each([
-    { scope: "LEADCLOSE", key: "reason", label: "结案原因", action: "关闭", title: "关闭客户需求", submit: "确认关闭", method: "close" as const },
-    { scope: "LEADCONVERT", key: "order_id", label: "关联订单号", action: "转单", title: "需求转单", submit: "确认转单", method: "convert" as const },
-  ])("$scope 的核心字段即使旧配置停用且选填仍须填写", async ({ scope, key, label, action, title, submit, method }) => {
+  it("转单订单选填时留空保存为待关联", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
-      { id: 1, order_type_code: scope, field_key: key, label, field_type: "TEXT", options: null, required: false, is_active: false, sort_order: 10, locked: false, is_custom: false, note: null },
+      { id: 1, order_type_code: "LEADCONVERT", field_key: "order_id", label: "关联订单号", field_type: "TEXT", options: null, required: false, is_active: true, sort_order: 10, locked: false, is_custom: false, note: null },
     ] as never);
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     const row = (await screen.findByText("LD-1")).closest("tr")!;
-    await ui.click(within(row).getByRole("button", { name: action }));
-    const modal = screen.getByText(title).closest(".ant-modal-content") as HTMLElement;
-    const input = await within(modal).findByLabelText(label);
-    await ui.type(input, "   ");
-    await ui.click(within(modal).getByRole("button", { name: submit }));
-    await waitFor(() => expect(within(modal).getByText(/请输入/)).toBeVisible());
-    expect(leadsApi[method]).not.toHaveBeenCalled();
+    await ui.click(within(row).getByRole("button", { name: "转单" }));
+    const modal = screen.getByText("需求转单").closest(".ant-modal-content") as HTMLElement;
+    await within(modal).findByLabelText("关联订单号");
+    await ui.click(within(modal).getByRole("button", { name: "确认转单" }));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "", undefined, [1]));
+    await waitFor(() => expect(message.success).toHaveBeenCalledWith("已保存，待关联"));
+  });
+
+  it("待关联需求可补填订单，即使该字段已停用", async () => {
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{ ...leads[0], pending_conversion: true }]));
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      { id: 1, order_type_code: "LEADCONVERT", field_key: "order_id", label: "订单编号", field_type: "TEXT", required: false, is_active: false, sort_order: 10, locked: false, is_custom: false },
+    ] as never);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const row = (await screen.findByText("LD-1")).closest("tr")!;
+    expect(within(row).getByText("待关联订单")).toBeVisible();
+    await ui.click(within(row).getByRole("button", { name: "补关联" }));
+    const modal = screen.getByText("需求转单").closest(".ant-modal-content") as HTMLElement;
+    await ui.type(await within(modal).findByLabelText("订单编号"), "HS0001");
+    await ui.click(within(modal).getByRole("button", { name: "确认转单" }));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "HS0001", undefined, [1]));
+  });
+
+  it("关闭原因停用后不显示且允许提交", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      { id: 1, order_type_code: "LEADCLOSE", field_key: "reason", label: "关闭原因", field_type: "TEXT", options: null, required: false, is_active: false, sort_order: 10, locked: true, is_custom: false, note: null },
+    ] as never);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const row = (await screen.findByText("LD-1")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "关闭" }));
+    const modal = screen.getByText("关闭客户需求").closest(".ant-modal-content") as HTMLElement;
+    await waitFor(() => expect(within(modal).queryByLabelText("关闭原因")).not.toBeInTheDocument());
+    await ui.click(within(modal).getByRole("button", { name: "确认关闭" }));
+    await waitFor(() => expect(leadsApi.close).toHaveBeenCalledWith(1, undefined, undefined, [1]));
   });
 
   it("需求转单订单选项异常时提示并可重试", async () => {

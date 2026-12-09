@@ -96,12 +96,12 @@ class CustomerLead(Base, AuditMixin):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     lead_no: Mapped[str] = mapped_column(String(32), nullable=False)
-    customer_id: Mapped[int] = mapped_column(
-        ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False
+    customer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="RESTRICT"), nullable=True
     )
-    request_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    request_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
     budget: Mapped[object | None] = mapped_column(Amount, nullable=True)
-    target: Mapped[str] = mapped_column(Text, nullable=False)
+    target: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=LeadStatus.OPEN.value
     )
@@ -111,6 +111,7 @@ class CustomerLead(Base, AuditMixin):
     converted_order_id: Mapped[int | None] = mapped_column(
         ForeignKey("orders.id", ondelete="SET NULL"), nullable=True
     )
+    pending_conversion: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
     closed_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # LEAD/LEADCLOSE/LEADCONVERT 作用域自定义字段值。

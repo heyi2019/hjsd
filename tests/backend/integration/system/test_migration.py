@@ -42,11 +42,17 @@ def test_merged_0013_preserves_profit_override_configuration(migration_db):
     engine, _target, env = migration_db
     with engine.begin() as connection:
         connection.execute(text("UPDATE order_form_fields SET override_allowed = false WHERE order_type_code = 'ALLOCATION' AND field_key = 'business_responsible_ids'"))
+        connection.execute(text("UPDATE order_form_fields SET required = false WHERE order_type_code = 'INSTCANCEL' AND field_key = 'refund_amount'"))
+        connection.execute(text("DROP TABLE pending_installment_cancellations"))
+        connection.execute(text("ALTER TABLE pending_installment_payments DROP COLUMN cancelled"))
         connection.execute(text("UPDATE alembic_version SET version_num = '0012'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stderr
     with engine.connect() as connection:
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0013"
+        assert "cancelled" in _column_names(engine, "pending_installment_payments")
+        assert "pending_installment_cancellations" in inspect(engine).get_table_names()
+        assert connection.execute(text("SELECT required FROM order_form_fields WHERE order_type_code = 'INSTCANCEL' AND field_key = 'refund_amount'")).scalar_one() is False
         assert connection.execute(text("SELECT override_allowed FROM order_form_fields WHERE order_type_code = 'ALLOCATION' AND field_key = 'business_responsible_ids'")).scalar_one() is False
 
 
@@ -55,12 +61,18 @@ def test_merged_0013_adds_profit_override_column_to_old_database(migration_db):
     with engine.begin() as connection:
         connection.execute(text("DELETE FROM order_form_fields WHERE order_type_code = 'ALLOCATION' AND field_key IN ('business_responsible_ids', 'sell_responsible_ids', 'operation_responsible_ids')"))
         connection.execute(text("ALTER TABLE order_form_fields DROP COLUMN override_allowed"))
+        connection.execute(text("DROP TABLE pending_installment_payments"))
         connection.execute(text("ALTER TABLE customer_leads DROP COLUMN pending_conversion"))
+        for column in ("customer_id", "request_type", "target"):
+            connection.execute(text(f"ALTER TABLE customer_leads ALTER COLUMN {column} SET NOT NULL"))
         connection.execute(text("UPDATE alembic_version SET version_num = '0012'"))
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stderr
     with engine.connect() as connection:
+        assert "pending_installment_payments" in inspect(engine).get_table_names()
         assert "pending_conversion" in _column_names(engine, "customer_leads")
+        columns = {column["name"]: column for column in inspect(engine).get_columns("customer_leads")}
+        assert all(columns[name]["nullable"] for name in ("customer_id", "request_type", "target"))
         rows = dict(connection.execute(text("SELECT field_key, override_allowed FROM order_form_fields WHERE order_type_code = 'ALLOCATION' AND field_key IN ('business_responsible_ids', 'sell_responsible_ids', 'operation_responsible_ids')")).all())
         assert rows == {"business_responsible_ids": True, "sell_responsible_ids": True, "operation_responsible_ids": False}
 

@@ -27,6 +27,7 @@ type DepositWrite = Partial<Deposit> & {
 };
 
 export const depositsApi = {
+  linkCounterparty: (id: number, counterparty_id: number) => api.patch<Deposit>(`/deposits/${id}/counterparty`, { counterparty_id }).then((response) => response.data),
   page: (params: { limit: number; offset: number }) =>
     api.get<{ items: Deposit[]; total: number; limit: number; offset: number }>("/deposits/page", { params }).then((r) => r.data),
   create: (payload: DepositWrite, key: string) =>

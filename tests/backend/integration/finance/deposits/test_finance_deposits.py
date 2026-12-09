@@ -575,6 +575,32 @@ class TestDepositQueries:
 
 
 class TestDepositLedgerType:
+    def test_optional_counterparty_can_be_linked_after_full_return(self, seeded_client, seeded_db, headers):
+        from app.domain.trade_models.form_config import OrderFormField
+        seeded_db.add(OrderFormField(order_type_code="FUNDDEPOSIT", field_key="counterparty_id", label="合作方", field_type="SELECT", required=False, is_active=True, locked=True, is_custom=False, created_by="pytest", updated_by="pytest"))
+        seeded_db.commit()
+        payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(), "ledger_type": "STUDIO"}
+        created = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+        assert created.status_code == 201, created.text
+        deposit_id = created.json()["id"]
+        returned = seeded_client.post(f"/api/deposits/{deposit_id}/returns", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "100", "released_on": TODAY.isoformat()})
+        assert returned.status_code == 200, returned.text
+        before_flows = [(item.id, item.direction, item.amount) for item in seeded_db.scalars(select(Cashflow).where(Cashflow.source_type == "DEPOSIT", Cashflow.source_id == str(deposit_id)).order_by(Cashflow.id))]
+        party_id = deposit_counterparty(seeded_db)
+        seeded_db.commit()
+        linked = seeded_client.patch(f"/api/deposits/{deposit_id}/counterparty", headers=headers, json={"counterparty_id": party_id})
+        assert linked.status_code == 200, linked.text
+        assert linked.json()["counterparty_id"] == party_id and linked.json()["status"] == "RETURNED"
+        assert linked.json()["paid_amount"] == "100.00" and linked.json()["returned_amount"] == "100.00"
+        after_flows = [(item.id, item.direction, item.amount) for item in seeded_db.scalars(select(Cashflow).where(Cashflow.source_type == "DEPOSIT", Cashflow.source_id == str(deposit_id)).order_by(Cashflow.id))]
+        assert before_flows == after_flows and len(after_flows) == 2
+        repeated = seeded_client.patch(f"/api/deposits/{deposit_id}/counterparty", headers=headers, json={"counterparty_id": party_id})
+        assert repeated.status_code == 200, repeated.text
+        other_party = create_counterparty(seeded_db, display_name="另一合作方", type="PEER", actor="pytest")
+        seeded_db.commit()
+        conflict = seeded_client.patch(f"/api/deposits/{deposit_id}/counterparty", headers=headers, json={"counterparty_id": other_party.id})
+        assert conflict.status_code == 409, conflict.text
+
     """两类押金账簿：业务押金 BUSINESS / 工作室押金 STUDIO（2026-11-19）。"""
 
     @staticmethod

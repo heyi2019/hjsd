@@ -17,6 +17,8 @@ import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, ExportButton, Select, StatRow } from "../../shared/ui";
 import { useContractTableController } from "./useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
+import { PendingInstallmentPayments } from "./PendingInstallmentPayments";
+import { PendingInstallmentCancellations } from "./PendingInstallmentCancellations";
 
 function ContractTable({
   contractType,
@@ -105,6 +107,8 @@ function ContractTable({
     const operationOperators = row.operation_operators ?? [];
     return (
       <div className="installment-detail-stack">
+        {Boolean(row.pending_payments?.length) && <PendingInstallmentPayments row={row} permission={controller.paymentPermission} onSaved={load} />}
+        {Boolean(row.pending_cancellations?.length) && <PendingInstallmentCancellations row={row} permission={controller.paymentPermission} onSaved={load} />}
         <ErrorBanner error={operatorErrors[row.id]} />
         <DataTable<Schedule>
           mobileSummary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}

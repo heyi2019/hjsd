@@ -19,7 +19,9 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const convertFormId = useId();
   const customerSearch = useLeadCustomerSearch();
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<Lead | null>(null);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(createOpen ? "LEAD" : undefined);
+  const leadTypesUsable = leadTypesReady || Boolean(configReady && config.request_type && (!config.request_type.is_active || !config.request_type.required));
   const activeExtraCount = Object.values(config).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
   const [closeTarget, setCloseTarget] = useState<Lead | null>(null);
   const [convertTarget, setConvertTarget] = useState<Lead | null>(null);
@@ -40,15 +42,34 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const openCreate = () => {
     clearListError();
     write.clearError();
+    setEditTarget(null);
+    createForm.resetFields();
+    setCreateOpen(true);
+    customerSearch.open();
+  };
+
+  const openEdit = (lead: Lead) => {
+    clearListError();
+    write.clearError();
+    setEditTarget(lead);
+    createForm.setFieldsValue({ customer_id: lead.customer_id ?? undefined, request_type: lead.request_type ?? undefined,
+      target: lead.target ?? undefined, budget: lead.budget ?? undefined, note: lead.note ?? undefined, form_extra: lead.extra_values });
     setCreateOpen(true);
     customerSearch.open();
   };
 
   const createLead = async (values: Record<string, unknown>) => {
-    if (!configReady || customerSearch.loading || !employeesReady || !leadTypesReady) return;
+    if (!configReady || customerSearch.loading || !employeesReady || !leadTypesUsable) return;
     await write.run(async () => {
-      await leadsApi.create({ customer_id: Number(values.customer_id), request_type: values.request_type as string, budget: values.budget as string, target: values.target as string, note: values.note as string, extra_values: values.form_extra, operator_user_ids: values.operator_user_ids as number[] | undefined });
-      appMessage.success("客户需求已创建"); customerSearch.close(); setCreateOpen(false); createForm.resetFields(); await load();
+      const payload: Record<string, unknown> = { operator_user_ids: values.operator_user_ids as number[] | undefined };
+      for (const key of ["customer_id", "request_type", "budget", "target", "note"]) {
+        if (editTarget && editTarget.status !== "OPEN" && (!(key in editTarget) || editTarget[key as keyof Lead] != null)) continue;
+        if (key in values) payload[key] = key === "customer_id" && values[key] != null ? Number(values[key]) : values[key] ?? null;
+      }
+      if ((!editTarget || editTarget.status === "OPEN") && "form_extra" in values) payload.extra_values = values.form_extra;
+      if (editTarget) await leadsApi.update(editTarget.id, payload);
+      else await leadsApi.create(payload);
+      appMessage.success(editTarget ? "客户需求已更新" : "客户需求已创建"); customerSearch.close(); setCreateOpen(false); setEditTarget(null); createForm.resetFields(); await load();
     });
   };
   const closeLead = async (values: Record<string, unknown>) => {
@@ -67,21 +88,22 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
       const operatorIds = values.operator_user_ids as number[] | undefined;
       const extras = values.form_extra as Record<string, unknown> | undefined;
       const orderNo = String(values.order_id ?? "").trim().toUpperCase();
+      let saved: Lead;
       if (confirmationOrder === orderNo && values.confirm_cross === true) {
-        await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, orderNo);
+        saved = await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, orderNo);
       } else if (operatorIds?.length) {
-        await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds);
+        saved = await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds);
       } else {
-        await leadsApi.convert(convertTarget.id, orderNo, extras);
+        saved = await leadsApi.convert(convertTarget.id, orderNo, extras);
       }
       if (!convertSession.isCurrent(token)) return;
-      appMessage.success("需求已转单"); setConvertTarget(null); convertForm.resetFields(); await load();
+      appMessage.success(saved.pending_conversion || !orderNo ? "已保存，待关联" : "需求已转单"); setConvertTarget(null); convertForm.resetFields(); await load();
     });
   };
 
   return {
-    createFormId, closeFormId, convertFormId, customerSearch, createOpen, setCreateOpen,
-    config, configReady, configError, retryConfig, activeExtraCount,
+    createFormId, closeFormId, convertFormId, customerSearch, createOpen, setCreateOpen, editTarget, openEdit,
+    config, configReady, configError, retryConfig, activeExtraCount, leadTypesUsable,
     closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
     closeLabels, convertLabels, countExtra, write, confirmationOrder,
     createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,

@@ -13,12 +13,15 @@ from app.shared.scope import owner_scope_filter
 from app.shared.form_field_rules import validate_form_extra
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.errors import NotFound
+from app.core.errors import NotFound, Validation
 from app.core.money import to_money
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.domain.enums import InstallmentStatus
+from app.domain.foundation import Pool
+from app.domain.trade_models.form_config import OrderFormField
+from app.shared.form_field_value import field_is_required, has_field_value
 
 SCHEDULE_CLOSED_STATUSES = frozenset({
     InstallmentStatus.CANCELLED.value,
@@ -26,6 +29,22 @@ SCHEDULE_CLOSED_STATUSES = frozenset({
     InstallmentStatus.DELIVERED.value,
     InstallmentStatus.SETTLED.value,
 })
+
+
+def configured_reason(session: Session, scope: str, reason: str | None, context: Mapping[str, Any], message: str) -> str | None:
+    definition = session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == "reason"))
+    required = definition is None or (definition.is_active and field_is_required(definition, context))
+    if (reason is not None and not isinstance(reason, str)) or (required and not has_field_value(reason)):
+        raise Validation(message, details={"field": "reason"})
+    return reason.strip() if reason and reason.strip() else None
+
+
+def validate_refund_pool(session: Session, pool_id: int | None, user: CurrentUser | None) -> None:
+    if pool_id is None:
+        return
+    pool = session.get(Pool, pool_id)
+    if pool is None or pool.status != "ACTIVE" or (user is not None and not user.can_see_pool(pool_id)):
+        raise NotFound("退款账户不存在")
 
 
 def _restore_when_overdue_cleared(session: Session, installment: Installment) -> None:

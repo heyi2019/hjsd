@@ -1,5 +1,5 @@
 """库存台账查询优化 + 编号/中文标签模糊搜 GIN 索引 + 售出 note label 文案统一
-（性能、数据修正及分润操作人覆盖配置合并为单次迁移 0013）。
+（性能、数据修正、分润配置及待关联支持合并为单次迁移 0013）。
 
 本轮性能优化原拆成 0013/0014/0015 三次迁移，售出客户备注文案修正原为 0014，
 因都未上线，按「每次升级只 +1 个数据库迁移版本」纪律合并为单一 0013
@@ -34,9 +34,23 @@ def upgrade() -> None:
 
     # B：json → jsonb（幂等：已是 jsonb 则跳过；兼容全新库 create_all 已建 jsonb）
     bind = op.get_bind()
+    from app.domain.trade_models.installment import PendingInstallmentCancellation, PendingInstallmentPayment
+    PendingInstallmentPayment.__table__.create(bind, checkfirst=True)
+    PendingInstallmentCancellation.__table__.create(bind, checkfirst=True)
+    pending_columns = {column["name"] for column in inspect(bind).get_columns("pending_installment_payments")}
+    if "cancelled" not in pending_columns:
+        op.add_column("pending_installment_payments", sa.Column("cancelled", sa.Boolean(), nullable=False, server_default=sa.false()))
+    if "scope" not in pending_columns:
+        op.add_column("pending_installment_payments", sa.Column("scope", sa.String(16), nullable=False, server_default="INSTPAY"))
+    pending_columns_info = {column["name"]: column for column in inspect(bind).get_columns("pending_installment_payments")}
+    if not pending_columns_info["schedule_id"]["nullable"]:
+        op.alter_column("pending_installment_payments", "schedule_id", existing_type=sa.Integer(), nullable=True)
     lead_columns = {column["name"] for column in inspect(bind).get_columns("customer_leads")}
     if "pending_conversion" not in lead_columns:
         op.add_column("customer_leads", sa.Column("pending_conversion", sa.Boolean(), nullable=False, server_default=sa.false()))
+    for column in inspect(bind).get_columns("customer_leads"):
+        if column["name"] in {"customer_id", "request_type", "target"} and not column["nullable"]:
+            op.alter_column("customer_leads", column["name"], existing_type=column["type"], nullable=True)
     field_columns = {column["name"] for column in inspect(bind).get_columns("order_form_fields")}
     if "override_allowed" not in field_columns:
         op.add_column("order_form_fields", sa.Column("override_allowed", sa.Boolean(), nullable=False, server_default=sa.true()))
@@ -53,6 +67,21 @@ def upgrade() -> None:
              false, NULL, true, 60, true, false, 'OPERATOR', true, '分润保存时是否回写覆盖该操作人', 'system', 'system'),
             ('ALLOCATION', 'operation_responsible_ids', '运营操作人', 'MULTI_SELECT', NULL, NULL,
              false, NULL, true, 70, true, false, 'OPERATOR', false, '分润保存时是否回写覆盖该操作人', 'system', 'system')
+        ON CONFLICT (order_type_code, field_key) DO NOTHING
+    """)
+    op.execute("""
+        INSERT INTO order_form_fields (order_type_code, field_key, label, field_type, required, is_active,
+            sort_order, locked, is_custom, section, created_by, updated_by)
+        VALUES ('INSTPAY', 'pool_id', '本次收款账户', 'SELECT', true, true, 10, true, false, 'FINANCE', 'system', 'system'),
+               ('INSTSETTLE', 'pool_id', '本次收款账户', 'SELECT', true, true, 10, true, false, 'FINANCE', 'system', 'system'),
+               ('INSTDEFAULT', 'reason', '违约原因', 'TEXT', true, true, 10, true, false, 'OPERATION', 'system', 'system'),
+               ('INSTWAIVE', 'reason', '减免原因', 'TEXT', true, true, 10, true, false, 'OPERATION', 'system', 'system'),
+               ('INSTEXTEND', 'reason', '展期原因', 'TEXT', true, true, 10, true, false, 'OPERATION', 'system', 'system'),
+               ('INSTCANCEL', 'reason', '取消原因', 'TEXT', true, true, 10, true, false, 'OPERATION', 'system', 'system'),
+               ('INSTCANCEL', 'refund_amount', '实际退款金额', 'NUMBER', true, true, 20, true, false, 'FINANCE', 'system', 'system'),
+               ('INVCANCEL', 'refund_amount', '实际退款金额', 'NUMBER', true, true, 20, true, false, 'FINANCE', 'system', 'system'),
+               ('INSTCANCEL', 'refund_pool_id', '退款账户', 'SELECT', false, true, 30, true, false, 'FINANCE', 'system', 'system'),
+               ('INVCANCEL', 'refund_pool_id', '退款账户', 'SELECT', false, true, 30, true, false, 'FINANCE', 'system', 'system')
         ON CONFLICT (order_type_code, field_key) DO NOTHING
     """)
     order_columns = {column["name"]: column["type"] for column in inspect(bind).get_columns("orders")}

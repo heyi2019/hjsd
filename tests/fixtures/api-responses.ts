@@ -125,6 +125,7 @@ export function profitAllocationResponse<T extends ProfitAllocation>(
     allocatable_profit: overrides.order_profit ?? "0.00",
     totals_by_type: {},
     action_candidates: candidates,
+    override_flags: { BUY: true, SELL: true, OPERATION: false },
     form_rows: formRows,
     ...overrides,
   };

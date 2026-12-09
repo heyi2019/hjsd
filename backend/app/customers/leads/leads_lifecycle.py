@@ -6,15 +6,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.input_validation import required_text
-from app.core.errors import Conflict, NotFound
+from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, EntityType, LeadStatus
 from app.domain.parties import CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
+from app.domain.trade_models.form_config import OrderFormField
 from app.shared.audit import record_audit
 from app.shared.form_values import set_extra_values
 from app.shared.operation_operators import upsert_operation_operators
 from app.shared.scope import owner_scope_filter
+from app.shared.form_field_value import field_is_required, has_field_value
 
 from .leads_queries import get_lead
 
@@ -23,7 +25,7 @@ def convert_lead(
     session: Session,
     lead_id: int,
     *,
-    order_no: str,
+    order_no: str | None,
     confirmed_order_no: str | None = None,
     actor: str,
     user: CurrentUser | None = None,
@@ -33,7 +35,26 @@ def convert_lead(
     lead = get_lead(session, lead_id, user, for_update=True)
     if lead.status != LeadStatus.OPEN.value:
         raise Conflict("只有 OPEN 需求可以转单", details={"lead_no": lead.lead_no})
-    normalized_order_no = required_text(order_no, message="订单编号不能为空", field="order_no").upper()
+    normalized_order_no = (order_no or "").strip().upper()
+    definition = session.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == "LEADCONVERT", OrderFormField.field_key == "order_id",
+    ))
+    required = definition is None or (definition.is_active and field_is_required(definition, {**(extra_values or {}), "order_id": normalized_order_no}))
+    if required and not normalized_order_no:
+        raise Validation("订单编号不能为空", details={"field": "order_no"})
+    if not normalized_order_no:
+        saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
+                         values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
+                         context={"order_id": None, "order_no": None})
+        lead.pending_conversion = True
+        lead.updated_by = actor
+        session.flush()
+        record_audit(session, action=AuditAction.LEAD_CONVERT, entity_type="lead", entity_id=lead.lead_no,
+                     actor=actor, after={"status": lead.status, "pending_conversion": True,
+                                         **({"extra_values": saved_extras} if saved_extras else {})})
+        upsert_operation_operators(session, entity_type="lead", entity_id=lead.lead_no,
+                                   operation_key="CONVERT", actor=actor, operator_user_ids=operator_user_ids)
+        return lead
     scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
     stmt = select(Order).where(Order.order_no == normalized_order_no)
     if scope is not None:
@@ -42,6 +63,20 @@ def convert_lead(
     order = session.scalar(stmt.with_for_update(read=True, key_share=True).execution_options(populate_existing=True))
     if order is None:
         raise NotFound("订单不存在", details={"order_no": normalized_order_no})
+    if lead.customer_id is None:
+        saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
+                         values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
+                         context={"order_id": normalized_order_no, "order_no": normalized_order_no})
+        lead.converted_order_id = order.id
+        lead.pending_conversion = True
+        lead.updated_by = actor
+        session.flush()
+        record_audit(session, action=AuditAction.LEAD_CONVERT, entity_type="lead", entity_id=lead.lead_no,
+                     actor=actor, after={"status": lead.status, "pending_conversion": True, "order_no": order.order_no,
+                                         **({"extra_values": saved_extras} if saved_extras else {})})
+        upsert_operation_operators(session, entity_type="lead", entity_id=lead.lead_no,
+                                   operation_key="CONVERT", actor=actor, operator_user_ids=operator_user_ids)
+        return lead
     role_id = session.scalar(select(OrderCustomerRole.id).where(
         OrderCustomerRole.order_id == order.id, OrderCustomerRole.customer_id == lead.customer_id,
     ).limit(1).with_for_update(read=True))
@@ -56,6 +91,7 @@ def convert_lead(
                      values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
                      context={"order_id": normalized_order_no, "order_no": normalized_order_no})
     lead.status = LeadStatus.CONVERTED.value
+    lead.pending_conversion = False
     lead.converted_order_id = order.id
     lead.updated_by = actor
     session.flush()
@@ -85,7 +121,7 @@ def close_lead(
     session: Session,
     lead_id: int,
     *,
-    reason: str,
+    reason: str | None,
     actor: str,
     user: CurrentUser | None = None,
     extra_values: Mapping[str, Any] | None = None,
@@ -94,12 +130,21 @@ def close_lead(
     lead = get_lead(session, lead_id, user, for_update=True)
     if lead.status != LeadStatus.OPEN.value:
         raise Conflict("只有 OPEN 需求可以关闭", details={"lead_no": lead.lead_no})
-    normalized = required_text(reason, message="关闭需求必须填写原因", field="reason")
+    normalized = reason.strip() or None if reason is not None else None
+    definition = session.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == "LEADCLOSE", OrderFormField.field_key == "reason",
+    ))
+    required = definition is None or (definition.is_active and field_is_required(definition, {**(extra_values or {}), "reason": normalized}))
+    if required and not has_field_value(normalized):
+        raise Validation("关闭需求必须填写原因", details={"field": "reason"})
     before_extras = {key: (lead.form_extra or {}).get(key) for key in (extra_values or {})}
     saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
                      values=(extra_values or {}).items(), require_all=True, scope="LEADCLOSE",
                      context={"reason": normalized})
     lead.status = LeadStatus.CLOSED.value
+    if lead.pending_conversion:
+        lead.converted_order_id = None
+    lead.pending_conversion = False
     lead.closed_reason = normalized
     lead.updated_by = actor
     session.flush()

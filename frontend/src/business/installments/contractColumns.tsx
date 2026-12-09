@@ -1,6 +1,6 @@
 /** 分期合约表及期次表的列定义。 */
 import { Fragment, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { Space } from "antd";
+import { Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { FormInstance } from "antd";
 import type { Installment, Schedule } from "../../shared/api/types/installments";
@@ -116,7 +116,11 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
   ];
 
   const columns: ColumnsType<Installment> = [
-    { title: "合约号", dataIndex: "inst_no" },
+    { title: "合约号", dataIndex: "inst_no", render: (value: string, row) => <Space wrap>
+      <span>{value}</span>
+      {Boolean(row.pending_cancellations?.length) && <Typography.Text type="warning">待补退款资料</Typography.Text>}
+      {Boolean(row.pending_payments?.length) && <Typography.Text type="warning">待关联收款</Typography.Text>}
+    </Space> },
     {
       title: "订单",
       key: "order",

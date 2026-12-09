@@ -16,6 +16,7 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.shared.form_field_rules import validate_business_responsible, validate_compensation_required, validate_form_extra
 from app.shared.game_references import game_reference_labels
+from app.shared.form_field_value import field_is_required, has_field_value
 
 
 def _normalize_account_snapshot(snapshot: dict[str, Any], *, allow_missing_account: bool = False) -> dict[str, Any]:
@@ -96,6 +97,16 @@ def prepare_order_inputs(
     snapshot_extra = dict((account_snapshot or {}).get("extra_values") or {})
     submitted_extra = dict(form_extra or {})
     merged_extra = {**snapshot_extra, **submitted_extra}
+    if not historical_import and account_id is None:
+        account_field = session.scalar(select(OrderFormField).where(
+            OrderFormField.order_type_code == order_type,
+            OrderFormField.field_key == "game_account",
+            OrderFormField.is_active.is_(True),
+        ))
+        values = {**merged_extra, **(account_snapshot or {}), **(form_context or {})}
+        values["game_account"] = (account_snapshot or {}).get("game_account")
+        if account_field and field_is_required(account_field, values) and not has_field_value(values.get("game_account")):
+            raise Validation(f"字段 {account_field.label} 必填", details={"field_key": "game_account"})
     if account_snapshot is not None and "bound_phone" in account_snapshot and "bound_phone" not in merged_extra:
         merged_extra["bound_phone"] = account_snapshot.get("bound_phone")
     form_extra = validate_form_extra(

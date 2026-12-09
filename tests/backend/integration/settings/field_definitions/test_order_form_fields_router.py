@@ -85,6 +85,20 @@ def test_router_update_required_and_active(seeded_client, headers):
     assert dis.status_code == 200
     assert dis.json()["is_active"] is False
 
+@pytest.mark.parametrize("scope", ["INSTCANCEL", "INVCANCEL"])
+@pytest.mark.parametrize(("field_key", "field_type"), [("refund_amount", "NUMBER"), ("refund_pool_id", "SELECT")])
+def test_installment_refund_fields_can_be_configured_and_disabled(seeded_db, seeded_client, headers, scope, field_key, field_type):
+    row = OrderFormField(order_type_code=scope, field_key=field_key, label="退款字段", field_type=field_type,
+        required=True, is_active=True, locked=True, is_custom=False, created_by="pytest", updated_by="pytest")
+    seeded_db.add(row)
+    seeded_db.commit()
+    updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", headers=headers, json={"required": False})
+    assert updated.status_code == 200, updated.text
+    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
+    assert disabled.status_code == 200, disabled.text
+    assert disabled.json()["is_active"] is False
+
+
 def test_router_update_flow_direction_accepts_literal_string(seeded_client, headers):
     """编辑器保存资金流向性质时，Literal 值应按字符串传给领域层。"""
     created = seeded_client.post(
@@ -184,29 +198,42 @@ def test_router_locked_delete_rejected_400(seeded_client, seeded_db, headers):
 
 
 @pytest.mark.parametrize(("scope", "key"), [
-    ("HS", "game_account"), ("TH", "game_account"), ("DG", "game_account"),
     ("LEAD", "customer_id"), ("LEAD", "request_type"), ("LEAD", "target"),
-    ("LEADCLOSE", "reason"), ("LEADCONVERT", "order_id"),
 ])
-def test_required_core_fields_remain_active_and_required_in_legacy_configuration(seeded_client, seeded_db, headers, scope, key):
+def test_lead_fields_allow_optional_and_disabled_configuration(seeded_client, seeded_db, headers, scope, key):
     from app.settings.field_definitions.catalog_seed import seed_catalog
     seed_catalog(seeded_db, actor="pytest")
     row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == key))
-    row.is_active = False
-    row.required = False
-    row.locked = False
     seeded_db.commit()
     url = f"/api/order-form-fields/{row.id}"
-    listed = seeded_client.get("/api/order-form-fields", params={"order_type_code": scope, "include_inactive": "false"}, headers=headers)
-    assert listed.status_code == 200
-    field = next(item for item in listed.json() if item["field_key"] == key)
-    assert field["is_active"] is True and field["required"] is True and field["required_locked"] is True
-    assert seeded_client.patch(f"{url}/active", params={"active": "false"}, headers=headers).status_code == 422
-    assert seeded_client.patch(url, json={"required": False}, headers=headers).status_code == 422
-    assert seeded_client.patch(url, json={"required_when": {"field": "other", "op": "filled"}}, headers=headers).status_code == 422
-    renamed = seeded_client.patch(url, json={"label": "业务名称"}, headers=headers)
-    assert renamed.status_code == 200, renamed.text
-    assert renamed.json()["label"] == "业务名称" and renamed.json()["required_locked"] is True
+    updated = seeded_client.patch(url, json={"required": False}, headers=headers)
+    assert updated.status_code == 200, updated.text
+    disabled = seeded_client.patch(f"{url}/active", params={"active": "false"}, headers=headers)
+    assert disabled.status_code == 200, disabled.text
+
+@pytest.mark.parametrize("scope", ["HS", "TH", "DG"])
+def test_order_game_account_required_state_is_configurable(seeded_client, seeded_db, headers, scope):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == "game_account"))
+    seeded_db.commit()
+    response = seeded_client.patch(f"/api/order-form-fields/{row.id}", json={"required": False}, headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["required"] is False
+    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
+    assert disabled.status_code == 200, disabled.text
+
+
+def test_installment_payment_account_field_is_configurable(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "INSTPAY", OrderFormField.field_key == "pool_id"))
+    assert row is not None
+    seeded_db.commit()
+    updated = seeded_client.patch(f"/api/order-form-fields/{row.id}", headers=headers, json={"required": False})
+    assert updated.status_code == 200, updated.text
+    disabled = seeded_client.patch(f"/api/order-form-fields/{row.id}/active", params={"active": "false"}, headers=headers)
+    assert disabled.status_code == 200, disabled.text
 
 def test_router_delete_custom_ok(seeded_client, headers):
     created = seeded_client.post(

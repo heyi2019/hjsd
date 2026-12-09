@@ -128,6 +128,40 @@ class InstallmentSchedule(Base, TimestampMixin):
     )
 
 
+class PendingInstallmentPayment(Base, AuditMixin):
+    """尚未关联资金账户的收款草稿，不计入收款或资金流水。"""
+
+    __tablename__ = "pending_installment_payments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    installment_id: Mapped[int] = mapped_column(ForeignKey("installments.id", ondelete="RESTRICT"), nullable=False, index=True)
+    schedule_id: Mapped[int | None] = mapped_column(ForeignKey("installment_schedules.id", ondelete="RESTRICT"), nullable=True)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False, default="INSTPAY", server_default="INSTPAY")
+    amount: Mapped[object] = mapped_column(Amount, nullable=False)
+    paid_on: Mapped[date] = mapped_column(Date, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    form_extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    operator_user_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    pool_id: Mapped[int | None] = mapped_column(ForeignKey("pools.id", ondelete="RESTRICT"), nullable=True)
+    cancelled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
+
+
+class PendingInstallmentCancellation(Base, AuditMixin):
+    """缺少退款资料的取消申请；完成前不改变合约或资金。"""
+
+    __tablename__ = "pending_installment_cancellations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    installment_id: Mapped[int] = mapped_column(ForeignKey("installments.id", ondelete="RESTRICT"), nullable=False, index=True)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    cancelled_on: Mapped[date] = mapped_column(Date, nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    refund_amount: Mapped[object | None] = mapped_column(Amount, nullable=True)
+    refund_pool_id: Mapped[int | None] = mapped_column(ForeignKey("pools.id", ondelete="RESTRICT"), nullable=True)
+    form_extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    operator_user_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    completed_result: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    cancelled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
+
+
 class InstallmentDisposition(Base, AuditMixin):
     """逾期后的账号处置事实：回收或回收后的转售。"""
 

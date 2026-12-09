@@ -31,11 +31,11 @@ export function MobileLeadDetail({ id, parent, actions, fieldDefs }: { id: numbe
     {state.error ? <ErrorBanner error={state.error} onRetry={() => void load()} /> : state.loading ? <Spin aria-label="正在加载需求详情" /> : row &&
       <Descriptions column={1} bordered size="small">
         <Descriptions.Item label="需求编号">{row.lead_no}</Descriptions.Item>
-        <Descriptions.Item label="客户">{row.customer_display_name || row.customer_id}</Descriptions.Item>
+        <Descriptions.Item label="客户">{row.customer_display_name || row.customer_id || "待关联客户"}</Descriptions.Item>
         <Descriptions.Item label="需求类型">{configurableLabel("LEAD_TYPE", row.request_type)}</Descriptions.Item>
         <Descriptions.Item label="预算">{row.budget == null ? "—" : <MoneyText value={row.budget} />}</Descriptions.Item>
         <Descriptions.Item label="需求目标">{row.target || "—"}</Descriptions.Item>
-        <Descriptions.Item label="状态"><StatusTag status={row.status} optionSet="LEAD_STATUS" /></Descriptions.Item>
+        <Descriptions.Item label="状态"><StatusTag status={row.status} optionSet="LEAD_STATUS" label={row.pending_conversion ? (row.customer_id ? "待关联订单" : "待关联客户") : undefined} /></Descriptions.Item>
         <Descriptions.Item label="创建操作人">{operatorDisplayName(row.creator_display_name)}</Descriptions.Item>
         <Descriptions.Item label="备注">{row.note || "—"}</Descriptions.Item>
         <Descriptions.Item label="关闭原因">{row.closed_reason || "—"}</Descriptions.Item>

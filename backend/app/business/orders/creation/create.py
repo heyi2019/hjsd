@@ -146,13 +146,14 @@ def create_order(
     game_account = snap.get("game_account")
     game_type = snap.get("game_type")
 
-    if bind_inventory and account_id is None and game_account:
-        _assert_no_duplicate_inventory_account(
-            session,
-            game_account=game_account,
-            game_type=game_type,
-            confirm_repurchase=confirm_repurchase,
-        )
+    if bind_inventory and account_id is None:
+        if game_account:
+            _assert_no_duplicate_inventory_account(
+                session,
+                game_account=game_account,
+                game_type=game_type,
+                confirm_repurchase=confirm_repurchase,
+            )
         account_id = _create_inline_inventory_account(
             session, order_type=definition.code, game_account=game_account, actor=actor,
             game_type=game_type, game_password=snap.get("game_password"), channel_region=snap.get("channel_region"),

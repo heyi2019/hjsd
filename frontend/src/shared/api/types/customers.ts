@@ -141,17 +141,18 @@ export interface CounterpartyOrder {
 }
 
 export interface Lead {
+  pending_conversion?: boolean;
   note?: string | null;
   closed_reason?: string | null;
   extra_values?: Record<string, unknown>;
   order_profit?: string | null;
   id: number;
   lead_no: string;
-  customer_id: number;
+  customer_id: number | null;
   customer_display_name: string;
-  request_type: string;
+  request_type: string | null;
   budget?: string | null;
-  target: string;
+  target: string | null;
   status: string;
   created_by?: string | null;
   creator_display_name?: string | null;

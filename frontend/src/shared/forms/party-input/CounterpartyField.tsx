@@ -66,7 +66,7 @@ export function CounterpartyField({ required, selectedId, selectedLabel, permiss
       {Object.values(fields.config).filter((field) => field.is_active && field.is_custom)
         .sort((a, b) => a.sort_order - b.sort_order)
         .map((field) => <CustomFormField key={field.id} def={field} nested={{ field: "counterparty_input", extras: "extra_values" }} />)}
-    </> : <CfgItem name="counterparty_id" fixedLabel="合作方" alwaysActive alwaysRequired={required}
+    </> : <CfgItem name="counterparty_id" fixedLabel="合作方"
       rules={required ? [{ required: true, message: requiredMessage ?? "请选择合作方" }] : []}
       extra={options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
       <Select ref={picker} showSearch allowClear filterOption={false}

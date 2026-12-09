@@ -54,8 +54,8 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const employeeBanner = <ErrorBanner error={employeeError ? { message: "员工目录加载失败，请重新加载" } : null} onRetry={() => void reloadEmployees().catch(() => undefined)} retrying={employeesLoading} />;
   const {
-    createFormId, closeFormId, convertFormId, customerSearch, createOpen, setCreateOpen,
-    config, configReady, configError, retryConfig, activeExtraCount,
+    createFormId, closeFormId, convertFormId, customerSearch, createOpen, setCreateOpen, editTarget, openEdit,
+    config, configReady, configError, retryConfig, activeExtraCount, leadTypesUsable,
     closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
     closeLabels, convertLabels, countExtra, write, confirmationOrder,
     createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,
@@ -68,24 +68,28 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   }, [createOpen, createForm, leadTypes.options]);
 
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
+  const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2}>
+    {(!row.customer_id || !row.request_type || !row.target) && <PermissionButton permission="customer.update" size="small" onClick={() => openEdit(row)}>补资料</PermissionButton>}
+    {row.status === "OPEN" && <><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); setConvertTarget(row); }}>{row.pending_conversion ? "补关联" : "转单"}</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></>}
+  </Space>;
   const columns: ColumnsType<Lead> = [
     { title: "需求编号", dataIndex: "lead_no" },
-    { title: "客户", dataIndex: "customer_display_name", render: (v: string, row) => v || row.customer_id },
-    { title: "需求类型", dataIndex: "request_type", render: (v: string) => configurableLabel("LEAD_TYPE", v, REQUEST_TYPE_LABEL) },
+    { title: "客户", dataIndex: "customer_display_name", render: (v: string, row) => v || row.customer_id || "待关联客户" },
+    { title: "需求类型", dataIndex: "request_type", render: (v: string | null) => configurableLabel("LEAD_TYPE", v, REQUEST_TYPE_LABEL) },
     { title: "预算", dataIndex: "budget", align: "right", render: (v: string | null) => v ? <MoneyText value={v} /> : "-" },
     { title: "目标", dataIndex: "target" },
     { title: "状态", dataIndex: "status", render: (v: string, row) => (
       <>
-        <StatusTag status={v} optionSet="LEAD_STATUS" label={v === "OPEN" && !openStatusLabel ? "待跟进" : undefined} />
+        <StatusTag status={v} optionSet="LEAD_STATUS" label={row.pending_conversion ? (row.customer_id ? "待关联订单" : "待关联客户") : v === "OPEN" && !openStatusLabel ? "待跟进" : undefined} />
         {!mobile && <div><Typography.Text type="secondary"><small><span>订单利润</span> {row.order_profit == null ? "—" : <MoneyText value={row.order_profit} />}</small></Typography.Text></div>}
       </>
     ) },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
-    { title: "操作", key: "actions", render: (_v, row) => row.status === "OPEN" && canActOnLead ? <Space size={2}><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); setConvertTarget(row); }}>转单</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></Space> : null },
+    { title: "操作", key: "actions", render: (_v, row) => leadActions(row) },
   ];
 
   const createAction = (
-    <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady || !leadTypesReady}>创建需求</PermissionButton>
+    <PermissionButton permission={editTarget ? "customer.update" : "customer.create"} type="primary" htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady || !leadTypesUsable}>{editTarget ? "保存资料" : "创建需求"}</PermissionButton>
   );
 
   const closeActions = (
@@ -154,11 +158,11 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       )}
     </ListPanelCard></div>
     {mobileId && <MobileLeadDetail key={`${mobileId}:${detailRevision}`} id={mobileId} parent={location.state?.mobileParent ?? `/customers${location.search}`} fieldDefs={Object.values(config).filter((field) => field.is_custom)}
-      actions={(row) => row.status === "OPEN" && canActOnLead ? <Space size={2}><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); setConvertTarget(row); }}>转单</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></Space> : null} />}
+      actions={leadActions} />}
     {createOpen ? <BusinessActionModal
       mobileCard
       wrapClassName="customer-form-modal"
-      title="新增客户需求"
+      title={editTarget ? "补充需求资料" : "新增客户需求"}
       fieldCount={6 + activeExtraCount}
       open={createOpen}
       closable={!write.pending}
@@ -175,10 +179,10 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         <BusinessRegistrationForm id={createFormId} scope="LEAD" form={createForm} onFinish={createLead} disabled={write.pending}>
           <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
           <BusinessRegistrationSection title="需求信息">
-          <CfgItem name="customer_id" label="客户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择客户" }]}><Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={customerSearch.loading} onSearch={customerSearch.schedule} options={customerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} /></CfgItem>
-          <CfgItem name="request_type" label="需求类型" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
+          <CfgItem name="customer_id" label="客户" alwaysActive={Boolean(editTarget && !editTarget.customer_id)} rules={[{ required: true, message: "请选择客户" }]}><Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={customerSearch.loading} onSearch={customerSearch.schedule} options={customerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} /></CfgItem>
+          <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
           <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
-          <CfgItem name="target" label="需求目标" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
+          <CfgItem name="target" label="需求目标" alwaysActive={Boolean(editTarget && !editTarget.target)} rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
           <CfgItem name="note" label="备注"><Input.TextArea rows={2} /></CfgItem>
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           </BusinessRegistrationSection>
@@ -208,7 +212,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} id={closeFormId} scope="LEADCLOSE" form={closeForm} onFinish={closeLead}>
           <BusinessRegistrationSection title="关闭信息">
-          <CfgItem name="reason" label="关闭原因" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请输入关闭原因" }]}><Input.TextArea rows={3} /></CfgItem>
+          <CfgItem name="reason" label="关闭原因" rules={[{ required: true, whitespace: true, message: "请输入关闭原因" }]}><Input.TextArea rows={3} /></CfgItem>
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           </BusinessRegistrationSection>
           <CustomFieldSection testIdSuffix="lead-close" />

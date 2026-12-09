@@ -10,7 +10,7 @@ class OrderAccountSnapshot(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
-    game_account: str = Field(min_length=1, max_length=128)
+    game_account: str | None = Field(default=None, max_length=128)
     game_type: str | None = Field(default=None, max_length=64)
     game_password: Annotated[str, StringConstraints(strip_whitespace=False, max_length=256)] | None = None
     camp_account: str | None = Field(default=None, max_length=128)

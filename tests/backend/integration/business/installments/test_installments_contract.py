@@ -33,6 +33,266 @@ TODAY = date(2026, 10, 12)
 PAST = date(2026, 9, 1)
 
 
+def test_unassigned_payment_is_pending_until_pool_is_linked(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    seeded_db.add(OrderFormField(order_type_code="INSTPAY", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    key = {**headers, "Idempotency-Key": uuid4().hex}
+    url = f"/api/installments/{contract.id}/payments"
+    pending = seeded_client.post(url, headers=key, json={"amount": "20", "paid_on": TODAY.isoformat()})
+    assert pending.status_code == 200, pending.text
+    pending_id = pending.json()["pending_payment_id"]
+    assert pending.json()["installment"]["pending_payments"][0]["id"] == pending_id
+    repeat = seeded_client.post(url, headers=key, json={"amount": "20", "paid_on": TODAY.isoformat()})
+    assert repeat.json()["pending_payment_id"] == pending_id
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)) is None
+    seeded_db.refresh(contract)
+    assert contract.paid_amount == Decimal("0")
+    linked = seeded_client.post(f"/api/installments/{contract.id}/payments/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
+    assert linked.status_code == 200, linked.text
+    assert Decimal(linked.json()["installment"]["paid_amount"]) == Decimal("20")
+    assert linked.json()["installment"]["pending_payments"] == []
+    again = seeded_client.post(f"/api/installments/{contract.id}/payments/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
+    assert again.status_code == 200, again.text
+    flows = seeded_db.execute(select(Cashflow.pool_id, Cashflow.amount).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)).all()
+    assert flows == [(2, Decimal("20"))]
+
+
+def test_pending_payment_reserves_capacity_until_cancelled(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    seeded_db.add(OrderFormField(order_type_code="INSTPAY", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}/payments"
+    pending = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "80", "paid_on": TODAY.isoformat()})
+    assert pending.status_code == 200, pending.text
+    pending_id = pending.json()["pending_payment_id"]
+    excess = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "30", "paid_on": TODAY.isoformat(), "pool_id": 2})
+    assert excess.status_code == 422, excess.text
+    waived = seeded_client.post(f"/api/installments/{contract.id}/schedules/1/waive", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "30", "waived_on": TODAY.isoformat(), "reason": "测试"})
+    assert waived.status_code == 422, waived.text
+    terminated = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "测试", "refund_amount": "0"})
+    assert terminated.status_code == 409, terminated.text
+    cancelled = seeded_client.delete(f"{url}/pending/{pending_id}", headers=headers)
+    assert cancelled.status_code == 204, cancelled.text
+    posted = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "30", "paid_on": TODAY.isoformat(), "pool_id": 2})
+    assert posted.status_code == 200, posted.text
+    rejected = seeded_client.post(f"{url}/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
+    assert rejected.status_code == 409, rejected.text
+
+
+def test_automatic_period_skips_fully_reserved_pending_period(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=2, per_period="100")
+    seeded_db.add(OrderFormField(order_type_code="INSTPAY", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}/payments"
+    first = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "100", "paid_on": TODAY.isoformat()})
+    assert first.status_code == 200, first.text
+    second = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "20", "paid_on": TODAY.isoformat(), "pool_id": 2})
+    assert second.status_code == 200, second.text
+    assert second.json()["schedule"]["period_no"] == 2
+
+
+def test_early_settlement_without_account_waits_for_link(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=2, per_period="100")
+    seeded_db.add(OrderFormField(order_type_code="INSTSETTLE", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}"
+    key = {**headers, "Idempotency-Key": uuid4().hex}
+    pending = seeded_client.post(f"{url}/settle-early", headers=key, json={"paid_on": TODAY.isoformat()})
+    assert pending.status_code == 200, pending.text
+    pending_id = pending.json()["settlement_pending_id"]
+    assert Decimal(pending.json()["paid_amount"]) == 0
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)) is None
+    assert seeded_client.post(f"{url}/settle-early", headers=key, json={"paid_on": TODAY.isoformat()}).json()["settlement_pending_id"] == pending_id
+    listed = seeded_client.get("/api/installments", headers=headers).json()["items"]
+    saved = next(item for item in listed if item["id"] == contract.id)["pending_payments"]
+    assert any(item["id"] == pending_id and item["scope"] == "INSTSETTLE" and item["period_no"] is None for item in saved)
+    blocked = seeded_client.post(f"{url}/payments", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "1", "paid_on": TODAY.isoformat(), "pool_id": 2})
+    assert blocked.status_code in (409, 422)
+    linked = seeded_client.post(f"{url}/payments/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
+    assert linked.status_code == 200, linked.text
+    assert Decimal(linked.json()["installment"]["paid_amount"]) == Decimal("200")
+    repeated = seeded_client.post(f"{url}/payments/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
+    assert repeated.status_code == 200, repeated.text
+    flows = seeded_db.execute(select(Cashflow.pool_id, Cashflow.amount).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)).all()
+    assert len(flows) == 2 and sum((amount for _, amount in flows), Decimal(0)) == Decimal("200")
+
+
+def test_pending_settlement_requires_newly_triggered_fields_and_can_be_cancelled(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    seeded_db.add_all([
+        OrderFormField(order_type_code="INSTSETTLE", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"),
+        OrderFormField(order_type_code="INSTSETTLE", field_key="receipt", label="结清凭据", field_type="TEXT", required=False, required_when={"field": "pool_id", "op": "filled"}, is_active=True, is_custom=True, created_by="pytest", updated_by="pytest"),
+    ])
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}"
+    pending = seeded_client.post(f"{url}/settle-early", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"paid_on": TODAY.isoformat()})
+    assert pending.status_code == 200, pending.text
+    pending_id = pending.json()["settlement_pending_id"]
+    link_url = f"{url}/payments/pending/{pending_id}/link"
+    assert seeded_client.post(link_url, headers=headers, json={"pool_id": 2}).status_code == 422
+    cancelled = seeded_client.delete(f"{url}/payments/pending/{pending_id}", headers=headers)
+    assert cancelled.status_code == 204, cancelled.text
+    assert seeded_client.post(link_url, headers=headers, json={"pool_id": 2, "form_extra": {"receipt": "凭据"}}).status_code == 409
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no)) is None
+
+
+def test_default_reason_follows_form_configuration(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    contract.status = "OVERDUE"
+    field = OrderFormField(order_type_code="INSTDEFAULT", field_key="reason", label="违约原因", field_type="TEXT", required=True, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}/default"
+    assert seeded_client.post(url, headers=headers, json={}).status_code == 422
+    field.required = False
+    seeded_db.commit()
+    response = seeded_client.post(url, headers=headers, json={})
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "DEFAULTED"
+
+
+@pytest.mark.parametrize(("scope", "action", "payload"), [
+    ("INSTWAIVE", "waive", {"amount": "10", "waived_on": "2026-10-13"}),
+    ("INSTEXTEND", "extend", {"new_due_on": "2099-01-01"}),
+])
+def test_schedule_reason_follows_form_configuration(seeded_db, seeded_client, headers, scope, action, payload):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    field = OrderFormField(order_type_code=scope, field_key="reason", label="原因", field_type="TEXT", required=True, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}/schedules/1/{action}"
+    assert seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload).status_code == 422
+    field.required = False
+    seeded_db.commit()
+    response = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize(("scope", "action"), [("INSTCANCEL", "cancel"), ("INVCANCEL", "order-cancel")])
+def test_cancellation_reason_follows_form_configuration(seeded_db, seeded_client, headers, scope, action):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    field = OrderFormField(order_type_code=scope, field_key="reason", label="取消原因", field_type="TEXT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    seeded_db.commit()
+    response = seeded_client.post(f"/api/installments/{contract.id}/{action}", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "refund_amount": "0"})
+    assert response.status_code == 200, response.text
+    assert response.json()["installment"]["status"] == "CANCELLED"
+
+
+@pytest.mark.parametrize(("scope", "action"), [("INSTCANCEL", "cancel"), ("INVCANCEL", "order-cancel")])
+def test_cancellation_missing_refund_details_can_be_completed_later(seeded_db, seeded_client, headers, scope, action):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    inst_pay(seeded_db, contract.id, amount=Decimal("50"), paid_on=TODAY, period_no=1, actor="pytest", pool_id=2)
+    seeded_db.add_all([OrderFormField(order_type_code=scope, field_key=key, label=label, field_type=kind, required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest") for key, label, kind in [("refund_amount", "退款金额", "NUMBER"), ("refund_pool_id", "退款账户", "SELECT")]])
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}"
+    request_headers = {**headers, "Idempotency-Key": uuid4().hex}
+    payload = {"cancelled_on": TODAY.isoformat(), "reason": "客户取消"}
+    pending = seeded_client.post(f"{url}/{action}", headers=request_headers, json=payload)
+    assert pending.status_code == 200, pending.text
+    pending_id = pending.json()["pending_cancellation_id"]
+    assert pending_id and pending.json()["installment"]["status"] != "CANCELLED"
+    assert seeded_client.post(f"{url}/{action}", headers=request_headers, json=payload).json()["pending_cancellation_id"] == pending_id
+    competing = seeded_client.post(f"{url}/{action}", headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "refund_amount": "0"})
+    assert competing.status_code == 409
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.category == "REFUND", Cashflow.source_id == contract.inst_no)) is None
+    listed = seeded_client.get("/api/installments", headers=headers).json()["items"]
+    assert any(item["id"] == pending_id for row in listed if row["id"] == contract.id for item in row["pending_cancellations"])
+    link_url = f"{url}/cancellations/pending/{pending_id}/complete"
+    assert seeded_client.post(link_url, headers=headers, json={"refund_amount": "0", "refund_pool_id": 999999}).status_code == 404
+    completed = seeded_client.post(link_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2})
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["installment"]["status"] == "CANCELLED"
+    assert seeded_client.post(link_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2}).status_code == 200
+    assert seeded_client.post(link_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2, "form_extra": {"receipt": "changed"}}).status_code == 409
+    flows = seeded_db.execute(select(Cashflow.amount).where(Cashflow.category == "REFUND", Cashflow.source_id == contract.inst_no)).all()
+    assert flows == [(Decimal("30"),)]
+
+
+def test_pending_cancellation_missing_account_can_be_discarded(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    inst_pay(seeded_db, contract.id, amount=Decimal("50"), paid_on=TODAY, period_no=1, actor="pytest", pool_id=2)
+    seeded_db.add(OrderFormField(order_type_code="INSTCANCEL", field_key="refund_pool_id", label="退款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}"
+    pending = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "30"})
+    assert pending.status_code == 200, pending.text
+    pending_id = pending.json()["pending_cancellation_id"]
+    assert seeded_client.delete(f"{url}/cancellations/pending/{pending_id}", headers=headers).status_code == 204
+    completed = seeded_client.post(f"{url}/cancellations/pending/{pending_id}/complete", headers=headers, json={"refund_amount": "30", "refund_pool_id": 2})
+    assert completed.status_code == 409
+    direct = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "0"})
+    assert direct.status_code == 200, direct.text
+
+
+def test_configured_required_refund_account_is_enforced_even_for_zero(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    seeded_db.add(OrderFormField(order_type_code="INSTCANCEL", field_key="refund_pool_id", label="退款账户", field_type="SELECT", required=True, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    response = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "0"})
+    assert response.status_code == 422
+
+
+def test_pending_cancellation_requires_fields_triggered_by_refund_account(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    inst_pay(seeded_db, contract.id, amount=Decimal("50"), paid_on=TODAY, period_no=1, actor="pytest", pool_id=2)
+    seeded_db.add_all([
+        OrderFormField(order_type_code="INSTCANCEL", field_key="refund_pool_id", label="退款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, created_by="pytest", updated_by="pytest"),
+        OrderFormField(order_type_code="INSTCANCEL", field_key="receipt", label="退款凭据", field_type="TEXT", required=False, required_when={"field": "refund_pool_id", "op": "filled"}, is_active=True, is_custom=True, created_by="pytest", updated_by="pytest"),
+    ])
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}"
+    pending = seeded_client.post(f"{url}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "取消", "refund_amount": "30"})
+    assert pending.status_code == 200, pending.text
+    complete_url = f"{url}/cancellations/pending/{pending.json()['pending_cancellation_id']}/complete"
+    assert seeded_client.post(complete_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2}).status_code == 422
+    completed = seeded_client.post(complete_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2, "form_extra": {"receipt": "凭据A"}})
+    assert completed.status_code == 200, completed.text
+
+
+def test_pending_link_can_complete_fields_required_by_selected_pool(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from uuid import uuid4
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    seeded_db.add_all([
+        OrderFormField(order_type_code="INSTPAY", field_key="pool_id", label="收款账户", field_type="SELECT", required=False, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"),
+        OrderFormField(order_type_code="INSTPAY", field_key="receipt", label="收款凭据", field_type="TEXT", required=False, required_when={"field": "pool_id", "op": "filled"}, is_active=True, is_custom=True, created_by="pytest", updated_by="pytest"),
+    ])
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}/payments"
+    pending = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "20", "paid_on": TODAY.isoformat()})
+    assert pending.status_code == 200, pending.text
+    pending_id = pending.json()["pending_payment_id"]
+    missing = seeded_client.post(f"{url}/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
+    assert missing.status_code == 422
+    linked = seeded_client.post(f"{url}/pending/{pending_id}/link", headers=headers, json={"pool_id": 2, "form_extra": {"receipt": "凭据A"}})
+    assert linked.status_code == 200, linked.text
+
+
 def test_installments_page_limits_results_and_preserves_total(seeded_client, seeded_db, headers):
     contracts = [_contract(seeded_db, _order(seeded_db).id) for _ in range(11)]
     contracts[0].status = "CANCELLED"

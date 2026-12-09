@@ -30,6 +30,112 @@ from app.settings.field_definitions.seeds import seed_foundation
 pytestmark = pytest.mark.db
 
 
+def test_concurrent_pending_cancellation_completion_refunds_only_once(v1_engine):
+    from app.business.installments.operation_schema import PendingCancellationCompleteIn
+    from app.business.installments.routers.payments_router import complete_pending_cancellation
+    from app.core.security import DEV_USERS
+    from app.domain.trade_models.installment import PendingInstallmentCancellation
+
+    database = f"heijin_installment_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        Base.metadata.create_all(engine)
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            session.add(User(username="pytest", display_name="测试", password_hash="test", role="ADMIN", owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True))
+            session.flush()
+            order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+            contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
+            pay(session, contract.id, amount=Decimal("50"), paid_on=date(2026, 11, 1), period_no=1, actor="pytest", pool_id=1)
+            pending = PendingInstallmentCancellation(installment_id=contract.id, scope="INSTCANCEL", cancelled_on=date(2026, 11, 1), reason="取消", operator_user_ids=[1], created_by="pytest", updated_by="pytest")
+            session.add(pending)
+            session.flush()
+            contract_id, contract_no, pending_id = contract.id, contract.inst_no, pending.id
+            session.commit()
+        waiting = Event()
+        payload = PendingCancellationCompleteIn(refund_amount=Decimal("30"), refund_pool_id=1)
+        def complete_again():
+            with factory() as session:
+                connection = session.connection()
+                def observe(_conn, _cursor, statement, _parameters, _context, _many):
+                    if "for update" in statement.lower() and "installments" in statement.lower():
+                        waiting.set()
+                event.listen(connection, "before_cursor_execute", observe)
+                complete_pending_cancellation(contract_id, pending_id, payload, db=session, user=DEV_USERS["admin"])
+                session.commit()
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            complete_pending_cancellation(contract_id, pending_id, payload, db=first, user=DEV_USERS["admin"])
+            future = executor.submit(complete_again)
+            assert waiting.wait(10)
+            assert not future.done()
+            first.commit()
+            future.result(timeout=10)
+        with factory() as session:
+            flows = session.execute(select(Cashflow.amount).where(Cashflow.source_id == contract_no, Cashflow.category == "REFUND")).all()
+            assert flows == [(Decimal("30"),)]
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+        admin.dispose()
+
+
+def test_concurrent_pending_payment_links_post_only_once(v1_engine):
+    from app.business.installments.repayments.pending import link_pending_payment
+    from app.core.security import DEV_USERS
+    from app.domain.trade_models.installment import InstallmentSchedule, PendingInstallmentPayment
+
+    database = f"heijin_installment_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=4)
+    try:
+        Base.metadata.create_all(engine)
+        factory = sessionmaker(bind=engine, autoflush=False)
+        with factory() as session:
+            seed_foundation(session, actor="pytest", include_example_data=True)
+            session.add(User(username="pytest", display_name="测试", password_hash="test", role="ADMIN", owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True))
+            session.flush()
+            order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
+            contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
+            schedule = session.scalar(select(InstallmentSchedule).where(InstallmentSchedule.installment_id == contract.id, InstallmentSchedule.period_no == 1))
+            pending = PendingInstallmentPayment(installment_id=contract.id, schedule_id=schedule.id, amount=Decimal("20"), paid_on=date(2026, 11, 1), operator_user_ids=[1], created_by="pytest", updated_by="pytest")
+            session.add(pending)
+            session.flush()
+            contract_id, contract_no, pending_id = contract.id, contract.inst_no, pending.id
+            session.commit()
+        waiting = Event()
+        def second_link():
+            with factory() as session:
+                connection = session.connection()
+                def observe(_conn, _cursor, statement, _parameters, _context, _many):
+                    if "for update" in statement.lower() and "installments" in statement.lower():
+                        waiting.set()
+                event.listen(connection, "before_cursor_execute", observe)
+                link_pending_payment(session, contract_id, pending_id, 1, actor="pytest", user=DEV_USERS["admin"])
+                session.commit()
+        with factory() as first, ThreadPoolExecutor(max_workers=1) as executor:
+            link_pending_payment(first, contract_id, pending_id, 1, actor="pytest", user=DEV_USERS["admin"])
+            future = executor.submit(second_link)
+            assert waiting.wait(10)
+            assert not future.done()
+            first.commit()
+            future.result(timeout=10)
+        with factory() as session:
+            flows = session.scalars(select(Cashflow).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract_no)).all()
+            assert len(flows) == 1 and flows[0].amount == Decimal("20")
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+        admin.dispose()
+
+
 def test_concurrent_operator_edits_record_the_serialized_previous_value(v1_engine):
     from app.business.installments.routers.schedules_router import update_installment_operation_operators
     from app.business.installments.operation_schema import OperationOperatorsUpdateIn

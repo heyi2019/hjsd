@@ -1,6 +1,6 @@
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 押金占用区块：押金明细与占用/释放/没收操作。 */
 import { Space } from "antd";
@@ -9,12 +9,14 @@ import { DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Deposit } from "../../shared/api/types/finance";
+import { DepositCounterpartyLinkModal } from "./DepositCounterpartyLinkModal";
 
 const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失", CANCEL: "取消" } as const;
 const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "释放", LOSS: "损失", CANCEL: "取消", UPDATE: "最后编辑" };
 
 export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
+  const [linkTarget, setLinkTarget] = useState<number | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const { can } = useSession();
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
@@ -22,7 +24,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
   const depositColumns: ColumnsType<Deposit> = [
     { title: "押金性质", dataIndex: "ledger_type", width: 120, render: (v: string) => v === "STUDIO" ? "工作室运营押金" : "业务押金" },
     { title: "占用金额", dataIndex: "paid_amount", align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "对手方", key: "counterparty", render: (_v, row) => row.counterparty_no ?? (row.counterparty_id == null ? "—" : `#${row.counterparty_id}`) },
+    { title: "对手方", key: "counterparty", render: (_v, row) => row.counterparty_no ?? (row.counterparty_id == null ? "待关联合作方" : `#${row.counterparty_id}`) },
     { title: "客户", key: "customer", render: (_v, row) => [row.customer_no, row.customer_name].filter(Boolean).join(" · ") || "—" },
     { title: "来源订单", key: "source_order", render: (_v, row) => row.source_order_id == null ? "—" : `#${row.source_order_id}` },
     { title: "预计释放", dataIndex: "expected_release_on", render: (v: string | null | undefined) => v || "—" },
@@ -49,6 +51,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
       key: "actions",
       render: (_v, row) => (
         <Space size={2}>
+          {row.counterparty_id == null && <PermissionButton permission="deposit.post" size="small" onClick={() => setLinkTarget(row.id)}>补关联</PermissionButton>}
           <PermissionButton
             permission="deposit.post"
             size="small"
@@ -78,7 +81,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     },
   ];
   return (
-    <ListPanelCard
+    <><ListPanelCard
       title="押金占用"
       showMobileTitle
       createAction={
@@ -100,6 +103,6 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
         loading={depositsLoading}
         onPageChange={ctrl.setDepositsPage}
       />
-    </ListPanelCard>
+    </ListPanelCard>{linkTarget !== null && <DepositCounterpartyLinkModal depositId={linkTarget} onClose={() => setLinkTarget(null)} onSaved={async () => { await reloadDeposits(); }} />}</>
   );
 }

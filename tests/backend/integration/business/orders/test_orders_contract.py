@@ -34,6 +34,31 @@ from app.business.orders.router_outputs.list_payload import order_list_payload
 D = date(2026, 10, 4)
 
 
+@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
+def test_optional_game_account_creates_inventory_and_required_rejects_empty(seeded_client, seeded_db, headers, order_type):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    row = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == order_type, OrderFormField.field_key == "game_account"))
+    row.is_active = True
+    row.required = False
+    responsible = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == order_type, OrderFormField.field_key == "business_responsible_ids"))
+    responsible.required = False
+    seeded_db.commit()
+    payload = {"order_type": order_type, "trade_date": D.isoformat(), "account_snapshot": {"game_type": "测试游戏"}}
+    response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code == 201, response.text
+    account = seeded_db.get(Account, response.json()["account_id"])
+    assert account is not None and account.game_account is None and account.stock_no
+    payload.pop("account_snapshot")
+    without_snapshot = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert without_snapshot.status_code == 201, without_snapshot.text
+    assert seeded_db.get(Account, without_snapshot.json()["account_id"]) is not None
+    row.required = True
+    seeded_db.commit()
+    rejected = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert rejected.status_code == 422, rejected.text
+
+
 def test_order_models_follow_business_responsibilities():
     for module, name in (("participant_schema", "CustomerDraftInput"),
                          ("account_snapshot_schema", "OrderAccountSnapshot"),

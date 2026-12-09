@@ -64,6 +64,10 @@ class DepositUpdate(DepositCreate):
     """未发生释放/损失的押金允许整体修正，保持占用流水同步。"""
 
 
+class DepositCounterpartyLink(RequestModel):
+    counterparty_id: DatabaseId
+
+
 class DepositReturn(RequestModel):
     amount: Decimal
     released_on: date

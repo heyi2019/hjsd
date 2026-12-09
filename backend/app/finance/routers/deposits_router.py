@@ -18,7 +18,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.deposit_schemas import DepositCancel, DepositCreate, DepositLoss, DepositOut, DepositReturn, DepositUpdate
+from app.finance.deposit_schemas import DepositCancel, DepositCounterpartyLink, DepositCreate, DepositLoss, DepositOut, DepositReturn, DepositUpdate
 from app.finance.cashflow_schemas import CashflowOut
 from app.finance.deposits.lifecycle import (
     cancel_deposit as finance_cancel_deposit,
@@ -30,6 +30,7 @@ from app.finance.deposits.writes import (
     create_deposit as finance_create_deposit,
     delete_deposit as finance_delete_deposit,
     update_deposit as finance_update_deposit,
+    link_deposit_counterparty as finance_link_deposit_counterparty,
 )
 from app.shared.operation_operators import list_operation_operators_bulk
 from app.shared.user_identity import actor_display_names
@@ -148,6 +149,13 @@ def update_deposit(
     if record is not None:
         complete_idempotency(record, response)
     return response
+
+
+@router.patch("/deposits/{deposit_id}/counterparty", response_model=DepositOut)
+def link_deposit_counterparty(deposit_id: int, payload: DepositCounterpartyLink,
+                              db: Session = Depends(get_db), user: CurrentUser = post_deposit) -> DepositOut:
+    return _deposit_out(finance_link_deposit_counterparty(db, deposit_id, payload.counterparty_id,
+                                                          actor=_actor(user), user=user), db, user=user)
 
 
 @router.delete("/deposits/{deposit_id}", status_code=204, response_model=None)

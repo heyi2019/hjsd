@@ -32,6 +32,117 @@ from app.settings.field_definitions.seeds import seed_foundation
 pytestmark = pytest.mark.db
 
 
+def test_optional_lead_fields_can_be_completed_later(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    fields = list(seeded_db.scalars(select(OrderFormField).where(
+        OrderFormField.order_type_code == "LEAD", OrderFormField.field_key.in_(["customer_id", "request_type", "target"]),
+    )))
+    seeded_db.commit()
+    for field in fields:
+        response = seeded_client.patch(f"/api/order-form-fields/{field.id}", json={"required": False}, headers=headers)
+        assert response.status_code == 200, response.text
+    created = seeded_client.post("/api/leads", json={}, headers=headers)
+    assert created.status_code == 201, created.text
+    lead = created.json()
+    assert lead["customer_id"] is None and lead["request_type"] is None and lead["target"] is None
+    customer = create_customer(seeded_db, display_name="补关联客户", actor="pytest")
+    seeded_db.commit()
+    updated = seeded_client.patch(f"/api/leads/{lead['id']}", json={"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "补充目标"}, headers=headers)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["customer_id"] == customer.id and updated.json()["target"] == "补充目标"
+
+
+def test_conversion_waits_for_missing_customer_without_losing_order(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    customer = create_customer(seeded_db, display_name="待补客户", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    seed_catalog(seeded_db, actor="pytest")
+    customer_field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEAD", OrderFormField.field_key == "customer_id"))
+    customer_field.required = False
+    seeded_db.commit()
+    created = seeded_client.post("/api/leads", json={"request_type": "FIND_ACCOUNT", "target": "目标"}, headers=headers)
+    assert created.status_code == 201, created.text
+    lead_id = created.json()["id"]
+    pending = seeded_client.post(f"/api/leads/{lead_id}/convert", json={"order_no": order.order_no}, headers=headers)
+    assert pending.status_code == 200, pending.text
+    assert pending.json()["status"] == "OPEN" and pending.json()["pending_conversion"] is True
+    assert pending.json()["converted_order_id"] == order.id
+    listed = seeded_client.get("/api/leads/page", headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert next(row for row in listed.json()["items"] if row["id"] == lead_id)["order_profit"] is None
+    assert seeded_client.patch(f"/api/leads/{lead_id}", json={"customer_id": customer.id}, headers=headers).status_code == 200
+    linked = seeded_client.post(f"/api/leads/{lead_id}/convert", json={"order_no": order.order_no}, headers=headers)
+    assert linked.status_code == 200 and linked.json()["status"] == "CONVERTED"
+
+
+def test_closing_pending_conversion_discards_unconfirmed_order(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    customer = create_customer(seeded_db, display_name="待确认客户", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    seed_catalog(seeded_db, actor="pytest")
+    field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEAD", OrderFormField.field_key == "customer_id"))
+    field.required = False
+    seeded_db.commit()
+    created = seeded_client.post("/api/leads", json={"request_type": "FIND_ACCOUNT", "target": "需求"}, headers=headers)
+    lead_id = created.json()["id"]
+    assert seeded_client.post(f"/api/leads/{lead_id}/convert", json={"order_no": order.order_no}, headers=headers).status_code == 200
+    closed = seeded_client.post(f"/api/leads/{lead_id}/close", json={"reason": "不再需要"}, headers=headers)
+    assert closed.status_code == 200, closed.text
+    assert closed.json()["status"] == "CLOSED" and closed.json()["converted_order_id"] is None
+
+
+def test_closed_lead_can_link_missing_customer_without_rewriting_history(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEAD", OrderFormField.field_key == "customer_id"))
+    field.required = False
+    customer = create_customer(seeded_db, display_name="补录客户", actor="pytest")
+    seeded_db.commit()
+    created = seeded_client.post("/api/leads", json={"request_type": "FIND_ACCOUNT", "target": "原需求"}, headers=headers)
+    assert created.status_code == 201, created.text
+    lead_id = created.json()["id"]
+    closed = seeded_client.post(f"/api/leads/{lead_id}/close", json={"reason": "客户取消"}, headers=headers)
+    assert closed.status_code == 200, closed.text
+    linked = seeded_client.patch(f"/api/leads/{lead_id}", json={"customer_id": customer.id}, headers=headers)
+    assert linked.status_code == 200, linked.text
+    assert linked.json()["customer_id"] == customer.id and linked.json()["status"] == "CLOSED"
+    rejected = seeded_client.patch(f"/api/leads/{lead_id}", json={"target": "修改历史"}, headers=headers)
+    assert rejected.status_code == 409
+
+
+def test_optional_conversion_order_can_be_linked_later(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    customer = create_customer(seeded_db, display_name="待关联客户", actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="需求", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    seed_catalog(seeded_db, actor="pytest")
+    field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEADCONVERT", OrderFormField.field_key == "order_id"))
+    seeded_db.commit()
+    configured = seeded_client.patch(f"/api/order-form-fields/{field.id}", json={"required": False}, headers=headers)
+    assert configured.status_code == 200, configured.text
+    pending = seeded_client.post(f"/api/leads/{lead.id}/convert", json={}, headers=headers)
+    assert pending.status_code == 200, pending.text
+    assert pending.json()["status"] == "OPEN" and pending.json()["pending_conversion"] is True and pending.json()["converted_order_id"] is None
+    linked = seeded_client.post(f"/api/leads/{lead.id}/convert", json={"order_no": order.order_no}, headers=headers)
+    assert linked.status_code == 200, linked.text
+    assert linked.json()["converted_order_id"] == order.id and linked.json()["pending_conversion"] is False
+
+
+def test_close_reason_follows_configuration(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    reason = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEADCLOSE", OrderFormField.field_key == "reason"))
+    customer = create_customer(seeded_db, display_name="关闭测试", actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="需求", actor="pytest")
+    seeded_db.commit()
+    saved = seeded_client.patch(f"/api/order-form-fields/{reason.id}", json={"required": False}, headers=headers)
+    assert saved.status_code == 200, saved.text
+    closed = seeded_client.post(f"/api/leads/{lead.id}/close", json={}, headers=headers)
+    assert closed.status_code == 200, closed.text
+    assert closed.json()["status"] == "CLOSED" and closed.json()["closed_reason"] is None
+
+
 @pytest.fixture
 def concurrent_customer_factory(v1_engine):
     database = f"heijin_customer_race_test_{uuid4().hex}"

@@ -32,7 +32,7 @@ def _validate_existing_account_context(
         )
 
 
-def _create_inline_inventory_account(session: Session, *, order_type: str, game_account: str, actor: str, game_type: str | None, game_password: str | None, channel_region: str | None, bound_phone: str | None, has_secondary: bool | None, account_note: str | None, account_description: str | None = None, wallet_realname: str | None = None, camp_account: str | None = None, secondary_images: list[str] | None = None, wallet_realname_images: list[str] | None = None, extra_values: Mapping[str, Any] | None = None) -> Account:
+def _create_inline_inventory_account(session: Session, *, order_type: str, game_account: str | None, actor: str, game_type: str | None, game_password: str | None, channel_region: str | None, bound_phone: str | None, has_secondary: bool | None, account_note: str | None, account_description: str | None = None, wallet_realname: str | None = None, camp_account: str | None = None, secondary_images: list[str] | None = None, wallet_realname_images: list[str] | None = None, extra_values: Mapping[str, Any] | None = None) -> Account:
     classification = BUSINESS_CLASSIFICATION[order_type]
     return create_account(
         session, game_account=game_account, actor=actor, game_type=game_type,
@@ -45,4 +45,5 @@ def _create_inline_inventory_account(session: Session, *, order_type: str, game_
         secondary_images=secondary_images,
         wallet_realname_images=wallet_realname_images,
         extra_values=extra_values,
+        allow_missing_game_account=True,
     )

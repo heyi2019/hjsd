@@ -9,7 +9,7 @@ import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
 import type { ContractTableController } from "../useContractTableController";
 import { InstallmentActionModal } from "./_shared";
 
-function PaymentPoolField({ previous }: { previous?: number | null }) {
+function PaymentPoolField({ previous, configurable = false }: { previous?: number | null; configurable?: boolean }) {
   const form = Form.useFormInstance();
   const { items, settled, loading, error, reload } = useReferenceList("pools", poolsApi.list);
   const active = useMemo(() => items.filter((pool) => pool.status === "ACTIVE"), [items]);
@@ -22,12 +22,13 @@ function PaymentPoolField({ previous }: { previous?: number | null }) {
       : active.find((pool) => pool.is_default) ?? (active.length === 1 ? active[0] : undefined);
     form.setFieldValue("pool_id", suggested?.id);
   }, [active, form, previous, ready]);
-  return <CfgItem name="pool_id" label="本次收款账户" fixedLabel="本次收款账户" alwaysActive alwaysRequired
+  return <CfgItem name="pool_id" label="本次收款账户" fixedLabel="本次收款账户" alwaysActive={!configurable} alwaysRequired={!configurable}
     extra={error ? <Typography.Link onClick={() => void reload().catch(() => undefined)}>账户加载失败，重新加载</Typography.Link> : undefined}
     rules={[{ required: true, message: "请选择本次收款账户" }, { validator: async (_, value) => {
+      if (configurable && value == null) return;
       if (!ready || (value != null && !active.some((pool) => pool.id === value))) throw new Error("请选择可用的收款账户");
     } }]}>
-    <Select loading={loading} disabled={ready ? undefined : true} placeholder="请选择收款账户"
+    <Select allowClear={configurable} loading={loading} disabled={ready ? undefined : true} placeholder="请选择收款账户"
       options={active.map((pool) => ({ value: pool.id, label: pool.name }))} />
   </CfgItem>;
 }
@@ -62,7 +63,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
         </div>
       )}
       {mobile && amountField}
-      {payTarget && <PaymentPoolField key={payTarget.id} previous={payTarget.last_payment_pool_id} />}
+      {payTarget && <PaymentPoolField key={payTarget.id} previous={payTarget.last_payment_pool_id} configurable />}
       <CfgItem name="period_no" label="期次（0=首付，留空按到期顺序）">
         <Select
           allowClear
@@ -109,7 +110,7 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
       }
       testIdSuffix="installment-settle"
     >
-      {settleTarget && <PaymentPoolField key={settleTarget.id} previous={settleTarget.last_payment_pool_id} />}
+      {settleTarget && <PaymentPoolField key={settleTarget.id} previous={settleTarget.last_payment_pool_id} configurable />}
       <CfgItem
         name="paid_on"
         label="结清日期"

@@ -30,7 +30,7 @@ from app.domain.enums import (
     InstallmentStatus,
 )
 from app.domain.trade_models.account import Account
-from app.domain.trade_models.installment import InstallmentDisposition
+from app.domain.trade_models.installment import InstallmentDisposition, PendingInstallmentPayment
 from app.domain.trade_models.order import Order, OrderEvent
 
 from ._shared import _merge_form_extra, get_installment
@@ -61,6 +61,10 @@ def recover_account(
     if cost < 0:
         raise Validation("回收成本不能为负数")
     installment = get_installment(session, installment_id, user, for_update=True)
+    if session.scalar(select(PendingInstallmentPayment.id).where(
+        PendingInstallmentPayment.installment_id == installment.id, PendingInstallmentPayment.pool_id.is_(None), PendingInstallmentPayment.cancelled.is_(False),
+    ).limit(1)) is not None:
+        raise Conflict("请先关联或取消待关联收款，再登记回收")
     _merge_form_extra(
         session, installment, scope="INSTRECOVER", values=form_extra,
         context={"occurred_on": occurred_on, "recovery_cost": cost, "note": note, "operator_user_ids": operator_user_ids},

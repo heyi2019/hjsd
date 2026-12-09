@@ -5,7 +5,6 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType
@@ -21,7 +20,8 @@ from app.business.shared.cancellation_model import apply_installment_cancellatio
 from app.domain.enums import AuditAction, InstallmentStatus
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
-from .._shared import _merge_form_extra, get_installment
+from app.domain.trade_models.installment import PendingInstallmentPayment, PendingInstallmentCancellation
+from .._shared import _merge_form_extra, configured_reason, get_installment, validate_refund_pool
 
 def cancel_installment(
     session: Session,
@@ -29,17 +29,30 @@ def cancel_installment(
     *,
     cancelled_on: date,
     actor: str,
-    reason: str,
+    reason: str | None,
     refund_amount: Decimal,
     refund_pool_id: int | None,
     form_extra: Mapping[str, Any] | None = None,
     form_extra_scope: str = "INSTCANCEL",
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    pending_cancellation_id: int | None = None,
 ) -> dict[str, Any]:
     """终止交付前分期并登记已收款的实际退款。"""
-    text_reason = required_text(reason, field="reason", message="取消分期必须填写原因")
+    context = {**(form_extra or {}), "cancelled_on": cancelled_on, "reason": reason, "refund_amount": refund_amount, "refund_pool_id": refund_pool_id, "operator_user_ids": operator_user_ids}
+    text_reason = configured_reason(session, form_extra_scope, reason, context, "取消分期必须填写原因")
     installment = get_installment(session, installment_id, user, for_update=True)
+    validate_refund_pool(session, refund_pool_id, user)
+    pending_conditions = [PendingInstallmentCancellation.installment_id == installment.id,
+                          PendingInstallmentCancellation.completed_result.is_(None), PendingInstallmentCancellation.cancelled.is_(False)]
+    if pending_cancellation_id is not None:
+        pending_conditions.append(PendingInstallmentCancellation.id != pending_cancellation_id)
+    if session.scalar(select(PendingInstallmentCancellation.id).where(*pending_conditions).limit(1)) is not None:
+        raise Conflict("请先处理待补退款资料，再终止分期")
+    if session.scalar(select(PendingInstallmentPayment.id).where(
+        PendingInstallmentPayment.installment_id == installment.id, PendingInstallmentPayment.pool_id.is_(None), PendingInstallmentPayment.cancelled.is_(False),
+    ).limit(1)) is not None:
+        raise Conflict("请先关联或取消待关联收款，再终止分期")
     cancellable = {
         InstallmentStatus.PENDING.value,
         InstallmentStatus.ACTIVE.value,
@@ -85,7 +98,7 @@ def cancel_installment(
         raise Validation("请选择退款账户", details={"field": "refund_pool_id"})
     _merge_form_extra(
         session, installment, scope=form_extra_scope, values=form_extra,
-        context={"cancelled_on": cancelled_on, "reason": reason, "operator_user_ids": operator_user_ids},
+        context=context,
     )
     if refund_amount > 0:
         create_cashflow(

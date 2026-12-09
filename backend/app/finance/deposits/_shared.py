@@ -88,7 +88,7 @@ def _normalize_ledger_type(ledger_type: str, *, source_order_id: int | None) -> 
     """押金账簿归一化：BUSINESS 业务押金 / STUDIO 工作室运营押金。
 
     工作室押金不属于订单，强制要求 `source_order_id` 为空；业务押金的来源订单选填。
-    工作室押金须关联合作方，业务押金的合作方选填；两类押金都可选填客户。
+    合作方遵循表单配置；未配置时工作室押金必填、业务押金选填。两类押金客户可选填。
     """
     try:
         normalized = CashflowLedgerType(ledger_type).value

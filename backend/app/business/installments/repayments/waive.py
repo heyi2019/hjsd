@@ -5,18 +5,17 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 from app.core.input_validation import positive_amount
-from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from app.core.errors import NotFound, Validation, ErrorCode
 from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
-from app.domain.trade_models.installment import InstallmentSchedule
-from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, get_installment
+from app.domain.trade_models.installment import InstallmentSchedule, PendingInstallmentPayment
+from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, configured_reason, get_installment
 from app.shared.installment_amounts import total_receivable
 
 def waive_schedule(
@@ -27,13 +26,14 @@ def waive_schedule(
     amount: Any,
     waived_on: date,
     actor: str,
-    reason: str,
+    reason: str | None,
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
 ) -> InstallmentSchedule:
     """登记经授权的期次减免，不改写原应收金额。"""
-    text_reason = required_text(reason, field="reason", message="减免必须填写原因")
+    context = {**(form_extra or {}), "amount": amount, "waived_on": waived_on, "reason": reason, "period_no": period_no, "operator_user_ids": operator_user_ids}
+    text_reason = configured_reason(session, "INSTWAIVE", reason, context, "减免必须填写原因")
     installment = get_installment(session, installment_id, user, for_update=True)
     if installment.status in SCHEDULE_CLOSED_STATUSES:
         raise Validation("已结束的分期合约不能减免")
@@ -56,6 +56,13 @@ def waive_schedule(
         raise Validation("已完成期次不可减免", details={"period_no": period_no})
     money = positive_amount(amount, field="amount")
     outstanding = to_money(schedule.due_amount) - to_money(schedule.waived_amount)
+    pending = to_money(session.scalar(select(func.coalesce(func.sum(PendingInstallmentPayment.amount), 0)).where(
+        PendingInstallmentPayment.installment_id == installment.id,
+        or_(PendingInstallmentPayment.schedule_id == schedule.id, PendingInstallmentPayment.scope == "INSTSETTLE"),
+        PendingInstallmentPayment.pool_id.is_(None), PendingInstallmentPayment.cancelled.is_(False),
+    )))
+    if money + pending > outstanding:
+        raise Validation("减免金额与待关联收款合计超过期次未收金额")
     if money > outstanding:
         raise Validation(
             "减免金额超过未收金额",

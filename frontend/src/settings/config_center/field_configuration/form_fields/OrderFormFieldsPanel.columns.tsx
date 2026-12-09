@@ -98,7 +98,7 @@ export function buildOrderFormFieldColumns(params: {
         row.field_key === "intermediary_platform" ? referenceNames("经手平台主数据", intermediaryPlatformNames) :
         row.field_key === "intermediary_type" ? referenceNames("中介类型主数据", intermediaryTypeNames) :
         row.field_key === "compensation_type" ? referenceNames("包赔类型主数据", compensationTypeNames) :
-        row.field_key === "payment_pool_id" ? "资金账户主数据 · 随资金账户配置联动" :
+        row.field_key === "payment_pool_id" || (["INSTPAY", "INSTSETTLE"].includes(activeType) && row.field_key === "pool_id") || (["INSTCANCEL", "INVCANCEL"].includes(activeType) && row.field_key === "refund_pool_id") ? "资金账户主数据 · 随资金账户配置联动" :
         ["customer_source", "dg_customer_source"].includes(row.field_key) ? "客户来源主数据 · 回收/代挂共用" :
         value && value.length
           ? value.map((o) => o.label).join("、")

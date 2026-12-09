@@ -272,7 +272,7 @@ def validate_form_extra(
         condition = definition.required_when
         if not (isinstance(condition, Mapping) and condition.get("field")):
             continue
-        if field_is_required(definition, condition_values) and not has_field_value(effective_values.get(definition.field_key)):
+        if field_is_required(definition, condition_values) and not has_field_value(condition_values.get(definition.field_key)):
             raise Validation(f"字段 {definition.label} 必填", details={"field_key": definition.field_key})
     return normalized
 

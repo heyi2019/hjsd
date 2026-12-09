@@ -66,7 +66,7 @@ def list_leads_page(
     summary = parties_summarize_leads(db, user=user, **filters)
     links = select(CustomerLead.id, Order.id).join(
         Order, Order.id == CustomerLead.converted_order_id
-    ).where(CustomerLead.id.in_([item.id for item in items]))
+    ).where(CustomerLead.id.in_([item.id for item in items]), CustomerLead.status == "CONVERTED")
     profits = list_profits(db, links, user)
     return PageOut(
         items=[LeadListOut(**row.model_dump(), order_profit=profits.get(row.id)) for row in _lead_outputs(db, items)],

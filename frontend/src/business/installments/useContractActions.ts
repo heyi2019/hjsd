@@ -70,15 +70,15 @@ export function useContractActions(params: {
   const submitPay = async (values: Record<string, unknown>) => {
     if (!payTarget) return;
     await runAction(payTarget.inst_no, async (isCurrent, success) => {
-        await installmentsApi.pay(payTarget.id, {
+        const result = await installmentsApi.pay(payTarget.id, {
           amount: values.amount as string,
-          pool_id: Number(values.pool_id),
+          pool_id: values.pool_id == null ? undefined : Number(values.pool_id),
           paid_on: values.paid_on as string,
           period_no: values.period_no === undefined ? undefined : Number(values.period_no),
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, payDraft.get(actionSession.current()).key);
-        success("收款已登记");
+        success(result?.pending_payment_id ? "已保存，待关联收款账户" : "收款已登记");
         if (isCurrent()) {
           setPayTarget(null);
           payForm.resetFields();
@@ -149,7 +149,7 @@ export function useContractActions(params: {
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, cancelDraft.get(actionSession.current()).key);
-        success(cancelRefundSuccess(result.refund_amount, result.account_status));
+        success(result.pending_cancellation_id ? "已保存，请在分期与回款中展开合约补填退款资料" : cancelRefundSuccess(result.refund_amount ?? "0", result.account_status));
         if (isCurrent()) {
           setCancelTarget(null);
           cancelForm.resetFields();
@@ -161,14 +161,14 @@ export function useContractActions(params: {
   const submitSettleEarly = async (values: Record<string, unknown>) => {
     if (!settleTarget) return;
     await runAction(settleTarget.inst_no, async (isCurrent, success) => {
-        await installmentsApi.settleEarly(settleTarget.id, {
+        const result = await installmentsApi.settleEarly(settleTarget.id, {
           paid_on: values.paid_on as string,
-          pool_id: values.pool_id === undefined ? undefined : Number(values.pool_id),
+          pool_id: values.pool_id == null ? undefined : Number(values.pool_id),
           note: values.note as string | undefined,
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, settleDraft.get(actionSession.current()).key);
-        success("已提前结清，剩余应收一次性收清");
+        success(result?.settlement_pending_id ? "已保存，待关联收款账户" : "已提前结清，剩余应收一次性收清");
         if (isCurrent()) {
           setSettleTarget(null);
           settleForm.resetFields();

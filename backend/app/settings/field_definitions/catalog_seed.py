@@ -390,4 +390,20 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
     seed_business_responsible_fields(session, actor=actor, existing_fields=existing_fields)
     seed_system_form_fields(session, actor=actor, existing_fields=existing_fields)
     seed_allocation_override_fields(session, actor=actor, existing_fields=existing_fields)
+    for scope in ("INSTPAY", "INSTSETTLE"):
+        if (scope, "pool_id") not in existing_fields:
+            session.add(OrderFormField(order_type_code=scope, field_key="pool_id", label="本次收款账户",
+                field_type="SELECT", required=True, is_active=True, locked=True, is_custom=False,
+                sort_order=10, section="FINANCE", created_by=actor, updated_by=actor))
+    for scope, label in (("INSTDEFAULT", "违约原因"), ("INSTWAIVE", "减免原因"), ("INSTEXTEND", "展期原因"), ("INSTCANCEL", "取消原因")):
+        if (scope, "reason") not in existing_fields:
+            session.add(OrderFormField(order_type_code=scope, field_key="reason", label=label,
+                field_type="TEXT", required=True, is_active=True, locked=True, is_custom=False,
+                sort_order=10, section="OPERATION", created_by=actor, updated_by=actor))
+    for scope in ("INSTCANCEL", "INVCANCEL"):
+        for key, label, kind, required in (("refund_amount", "实际退款金额", "NUMBER", True), ("refund_pool_id", "退款账户", "SELECT", False)):
+            if (scope, key) not in existing_fields:
+                session.add(OrderFormField(order_type_code=scope, field_key=key, label=label, field_type=kind,
+                    required=required, is_active=True, locked=True, is_custom=False, sort_order=20,
+                    section="FINANCE", created_by=actor, updated_by=actor))
     session.flush()

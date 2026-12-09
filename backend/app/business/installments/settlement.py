@@ -6,7 +6,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
-from app.core.input_validation import required_text
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from sqlalchemy import select
@@ -30,7 +29,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
 from .repayments.pay import pay, receipt_pool_id
 
-from ._shared import _merge_form_extra, get_installment
+from ._shared import _merge_form_extra, configured_reason, get_installment
 
 def settle_early(
     session: Session,
@@ -43,6 +42,7 @@ def settle_early(
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
+    pending_payment_id: int | None = None,
 ) -> Installment:
     """提前收清剩余应收，逐期生成分期收入资金明细并关闭未来计划。"""
     installment = get_installment(session, installment_id, user, for_update=True)
@@ -102,6 +102,7 @@ def settle_early(
             operator_user_ids=operator_user_ids,
             validate_form_fields=False,
             user=user,
+            pending_payment_id=pending_payment_id,
         )
     session.flush()
     record_audit(
@@ -132,15 +133,14 @@ def mark_default(
     installment_id: int,
     *,
     actor: str,
-    reason: str,
+    reason: str | None,
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
     user: CurrentUser | None = None,
 ) -> Installment:
     """将逾期合约置为违约，保留未收计划供后续追偿。"""
-    text_reason = required_text(
-        reason, field="reason", message="违约处置必须填写原因"
-    )
+    context = {**(form_extra or {}), "reason": reason, "operator_user_ids": operator_user_ids}
+    text_reason = configured_reason(session, "INSTDEFAULT", reason, context, "违约处置必须填写原因")
     installment = get_installment(session, installment_id, user, for_update=True)
     _merge_form_extra(
         session, installment, scope="INSTDEFAULT", values=form_extra,

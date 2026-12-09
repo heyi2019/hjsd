@@ -64,7 +64,9 @@ export function resolveRules(
       return n > 0 ? Promise.resolve() : Promise.reject(new Error(`${def.label}必须大于 0`));
     },
   };
-  const requiresPositive = isMoney && !(def.order_type_code === "FUNDRECON" && def.field_key === "statement_balance" && !def.is_custom);
+  const zeroAllowed = (def.order_type_code === "FUNDRECON" && def.field_key === "statement_balance") ||
+    (["INSTCANCEL", "INVCANCEL"].includes(def.order_type_code) && def.field_key === "refund_amount");
+  const requiresPositive = isMoney && !(zeroAllowed && !def.is_custom);
   if (def.required) {
     const hasRequired = base.some((rule) => rule && (rule as { required?: boolean }).required);
     const rules = hasRequired ? [...base] : [...base, { required: true, message: `${def.label}必填` } as Rule];

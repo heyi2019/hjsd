@@ -60,6 +60,20 @@ async function changeAndFlushPartySearch(input: HTMLElement, value: string) {
 }
 
 describe("FinancePage：押金占用", () => {
+  it("已结清工作室押金可补关联合作方", async () => {
+    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], ledger_type: "STUDIO", counterparty_id: null, counterparty_no: null, status: "RETURNED", available_actions: [] }] as never);
+    vi.mocked(counterpartiesApi.options).mockResolvedValue([{ id: 23, counterparty_no: "CP0023", display_name: "合作方甲" }]);
+    vi.mocked(depositsApi.linkCounterparty).mockResolvedValue({ ...deposits[0], counterparty_id: 23 } as never);
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: "补关联" }));
+    const modal = await screen.findByRole("dialog", { name: "补关联合作方" });
+    await ui.click(within(modal).getByLabelText("合作方"));
+    await ui.click(await screen.findByText("CP0023 · 合作方甲", { selector: ".ant-select-item-option-content" }));
+    await ui.click(within(modal).getByRole("button", { name: "确认关联" }));
+    await waitFor(() => expect(depositsApi.linkCounterparty).toHaveBeenCalledWith(11, 23));
+  });
   it("重新打开押金关联搜索时等待新结果，不复用上次选项", async () => {
     let resolveNext!: (value: { id: number }[]) => void;
     const load = vi.fn().mockResolvedValueOnce([{ id: 1 }]).mockReturnValueOnce(new Promise((resolve) => { resolveNext = resolve; }));

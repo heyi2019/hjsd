@@ -102,6 +102,13 @@ describe("resolveRules 金额字段必填 > 0（选填可 0 / 必填不可 0）"
     }
   };
 
+  it("分期取消退款金额必填时允许明确填写零", async () => {
+    const cfg: FieldConfigMap = {
+      refund_amount: makeField({ order_type_code: "INSTCANCEL", field_key: "refund_amount", label: "实际退款金额", field_type: "NUMBER", required: true, is_custom: false }),
+    };
+    expect(await validate(resolveRules(cfg, "refund_amount", []), 0)).toBe("no-validator");
+  });
+
   it("必填 NUMBER 字段填 0 被拒（必填不可以为 0）", async () => {
     const cfg: FieldConfigMap = {
       price: makeField({ field_key: "price", label: "账号号价", field_type: "NUMBER", required: true }),

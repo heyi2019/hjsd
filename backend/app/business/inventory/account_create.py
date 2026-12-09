@@ -42,9 +42,10 @@ def create_account(
     extra_values: Mapping[str, Any] | None = None,
     historical_import: bool = False,
     imported_stock_no: str | None = None,
+    allow_missing_game_account: bool = False,
 ) -> Account:
     identifier = game_account.strip() if isinstance(game_account, str) else ""
-    if not identifier and not historical_import:
+    if not identifier and not historical_import and not allow_missing_game_account:
         raise Validation("库存编号必填", details={"field": "game_account"})
     if imported_stock_no is not None and (
         not historical_import or not match_sequence_number(STOCK_NUMBER_PATTERN, imported_stock_no)

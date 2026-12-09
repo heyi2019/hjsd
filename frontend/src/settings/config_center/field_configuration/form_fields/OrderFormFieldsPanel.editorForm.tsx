@@ -128,7 +128,7 @@ export function renderOrderFormFieldEditorForm(params: {
             <PermissionButton permission="field-definition.manage" onClick={onConfigureIntermediaryPlatforms}>配置中介业务</PermissionButton>
           </Form.Item>
         ) : null}
-        {editingField?.field_key === "payment_pool_id" && onConfigurePools ? (
+        {(editingField?.field_key === "payment_pool_id" || (["INSTPAY", "INSTSETTLE"].includes(editingField?.order_type_code ?? "") && editingField?.field_key === "pool_id") || (["INSTCANCEL", "INVCANCEL"].includes(editingField?.order_type_code ?? "") && editingField?.field_key === "refund_pool_id")) && onConfigurePools ? (
           <Form.Item>
             <PermissionButton permission="field-definition.manage" onClick={onConfigurePools}>配置资金账户</PermissionButton>
           </Form.Item>

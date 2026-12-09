@@ -1,7 +1,9 @@
-"""库存台账查询计划优化 + 编号/中文标签模糊搜 GIN 索引（A+B+C 档合并为单次迁移 0013）。
+"""库存台账查询优化 + 编号/中文标签模糊搜 GIN 索引 + 售出 note label 文案统一
+（A+B+C 性能档 + D 数据修正，合并为单次迁移 0013）。
 
-本轮性能优化原拆成 0013/0014/0015 三次迁移，因都未上线，按「每次升级只 +1 个
-数据库迁移版本」纪律合并为单一 0013（down_revision=0012，线上 0012 升级直接到 0013）。
+本轮性能优化原拆成 0013/0014/0015 三次迁移，售出客户备注文案修正原为 0014，
+因都未上线，按「每次升级只 +1 个数据库迁移版本」纪律合并为单一 0013
+（down_revision=0012，线上 0012 升级直接到 0013）。
 
 - A（索引）：stocks.inventory_status / orders.status / stocks.inventory_entry_at 补 btree 索引，
   消除库存台账/工作台提醒/在途成本第一步的 Seq Scan。
@@ -9,6 +11,8 @@
   cast(json as jsonb) 隐式转换，且 jsonb 可建 GIN。
 - C（模糊搜 GIN）：stocks.stock_no / orders.order_no 建 pg_trgm GIN；account_snapshot 的
   game_type_label / channel_region_label（中文标签）建表达式 pg_trgm GIN，中文关键词模糊搜命中索引。
+- D（数据修正）：SALEREC/SALETH/SALEDG 的 note label「备注」→「客户备注」，与建单（HS）术语
+  对齐；仅当 label 仍为旧文案「备注」时改写，管理员已自定义的名称不覆盖。
 
 全新库由基线 0001 的 create_all 直接建出（扩展已在 create_all 前安装），本迁移对已有库幂等。
 """
@@ -118,6 +122,22 @@ def upgrade() -> None:
         "AND required_when IS NOT NULL "
         "AND required_when ->> 'field' = 'intermediary_type'"
     )
+
+    # D：售出 note label「备注」→「客户备注」（SALEREC/SALETH/SALEDG），
+    # 与建单（HS）术语对齐；仅当 label 仍为旧文案「备注」时改写，自定义名称不覆盖。
+    rows = bind.execute(
+        sa.text(
+            "SELECT id, label FROM order_form_fields "
+            "WHERE order_type_code IN ('SALEREC', 'SALETH', 'SALEDG') "
+            "AND field_key = 'note'"
+        )
+    ).fetchall()
+    for row in rows:
+        if row._mapping["label"] == "备注":
+            bind.execute(
+                sa.text("UPDATE order_form_fields SET label = '客户备注' WHERE id = :id"),
+                {"id": row._mapping["id"]},
+            )
 
 
 def downgrade() -> None:

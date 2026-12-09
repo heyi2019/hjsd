@@ -1,5 +1,6 @@
 /** 设置选项字典及业务周期配置。 */
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -86,7 +87,9 @@ describe("OptionDictionarySection", () => {
       expected_options: options, options: [{ ...options[0], is_default: true }, { ...options[1], is_default: false }],
     }));
     await waitFor(() => expect(within(first).getByRole("button", { name: "停用" })).toBeEnabled());
-    fireEvent.click(within(first).getByRole("button", { name: "停用" }));
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(within(first).getByRole("button", { name: "停用" }));
+    await ui.click(await screen.findByRole("button", { name: "确认停用" }));
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith(code, {
       expected_options: options, options: [{ ...options[0], disabled: true }, options[1]],
     }));

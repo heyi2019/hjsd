@@ -54,7 +54,15 @@ export const PAGES: Record<string, ComponentType<PageProps>> = {
 // 导航按钮 hover / 键盘聚焦时提前触发 import()，浏览器缓存模块，
 // 之后 lazy 渲染再 import 直接命中缓存，首次切页不再阻塞于 chunk 下载。
 const pagePrefetchers: Record<string, () => void> = {
-  business: () => void import("../business/OrdersPage"),
+  // business 除顶层 OrdersPage 外，内部还有 3 个二级 lazy tab（库存/台账/分期）。
+  // 只 import 顶层不会预热它们——首次进入仍要等二级 import 链逐个下载（实测 +243ms）。
+  // 这里连二级 tab 入口一起预热，覆盖整条 import 链。
+  business: () => {
+    void import("../business/OrdersPage");
+    void import("../business/inventory/InventoryPanel");
+    void import("../business/orders/ledger/OrdersLedgerPanel");
+    void import("../business/installments/InstallmentsPanel");
+  },
   customers: () => void import("../customers/CustomersPage"),
   funds: () => void import("../finance/FinancePage"),
   operations: () => void import("../operations/ReportsPage"),

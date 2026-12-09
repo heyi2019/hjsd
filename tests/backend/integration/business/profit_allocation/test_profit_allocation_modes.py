@@ -605,7 +605,8 @@ def test_allocation_candidates_follow_order_responsibles_and_events(seeded_db, s
     seeded_db.flush()
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
     candidates = get_allocations_view(seeded_db, order_id, user=user)["action_candidates"]
-    assert candidates == {"BUY": [1], "SELL": [2], "OPERATION": [1], "COMPANY": []}
+    # 运营操作人 = 运营动作 + 交付操作人；此处仅有入库负责字段、无运营/交付，故为空。
+    assert candidates == {"BUY": [1], "SELL": [2], "OPERATION": [], "COMPANY": []}
     response = seeded_client.get(f"/api/orders/{order_id}/profit-allocations", headers=headers)
     assert response.status_code == 200, response.text
     assert response.json()["action_candidates"] == candidates

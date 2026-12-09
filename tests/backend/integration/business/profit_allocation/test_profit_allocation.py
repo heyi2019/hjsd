@@ -403,3 +403,32 @@ class TestProfitAllocation:
         items = get_allocations_view(seeded_db, order.id)["items"]
         assert len(items) == 4
         assert next(item for item in items if item["allocation_type"] == "OPERATION")["user_id"] == 3
+
+
+def _evt(event_type, operator_user_ids=None):
+    """轻量事件桩，仅提供 operation_operator_ids 读取的两个属性。"""
+    from types import SimpleNamespace
+    return SimpleNamespace(event_type=event_type, operator_user_ids=operator_user_ids)
+
+
+def test_operation_operator_ids_merges_operate_and_delivery():
+    """运营操作人 = 运营动作操作人 + 交付操作人合并去重；返点与入库不混入。"""
+    from app.business.profit_allocation.candidates import operation_operator_ids
+    events = [
+        _evt("OPERATE", [1, 2]),
+        _evt("REBATE", [3]),  # 返点操作人不属于运营
+    ]
+    extra = {
+        "delivery_responsible_ids": [2, 4],
+        "sell_delivery_responsible_ids": [5],
+        "business_responsible_ids": [9],  # 入库操作人不再作为运营兜底
+    }
+    assert operation_operator_ids(events, extra) == [1, 2, 4, 5]
+
+
+def test_operation_operator_ids_prefers_override_when_present():
+    """覆盖回写的 operation_responsible_ids 优先于运营动作 + 交付合并。"""
+    from app.business.profit_allocation.candidates import operation_operator_ids
+    events = [_evt("OPERATE", [1]), _evt("OPERATE", [2])]
+    extra = {"operation_responsible_ids": [7], "delivery_responsible_ids": [3]}
+    assert operation_operator_ids(events, extra) == [7]

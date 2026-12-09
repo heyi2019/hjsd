@@ -51,6 +51,7 @@ export interface Order {
   inventory_operator?: string | null;
   sale_at?: string | null;
   sale_operator?: string | null;
+  operation_operator?: string | null;
   in_hand_time?: string | null;
   sale_amount?: string | null;
   cost_amount?: string | null;

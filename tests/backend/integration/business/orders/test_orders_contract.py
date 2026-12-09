@@ -341,6 +341,17 @@ def test_order_list_payload_includes_inventory_and_sale_responsibility_timestamp
     assert row["business_operator"] == (employee.display_name or employee.username)
     assert row["inventory_operator"] == row["business_operator"]
 
+    # 运营操作人 = 交付操作人（无 OPERATE 事件、无覆盖回写时）；operation_responsible_ids 覆盖优先。
+    order.form_extra = {**(order.form_extra or {}), "delivery_responsible_ids": [employee.id]}
+    seeded_db.flush()
+    row = order_list_payload(seeded_db, [order])[0]
+    assert row["operation_operator"] == (employee.display_name or employee.username)
+
+    order.form_extra = {**(order.form_extra or {}), "operation_responsible_ids": [employee.id]}
+    seeded_db.flush()
+    row = order_list_payload(seeded_db, [order])[0]
+    assert row["operation_operator"] == (employee.display_name or employee.username)
+
 def test_failed_initial_cost_rolls_back_order_and_inventory(app, seeded_db, v1_engine, headers, monkeypatch):
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import sessionmaker

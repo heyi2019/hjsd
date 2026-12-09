@@ -40,6 +40,7 @@ export function useLedgerColumns(actions: LedgerActionContext) {
     } },
     { title: "售卖时间", dataIndex: "sale_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
     { title: "售卖操作人", dataIndex: "sale_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null) => v || "-" },
+    { title: "运营操作人", dataIndex: "operation_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null) => v || "-" },
     { title: "售出金额", dataIndex: "sale_amount", width: "var(--col-w-90)", align: "right", ellipsis: true, render: (_v: string | null, order) => formatOrderAmount(order) },
     { title: "在手时间", key: "in_hand_time", width: "var(--col-w-80)", ellipsis: true, render: (_v, order) => order.in_hand_time ?? "-" },
     { title: "订单状态", dataIndex: "status", width: "var(--col-w-80)", ellipsis: true, render: (v: string) => <StatusTag status={v} optionSet="ORDER_STATUS" /> },

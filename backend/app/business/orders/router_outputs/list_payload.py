@@ -24,6 +24,7 @@ from app.shared.option_snapshots import option_label_maps
 from app.shared.order_extra_values import merged_order_extra_values
 from app.business.orders.router_outputs.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
 from app.business.orders.amount_summaries import order_amount_summaries
+from app.business.profit_allocation.candidates import operation_operator_ids
 from app.business.profit_allocation.ledger_status import confirmed_allocation_ids
 from app.business.profit_allocation.rules import rules_for_orders
 from app.shared.profit_allocation import allocation_block_reason
@@ -80,6 +81,19 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
         item.id: item.display_name or item.username
         for item in db.scalars(select(User).where(User.id.in_(sell_responsible_ids))).all()
     } if sell_responsible_ids else {}
+    # 运营操作人（含交付）可能涉及的全部 user id，用于名字翻译；OPERATE 事件操作人
+    # 已包含在下方 operator_names 中，这里只补 form_extra 的三类负责字段。
+    operation_field_ids = {
+        item
+        for source_order in orders
+        for key in ("operation_responsible_ids", "delivery_responsible_ids", "sell_delivery_responsible_ids")
+        for item in ((source_order.form_extra or {}).get(key) or [])
+        if isinstance(item, int) and item > 0
+    }
+    operation_field_names = {
+        item.id: item.display_name or item.username
+        for item in db.scalars(select(User).where(User.id.in_(operation_field_ids))).all()
+    } if operation_field_ids else {}
 
     parties: dict[int, tuple[str, str, str | None, str, datetime, str, int]] = {}
     customers_by_order: dict[int, list[dict[str, str]]] = {}
@@ -145,6 +159,14 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             _form_responsible_label(order.form_extra, sell_responsible_names, None, key="sell_responsible_ids")
             or ((_selected_operator_label(sale_event, operator_names) or None) if sale_event else None)
         )
+        # 运营操作人 = 覆盖回写 operation_responsible_ids 优先，否则运营动作 + 交付合并。
+        operation_operator = (
+            "、".join(
+                operator_names.get(uid) or operation_field_names.get(uid)
+                for uid in operation_operator_ids(events, order.form_extra)
+                if operator_names.get(uid) or operation_field_names.get(uid)
+            ) or None
+        )
         inventory_entry_at = account.inventory_entry_at if account else None
         classification = classification_for_order_type(order.order_type) or {}
         business_operator = _form_responsible_label(order.form_extra, inventory_operator_names, None)
@@ -191,6 +213,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             "inventory_operator": business_operator if account else None,
             "sale_at": sale_at,
             "sale_operator": sale_operator,
+            "operation_operator": operation_operator,
             "in_hand_time": _elapsed_label(inventory_entry_at, sale_at),
             "sale_amount": amounts.sale_amount,
             "cost_amount": amounts.cost_amount,

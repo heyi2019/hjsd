@@ -136,6 +136,23 @@ def resolve_action_actor_ids(
     return action_actor_ids
 
 
+def operation_operator_ids(events: Sequence[OrderEvent], extra: dict | None) -> list[int]:
+    """运营操作人 = 覆盖回写的 operation_responsible_ids 优先；否则运营动作
+    （OPERATE：寄售/下架/图片/描述）操作人 + 交付操作人（买号交付
+    delivery_responsible_ids / 卖号交付 sell_delivery_responsible_ids）合并去重。
+
+    返点(REBATE)事件的操作人不属于运营，不混入；入库操作人不再作为运营兜底。
+    """
+    override = _ids((extra or {}).get("operation_responsible_ids"))
+    if override:
+        return override
+    operate = [uid for event in events if event.event_type == "OPERATE"
+               for uid in (event.operator_user_ids or [])]
+    delivery = _ids((extra or {}).get("delivery_responsible_ids"))
+    sell_delivery = _ids((extra or {}).get("sell_delivery_responsible_ids"))
+    return list(dict.fromkeys(operate + delivery + sell_delivery))
+
+
 def allocation_candidates(session: Session, order: Order) -> dict[str, list[int]]:
     events = session.scalars(select(OrderEvent).where(
         OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True),
@@ -145,13 +162,5 @@ def allocation_candidates(session: Session, order: Order) -> dict[str, list[int]
     actors = resolve_action_actor_ids(session, order, strict=False, posted_events=events)
     buy = actors.get("BUY", [])
     sell = actors.get("SELL", [])
-    # 运营操作人 = 运营动作（OPERATE：寄售/下架/图片/描述）+ 交付动作（买号交付
-    # delivery_responsible_ids / 卖号交付 sell_delivery_responsible_ids）的操作人；
-    # 返点(REBATE)事件的操作人不属于运营，不混入。
-    operation = (_ids(extra.get("operation_responsible_ids"))
-                 or _ids([uid for event in events if event.event_type == "OPERATE"
-                          for uid in (event.operator_user_ids or [])])
-                 or _ids(extra.get("delivery_responsible_ids"))
-                 or _ids(extra.get("sell_delivery_responsible_ids"))
-                 or _ids(extra.get("business_responsible_ids")))
+    operation = operation_operator_ids(events, extra)
     return {"BUY": buy, "SELL": sell, "OPERATION": operation, "COMPANY": []}

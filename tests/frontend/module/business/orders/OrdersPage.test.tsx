@@ -70,6 +70,7 @@ const orders = [
     cost_amount: "100.00",
     sale_operator: "售卖员",
     sale_at: "2026-10-17T16:45:00",
+    operation_operator: "运营员",
     in_hand_time: "16天7小时15分",
   },
   { id: 2, order_no: "TH-2026-0002", order_type: "TH", business_type: "PICKUP", trade_date: "2026-10-02", status: "COMPLETED" },
@@ -556,14 +557,15 @@ describe("OrdersPage：四类订单台账", () => {
     expect(screen.getAllByText("TH-2026-0002").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("库存状态").length).toBeGreaterThanOrEqual(1);
 
-    // 入库 / 售卖责任时间列，且行内取数正确
-    for (const label of ["入库操作人", "入库时间", "售卖操作人", "售卖时间", "业务模式", "业务类型"]) {
+    // 入库 / 售卖 / 运营责任时间列，且行内取数正确
+    for (const label of ["入库操作人", "入库时间", "售卖操作人", "运营操作人", "售卖时间", "业务模式", "业务类型"]) {
       expect(screen.getByRole("columnheader", { name: label })).toBeInTheDocument();
     }
     const dutyRow = screen.getAllByRole("row").find((item) => within(item).queryByText("HS-2026-0001") !== null)!;
     expect(within(dutyRow).getByText("入库员")).toBeInTheDocument();
     expect(within(dutyRow).getByText("2026-10-01 09:30")).toBeInTheDocument();
     expect(within(dutyRow).getByText("售卖员")).toBeInTheDocument();
+    expect(within(dutyRow).getByText("运营员")).toBeInTheDocument();
     expect(within(dutyRow).getByText("2026-10-17 16:45")).toBeInTheDocument();
     expect(within(dutyRow).getByText("16天7小时15分")).toBeInTheDocument();
     expect(within(dutyRow).getByText("自营")).toBeInTheDocument();

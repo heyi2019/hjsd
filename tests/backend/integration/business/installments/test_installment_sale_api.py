@@ -248,9 +248,10 @@ class TestInstallmentsApi:
                 seeded_db.rollback()
                 raise
         seeded_client.app.dependency_overrides[get_db] = transactional_db
-        missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+        other_receipt = {"receipt_other": "凭据B"} if check_other_platform else {}
+        missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": other_receipt})
         assert missing.status_code == 422 and "售出凭据" in missing.text
-        spoofed = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {dependency: ""}})
+        spoofed = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {**other_receipt, dependency: ""}})
         assert spoofed.status_code == 422 and "售出凭据" in spoofed.text
         assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL")) is None
         receipt = {"receipt": "凭据A"}

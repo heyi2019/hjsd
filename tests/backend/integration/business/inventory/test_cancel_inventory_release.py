@@ -59,6 +59,7 @@ def test_dg_sale_refund_returns_inventory_and_resale_uses_latest_event(seeded_cl
     listed = seeded_client.get("/api/orders", headers=headers, params={"keyword": order.order_no}).json()["items"][0]
     assert Decimal(str(listed["sale_amount"])) == Decimal("300")
     assert listed["sale_at"].startswith("2026-11-01")
+    assert listed["consignment_profit_recognition_date"] == "2026-11-01"
     assert seeded_client.get("/api/orders", headers=headers, params={"keyword": "300"}).json()["total"] == 1
     assert seeded_client.get("/api/orders", headers=headers, params={"keyword": "200"}).json()["total"] == 0
     report = next(row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id)
@@ -72,6 +73,77 @@ def test_dg_sale_refund_returns_inventory_and_resale_uses_latest_event(seeded_cl
     seeded_db.refresh(order)
     seeded_db.refresh(account)
     assert (order.status, account.status) == ("COMPLETED", "SOLD")
+
+
+def test_dg_multiple_sale_cancellations_settle_only_after_system_offsale(seeded_client, seeded_db, headers):
+    from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.finance.rebate.rebate_create import create_rebate
+    from app.operations.data_center import data_center_summary
+    from app.operations.reports.business_pnl import business_pnl_report
+    from app.operations.reports.monthly_pnl import monthly_pnl_report
+    from app.operations.reports.profit import order_profit_detail
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot=_snapshot("dg-multiple-sale-offsale"))
+    listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
+                                     form_extra={"consignment_platforms": ["测试平台"]})
+    first, _ = post_event(seeded_db, order.id, event_type="SELL", amount="1600", occurred_on=date(2026, 11, 1), actor="pytest")
+    create_rebate(seeded_db, source_order_id=order.id, rebate_type="SELL", amount="100",
+                  collected_on=date(2026, 11, 1), actor="pytest")
+    create_cashflow(seeded_db, order_id=order.id, pool_id=first.pool_id, occurred_on=date(2026, 11, 1), actor="pytest",
+                    direction="OUT", category="OTHER", accounting_attribute="OTHER_EXPENSE", amount="20")
+    seeded_db.commit()
+
+    def refund(sale, amount, when, *, finalize):
+        return seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"event_type": "CANCEL", "amount": amount, "occurred_on": when, "offset_event_id": sale.id,
+                  "pool_id": sale.pool_id, "reason": "取消售出", "finalize_sale_cancel": finalize})
+
+    first_cancel = refund(first, "600", "2026-11-02", finalize=True)
+    assert first_cancel.status_code == 201, first_cancel.text
+    assert order_profit_detail(seeded_db)["items"] == []
+    second, _ = post_event(seeded_db, order.id, event_type="SELL", amount="1200", occurred_on=date(2026, 12, 1), actor="pytest")
+    seeded_db.commit()
+    late_refund = refund(first, "100", "2026-12-02", finalize=False)
+    assert late_refund.status_code == 201, late_refund.text
+    seeded_db.refresh(order)
+    account = seeded_db.get(Account, order.account_id)
+    seeded_db.refresh(account)
+    assert (order.status, account.status) == ("COMPLETED", "SOLD")
+    december = order_profit_detail(seeded_db, from_date=date(2026, 12, 1), to_date=date(2026, 12, 31))
+    assert [(row["order_id"], row["net_profit"]) for row in december["items"]] == [(order.id, Decimal("2180"))]
+
+    second_cancel = refund(second, "400", "2026-12-03", finalize=True)
+    assert second_cancel.status_code == 201, second_cancel.text
+    seeded_db.refresh(order)
+    seeded_db.refresh(account)
+    assert (order.status, account.status, account.inventory_status) == ("ACTIVE", "WAITING", "IN_STOCK")
+    platform_unlist_consignment(seeded_db, order.id, occurred_on=date(2026, 12, 4), actor="pytest",
+        form_extra={"platform_unlist_scope": "PLATFORM", "consignment_event_id": listing.id,
+                    "consignment_platforms": ["测试平台"]})
+    seeded_db.commit()
+    assert order_profit_detail(seeded_db)["items"] == []
+    flows_before = seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                                     .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all()
+    offsale = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2027-01-03", "unlisted_at": "2027-01-03T12:00"})
+    assert offsale.status_code == 200, offsale.text
+    seeded_db.refresh(order)
+    seeded_db.refresh(account)
+    assert (order.status, account.status, account.inventory_status) == ("CANCELLED", "VOID", "OUT_OF_STOCK")
+    assert seeded_db.execute(select(Cashflow.id, Cashflow.direction, Cashflow.amount)
+                             .where(Cashflow.order_id == order.id).order_by(Cashflow.id)).all() == flows_before
+    assert order_profit_detail(seeded_db, from_date=date(2026, 12, 1), to_date=date(2026, 12, 31))["items"] == []
+    january = order_profit_detail(seeded_db, from_date=date(2027, 1, 3), to_date=date(2027, 1, 3))
+    assert [(row["order_id"], row["income"], row["cost"], row["net_profit"]) for row in january["items"]] == [
+        (order.id, Decimal("2900"), Decimal("1120"), Decimal("1780"))
+    ]
+    assert business_pnl_report(seeded_db, from_date=date(2027, 1, 3), to_date=date(2027, 1, 3))["total"]["main_profit"] == Decimal("1780")
+    assert monthly_pnl_report(seeded_db, from_date=date(2027, 1, 3), to_date=date(2027, 1, 3))["total"]["operating_profit"] == Decimal("1780")
+    assert data_center_summary(seeded_db, from_date=date(2027, 1, 3), to_date=date(2027, 1, 3))["account_sale_profit"] == Decimal("1780")
 
 
 @pytest.fixture

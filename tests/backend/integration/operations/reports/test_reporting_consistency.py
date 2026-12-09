@@ -77,6 +77,9 @@ def test_system_offsale_consignment_profit_is_recognized_on_offsale_date(seeded_
     assert month["total"]["net_profit"] == Decimal("80.00")
     assert commission_reconciliation(seeded_db, from_date=offsale_date, to_date=offsale_date)["order_groups"] == []
     seeded_db.commit()
+    ledger = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
+    assert ledger.status_code == 200, ledger.text
+    assert ledger.json()["items"][0]["consignment_profit_recognition_date"] == "2026-12-03"
     report = seeded_client.get("/api/reports/order-profit", params={"from": "2026-12-03", "to": "2026-12-03"}, headers=headers)
     assert report.status_code == 200, report.text
     assert report.json()["items"][0]["sale_date"] == "2026-12-03"
@@ -85,7 +88,10 @@ def test_system_offsale_consignment_profit_is_recognized_on_offsale_date(seeded_
     assert "核算日期" in exported.text and "2026-12-03" in exported.text
 
 
-@pytest.mark.parametrize("bad_state", ["missing_date", "invalid_date", "invalid_time", "wrong_scope", "in_stock", "active", "other_type"])
+@pytest.mark.parametrize("bad_state", [
+    "missing_date", "invalid_date", "invalid_time", "timezone_offset", "timezone_z",
+    "wrong_scope", "in_stock", "wrong_inventory_type", "active", "other_type",
+])
 def test_system_offsale_profit_requires_valid_retired_consignment(seeded_db, bad_state):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
@@ -104,16 +110,83 @@ def test_system_offsale_profit_requires_valid_retired_consignment(seeded_db, bad
         order.form_extra = {**order.form_extra, "platform_unlisted_at": "2026-02-30T12:00"}
     elif bad_state == "invalid_time":
         order.form_extra = {**order.form_extra, "platform_unlisted_at": "2026-10-17T99:99"}
+    elif bad_state == "timezone_offset":
+        order.form_extra = {**order.form_extra, "platform_unlisted_at": "2026-10-17T12:00:00+08:00"}
+    elif bad_state == "timezone_z":
+        order.form_extra = {**order.form_extra, "platform_unlisted_at": "2026-10-17T12:00:00Z"}
     elif bad_state == "wrong_scope":
         order.form_extra = {**order.form_extra, "platform_unlist_scope": "PLATFORM"}
     elif bad_state == "in_stock":
         seeded_db.get(Account, order.account_id).status = "WAITING"
+    elif bad_state == "wrong_inventory_type":
+        account = seeded_db.get(Account, order.account_id)
+        account.business_mode = "SELF"
+        account.inventory_type = "RECOVERY"
     elif bad_state == "active":
         order.status = "ACTIVE"
     else:
         order.order_type = "HS"
     seeded_db.flush()
     assert order_profit_detail(seeded_db)["items"] == []
+    assert business_pnl_report(seeded_db)["total"]["main_profit"] == Decimal("0")
+    assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == Decimal("0")
+    assert data_center_summary(seeded_db)["account_sale_profit"] == Decimal("0")
+
+
+@pytest.mark.parametrize("local_time", ["2026-10-17", "2026-10-17 12:00:00", "2026-10-17T12:00:30.123456"])
+def test_system_offsale_profit_keeps_valid_historical_local_times(seeded_db, local_time):
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.core.security import DEV_USERS
+
+    order = create_order(seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
+                         account_snapshot={"game_account": f"local-offsale-{local_time}"})
+    create_cashflow(seeded_db, order_id=order.id, pool_id=1, occurred_on=TODAY, actor="pytest",
+                    direction="IN", category="OTHER", accounting_attribute="OTHER_INCOME", amount="20")
+    inventory_offsale(order.id, InventoryOffsaleIn(reason="结束代挂", occurred_on=TODAY, unlisted_at="2026-10-17T12:00"),
+                      seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    order.form_extra = {**order.form_extra, "platform_unlisted_at": local_time}
+    seeded_db.flush()
+    rows = order_profit_detail(seeded_db, from_date=TODAY, to_date=TODAY)["items"]
+    assert [(row["order_id"], row["sale_date"], row["net_profit"]) for row in rows] == [(order.id, "2026-10-17", Decimal("20"))]
+
+
+@pytest.mark.parametrize("inconsistent_state", ["returned", "stock_flag", "void_account", "wrong_type"])
+def test_consignment_sale_profit_requires_sold_inventory_state(seeded_db, seeded_client, headers, inconsistent_state):
+    from app.domain.trade_models.account import Account
+    from app.shared.order_amounts import order_cashflow_profit
+
+    order = create_order(seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
+                         account_snapshot={"game_account": f"inconsistent-sale-{inconsistent_state}"})
+    sale, _ = events.post_event(seeded_db, order.id, event_type="SELL", amount="1600", occurred_on=TODAY, actor="pytest")
+    seeded_db.commit()
+    account = seeded_db.get(Account, order.account_id)
+    if inconsistent_state == "returned":
+        refund = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"event_type": "CANCEL", "amount": "600", "occurred_on": "2026-10-17", "offset_event_id": sale.id,
+                  "pool_id": sale.pool_id, "reason": "取消售出", "finalize_sale_cancel": True})
+        assert refund.status_code == 201, refund.text
+        seeded_db.refresh(order)
+        seeded_db.refresh(account)
+        assert (order.status, account.status, account.inventory_status) == ("ACTIVE", "WAITING", "IN_STOCK")
+        order.status = "COMPLETED"  # 模拟历史订单状态未随回库同步。
+    elif inconsistent_state == "stock_flag":
+        account.inventory_status = "IN_STOCK"
+    elif inconsistent_state == "void_account":
+        account.status = "VOID"
+    else:
+        account.business_mode = "SELF"
+        account.inventory_type = "RECOVERY"
+    seeded_db.flush()
+    assert order_cashflow_profit(seeded_db, order.id) == (Decimal("1000") if inconsistent_state == "returned" else Decimal("1600"))
+    assert order_profit_detail(seeded_db)["items"] == []
+    assert business_pnl_report(seeded_db)["total"]["main_profit"] == Decimal("0")
+    assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == Decimal("0")
+    assert data_center_summary(seeded_db)["account_sale_profit"] == Decimal("0")
+    seeded_db.commit()
+    ledger = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
+    assert ledger.status_code == 200, ledger.text
+    assert ledger.json()["items"][0]["consignment_profit_recognition_date"] is None
 
 
 def test_installment_payment_after_sale_month_is_reported_in_sale_month(seeded_db, seeded_client, headers):

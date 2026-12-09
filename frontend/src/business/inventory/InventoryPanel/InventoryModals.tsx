@@ -8,6 +8,7 @@ import { postSystemOffsale } from "../../shared/operations/system-offsale";
 import { OrderProfileModal } from "../../shared/operations/profile-modal";
 import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
 import { CashflowModal } from "../../../finance/cashflow/CashflowModal";
+import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";
 import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../../shared/sale/SaleModal";
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import type { InventoryController } from "./useInventoryController";
@@ -106,6 +107,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
       />
       <CashflowModal
         target={cashflowTarget}
+        summary={cashflowTarget?.account ? <InventoryAccountSummary account={cashflowTarget.account} orderNo={cashflowTarget.orderNo} /> : undefined}
         pools={cashflowPools}
         users={cashflowUsers}
         showOperator
@@ -118,6 +120,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
         }}
       />
       <InventoryCancellationDialog
+        summary={voidTarget ? <InventoryAccountSummary account={voidTarget.account} /> : undefined}
         title={voidTarget ? `取消入库登记 · ${voidTarget.account.source_order_no ?? voidTarget.account.stock_no ?? `账号 ${voidTarget.account.id}`}` : "取消入库登记"}
         open={Boolean(voidTarget)}
         okText="确认退款"

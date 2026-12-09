@@ -1,6 +1,7 @@
 import { Alert, Button, Form } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
+import { InventoryAccountSummary } from "../shared/inventory/InventoryAccountSummary";
 import "./OrderAllocationModal.css";
 import "@h5/business/orders/MobileAllocationModal.css";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
@@ -158,6 +159,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       onOk={() => void allocationForm.submit()}
     >
       <ErrorBanner error={writeError} />
+      {actionOrder ? <InventoryAccountSummary order={actionOrder} /> : null}
       <BusinessRegistrationForm
         layout="horizontal"
         labelAlign="left"

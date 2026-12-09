@@ -9,6 +9,7 @@ import { cancelRefundIntro } from "../../../shared/lib/cancellationCopy";
 import { InstallmentRefundFields } from "../../../shared/forms/InstallmentRefundFields";
 import { requiredMoneyRules } from "../../../shared/lib/validators";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
+import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
 
 type SharedCancellationDialogController = Pick<OrdersPageModalsController,
@@ -39,6 +40,7 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
   } = controller;
   return (
     <InventoryCancellationDialog
+      summary={cancelOrderTarget ? <InventoryAccountSummary order={cancelOrderTarget} /> : undefined}
       open={hasSharedCancellation}
       title={cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
       amount={sharedCancellationEvent?.remaining ?? "0.00"}
@@ -109,6 +111,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         onOk={() => void cancelForm.submit()}
       >
         <ErrorBanner error={cancelError} />
+        {cancelOrderTarget ? <InventoryAccountSummary order={cancelOrderTarget} /> : null}
         <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"

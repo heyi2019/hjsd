@@ -66,6 +66,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   form: FormInstance<T>;
   scope: "INVOID" | "INVREFUND" | "ORDERCANC";
   description: ReactNode;
+  summary?: ReactNode;
   okText: string;
   amountLabel?: string;
   accountLabel?: string;
@@ -92,7 +93,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const showPool = !props.allowZeroRefund || Number(refundAmount) > 0;
   const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active).length;
   const fieldCount = 2 + Number(showPool) + Number(Boolean(props.employees)) + Number(Boolean(props.offsetEvents?.length)) + customFieldCount;
-  const width = fieldCount <= 10 ? 720 : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
+  const width = fieldCount <= 10 ? (props.summary ? 900 : 720) : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
   return (
     <BusinessActionModal width={width} fieldCount={fieldCount} wrapClassName="inventory-void-modal"
       title={props.title}
@@ -106,6 +107,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
       onCancel={props.onCancel}
     >
       <ErrorBanner error={props.error ?? null} />
+      {props.summary}
       <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"

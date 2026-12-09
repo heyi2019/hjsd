@@ -265,7 +265,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledWith(21, expect.objectContaining({ amount: "100", pool_id: 3 }), expect.stringMatching(/^[0-9a-f]{32}$/)));
     await waitFor(() => expect(message.success).toHaveBeenCalledWith("入库已取消，账号已退出库存"));
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(listCalls + 1));
-    await waitFor(() => expect(screen.queryByText("acc-1")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("row", { name: /acc-1/ })).not.toBeInTheDocument());
   });
 
   it("未售出账号没有买入流水时可零退款取消", async () => {

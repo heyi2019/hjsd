@@ -23,6 +23,7 @@ export function CashflowModal({
   users = [],
   showOperator = false,
   showDetails = false,
+  summary,
   onClose,
   onCreated,
 }: CashflowModalProps) {
@@ -39,7 +40,7 @@ export function CashflowModal({
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
   const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
   const fieldCount = 4 + Number(showOperator) + customFieldCount;
-  const modalWidth = fieldCount <= 10 ? 760 : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
+  const modalWidth = fieldCount <= 10 ? (summary ? 900 : 760) : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
   useCashflowDefaults({ form, target, pools, users, setError });
 
   const submit = async (values: CashflowFormValues) => {
@@ -90,6 +91,7 @@ export function CashflowModal({
       onOk={() => void form.submit()}
     >
       <ErrorBanner error={error} />
+      {summary}
       <BusinessRegistrationForm
         layout="horizontal"
         labelAlign="left"

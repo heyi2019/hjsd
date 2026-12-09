@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { MobileActionFooterContext } from "../../../shared/ui/BusinessActionModal";
 import { CashflowModal } from "../../../finance/cashflow/CashflowModal";
 import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
+import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";
 import { OrderProfileModal } from "../../shared/operations/profile-modal";
 import { OrderPlatformOffsaleModal } from "../../shared/operations/offsale-modal";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
@@ -42,6 +43,7 @@ export function OrderModals({ controller, onNavigate, onAllocationExit }: { onAl
         <AllocationModal onExit={onAllocationExit} controller={controller} onNavigate={onNavigate} />
         <CashflowModal
           target={controller.cashflowTarget}
+          summary={controller.cashflowTarget?.order ? <InventoryAccountSummary order={controller.cashflowTarget.order} /> : undefined}
           pools={controller.cashflowPools}
           users={controller.cashflowUsers}
           showOperator

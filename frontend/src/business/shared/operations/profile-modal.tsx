@@ -11,8 +11,8 @@ import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmpl
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
-import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
+import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import "./profile-modal.css";
 import "@h5/business/shared/operations/MobileProfileImages.css";
 
@@ -22,17 +22,6 @@ export type OrderProfileTarget = {
   /** 订单台账入口明确指定的业务订单；库存入口使用账号绑定的来源订单。 */
   orderId?: number;
 };
-
-function ProfileContext({ account }: { account: Account }) {
-  const { gameLabel } = useGameReferences();
-  return (
-    <div className="order-profile-context" aria-label="账号上下文">
-      <div className="order-profile-context__item"><span>订单编号</span><strong>{account.source_order_no ?? "-"}</strong></div>
-      <div className="order-profile-context__item"><span>游戏类型</span><strong>{account.game_type ? gameLabel(account.game_type) : "-"}</strong></div>
-      <div className="order-profile-context__item"><span>游戏账号</span><strong>{account.game_account ?? "-"}</strong></div>
-    </div>
-  );
-}
 
 export function OrderProfileModal({
   target,
@@ -144,11 +133,13 @@ export function OrderProfileModal({
   return (
     <BusinessActionModal
       fieldCount={target.mode === "images" ? 1 : 2}
+      width={900}
       mobileCard
       open={Boolean(target)}
       title={target.mode === "images" ? "作图" : "描述"}
       okText="保存"
       cancelText="取消"
+      cancelButtonProps={{ style: { display: "none" } }}
       confirmLoading={saving}
       okButtonProps={{ disabled: !employeesReady }}
       onCancel={close}
@@ -156,12 +147,11 @@ export function OrderProfileModal({
     >
       <InlineError error={validationError} />
       {employeeError ? <ErrorBanner error={{ ...normalizeError(employeeError), message: `员工目录加载失败：${normalizeError(employeeError).message}` }} retrying={employeesLoading} onRetry={() => { void reloadFresh().catch(() => undefined); }} /> : null}
+      <InventoryAccountSummary account={target.account} />
       <BusinessRegistrationForm layout="horizontal" labelAlign="left" labelCol={{ flex: "108px" }} wrapperCol={{ flex: "auto" }} form={form} disabled={saving}>
         <BusinessRegistrationSection title={target.mode === "images" ? "作图信息" : "描述信息"}>
-        <ResponsibleEmployeeSelect key={targetKey} name="operator_user_ids" label="操作人" employees={employees} />
       {target.mode === "images" ? (
         <Space className="order-profile-description-editor" direction="vertical" size="middle">
-          <ProfileContext account={target.account} />
           <Upload
             disabled={saving}
             listType="picture-card"
@@ -177,7 +167,6 @@ export function OrderProfileModal({
         </Space>
       ) : (
         <Space className="order-profile-description-editor" direction="vertical" size="middle">
-          <ProfileContext account={target.account} />
           <div className="order-profile-description-field">
             <label htmlFor={descriptionId}>账号描述</label>
             <Input.TextArea
@@ -193,6 +182,7 @@ export function OrderProfileModal({
           </div>
         </Space>
       )}
+        <ResponsibleEmployeeSelect key={targetKey} name="operator_user_ids" label="操作人" employees={employees} />
         </BusinessRegistrationSection>
       </BusinessRegistrationForm>
     </BusinessActionModal>

@@ -1,5 +1,6 @@
 .inventory-account-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); column-gap: var(--space-6); row-gap: var(--space-2); margin-bottom: var(--space-4); }
+.inventory-account-summary--with-cost { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
 .inventory-account-summary > div { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .inventory-account-summary span { color: var(--color-text-secondary); white-space: nowrap; }
 .inventory-account-summary strong { min-width: 0; color: var(--color-text-primary); overflow-wrap: anywhere; }
-@media (max-width: 640px) { .inventory-account-summary { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .inventory-account-summary, .inventory-account-summary--with-cost { grid-template-columns: 1fr; } }

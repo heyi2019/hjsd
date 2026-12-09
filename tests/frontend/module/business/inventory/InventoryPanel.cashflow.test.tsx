@@ -110,6 +110,11 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "资金收支" }));
 
     const modal = await screen.findByRole("dialog", { name: /资金收支 · HS0001/ });
+    const summary = within(modal).getByLabelText("账号操作摘要");
+    expect(summary).toHaveTextContent("HS0001");
+    expect(summary).toHaveTextContent("acc-1");
+    expect(summary).toHaveTextContent("成本");
+    expect(summary).toHaveTextContent("100.00");
     expect(within(modal).getByText("资金收支明细")).toBeInTheDocument();
     expect(await within(modal).findByText("手续费")).toBeInTheDocument();
     expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(21, "manual");

@@ -20,6 +20,7 @@ import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import "./offsale-modal.css";
+import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 
 type SystemConsignment = {
   id: "SYSTEM";
@@ -171,7 +172,7 @@ export function OrderPlatformOffsaleModal(props: {
   };
 
   return (
-    <BusinessActionModal fieldCount={4 + customFieldCount} width={customFieldCount <= 6 ? 760 : customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
+    <BusinessActionModal fieldCount={4 + customFieldCount} width={customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
       title={selectedMode === "SYSTEM" ? "出库" : "下架"}
       open={open}
       destroyOnHidden
@@ -184,6 +185,7 @@ export function OrderPlatformOffsaleModal(props: {
     >
       <ErrorBanner error={error} />
       <ErrorBanner error={employeeError} onRetry={loadEmployees} retrying={employeesLoading} />
+      {props.account ? <InventoryAccountSummary account={props.account} /> : null}
       <p className="muted">寄售平台下架只关闭所选平台，不结算利润；本系统下架使账号退出库存，并按本系统下架日期核算订单利润。</p>
       <FieldConfigContext.Provider value={config}>
         <BusinessRegistrationForm

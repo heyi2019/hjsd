@@ -60,6 +60,7 @@ export function useOrderActionModals({
       setCashflowTarget({
         orderId: order.id,
         orderNo: order.order_no,
+        order: { ...target, ...order },
       });
     } catch (error) {
       if (actionRequest.isCurrent(request)) appMessage.error(normalizeError(error).message);

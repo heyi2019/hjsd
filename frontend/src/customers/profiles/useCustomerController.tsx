@@ -54,7 +54,6 @@ export function useCustomerController({ active = true, focusId, load, mobileDeta
         wechat: values.wechat as string,
         qq: values.qq as string,
         source: (values.source as string) || null,
-        source_other: (values.source_other as string) || null,
         note: (values.note as string) || null,
         extra_values: Object.keys(extraValues).length > 0 ? extraValues : undefined,
       });
@@ -80,7 +79,6 @@ export function useCustomerController({ active = true, focusId, load, mobileDeta
         wechat: values.wechat as string,
         qq: values.qq as string,
         source: (values.source as string) || null,
-        source_other: (values.source_other as string) || null,
         note: (values.note as string) || null,
         extra_values: extraValues,
       });

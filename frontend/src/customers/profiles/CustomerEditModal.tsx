@@ -6,7 +6,7 @@ import type { Customer } from "../../shared/api/types/customers";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
-import { hasOptionBehavior, useOptionSetResource } from "../../shared/lib/optionSets";
+import { useOptionSetResource } from "../../shared/lib/optionSets";
 import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, InlineError, PermissionButton } from "../../shared/ui";
 
 export function CustomerEditModal({
@@ -31,8 +31,6 @@ export function CustomerEditModal({
   const mobile = useMobileViewport();
   const formId = useId();
   const sources = useOptionSetResource("CUSTOMER_SOURCE");
-  const sourceValue = Form.useWatch("source", editForm);
-  const isOtherSource = hasOptionBehavior(sources.options, sourceValue, "OTHER");
   const saveAction = (
     <PermissionButton permission="customer.update" type="primary" htmlType="submit" form={formId} loading={pending} disabled={!fieldConfigResource.ready}>
       保存
@@ -76,7 +74,6 @@ export function CustomerEditModal({
                   wechat: editTarget.wechat ?? "",
                   qq: editTarget.qq ?? "",
                   source: editTarget.source ?? undefined,
-                  source_other: editTarget.source_other ?? "",
                   note: editTarget.note ?? "",
                 }
               : undefined
@@ -92,18 +89,8 @@ export function CustomerEditModal({
               loading={sources.loading}
               disabled={sources.options === null}
               options={sources.options ?? []}
-              onChange={(value) => {
-                if (!hasOptionBehavior(sources.options, value, "OTHER")) {
-                  editForm.setFieldValue("source_other", undefined);
-                }
-              }}
             />
           </Form.Item>
-          {isOtherSource && (
-            <Form.Item name="source_other" label="其他来源" rules={[{ required: true, whitespace: true, message: "请填写具体来源" }]}>
-              <Input maxLength={128} placeholder="请填写具体来源" />
-            </Form.Item>
-          )}
           <Form.Item name="contact_name" label="联系人姓名">
             <Input />
           </Form.Item>

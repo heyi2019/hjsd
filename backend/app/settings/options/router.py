@@ -39,8 +39,6 @@ router = APIRouter(tags=["option-sets"])
 
 _write_access = require_permissions(PERM_OPTION_SET_MANAGE)
 SPECIAL_OPTION_BEHAVIORS = {
-    ("CUSTOMER_SOURCE", "其他"): "OTHER",
-    ("SUPPLIER_SOURCE", "其他"): "OTHER",
     ("INTERMEDIARY_PLATFORM", "其他"): "OTHER",
     ("INTERMEDIARY_TYPE", "包赔"): "COMPENSATION",
 }

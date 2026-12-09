@@ -24,34 +24,6 @@ def _validate_customer_source(session: Session, source: str | None) -> None:
         raise Validation("客户来源已停用，请重新选择", details={"field": "source"})
 
 
-def _source_has_behavior(session: Session, source: str | None, behavior: str) -> bool:
-    """客户来源值是否命中 CUSTOMER_SOURCE 字典中带指定 behavior 的选项。"""
-    if not source:
-        return False
-    source_set = session.scalar(select(OptionSet).where(OptionSet.code == "CUSTOMER_SOURCE"))
-    if not source_set:
-        return False
-    return any(
-        item.get("value") == source and item.get("behavior") == behavior
-        for item in (source_set.options or [])
-    )
-
-
-def _normalize_customer_source_other(
-    session: Session, source: str | None, source_other: str | None
-) -> str | None:
-    """source 非「其他」时清空 source_other；「其他」时校验具体来源必填。"""
-    if not _source_has_behavior(session, source, "OTHER"):
-        return None
-    cleaned = (source_other or "").strip()
-    if not cleaned:
-        raise Validation(
-            "客户来源为「其他」时，请填写具体来源",
-            details={"field": "source_other"},
-        )
-    return cleaned
-
-
 def create_customer(
     session: Session,
     *,
@@ -62,7 +34,6 @@ def create_customer(
     wechat: str | None = None,
     qq: str | None = None,
     source: str | None = None,
-    source_other: str | None = None,
     owner_id: int | None = None,
     tags: Sequence[str] | None = None,
     note: str | None = None,
@@ -73,12 +44,11 @@ def create_customer(
     )
     _validate_owner_id(session, owner_id)
     _validate_customer_source(session, source)
-    source_other = _normalize_customer_source_other(session, source, source_other)
 
     extras = _normalize_extra_values(extra_values)
     _validate_required_extras(session, EntityType.CUSTOMER.value, extras, context={
         "display_name": name, "contact_name": contact_name, "phone": phone, "wechat": wechat,
-        "qq": qq, "source": source, "source_other": source_other, "owner_id": owner_id,
+        "qq": qq, "source": source, "owner_id": owner_id,
         "tags": tags, "note": note,
     })
     if extras:
@@ -97,7 +67,6 @@ def create_customer(
         wechat=wechat,
         qq=qq,
         source=source,
-        source_other=source_other,
         owner_id=owner_id,
         tags=list(tags or []),
         note=note,
@@ -152,7 +121,7 @@ def update_customer(
         )
 
     allowed_fields = {
-        "display_name", "contact_name", "phone", "wechat", "qq", "source", "source_other",
+        "display_name", "contact_name", "phone", "wechat", "qq", "source",
         "owner_id", "tags", "note",
     }
     for name in fields:
@@ -172,14 +141,6 @@ def update_customer(
                 raise Validation("称呼/昵称不能清空", details={"field": name})
             value = value.strip()
         normalized_fields[name] = value
-
-    # source_other 与 source 一致性：source 非「其他」时清空；「其他」时校验具体来源必填。
-    if "source" in fields or "source_other" in fields:
-        effective_source = fields.get("source", customer.source)
-        effective_source_other = fields.get("source_other", customer.source_other)
-        normalized_fields["source_other"] = _normalize_customer_source_other(
-            session, effective_source, effective_source_other
-        )
 
     _validate_required_extras(
         session, EntityType.CUSTOMER.value, extras, partial=True,

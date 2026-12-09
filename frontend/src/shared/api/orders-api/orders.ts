@@ -47,7 +47,6 @@ export type SaleCustomerInput = {
   wechat?: string;
   qq?: string;
   source?: string;
-  source_other?: string;
   note?: string;
 };
 
@@ -158,7 +157,6 @@ export const ordersApi = {
       wechat?: string;
       qq?: string;
       source?: string;
-      source_other?: string;
       note?: string;
     };
     /** 建单供货方草稿：后端在订单事务内按昵称和类型复用或新建。 */

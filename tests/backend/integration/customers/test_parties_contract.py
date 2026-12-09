@@ -212,35 +212,3 @@ def test_customer_list_enforces_budget_from_another_worker(seeded_client, header
         assert response.status_code == 429
     finally:
         Redis.from_url(url).delete(f"heijin:customer-rate:v1:{key}")
-
-
-def test_customer_source_other_requires_text_and_clears_otherwise(seeded_db):
-    """客户来源「其他」联动：OTHER 选项必填具体来源；非「其他」时清空 source_other。"""
-    from app.domain.options import OptionSet
-
-    seeded_db.add(OptionSet(
-        code="CUSTOMER_SOURCE", label="客户来源", group="BUSINESS", editable=True,
-        options=[
-            {"value": "source_other", "label": "其他", "behavior": "OTHER"},
-            {"value": "source_xhs", "label": "小红书"},
-        ],
-    ))
-    seeded_db.flush()
-
-    # 「其他」且缺具体来源 → 拦截
-    with pytest.raises(Validation, match="具体来源"):
-        create_customer(seeded_db, display_name="甲", actor="pytest", source="source_other")
-
-    # 「其他」+ 具体来源 → 成功并落库
-    with_text = create_customer(
-        seeded_db, display_name="乙", actor="pytest",
-        source="source_other", source_other="朋友介绍",
-    )
-    assert with_text.source_other == "朋友介绍"
-
-    # 非「其他」+ 附带 source_other → 清空为 None
-    cleared = create_customer(
-        seeded_db, display_name="丙", actor="pytest",
-        source="source_xhs", source_other="多余文本",
-    )
-    assert cleared.source_other is None

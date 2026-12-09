@@ -4,7 +4,7 @@ import { customersApi } from "../../api/customers.api";
 import { CfgItem } from "../configurable-field/items";
 import { CustomFormField } from "../configurable-field/custom-fields";
 import { FieldConfigStatus, useOrderFormConfig } from "../configurable-field/context";
-import { useOptionSetResource, hasOptionBehavior } from "../../lib/optionSets";
+import { useOptionSetResource } from "../../lib/optionSets";
 import { ErrorBanner, PermissionButton, Select } from "../../ui";
 import { usePartyPicker } from "./usePartyPicker";
 
@@ -16,8 +16,6 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
     usePartyPicker("customer", findCustomers, customerLabel, true);
   const sources = useOptionSetResource("CUSTOMER_SOURCE", creating);
   const fields = useOrderFormConfig(creating ? "CUSTOMER" : undefined);
-  const sourceValue = Form.useWatch(["customer_input", "source"], form);
-  const isOtherSource = hasOptionBehavior(sources.options, sourceValue, "OTHER");
   useEffect(() => {
     if (!creating || !sources.options || form.isFieldTouched(["customer_input", "source"]) || form.getFieldValue(["customer_input", "source"])) return;
     const selectedSource = sources.options.find((item) => item.is_default && !item.disabled);
@@ -40,15 +38,8 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
             ? Promise.resolve() : Promise.reject(new Error("请选择可用的客户来源"));
         } }]}
         extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
-        <Select placeholder="请选择客户来源" loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []}
-          onChange={(value) => { if (!hasOptionBehavior(sources.options, value, "OTHER")) form.setFieldValue(["customer_input", "source_other"], undefined); }} />
+        <Select placeholder="请选择客户来源" loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []} />
       </Form.Item>
-      {isOtherSource && (
-        <Form.Item name={["customer_input", "source_other"]} label="其他来源" preserve={false}
-          rules={[{ required: true, whitespace: true, message: "请填写具体来源" }]}>
-          <Input maxLength={128} placeholder="请填写具体来源" />
-        </Form.Item>
-      )}
       {Object.values(fields.config).filter((field) => field.is_active && field.is_custom)
         .sort((a, b) => a.sort_order - b.sort_order)
         .map((field) => <CustomFormField key={field.id} def={field} nested={{ field: "customer_input", extras: "extra_values" }} />)}

@@ -85,7 +85,6 @@ def to_customer_out(
         "wechat": customer.wechat,
         "qq": customer.qq,
         "source": customer.source,
-        "source_other": customer.source_other,
         "owner_id": customer.owner_id,
         "status": customer.status,
         "created_at": customer.created_at,

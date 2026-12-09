@@ -5,5 +5,17 @@
 }
 
 .account-section .account-secondary-images .ant-form-item-row {
-  grid-template-columns: max-content minmax(0, 1fr) !important;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr) !important;
+}
+
+.account-section .account-secondary-images .ant-form-item-label {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.account-section .account-secondary-images .ant-form-item-label > label {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

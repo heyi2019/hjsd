@@ -272,7 +272,7 @@ export function AiFinderGlossaryPanel() {
         <Typography.Text strong>AI 补充预览：{preview.game}{preview.hero ? ` · ${preview.hero}的皮肤` : " · 英雄/道具"}</Typography.Text>
         <Typography.Text>请逐项核对并勾选，确认后才会生效。</Typography.Text>
         {preview.entries.map((item) => <Checkbox key={item.alias} checked={selectedPreview.includes(item.alias)} disabled={write.pending || supplement.pending} onChange={(event) => setSelectedPreview((items) => event.target.checked ? [...items, item.alias] : items.filter((alias) => alias !== item.alias))}>{item.alias} → {item.canonical}{item.hero ? `（${item.hero}）` : ""}</Checkbox>)}
-        <Space><PermissionButton permission="option-set.manage" disabled={!selectedPreview.length || supplement.pending} loading={write.pending} onClick={() => void confirmPreview()}>确认加入选中词条</PermissionButton><PermissionButton permission="option-set.manage" disabled={write.pending || supplement.pending} onClick={() => { setPreview(null); setSelectedPreview([]); }}>取消预览</PermissionButton></Space>
+        <Space wrap><PermissionButton permission="option-set.manage" disabled={!selectedPreview.length || supplement.pending} loading={write.pending} onClick={() => void confirmPreview()}>确认加入选中词条</PermissionButton><PermissionButton permission="option-set.manage" disabled={write.pending || supplement.pending} onClick={() => { setPreview(null); setSelectedPreview([]); }}>取消预览</PermissionButton></Space>
       </div>}
       <Alert type="info" showIcon message="训练样本按「游戏 → 英雄/道具 → 皮肤」分级配置"
         description="皮肤归属到所属英雄；样本会在解析阶段指导 AI，并在匹配阶段自动展开为同义词。通用样本对所有游戏生效。" />
@@ -282,7 +282,7 @@ export function AiFinderGlossaryPanel() {
           {candidates.map((item) => (
             <div className="ai-glossary__candidate" key={`${item.alias}-${item.game}`}>
               <Typography.Text>{item.alias} → {item.canonical}（{item.game || "通用"}，命中 {item.hits} 次）</Typography.Text>
-              <Space>
+              <Space wrap>
                 <PermissionButton permission="option-set.manage" type="link" disabled={write.pending}
                   onClick={() => void acceptCandidate(item)}>采纳</PermissionButton>
                 <PermissionButton permission="option-set.manage" type="link" danger disabled={write.pending}

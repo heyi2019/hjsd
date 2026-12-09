@@ -150,6 +150,7 @@ export function OrderConsignmentModal(props: {
     const orderId = sourceOrderId;
     const submittedSession = session.current();
     await write.run(async () => {
+      setError(null);
       try {
         const draft = idempotency.get(submittedSession);
         const listedAt = values.listed_at ?? dayjs(draft.startedAt);

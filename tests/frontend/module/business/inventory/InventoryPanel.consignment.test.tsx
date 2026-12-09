@@ -149,6 +149,9 @@ describe("InventoryPanel：写入与长路径", () => {
   it("寄售提交成功后无需等详情刷新即可通知页面关闭", async () => {
     const detail = { account: accounts[0], orders: [{ order_id: 21, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15", status: "ACTIVE", events: [], active_consignments: [] }] };
     vi.mocked(ordersApi.executionDetail).mockResolvedValueOnce(detail as never);
+    let finish!: (value: Awaited<ReturnType<typeof ordersApi.postEvent>>) => void;
+    vi.mocked(ordersApi.postEvent).mockRejectedValueOnce(new Error("上架网络超时"))
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     const onCreated = vi.fn();
     renderLight(<OrderConsignmentModal account={accounts[0] as never} onClose={() => undefined} onCreated={onCreated} />, { user: "admin" });
     const platform = await screen.findByRole("combobox", { name: "寄售平台" });
@@ -157,6 +160,11 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(await screen.findByText("盼之", { selector: ".ant-select-item-option-content" }));
     await ui.click(screen.getByRole("button", { name: "确认上架" }));
     await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("上架网络超时")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "确认上架" }));
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("上架网络超时")).not.toBeInTheDocument();
+    await act(async () => { finish({} as never); });
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
   });

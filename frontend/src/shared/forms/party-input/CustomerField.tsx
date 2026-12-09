@@ -2,8 +2,6 @@ import { Form, Input } from "antd";
 import { useEffect } from "react";
 import { customersApi } from "../../api/customers.api";
 import { CfgItem } from "../configurable-field/items";
-import { CustomFormField } from "../configurable-field/custom-fields";
-import { FieldConfigStatus, useOrderFormConfig } from "../configurable-field/context";
 import { useOptionSetResource } from "../../lib/optionSets";
 import { ErrorBanner, PermissionButton, Select } from "../../ui";
 import { usePartyPicker } from "./usePartyPicker";
@@ -15,7 +13,6 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
   const { form, creating, options, searchText, open, setOpen, selected, picker, search, select, editName, create } =
     usePartyPicker("customer", findCustomers, customerLabel, true);
   const sources = useOptionSetResource("CUSTOMER_SOURCE", creating);
-  const fields = useOrderFormConfig(creating ? "CUSTOMER" : undefined);
   useEffect(() => {
     if (!creating || !sources.options || form.isFieldTouched(["customer_input", "source"]) || form.getFieldValue(["customer_input", "source"])) return;
     const selectedSource = sources.options.find((item) => item.is_default && !item.disabled);
@@ -26,7 +23,6 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
     <Form.Item name="customer_selected_name" hidden><Input /></Form.Item>
     <Form.Item name="customer_mode" initialValue="existing" hidden><Input /></Form.Item>
     {creating ? <>
-      <FieldConfigStatus scope="CUSTOMER" ready={fields.ready} error={fields.error} retry={fields.retry} />
       <Form.Item name={["customer_input", "display_name"]} label="客户名称" preserve={false}
         rules={[{ required: true, whitespace: true, message: "请填写客户名称" }]}>
         <Input maxLength={128} autoFocus allowClear onChange={(event) => editName(event.target.value)} />
@@ -40,9 +36,6 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
         extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
         <Select placeholder="请选择客户来源" loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []} />
       </Form.Item>
-      {Object.values(fields.config).filter((field) => field.is_active && field.is_custom)
-        .sort((a, b) => a.sort_order - b.sort_order)
-        .map((field) => <CustomFormField key={field.id} def={field} nested={{ field: "customer_input", extras: "extra_values" }} />)}
     </> : <CfgItem name="customer_id" fixedLabel="客户" alwaysActive alwaysRequired={required} rules={required ? [{ required: true, message: "请选择客户" }] : []}
     extra={options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
     <Select ref={picker} showSearch allowClear filterOption={false}

@@ -11,10 +11,9 @@ from app.domain.cashflow_attributes import accounting_attribute_for_order_event
 from app.domain.enums import Direction, EventType, Portion
 from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.order_types import get_order_type_by_code
-from app.settings.field_definitions.pools import require_default_pool
+from app.settings.field_definitions.pools import assert_pool_usable, require_default_pool
 
 from ...shared.cancellation_model import assert_original_funding_consistent, cancellation_direction_for_offset_type
-from .events_rules import _assert_pool_active
 
 
 def _resolve_event_funding_context(
@@ -86,7 +85,7 @@ def _resolve_event_funding_context(
         )
         if user is not None and not user.can_see_pool(resolved_pool_id):
             raise NotFound("资金账户不存在", details={"pool_id": resolved_pool_id})
-        _assert_pool_active(session, resolved_pool_id)
+        assert_pool_usable(session, resolved_pool_id)
     cancel_direction = Direction.IN.value
     if offset is not None:
         cancel_direction = cancellation_direction_for_offset_type(offset.event_type)

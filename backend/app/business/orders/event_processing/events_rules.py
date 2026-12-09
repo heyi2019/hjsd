@@ -9,8 +9,6 @@ from datetime import datetime
 from decimal import Decimal
 from app.core.input_validation import required_text
 from app.core.money import to_money
-from app.domain.foundation import Pool
-from app.settings.field_definitions.pools import assert_pool_usable
 from ...shared.cancellation_model import (
     apply_cancellation_account_effect,
     get_cancellation_offset,
@@ -178,11 +176,6 @@ def _assert_event_allowed(
 
 
 
-def _assert_pool_active(session: Session, pool_id: int) -> Pool:
-    """停用池不得用于新记录（QLT-01-04：主数据一致性校验）。"""
-    return assert_pool_usable(session, pool_id)
-
-
 def _apply_account_effect(
     session: Session,
     order: Order,
@@ -228,6 +221,5 @@ def _apply_account_effect(
 __all__ = [
     "_apply_account_effect",
     "_assert_event_allowed",
-    "_assert_pool_active",
     "_assert_sellable_order",
 ]

@@ -38,11 +38,13 @@ from .events_rules import (
     _assert_sellable_order,
 )
 
-# 事件 → 现金流方向 / 分类
-EVENT_FLOW_MAP: dict[str, tuple[str, str]] = {
+# 事件 → (现金流方向, 分类)。CANCEL 无固定方向：冲销方向由被冲销事件类型动态决定
+# （cancellation_direction_for_offset_type：冲 BUY→IN、冲 SELL→OUT），此处以 None 占位，
+# 落库前由 cancel_direction 覆盖。
+EVENT_FLOW_MAP: dict[str, tuple[str | None, str]] = {
     EventType.BUY.value: (Direction.OUT.value, "BUY"),
     EventType.SELL.value: (Direction.IN.value, "SELL"),
-    EventType.CANCEL.value: (Direction.IN.value, "CANCEL"),
+    EventType.CANCEL.value: (None, "CANCEL"),
 }
 
 

@@ -14,7 +14,7 @@ import { INVENTORY_DETAIL_PATH, ORDER_LEDGER_DETAIL_PATH, type BusinessCenterEnt
 import { MobileBackButton } from "@h5/shared/ui/MobileNavigation";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
-import { PageSlot, PAGES } from "./PageFrame";
+import { PageSlot, PAGES, prefetchAllPages, prefetchPage } from "./PageFrame";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
@@ -42,6 +42,8 @@ function SignedInShell() {
   // 而不是等某个筛选器组件首次 useOptionSet 时才拉取。
   useEffect(() => {
     void loadOptionSets().catch(() => undefined);
+    // 首屏稳定后空闲预加载剩余页面 chunk，任何页面点击即可秒切。
+    prefetchAllPages();
   }, []);
   const {
     active, businessTab, businessMine, initialLedgerFilters, initialAllocationOrderId,
@@ -136,6 +138,8 @@ function SignedInShell() {
                   data-mobile-order={MOBILE_NAV_ORDER[n.key]}
                   className={`nav-item${n.key === "me" ? " nav-item--profile" : ""}${n.key === "operations" || n.key === "settings" ? " nav-item--secondary" : ""}${isCurrent ? " nav-item--active" : ""}`}
                   onClick={() => navigateTo(n.key)}
+                  onMouseEnter={() => prefetchPage(n.key)}
+                  onFocus={() => prefetchPage(n.key)}
                   aria-label={label}
                   title={label}
                   aria-current={isCurrent ? "page" : undefined}

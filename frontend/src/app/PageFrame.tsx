@@ -50,6 +50,58 @@ export const PAGES: Record<string, ComponentType<PageProps>> = {
   me: MyPage,
 };
 
+// 页面 chunk 预加载：切页慢的主因是 lazy chunk 在首次进入时才下载。
+// 导航按钮 hover / 键盘聚焦时提前触发 import()，浏览器缓存模块，
+// 之后 lazy 渲染再 import 直接命中缓存，首次切页不再阻塞于 chunk 下载。
+const pagePrefetchers: Record<string, () => void> = {
+  business: () => void import("../business/OrdersPage"),
+  customers: () => void import("../customers/CustomersPage"),
+  funds: () => void import("../finance/FinancePage"),
+  operations: () => void import("../operations/ReportsPage"),
+  settings: () => void import("../settings/SettingsPage"),
+  me: () => void import("@h5/app/MyPage"),
+};
+
+const prefetchedPages = new Set<string>();
+
+/** 预加载指定页面的 lazy chunk（幂等：同一页面只触发一次）。 */
+export function prefetchPage(key: string): void {
+  const prefetch = pagePrefetchers[key];
+  if (!prefetch || prefetchedPages.has(key)) return;
+  prefetchedPages.add(key);
+  prefetch();
+}
+
+// 空闲全量预加载：页面稳定后，利用浏览器空闲时段逐个下载剩余页面 chunk，
+// 让任何页面都能"秒切"，不再每次切页都等 chunk 下载（内网/固定办公收益最大）。
+// 与 hover 预加载（prefetchPage）幂等共存——已预加载过的页面自动跳过。
+let idlePrefetchStarted = false;
+
+/** 空闲时段逐个预加载全部页面 chunk（幂等：整体只调度一次）。 */
+export function prefetchAllPages(): void {
+  if (idlePrefetchStarted) return;
+  idlePrefetchStarted = true;
+  const keys = Object.keys(pagePrefetchers);
+  let index = 0;
+  const scheduleNext = () => {
+    const run = () => {
+      if (index >= keys.length) return;
+      prefetchPage(keys[index]);
+      index += 1;
+      scheduleNext();
+    };
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout?: number }) => void }).requestIdleCallback(
+        run,
+        { timeout: 3000 },
+      );
+    } else {
+      setTimeout(run, 3000);
+    }
+  };
+  scheduleNext();
+}
+
 /** keep-alive 页面槽位。memo 化后，AppShell 因 userCenterOpen / 主题等
  *  无关 state 重渲染时，props 未变的隐藏页跳过整棵子树重渲染。
  *

@@ -46,7 +46,7 @@
   margin-bottom: 0;
 }
 
-@container (max-width: 999px) {
+@container (max-width: 1040px) {
   /* 窄屏改为预留一行纵向空间，避免操作入口覆盖字段。 */
   .finance-card-with-expense-action--reserved > .business-registration-group__fields {
     padding-inline-end: 0;

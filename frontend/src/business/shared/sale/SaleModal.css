@@ -62,32 +62,6 @@
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--glass) 50%, transparent);
 }
-/* 售表单统一布局：标签在左、输入在右（贴合系统全局『左标签右填写』规范，与买号表单一致）。
-   仅作用于售表单作用域，不改共享组件本身。 */
-.inventory-sale-modal .ant-form-item-row {
-  flex-direction: row !important;
-  align-items: center !important;
-}
-.inventory-sale-modal .ant-form-item-label {
-  flex: 0 0 132px !important;
-  width: 100% !important;
-  min-width: 0;
-  max-width: 100% !important;
-  overflow: visible !important;
-  white-space: normal !important;
-  text-align: end !important;
-  padding-right: 0 !important;
-}
-.inventory-sale-modal .ant-form-item-label > label {
-  height: auto;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.inventory-sale-modal .ant-form-item-control {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-}
 /* 提示或错误占据额外高度时，标签仍与单行控件本身居中。 */
 .inventory-sale-modal :is(.ant-form-item-has-error, .ant-form-item:has(.ant-form-item-extra)):not(:has(textarea)) .ant-form-item-label {
   align-self: start;

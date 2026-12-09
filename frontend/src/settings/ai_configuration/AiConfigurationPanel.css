@@ -7,11 +7,6 @@
   flex-wrap: nowrap;
 }
 
-.ai-configuration-panel__form .ant-form-item-label {
-  flex: 0 0 86px;
-  text-align: left;
-}
-
 .ai-configuration-panel__form .ant-form-item-control {
   min-width: 0;
 }

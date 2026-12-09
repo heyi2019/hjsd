@@ -7,7 +7,7 @@ from app.domain.form_scopes import FORM_SCOPES, GROUP_SYSTEM, REQUIRED_CORE_FIEL
 from app.domain.trade_models.form_config import OrderFormField
 from app.shared.audit import record_audit
 from app.shared.form_field_rules import reject_retired_form_config_access
-from .guards import _reject_if_dependent
+from .guards import _reject_if_dependent, _assert_dependency_active
 from .audit import field_audit_snapshot
 
 
@@ -37,6 +37,10 @@ def set_order_form_field_active(
         )
     if not active and definition.is_active:
         _reject_if_dependent(session, definition, action="停用")
+    # 重新启用时校验条件必填依赖仍生效：字段停用期间其依赖字段可能已被停用/删除，
+    # 此时直接启用会留下悬空依赖（条件永不命中），故启用前先确认。
+    if active and not definition.is_active and definition.required_when:
+        _assert_dependency_active(session, definition)
     before = definition.is_active
     definition.is_active = active
     definition.updated_by = actor

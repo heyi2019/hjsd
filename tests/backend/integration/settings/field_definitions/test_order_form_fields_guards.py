@@ -402,6 +402,45 @@ def test_required_when_rejects_inactive_dependency(seeded_db):
             required_when={"field": "dep_inactive", "op": "eq", "values": ["其他"]},
         )
 
+def test_deactivate_allowed_when_dependent_inactive(seeded_db):
+    """已停用的依赖者不再拦截被依赖字段的停用（避免过度拦截）。
+
+    复现：A 依赖 B 条件必填 → 停用 A（其条件已失效）→ 再停用 B，不应被
+    「B 被 A 条件必填引用」拦截，否则需先去已停用视图清依赖才能停 B。
+    """
+    dep, cond = _seed_conditional_pair(seeded_db)
+    # 先停用依赖者 cond（其 required_when 指向 dep），此时 cond 仍有效，停用 cond 不受拦
+    field_lifecycle.set_order_form_field_active(seeded_db, cond.id, False, actor="admin")
+    seeded_db.commit()
+    # 再停用被依赖字段 dep：cond 已失效，不应再拦截
+    updated = field_lifecycle.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
+    seeded_db.commit()
+    assert updated.is_active is False
+
+
+def test_delete_allowed_when_dependent_inactive(seeded_db):
+    """已停用的依赖者不再拦截被依赖字段的删除。"""
+    dep, cond = _seed_conditional_pair(seeded_db)
+    field_lifecycle.set_order_form_field_active(seeded_db, cond.id, False, actor="admin")
+    seeded_db.commit()
+    field_lifecycle.delete_order_form_field(seeded_db, dep.id, actor="admin")
+    seeded_db.commit()
+    assert seeded_db.get(OrderFormField, dep.id) is None
+
+
+def test_reenable_rejected_when_dependency_inactive(seeded_db):
+    """重新启用时若条件必填依赖已被停用，则拒绝启用，防悬空依赖静默失效。"""
+    dep, cond = _seed_conditional_pair(seeded_db)
+    # 先停用条件字段，再停用其依赖（此时依赖已不被拦，因 cond 已失效）
+    field_lifecycle.set_order_form_field_active(seeded_db, cond.id, False, actor="admin")
+    seeded_db.commit()
+    field_lifecycle.set_order_form_field_active(seeded_db, dep.id, False, actor="admin")
+    seeded_db.commit()
+    # 重新启用 cond：其依赖 dep 已停用，应拒绝
+    with pytest.raises(Validation, match="不存在或已停用"):
+        field_lifecycle.set_order_form_field_active(seeded_db, cond.id, True, actor="admin")
+
+
 def test_section_labels_rejects_unregistered_scope(seeded_db):
     """板块标题作用域必须先在注册表登记，否则写入前端永远读不到的僵尸配置。"""
     # "ZZ" 合法格式（2-10 位大写字母）但未在任何表单作用域注册。

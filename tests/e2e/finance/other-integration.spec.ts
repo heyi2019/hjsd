@@ -67,7 +67,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
   await sale.getByLabel("首付金额").fill("50");
-  await sale.getByLabel("分期服务费总额").fill("20");
+  await sale.getByLabel("服务费总额").fill("20");
   await sale.getByLabel("分期期数").fill("2");
   await sale.getByLabel("每期金额").fill("85");
   const sold = page.waitForResponse(r => r.url().endsWith("/installments/stock-sale") && r.request().method() === "POST");

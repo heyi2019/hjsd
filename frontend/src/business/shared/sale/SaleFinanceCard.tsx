@@ -57,7 +57,7 @@ export function SaleFinanceCard({
             <CfgItem name="pool_id" label="资金账户" rules={downPayment != null && Number(downPayment) > 0 ? [{ required: true, message: "请选择首付收款资金账户" }] : []}>
               <Select placeholder="首付收款资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
             </CfgItem>
-            <CfgItem name="service_fee" label="分期服务费总额" initialValue="0" rules={moneyRules("分期服务费总额")}><MoneyInput placeholder="可选填" /></CfgItem>
+            <CfgItem name="service_fee" fixedLabel="服务费总额" initialValue="0" rules={moneyRules("服务费总额")}><MoneyInput placeholder="可选填" /></CfgItem>
             <CfgItem name="periods" label="分期期数" initialValue={1} rules={[{ validator: async (_, value) => { if (!Number.isInteger(Number(value)) || Number(value) <= 0) throw new Error("期数必须为正整数"); } }]}><Input inputMode="numeric" placeholder="请输入期数" /></CfgItem>
             <CfgItem name="per_period_service_fee" label="每期服务费" rules={moneyRules("每期服务费")}><MoneyInput placeholder="按服务费总额/期数计算" /></CfgItem>
             <CfgItem name="per_period" label="每期金额" rules={[{ required: true, message: "请输入每期金额" }, ...moneyRules("每期金额"), { validator: async () => { if (plan?.per_period_matches === false) throw new Error("每期金额与分期总额不匹配"); } }]} extra={plan && perPeriod != null ? `最后一期：${plan.last_period} 元` : undefined}><MoneyInput placeholder="请输入每期应收" /></CfgItem>

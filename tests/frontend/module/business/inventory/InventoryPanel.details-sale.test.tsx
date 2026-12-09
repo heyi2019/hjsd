@@ -590,11 +590,11 @@ describe("库存售出三表单分支", () => {
     renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
     fireEvent.change(await screen.findByLabelText("售出金额"), { target: { value: "1.234" } });
     await ui.click(screen.getByText("分期付款"));
-    for (const label of ["首付金额", "分期服务费总额", "每期服务费", "每期金额"]) {
+    for (const label of ["首付金额", "服务费总额", "每期服务费", "每期金额"]) {
       fireEvent.change(await screen.findByLabelText(label), { target: { value: "1.234" } });
     }
     await ui.click(screen.getByRole("button", { name: /确认售出/ }));
-    for (const label of ["售出金额", "首付金额", "分期服务费总额", "每期服务费", "每期金额"]) {
+    for (const label of ["售出金额", "首付金额", "服务费总额", "每期服务费", "每期金额"]) {
       expect(await screen.findByText(`${label}必须是数字，最多两位小数`)).toBeInTheDocument();
     }
     expect(installmentsApi.stockSale).not.toHaveBeenCalled();
@@ -655,7 +655,7 @@ describe("库存售出三表单分支", () => {
     renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
     fireEvent.change(await screen.findByLabelText("售出金额"), { target: { value: "200" } });
     await ui.click(screen.getByText("分期付款"));
-    fireEvent.change(screen.getByLabelText("分期服务费总额"), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText("服务费总额"), { target: { value: "20" } });
     fireEvent.change(screen.getByLabelText("每期金额"), { target: { value: "220" } });
     await ui.click(screen.getByRole("button", { name: /确认售出/ }));
     expect(await screen.findByText("服务费计算失败")).toBeInTheDocument();

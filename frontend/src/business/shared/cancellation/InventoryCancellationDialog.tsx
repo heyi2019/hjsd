@@ -7,6 +7,8 @@ import {
   AdaptiveFormGrid,
   BusinessActionModal,
   BusinessRegistrationForm,
+  BusinessRegistrationGroup,
+  BusinessRegistrationSection,
   ErrorBanner,
   MoneyInput,
   Select,
@@ -92,7 +94,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const fieldCount = 2 + Number(showPool) + Number(Boolean(props.employees)) + Number(Boolean(props.offsetEvents?.length)) + customFieldCount;
   const width = fieldCount <= 10 ? 720 : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
   return (
-    <BusinessActionModal size="compact" width={width} fieldCount={fieldCount} wrapClassName="inventory-void-modal"
+    <BusinessActionModal width={width} fieldCount={fieldCount} wrapClassName="inventory-void-modal"
       title={props.title}
       open={props.open}
       okText={props.okText}
@@ -112,64 +114,68 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
         <div ref={noteRef} className="inventory-cancellation-note">{props.description}</div>
         <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
           <FieldConfigStatus scope={props.scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
-          <AdaptiveFormGrid className="inventory-void-fields">
-            {props.offsetEvents?.length ? (
-              <CfgItem
-                alwaysActive
-                name="offset_event_id"
-                label={offsetLabel}
-                fixedLabel={offsetLabel}
-                rules={[{ required: true, message: `请选择${offsetLabel}` }]}
-              >
-                <Select
-                  placeholder={`请选择${offsetLabel}`}
-                  options={props.offsetEvents.map((event) => ({ value: event.value, label: event.label }))}
-                  onChange={(value: number) => {
-                    const target = props.offsetEvents?.find((event) => event.value === value);
-                    applyOffsetEventSelection(
-                      props.form.setFieldValue as (name: string, value: unknown) => void,
-                      target,
-                      props.defaultOperatorUserIds,
-                    );
-                  }}
-                />
-              </CfgItem>
-            ) : null}
-            <CfgItem
-              alwaysActive
-              name="amount"
-              label={amountLabel}
-              fixedLabel={amountLabel}
-              initialValue={props.amount}
-              rules={[
-                { required: true, message: `请输入${amountLabel}` },
-                ...moneyRules(amountLabel),
-                { validator: async (_, value) => {
-                  const amount = String(value ?? "");
-                  const positive = compareMoney(amount, "0");
-                  const comparison = compareMoney(amount, props.amount);
-                  if (positive === null || (props.allowZeroRefund ? positive < 0 : positive <= 0) || comparison === null) throw new Error(`请输入${props.allowZeroRefund ? "不小于" : "大于"} 0 的${amountLabel}`);
-                  if (comparison > 0) throw new Error(`${amountLabel}不能超过 ¥${money(props.amount)}`);
-                } },
-              ]}
-            >
-              <MoneyInput aria-label={amountLabel} placeholder={`请输入${amountLabel}`} />
-            </CfgItem>
-            {showPool && <CfgItem alwaysActive name="pool_id" label={accountLabel} fixedLabel={accountLabel} rules={[
-              { required: true, message: `请选择${accountLabel}` },
-              { validator: async (_, value) => {
-                if (value != null && props.originalPoolId != null && Number(value) !== props.originalPoolId) {
-                  throw new Error("退款必须使用原交易的资金账户");
-                }
-              } },
-            ]}>
-              <Select placeholder={`请选择${accountLabel}`} options={props.pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent={`暂无可用${accountLabel}`} />
-            </CfgItem>}
-            {props.employees ? <ResponsibleEmployeeSelect name="operator_user_ids" label={operatorLabel} employees={props.employees} className="order-cancel-employee" /> : null}
-          </AdaptiveFormGrid>
-          <CfgItem alwaysActive name="reason" label="取消原因" fixedLabel="取消原因" rules={[{ required: true, whitespace: true, message: "请填写取消原因" }]}>
+          <BusinessRegistrationSection title="退款信息">
+            <BusinessRegistrationGroup>
+              <AdaptiveFormGrid className="inventory-void-fields">
+                {props.offsetEvents?.length ? (
+                  <CfgItem
+                    alwaysActive
+                    name="offset_event_id"
+                    label={offsetLabel}
+                    fixedLabel={offsetLabel}
+                    rules={[{ required: true, message: `请选择${offsetLabel}` }]}
+                  >
+                    <Select
+                      placeholder={`请选择${offsetLabel}`}
+                      options={props.offsetEvents.map((event) => ({ value: event.value, label: event.label }))}
+                      onChange={(value: number) => {
+                        const target = props.offsetEvents?.find((event) => event.value === value);
+                        applyOffsetEventSelection(
+                          props.form.setFieldValue as (name: string, value: unknown) => void,
+                          target,
+                          props.defaultOperatorUserIds,
+                        );
+                      }}
+                    />
+                  </CfgItem>
+                ) : null}
+                <CfgItem
+                  alwaysActive
+                  name="amount"
+                  label={amountLabel}
+                  fixedLabel={amountLabel}
+                  initialValue={props.amount}
+                  rules={[
+                    { required: true, message: `请输入${amountLabel}` },
+                    ...moneyRules(amountLabel),
+                    { validator: async (_, value) => {
+                      const amount = String(value ?? "");
+                      const positive = compareMoney(amount, "0");
+                      const comparison = compareMoney(amount, props.amount);
+                      if (positive === null || (props.allowZeroRefund ? positive < 0 : positive <= 0) || comparison === null) throw new Error(`请输入${props.allowZeroRefund ? "不小于" : "大于"} 0 的${amountLabel}`);
+                      if (comparison > 0) throw new Error(`${amountLabel}不能超过 ¥${money(props.amount)}`);
+                    } },
+                  ]}
+                >
+                  <MoneyInput aria-label={amountLabel} placeholder={`请输入${amountLabel}`} />
+                </CfgItem>
+                {showPool && <CfgItem alwaysActive name="pool_id" label={accountLabel} fixedLabel={accountLabel} rules={[
+                  { required: true, message: `请选择${accountLabel}` },
+                  { validator: async (_, value) => {
+                    if (value != null && props.originalPoolId != null && Number(value) !== props.originalPoolId) {
+                      throw new Error("退款必须使用原交易的资金账户");
+                    }
+                  } },
+                ]}>
+                  <Select placeholder={`请选择${accountLabel}`} options={props.pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent={`暂无可用${accountLabel}`} />
+                </CfgItem>}
+                {props.employees ? <ResponsibleEmployeeSelect name="operator_user_ids" label={operatorLabel} employees={props.employees} className="order-cancel-employee" /> : null}
+              </AdaptiveFormGrid>
+            </BusinessRegistrationGroup>
+          <CfgItem className="business-registration-section__field--full" alwaysActive name="reason" label="取消原因" fixedLabel="取消原因" rules={[{ required: true, whitespace: true, message: "请填写取消原因" }]}>
             <Input.TextArea aria-label="取消原因" rows={3} placeholder="请输入取消原因" />
           </CfgItem>
+          </BusinessRegistrationSection>
           <CustomFieldSections testIdSuffix={props.scope === "INVOID" ? "inv-void" : props.scope === "INVREFUND" ? "inv-refund" : "order-cancel"} />
         </SectionLabelsContext.Provider></FieldConfigContext.Provider>
       </BusinessRegistrationForm>

@@ -7,7 +7,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { BusinessActionModal, BusinessRegistrationForm, DataTable, DateField, ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationGroup, BusinessRegistrationSection, DataTable, DateField, ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
@@ -171,7 +171,7 @@ export function OrderPlatformOffsaleModal(props: {
   };
 
   return (
-    <BusinessActionModal size="compact" fieldCount={4 + customFieldCount} width={customFieldCount <= 6 ? 760 : customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
+    <BusinessActionModal fieldCount={4 + customFieldCount} width={customFieldCount <= 6 ? 760 : customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
       title={selectedMode === "SYSTEM" ? "出库" : "下架"}
       open={open}
       destroyOnHidden
@@ -193,27 +193,32 @@ export function OrderPlatformOffsaleModal(props: {
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} scope="INVOID" form={form} onFinish={submit} disabled={submitting}>
           <FieldConfigStatus scope="INVOID" ready={configReady} error={configError} retry={retryConfig} />
-          <CfgItem name="listing_id" label="下架平台" rules={[{ required: true, message: "请选择下架平台" }]}>
-            <Select
-              aria-label="下架平台"
-              placeholder="请选择要下架的平台"
-              onChange={(value) => setSelectedMode(value === "SYSTEM" ? "SYSTEM" : "PLATFORM")}
-              options={displayRecords.map((record) => ({ value: record.id, label: `${record.platformLabel ?? record.platform}（上架于 ${record.listedAt}）` }))}
-            />
-          </CfgItem>
-          <CfgItem name="unlisted_at" label="下架时间" rules={[{ required: true, message: "请选择下架时间" }]}>
-            <DateField aria-label="下架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
-          </CfgItem>
-          <CfgItem name="reason" label="下架原因" rules={[{ required: true, whitespace: true, message: "请填写下架原因" }]}>
-            <Input aria-label="下架原因" placeholder="请输入平台下架原因" />
-          </CfgItem>
-          <ResponsibleEmployeeSelect key={accountKey} name="operator_user_ids" label="操作人" employees={employees} />
+          <BusinessRegistrationSection title="下架信息">
+            <BusinessRegistrationGroup className="offsale-fields">
+              <CfgItem name="listing_id" label="下架平台" rules={[{ required: true, message: "请选择下架平台" }]}>
+                <Select
+                  aria-label="下架平台"
+                  placeholder="请选择要下架的平台"
+                  onChange={(value) => setSelectedMode(value === "SYSTEM" ? "SYSTEM" : "PLATFORM")}
+                  options={displayRecords.map((record) => ({ value: record.id, label: `${record.platformLabel ?? record.platform}（上架于 ${record.listedAt}）` }))}
+                />
+              </CfgItem>
+              <CfgItem name="unlisted_at" label="下架时间" rules={[{ required: true, message: "请选择下架时间" }]}>
+                <DateField aria-label="下架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
+              </CfgItem>
+              <CfgItem name="reason" label="下架原因" rules={[{ required: true, whitespace: true, message: "请填写下架原因" }]}>
+                <Input aria-label="下架原因" placeholder="请输入平台下架原因" />
+              </CfgItem>
+              <ResponsibleEmployeeSelect key={accountKey} name="operator_user_ids" label="操作人" employees={employees} />
+            </BusinessRegistrationGroup>
+          </BusinessRegistrationSection>
           <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inv-platform-offsale" /></SectionLabelsContext.Provider>
         </BusinessRegistrationForm>
       </FieldConfigContext.Provider>
       <DataTable
         size="small"
         pagination={false}
+        scroll={{ x: "max-content" }}
         rowKey="id"
         rows={displayRecords}
         page={1}

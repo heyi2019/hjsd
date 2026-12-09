@@ -56,6 +56,7 @@ export function useOrderDetailEditor(params: {
   }
 
   function clearEditor() {
+    saveAction.clearError();
     setInlineEditId(null);
     setEditingAccount(null);
     setEventDrafts({});
@@ -74,6 +75,7 @@ export function useOrderDetailEditor(params: {
       return false;
     }
     const version = openVersion.start();
+    saveAction.clearError();
     openingEditor.current = true;
     setInlineEditId(null);
     setEditingAccount({ ...account });
@@ -181,7 +183,7 @@ export function useOrderDetailEditor(params: {
         const detail = getOriginalDetail(id);
         const originalEvents = detail?.orders.flatMap((order) => order.events) ?? [];
         const events = buildEventEdits(originalEvents, eventDrafts);
-        if (events.some((item) => editedMoneyError(item.amount))) { appMessage.error("请填写有效的金额"); return; }
+        if (events.some((item) => editedMoneyError(item.amount))) throw new Error("请填写有效的金额");
         const new_events = buildOperationEventCreates(operationDrafts);
         const orders = buildOrderEdits(detail?.orders ?? [], orderDrafts);
         const parties = Object.entries(partyDrafts).flatMap(([orderId, additions]) => additions.map(({ display_name: _displayName, ...item }) => ({ order_id: Number(orderId), ...item })));
@@ -210,7 +212,10 @@ export function useOrderDetailEditor(params: {
         clearEditor();
         appMessage.success("修改已保存");
       } catch (err) {
-        appMessage.error(normalizeError(err).message);
+        if (err && typeof err === "object" && "errorFields" in err) {
+          throw new Error("请检查表单中标注的必填项和格式");
+        }
+        throw err;
       }
     });
   }
@@ -238,6 +243,7 @@ export function useOrderDetailEditor(params: {
     ensureEmployees,
     invEditExtraForm,
     savingAccount,
+    saveError: saveAction.error,
     openEditor,
     cancelPendingOpen,
     isSaving: saveAction.isPending,

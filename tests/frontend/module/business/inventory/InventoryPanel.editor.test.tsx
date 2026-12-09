@@ -6,8 +6,7 @@ import { renderLight } from "@fixtures/render";
 import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
-import { BusinessRegistrationForm } from "@/shared/ui";
-import { appMessage } from "@/shared/ui/appFeedback";
+import { BusinessRegistrationForm, ErrorBanner } from "@/shared/ui";
 import type { Account } from "@/shared/api/types/accounts";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
@@ -79,10 +78,9 @@ describe("InventoryPanel：写入与长路径", () => {
   ])("%s输入 %s 时保存前拦截", async (_kind, amount) => {
     const event = { id: 7, event_type: "BUY", amount: "100.00", note: null, occurred_at: "2026-10-01T10:00:00" } as never;
     const detail = { account: accounts[0], orders: [{ events: [event] }], detail_view: { finance_rows: [{ flow_no: "CF7", amount: "100.00", occurred_at: "", note: "" }] } } as never;
-    const notify = vi.spyOn(appMessage, "error");
     function Probe() {
       const editor = useOrderDetailEditor({ getExecutionDetail: () => detail, onSaved: vi.fn(), onRefreshFailed: vi.fn() });
-      return <><Form form={editor.invEditExtraForm} /><button onClick={() => void editor.openEditor(accounts[0] as Account)}>编辑</button>
+      return <><Form form={editor.invEditExtraForm} /><ErrorBanner error={editor.saveError} /><button onClick={() => void editor.openEditor(accounts[0] as Account)}>编辑</button>
         <button onClick={() => editor.updateEventDraft(event, { amount })}>修改金额</button>
         <button onClick={() => void editor.saveInline()}>保存</button><span>{editor.editingAccount ? "编辑中" : "未编辑"}</span></>;
     }
@@ -91,7 +89,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await screen.findByText("编辑中");
     await ui.click(screen.getByRole("button", { name: "修改金额" }));
     await ui.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith("请填写有效的金额"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("请填写有效的金额");
     expect(ordersApi.updateExecution).not.toHaveBeenCalled();
   });
 
@@ -253,7 +251,9 @@ describe("InventoryPanel：写入与长路径", () => {
       const editor = useOrderDetailEditor({ getExecutionDetail: () => detail, onSaved: vi.fn(), onRefreshFailed: refreshFailed });
       return <>
         <Form form={editor.invEditExtraForm} />
+        <ErrorBanner error={editor.saveError} />
         <button onClick={() => void editor.openEditor(accounts[0] as Account)}>编辑</button>
+        <button onClick={editor.cancelInlineEdit}>取消</button>
         <button onClick={() => editor.updateEditingAccount({ account_description: "修改的描述" })}>修改</button>
         <button onClick={() => void editor.saveInline()}>保存</button>
         <span>{editor.editingAccount?.account_description ?? "无草稿"}</span>
@@ -264,7 +264,11 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(screen.getByRole("button", { name: "修改" }));
     await ui.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("alert")).toHaveTextContent("保存失败");
     expect(screen.getByText("修改的描述")).toBeInTheDocument();
     expect(refreshFailed).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

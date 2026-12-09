@@ -237,6 +237,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       refreshExecution,
       saveInline,
       savingAccount,
+      saveError: orderDetailEditor.saveError,
       setExecutionDetails,
       updateEventDraft,
       updateOperationDraft,

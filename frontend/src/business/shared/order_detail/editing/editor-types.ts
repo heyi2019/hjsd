@@ -5,6 +5,7 @@ import type { AccountExecutionEvent } from "../../../../shared/api/types/account
 import type { Account } from "../../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../../shared/api/types/org";
 import type { Pool } from "../../../../shared/api/types/finance";
+import type { NormalizedError } from "../../../../shared/api/client";
 
 export type EventDraft = ExecutionEventDraft;
 export type OperationDraft = OrderOperationDraft;
@@ -46,6 +47,7 @@ export interface OrderDetailEditor {
   ensureEmployees: () => Promise<EmployeeOption[]>;
   invEditExtraForm: ReturnType<typeof Form.useForm>[0];
   savingAccount: boolean;
+  saveError: NormalizedError | null;
   openEditor: (account: Account, isCurrent?: () => boolean) => Promise<boolean>;
   cancelPendingOpen: () => void;
   isSaving: () => boolean;

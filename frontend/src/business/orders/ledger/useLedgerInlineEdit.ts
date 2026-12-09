@@ -221,6 +221,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     invEditExtraForm: orderDetailEditor.invEditExtraForm,
     saveInline,
     savingAccount: orderDetailEditor.savingAccount,
+    saveError: orderDetailEditor.saveError,
     updateEventDraft: orderDetailEditor.updateEventDraft,
     updateOperationDraft: orderDetailEditor.updateOperationDraft,
     addOperationDraft: orderDetailEditor.addOperationDraft,

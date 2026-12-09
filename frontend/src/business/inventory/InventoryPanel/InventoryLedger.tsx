@@ -116,6 +116,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       onSave={saveInline}
       onCancel={cancelInlineEdit}
       saving={savingAccount}
+      saveError={detail.saveError}
       mobileEditFooter={mobile}
     />
   </>);

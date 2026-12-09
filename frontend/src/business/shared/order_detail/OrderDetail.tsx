@@ -5,7 +5,7 @@ import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../sha
 import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
-import { currentDevUser } from "../../../shared/api/client";
+import { currentDevUser, type NormalizedError } from "../../../shared/api/client";
 import { useOptionSetResource } from "../../../shared/lib/optionSets";
 import { ErrorBanner } from "../../../shared/ui";
 import { OrderDetailView } from "./OrderDetailView";
@@ -84,6 +84,7 @@ export function OrderDetail({
   onSave,
   onCancel,
   saving,
+  saveError,
   mobileEditFooter,
 }: {
   row: Account;
@@ -92,6 +93,7 @@ export function OrderDetail({
   contextOrderId?: number | null;
   loading: boolean;
   editing?: Account | null;
+  saveError?: NormalizedError | null;
   eventDrafts?: Record<number, OrderEventDraft>;
   operationDrafts?: Partial<Record<string, OrderOperationDraft>>;
   onEventEdit?: (event: AccountExecutionEvent, changes: { amount?: string; note?: string | null; occurred_at?: string; form_extra?: Record<string, unknown>; operator_user_ids?: number[] }) => void;
@@ -180,6 +182,7 @@ export function OrderDetail({
     <ImageOriginalContext.Provider value={scopedDetail?.image_previews && previewOrderId != null && !editing
       ? (field, index) => ordersApi.executionImage(previewOrderId, field, index, scopedDetail.image_versions?.[field]?.[index]) : null}>
     <ErrorBanner error={optionSets.error} onRetry={optionSets.retry} retrying={optionSets.loading} />
+    {editing ? <ErrorBanner error={saveError} /> : null}
     <OrderDetailView
       meta={meta}
       detail={scopedDetail}

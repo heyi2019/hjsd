@@ -18,7 +18,7 @@ type InventoryModalProps = {
   detail: Pick<InventoryController["detail"],
     | "cancelInlineEdit" | "editingAccount" | "employees" | "operatorUsername"
     | "eventDrafts" | "executionDetails" | "executionLoading" | "inlineEditId"
-    | "invEditExtraForm" | "refreshExecution" | "saveInline" | "savingAccount"
+    | "invEditExtraForm" | "refreshExecution" | "saveInline" | "savingAccount" | "saveError"
     | "setExecutionDetails" | "updateEventDraft" | "updateEditingAccount"
     | "orderDrafts" | "updateOrderDraft" | "partyDrafts" | "updatePartyDraft"
   >;
@@ -189,6 +189,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
           onSave={saveInline}
           onCancel={cancelInlineEdit}
           saving={savingAccount}
+          saveError={detail.saveError}
         /> : null}
       </BusinessActionModal>
       <OrderProfileModal

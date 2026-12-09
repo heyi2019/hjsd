@@ -11,7 +11,7 @@ type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
   | "addOperationDraft" | "cancelInlineEdit" | "editingAccount" | "employeeError" | "employees"
   | "eventDrafts" | "inlineEditId" | "invEditExtraForm" | "ledgerOrderDetailLoading" | "ledgerOrderDetails" | "loadLedgerDetail"
   | "operationDrafts" | "orderDrafts" | "partyDrafts" | "poolError" | "refreshCachedLedgerDetail"
-  | "removeOperationDraft" | "retryEmployees" | "retryPools" | "saveInline" | "savingAccount"
+  | "removeOperationDraft" | "retryEmployees" | "retryPools" | "saveInline" | "savingAccount" | "saveError"
   | "updateEditingAccount" | "updateEventDraft" | "updateOperationDraft" | "updateOrderDraft" | "updatePartyDraft"
 >;
 
@@ -57,6 +57,7 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
       onSave={editor.saveInline}
       onCancel={editor.cancelInlineEdit}
       saving={editor.savingAccount}
+      saveError={editor.saveError}
       mobileEditFooter={mobileEditFooter}
     />
   </>);

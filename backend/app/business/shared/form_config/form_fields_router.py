@@ -143,6 +143,7 @@ def create_order_form_field(
             is_active=payload.is_active,
             sort_order=payload.sort_order,
             section=payload.section,
+            override_allowed=payload.override_allowed,
             note=payload.note,
         )
     )
@@ -169,6 +170,8 @@ def update_order_form_field(
         )
     if "flow_direction" in payload.model_fields_set:
         extra["flow_direction"] = payload.flow_direction if payload.flow_direction else None
+    if "override_allowed" in payload.model_fields_set:
+        extra["override_allowed"] = payload.override_allowed
     if "note" in payload.model_fields_set:
         extra["note"] = payload.note
     if "expected_options" in payload.model_fields_set:

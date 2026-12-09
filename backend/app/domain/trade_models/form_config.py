@@ -78,6 +78,10 @@ class OrderFormField(Base, AuditMixin):
     section: Mapped[str] = mapped_column(
         String(32), nullable=False, server_default="EXTRA"
     )
+    # 分润保存时是否用分润选中的人回写（覆盖）本字段；默认允许，运营操作人由种子置否。
+    override_allowed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=sa.true()
+    )
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 

@@ -24,9 +24,9 @@ def resolve_action_actor_ids(
     """动作执行人候选：入库取建单表单业务负责人；售出直接取售出(SELL)事件的
     operator_user_ids（售出操作人）；没有表单负责人/操作人时再回退 created_by。"""
     action_actor_ids: dict[str, list[int]] = {}
-    # 售出无表单负责人字段——售出操作人落在 SELL 事件 operator_user_ids 上，因此以
-    # None 标记恒走事件回退，不再读交付操作人快照 sell_delivery_responsible_ids。
-    configured_keys = {"BUY": "business_responsible_ids", "SELL": None}
+    # 入库取建单表单业务负责人；售出首选分润覆盖字段 sell_responsible_ids（覆盖开关
+    # 允许时 write.py 回写），无覆盖值再回退 SELL 事件 operator_user_ids（售出操作人）。
+    configured_keys = {"BUY": "business_responsible_ids", "SELL": "sell_responsible_ids"}
     configured_by_action = {
         action_type: [
             uid

@@ -203,6 +203,7 @@ export function useOrderFormFieldsPanelController({
       sort_order: row.sort_order,
       section: row.section ?? "EXTRA",
       flow_direction: row.flow_direction ?? undefined,
+      override_allowed: row.override_allowed ?? true,
     });
     focusEditor();
   };
@@ -221,7 +222,7 @@ export function useOrderFormFieldsPanelController({
   });
 
   const editorForm = renderOrderFormFieldEditorForm({
-    form, editorFormId, submit: (values) => rowsReadyRef.current ? submit(values) : undefined, editingId, fixedLabelField, saving,
+    form, editorFormId, scope: activeType, submit: (values) => rowsReadyRef.current ? submit(values) : undefined, editingId, fixedLabelField, saving,
     sectionReady,
     editorFieldTypeOptions, orderedSectionOptions, editorSection,
     needsOptions, managedOptionField,

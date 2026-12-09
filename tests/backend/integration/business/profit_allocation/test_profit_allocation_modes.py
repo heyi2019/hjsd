@@ -663,11 +663,71 @@ def test_grouped_allocation_derives_responsible_ids_on_server(seeded_db):
         {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "200"},
         {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_amount": "0"},
     ], form_extra={"business_responsible_ids": [999], "sell_delivery_responsible_ids": [999]})
+    # 入库/售出默认覆盖：分润选中的人回写对应操作人字段。
     assert order.form_extra["business_responsible_ids"] == [1]
-    assert order.form_extra["operation_responsible_ids"] == [1]
-    # 售出收益人直接取 SELL 事件 operator_user_ids，不回写 form_extra，
-    # 因此传入的 sell_delivery_responsible_ids 保持原值不变。
+    assert order.form_extra["sell_responsible_ids"] == [1]
+    # 运营默认不覆盖：operation_responsible_ids 不回写（保持未写入）。
+    assert "operation_responsible_ids" not in order.form_extra
+    # 售出覆盖的是 sell_responsible_ids，不触碰交付操作人快照。
     assert order.form_extra.get("sell_delivery_responsible_ids") == [999]
+
+
+def test_sell_candidates_prefer_sell_responsible_ids(seeded_db):
+    """售出收益人首选分润覆盖字段 sell_responsible_ids，无覆盖值回退 SELL 事件操作人。"""
+    from app.business.profit_allocation.candidates import allocation_candidates
+
+    order_id = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, order_id)
+    order.form_extra = {"sell_responsible_ids": [2]}
+    seeded_db.flush()
+    assert allocation_candidates(seeded_db, order)["SELL"] == [2]
+    order.form_extra = {}
+    seeded_db.flush()
+    assert allocation_candidates(seeded_db, order)["SELL"] == [1]
+
+
+def test_override_allowed_controls_writeback(seeded_db):
+    """入库/售出默认覆盖、运营默认不覆盖；改 override_allowed 后回写行为随之变化。"""
+    from app.domain.trade_models.form_config import OrderFormField
+    from app.settings.field_definitions.catalog_seed import seed_allocation_override_fields
+
+    seed_allocation_override_fields(seeded_db, actor="pytest")
+    seeded_db.flush()
+
+    order_id = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, order_id)
+    items = [
+        {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_amount": "100"},
+        {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "200"},
+        {"allocation_type": "OPERATION", "employee_ids": [1], "role": "SERVICE", "allocation_amount": "0"},
+    ]
+    # 默认：入库/售出覆盖，运营不覆盖。
+    policy_allocations.set_allocations(seeded_db, order_id, items=items)
+    assert order.form_extra["business_responsible_ids"] == [1]
+    assert order.form_extra["sell_responsible_ids"] == [1]
+    assert "operation_responsible_ids" not in order.form_extra
+
+    # 运营改为允许覆盖 → 回写 operation_responsible_ids。
+    op_row = seeded_db.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == "ALLOCATION",
+        OrderFormField.field_key == "operation_responsible_ids",
+    ))
+    op_row.override_allowed = True
+    seeded_db.flush()
+    policy_allocations.set_allocations(seeded_db, order_id, items=items)
+    assert order.form_extra["operation_responsible_ids"] == [1]
+
+    # 售出改为不允许覆盖 → 分润不再回写 sell_responsible_ids。
+    sell_row = seeded_db.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == "ALLOCATION",
+        OrderFormField.field_key == "sell_responsible_ids",
+    ))
+    sell_row.override_allowed = False
+    seeded_db.flush()
+    order.form_extra = {key: value for key, value in order.form_extra.items() if key != "sell_responsible_ids"}
+    seeded_db.flush()
+    policy_allocations.set_allocations(seeded_db, order_id, items=items)
+    assert "sell_responsible_ids" not in order.form_extra
 
 
 @pytest.mark.parametrize(("buy", "sell", "amounts_changed", "expected_status"), [

@@ -37,6 +37,8 @@ export interface OrderFormField {
   /** 用户自定义字段（区别于种子预置的系统字段）；自定义字段可增删停 */
   is_custom: boolean;
   section?: string;
+  /** 分润保存时是否用分润选中的人回写覆盖本字段（入库/售出默认允许，运营默认不允许）。 */
+  override_allowed?: boolean;
   note?: string | null;
 }
 

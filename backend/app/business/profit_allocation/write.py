@@ -16,6 +16,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.order import OrderEvent
+from app.domain.trade_models.form_config import OrderFormField
 from app.domain.payroll import PayrollOrderLock
 from app.business.profit_allocation.schemas import ProfitAllocationItem
 
@@ -122,8 +123,21 @@ def set_allocations(
     submitted_extra = dict(form_extra or {})
     if typed and any(item.get("employee_ids") for item in typed):
         # 责任人由本次分润选择派生，不信任客户端重复提交的人员字段。
+        # 三档是否回写覆盖由「订单分润」字段配置的 override_allowed 开关决定：
+        # 入库/售出默认覆盖，运营默认不覆盖（未配置时回退默认值）。
+        override_flags = {row.field_key: row.override_allowed for row in session.scalars(
+            select(OrderFormField).where(OrderFormField.order_type_code == "ALLOCATION")
+        )}
+        default_override = {
+            "business_responsible_ids": True,
+            "sell_responsible_ids": True,
+            "operation_responsible_ids": False,
+        }
         for kind, key in (("BUY", "business_responsible_ids"),
+                          ("SELL", "sell_responsible_ids"),
                           ("OPERATION", "operation_responsible_ids")):
+            if not override_flags.get(key, default_override[key]):
+                continue
             submitted_extra[key] = list(dict.fromkeys(
                 uid for item in typed if str(item.get("allocation_type")).upper() == kind
                 for uid in item.get("employee_ids", [])

@@ -15,6 +15,7 @@ def field_audit_snapshot(definition: OrderFormField) -> dict[str, Any]:
         "note": definition.note,
         "section": definition.section,
         "flow_direction": definition.flow_direction,
+        "override_allowed": definition.override_allowed,
         "is_active": definition.is_active,
         "is_custom": definition.is_custom,
         "locked": definition.locked,

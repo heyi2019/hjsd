@@ -98,6 +98,41 @@ def test_operation_section_is_supported_for_custom_field(seeded_db):
     )
     assert updated.section == "OPERATION"
 
+
+def test_override_allowed_create_and_update(seeded_db):
+    created = field_writes.create_order_form_field(
+        seeded_db,
+        order_type_code="HS",
+        field_key="override_tag",
+        label="覆盖标签",
+        actor="admin",
+        override_allowed=False,
+    )
+    seeded_db.commit()
+    assert created.override_allowed is False
+
+    updated = field_writes.update_order_form_field(
+        seeded_db, created.id, actor="admin", override_allowed=True
+    )
+    assert updated.override_allowed is True
+
+
+def test_allocation_override_field_seeds(seeded_db):
+    from sqlalchemy import select
+
+    from app.settings.field_definitions.catalog_seed import seed_allocation_override_fields
+
+    seed_allocation_override_fields(seeded_db, actor="pytest")
+    seeded_db.flush()
+    rows = seeded_db.scalars(select(OrderFormField).where(
+        OrderFormField.order_type_code == "ALLOCATION"
+    )).all()
+    by_key = {row.field_key: row for row in rows}
+    assert by_key["business_responsible_ids"].override_allowed is True
+    assert by_key["sell_responsible_ids"].override_allowed is True
+    assert by_key["operation_responsible_ids"].override_allowed is False
+    assert by_key["business_responsible_ids"].section == "OPERATOR"
+
 def test_custom_section_key_is_supported_for_custom_field(seeded_db):
     created = field_writes.create_order_form_field(
         seeded_db,

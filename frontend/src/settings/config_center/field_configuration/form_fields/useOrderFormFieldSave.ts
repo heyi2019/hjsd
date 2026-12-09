@@ -48,6 +48,7 @@ export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, ma
           sort_order: Number(values.sort_order ?? 0),
           section: values.section as OrderFormField["section"],
           flow_direction: values.flow_direction as OrderFormField["flow_direction"],
+          override_allowed: values.override_allowed as boolean | undefined,
         };
         if (editingId === null) {
           await orderFormFieldsApi.create({

@@ -58,6 +58,7 @@ def create_order_form_field(
     is_active: bool = True,
     sort_order: int = 0,
     section: str = "EXTRA",
+    override_allowed: bool = True,
     note: str | None = None,
 ) -> OrderFormField:
     """新增自定义表单字段；核心字段由种子锁定，不在 UI 暴露新增入口。"""
@@ -125,6 +126,7 @@ def create_order_form_field(
         locked=False,
         is_custom=True,
         section=section,
+        override_allowed=override_allowed,
         note=note,
         created_by=actor,
         updated_by=actor,
@@ -155,6 +157,7 @@ def update_order_form_field(
     required_when: Any = _UNSET,
     sort_order: int | None = None,
     section: str | None = None,
+    override_allowed: bool | None | object = _UNSET,
     note: str | None | object = _UNSET,
     flow_direction: str | None | object = _UNSET,
 ) -> OrderFormField:
@@ -251,6 +254,10 @@ def update_order_form_field(
         definition.sort_order = sort_order
     if note is not _UNSET:
         definition.note = note
+    if override_allowed is not _UNSET:
+        if not isinstance(override_allowed, bool):
+            raise Validation("override_allowed 必须为布尔值", details={"field": "override_allowed"})
+        definition.override_allowed = override_allowed
     if flow_direction is not _UNSET:
         if flow_direction is not None and flow_direction not in {"BASE", "IN", "OUT"}:
             raise Validation("资金流向性质不合法", details={"field": "flow_direction"})

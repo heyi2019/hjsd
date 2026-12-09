@@ -1,5 +1,5 @@
 """库存台账查询优化 + 编号/中文标签模糊搜 GIN 索引 + 售出 note label 文案统一
-（A+B+C 性能档 + D 数据修正，合并为单次迁移 0013）。
+（性能、数据修正及分润操作人覆盖配置合并为单次迁移 0013）。
 
 本轮性能优化原拆成 0013/0014/0015 三次迁移，售出客户备注文案修正原为 0014，
 因都未上线，按「每次升级只 +1 个数据库迁移版本」纪律合并为单一 0013
@@ -34,6 +34,27 @@ def upgrade() -> None:
 
     # B：json → jsonb（幂等：已是 jsonb 则跳过；兼容全新库 create_all 已建 jsonb）
     bind = op.get_bind()
+    lead_columns = {column["name"] for column in inspect(bind).get_columns("customer_leads")}
+    if "pending_conversion" not in lead_columns:
+        op.add_column("customer_leads", sa.Column("pending_conversion", sa.Boolean(), nullable=False, server_default=sa.false()))
+    field_columns = {column["name"] for column in inspect(bind).get_columns("order_form_fields")}
+    if "override_allowed" not in field_columns:
+        op.add_column("order_form_fields", sa.Column("override_allowed", sa.Boolean(), nullable=False, server_default=sa.true()))
+    # 仅补缺失配置，不覆盖管理员已设置的字段或覆盖开关。
+    op.execute("""
+        INSERT INTO order_form_fields
+            (order_type_code, field_key, label, field_type, options, flow_direction,
+             required, required_when, is_active, sort_order, locked, is_custom,
+             section, override_allowed, note, created_by, updated_by)
+        VALUES
+            ('ALLOCATION', 'business_responsible_ids', '入库操作人', 'MULTI_SELECT', NULL, NULL,
+             false, NULL, true, 50, true, false, 'OPERATOR', true, '分润保存时是否回写覆盖该操作人', 'system', 'system'),
+            ('ALLOCATION', 'sell_responsible_ids', '售出操作人', 'MULTI_SELECT', NULL, NULL,
+             false, NULL, true, 60, true, false, 'OPERATOR', true, '分润保存时是否回写覆盖该操作人', 'system', 'system'),
+            ('ALLOCATION', 'operation_responsible_ids', '运营操作人', 'MULTI_SELECT', NULL, NULL,
+             false, NULL, true, 70, true, false, 'OPERATOR', false, '分润保存时是否回写覆盖该操作人', 'system', 'system')
+        ON CONFLICT (order_type_code, field_key) DO NOTHING
+    """)
     order_columns = {column["name"]: column["type"] for column in inspect(bind).get_columns("orders")}
     for column_name in ("account_snapshot", "form_extra"):
         if not isinstance(order_columns[column_name], postgresql.JSONB):

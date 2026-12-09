@@ -13,6 +13,7 @@ type LabelOption = { value: string; label: string };
 export function renderOrderFormFieldEditorForm(params: {
   form: FormInstance;
   editorFormId: string;
+  scope: string;
   submit: (values: Record<string, unknown>) => void | Promise<void>;
   editingId: number | null;
   fixedLabelField: boolean;
@@ -35,7 +36,7 @@ export function renderOrderFormFieldEditorForm(params: {
   cancelEditing: () => void;
 }): ReactElement {
   const {
-    form, editorFormId, submit, editingId, fixedLabelField, sectionReady, saving,
+    form, editorFormId, scope, submit, editingId, fixedLabelField, sectionReady, saving,
     editorFieldTypeOptions, orderedSectionOptions, editorSection,
     needsOptions, managedOptionField,
     onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigureCustomerSource,
@@ -147,6 +148,16 @@ export function renderOrderFormFieldEditorForm(params: {
         >
           <Switch disabled={Boolean(condFieldKey || editingField?.required_locked) || editorDisabled} />
         </CfgItem>
+        {scope === "ALLOCATION" ? (
+          <CfgItem
+            name="override_allowed"
+            label="分润保存时覆盖"
+            valuePropName="checked"
+            tooltip="分润保存时是否用分润选中的人回写覆盖该操作人字段（入库/售出默认允许，运营默认不允许）"
+          >
+            <Switch disabled={editorDisabled} />
+          </CfgItem>
+        ) : null}
         <CfgItem name="cond_field" label="条件必填·依赖字段">
           <Select
             allowClear

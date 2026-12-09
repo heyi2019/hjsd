@@ -33,6 +33,7 @@ export const FIELD_SECTION_OPTIONS = [
   { value: "BUSINESS", label: "业务方案信息" },
   { value: "DELIVER", label: "交付信息" },
   { value: "OPERATION", label: "运营信息" },
+  { value: "OPERATOR", label: "操作人" },
   { value: "FINANCE", label: "费用与资金" },
   { value: "EXTRA", label: "其他补充信息" },
   { value: "PARTICIPANT", label: "客户 / 供货方信息" },

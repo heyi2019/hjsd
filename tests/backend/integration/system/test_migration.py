@@ -35,7 +35,34 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0012"
+EXPECTED_HEAD = "0013"
+
+
+def test_merged_0013_preserves_profit_override_configuration(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE order_form_fields SET override_allowed = false WHERE order_type_code = 'ALLOCATION' AND field_key = 'business_responsible_ids'"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0012'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0013"
+        assert connection.execute(text("SELECT override_allowed FROM order_form_fields WHERE order_type_code = 'ALLOCATION' AND field_key = 'business_responsible_ids'")).scalar_one() is False
+
+
+def test_merged_0013_adds_profit_override_column_to_old_database(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM order_form_fields WHERE order_type_code = 'ALLOCATION' AND field_key IN ('business_responsible_ids', 'sell_responsible_ids', 'operation_responsible_ids')"))
+        connection.execute(text("ALTER TABLE order_form_fields DROP COLUMN override_allowed"))
+        connection.execute(text("ALTER TABLE customer_leads DROP COLUMN pending_conversion"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0012'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        assert "pending_conversion" in _column_names(engine, "customer_leads")
+        rows = dict(connection.execute(text("SELECT field_key, override_allowed FROM order_form_fields WHERE order_type_code = 'ALLOCATION' AND field_key IN ('business_responsible_ids', 'sell_responsible_ids', 'operation_responsible_ids')")).all())
+        assert rows == {"business_responsible_ids": True, "sell_responsible_ids": True, "operation_responsible_ids": False}
 
 
 def test_migration_template_names_are_unique_across_sessions():
@@ -336,7 +363,7 @@ def test_active_migration_chain_is_single_current_baseline():
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py", "0013_consolidated_query_indexes.py"]
 
 
 @pytest.mark.parametrize(("old_label", "expected_label"), [("未结算", "待跟进"), ("自定义待处理", "自定义待处理")])

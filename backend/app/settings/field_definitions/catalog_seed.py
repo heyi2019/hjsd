@@ -83,6 +83,47 @@ def seed_business_responsible_fields(session: Session, *, actor: str = "system",
         session.add(field)
         existing_fields[key] = field
 
+# 订单分润（ALLOCATION）作用域的三档操作人覆盖开关字段：作为「分润保存时是否回写覆盖」
+# 的配置载体。字段键与 write.py 回写键、candidates.py 取数键一致；这里只承载开关配置，
+# 不参与建单表单渲染。override_allowed 默认值：入库/售出允许覆盖，运营不允许覆盖。
+ALLOCATION_OVERRIDE_FIELD_SEEDS = (
+    ("business_responsible_ids", "入库操作人", True),
+    ("sell_responsible_ids", "售出操作人", True),
+    ("operation_responsible_ids", "运营操作人", False),
+)
+
+
+def seed_allocation_override_fields(session: Session, *, actor: str = "system", existing_fields: dict[tuple[str, str], OrderFormField] | None = None) -> None:
+    """注册订单分润三档覆盖开关字段；重复执行不覆盖管理员已保存的开关配置。"""
+    if existing_fields is None:
+        existing_fields = {(row.order_type_code, row.field_key): row for row in session.scalars(select(OrderFormField)).all()}
+    for index, (field_key, label, override_allowed) in enumerate(ALLOCATION_OVERRIDE_FIELD_SEEDS):
+        key = ("ALLOCATION", field_key)
+        if key in existing_fields:
+            continue
+        field = OrderFormField(
+            order_type_code="ALLOCATION",
+            field_key=field_key,
+            label=label,
+            field_type="MULTI_SELECT",
+            options=None,
+            flow_direction=None,
+            required=False,
+            required_when=None,
+            is_active=True,
+            sort_order=50 + index * 10,
+            locked=True,
+            is_custom=False,
+            section="OPERATOR",
+            override_allowed=override_allowed,
+            note="分润保存时是否回写覆盖该操作人",
+            created_by=actor,
+            updated_by=actor,
+        )
+        session.add(field)
+        existing_fields[key] = field
+
+
 _CATALOG_BLOB = """
 eNrtfWtzE1fW7l9xUXU+nZkQbCCZqXo/CEkGDbLkSDIJZyrVJewGVJElR5LDUFOpMgRjG9vIgDHGNhgTgwkBCYLBsuXLj4m6JX3iL5x9acm9Ly1L
 al228nbVTBLE3t27n31bl2et9d9j0ZFEKBqR4nIifuyf//7vscHokHzsn8dsbrfXbgu4vB4pcLHfeexvx8LBS3IY/I2yd195/1S58yq3twJ+vhKL
@@ -348,4 +389,5 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
         existing_fields[key] = item
     seed_business_responsible_fields(session, actor=actor, existing_fields=existing_fields)
     seed_system_form_fields(session, actor=actor, existing_fields=existing_fields)
+    seed_allocation_override_fields(session, actor=actor, existing_fields=existing_fields)
     session.flush()

@@ -60,6 +60,8 @@ class OrderFormFieldOut(BaseModel):
     required_locked: bool = False
     is_custom: bool
     section: str = "EXTRA"
+    # 分润保存时是否用分润选中的人回写覆盖本字段（入库/售出默认允许，运营默认不允许）。
+    override_allowed: bool = True
     note: str | None = None
 
     @model_validator(mode="after")
@@ -98,6 +100,7 @@ class OrderFormFieldCreate(BaseModel):
     sort_order: int = 0
     is_custom: bool = True
     section: str = Field(default="EXTRA", pattern="^[A-Z][A-Z0-9_]{0,31}$")
+    override_allowed: bool = True
     note: str | None = None
 
 
@@ -136,4 +139,5 @@ class OrderFormFieldUpdate(BaseModel):
     required_when: RequiredWhen | None = None
     sort_order: int | None = None
     section: str | None = Field(default=None, pattern="^[A-Z][A-Z0-9_]{0,31}$")
+    override_allowed: bool | None = None
     note: str | None = None

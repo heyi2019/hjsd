@@ -45,18 +45,21 @@
 }
 
 .mobile-workbench .notification__message {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
   align-items: baseline;
 }
 
 .mobile-workbench .notification__details,
 .mobile-workbench .notification__time {
-  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
-  text-align: start;
   font: var(--font-caption-2);
 }
+
+.mobile-workbench .notification__details { grid-column: 1; text-align: start; }
+.mobile-workbench .notification__time { grid-column: 2; text-align: end; }
 
 .mobile-workbench .notification__details:empty {
   display: none;

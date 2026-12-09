@@ -62,6 +62,8 @@ const pagePrefetchers: Record<string, () => void> = {
     void import("../business/inventory/InventoryPanel");
     void import("../business/orders/ledger/OrdersLedgerPanel");
     void import("../business/installments/InstallmentsPanel");
+    // 数据预取：与 chunk 预取并行，进入页面时命中 SWR 缓存，省掉「等数据」段。
+    void import("../shared/prefetch/businessData").then((m) => m.prefetchBusinessData());
   },
   customers: () => void import("../customers/CustomersPage"),
   funds: () => void import("../finance/FinancePage"),

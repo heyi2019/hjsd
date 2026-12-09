@@ -45,7 +45,7 @@ import { fastTests, quickTests } from "./scripts/test-layers.mjs";
 
 export default defineConfig({
   root: REPO,
-  plugins: [versionHistoryPlugin(here("../docs/版本管理.md")), react()],
+  plugins: [versionHistoryPlugin(here("../docs/版本管理.md"), here("../VERSION")), react()],
   // Never inherit a developer machine's .env.local API address in jsdom.
   define: { "import.meta.env.VITE_API_BASE": JSON.stringify("http://127.0.0.1:8123/api") },
   resolve: {

@@ -32,7 +32,7 @@ export default defineConfig(({ mode }) => {
   const define = mode === "e2e" ? { "import.meta.env.DEV": "true" } : {};
 
   return {
-    plugins: [versionHistoryPlugin(here("../docs/版本管理.md")), react()],
+    plugins: [versionHistoryPlugin(here("../docs/版本管理.md"), here("../VERSION")), react()],
     define,
     resolve: {
       alias: { "@h5": here("./H5"), "@": here("./src") },

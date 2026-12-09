@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parsePublishedVersionHistory } from "@/settings/version_history/versionHistory";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { versionHistoryPlugin } from "@/../scripts/versionHistoryPlugin";
+import { confirmPublishedCandidate, parseCurrentVersionCandidate, parsePublishedVersionHistory } from "@/settings/version_history/versionHistory";
 
 describe("已发布版本记录", () => {
   it("只提取已确认发布的版本和业务更新，保留 H5 独立版本", () => {
@@ -63,5 +67,68 @@ describe("已发布版本记录", () => {
 - 无有效时间。
 `;
     expect(parsePublishedVersionHistory(text)).toEqual([]);
+  });
+});
+
+describe("当前版本的发布记录", () => {
+  const document = `## 版本发布记录
+### V1.4.1
+**版本号：** V1.4.1
+**H5 版本：** V1.1.0
+**发布日期：** 待发布
+**发布时间：** 待发布
+**发布状态：** 待发布
+#### 本次更新内容
+- 当前版本的更新。
+#### 本轮提交摘要
+- 不显示内部摘要。
+### V1.5.0
+**版本号：** V1.5.0
+**发布日期：** 待发布
+**发布时间：** 待发布
+**发布状态：** 待发布
+#### 本次更新内容
+- 后续版本的更新。
+`;
+
+  it("仅提取与当前构建版本一致的待发布记录", () => {
+    expect(parseCurrentVersionCandidate(document, "1.4.1\n")).toEqual({
+      version: "V1.4.1", h5Version: "V1.1.0", highlights: ["当前版本的更新。"],
+    });
+    expect(parseCurrentVersionCandidate(document, "1.4.2")).toBeNull();
+    const duplicate = document + document.slice(document.indexOf("### V1.4.1"), document.indexOf("### V1.5.0"));
+    expect(parseCurrentVersionCandidate(duplicate, "1.4.1")).toBeNull();
+  });
+
+  it("构建产物只包含当前候选的公开内容，不包含其他草稿或提交摘要", () => {
+    const directory = mkdtempSync(join(tmpdir(), "heijin-version-history-"));
+    try {
+      const documentPath = join(directory, "history.md");
+      const versionPath = join(directory, "VERSION");
+      writeFileSync(documentPath, document);
+      writeFileSync(versionPath, "1.4.1\n");
+      const plugin = versionHistoryPlugin(documentPath, versionPath);
+      const load = plugin.load as unknown as (this: { addWatchFile(path: string): void }, id: string) => string;
+      const source = load.call({ addWatchFile() {} }, "\0virtual:version-history");
+      const result = JSON.parse(source.slice("export default ".length, -1));
+      expect(result.currentCandidate).toEqual({ version: "V1.4.1", h5Version: "V1.1.0", highlights: ["当前版本的更新。"] });
+      expect(source).not.toContain("后续版本的更新");
+      expect(source).not.toContain("不显示内部摘要");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("仅用同版本的有效发布凭据确认记录，并展示北京时间", () => {
+    const candidate = parseCurrentVersionCandidate(document, "1.4.1")!;
+    expect(confirmPublishedCandidate(candidate, { version: "1.4.1", published_at: "2026-12-09T09:13:37+00:00" })).toEqual({
+      ...candidate, date: "2026-12-09", time: "17:13:37",
+    });
+    expect(confirmPublishedCandidate(candidate, { version: "1.4.1", published_at: "2026-12-09T16:13:37.123456+00:00" })).toEqual({
+      ...candidate, date: "2026-12-10", time: "00:13:37",
+    });
+    expect(confirmPublishedCandidate(candidate, { version: "1.5.0", published_at: "2026-12-09T09:13:37+00:00" })).toBeNull();
+    expect(confirmPublishedCandidate(candidate, { version: "1.4.1", published_at: "2026-12-09T09:13:37" })).toBeNull();
+    expect(confirmPublishedCandidate(candidate, null)).toBeNull();
   });
 });

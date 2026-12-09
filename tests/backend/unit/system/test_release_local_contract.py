@@ -532,7 +532,7 @@ def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path, monkeyp
     source = tmp_path / "deployment.tar.gz"
     with tarfile.open(source, "w:gz") as data:
         for name in ("VERSION", "deploy/docker-compose.yml", "deploy/scripts/deploy.sh",
-                     "deploy/scripts/backup_daily.sh", "frontend/nginx.conf"):
+                     "deploy/scripts/backup_daily.sh", "deploy/scripts/publish_release_receipt.py", "frontend/nginx.conf"):
             body = b"1.0.1\n" if name == "VERSION" else b"contents\n"
             entry = tarfile.TarInfo(name)
             entry.size = len(body)
@@ -592,12 +592,14 @@ def test_local_release_requires_a_pending_version_record():
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    record = "## 版本发布记录\n\n### V1.0.1\n**发布日期：** 待发布\n**发布时间：** 待发布\n**发布状态：** 待发布\n#### 本次更新内容\n- 修复登录页面\n"
+    record = "## 版本发布记录\n\n### V1.0.1\n**版本号：** V1.0.1\n**发布日期：** 待发布\n**发布时间：** 待发布\n**发布状态：** 待发布\n#### 本次更新内容\n- 修复登录页面\n"
     module.validate_pending_record(record, "1.0.1")
     with pytest.raises(ValueError, match="待发布"):
         module.validate_pending_record(record.replace("待发布", "已发布"), "1.0.1")
     with pytest.raises(ValueError, match="更新内容"):
         module.validate_pending_record(record.replace("- 修复登录页面", ""), "1.0.1")
+    with pytest.raises(ValueError, match="版本号"):
+        module.validate_pending_record(record.replace("**版本号：** V1.0.1", "**版本号：** V1.0.2"), "1.0.1")
 
 
 def test_local_cd_rejects_archive_path_escape(tmp_path):
@@ -617,6 +619,15 @@ def test_local_cd_rejects_archive_path_escape(tmp_path):
         data.addfile(entry, io.BytesIO(b"x"))
     with pytest.raises(ValueError, match="发布包"):
         module.verify_source_archive(archive, "1.0.1")
+    with tarfile.open(archive, "w:gz") as data:
+        for name in ("VERSION", "deploy/docker-compose.yml", "deploy/scripts/deploy.sh",
+                     "deploy/scripts/backup_daily.sh", "frontend/nginx.conf"):
+            content = b"1.0.1\n" if name == "VERSION" else b"content\n"
+            entry = tarfile.TarInfo(name)
+            entry.size = len(content)
+            data.addfile(entry, io.BytesIO(content))
+    with pytest.raises(ValueError, match="缺少必需文件"):
+        module.verify_source_archive(archive, "1.0.1", require_receipt=True)
 
 
 def test_schema_fingerprint_ignores_dump_tokens_but_detects_schema_changes():

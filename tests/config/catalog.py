@@ -400,6 +400,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "panels.routes.test.tsx":              "F01",
     "panels.settings.test.tsx":            "F01",
     "versionHistory.test.ts":              "F01",
+    "VersionHistoryPanel.test.tsx":        "F01",
     "OrderFormFieldsPanel.test.tsx":       "F02",
     "OrderFormFieldsPanel.conditions.test.tsx": "F02",
     "OrderFormFieldsPanel.sections.test.tsx": "F02",

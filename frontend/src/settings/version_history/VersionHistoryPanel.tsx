@@ -1,12 +1,49 @@
 import { Card, Collapse, Typography } from "antd";
+import { useEffect, useState } from "react";
 import projectVersion from "../../../../VERSION?raw";
 import h5Version from "@h5/VERSION?raw";
-import publishedVersions from "virtual:version-history";
+import versionHistory from "virtual:version-history";
+import { getReleaseReceipt } from "../../shared/api/versionHistory.api";
+import { confirmPublishedCandidate, type PublishedVersionRecord } from "./versionHistory";
 import "./VersionHistoryPanel.css";
 
 const displayVersion = (version: string) => `V${version.trim().replace(/^v/i, "")}`;
+const { publishedVersions, currentCandidate } = versionHistory;
 
 export function VersionHistoryPanel() {
+  const [confirmedRecord, setConfirmedRecord] = useState<PublishedVersionRecord | null>(null);
+
+  useEffect(() => {
+    if (!currentCandidate || currentCandidate.version !== displayVersion(projectVersion)) return;
+    let active = true;
+    let inFlight = false;
+    const controller = new AbortController();
+    const loadReceipt = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const receipt = await getReleaseReceipt(currentCandidate.version.slice(1), controller.signal);
+        const record = confirmPublishedCandidate(currentCandidate, receipt);
+        if (active && record) {
+          setConfirmedRecord(record);
+          clearInterval(timer);
+        }
+      } catch {
+        // 未获取到凭据时保留旧记录，稍后重试，不推测发布时间。
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = setInterval(() => void loadReceipt(), 10_000);
+    void loadReceipt();
+    return () => { active = false; controller.abort(); clearInterval(timer); };
+  }, []);
+
+  const records = confirmedRecord
+    ? [confirmedRecord, ...publishedVersions.filter((record) => record.version !== confirmedRecord.version)]
+    : publishedVersions;
+  const awaitingConfirmation = Boolean(currentCandidate && !confirmedRecord);
+
   return (
     <div className="ui-stack version-history">
       <Card className="glass" title={<h2 className="ui-card-heading">当前版本</h2>}>
@@ -24,16 +61,18 @@ export function VersionHistoryPanel() {
         </section>
       </Card>
       <Card className="glass" title={<h2 className="ui-card-heading">发布记录</h2>}>
-        {publishedVersions.length ? <Collapse
+        {awaitingConfirmation && <Typography.Text type="secondary">当前版本的发布记录尚未确认</Typography.Text>}
+        {records.length ? <Collapse
+          key={records[0].version}
           className="version-history__list"
           ghost
-          defaultActiveKey={[publishedVersions[0].version]}
-          items={publishedVersions.map((record, index) => ({
+          defaultActiveKey={[records[0].version]}
+          items={records.map((record, index) => ({
             key: record.version,
             label: <div className="version-history__record-title">
               <div className="version-history__record-version">
                 <strong>{record.version}</strong>
-                {index === 0 && <span className="version-history__latest">最近发布</span>}
+                {index === 0 && !awaitingConfirmation && <span className="version-history__latest">最近发布</span>}
                 {record.h5Version && <span className="version-history__h5">H5 {record.h5Version}</span>}
               </div>
               <time dateTime={`${record.date}T${record.time}+08:00`}>{record.date} {record.time.slice(0, 5)}</time>

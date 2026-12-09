@@ -88,6 +88,9 @@ if matches:
     remaining = text[heading.end():]
     end = re.search(r"^#{2,3} ", remaining[record.end():], re.M)
     body = remaining[record.end():record.end() + end.start()] if end else remaining[record.end():]
+    versions = re.findall(r"^\*\*版本号：\*\*[ \t]*([^\n]+)$", body, re.M)
+    if versions != [f"V{sys.argv[1]}"]:
+        sys.exit(f"✗ V{sys.argv[1]} 的版本号字段不匹配")
     for field in ("发布日期", "发布时间", "发布状态"):
         if len(re.findall(rf"^\*\*{field}：\*\* 待发布\s*$", body, re.M)) != 1:
             sys.exit(f"✗ V{sys.argv[1]} 已发布或待发布记录格式不完整，不能覆盖")

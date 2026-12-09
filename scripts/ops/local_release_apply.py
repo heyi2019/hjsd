@@ -21,9 +21,11 @@ ROOT = Path("/opt/heijin")
 DEPLOY = ROOT / "deploy"
 
 
-def verify_source_archive(path: Path, version: str) -> None:
+def verify_source_archive(path: Path, version: str, *, require_receipt: bool = False) -> None:
     required = {"VERSION", "deploy/docker-compose.yml", "deploy/scripts/deploy.sh",
                 "deploy/scripts/backup_daily.sh", "frontend/nginx.conf"}
+    if require_receipt:
+        required.add("deploy/scripts/publish_release_receipt.py")
     with tarfile.open(path, "r:gz") as data:
         names = set()
         for member in data.getmembers():
@@ -129,7 +131,7 @@ def apply(stage: Path, version: str, commit: str, previous: str,
     images, source = stage / "images.tar.gz", stage / "deployment.tar.gz"
     if sha256(images) != images_hash or sha256(source) != source_hash:
         raise ValueError("发布包校验失败")
-    verify_source_archive(source, version)
+    verify_source_archive(source, version, require_receipt=True)
     with (DEPLOY / ".local-cd.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if (ROOT / "VERSION").read_text().strip() != previous:
@@ -218,6 +220,10 @@ def apply(stage: Path, version: str, commit: str, previous: str,
                   "frontend_image": output(["docker", "image", "inspect", "--format", "{{.Id}}", f"heijin-frontend:{version}"]),
                   "published_at": datetime.now(timezone.utc).isoformat()}
         (history / "release.json").write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+        published_at = output(["python3", "scripts/publish_release_receipt.py", version, record["published_at"]])
+        if published_at != record["published_at"]:
+            record["published_at"] = published_at
+            (history / "release.json").write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
         print(f"部署和健康检查完成；记录与回滚配置：{history}", flush=True)
 
 

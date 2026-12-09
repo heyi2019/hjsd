@@ -137,9 +137,9 @@ def test_server_drill_source_archive_rejects_sensitive_files_and_links(tmp_path)
         module.validate_drill_source_archive(archive)
 
 
-@pytest.mark.parametrize("backup_fails", [True, False])
-def test_local_cd_stops_before_changes_without_backup_and_deploys_after_backup(tmp_path, monkeypatch, backup_fails):
-    """备份失败不能导入镜像或覆盖配置；成功后才允许切换版本。"""
+@pytest.mark.parametrize(("backup_fails", "health_fails"), [(True, False), (False, True), (False, False)])
+def test_local_cd_stops_before_changes_without_backup_and_deploys_after_backup(tmp_path, monkeypatch, backup_fails, health_fails):
+    """备份失败不能切换版本；部署或健康检查失败不能生成发布凭据。"""
     import gzip
     import hashlib
     import importlib.util
@@ -192,7 +192,8 @@ else: sys.exit(2)
     curl = fake_bin / "curl"
     curl.write_text('''#!/usr/bin/env python3
 import json, os
-print(json.dumps({'status':'ok','database_status':'ok','app_version':'1.0.1' if os.path.exists(os.environ['MARK_DEPLOY']) else '1.0.0'}))
+deployed=os.path.exists(os.environ['MARK_DEPLOY'])
+print(json.dumps({'status':'error' if deployed and os.environ['FAIL_HEALTH']=='1' else 'ok','database_status':'ok','app_version':'1.0.1' if deployed else '1.0.0'}))
 ''')
     curl.chmod(0o755)
     monkeypatch.setenv("PATH", str(fake_bin) + os.pathsep + os.environ["PATH"])
@@ -202,6 +203,7 @@ print(json.dumps({'status':'ok','database_status':'ok','app_version':'1.0.1' if 
     monkeypatch.setenv("MARK_DEPLOY", str(tmp_path / "deployed"))
     monkeypatch.setenv("CALL_LOG", str(tmp_path / "docker.log"))
     monkeypatch.setenv("FAIL_BACKUP", "1" if backup_fails else "0")
+    monkeypatch.setenv("FAIL_HEALTH", "1" if health_fails else "0")
     stage = Path("/tmp") / ("heijin-local-cd." + secrets.token_hex(5))
     stage.mkdir(mode=0o700)
     try:
@@ -214,6 +216,7 @@ print(json.dumps({'status':'ok','database_status':'ok','app_version':'1.0.1' if 
             "deploy/docker-compose.yml": b"new compose\n",
             "deploy/scripts/deploy.sh": b'#!/bin/sh\ntest -f "$MARK_BACKUP"\ntest "$ERP_FORM_CONFIG_EXPECTED_SHA256" = "$FORM_EXPECTED"\ntest "$ERP_EXPECTED_ALEMBIC_REVISION" = 0005\ntouch "$MARK_DEPLOY"\n',
             "deploy/scripts/backup_daily.sh": b"#!/bin/sh\nexit 0\n",
+            "deploy/scripts/publish_release_receipt.py": (PROJECT_ROOT / "deploy/scripts/publish_release_receipt.py").read_bytes(),
             "frontend/nginx.conf": b"new nginx\n",
         }
         with tarfile.open(source, "w:gz") as data:
@@ -232,6 +235,12 @@ print(json.dumps({'status':'ok','database_status':'ok','app_version':'1.0.1' if 
             assert (root / "VERSION").read_text() == "1.0.0\n"
             assert "load" not in (tmp_path / "docker.log").read_text().splitlines()
             assert not (tmp_path / "deployed").exists()
+            assert not (root / "release-info" / "1.0.1.json").exists()
+        elif health_fails:
+            with pytest.raises(RuntimeError, match="健康状态或版本"):
+                module.apply(*args)
+            assert (tmp_path / "deployed").exists()
+            assert not (root / "release-info" / "1.0.1.json").exists()
         else:
             module.apply(*args)
             assert (root / "VERSION").read_text() == "1.0.1\n"
@@ -241,6 +250,8 @@ print(json.dumps({'status':'ok','database_status':'ok','app_version':'1.0.1' if 
             assert record["version"] == "1.0.1" and record["previous_version"] == "1.0.0"
             assert record["commit"] == "c" * 40
             assert record["backend_image"] == backend_id and record["frontend_image"] == frontend_id
+            receipt = json.loads((root / "release-info" / "1.0.1.json").read_text())
+            assert receipt == {"version": "1.0.1", "published_at": record["published_at"]}
     finally:
         shutil.rmtree(stage)
 

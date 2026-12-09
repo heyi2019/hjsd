@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import type { Plugin } from "vite";
-import { parsePublishedVersionHistory } from "../src/settings/version_history/versionHistory";
+import { parseCurrentVersionCandidate, parsePublishedVersionHistory } from "../src/settings/version_history/versionHistory";
 
 const moduleId = "virtual:version-history";
 const resolvedModuleId = `\0${moduleId}`;
 
-/** 构建时只导出已确认的用户可见记录，不把发布文档全文打包进前端。 */
-export function versionHistoryPlugin(documentPath: string): Plugin {
+/** 仅打包公开的更新内容；候选记录须在运行时凭发布凭据确认。 */
+export function versionHistoryPlugin(documentPath: string, versionPath: string): Plugin {
   return {
     name: "published-version-history",
     resolveId(id) {
@@ -15,11 +15,16 @@ export function versionHistoryPlugin(documentPath: string): Plugin {
     load(id) {
       if (id !== resolvedModuleId) return null;
       this.addWatchFile(documentPath);
-      const records = parsePublishedVersionHistory(readFileSync(documentPath, "utf8"));
+      this.addWatchFile(versionPath);
+      const document = readFileSync(documentPath, "utf8");
+      const records = {
+        publishedVersions: parsePublishedVersionHistory(document),
+        currentCandidate: parseCurrentVersionCandidate(document, readFileSync(versionPath, "utf8")),
+      };
       return `export default ${JSON.stringify(records)};`;
     },
     handleHotUpdate(context) {
-      if (context.file !== documentPath) return;
+      if (context.file !== documentPath && context.file !== versionPath) return;
       const entry = context.server.moduleGraph.getModuleById(resolvedModuleId);
       if (!entry) return;
       context.server.moduleGraph.invalidateModule(entry);

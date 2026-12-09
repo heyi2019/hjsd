@@ -15,6 +15,53 @@ SOURCE_SCRIPT = PROJECT_ROOT / "deploy" / "scripts" / "deploy.sh"
 COMPOSE_FILE = PROJECT_ROOT / "deploy" / "docker-compose.yml"
 
 
+def test_public_release_receipt_is_atomic_validated_and_keeps_original_time(tmp_path):
+    import importlib.util
+    import json
+
+    path = PROJECT_ROOT / "deploy/scripts/publish_release_receipt.py"
+    spec = importlib.util.spec_from_file_location("publish_release_receipt", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    directory = tmp_path / "release-info"
+    first = "2026-12-09T09:13:37+00:00"
+    assert module.write_release_receipt("1.4.1", first, directory) == first
+    assert json.loads((directory / "1.4.1.json").read_text()) == {"version": "1.4.1", "published_at": first}
+    assert module.write_release_receipt("1.4.1", "2026-12-10T00:00:00+00:00", directory) == first
+    with pytest.raises(ValueError):
+        module.write_release_receipt("../secret", first, directory)
+    with pytest.raises(ValueError):
+        module.write_release_receipt("1.4.2", "2026-12-09T09:13:37", directory)
+    assert not (directory / "1.4.2.json").exists()
+
+
+def test_github_release_requires_matching_health_before_public_receipt(tmp_path):
+    import textwrap
+
+    workflow = (PROJECT_ROOT / ".github/workflows/deploy-production.yml").read_text(encoding="utf-8")
+    deploy = workflow.split("      - name: Deploy and verify production\n", 1)[1].split("      - name: Capture verified release time\n", 1)[0]
+    receipt = workflow.split("      - name: Capture verified release time\n", 1)[1].split("      - name: Collect deployment diagnostics\n", 1)[0]
+    assert "database_status" in deploy and "app_version" in deploy and "APP_VERSION" in deploy
+    assert "success()" in receipt and "wait_for_gates" in receipt
+    assert "scripts/publish_release_receipt.py" in receipt and "RELEASE_PUBLISHED_AT" in receipt
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    ssh = fake_bin / "ssh"
+    ssh.write_text("#!/bin/sh\n[ \"$FAIL_SSH\" != 1 ] || exit 1\ncase \"$*\" in *scripts/publish_release_receipt.py*) echo 2026-12-09T09:13:37+00:00;; *) exit 1;; esac\n")
+    ssh.chmod(0o755)
+    run = textwrap.dedent(receipt.split("        run: |\n", 1)[1])
+    env = {**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}", "ECS_PORT": "22",
+           "ECS_USER": "tester", "ECS_HOST": "invalid.example", "APP_VERSION": "1.4.1",
+           "GITHUB_ENV": str(tmp_path / "github-env"), "FAIL_SSH": "0"}
+    result = subprocess.run(["bash", "-c", run], env=env, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "github-env").read_text().strip() == "RELEASE_PUBLISHED_AT=2026-12-09T09:13:37+00:00"
+    (tmp_path / "github-env").unlink()
+    failed = subprocess.run(["bash", "-c", run], env={**env, "FAIL_SSH": "1"}, text=True, capture_output=True)
+    assert failed.returncode != 0 and not (tmp_path / "github-env").exists()
+
+
 def test_frontend_full_cloud_gate_includes_isolated_browser_tests():
     workflow = (PROJECT_ROOT / ".github" / "workflows" / "frontend-gate.yml").read_text(encoding="utf-8")
     assert "  browser-e2e:" in workflow
@@ -57,7 +104,7 @@ def test_release_workflow_outputs_the_requested_database_mode(tmp_path, version,
     notes = repo / "docs" / "版本管理.md"
     notes.parent.mkdir()
     notes.write_text(
-        f"# 版本管理\n\n## 版本发布记录\n\n### V{version}\n"
+        f"# 版本管理\n\n## 版本发布记录\n\n### V{version}\n**版本号：** V{version}\n"
         "**发布日期：** 待发布\n**发布时间：** 待发布\n**发布状态：** 待发布\n"
         "#### 本次更新内容\n- 初始版本\n", encoding="utf-8",
     )

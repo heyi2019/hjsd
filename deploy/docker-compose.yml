@@ -79,6 +79,8 @@ services:
       # 自签证书（server.crt / server.key），由 scripts/gen_selfsigned.sh 生成。
       # 只读挂载：私钥不进镜像层，换证书只需重启前端容器。
       - ./certs:/etc/nginx/certs:ro
+      # 只公开发布完成后的版本与时间，不挂载备份、环境变量或发布包。
+      - ../release-info:/usr/share/nginx/release-info:ro
     depends_on:
       backend:
         condition: service_healthy

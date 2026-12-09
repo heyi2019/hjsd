@@ -170,6 +170,9 @@ def validate_pending_record(text: str, version: str) -> None:
     start = matches[0].end()
     next_section = re.search(r"^#{2,3} ", tail[start:], re.M)
     section = tail[start:start + next_section.start()] if next_section else tail[start:]
+    version_fields = re.findall(r"^\*\*版本号：\*\*[ \t]*([^\n]+)$", section, re.M)
+    if version_fields != [f"V{version}"]:
+        raise ValueError("待发布记录版本号与候选版本不一致")
     for field in ("发布日期", "发布时间", "发布状态"):
         if len(re.findall(rf"^\*\*{field}：\*\* 待发布\s*$", section, re.M)) != 1:
             raise ValueError("待发布版本记录不完整")
@@ -445,7 +448,7 @@ def validate_bundle(directory: Path) -> dict:
                     raise ValueError("发布包包含不允许的文件")
                 names.add(member.name)
             required = {"VERSION", "deploy/docker-compose.yml", "deploy/scripts/deploy.sh",
-                        "deploy/scripts/backup_daily.sh", "frontend/nginx.conf"}
+                        "deploy/scripts/backup_daily.sh", "deploy/scripts/publish_release_receipt.py", "frontend/nginx.conf"}
             if not required.issubset(names):
                 raise ValueError("发布包缺少必需文件")
             version_file = data.extractfile("VERSION")

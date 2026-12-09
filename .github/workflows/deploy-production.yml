@@ -185,6 +185,7 @@ jobs:
           gzip -t "output/heijin-images-${APP_VERSION}-amd64.tar.gz"
           gzip -t output/heijin-source.tar.gz
           gzip -t output/heijin-deploy.tgz
+          tar -xOf output/heijin-source.tar.gz deploy/scripts/publish_release_receipt.py >/dev/null
           if tar -tzf output/heijin-source.tar.gz | grep -E '(^|/)(data/|.*\.db($|\.))'; then
             echo 'Refusing to package development database/data files' >&2
             exit 1
@@ -305,12 +306,19 @@ jobs:
           # deploy.sh 内含发布前后的只读库状态不变量校验，任一校验失败即非零退出，
           # CI 判红，不会静默上线；版本迁移会检查售出表单字段。
           ERP_SKIP_BUILD=1 APP_VERSION="$APP_VERSION" bash scripts/deploy.sh </dev/null
-          curl -fsS http://127.0.0.1/api/health
+          curl -fsS http://127.0.0.1/api/health | python3 -c \
+            'import json, os, sys; health = json.load(sys.stdin); print(json.dumps(health)); sys.exit(0 if health.get("status") == "ok" and health.get("database_status") == "ok" and health.get("app_version") == os.environ["APP_VERSION"] else 1)'
           REMOTE
 
       - name: Capture verified release time
+        if: ${{ success() && (inputs.wait_for_gates == true || inputs.wait_for_gates == 'true') }}
         shell: bash
-        run: echo "RELEASE_PUBLISHED_AT=$(TZ=Asia/Shanghai date +%Y-%m-%dT%H:%M:%S%:z)" >> "$GITHUB_ENV"
+        run: |
+          set -euo pipefail
+          [[ "$APP_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          RELEASE_PUBLISHED_AT="$(ssh -p "$ECS_PORT" "${ECS_USER}@${ECS_HOST}" \
+            "cd /opt/heijin/deploy && python3 scripts/publish_release_receipt.py '${APP_VERSION}'")"
+          echo "RELEASE_PUBLISHED_AT=${RELEASE_PUBLISHED_AT}" >> "$GITHUB_ENV"
 
       - name: Collect deployment diagnostics
         if: failure()

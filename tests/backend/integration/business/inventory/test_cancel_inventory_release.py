@@ -145,6 +145,25 @@ def test_dg_multiple_sale_cancellations_settle_only_after_system_offsale(seeded_
     assert monthly_pnl_report(seeded_db, from_date=date(2027, 1, 3), to_date=date(2027, 1, 3))["total"]["operating_profit"] == Decimal("1780")
     assert data_center_summary(seeded_db, from_date=date(2027, 1, 3), to_date=date(2027, 1, 3))["account_sale_profit"] == Decimal("1780")
 
+    for direction, attribute, amount in [("IN", "OTHER_INCOME", "50"), ("OUT", "OTHER_EXPENSE", "80")]:
+        later_flow = seeded_client.post(f"/api/orders/{order.id}/cashflows",
+            headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"pool_id": first.pool_id, "occurred_on": "2027-02-01", "direction": direction,
+                  "accounting_attribute": attribute, "category": "OTHER", "amount": amount, "note": "后续收支"})
+        assert later_flow.status_code == 201, later_flow.text
+    january = order_profit_detail(seeded_db, from_date=date(2027, 1, 3), to_date=date(2027, 1, 3))
+    assert [(row["income"], row["cost"], row["net_profit"]) for row in january["items"]] == [
+        (Decimal("2950"), Decimal("1200"), Decimal("1750"))
+    ]
+    assert business_pnl_report(seeded_db, from_date=date(2027, 1, 3), to_date=date(2027, 1, 3))["total"]["main_profit"] == Decimal("1750")
+    assert monthly_pnl_report(seeded_db, from_date=date(2027, 1, 3), to_date=date(2027, 1, 3))["total"]["operating_profit"] == Decimal("1750")
+    assert data_center_summary(seeded_db, from_date=date(2027, 1, 3), to_date=date(2027, 1, 3))["account_sale_profit"] == Decimal("1750")
+    assert order_profit_detail(seeded_db, from_date=date(2027, 2, 1), to_date=date(2027, 2, 28))["items"] == []
+    ledger = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
+    assert ledger.status_code == 200, ledger.text
+    assert Decimal(ledger.json()["items"][0]["profit_base"]) == Decimal("1750")
+    assert ledger.json()["items"][0]["consignment_profit_recognition_date"] == "2027-01-03"
+
 
 @pytest.fixture
 def cancellation_profit_rule(seeded_db):

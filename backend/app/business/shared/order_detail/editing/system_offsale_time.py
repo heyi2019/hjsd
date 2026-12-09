@@ -38,17 +38,22 @@ def prepare_system_offsale_time_change(
 ) -> SystemOffsaleTimeChange | None:
     """识别同一次本系统出库产生的下架事件并锁定关联记录。"""
     extra = order.form_extra or {}
-    original = _unlisting_time(extra.get("platform_unlisted_at"))
-    if order.order_type != "DG" or order.status != "CANCELLED" or extra.get("platform_unlist_scope") != "SYSTEM" or original is None:
+    if order.order_type != "DG" or order.status != "CANCELLED":
         return None
     selected = [change for change in changes if change.item.occurred_at is not None
                 and change.event.event_type == "OPERATE"
                 and (change.event.form_extra or {}).get("operation_type") == "UNLIST"
-                and (change.event.form_extra or {}).get("platform_unlist_scope") == "SYSTEM"
-                and _unlisting_time((change.event.form_extra or {}).get("platform_unlisted_at")) == original]
+                and (change.event.form_extra or {}).get("platform_unlist_scope") == "SYSTEM"]
     if not selected:
         return None
-    times = {change.item.occurred_at.replace(tzinfo=None) for change in selected}
+    if any(change.item.occurred_at.tzinfo is not None for change in selected):
+        raise Validation("本系统下架时间须为不带时区的本地时间")
+    original = _unlisting_time(extra.get("platform_unlisted_at"))
+    if (extra.get("platform_unlist_scope") != "SYSTEM" or original is None
+            or any(_unlisting_time((change.event.form_extra or {}).get("platform_unlisted_at")) != original
+                   for change in selected)):
+        raise Validation("本系统下架记录与订单下架时间不一致，请先核对")
+    times = {change.item.occurred_at for change in selected}
     if len(times) != 1:
         raise Validation("同一次本系统下架的时间必须一致")
     new_time = times.pop()

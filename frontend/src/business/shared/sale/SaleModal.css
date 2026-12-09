@@ -22,6 +22,9 @@
   font: var(--font-section);
 }
 .inventory-sale-cashflow .ant-form-item { margin-bottom: 0; min-width: 0; }
+@container (max-width: 640px) {
+  .inventory-sale-cashflow > .adaptive-form-grid { row-gap: var(--space-3); }
+}
 .inventory-sale-installment-fields {
   grid-column: 1 / -1;
 }

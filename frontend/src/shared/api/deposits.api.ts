@@ -14,6 +14,7 @@ export interface DepositCounterpartyInput {
 export interface DepositCustomerInput {
   display_name: string;
   source: string;
+  source_other?: string;
   extra_values?: Record<string, unknown>;
   resolution?: Exclude<ParticipantResolution, { action: "UPDATE" }>;
 }

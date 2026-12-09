@@ -168,6 +168,7 @@ def create_customer(
         wechat=payload.wechat,
         qq=payload.qq,
         source=payload.source,
+        source_other=payload.source_other,
         owner_id=(
             user.id
             if not user.is_admin and user.owner_scope != "ALL"

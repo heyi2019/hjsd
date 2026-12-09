@@ -18,6 +18,7 @@ export interface Customer {
   wechat?: string | null;
   qq?: string | null;
   source?: string | null;
+  source_other?: string | null;
   note?: string | null;
   status: string;
   created_at?: string | null;

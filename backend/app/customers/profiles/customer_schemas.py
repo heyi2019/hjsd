@@ -17,6 +17,7 @@ class CustomerCreate(RequestModel):
     wechat: str | None = Field(default=None, max_length=128)
     qq: str | None = Field(default=None, max_length=64)
     source: str | None = Field(default=None, max_length=64)
+    source_other: str | None = Field(default=None, max_length=128)
     owner_id: int | None = None
     tags: list[str] | None = None
     note: str | None = None
@@ -34,6 +35,7 @@ class CustomerUpdate(RequestModel):
     wechat: str | None = None
     qq: str | None = None
     source: str | None = None
+    source_other: str | None = None
     owner_id: int | None = None
     tags: list[str] | None = None
     note: str | None = None
@@ -74,6 +76,7 @@ class CustomerOut(BaseModel):
     wechat: str | None = None
     qq: str | None = None
     source: str | None = None
+    source_other: str | None = None
     owner_id: int | None = None
     status: str
     created_at: datetime

@@ -69,6 +69,7 @@ class CustomerDraftInput(ParticipantDraft):
     wechat: str | None = Field(default=None, max_length=128)
     qq: str | None = Field(default=None, max_length=64)
     source: str | None = Field(default=None, max_length=64)
+    source_other: str | None = Field(default=None, max_length=128)
     note: str | None = None
     extra_values: dict[str, Any] | None = None
 

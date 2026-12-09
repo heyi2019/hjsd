@@ -61,6 +61,8 @@ class Customer(Base, AuditMixin):
     wechat: Mapped[str | None] = mapped_column(String(128), nullable=True)
     qq: Mapped[str | None] = mapped_column(String(64), nullable=True)
     source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # 客户来源选「其他」（CUSTOMER_SOURCE 字典带 OTHER behavior）时填写的具体来源文本。
+    source_other: Mapped[str | None] = mapped_column(String(128), nullable=True)
     owner_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

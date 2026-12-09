@@ -1,10 +1,11 @@
-import { Input, Typography } from "antd";
+import { Form, Input, Select, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { useEffect, useRef } from "react";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, type useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import type { OrderFormField } from "../../shared/api/types/forms";
+import { hasOptionBehavior, useOptionSetResource } from "../../shared/lib/optionSets";
 import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../../shared/ui";
 
 const CUSTOMER_CREATE_FORM_ID = "customer-create-form";
@@ -28,6 +29,9 @@ export function CustomerCreateModal({
   onCancel: () => void;
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
+  const sources = useOptionSetResource("CUSTOMER_SOURCE");
+  const sourceValue = Form.useWatch("source", form);
+  const isOtherSource = hasOptionBehavior(sources.options, sourceValue, "OTHER");
   const initializedFields = useRef(new Set<string>());
   useEffect(() => {
     if (!createOpen) { initializedFields.current.clear(); return; }
@@ -55,7 +59,7 @@ export function CustomerCreateModal({
         maskClosable={!pending}
         onCancel={() => onCancel()}
         wrapClassName="customer-create-modal customer-form-modal"
-        fieldCount={5 + activeDefs.length}
+        fieldCount={6 + activeDefs.length}
         footer={createAction}
         mobileFooterAction={createAction}
       >
@@ -79,6 +83,25 @@ export function CustomerCreateModal({
               <CfgItem name="display_name" label="名字" rules={[{ required: true }] }>
                 <Input />
               </CfgItem>
+              <CfgItem name="source" label="客户来源" extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
+                <Select
+                  placeholder="请选择客户来源"
+                  allowClear
+                  loading={sources.loading}
+                  disabled={sources.options === null}
+                  options={sources.options ?? []}
+                  onChange={(value) => {
+                    if (!hasOptionBehavior(sources.options, value, "OTHER")) {
+                      form.setFieldValue("source_other", undefined);
+                    }
+                  }}
+                />
+              </CfgItem>
+              {isOtherSource && (
+                <CfgItem name="source_other" label="其他来源" rules={[{ required: true, whitespace: true, message: "请填写具体来源" }]}>
+                  <Input maxLength={128} placeholder="请填写具体来源" />
+                </CfgItem>
+              )}
               <CfgItem name="contact_name" label="联系人姓名">
                 <Input />
               </CfgItem>

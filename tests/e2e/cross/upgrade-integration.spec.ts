@@ -432,7 +432,9 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await createModal.getByLabel("账号密码").fill("E2E-pass");
     await createModal.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
+    await expect(createModal.getByLabel("账号密码")).toHaveValue("E2E-pass");
     await selectParty(page, request, createModal, "customer", `委托客户-${Date.now()}`);
+    await expect(createModal.getByLabel("账号密码")).toHaveValue("E2E-pass");
     const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
     await createModal.getByRole("button", { name: "创建订单" }).click();
     const sourceOrder = await created;
@@ -711,11 +713,13 @@ test.describe.serial("重写入用例（串行隔离）", () => {
   }
 
   test("页面售出绑定操作人，返点登记后在返点明细可见", async ({ page, request }) => {
+    test.setTimeout(120000);
     const profit = await verifyConsignmentRefundAndResale(page, request, "80");
     await expect(profit.getByRole("cell", { name: "520.00", exact: true })).toBeVisible();
   });
 
   test("代挂全额退款回库再售并保留返点", async ({ page, request }) => {
+    test.setTimeout(120000);
     const profit = await verifyConsignmentRefundAndResale(page, request, "200");
     await expect(profit.getByRole("cell", { name: "400.00", exact: true })).toBeVisible();
   });

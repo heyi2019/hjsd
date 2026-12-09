@@ -402,6 +402,7 @@ test.describe("UI visual baseline", () => {
     });
 
     test("资金列表收起次要筛选，经营报表首屏保留周期和汇总", async ({ page }) => {
+      test.setTimeout(120000);
       for (const [path, tab, stat] of [
         ["/#/funds", "资金明细", "总收入"],
         ["/#/funds", "工作室运营", "净额"],

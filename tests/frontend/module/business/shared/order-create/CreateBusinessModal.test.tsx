@@ -213,6 +213,24 @@ async function openTypedModal(orderType: string, user = "admin") {
 }
 
 describe("CreateBusinessModal：新建业务写路径", () => {
+it("代挂字段配置延迟加载时保留已填写的账号密码", async () => {
+  const fields = allFormFields();
+  let resolveFields!: (rows: typeof fields) => void;
+  const pendingFields = new Promise<typeof fields>((resolve) => { resolveFields = resolve; });
+  vi.mocked(orderFormFieldsApi.list).mockImplementation((scope) => scope === "DG"
+    ? pendingFields
+    : Promise.resolve(fields.filter((field) => field.order_type_code === scope)));
+  await openTypedModal("DG");
+  const password = screen.getByLabelText("账号密码");
+  await ui.type(password, "test-password");
+  const dgFields = fields.filter((field) => field.order_type_code === "DG");
+  await act(async () => resolveFields([...dgFields, {
+    ...dgFields[0], id: 9003, field_key: "game_password", label: "账号密码", field_type: "TEXT", required: true, is_custom: false,
+  }]));
+  await waitFor(() => expect(screen.getByRole("button", { name: "创建订单" })).toBeEnabled());
+  expect(screen.getByLabelText("账号密码")).toHaveValue("test-password");
+});
+
 it.each(["HS", "TH"])("%s 建单带出默认资金账户", async (orderType) => {
   resolveMock(vi.mocked(poolsApi.list), [
     { id: 1, name: "主账户", code: "MAIN", status: "ACTIVE", is_default: false },

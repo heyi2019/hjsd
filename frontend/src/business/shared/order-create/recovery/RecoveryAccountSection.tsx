@@ -1,4 +1,4 @@
-import { ConfigProvider, Form, Input, Upload } from "antd";
+import { ConfigProvider, Form, Input, Typography, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -10,7 +10,6 @@ import { sectionLabel } from "../../../../shared/forms/configurable-field/contex
 import { DeliveryInfoSection } from "../../forms/DeliveryInfoSection";
 import { ResponsibleEmployeeSelect } from "../../../../shared/forms/ResponsibleEmployeeSelect";
 import { useLatestRequest } from "../../../../shared/hooks/useLatestRequest";
-import { appMessage } from "../../../../shared/ui/appFeedback";
 import { readImageDataUrl } from "../../../../shared/lib/readImageDataUrl";
 import "./RecoveryAccountSection.css";
 
@@ -22,6 +21,7 @@ function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus }: {
   onReadStatus: (message: string) => void;
 }) {
   const [fileList, setFileList] = useState<UploadFile[]>([]);
+  const [readError, setReadError] = useState("");
   const readRequest = useLatestRequest();
   useEffect(() => {
     setFileList((current) => {
@@ -37,6 +37,7 @@ function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus }: {
     const request = readRequest.start();
     const sliced = next.fileList.slice(0, 3);
     setFileList(sliced);
+    setReadError("");
     onReadStatus(sliced.length ? "图片正在读取，请稍后提交" : "");
     void Promise.all(sliced.map(async (file) => (
       file.url ?? (file.originFileObj ? readImageDataUrl(file.originFileObj) : null)
@@ -47,10 +48,11 @@ function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus }: {
     }).catch(() => {
       if (!readRequest.isCurrent(request)) return;
       onReadStatus("图片读取失败，请移除或重新选择");
-      appMessage.error("图片读取失败，请重试");
+      setReadError("图片读取失败，请移除或重新选择");
     });
   };
   return (
+    <>
     <Upload
       listType="picture-card"
       accept="image/*"
@@ -65,6 +67,8 @@ function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus }: {
       <span aria-hidden="true">＋</span>
       <div>上传图片</div>
     </Upload>
+    {readError ? <div role="alert"><Typography.Text type="danger">{readError}</Typography.Text></div> : null}
+    </>
   );
 }
 

@@ -82,6 +82,49 @@ test.describe("UI visual baseline", () => {
   test.describe("手机导航", () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
+    async function expectOrderRecovery(page: Page, missing: boolean) {
+      let staleResource = true;
+      await page.route(/\/assets\/CreateBusinessModal-[^/]+\.js(?:\?.*)?$/, async (route) => {
+        if (!staleResource) return route.continue();
+        await route.fulfill({
+          status: missing ? 404 : 200,
+          contentType: missing ? "text/plain" : "text/html",
+          headers: { "cache-control": "no-store" },
+          body: missing ? "Not found" : "<!doctype html><title>过期资源</title>",
+        });
+      });
+      await page.goto("/");
+      await page.getByRole("button", { name: /自营·回收/ }).tap();
+      const error = page.getByRole("alert").filter({ hasText: "页面渲染出错" });
+      await expect(error).toBeVisible();
+      staleResource = false;
+      await Promise.all([
+        page.waitForEvent("load"),
+        error.getByRole("button", { name: "重新加载" }).tap(),
+      ]);
+      for (const [entry, title] of [
+        ["自营·回收", "新建回收订单"],
+        ["提号", "新建提号订单"],
+        ["代挂", "新建代挂订单"],
+      ]) {
+        await page.getByRole("button", { name: new RegExp(entry) }).tap();
+        const dialog = page.getByRole("dialog", { name: title });
+        await expect(dialog).toBeVisible();
+        await dialog.locator(".ant-modal-close").tap();
+        await expect(dialog).toBeHidden();
+      }
+    }
+
+    test("手机建单资源失效后重新加载可以恢复三个入口", async ({ page }) => {
+      await expectOrderRecovery(page, false);
+      await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
+    });
+
+    test("手机建单资源失效后返回 404 可以恢复三个入口", async ({ page }) => {
+      await expectOrderRecovery(page, true);
+      await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
+    });
+
     test("业务、客户和经营页签与资金中心一样紧凑，首张卡片紧跟页签", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       async function measure(path: string, selectedTab: string) {

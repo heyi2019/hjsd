@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErrorBoundary, isModuleLoadError } from "@/shared/ui/ErrorBoundary";
 
@@ -121,10 +121,153 @@ describe("ErrorBoundary 模块加载失败不可原地重试", () => {
     vi.unstubAllEnvs();
   });
 
-  it("模块失败时按钮变「重新加载」，点击触发整页重载而非重置 state", () => {
+  it("Safari 把旧版脚本返回的 HTML 判为无效 MIME 时，提供有效的重新加载", async () => {
+    vi.stubEnv("DEV", false);
+    const reload = vi.fn();
+    const original = window.location;
+    const scriptUrl = new URL("/assets/CreateBusinessModal-stale.js", original.href).href;
+    const otherOrigin = "https://other.example/assets/other.js";
+    const preload = document.createElement("link");
+    preload.rel = "modulepreload";
+    preload.href = scriptUrl;
+    document.head.append(preload);
+    const originalEntries = Object.getOwnPropertyDescriptor(window.performance, "getEntriesByType");
+    const originalFetch = Object.getOwnPropertyDescriptor(window, "fetch");
+    let finishFetch: () => void = () => undefined;
+    const fetchResource = vi.fn(() => new Promise<Response>((resolve) => {
+      finishFetch = () => resolve({ arrayBuffer: async () => new ArrayBuffer(0) } as Response);
+    }));
+    Object.defineProperty(window.performance, "getEntriesByType", {
+      configurable: true,
+      value: () => [{ name: otherOrigin }],
+    });
+    Object.defineProperty(window, "fetch", { configurable: true, value: fetchResource });
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      writable: true,
+      value: { href: original.href, reload },
+    });
+    try {
+      render(
+        <ErrorBoundary name="workbench">
+          <Boom msg="'text/html' is not a valid JavaScript MIME type." />
+        </ErrorBoundary>
+      );
+      expect(screen.getByText(/页面资源已更新或加载中断/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+      expect(fetchResource).toHaveBeenCalledTimes(1);
+      expect(fetchResource).toHaveBeenCalledWith(scriptUrl, { cache: "reload" });
+      expect(reload).not.toHaveBeenCalled();
+      finishFetch();
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    } finally {
+      preload.remove();
+      Object.defineProperty(window, "location", { configurable: true, writable: true, value: original });
+      if (originalEntries) Object.defineProperty(window.performance, "getEntriesByType", originalEntries);
+      else Reflect.deleteProperty(window.performance, "getEntriesByType");
+      if (originalFetch) Object.defineProperty(window, "fetch", originalFetch);
+      else Reflect.deleteProperty(window, "fetch");
+    }
+  });
+
+  it("Safari 无法读取性能记录时仍能刷新预加载脚本", async () => {
+    const reload = vi.fn();
+    const original = window.location;
+    const scriptUrl = new URL("/assets/CreateBusinessModal-stale.js", original.href).href;
+    const preload = document.createElement("link");
+    preload.rel = "modulepreload";
+    preload.href = scriptUrl;
+    document.head.append(preload);
+    const originalEntries = Object.getOwnPropertyDescriptor(window.performance, "getEntriesByType");
+    const originalFetch = Object.getOwnPropertyDescriptor(window, "fetch");
+    const fetchResource = vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(0) } as Response));
+    Object.defineProperty(window.performance, "getEntriesByType", { configurable: true, value: () => { throw new Error("unavailable"); } });
+    Object.defineProperty(window, "fetch", { configurable: true, value: fetchResource });
+    Object.defineProperty(window, "location", { configurable: true, writable: true, value: { href: original.href, reload } });
+    try {
+      render(<ErrorBoundary><Boom msg="'text/html' is not a valid JavaScript MIME type." /></ErrorBoundary>);
+      fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+      expect(fetchResource).toHaveBeenCalledWith(scriptUrl, { cache: "reload" });
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    } finally {
+      preload.remove();
+      Object.defineProperty(window, "location", { configurable: true, writable: true, value: original });
+      if (originalEntries) Object.defineProperty(window.performance, "getEntriesByType", originalEntries);
+      else Reflect.deleteProperty(window.performance, "getEntriesByType");
+      if (originalFetch) Object.defineProperty(window, "fetch", originalFetch);
+      else Reflect.deleteProperty(window, "fetch");
+    }
+  });
+
+  it("脚本更新请求超时后仍会重新加载", async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    const original = window.location;
+    const originalEntries = Object.getOwnPropertyDescriptor(window.performance, "getEntriesByType");
+    const originalFetch = Object.getOwnPropertyDescriptor(window, "fetch");
+    Object.defineProperty(window.performance, "getEntriesByType", {
+      configurable: true,
+      value: () => [{ name: new URL("/assets/stale.js", original.href).href }],
+    });
+    Object.defineProperty(window, "fetch", { configurable: true, value: () => new Promise(() => undefined) });
+    Object.defineProperty(window, "location", { configurable: true, writable: true, value: { href: original.href, reload } });
+    try {
+      render(<ErrorBoundary><Boom msg="'text/html' is not a valid JavaScript MIME type." /></ErrorBoundary>);
+      fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+      expect(screen.getByRole("button", { name: "正在重新加载…" })).toBeDisabled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, writable: true, value: original });
+      if (originalEntries) Object.defineProperty(window.performance, "getEntriesByType", originalEntries);
+      else Reflect.deleteProperty(window.performance, "getEntriesByType");
+      if (originalFetch) Object.defineProperty(window, "fetch", originalFetch);
+      else Reflect.deleteProperty(window, "fetch");
+      vi.useRealTimers();
+    }
+  });
+
+  it("更新脚本期间切换页面不会刷新新页面", async () => {
+    const reload = vi.fn();
+    const original = window.location;
+    const location = { href: original.href, reload };
+    const originalEntries = Object.getOwnPropertyDescriptor(window.performance, "getEntriesByType");
+    const originalFetch = Object.getOwnPropertyDescriptor(window, "fetch");
+    let finishFetch: () => void = () => undefined;
+    Object.defineProperty(window.performance, "getEntriesByType", {
+      configurable: true,
+      value: () => [{ name: new URL("/assets/stale.js", original.href).href }],
+    });
+    Object.defineProperty(window, "fetch", { configurable: true, value: () => new Promise<Response>((resolve) => {
+      finishFetch = () => resolve({ arrayBuffer: async () => new ArrayBuffer(0) } as Response);
+    }) });
+    Object.defineProperty(window, "location", { configurable: true, writable: true, value: location });
+    try {
+      render(<ErrorBoundary><Boom msg="'text/html' is not a valid JavaScript MIME type." /></ErrorBoundary>);
+      fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+      location.href = `${original.href}#/business`;
+      finishFetch();
+      await waitFor(() => expect(screen.getByRole("button", { name: "重新加载" })).toBeEnabled());
+      expect(reload).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, writable: true, value: original });
+      if (originalEntries) Object.defineProperty(window.performance, "getEntriesByType", originalEntries);
+      else Reflect.deleteProperty(window.performance, "getEntriesByType");
+      if (originalFetch) Object.defineProperty(window, "fetch", originalFetch);
+      else Reflect.deleteProperty(window, "fetch");
+    }
+  });
+
+  it("模块失败时按钮变「重新加载」，点击触发整页重载而非重置 state", async () => {
     vi.stubEnv("DEV", true);
     const reload = vi.fn();
     const original = window.location;
+    const scriptUrl = new URL("/assets/CustomersPage-stale.js", original.href).href;
+    const originalEntries = Object.getOwnPropertyDescriptor(window.performance, "getEntriesByType");
+    const originalFetch = Object.getOwnPropertyDescriptor(window, "fetch");
+    const fetchResource = vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(0) } as Response));
+    Object.defineProperty(window.performance, "getEntriesByType", { configurable: true, value: () => [{ name: scriptUrl }] });
+    Object.defineProperty(window, "fetch", { configurable: true, value: fetchResource });
     Object.defineProperty(window, "location", {
       configurable: true,
       writable: true,
@@ -138,9 +281,14 @@ describe("ErrorBoundary 模块加载失败不可原地重试", () => {
       );
       // React.lazy 缓存的 rejected 是终态，界面必须给出「重新加载」而不是会空转的「重试」。
       fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-      expect(reload).toHaveBeenCalledTimes(1);
+      expect(fetchResource).toHaveBeenCalledWith(scriptUrl, { cache: "reload" });
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     } finally {
       Object.defineProperty(window, "location", { configurable: true, writable: true, value: original });
+      if (originalEntries) Object.defineProperty(window.performance, "getEntriesByType", originalEntries);
+      else Reflect.deleteProperty(window.performance, "getEntriesByType");
+      if (originalFetch) Object.defineProperty(window, "fetch", originalFetch);
+      else Reflect.deleteProperty(window, "fetch");
     }
   });
 

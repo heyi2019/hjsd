@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { isSafariScriptMimeError, refreshSafariScriptCache } from "../lib/safariCompatibility";
 
 interface Props {
   children: ReactNode;
@@ -7,13 +8,15 @@ interface Props {
 }
 interface State {
   error: Error | null;
+  refreshing: boolean;
 }
 
 /**
  * 模块加载类失败：动态 import 的 chunk 请求失败 / 被中断。
  * `React.lazy` 会把首次失败缓存为终态（status=rejected），进程内不会自行重试，
  * 所以这类错误**无法靠重置 state 恢复**；生产环境发版后旧标签页请求已下线的
- * chunk 也会落到同一分支。判定只认模块相关字样，避免把普通 `Failed to fetch`
+ * chunk 也会落到同一分支。Safari 对脚本收到 HTML 的报错使用 JavaScript MIME 文案。
+ * 判定只认模块相关字样，避免把普通 `Failed to fetch`
  *（接口 500/断网）误当成模块失败而整页重载。
  */
 const MODULE_LOAD_ERROR =
@@ -21,7 +24,8 @@ const MODULE_LOAD_ERROR =
 
 export function isModuleLoadError(error: Error | null | undefined): boolean {
   if (!error) return false;
-  return MODULE_LOAD_ERROR.test(`${error.name}: ${error.message}`);
+  const description = `${error.name}: ${error.message}`;
+  return MODULE_LOAD_ERROR.test(description) || isSafariScriptMimeError(description);
 }
 
 /**
@@ -31,10 +35,20 @@ export function isModuleLoadError(error: Error | null | undefined): boolean {
  * 其它已挂载页面不受影响，用户可切走再切回或点「重试」恢复。
  */
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null };
+  state: State = { error: null, refreshing: false };
+  private mounted = false;
+  private refreshPending = false;
 
-  static getDerivedStateFromError(error: Error): State {
-    return { error };
+  static getDerivedStateFromError(error: Error): Partial<State> {
+    return { error, refreshing: false };
+  }
+
+  componentDidMount(): void {
+    this.mounted = true;
+  }
+
+  componentWillUnmount(): void {
+    this.mounted = false;
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
@@ -46,7 +60,18 @@ export class ErrorBoundary extends Component<Props, State> {
     // 会在下次 render 立刻再抛同一个错，用户被永久困在降级卡里（点几次都一样）。
     // 整页重载是唯一有效路径——生产重新取 chunk，开发让 vite 重建模块图。
     if (isModuleLoadError(this.state.error)) {
-      window.location.reload();
+      if (this.refreshPending) return;
+      const href = window.location.href;
+      this.refreshPending = true;
+      this.setState({ refreshing: true });
+      void refreshSafariScriptCache().catch(() => undefined).finally(() => {
+        if (!this.mounted) return;
+        if (window.location.href === href) window.location.reload();
+        else {
+          this.refreshPending = false;
+          this.setState({ refreshing: false });
+        }
+      });
       return;
     }
     this.setState({ error: null });
@@ -70,8 +95,9 @@ export class ErrorBoundary extends Component<Props, State> {
             type="button"
             className="ui-button ui-button--primary"
             onClick={this.handleRetry}
+            disabled={this.state.refreshing}
           >
-            {moduleError ? "重新加载" : "重试"}
+            {this.state.refreshing ? "正在重新加载…" : moduleError ? "重新加载" : "重试"}
           </button>
         </div>
       );

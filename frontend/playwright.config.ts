@@ -19,6 +19,7 @@ import { defineConfig, devices } from "@playwright/test";
  * 可用环境变量覆盖：
  *   ERP_E2E_BACKEND_PORT     后端监听端口（默认 8124）
  *   ERP_E2E_FRONTEND_PORT    前端监听端口（默认 5181）
+ *   ERP_E2E_SAFARI           设为 1 时使用 iPhone WebKit 执行 Safari 专项用例
  */
 const E2E_BACKEND_PORT = process.env.ERP_E2E_BACKEND_PORT ?? "8124";
 if (process.env.HEIJIN_EPHEMERAL_E2E !== "1") {
@@ -97,5 +98,7 @@ export default defineConfig({
       timeout: 120000,
     },
   ],
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: process.env.ERP_E2E_SAFARI === "1"
+    ? [{ name: "safari", use: { ...devices["iPhone 13"] } }]
+    : [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

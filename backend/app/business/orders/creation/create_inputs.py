@@ -14,7 +14,7 @@ from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.core.errors import Validation
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
-from app.shared.form_field_rules import validate_business_responsible, validate_form_extra
+from app.shared.form_field_rules import validate_business_responsible, validate_compensation_required, validate_form_extra
 from app.shared.game_references import game_reference_labels
 
 
@@ -120,6 +120,7 @@ def prepare_order_inputs(
         order_type_code=order_type,
         values=merged_extra,
     )
+    validate_compensation_required(session, values=merged_extra)
     if not historical_import and merged_extra.get("delivery_responsible_ids") is not None:
         validate_business_responsible(
             session, order_type_code=order_type, values=merged_extra,

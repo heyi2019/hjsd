@@ -14,13 +14,14 @@ import pytest
 from sqlalchemy import select
 
 from app.core.errors import Validation
+from app.domain.options import OptionSet
 from app.domain.trade_models.form_config import OrderFormField, OrderFormSectionLabel
 import app.business.shared.form_config.form_field_admin_ops.list as field_list
 import app.business.shared.form_config.form_field_admin_ops.writes as field_writes
 import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_lifecycle
 import app.business.shared.form_config.section_labels as sections
 from app.business.shared.form_config.schemas import OrderFormFieldCreate, SectionLabelsSaveIn
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.form_field_rules import validate_compensation_required, validate_form_extra
 
 
 # --------------------------------------------------------------------------- #
@@ -527,3 +528,35 @@ def test_validate_form_extra_ignores_json_null_preset(seeded_db):
     assert validate_form_extra(
         seeded_db, order_type_code="HS", values={"other": "x"},
     ) == {"other": "x"}
+
+
+def test_validate_compensation_required_follows_behavior(seeded_db):
+    """「包赔类型必填」按 COMPENSATION behavior 判断，与前端 compensationEnabled 同源。
+
+    漂移根源：required_when 钉死 value 编码（intermediary_type_01），而 behavior 是语义。
+    现后端按字典 COMPENSATION 标记判断，不再依赖 required_when 钉死 value。
+    """
+    seeded_db.add(OptionSet(
+        code="INTERMEDIARY_TYPE", label="中介类型", group="BUSINESS", editable=True,
+        options=[
+            {"value": "intermediary_type_01", "label": "包赔", "behavior": "COMPENSATION"},
+            {"value": "intermediary_type_02", "label": "普中"},
+        ],
+    ))
+    seeded_db.commit()
+
+    # 包赔（COMPENSATION）且缺 compensation_type → 必填拦截
+    with pytest.raises(Validation, match="包赔类型"):
+        validate_compensation_required(seeded_db, values={"intermediary_type": "intermediary_type_01"})
+
+    # 包赔且有 compensation_type → 通过
+    validate_compensation_required(
+        seeded_db,
+        values={"intermediary_type": "intermediary_type_01", "compensation_type": "a"},
+    )
+
+    # 非包赔（无 COMPENSATION behavior）→ 不触发（即便缺 compensation_type）
+    validate_compensation_required(seeded_db, values={"intermediary_type": "intermediary_type_02"})
+
+    # 未选中介类型 → 不触发
+    validate_compensation_required(seeded_db, values={})

@@ -317,3 +317,33 @@ def validate_business_responsible(
             f"字段 {label} 必须选择在职员工",
             details={"field_key": field_key},
         )
+
+
+def validate_compensation_required(
+    session: Session,
+    *,
+    values: Mapping[str, Any] | None,
+) -> None:
+    """「包赔类型必填」与前端 compensationEnabled 同源（按 COMPENSATION behavior 判断）。
+
+    中介类型选项带 COMPENSATION 业务含义（即「包赔」）时，包赔类型必填。
+    该规则历史上同时写在 required_when（钉死 value 编码）与前端 behavior 判断两处，
+    钉死 value 会在「删除再新增包赔选项」后漂移（旧 value 归档不可复用，新 value 不再命中，
+    前端 behavior 却自动跟随新选项）。现统一为 behavior 单一事实源：后端查字典的
+    COMPENSATION 标记，与前端 hasOptionBehavior 完全同源，不再依赖 required_when 钉死 value。
+    """
+    effective = values or {}
+    intermediary_type = effective.get("intermediary_type")
+    if not intermediary_type:
+        return
+    from app.domain.options import OptionSet
+
+    row = session.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_TYPE"))
+    if row is None:
+        return
+    is_compensation = any(
+        item.get("value") == intermediary_type and item.get("behavior") == "COMPENSATION"
+        for item in (row.options or [])
+    )
+    if is_compensation and not has_field_value(effective.get("compensation_type")):
+        raise Validation("字段 包赔类型 必填", details={"field_key": "compensation_type"})

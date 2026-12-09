@@ -108,6 +108,17 @@ def upgrade() -> None:
         "WHERE required_when IS NOT NULL AND required_when::text = 'null'"
     )
 
+    # 去漂移：「包赔类型必填」从 required_when（钉死 value 编码）统一到 COMPENSATION
+    # behavior 单一事实源。删除历史钉死 value 的 required_when（HS/TH/SALEREC/SALETH/SALEDG
+    # 共 5 处），后端改由 validate_compensation_required 按 behavior 判断（与前端
+    # hasOptionBehavior 同源），避免「删除再新增包赔选项」后 value 归档导致漂移。幂等。
+    op.execute(
+        "UPDATE order_form_fields SET required_when = NULL "
+        "WHERE field_key = 'compensation_type' "
+        "AND required_when IS NOT NULL "
+        "AND required_when ->> 'field' = 'intermediary_type'"
+    )
+
 
 def downgrade() -> None:
     raise RuntimeError("不能自动降级；回退需恢复迁移前备份")

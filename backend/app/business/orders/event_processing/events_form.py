@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.enums import EventType, OrderType
 from app.domain.trade_models.order import Order
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.form_field_rules import validate_compensation_required, validate_form_extra
 from app.shared.option_snapshots import option_label_maps
 
 from ..sale_snapshot import apply_sale_snapshot
@@ -85,6 +85,8 @@ def _build_event_form_extra(
     )
     if event_type == EventType.SELL.value and sale_mode is not None:
         event_form_extra["sale_mode"] = sale_mode
+    if event_type == EventType.SELL.value:
+        validate_compensation_required(session, values=event_form_extra)
     if operation_type is not None:
         event_form_extra["operation_type"] = operation_type
     if rebate_type is not None:

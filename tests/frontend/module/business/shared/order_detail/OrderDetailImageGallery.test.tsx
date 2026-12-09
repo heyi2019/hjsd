@@ -9,10 +9,12 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("OrderDetailImageGallery", () => {
   it("缩略图只在点击预览后请求对应原图", async () => {
-    const loadOriginal = vi.fn().mockResolvedValue("data:image/png;base64,original");
+    const loadOriginal = vi.fn().mockRejectedValueOnce(new Error("原图读取失败")).mockResolvedValue("data:image/png;base64,original");
     renderLight(<OrderDetailImageGallery images={["data:image/jpeg;base64,thumbnail"]} altPrefix="图片" loadOriginal={loadOriginal} />, { user: "admin" });
     expect(loadOriginal).not.toHaveBeenCalled();
     expect(screen.getByAltText("图片 1")).toHaveAttribute("src", "data:image/jpeg;base64,thumbnail");
+    fireEvent.click(screen.getByAltText("图片 1"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("原图读取失败");
     fireEvent.click(screen.getByAltText("图片 1"));
     await waitFor(() => expect(loadOriginal).toHaveBeenCalledWith(0));
     await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toHaveAttribute("src", "data:image/png;base64,original"));
@@ -139,7 +141,6 @@ describe("OrderDetailImageGallery", () => {
       readers.push(reader);
       return reader;
     });
-    const error = vi.spyOn(appMessage, "error").mockImplementation(() => undefined as never);
     const onChange = vi.fn();
     renderLight(<OrderDetailImageGallery images={[]} altPrefix="图片" editing onChange={onChange} />);
     fireEvent.change(screen.getByLabelText("上传图片"), { target: { files: [new File(["1"], "1.png"), new File(["2"], "2.png")] } });
@@ -148,7 +149,7 @@ describe("OrderDetailImageGallery", () => {
       readers[1].onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>);
     });
     expect(onChange).toHaveBeenCalledWith(["data:image/png;base64,ok"]);
-    expect(error).toHaveBeenCalledWith("1 张图片读取失败，请重新选择");
+    expect(screen.getByRole("alert")).toHaveTextContent("1 张图片读取失败，请重新选择");
   });
 
   it("替换图片读取失败时保留原图并提示", async () => {
@@ -157,12 +158,11 @@ describe("OrderDetailImageGallery", () => {
       reader = { readAsDataURL: () => undefined } as unknown as FileReader;
       return reader;
     });
-    const error = vi.spyOn(appMessage, "error").mockImplementation(() => undefined as never);
     const onChange = vi.fn();
     renderLight(<OrderDetailImageGallery images={["old"]} altPrefix="图片" editing onChange={onChange} />);
     fireEvent.change(screen.getByLabelText("替换图片 1"), { target: { files: [new File(["1"], "1.png")] } });
     await act(async () => reader.onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>));
     expect(onChange).not.toHaveBeenCalled();
-    expect(error).toHaveBeenCalledWith("图片读取失败，请重新选择");
+    expect(screen.getByRole("alert")).toHaveTextContent("图片读取失败，请重新选择");
   });
 });

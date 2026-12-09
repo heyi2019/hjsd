@@ -1,5 +1,5 @@
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
-import { Image, Space } from "antd";
+import { Image, Space, Typography } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useKeyedLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
@@ -26,6 +26,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
   const [previewVisible, setPreviewVisible] = useState(false);
   const [previewSource, setPreviewSource] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [imageError, setImageError] = useState("");
   const originalLoader = useImageOriginalLoader();
   const previewSession = useRequestSession(ownerKey);
   const nextImageId = useRef(0);
@@ -33,6 +34,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
   if (currentImages.current === null) currentImages.current = images.map((src) => ({ id: ++nextImageId.current, src }));
   const session = useRequestSession(editing ? ownerKey ?? "editing" : null);
   const replacements = useKeyedLatestRequest<number>();
+  useLayoutEffect(() => { setImageError(""); }, [ownerKey, editing]);
   useLayoutEffect(() => {
     previewSession.invalidate();
     setPreviewLoading(false);
@@ -49,6 +51,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
   if (!editing && !visibleImages.length) return "-";
 
   const openPreview = async (index: number) => {
+    setImageError("");
     const version = previewSession.start();
     setPreviewLoading(true);
     try {
@@ -59,7 +62,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
       setPreviewSource(source);
       setPreviewVisible(true);
     } catch (error) {
-      if (previewSession.isCurrent(version)) appMessage.error(normalizeError(error).message || "原图加载失败，请重试");
+      if (previewSession.isCurrent(version)) setImageError(normalizeError(error).message || "原图加载失败，请重试");
     } finally {
       if (previewSession.isCurrent(version)) setPreviewLoading(false);
     }
@@ -67,12 +70,13 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
 
   const appendImages = async (files: FileList | null) => {
     if (!files?.length) return;
+    setImageError("");
     const token = session.current();
     const results = await Promise.allSettled(Array.from(files).map(readImageDataUrl));
     if (!session.isCurrent(token)) return;
     const nextImages = results.filter((result): result is PromiseFulfilledResult<string> => result.status === "fulfilled").map((result) => result.value);
     const failed = results.length - nextImages.length;
-    if (failed) appMessage.error(`${failed} 张图片读取失败，请重新选择`);
+    if (failed) setImageError(`${failed} 张图片读取失败，请重新选择`);
     const remaining = Math.max(0, limit - (currentImages.current?.length ?? 0));
     const omitted = Math.max(0, nextImages.length - remaining);
     if (omitted) appMessage.warning(`最多添加 ${limit} 张图片，${omitted} 张未添加`);
@@ -86,6 +90,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
 
   const replaceImage = async (index: number, file: File | undefined) => {
     if (!file) return;
+    setImageError("");
     const original = currentImages.current?.[index];
     if (!original) return;
     const token = session.current();
@@ -102,12 +107,13 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
     } catch {
       if (session.isCurrent(token) && replacements.isCurrent(original.id, version)
           && currentImages.current?.some((entry) => entry.id === original.id)) {
-        appMessage.error("图片读取失败，请重新选择");
+        setImageError("图片读取失败，请重新选择");
       }
     }
   };
 
   return (
+    <>
     <Image.PreviewGroup
       items={previewSource ? [previewSource] : []}
       preview={{
@@ -183,5 +189,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
         {editing && !visibleImages.length ? <span className="order-detail__image-empty">暂无图片</span> : null}
       </Space>
     </Image.PreviewGroup>
+    {imageError ? <div role="alert"><Typography.Text type="danger">{imageError}</Typography.Text></div> : null}
+    </>
   );
 }

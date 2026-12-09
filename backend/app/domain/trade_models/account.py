@@ -59,6 +59,14 @@ class Account(Base, AuditMixin):
             postgresql_using="gin",
             postgresql_ops={"stock_no": "gin_trgm_ops"},
         ),
+        # 游戏账号模糊搜（ilike %kw%）：台账搜索把 coalesce 拆成两分支后，
+        # Account.game_account 分支命中本索引，避免逐行 ilike 顺序扫描。
+        Index(
+            "ix_accounts_game_account_trgm",
+            "game_account",
+            postgresql_using="gin",
+            postgresql_ops={"game_account": "gin_trgm_ops"},
+        ),
         CheckConstraint("cost_amount >= 0", name="cost_nonneg"),
         CheckConstraint(
             f"business_mode IS NULL OR business_mode IN {BusinessMode.values()!r}",

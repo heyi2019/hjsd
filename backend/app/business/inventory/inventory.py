@@ -128,7 +128,12 @@ def inventory_ledger(
                 conditions = [
                     Account.stock_no.ilike(pattern, escape=escape),
                     Order.order_no.ilike(pattern, escape=escape),
-                    func.coalesce(Account.game_account, Order.account_snapshot["game_account"].as_string()).ilike(pattern, escape=escape),
+                    # 拆 coalesce 为两个 OR 分支：Account.game_account 走 stocks trgm GIN、
+                    # 快照 game_account 走 account_snapshot 表达式 trgm GIN。台账范围内
+                    # Account.game_account 恒非空且与快照一致（0 mismatch），OR 语义与原
+                    # coalesce 等价；快照兜底能力保留（Account 改名后旧值仍可命中）。
+                    Account.game_account.ilike(pattern, escape=escape),
+                    Order.account_snapshot["game_account"].as_string().ilike(pattern, escape=escape),
                     game_type_expr.ilike(pattern, escape=escape),
                     func.coalesce(Account.channel_region, Order.account_snapshot["channel_region"].as_string()).ilike(pattern, escape=escape),
                     Order.account_snapshot["game_type_label"].as_string().ilike(pattern, escape=escape),

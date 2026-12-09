@@ -83,6 +83,24 @@ def upgrade() -> None:
         if_not_exists=True,
     )
 
+    # C：游戏账号模糊搜 GIN（台账 coalesce 拆成两分支后，两分支各命中一个索引）
+    op.create_index(
+        "ix_accounts_game_account_trgm",
+        "stocks",
+        ["game_account"],
+        postgresql_using="gin",
+        postgresql_ops={"game_account": "gin_trgm_ops"},
+        if_not_exists=True,
+    )
+    op.create_index(
+        "ix_orders_snapshot_game_account_trgm",
+        "orders",
+        [sa.literal_column("(account_snapshot ->> 'game_account')").label("game_account")],
+        postgresql_using="gin",
+        postgresql_ops={"game_account": "gin_trgm_ops"},
+        if_not_exists=True,
+    )
+
 
 def downgrade() -> None:
     raise RuntimeError("不能自动降级；回退需恢复迁移前备份")

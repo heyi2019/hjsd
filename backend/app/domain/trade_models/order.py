@@ -81,6 +81,14 @@ class Order(Base, AuditMixin):
             postgresql_using="gin",
             postgresql_ops={"channel_region_label": "gin_trgm_ops"},
         ),
+        # 游戏账号模糊搜（ilike %kw%）：台账搜索把 coalesce 拆成两分支后，
+        # 快照 game_account 分支命中本索引（Account.game_account 分支命中 stocks 侧索引）。
+        Index(
+            "ix_orders_snapshot_game_account_trgm",
+            literal_column("(account_snapshot ->> 'game_account')").label("game_account"),
+            postgresql_using="gin",
+            postgresql_ops={"game_account": "gin_trgm_ops"},
+        ),
         CheckConstraint(
             "account_snapshot IS NULL OR CAST(account_snapshot AS TEXT) = 'null' "
             f"OR order_type IN {OrderType.values()!r}",

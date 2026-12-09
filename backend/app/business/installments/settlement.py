@@ -54,6 +54,7 @@ def settle_early(
         InstallmentStatus.CANCELLED.value,
         InstallmentStatus.DELIVERED.value,
         InstallmentStatus.SETTLED.value,
+        InstallmentStatus.DEFAULTED.value,
         InstallmentStatus.CLOSED.value,
     ):
         raise Conflict(

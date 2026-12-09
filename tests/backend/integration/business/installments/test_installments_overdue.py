@@ -9,7 +9,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import Validation
+from app.core.errors import Conflict, Validation
 from app.domain.enums import (
     AuditAction,
     InstallmentStatus,
@@ -215,6 +215,30 @@ class TestMarkOverdue:
             ScheduleStatus.PAID.value,
             ScheduleStatus.PAID.value,
         ]
+
+    def test_settle_early_rejects_defaulted_contract(self, seeded_db):
+        order = _order(seeded_db)
+        contract = _contract(
+            seeded_db,
+            order.id,
+            down_payment="100",
+            periods=1,
+            per_period="300",
+            first_due_on=PAST,
+        )
+        inst_pay(
+            seeded_db, contract.id, amount=Decimal("100"), paid_on=TODAY,
+            period_no=0, actor="pytest",
+        )
+        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
+        inst_settlement.mark_default(
+            seeded_db, contract.id, actor="risk", reason="逾期未还"
+        )
+
+        with pytest.raises(Conflict, match="不可提前结清"):
+            inst_settlement.settle_early(
+                seeded_db, contract.id, paid_on=TODAY, actor="pytest"
+            )
 
     def test_default_requires_overdue_and_keeps_unpaid_schedules(self, seeded_db):
         order = _order(seeded_db)

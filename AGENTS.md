@@ -51,5 +51,5 @@
 
 - `.github/workflows/`：`backend-gate` / `frontend-gate` / `lint-gate` / `main-ci-cd` / `deploy-production` / `rollback`。
 - main 的 push 由 `main-ci-cd` 调用三道门禁，均检出同一个 release sha，全部成功后调用生产部署。
-- 日常先本地按影响测试；`dev` 推送和 PR 不自动触发云端门禁，必要时可手动触发。正式发布时按完整提交范围选测，无法判断范围或生产重建时退回全量。
+- 日常先本地按影响测试；`dev` 推送和 PR 不自动触发云端门禁，必要时可手动触发。**本地发布前（准备 push main 上线）必跑全量：lint + 后端全量 + 前端全量（约 20 分钟）**；E2E 全量按改动范围决定——改了 UI/交互/写路径才本地跑 E2E 全量（约 13 分钟），纯后端逻辑改动交给云端 `main-ci-cd` 自动兜底。
 - CI 能拦语法、pyflakes、测试回归；**拦不住业务语义跑偏**——第 1 节的口径必须靠 agent 自觉遵守。

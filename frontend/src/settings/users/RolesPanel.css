@@ -48,12 +48,20 @@
 
 .roles-permission-group__items {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
   gap: 8px 12px;
+  min-width: 0;
 }
 
 .roles-permission-group__items .ant-checkbox-wrapper {
   margin-inline-start: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.roles-permission-group__items .ant-checkbox-wrapper > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {
@@ -63,6 +71,6 @@
   }
 
   .roles-permission-group__items {
-    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr));
   }
 }

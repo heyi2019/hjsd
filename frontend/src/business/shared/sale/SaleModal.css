@@ -37,7 +37,7 @@
 }
 .inventory-sale-installment-fields .installment-schedule-list { grid-column: 1 / -1; }
 
-@container (max-width: 760px) {
+@container (max-width: 520px) {
   .inventory-sale-installment-fields--grid {
     grid-template-columns: minmax(0, 1fr);
   }

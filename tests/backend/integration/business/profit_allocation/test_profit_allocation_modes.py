@@ -760,3 +760,50 @@ def _latest_audit(seeded_db, entity_type: str, entity_id: str | int) -> AuditLog
 # ---- 亏损单分润（2026-11-05 用户裁决「亏损的时候分亏损」）----
 # 亏损单按金额分润填负数，表示该人分担的亏损额。方向必须与订单盈亏一致，
 # 且报表 base 取负值（`amount != 0` 判据；旧实现用 `> 0` 会把负数当未填而回退比例）。
+
+
+# ---- 金额口径收敛：可分配利润 / 公司金额 / 末位接收人单一真相源 ----
+
+
+def test_company_and_personnel_amounts_conserve_profit():
+    from app.business.profit_allocation.terms import allocatable_profit_for, company_amount_for
+
+    # 50.005 舍入边界：直接乘会算出 公司+人员 = 100.02，反推才守恒
+    profit = Decimal("100.01")
+    rate = Decimal("50.00")
+    personnel = allocatable_profit_for(profit, rate)
+    company = company_amount_for(profit, rate)
+    assert personnel == Decimal("50.01")
+    assert company == Decimal("50.00")
+    assert personnel + company == profit
+
+
+def test_company_amount_is_profit_minus_allocatable():
+    from app.business.profit_allocation.terms import allocatable_profit_for, company_amount_for
+
+    for profit, rate in [
+        (Decimal("500.00"), Decimal("40.00")),
+        (Decimal("100.01"), Decimal("33.33")),
+        (Decimal("-1000.00"), Decimal("30.00")),
+    ]:
+        assert company_amount_for(profit, rate) == profit - allocatable_profit_for(profit, rate)
+
+
+def test_remainder_goes_to_last_staff_by_id(seeded_db):
+    order_id = _order_with_profit(seeded_db)
+    policy_allocations.set_allocations(seeded_db, order_id, items=[
+        {"user_id": 1, "role": "OWNER", "allocation_rate": "10"},
+        {"user_id": 2, "role": "OWNER", "allocation_rate": "20"},
+    ])
+    rows = seeded_db.scalars(
+        select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order_id)
+    ).all()
+    staff = [row for row in rows if row.user_id is not None]
+    # 落库顺序保持提交顺序（user_id 1 在前、2 在后）
+    assert [row.user_id for row in staff] == [1, 2]
+    # 末位 = id 最大的 staff 行（写入端余数接收人）
+    assert max(staff, key=lambda row: row.id).user_id == 2
+    # 读取端复现：公司占 40%，1 拿 10%（50），2 名义 20%（100）+ 余数 150 = 250
+    view = get_allocations_view(seeded_db, order_id)
+    amounts = {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]}
+    assert amounts == {1: Decimal("50.00"), 2: Decimal("250.00"), None: Decimal("200.00")}

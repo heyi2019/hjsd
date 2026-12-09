@@ -9,7 +9,7 @@ from typing import Any
 
 from app.core.errors import Validation
 from app.core.money import to_money
-from .terms import validate_amount_directions
+from .terms import company_amount_for, validate_amount_directions
 
 ACTION_TYPES = {"BUY", "SELL", "OPERATION", "COMPANY"}
 
@@ -46,9 +46,7 @@ def expand_action_form_rows(
         if str(row.get("allocation_type") or "").upper() != "COMPANY"
     )
     if has_action_amount:
-        company_amount = (order_profit * company_rate / Decimal("100")).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP
-        )
+        company_amount = company_amount_for(order_profit, company_rate)
         rows = [
             (
                 {

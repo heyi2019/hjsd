@@ -5,6 +5,9 @@ from typing import Any
 from app.core.errors import Validation
 from app.core.money import to_money
 
+from .terms import allocatable_profit_for, company_amount_for
+
+
 def complete_allocations(
     items: list[dict[str, Any]], *, profit: Decimal, company_rate: Decimal, typed: bool
 ) -> list[dict[str, Any]]:
@@ -37,8 +40,8 @@ def complete_allocations(
     if has_amount:
         if profit == 0:
             raise Validation("该单利润为 0，请按比例分润")
-        personnel_amount = (profit * personnel_rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        company_amount = profit - personnel_amount
+        personnel_amount = allocatable_profit_for(profit, company_rate)
+        company_amount = company_amount_for(profit, company_rate)
         amounts = []
         for row in staff_rows:
             amount = to_money(row.get("allocation_amount") or 0)

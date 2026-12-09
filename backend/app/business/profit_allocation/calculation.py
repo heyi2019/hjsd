@@ -6,6 +6,8 @@ from decimal import Decimal, ROUND_DOWN
 from app.core.money import to_money_or_zero
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 
+from .terms import allocatable_profit_for, company_amount_for
+
 
 def allocation_bases(rows: list[OrderProfitAllocation], profit: Decimal) -> dict[int, Decimal]:
     """同一订单先统一分配尾差，再按人员筛选，确保各视图金额一致。"""
@@ -46,6 +48,15 @@ def _proportional(total: Decimal, weights: dict[int, Decimal]) -> dict[int, Deci
     return result
 
 
+def _last_staff_allocation(selected: list[OrderProfitAllocation]) -> OrderProfitAllocation:
+    """末位接收人 = 落库顺序末位的人员行（id 最大）。
+
+    写入端 complete_allocations 把余数加到最后一名人员；set_*_allocations
+    按提交顺序顺序落库，末位人员 id 最大。读取端据此复现余数归属。
+    """
+    return max(selected, key=lambda row: row.id)
+
+
 def _preserved_remainder(
     rows: list[OrderProfitAllocation], staff: list[OrderProfitAllocation], company: OrderProfitAllocation,
     profit: Decimal, company_rate: Decimal,
@@ -56,14 +67,14 @@ def _preserved_remainder(
     selected = [row for row in staff if row.user_id is not None]
     if not selected or any(row.user_id is None and (to_money_or_zero(row.allocation_rate) or to_money_or_zero(row.allocation_amount)) for row in staff):
         return None
-    last = max(selected, key=lambda row: row.id)
+    last = _last_staff_allocation(selected)
     earlier = [row for row in selected if row is not last]
     personnel_rate = Decimal("100") - company_rate
-    personnel_amount = (profit * personnel_rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    personnel_amount = allocatable_profit_for(profit, company_rate)
     amount_mode = any(to_money_or_zero(row.allocation_amount) != 0 for row in selected)
     amounts = {row.id: Decimal("0.00") for row in rows}
     rates = {row.id: Decimal("0.00") for row in rows}
-    amounts[company.id] = profit - personnel_amount
+    amounts[company.id] = company_amount_for(profit, company_rate)
     rates[company.id] = company_rate
     for row in earlier:
         fixed = to_money_or_zero(row.allocation_amount)

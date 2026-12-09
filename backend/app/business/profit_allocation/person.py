@@ -135,6 +135,8 @@ def set_person_allocations(
         session.delete(old)
     session.flush()
 
+    # 插入顺序必须保持 items 顺序：末位人员落库后 id 最大，读取端
+    # calculation._preserved_remainder 依赖此不变量复现余数归属。
     created = []
     for item in items:
         row = OrderProfitAllocation(

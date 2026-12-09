@@ -57,6 +57,11 @@ def allocatable_profit_for(order_profit: Decimal, company_rate: Decimal) -> Deci
     )
 
 
+def company_amount_for(order_profit: Decimal, company_rate: Decimal) -> Decimal:
+    """扣除可分配利润后的公司金额（反推，保证公司金额 + 人员金额 = 利润守恒）。"""
+    return order_profit - allocatable_profit_for(order_profit, company_rate)
+
+
 def allocation_terms(
     order_profit: Decimal, *, rule: ProfitAllocationRule | None, allocations: list[OrderProfitAllocation],
 ) -> dict[str, Decimal | None]:
@@ -108,6 +113,7 @@ def convert_action_allocation(
 __all__ = [
     "allocatable_profit_for",
     "allocation_terms",
+    "company_amount_for",
     "company_rate_for_order",
     "convert_action_allocation",
     "order_profit_of",

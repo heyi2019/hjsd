@@ -125,6 +125,37 @@ test.describe("UI visual baseline", () => {
       await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
     });
 
+    test("手机其他中心资源失效后可以重新加载恢复", async ({ page }) => {
+      for (const [path, chunk, tab, missing] of [
+        ["business/inventory", "OrdersPage", "库存中心", false],
+        ["customers", "CustomersPage", "客户档案", true],
+        ["funds", "FinancePage", "总览", true],
+      ] as const) {
+        await page.goto("/#/workbench");
+        let stale = true;
+        let intercepted = false;
+        const resource = new RegExp(`/assets/${chunk}-[^/]+\\.js(?:\\?.*)?$`);
+        await page.route(resource, async (route) => {
+          if (!stale) return route.continue();
+          intercepted = true;
+          await route.fulfill({
+            status: missing ? 404 : 200,
+            contentType: missing ? "text/plain" : "text/html",
+            headers: { "cache-control": "no-store" },
+            body: missing ? "Not found" : "<!doctype html><title>过期资源</title>",
+          });
+        });
+        await page.goto(`/#/${path}`);
+        const error = page.getByRole("alert").filter({ hasText: "页面渲染出错" });
+        await expect(error).toBeVisible();
+        expect(intercepted).toBe(true);
+        stale = false;
+        await Promise.all([page.waitForEvent("load"), error.getByRole("button", { name: "重新加载" }).tap()]);
+        await expect(page.getByRole("tab", { name: tab, exact: true })).toBeVisible();
+        await page.unroute(resource);
+      }
+    });
+
     test("业务、客户和经营页签与资金中心一样紧凑，首张卡片紧跟页签", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       async function measure(path: string, selectedTab: string) {
@@ -415,7 +446,9 @@ test.describe("UI visual baseline", () => {
         await expect(button).toBeEnabled();
         for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
           await page.setViewportSize(viewport);
-          await expect(button).toBeInViewport({ ratio: 1 });
+          // WebKit 在小数像素上可能把完全可见的元素报告成 0.9998；同时验证实际触控可达。
+          await expect(button).toBeInViewport({ ratio: 0.999 });
+          await button.tap({ trial: true });
         }
         await button.tap();
         const dialog = page.getByRole("dialog");
@@ -552,7 +585,9 @@ test.describe("UI visual baseline", () => {
           await expect(head).toHaveCSS("border-bottom-width", "1px");
           await expect(head).toHaveCSS("border-bottom-style", "solid");
           await expect(page.getByRole("button", { name: action, exact: true })).toHaveCount(1);
-          await expect(head.locator(".ant-card-extra").getByRole("button", { name: action, exact: true })).toBeInViewport({ ratio: 1 });
+          const button = head.locator(".ant-card-extra").getByRole("button", { name: action, exact: true });
+          await expect(button).toBeInViewport({ ratio: 0.999 });
+          await button.tap({ trial: true });
         }
         await expect(filters).toHaveAttribute("aria-expanded", "false");
         if (exportLabel) await expect(panel.getByRole("button", { name: exportLabel, exact: true })).toBeHidden();

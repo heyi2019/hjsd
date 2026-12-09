@@ -25,7 +25,7 @@
     "test:watch": "vitest",
     "guard": "node scripts/ui_guards.mjs",
     "test:e2e": "bash ../scripts/ops/test-e2e.sh",
-    "test:e2e:safari": "ERP_E2E_SAFARI=1 bash ../scripts/ops/test-e2e.sh system/visual.spec.ts --grep '手机建单资源失效后'",
+    "test:e2e:safari": "ERP_E2E_SAFARI=1 bash ../scripts/ops/test-e2e.sh system/visual.spec.ts --grep '手机导航'",
     "test:e2e:parallel": "python3 ../scripts/ops/test-e2e-parallel.py",
     "test:e2e:headed": "bash ../scripts/ops/test-e2e.sh --headed",
     "test:e2e:update": "bash ../scripts/ops/test-e2e.sh --update-snapshots"

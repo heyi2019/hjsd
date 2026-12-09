@@ -121,6 +121,81 @@ describe("ErrorBoundary 模块加载失败不可原地重试", () => {
     vi.unstubAllEnvs();
   });
 
+  async function retriedScripts(message: string, failedScript: string, trigger?: () => void): Promise<string[]> {
+    const reload = vi.fn();
+    const original = window.location;
+    const originalEntries = Object.getOwnPropertyDescriptor(window.performance, "getEntriesByType");
+    const originalFetch = Object.getOwnPropertyDescriptor(window, "fetch");
+    const fetchResource = vi.fn(async (_url: string, _options: RequestInit) => ({ arrayBuffer: async () => new ArrayBuffer(0) } as Response));
+    Object.defineProperty(window.performance, "getEntriesByType", {
+      configurable: true,
+      value: () => [{ name: failedScript }, ...Array.from({ length: 12 }, (_, index) => ({ name: new URL(`/assets/dependency-${index}.js`, original.href).href }))],
+    });
+    Object.defineProperty(window, "fetch", { configurable: true, value: fetchResource });
+    Object.defineProperty(window, "location", { configurable: true, writable: true, value: { href: original.href, reload } });
+    try {
+      trigger?.();
+      render(<ErrorBoundary><Boom msg={message} /></ErrorBoundary>);
+      fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      return fetchResource.mock.calls.map(([url]) => url);
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, writable: true, value: original });
+      if (originalEntries) Object.defineProperty(window.performance, "getEntriesByType", originalEntries);
+      else Reflect.deleteProperty(window.performance, "getEntriesByType");
+      if (originalFetch) Object.defineProperty(window, "fetch", originalFetch);
+      else Reflect.deleteProperty(window, "fetch");
+    }
+  }
+
+  it("依赖较多时优先刷新 Safari MIME 错误指向的脚本", async () => {
+    const failedScript = new URL("/assets/FinancePage-stale.js", window.location.href).href;
+    const requests = await retriedScripts(`'text/html' is not a valid JavaScript MIME type for module script '${failedScript}'.`, failedScript);
+    expect(requests).toContain(failedScript);
+  });
+
+  it("依赖较多时优先刷新预加载失败的同源脚本", async () => {
+    const failedScript = new URL("/assets/OrdersPage-stale.js", window.location.href).href;
+    const preload = document.createElement("link");
+    preload.rel = "modulepreload";
+    preload.href = failedScript;
+    const otherOrigin = document.createElement("link");
+    otherOrigin.rel = "modulepreload";
+    otherOrigin.href = "https://other.example/assets/foreign.js";
+    document.head.append(preload, otherOrigin);
+    try {
+      const requests = await retriedScripts("Importing a module script failed.", failedScript, () => {
+        fireEvent.error(preload);
+        fireEvent.error(otherOrigin);
+      });
+      expect(requests).toContain(failedScript);
+      expect(requests).not.toContain(otherOrigin.href);
+    } finally {
+      preload.remove();
+      otherOrigin.remove();
+    }
+  });
+
+  it("旧版 Safari 错误没有地址时刷新最近一批预加载脚本", async () => {
+    const failedScript = new URL("/assets/CustomersPage-stale.js", window.location.href).href;
+    const dependencies = Array.from({ length: 50 }, (_, index) => new URL(`/assets/dependency-${index}.js`, window.location.href).href);
+    const links = [...dependencies.slice(0, 12), failedScript, ...dependencies.slice(12)].map((url) => {
+      const link = document.createElement("link");
+      link.rel = "modulepreload";
+      link.href = url;
+      return link;
+    });
+    document.head.append(...links);
+    await Promise.resolve();
+    try {
+      const requests = await retriedScripts("'text/html' is not a valid JavaScript MIME type.", failedScript);
+      expect(requests).toContain(failedScript);
+      expect(requests.length).toBeLessThanOrEqual(32);
+    } finally {
+      links.forEach((link) => link.remove());
+    }
+  });
+
   it("Safari 把旧版脚本返回的 HTML 判为无效 MIME 时，提供有效的重新加载", async () => {
     vi.stubEnv("DEV", false);
     const reload = vi.fn();

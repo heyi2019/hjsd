@@ -64,7 +64,7 @@ export class ErrorBoundary extends Component<Props, State> {
       const href = window.location.href;
       this.refreshPending = true;
       this.setState({ refreshing: true });
-      void refreshSafariScriptCache().catch(() => undefined).finally(() => {
+      void refreshSafariScriptCache(this.state.error).catch(() => undefined).finally(() => {
         if (!this.mounted) return;
         if (window.location.href === href) window.location.reload();
         else {

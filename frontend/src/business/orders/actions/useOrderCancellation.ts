@@ -37,6 +37,7 @@ export function useOrderCancellation(params: {
   const [cancelInstallmentTarget, setCancelInstallmentTarget] = useState<Installment | null>(null);
   const [cancelScope, setCancelScope] = useState<CancelFormScope>("ORDERCANC");
   const cancelWrite = useAsyncAction();
+  const [cancelError, setCancelError] = useState<{ message: string; code?: string } | null>(null);
   const idempotency = useIdempotencyDraft();
   const cancelSubmitting = cancelWrite.pending;
   const [cancelPools, setCancelPools] = useState<Pool[]>([]);
@@ -63,6 +64,7 @@ export function useOrderCancellation(params: {
 
   const openCancelTransaction = async (sourceOrder?: Order) => {
     const request = actionRequest.start();
+    setCancelError(null);
     try {
       const order = sourceOrder ? await ordersApi.get(sourceOrder.id) : selectedOrder;
       if (!order || !actionRequest.isCurrent(request)) return;
@@ -127,6 +129,7 @@ export function useOrderCancellation(params: {
 
   const closeCancelTransaction = () => {
     actionRequest.invalidate();
+    setCancelError(null);
     setCancelOrderTarget(null);
     setCancelInstallmentTarget(null);
     setCancelScope("ORDERCANC");
@@ -134,9 +137,11 @@ export function useOrderCancellation(params: {
   };
 
   const submitCancelTransaction = async (values: { cancelled_on: string; reason: string; offset_event_id?: number; amount?: string; cancel_amount?: string; refund_amount?: string; refund_pool_id?: number; pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
+    if (cancelWrite.isPending()) return;
     const installment = cancelInstallmentTarget;
     const order = cancelOrderTarget;
     if (!installment && !order) return;
+    setCancelError(null);
     const formExtra = formExtraOrUndefined(values.form_extra);
     const session = actionRequest.current();
     const targetNo = order?.order_no ?? installment?.inst_no ?? "订单";
@@ -181,7 +186,8 @@ export function useOrderCancellation(params: {
           if (selected) {
             const resolved = resolveCancelAmount({ scope: cancelScope, values, remaining: selected.remaining });
             if (!resolved.ok) {
-              appMessage.error(resolved.error);
+              if (actionRequest.isCurrent(session)) setCancelError({ message: resolved.error });
+              else appMessage.error(`${targetNo}：${resolved.error}`);
               return;
             }
             const amount = resolved.amount;
@@ -209,8 +215,9 @@ export function useOrderCancellation(params: {
           complete();
         }
       } catch (error) {
-        const message = normalizeError(error).message;
-        appMessage.error(actionRequest.isCurrent(session) ? message : `${targetNo}：${message}`);
+        const normalized = normalizeError(error);
+        if (actionRequest.isCurrent(session)) setCancelError(normalized);
+        else appMessage.error(`${targetNo}：${normalized.message}`);
       }
     });
   };
@@ -222,6 +229,7 @@ export function useOrderCancellation(params: {
 
   return {
     cancelEmployees,
+    cancelError,
     cancelForm,
     cancelInstallmentTarget,
     cancelOrderTarget,

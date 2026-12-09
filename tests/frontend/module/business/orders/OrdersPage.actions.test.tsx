@@ -954,6 +954,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.type(within(modal).getByLabelText("取消原因"), "取消售出");
     await clickModalOk(modal);
     await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(1));
+    expect(await within(modal).findByText("网络超时")).toBeVisible();
     date = "2026-12-01";
     await clickModalOk(modal);
     await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledTimes(2));

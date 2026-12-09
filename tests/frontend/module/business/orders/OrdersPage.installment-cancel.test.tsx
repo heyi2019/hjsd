@@ -306,6 +306,7 @@ async function clickModalOk(modal: HTMLElement) {
 
 describe("OrdersPage：操作与筛选分支", () => {
   it("取消：分期订单按合约取消并提示退款金额", async () => {
+    vi.mocked(installmentsApi.cancel).mockRejectedValueOnce(new Error("退款服务不可用"));
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
     vi.mocked(ordersApi.get).mockResolvedValue(order3);
     await openLedger();
@@ -318,6 +319,9 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.click(await screen.findByRole("option", { name: "投资款荷包" }));
     fireEvent.click(screen.getByRole("button", { name: /确认取消/ }));
     await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledWith(11, expect.objectContaining({ reason: "提前结清" }), expect.any(String), "ORDER"));
+    expect(await within(modal).findByText("退款服务不可用")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /确认取消/ }));
+    await waitFor(() => expect(installmentsApi.cancel).toHaveBeenCalledTimes(2));
     // money() 走千分位格式化
     expect(message.success).toHaveBeenCalledWith(expect.stringContaining("退款已登记：¥3,000.00"));
   });

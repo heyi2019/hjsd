@@ -2,7 +2,7 @@ import { Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
-import { DateField, MoneyInput, Select, BusinessActionModal, BusinessRegistrationForm, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { DateField, MoneyInput, Select, BusinessActionModal, BusinessRegistrationForm, ErrorBanner, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { executionActionLabel, money } from "../../../shared/lib/format";
 import { cancelRefundIntro } from "../../../shared/lib/cancellationCopy";
@@ -13,6 +13,7 @@ import { type OrdersPageModalsController } from "../useOrdersPageController";
 
 type SharedCancellationDialogController = Pick<OrdersPageModalsController,
   "cancelForm"
+  | "cancelError"
   | "cancelOrderTarget"
   | "cancelPools"
   | "cancelScope"
@@ -26,6 +27,7 @@ type SharedCancellationDialogController = Pick<OrdersPageModalsController,
 export function SharedCancellationDialog({ controller }: { controller: SharedCancellationDialogController }) {
   const {
     cancelForm,
+    cancelError,
     cancelOrderTarget,
     cancelPools,
     cancelScope,
@@ -46,6 +48,7 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
       form={cancelForm}
       scope={cancelScope}
       submitting={cancelSubmitting}
+      error={cancelError}
       okText="确认取消"
       amountLabel={cancelScope === "INVREFUND" ? "退回金额" : "退款金额"}
       accountLabel={cancelScope === "INVREFUND" ? "收款账户" : "付款账户"}
@@ -60,6 +63,7 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
 
 type CancelTransactionModalController = Pick<OrdersPageModalsController,
   "cancelEmployees"
+  | "cancelError"
   | "cancelForm"
   | "cancelInstallmentTarget"
   | "cancelOrderTarget"
@@ -75,6 +79,7 @@ type CancelTransactionModalController = Pick<OrdersPageModalsController,
 export function CancelTransactionModal({ controller }: { controller: CancelTransactionModalController }) {
   const {
     cancelEmployees,
+    cancelError,
     cancelForm,
     cancelInstallmentTarget,
     cancelOrderTarget,
@@ -103,6 +108,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         okButtonProps={{ danger: true }}
         onOk={() => void cancelForm.submit()}
       >
+        <ErrorBanner error={cancelError} />
         <BusinessRegistrationForm
           layout="horizontal"
           labelAlign="left"

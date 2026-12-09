@@ -5,3 +5,19 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+@container (max-width: 760px) {
+  .allocation-modal.allocation-modal .orders-allocation-row.is-action {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .allocation-modal .orders-allocation-row > .responsible-employee-select {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 520px) {
+  .allocation-modal.allocation-modal .orders-allocation-row.is-action {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

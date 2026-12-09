@@ -1,6 +1,6 @@
 /** 订单表单小组件：客户来源与支出明细字段路径。 */
 import { useState } from "react";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Button, Form, type FormInstance } from "antd";
@@ -11,6 +11,7 @@ import { CustomerSection } from "@/business/shared/forms/CustomerSection";
 import { customersApi } from "@/shared/api/customers.api";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { FinanceExpenseItems } from "@/business/shared/order-create/finance/FinanceExpenseItems";
+import { InstallmentScheduleFields } from "@/business/shared/forms/InstallmentScheduleFields";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { optionSetsApi } from "@/shared/api/options.api";
 
@@ -22,6 +23,15 @@ beforeEach(() => {
   clearOptionSetsCache();
   seedOptionSets();
   seedOrderFormFields();
+});
+
+it("分期计划未填写到期日时在对应日期旁显示错误", async () => {
+  const onFinish = vi.fn();
+  renderLight(<Form onFinish={onFinish}><InstallmentScheduleFields name="schedule" /><Button htmlType="submit">提交</Button></Form>, { user: "admin" });
+  await userEvent.click(screen.getByRole("button", { name: "提交" }));
+  const field = screen.getByLabelText("第 1 期到期日").closest(".form-field")!;
+  expect(await within(field as HTMLElement).findByText("请选择到期日")).toBeVisible();
+  expect(onFinish).not.toHaveBeenCalled();
 });
 
 describe("CustomerField：客户来源", () => {

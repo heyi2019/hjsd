@@ -22,8 +22,21 @@
   font: var(--font-section);
 }
 .inventory-sale-cashflow .ant-form-item { margin-bottom: 0; min-width: 0; }
+.inventory-sale-cashflow > .adaptive-form-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@container (max-width: 1040px) {
+  .inventory-sale-cashflow > .adaptive-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @container (max-width: 640px) {
   .inventory-sale-cashflow > .adaptive-form-grid { row-gap: var(--space-3); }
+}
+@container (max-width: 520px) {
+  .inventory-sale-cashflow > .adaptive-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .inventory-sale-installment-fields {
   grid-column: 1 / -1;

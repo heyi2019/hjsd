@@ -1,7 +1,13 @@
 .h5-action-card.allocation-modal .orders-allocation-row.is-action {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2) var(--space-3);
+}
+
+@container (max-width: 520px) {
+  .h5-action-card.allocation-modal .orders-allocation-row.is-action {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .h5-action-card.allocation-modal .orders-allocation-row > .responsible-employee-select {

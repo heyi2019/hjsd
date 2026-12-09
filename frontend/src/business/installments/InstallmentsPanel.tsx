@@ -75,6 +75,7 @@ function ContractTable({
     reloadEmployees,
     isOperatorUpdating,
     updateOperationOperators,
+    operatorErrors,
   } = controller;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const operationLabel = (operation: InstallmentOperationOperator) => {
@@ -104,6 +105,7 @@ function ContractTable({
     const operationOperators = row.operation_operators ?? [];
     return (
       <div className="installment-detail-stack">
+        <ErrorBanner error={operatorErrors[row.id]} />
         <DataTable<Schedule>
           mobileSummary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
           rows={row.schedules}

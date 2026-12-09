@@ -290,6 +290,25 @@ describe("InstallmentsPanel：分期合约", () => {
     await act(async () => finish(withBackendActions(installments)[0]));
     await waitFor(() => expect(select).toBeEnabled());
   });
+  it("手机合约详情内显示操作人保存失败", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
+    installmentListFixture.mockResolvedValue(withBackendActions([{
+      ...installments[0], operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" }],
+    }]));
+    vi.mocked(employeesApi.list).mockResolvedValue([
+      { id: 1, username: "admin", display_name: "管理员", is_active: true },
+      { id: 2, username: "other", display_name: "协作人员", is_active: true },
+    ]);
+    vi.mocked(installmentsApi.updateOperationOperators).mockRejectedValueOnce(new Error("操作人保存失败"));
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    await userEvent.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
+    const drawer = await screen.findByRole("dialog", { name: "合约详情" });
+    await userEvent.click(within(drawer).getByRole("combobox", { name: "编辑建单操作人" }));
+    await userEvent.click(await screen.findByText("协作人员", { selector: ".ant-select-item-option-content" }));
+    expect(await within(drawer).findByRole("alert")).toHaveTextContent("操作人保存失败");
+    vi.restoreAllMocks();
+  });
   it("切换时序后列表加载失败，不显示旧筛选结果，并支持重试", async () => {
     renderLight(<InstallmentsPanel />, { user: "admin" });
     expect(await screen.findByText("HS0001-INS01")).toBeVisible();

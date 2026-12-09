@@ -4,7 +4,7 @@ import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { installmentsApi, type InstallmentListParams } from "../../shared/api/installments.api";
 import type { Installment } from "../../shared/api/types/installments";
-import { normalizeError } from "../../shared/api/client";
+import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { today } from "../../shared/lib/format";
 import { cancelRefundSuccess } from "../../shared/lib/cancellationCopy";
@@ -29,6 +29,7 @@ export function useContractActions(params: {
   const pendingOperatorRef = useRef(new Set<string>());
   const exportingRef = useRef(false);
   const [pendingOperators, setPendingOperators] = useState<Set<string>>(new Set());
+  const [operatorErrors, setOperatorErrors] = useState<Record<number, NormalizedError | null>>({});
   const operatorKey = (installmentId: number, operationKey: string) => JSON.stringify([installmentId, operationKey]);
   const {
     payTarget, deliverTarget, recoverTarget, cancelTarget, settleTarget, defaultTarget, waiveTarget, extendTarget,
@@ -232,13 +233,14 @@ export function useContractActions(params: {
     const key = operatorKey(installmentId, operationKey);
     if (pendingOperatorRef.current.has(key)) return;
     pendingOperatorRef.current.add(key);
+    setOperatorErrors((current) => ({ ...current, [installmentId]: null }));
     setPendingOperators(new Set(pendingOperatorRef.current));
     try {
       await installmentsApi.updateOperationOperators(installmentId, operationKey, operatorUserIds);
       appMessage.success("操作人已更新");
       await load();
     } catch (err) {
-      appMessage.error(normalizeError(err).message);
+      setOperatorErrors((current) => ({ ...current, [installmentId]: normalizeError(err) }));
     } finally {
       pendingOperatorRef.current.delete(key);
       setPendingOperators(new Set(pendingOperatorRef.current));
@@ -257,6 +259,7 @@ export function useContractActions(params: {
     submitWaive,
     submitExtend,
     updateOperationOperators,
+    operatorErrors,
     isOperatorUpdating: (installmentId: number, operationKey: string) => pendingOperators.has(operatorKey(installmentId, operationKey)),
   };
 }

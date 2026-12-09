@@ -1,7 +1,7 @@
 import { Input, Radio } from "antd";
 import type { SaleInstallmentPlan } from "../../../shared/api/installments.api";
 import type { Pool } from "../../../shared/api/types/finance";
-import { AdaptiveFormGrid, MoneyInput, Select } from "../../../shared/ui";
+import { AdaptiveFormGrid, BusinessRegistrationGroup, BusinessRegistrationSection, MoneyInput, Select } from "../../../shared/ui";
 import { compareMoney } from "../../../shared/lib/money";
 import { moneyRules } from "../../../shared/lib/validators";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
@@ -25,8 +25,7 @@ export function SaleFinanceCard({
   pools: Pool[];
 }) {
   return (
-    <section className="inventory-sale-cashflow inventory-sale-cashflow--full-width" aria-labelledby="inventory-sale-cashflow-title">
-      <div id="inventory-sale-cashflow-title" className="inventory-sale-cashflow__title">资金明细</div>
+    <BusinessRegistrationSection title="资金明细" className="inventory-sale-cashflow">
       <AdaptiveFormGrid>
         {isConsignment && (
           <CfgItem name="sale_amount" label="售出金额（仅记录）" rules={moneyRules("售出金额（仅记录）")}>
@@ -61,13 +60,12 @@ export function SaleFinanceCard({
             <CfgItem name="periods" label="分期期数" initialValue={1} rules={[{ validator: async (_, value) => { if (!Number.isInteger(Number(value)) || Number(value) <= 0) throw new Error("期数必须为正整数"); } }]}><Input inputMode="numeric" placeholder="请输入期数" /></CfgItem>
             <CfgItem name="per_period_service_fee" label="每期服务费" rules={moneyRules("每期服务费")}><MoneyInput placeholder="按服务费总额/期数计算" /></CfgItem>
             <CfgItem name="per_period" label="每期金额" rules={[{ required: true, message: "请输入每期金额" }, ...moneyRules("每期金额"), { validator: async () => { if (plan?.per_period_matches === false) throw new Error("每期金额与分期总额不匹配"); } }]} extra={plan && perPeriod != null ? `最后一期：${plan.last_period} 元` : undefined}><MoneyInput placeholder="请输入每期应收" /></CfgItem>
-            <div className="inventory-sale-plan">
-              <div className="inventory-sale-plan__title">分期计划</div>
+            <BusinessRegistrationGroup title="分期计划" className="inventory-sale-plan">
               <InstallmentScheduleFields name="installment_schedule" />
-            </div>
+            </BusinessRegistrationGroup>
           </div>
         )}
       </AdaptiveFormGrid>
-    </section>
+    </BusinessRegistrationSection>
   );
 }

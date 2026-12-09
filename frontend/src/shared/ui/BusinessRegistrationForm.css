@@ -156,6 +156,16 @@
   opacity: 1;
 }
 
+/* 日期选择器的实际输入框有独立的 antd 字号，需跟随所属字段层级。 */
+:is(.inventory-sale-modal, .deposit-modal):not(.compact-form-modal) .business-registration-form .ant-picker-input > input,
+:is(.inventory-sale-modal, .deposit-modal):not(.compact-form-modal) .business-registration-form .ant-picker-input > input::placeholder {
+  font-size: var(--field-font-size, var(--fs-caption-1));
+}
+
+.inventory-sale-modal:not(.compact-form-modal) .business-registration-form .inventory-sale-cashflow .ant-radio-button-wrapper {
+  font-size: var(--field-font-size, var(--fs-subheadline));
+}
+
 .business-registration-modal:not(.compact-form-modal) .business-registration-form .ant-form-item-control-input-content > :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select, .ant-picker, textarea.ant-input) {
   width: 100% !important;
   min-width: min(160px, 100%);

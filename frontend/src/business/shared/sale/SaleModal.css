@@ -1,40 +1,23 @@
 /* 资金明细卡片容器：内部字段由 AdaptiveFormGrid 负责多列布局（与交付信息一致）。
    设 container-type 后，内部 AdaptiveFormGrid 的 @container 断点才会随卡片宽度生效。 */
 .inventory-sale-cashflow {
-  position: relative;
   margin-top: var(--space-4);
-  padding: var(--space-4);
-  border: var(--border-w) solid var(--glass-border);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--glass) 66%, transparent);
   container-type: inline-size;
 }
-/* 资金明细是售出表单的完整分区，不能被多列表单当成单个字段挤到一列。 */
-.inventory-sale-cashflow--full-width {
-  grid-column: 1 / -1;
-}
-.inventory-sale-cashflow__title,
-.inventory-sale-plan__title {
-  padding-bottom: var(--space-2);
-  margin-bottom: var(--space-3);
-  border-bottom: var(--border-w) solid var(--glass-border);
-  color: var(--color-text-primary);
-  font: var(--font-section);
-}
 .inventory-sale-cashflow .ant-form-item { margin-bottom: 0; min-width: 0; }
-.inventory-sale-cashflow > .adaptive-form-grid {
+.inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 @container (max-width: 1040px) {
-  .inventory-sale-cashflow > .adaptive-form-grid {
+  .inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @container (max-width: 640px) {
-  .inventory-sale-cashflow > .adaptive-form-grid { row-gap: var(--space-3); }
+  .inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid { row-gap: var(--space-3); }
 }
 @container (max-width: 520px) {
-  .inventory-sale-cashflow > .adaptive-form-grid {
+  .inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -65,22 +48,13 @@
   }
 }
 
-/* 分期计划卡片：把逐期到期日容器做成带标题的独立区块，与资金明细卡片视觉一致。 */
+/* 分期计划使用二级分组，期次日期沿用三级字段行。 */
 .inventory-sale-plan {
   grid-column: 1 / -1;
   container-type: inline-size;
   margin-top: var(--space-3);
-  padding: var(--space-4);
-  border: var(--border-w) solid var(--glass-border);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--glass) 50%, transparent);
 }
-@container (max-width: 300px) {
-  .inventory-sale-cashflow,
-  .inventory-sale-plan {
-    padding: var(--space-2);
-  }
-}
+.inventory-sale-plan > .business-registration-group__fields > .installment-schedule-list { grid-column: 1 / -1; }
 /* 提示或错误占据额外高度时，标签仍与单行控件本身居中。 */
 .inventory-sale-modal :is(.ant-form-item-has-error, .ant-form-item:has(.ant-form-item-extra)):not(:has(textarea)) .ant-form-item-label {
   align-self: start;

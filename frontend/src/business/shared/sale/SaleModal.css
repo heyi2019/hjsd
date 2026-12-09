@@ -46,6 +46,7 @@
 /* 分期计划卡片：把逐期到期日容器做成带标题的独立区块，与资金明细卡片视觉一致。 */
 .inventory-sale-plan {
   grid-column: 1 / -1;
+  container-type: inline-size;
   margin-top: var(--space-3);
   padding: var(--space-4);
   border: var(--border-w) solid var(--glass-border);

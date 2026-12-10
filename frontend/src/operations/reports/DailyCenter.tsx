@@ -31,6 +31,7 @@ export function DailyCenter({ range }: { range: ReportRange }) {
     usePreviousPeriod: () => { setRankingDay(null); periodState.usePreviousPeriod(); },
     useAllPeriods: () => { setRankingDay(null); periodState.useAllPeriods(); },
   };
+  const dailyRange: ReportRange = { ...range, picker: <BusinessPeriodPicker label="报表日期区间" state={{ ...rankingPickerState, period: periodState.period }} showAll /> };
   const rankingRange: ReportRange = { ...range, picker: <BusinessPeriodPicker label="报表日期区间" state={rankingPickerState} showAll /> };
   const teamFilter = <ToolbarSelect aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
     onChange={(value) => setTeamId(Number(value) || null)}
@@ -38,7 +39,7 @@ export function DailyCenter({ range }: { range: ReportRange }) {
   return <div className="ui-stack">
     <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
     <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
-      { key: "daily", label: "每日明细", children: activeTab === "daily" ? <DailyPnl range={range} teamId={selectedTeam} teamFilter={teamFilter} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} /> : null },
+      { key: "daily", label: "每日明细", children: activeTab === "daily" ? <DailyPnl range={dailyRange} teamId={selectedTeam} teamFilter={teamFilter} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} /> : null },
       { key: "ranking", label: "分润排行榜", children: activeTab === "ranking" ? <CommissionRanking range={rankingRange} teamId={selectedTeam} teamFilter={teamFilter} day={day} clearDay={() => setRankingDay(null)} /> : null },
     ]} />
   </div>;

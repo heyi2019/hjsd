@@ -744,6 +744,17 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.click(within(lastRankingCard).getByRole("button", { name: "本期" }));
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), all_people: true, limit: 1, offset: 0 }));
     expect(antdRangeValues(lastRankingCard)).toEqual([currentReportPeriod().from, currentReportPeriod().to]);
+    await gotoTab("每日明细");
+    await ui.click(screen.getByRole("button", { name: "2026-11-19" }));
+    await gotoTab("每日明细");
+    const dailyCard = screen.getByRole("button", { name: "2026-11-19" }).closest(".ant-card") as HTMLElement;
+    await ui.click(within(dailyCard).getByRole("button", { name: "上期" }));
+    await ui.click(within(dailyCard).getByRole("button", { name: "本期" }));
+    await gotoTab("分润排行榜");
+    await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), all_people: true, limit: 1, offset: 0 }));
+    const finalRankingCard = screen.getByRole("region", { name: "分润排行榜" }).closest(".ant-card") as HTMLElement;
+    expect(antdRangeValues(finalRankingCard)).toEqual([currentReportPeriod().from, currentReportPeriod().to]);
+    expect(within(finalRankingCard).queryByRole("button", { name: "查看所选期间排行" })).not.toBeInTheDocument();
   });
 
   it("数据中心 Tab：渲染资金统计与订单入口卡，点击入口卡跳业务中心", async () => {

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { OrderProfit } from "@/operations/reports/OrderProfitReport";
 import { Commission } from "@/operations/reports/CommissionReport";
+import { DailyPnl } from "@/operations/reports/DailyPnlReport";
 import { reportsApi } from "@/shared/api/reports.api";
 import { employeesApi } from "@/shared/api/org.api";
 
@@ -44,7 +45,7 @@ describe("经营报表服务端分页", () => {
       order_groups: [{ order_id: params?.offset === 10 ? 11 : 1, order_no: params?.offset === 10 ? "HS-COMM2" : "HS-COMM1", inventory_date: "2026-10-04", outbound_date: null, profit_base: "50", personnel_profit_base: "50", orders: [] }],
     }));
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    const { container } = renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
+    const { container, unmount } = renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
     expect(await screen.findByText("HS-COMM1")).toBeInTheDocument();
     expect(reportsApi.commission).toHaveBeenLastCalledWith({ all_people: true, limit: 10, offset: 0, sort_desc: true });
     await ui.click(container.querySelector(".ant-pagination-next")!);
@@ -52,5 +53,19 @@ describe("经营报表服务端分页", () => {
     expect(reportsApi.commission).toHaveBeenLastCalledWith({ all_people: true, limit: 10, offset: 10, sort_desc: true });
     await ui.click(screen.getByRole("button", { name: "最旧在前" }));
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ all_people: true, limit: 10, offset: 0, sort_desc: false }));
+    unmount();
+    const items = Array.from({ length: 12 }, (_, index) => ({
+      date: `2026-11-${String(20 - index).padStart(2, "0")}`, order_count: 1, recognized_order_count: 1,
+      inbound_order_count: 1, inbound_occupied: "0", outbound_order_count: 1, outbound_profit: "0",
+      recognized_income: "0", recognized_expense: "0", net_profit: "0",
+    }));
+    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items });
+    const range = { params: {}, picker: null };
+    const { container: daily, rerender } = renderLight(<DailyPnl range={range} teamId={1} teamFilter={null} onSelectDay={() => undefined} />, { user: "admin" });
+    expect(await screen.findByRole("button", { name: "2026-11-20" })).toBeInTheDocument();
+    await ui.click(daily.querySelector(".ant-pagination-next")!);
+    expect(await screen.findByRole("button", { name: "2026-11-09" })).toBeInTheDocument();
+    rerender(<DailyPnl range={range} teamId={2} teamFilter={null} onSelectDay={() => undefined} />);
+    expect(await screen.findByRole("button", { name: "2026-11-20" })).toBeInTheDocument();
   });
 });

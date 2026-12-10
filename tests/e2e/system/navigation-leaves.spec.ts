@@ -207,12 +207,18 @@ for (const center of CENTERS) {
         for (const column of ["入库订单", "入库资金占用", "出库订单", "出库利润"]) {
           await expect(pane.getByRole("columnheader", { name: column })).toBeVisible();
         }
+        const originalStart = await pane.locator(".ant-tabs-tabpane-active .ant-picker-input input").nth(0).inputValue();
+        const originalEnd = await pane.locator(".ant-tabs-tabpane-active .ant-picker-input input").nth(1).inputValue();
         await pane.getByRole("button", { name: dailyDate }).click();
         const dateInputs = pane.locator(".ant-tabs-tabpane-active .ant-picker-input input");
         await expect(dateInputs.nth(0)).toHaveValue(dailyDate);
         await expect(dateInputs.nth(1)).toHaveValue(dailyDate);
-        await pane.getByRole("button", { name: "查看所选期间排行" }).click();
+        await pane.getByRole("tab", { name: "每日明细" }).click();
+        await pane.getByRole("button", { name: "上期" }).click();
+        await pane.getByRole("button", { name: "本期" }).click();
         await pane.getByRole("tab", { name: "分润排行榜" }).click();
+        await expect(dateInputs.nth(0)).toHaveValue(originalStart);
+        await expect(dateInputs.nth(1)).toHaveValue(originalEnd);
         await expect(pane.getByRole("combobox", { name: "团队筛选" })).toBeVisible();
         await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "团队筛选" })).toBeVisible();
         await expect(pane.getByRole("heading", { name: "分润排行榜 · 所选期间" })).toBeVisible();

@@ -123,7 +123,7 @@ export function OrderProfileModal({
             operation_type: submittedTarget.mode === "images" ? "IMAGE" : "DESCRIPTION",
             occurred_at: dayjs().format("YYYY-MM-DDTHH:mm:ss"),
             operator_user_ids: values.operator_user_ids ?? [],
-            note: `${operationSource}登记${submittedTarget.mode === "images" ? "作图" : "描述"}`,
+            form_extra: { operation_source: operationSource },
           }],
         });
         onSaved({ ...submittedTarget.account, ...payload }, submittedTarget);

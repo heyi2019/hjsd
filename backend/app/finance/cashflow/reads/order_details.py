@@ -23,7 +23,7 @@ def detail_outputs(session: Session, rows: list[tuple[Cashflow, RebateRecord | N
         "id": flow.id, "pool_id": flow.pool_id, "flow_no": flow.flow_no, "kind": "REBATE" if rebate else "MANUAL" if flow.source_type == "MANUAL" else "OTHER",
         "category": "REVERSAL" if flow.source_type == "REVERSAL" else flow.category,
         "rebate_id": rebate.id if rebate else None,
-        "note": ("买号返点" if rebate.rebate_type == "BUY" else "卖号返点") if rebate else (flow.note or ""),
+        "note": (rebate.note or "") if rebate else (flow.note or ""),
         "direction": flow.direction, "amount": flow.amount,
         "created_at": rebate_times[rebate.rebate_no] if rebate else flow.created_at.replace(year=flow.occurred_on.year, month=flow.occurred_on.month, day=flow.occurred_on.day),
         "operator_user_ids": flow.operator_user_ids or [],

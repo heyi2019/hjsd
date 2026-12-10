@@ -30,6 +30,10 @@ it.each(["HS", "TH"] as const)("%s 建单成本只提交成本字段", (orderTyp
     flow_category: "OTHER", note: "手续费",
   }]);
   expect(payload.initial_buy?.portion).toBe("PRINCIPAL");
+  expect(payload.initial_buy?.note).toBeUndefined();
+  const empty = buildCreateOrderPayload({ expense_items: [{ amount: "2" }], payment_pool_id: 7 }, {}, orderType);
+  expect(empty.initial_costs?.[0].note).toBeFalsy();
+  if (orderType === "TH") expect(buildOrderNote({ game_account_note: "账号备注", supplier_note: "供货备注" }, { isRecovery: false, isTh: true, isDg: false })).toBeUndefined();
 });
 
 describe("splitFormExtra", () => {
@@ -67,7 +71,10 @@ it("提号使用选中同行，或携带新合作方的来源和扩展字段", (
 });
 
 it("代挂没有客户来源时仍保存订单备注", () => {
-  expect(buildOrderNote({ dg_note: "委托备注" }, { isRecovery: false, isTh: false, isDg: true }, undefined)).toBe("委托备注");
+  expect(buildOrderNote({ dg_note: "委托备注" }, { isRecovery: false, isTh: false, isDg: true })).toBe("委托备注");
+  const payload = buildCreateOrderPayload({ dg_customer_source: "平台" }, {}, "DG");
+  expect(payload.note).toBeUndefined();
+  expect(payload.form_extra?.dg_customer_source).toBe("平台");
 });
 
 it.each([

@@ -125,7 +125,7 @@ def pay(
         actor=actor,
         operator_user_ids=operator_user_ids,
         order_id=order.id,
-        note=note or f"分期收款 {installment.inst_no} 第 {schedule.period_no} 期",
+        note=note,
         form_extra_scope=None,
         user=user,
     )

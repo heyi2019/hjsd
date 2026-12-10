@@ -124,7 +124,7 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
                 rebate.amount = item.amount
             if "note" in item.model_fields_set:
                 rebate.note = item.note
-                flow.note = item.note or f"{rebate.rebate_type} 返点"
+                flow.note = item.note
                 flow.updated_by = actor
             if item.operator_user_ids is not None:
                 rebate.operator_user_ids = item.operator_user_ids

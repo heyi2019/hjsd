@@ -87,11 +87,13 @@ def update_locked_rebate(
     if collected_at is not None:
         action_event.posted_at = collected_at.replace(microsecond=0)
         flow.created_at = collected_at.replace(microsecond=0)
-    action_event.note = record.note
+    if note is not None:
+        action_event.note = record.note
     action_event.updated_by = actor
     flow.amount = record.amount
     flow.occurred_on = record.collected_on
-    flow.note = record.note or f"{record.rebate_type} 返点"
+    if note is not None:
+        flow.note = record.note
     flow.updated_by = actor
     if operator_user_ids is not None:
         action_event.operator_user_ids = record.operator_user_ids

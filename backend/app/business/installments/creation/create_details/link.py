@@ -60,7 +60,7 @@ def link_recovered_sale(
         action=InstallmentDispositionAction.RESELL.value,
         occurred_on=occurred_on,
         related_order_id=order.id,
-        note=note or f"库存中心出售自动关联订单 {order.order_no}",
+        note=note or "",
         created_by=actor,
         updated_by=actor,
     )

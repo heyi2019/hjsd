@@ -172,6 +172,7 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
       operation_type: "UNLIST", reason: "平台停售",
       form_extra: expect.objectContaining({ consignment_event_id: 902, consignment_platforms: ["千寻"], platform_unlist_scope: "PLATFORM" }),
     }), expect.any(String)));
+    expect(vi.mocked(ordersApi.postEvent).mock.calls[0][1].note).toBeUndefined();
   });
 
   it("从上架记录取消下架后保留未提交的寄售价格", async () => {

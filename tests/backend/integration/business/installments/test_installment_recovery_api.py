@@ -138,15 +138,15 @@ class TestInstallmentsApi:
         assert new_order_id != order.id
         recovered_order = seeded_db.get(Order, new_order_id)
         recovered_account = seeded_db.get(Account, recovered_order.account_id)
-        assert contract.inst_no in recovered_order.note
-        assert contract.inst_no in recovered_account.note
-        assert "原库存备注" in recovered_account.note
+        assert recovered_order.note is None
+        assert recovered_account.note == "原库存备注"
         assert seeded_db.get(Account, account.id).note == "原库存备注"
         assert Decimal(rows[0]["account"]["cost_amount"]) == Decimal("200.00")
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == new_order_id)) is None
         from app.business.shared.cancellation_model import get_cancellation_offset
         from app.core.errors import Validation
         recovery_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == new_order_id, OrderEvent.source_type == "INSTALLMENT_RECOVERY"))
+        assert recovery_event.note is None
         with pytest.raises(Validation, match="不能作为退款来源"):
             get_cancellation_offset(seeded_db, recovery_event.id, order_id=new_order_id)
         assert order_cashflow_profit_by_order(seeded_db, order_ids=[new_order_id])[new_order_id] == Decimal("-200.00")

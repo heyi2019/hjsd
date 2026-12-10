@@ -12,7 +12,7 @@ from app.shared.numbering import allocate_flow_no
 
 def new_deposit_flow(
     session: Session, deposit: Deposit, *, direction: str, category: str,
-    amount: Decimal, occurred_on: date, note: str, actor: str,
+    amount: Decimal, occurred_on: date, note: str | None, actor: str,
 ) -> Cashflow:
     return Cashflow(
         flow_no=allocate_flow_no(session, direction),

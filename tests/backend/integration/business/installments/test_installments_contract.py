@@ -479,6 +479,7 @@ def test_installment_payment_is_cashflow_only(seeded_db):
     assert payment_flow is not None
     assert payment_flow.source_type == "INSTALLMENT"
     assert payment_flow.source_id == contract.inst_no
+    assert payment_flow.note is None
 
 
 def test_settle_early_keeps_submitted_form_extra(seeded_db):

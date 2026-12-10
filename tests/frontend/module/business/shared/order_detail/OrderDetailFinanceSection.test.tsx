@@ -120,6 +120,17 @@ it("资金明细合计按收入支出分别汇总", async () => {
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("67.89");
   });
 
+it("没有手填备注时不把流水类别当作备注展示", async () => {
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([
+    { id: 1, flow_no: "SR01", kind: "REBATE", rebate_id: 1, category: "REBATE", note: "", direction: "IN", amount: "123.45", created_at: "2026-11-02T10:00:00", operator_user_ids: [], operator: "admin" },
+  ]);
+  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
+  const table = await screen.findByRole("table", { name: "资金明细表" });
+  const row = (await within(table).findByText("123.45")).closest("tr")!;
+  expect(within(row).queryByText("返点")).not.toBeInTheDocument();
+  expect(within(row).getByText("-")).toBeInTheDocument();
+});
+
 it("订单资金明细展示全部流水并禁止直接编辑业务流水", async () => {
   vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([
     { id: 1, flow_no: "ZC01", kind: "MANUAL", rebate_id: null, note: "作图费", direction: "OUT", amount: "20.00", created_at: "2026-11-28T09:30:00", operator_user_ids: [], operator: "何一" },

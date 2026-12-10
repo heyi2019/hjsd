@@ -728,6 +728,7 @@ class TestDepositLedgerType:
         assert deposit.ledger_type == "BUSINESS"
         holds = self._flows(seeded_db, deposit.id, "DEPOSIT_HOLD")
         assert len(holds) == 1 and holds[0].ledger_type == "BUSINESS"
+        assert holds[0].note is None
 
     def test_studio_deposit_lands_in_studio_ledger(self, seeded_db):
         invest = _pool(seeded_db, "pool_01")
@@ -781,7 +782,9 @@ class TestDepositLedgerType:
         releases = self._flows(seeded_db, deposit.id, "DEPOSIT_RELEASE")
         losses = self._flows(seeded_db, deposit.id, "OPERATING_COST")
         assert len(releases) == 1 and releases[0].ledger_type == "STUDIO"
+        assert releases[0].note is None
         assert len(losses) == 1 and losses[0].ledger_type == "STUDIO"
+        assert losses[0].note is None
 
     def test_update_ledger_type_syncs_hold_flow(self, seeded_db):
         from app.finance.deposits.writes import update_deposit

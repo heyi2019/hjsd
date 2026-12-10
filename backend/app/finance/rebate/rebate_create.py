@@ -131,7 +131,7 @@ def create_rebate(
         source_type=CashflowSourceType.ORDER_EVENT.value,
         source_id=event.event_no,
         operator_user_ids=operator_ids,
-        note=note or f"{rebate_type} 返点",
+        note=note,
         form_extra=checked_extra,
         form_extra_scope="INVREBATE",
         form_extra_context=field_context,

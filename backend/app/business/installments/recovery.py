@@ -92,7 +92,6 @@ def recover_account(
         raise Conflict("该分期合约已登记回收")
     # 原库存保留已售状态，回收形成独立的库存和订单，避免重售改写原账。
     transition(ACCOUNT_TRANSITIONS, account.status, "RECOVER", entity="账号")
-    recovery_note = f"逾期回收，来源分期：{installment.inst_no}"
     new_account = create_account(
         session, actor=actor, game_account=account.game_account,
         game_type=account.game_type, business_mode=account.business_mode,
@@ -102,7 +101,7 @@ def recover_account(
         secondary_images=account.secondary_images, wallet_realname=account.wallet_realname,
         wallet_realname_images=account.wallet_realname_images,
         account_description=account.account_description, account_images=account.account_images,
-        note="\n".join(part for part in (account.note, recovery_note) if part),
+        note=account.note,
         extra_values=account.form_extra,
     )
     new_account.cost_amount = cost
@@ -125,7 +124,7 @@ def recover_account(
     new_order = Order(
         order_no=next_order_no(session, order_type), order_type=order.order_type,
         trade_date=occurred_on, account_snapshot=account_snapshot,
-        account_id=new_account.id, status="ACTIVE", owner_id=order.owner_id, note=recovery_note,
+        account_id=new_account.id, status="ACTIVE", owner_id=order.owner_id,
         created_by=actor, updated_by=actor,
     )
     session.add(new_order)
@@ -141,7 +140,7 @@ def recover_account(
         order_id=new_order.id, event_type=EventType.BUY.value, amount=cost,
         portion="GROSS", occurred_on=occurred_on, is_posted=True, posted_at=posted_at,
         source_type="INSTALLMENT_RECOVERY", source_id=installment.inst_no,
-        note="逾期回收成本（非现金）", created_by=actor, updated_by=actor,
+        created_by=actor, updated_by=actor,
     ))
     installment.status = transition(
         INSTALLMENT_TRANSITIONS, installment.status, "CLOSE", entity="分期合约"

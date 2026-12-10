@@ -83,7 +83,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
             active_listings.remove(listing)
             orders_post_event(db, order.id, event_type="OPERATE", operation_type="UNLIST",
                 occurred_on=payload.occurred_on, actor=_actor(user), operator_user_ids=payload.operator_user_ids,
-                note="系统下架同步取消寄售平台上架", form_extra_scope=form_scope, form_extra_context=field_context,
+                form_extra_scope=form_scope, form_extra_context=field_context,
                 form_extra={**extra_base, "platform_unlist_scope": "SYSTEM" if order.order_type == CONSIGNMENT_ORDER_TYPE else "PLATFORM", "consignment_event_id": event.id, "consignment_platforms": [platform]}, user=user,
                 allow_cancelled_system_unlist=cancelled_consignment)
             if order.order_type == CONSIGNMENT_ORDER_TYPE:
@@ -91,7 +91,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
     if order.order_type == CONSIGNMENT_ORDER_TYPE and not system_unlist_recorded:
         orders_post_event(db, order.id, event_type="OPERATE", operation_type="UNLIST",
             occurred_on=payload.occurred_on, actor=_actor(user), operator_user_ids=payload.operator_user_ids,
-            note="本系统下架", reason=payload.reason, form_extra_scope=form_scope, form_extra_context=field_context,
+            reason=payload.reason, form_extra_scope=form_scope, form_extra_context=field_context,
             form_extra=extra_base, user=user, allow_cancelled_system_unlist=cancelled_consignment)
     if order.order_type == CONSIGNMENT_ORDER_TYPE:
         if cancelled_consignment:
@@ -112,7 +112,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
                 portion=payload.portion, offset_event_id=payload.offset_event_id, reason=payload.reason,
                 operator_user_ids=payload.operator_user_ids,
                 form_extra=checked_extra, form_extra_scope=form_scope, form_extra_context=field_context,
-                note="取消入库，登记退款", user=user)
+                user=user)
         if order.status != "CANCELLED":
             before = {"order_status": order.status, "account_status": account.status}
             order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL", entity="订单")

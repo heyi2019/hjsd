@@ -24,7 +24,7 @@ def create_historical_finance(
             session, order.id, event_type="BUY", amount=finance.buy_amount,
             occurred_on=finance.buy_on, pool_id=pool_id, portion="PRINCIPAL",
             operator_user_ids=inventory_operators, actor=user.username, user=user,
-            note=f"历史导入：入库时间 {record['入库时间']}", historical_import=True,
+            historical_import=True,
         )
         event_count += 1
         flow_count += int(flow is not None)
@@ -35,7 +35,7 @@ def create_historical_finance(
             session, order.id, event_type="SELL", amount=finance.sale_amount,
             occurred_on=finance.sale_on, pool_id=pool_id, portion="GROSS", sale_mode="FULL",
             operator_user_ids=sale_operators, actor=user.username, user=user,
-            note=f"历史导入：售卖时间 {record['售卖时间']}", historical_import=True,
+            historical_import=True,
             historical_cashflows_supplied=order.order_type == CONSIGNMENT_ORDER_TYPE,
             historical_sale_at=finance.sale_at,
         )
@@ -48,7 +48,7 @@ def create_historical_finance(
                 accounting_attribute=AccountingAttribute.DG_REVENUE.value,
                 order_id=order.id, source_type=CashflowSourceType.ORDER_EVENT.value,
                 source_id=sale_event.event_no, operator_user_ids=sale_operators,
-                note="历史导入：代挂按代挂利润登记收入", actor=user.username, user=user,
+                actor=user.username, user=user,
                 form_extra_scope=None,
             )
             flow_count += 1

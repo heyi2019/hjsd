@@ -657,7 +657,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       1,
       expect.objectContaining({
         profile: { account_description: "台账补充描述" },
-        new_events: [expect.objectContaining({ operation_type: "DESCRIPTION", note: "订单台账登记描述" })],
+        new_events: [expect.not.objectContaining({ note: expect.any(String) })],
       }),
     ));
     expect(ordersApi.postEvent).not.toHaveBeenCalled();

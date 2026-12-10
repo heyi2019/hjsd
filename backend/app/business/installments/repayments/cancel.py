@@ -106,7 +106,7 @@ def cancel_installment(
             direction="OUT", accounting_attribute="REFUND", category="REFUND",
             amount=refund_amount, order_id=order.id,
             source_type=CashflowSourceType.INSTALLMENT.value, source_id=installment.inst_no,
-            note=f"分期取消退款：{text_reason}", actor=actor, user=user,
+            actor=actor, user=user,
             operator_user_ids=operator_user_ids,
         )
     action = "CANCEL_SELL" if order.account_id is not None and order.order_type in IN_STOCK_ORDER_TYPES and order.status == "INSTALLMENT" else "CANCEL"

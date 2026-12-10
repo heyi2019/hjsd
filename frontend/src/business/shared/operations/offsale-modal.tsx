@@ -152,7 +152,6 @@ export function OrderPlatformOffsaleModal(props: {
           occurred_on: unlistedAt.format("YYYY-MM-DD"),
           reason: values.reason.trim(),
           operator_user_ids: values.operator_user_ids,
-          note: `寄售下架：${selected.platformLabel ?? selected.platform}`,
           form_extra: {
             ...formExtraOrUndefined(values.form_extra),
             consignment_event_id: selected.eventId,

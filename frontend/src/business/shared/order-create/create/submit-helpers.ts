@@ -1,7 +1,7 @@
 import { buildCustomerDraft } from "../../forms/customerDraft";
 import { today } from "../../../../shared/lib/format";
 import type { FieldConfigMap } from "../../../../shared/forms/configurable-field/context";
-import { configurableLabel, optionHasBehavior } from "../../../../shared/lib/optionSets";
+import { optionHasBehavior } from "../../../../shared/lib/optionSets";
 import type { BusinessOrderType } from "../../../../shared/api/types/orders";
 import type { ordersApi } from "../../../../shared/api/orders-api/orders";
 
@@ -16,12 +16,15 @@ export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, 
   const { accountExtraValues, orderFormExtra } = splitFormExtra(values, config);
   const resolvedCustomerSource = resolveCustomerSource(values, isDg);
   const customer = buildCustomerInput({ values, isRecovery, isDg });
+  if (!customer && !isTh && resolvedCustomerSource) {
+    orderFormExtra[isDg ? "dg_customer_source" : "customer_source"] = resolvedCustomerSource;
+  }
   return {
     order_type: orderType,
     trade_date: businessDate,
     account_snapshot: buildAccountSnapshot(values, accountExtraValues),
     confirm_repurchase: false,
-    note: buildOrderNote(values, { isRecovery, isTh, isDg }, resolvedCustomerSource),
+    note: buildOrderNote(values, { isRecovery, isTh, isDg }),
     customer_input: customer,
     ...(!customer && !isTh && resolvedCustomerSource
       ? { customer_note: String(values[isDg ? "dg_note" : "note"] ?? "") } : {}),
@@ -80,18 +83,8 @@ export function resolveCustomerSource(values: Values, isDg: boolean): string | u
 export function buildOrderNote(
   values: Values,
   kind: { isRecovery: boolean; isTh: boolean; isDg: boolean },
-  resolvedCustomerSource: string | undefined,
 ): string | undefined {
-  if ((kind.isRecovery || kind.isDg) && resolvedCustomerSource) {
-    const tail = values[kind.isDg ? "dg_note" : "note"];
-    return `客户来源：${configurableLabel("CUSTOMER_SOURCE", resolvedCustomerSource)}${tail ? `｜${String(tail)}` : ""}`;
-  }
-  if (kind.isTh) {
-    return [
-      values.game_account_note as string,
-      values.supplier_note as string,
-    ].filter(Boolean).join("｜") || undefined;
-  }
+  if (kind.isTh) return undefined;
   return values[kind.isDg ? "dg_note" : "note"] as string;
 }
 
@@ -136,7 +129,7 @@ function buildInitialCosts(values: Values, isRecovery: boolean, isTh: boolean, b
       .map((item) => ({
         amount: String(item.amount), occurred_on: businessDate,
         pool_id: values.payment_pool_id as number, flow_category: "OTHER",
-        note: String(item.note ?? "") || "支出",
+        note: String(item.note ?? "") || undefined,
       })),
   ];
 }
@@ -172,6 +165,5 @@ function buildInitialBuy(values: Values, isRecovery: boolean, isTh: boolean, bus
   return {
     amount: String((isRecovery ? values.recovery_price : values.th_purchase_amount) ?? 0),
     occurred_on: businessDate, portion: "PRINCIPAL", pool_id: values.payment_pool_id as number,
-    note: isRecovery ? "回收价" : "提号",
   };
 }

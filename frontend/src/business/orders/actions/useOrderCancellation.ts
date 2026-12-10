@@ -202,7 +202,6 @@ export function useOrderCancellation(params: {
               pool_id: compareMoney(amount, "0") === 0 ? undefined : Number(values.pool_id),
               operator_user_ids: operatorUserIds,
               reason: values.reason,
-              note: compareMoney(amount, "0") === 0 ? "取消售出：未退款" : cancelScope === "INVREFUND" ? "取消入库：登记退款" : "取消：原路退款",
               form_extra: formExtra,
             }, idempotency.get(session).key);
             success(compareMoney(amount, "0") === 0 ? "取消售出成功，未发生退款，账号已回库" : cancelScope === "INVREFUND"

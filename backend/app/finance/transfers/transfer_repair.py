@@ -77,7 +77,6 @@ def repair_transfer(
         source_id=transfer,
         reviewed_by=source.reviewed_by,
         reviewed_at=source.reviewed_at,
-        note=f"修复划转 {transfer}: {text_reason}",
         created_by=actor,
         updated_by=actor,
     )

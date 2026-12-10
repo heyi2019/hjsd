@@ -189,7 +189,7 @@ def create_deposit(
     session.flush()
     hold = new_deposit_flow(
         session, deposit, direction=Direction.OUT.value, category="DEPOSIT_HOLD",
-        amount=money, occurred_on=paid_on, note="押金占用", actor=actor,
+        amount=money, occurred_on=paid_on, note=None, actor=actor,
     )
     session.add(hold)
     session.flush()

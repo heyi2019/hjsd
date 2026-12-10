@@ -141,9 +141,13 @@ def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_d
     assert set(by_kind) == {"MANUAL", "REBATE"}
     assert by_kind["MANUAL"]["note"] == "修图费"
     assert by_kind["MANUAL"]["created_at"] == "2026-10-04T08:09:00"
-    assert by_kind["REBATE"]["note"] == "买号返点"
+    assert by_kind["REBATE"]["note"] == ""
     assert by_kind["REBATE"]["rebate_id"] == rebate.id
     assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.source_id == rebate.rebate_no)) is not None
+    rebate.note = "手工返点备注"
+    seeded_db.commit()
+    refreshed = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json()
+    assert next(row for row in refreshed if row["rebate_id"] == rebate.id)["note"] == "手工返点备注"
 
     manual.entry_source = "ORDER_CASHFLOW"
     unrelated = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
@@ -212,7 +216,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     assert response.status_code == 200, response.text
     updated = response.json()
     assert updated["amount"] == "35.50" and updated["created_at"] == "2026-10-05T12:34:00"
-    assert updated["note"] == ("新备注" if kind == "MANUAL" else "买号返点")
+    assert updated["note"] == ("新备注" if kind == "MANUAL" else "")
     listed = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json()
     detail = seeded_client.get(f"/api/orders/{order_id}/execution-detail", headers=headers).json()["detail_view"]
     assert next(item["created_at"] for item in listed if item["id"] == flow_id) == changed["created_at"]
@@ -223,6 +227,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     assert flow.created_at == datetime(2026, 10, 5, 12, 34)
     assert flow.occurred_on == datetime(2026, 10, 5).date()
     if rebate is not None:
+        assert flow.note is None
         assert seeded_db.get(RebateRecord, rebate.id).amount == Decimal("35.50")
         assert seeded_db.get(OrderEvent, event.id).amount == Decimal("35.50")
         assert seeded_db.get(RebateRecord, rebate.id).collected_on == datetime(2026, 10, 5).date()

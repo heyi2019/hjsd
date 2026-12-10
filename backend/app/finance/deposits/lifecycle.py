@@ -75,7 +75,7 @@ def return_deposit(
         deposit.form_extra = {**(deposit.form_extra or {}), **checked_extra}
     flow = new_deposit_flow(
         session, deposit, direction=Direction.IN.value, category="DEPOSIT_RELEASE",
-        amount=money, occurred_on=released_on, note="押金释放", actor=actor,
+        amount=money, occurred_on=released_on, note=None, actor=actor,
     )
     session.add(flow)
     session.flush()
@@ -149,7 +149,7 @@ def cancel_deposit(
         deposit.form_extra = {**(deposit.form_extra or {}), **checked_extra}
     flow = new_deposit_flow(
         session, deposit, direction=Direction.IN.value, category="DEPOSIT_CANCEL",
-        amount=money, occurred_on=cancelled_on, note=f"押金取消冲正：{text}"[:200], actor=actor,
+        amount=money, occurred_on=cancelled_on, note=None, actor=actor,
     )
     session.add(flow)
     session.flush()
@@ -231,7 +231,7 @@ def lose_deposit(
     deposit.updated_by = actor
     flow = new_deposit_flow(
         session, deposit, direction=Direction.OUT.value, category=label,
-        amount=money, occurred_on=lost_on, note=text_reason, actor=actor,
+        amount=money, occurred_on=lost_on, note=None, actor=actor,
     )
     flow.reviewed_by = actor
     flow.reviewed_at = now_second()

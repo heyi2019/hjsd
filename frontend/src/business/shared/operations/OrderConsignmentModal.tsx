@@ -161,7 +161,6 @@ export function OrderConsignmentModal(props: {
           operation_type: "CONSIGNMENT",
           occurred_on: listedAt.format("YYYY-MM-DD"),
           operator_user_ids: values.operator_user_ids,
-          note: `寄售上架：${platformLabel}`,
           form_extra: {
             ...formExtraOrUndefined(values.form_extra),
             consignment_platforms: [values.platform_ids],
@@ -216,10 +215,9 @@ export function OrderConsignmentModal(props: {
           const timeChanged = oldTime && dayjs(oldTime).format("YYYY-MM-DDTHH:mm") !== values.listedAt.format("YYYY-MM-DDTHH:mm");
           if (timeChanged) extra.listed_at = occurredAt;
           const operatorsChanged = JSON.stringify(values.operatorIds ?? []) !== JSON.stringify(event.operator_user_ids ?? []);
-          const platformLabel = platforms.find((item) => item.value === values.platform)?.label ?? values.platform;
           await ordersApi.updateExecution(row.orderId, { profile: {}, expected_profile: {}, events: [{
             id: event.id, expected_amount: event.amount, amount: event.amount,
-            note: values.platform === row.platform ? event.note ?? null : `寄售上架：${platformLabel}`,
+            note: event.note ?? null,
             expected: { note: event.note ?? null, form_extra: event.form_extra ?? {}, ...(timeChanged ? { occurred_at: oldTime } : {}), ...(operatorsChanged ? { operator_user_ids: event.operator_user_ids ?? [] } : {}) },
             form_extra: extra, ...(timeChanged ? { occurred_at: occurredAt } : {}), ...(operatorsChanged ? { operator_user_ids: values.operatorIds } : {}),
           }] });

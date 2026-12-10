@@ -572,6 +572,7 @@ def test_system_offsale_cancels_order_and_unlists_platform(seeded_db):
     events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
     unlisted = [event for event in events if (event.form_extra or {}).get("operation_type") == "UNLIST"]
     assert len(unlisted) == 1
+    assert unlisted[0].note is None
     assert unlisted[0].form_extra["platform_unlisted_at"] == "2026-11-02T12:00"
     assert order.status == "CANCELLED"
     assert seeded_db.get(Account, order.account_id).status == "VOID"

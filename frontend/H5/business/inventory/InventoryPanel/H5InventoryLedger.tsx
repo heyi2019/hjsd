@@ -1,6 +1,6 @@
 import { formatOrderCustomers } from "@/business/shared/order_detail/OrderDetail.shared";
 import { RightOutlined, SearchOutlined } from "@ant-design/icons";
-import { Card, Input, Pagination } from "antd";
+import { Card, Input, Pagination, Select } from "antd";
 import type { ReactNode } from "react";
 import { useMatch } from "react-router-dom";
 import { INVENTORY_DETAIL_PATH } from "@/business/businessCenter";
@@ -16,7 +16,7 @@ import type { InventoryController } from "@/business/inventory/InventoryPanel/us
 import "./H5InventoryLedger.css";
 
 export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, createAction, renderDetail, onLeaveDetail }: {
-  list: H5InventoryDetailList & Pick<InventoryController["list"], "page" | "pageSize" | "totalCount" | "setPage" | "setPageSize" | "keyword" | "setKeyword">;
+  list: H5InventoryDetailList & Pick<InventoryController["list"], "page" | "pageSize" | "totalCount" | "setPage" | "setPageSize" | "keyword" | "setKeyword" | "gameTypeFilter" | "setGameTypeFilter" | "gameTypeOptions">;
   detail: H5InventoryDetailState;
   toolbar: ReactNode;
   stats: ReactNode;
@@ -44,6 +44,11 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, cre
         <Input allowClear prefix={<SearchOutlined aria-hidden />} value={list.keyword}
           placeholder="搜索库存编号 / 账号 / 订单号" aria-label="搜索库存"
           onChange={(event) => { list.setKeyword(event.target.value); list.setPage(1); }} />
+      </div>
+      <div className="inventory-h5-ledger__filterbar">
+        <Select allowClear placeholder="全部游戏类型" aria-label="游戏类型筛选"
+          value={list.gameTypeFilter} options={list.gameTypeOptions}
+          onChange={(value) => { list.setGameTypeFilter(value); list.setPage(1); }} />
       </div>
       <H5PullToRefresh onRefresh={() => void list.load()} disabled={listLoading}>
         <div className="inventory-h5-list" aria-busy={listLoading} aria-label="库存列表">

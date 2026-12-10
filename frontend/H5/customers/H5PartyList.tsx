@@ -1,12 +1,13 @@
 import { RightOutlined } from "@ant-design/icons";
-import { Input, Pagination } from "antd";
+import { Input, Pagination, Select } from "antd";
 import type { ReactNode } from "react";
 import { MoneyText, StatusTag } from "@/shared/ui";
+import { useOptionSet } from "@/shared/lib/optionSets";
 import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import "./H5PartyList.css";
 
-export function H5PartyList<T extends { id: number; status: string }>({ rows, name, number, statusSet, showStatus = true, profit, profitLabel, loading, emptyText, page, pageSize, total, onPageChange, onOpen, onReload, searchValue, searchPlaceholder, onSearchChange, onSearch }: {
+export function H5PartyList<T extends { id: number; status: string }>({ rows, name, number, statusSet, showStatus = true, profit, profitLabel, loading, emptyText, page, pageSize, total, onPageChange, onOpen, onReload, searchValue, searchPlaceholder, onSearchChange, onSearch, statusFilter, onStatusFilterChange }: {
   rows: T[]; name: (row: T) => ReactNode; number: (row: T) => ReactNode; statusSet: string;
   showStatus?: boolean;
   profit: (row: T) => string | null | undefined; profitLabel: string; loading: boolean; emptyText: ReactNode;
@@ -14,7 +15,9 @@ export function H5PartyList<T extends { id: number; status: string }>({ rows, na
   onReload?: () => void | Promise<unknown>;
   searchValue?: string; searchPlaceholder?: string;
   onSearchChange?: (value: string) => void; onSearch?: (value: string) => void;
+  statusFilter?: string; onStatusFilterChange?: (value?: string) => void;
 }) {
+  const statusOptions = useOptionSet(statusSet);
   return <>
     {searchValue !== undefined && (
       <div className="h5-party-list__searchbar">
@@ -22,6 +25,13 @@ export function H5PartyList<T extends { id: number; status: string }>({ rows, na
           aria-label={searchPlaceholder ?? "搜索"}
           onChange={(event) => onSearchChange?.(event.target.value)}
           onSearch={(value) => onSearch?.(value)} />
+      </div>
+    )}
+    {onStatusFilterChange && (
+      <div className="h5-party-list__filterbar">
+        <Select allowClear placeholder="全部状态" aria-label="状态筛选"
+          value={statusFilter} options={statusOptions ?? []} disabled={statusOptions === null}
+          onChange={onStatusFilterChange} />
       </div>
     )}
     <H5PullToRefresh onRefresh={onReload ?? (() => undefined)} disabled={loading || !onReload}>

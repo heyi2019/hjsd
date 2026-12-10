@@ -1,6 +1,6 @@
 import { formatOrderCustomers, missingOrderCustomerRole } from "@/business/shared/order_detail/OrderDetail.shared";
 import { RightOutlined, SearchOutlined } from "@ant-design/icons";
-import { Input, Pagination } from "antd";
+import { Input, Pagination, Segmented } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { Order } from "@/shared/api/types/orders";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
@@ -27,13 +27,15 @@ type Props = {
   onReload?: () => void | Promise<unknown>;
   keyword?: string;
   onKeywordChange?: (value: string) => void;
+  orderStatusFilter?: string;
+  onStatusFilterChange?: (value: string) => void;
 };
 
 function amount(value: string | null | undefined) {
   return value?.trim() ? `¥${money(value)}` : "—";
 }
 
-export function H5OrdersList({ rows, columns, loading, error, page, pageSize, total, onPageChange, onOpen, onReload, keyword, onKeywordChange }: Props) {
+export function H5OrdersList({ rows, columns, loading, error, page, pageSize, total, onPageChange, onOpen, onReload, keyword, onKeywordChange, orderStatusFilter, onStatusFilterChange }: Props) {
   const visible = new Set(columns.map(columnKey));
   const { gameLabel } = useGameReferences();
   const contractStatuses = useOptionSetWithHistory("INSTALLMENT_STATUS");
@@ -80,6 +82,20 @@ export function H5OrdersList({ rows, columns, loading, error, page, pageSize, to
           placeholder="搜索订单号 / 账号 / 对方 / 备注"
           aria-label="搜索订单"
           onChange={(event) => onKeywordChange?.(event.target.value)} />
+      </div>
+    )}
+    {orderStatusFilter !== undefined && (
+      <div className="orders-h5-list__filters">
+        <Segmented size="small" value={orderStatusFilter}
+          aria-label="订单状态筛选"
+          options={[
+            { value: "all", label: "全部" },
+            { value: "ACTIVE", label: "进行中" },
+            { value: "INSTALLMENT", label: "分期中" },
+            { value: "COMPLETED", label: "已完成" },
+            { value: "CANCELLED", label: "已取消" },
+          ]}
+          onChange={(value) => onStatusFilterChange?.(value as string)} />
       </div>
     )}
     <H5PullToRefresh onRefresh={onReload ?? (() => undefined)} disabled={loading || !onReload}>

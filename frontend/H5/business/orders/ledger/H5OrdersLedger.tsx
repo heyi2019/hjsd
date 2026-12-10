@@ -34,7 +34,9 @@ export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard
         onPageChange={(page, size) => { list.setPage(page); list.setPageSize(size); }}
         onReload={() => void list.load()}
         keyword={list.keyword}
-        onKeywordChange={(value) => { list.setKeyword(value); list.setPage(1); }} />)}
+        onKeywordChange={(value) => { list.setKeyword(value); list.setPage(1); }}
+        orderStatusFilter={list.orderStatusFilter}
+        onStatusFilterChange={(value) => { list.setOrderStatusFilter(value); list.setPage(1); }} />)}
     </div>
     {match && <H5OrderLedgerDetail key={detailPath} orderId={Number(match.params.orderId)}
       orders={list.orders} listLoading={list.loading} columns={columns} editor={editor} renderDetail={renderDetail} />}

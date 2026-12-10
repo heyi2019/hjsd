@@ -241,3 +241,76 @@ for (const center of CENTERS) {
     expect(errors).toEqual([]);
   });
 }
+
+test.describe("每日经营手机布局", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 680 } });
+
+  test("明细、趋势和排行在窄屏可读，日期与筛选保持联动", async ({ page }, testInfo) => {
+    const day = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
+    await page.route("**/api/reports/daily-pnl?**", (route) => route.fulfill({ json: { items: [{
+      date: day, order_count: 2, recognized_order_count: 2, inbound_order_count: 2, inbound_occupied: "1888.50",
+      outbound_order_count: 1, outbound_profit: "350.00", new_customer_count: 1, new_lead_count: 2,
+      recognized_income: "1000.00", recognized_expense: "650.00", net_profit: "350.00",
+    }] } }));
+    await page.route("**/api/reports/commission?**", async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get("all_people") !== "true" || params.get("limit") !== "1") return route.continue();
+      return route.fulfill({ json: {
+        order_groups: [], people: [{ user_id: 1, user_name: "长姓名测试人员甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }],
+        people_summary: [{ user_id: 1, user_name: "长姓名测试人员甲", order_count: 3, profit_base: "12345.67" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "-20.00" }],
+        pending_order_count: 0, unconfigured_order_count: 0, total: { order_count: 4, profit_base: "12325.67" },
+      } });
+    });
+    await page.goto("/#/operations");
+    await clickTab(page, "每日经营");
+    const daily = page.getByRole("tabpanel", { name: "每日明细" });
+    const trend = daily.getByRole("img", { name: "近30日出库利润趋势" });
+    await expect(trend).toBeVisible();
+    const date = daily.getByRole("button", { name: day, exact: true });
+    await expect(date).toBeVisible();
+    const record = daily.locator(".daily-records .h5-record").first();
+    await expect(record).toContainText("1,888.50");
+    await expect(record).toContainText("350.00");
+    await trend.tap({ position: { x: 20, y: 60 } });
+    await expect(daily.locator(".daily-trend__readout")).toContainText(/\d{4}-\d{2}-\d{2}：/);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("daily-trend-320.png"), fullPage: true });
+    await record.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("daily-record-320.png"), fullPage: true });
+    await record.getByRole("button", { name: "更多字段" }).tap();
+    await expect(record).toContainText("新增客户数");
+    await expect(record).toContainText("核算收入");
+    await date.tap();
+    const ranking = page.getByRole("region", { name: "分润排行榜" });
+    await expect(ranking.getByRole("heading", { name: `分润排行榜 · ${day}` })).toBeVisible();
+    await expect(ranking.getByRole("img", { name: "长姓名测试人员甲 分润 12345.67" })).toBeVisible();
+    await expect(ranking.getByRole("img", { name: "乙 分润 -20.00" })).toBeVisible();
+    const rows = ranking.locator(".commission-ranking-chart__row");
+    for (const viewport of [{ width: 320, height: 680 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport);
+      await expect.poll(() => rows.evaluateAll((nodes) => nodes.every((node) => {
+        const name = node.querySelector("span:first-child")!.getBoundingClientRect();
+        const amount = node.querySelector("span:last-child")!.getBoundingClientRect();
+        const bar = node.querySelector("svg")!.getBoundingClientRect();
+        const bounds = node.getBoundingClientRect();
+        return name.right <= amount.left + 1 && bar.top >= Math.max(name.bottom, amount.bottom) - 1
+          && bounds.right <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
+      }))).toBe(true);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    }
+    await page.setViewportSize({ width: 320, height: 680 });
+    await page.screenshot({ path: testInfo.outputPath("ranking-320.png"), fullPage: true });
+    const card = ranking.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-card ')][1]");
+    await card.getByRole("button", { name: /^筛选/ }).tap();
+    await expect(card.getByRole("combobox", { name: "团队筛选" })).toBeVisible();
+    await expect(card.getByRole("combobox", { name: "人员筛选" })).toBeVisible();
+    await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "dark"));
+    await page.reload();
+    await clickTab(page, "每日经营");
+    await page.getByRole("tab", { name: "分润排行榜" }).tap();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(ranking.getByRole("img", { name: "长姓名测试人员甲 分润 12345.67" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("ranking-dark-320.png"), fullPage: true });
+  });
+});

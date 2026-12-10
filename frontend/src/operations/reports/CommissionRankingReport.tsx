@@ -33,7 +33,7 @@ function Ranking({ day, range, teamId, teamFilter, clearDay }: { day: string | n
   const personFilter = <ToolbarSelect aria-label="人员筛选" value={personId} disabled={loading || !!error}
     onChange={(value) => setPersonId(Number(value) || 0)} showSearch optionFilterProp="label"
     options={[{ value: 0, label: "全部人员" }, ...Array.from(people, ([id, person]) => ({ value: id, label: `${person.name}${person.active ? "" : "（已停用）"}` }))]} />;
-  return <ListPanelCard title="分润排行榜" primaryControl={range.picker} filters={<>{teamFilter}{personFilter}</>} activeFilterCount={Number(teamId != null) + Number(personId !== 0)}>
+  return <ListPanelCard className="commission-ranking-panel" title="分润排行榜" primaryControl={range.picker} filters={<>{teamFilter}{personFilter}</>} activeFilterCount={Number(teamId != null) + Number(personId !== 0)}>
     <section aria-label="分润排行榜">
     <h3 aria-label={`分润排行榜 · ${day ?? "所选期间"}`}>分润排行榜 · {day ?? "所选期间"}<HelpHint label="分润排行榜">按已确认的人员分润金额从高到低排列；待调整和未配置的订单不计入。条形长度表示分润金额；零线左侧为负值。{teamId != null ? "按分润人员当前所属团队筛选。" : ""}</HelpHint></h3>
     {day ? <Button onClick={clearDay}>查看所选期间排行</Button> : null}
@@ -62,7 +62,7 @@ export function CommissionRanking({ day, range, teamId, teamFilter, clearDay }: 
   const { role, ownerScope } = useSession();
   const canViewAll = role === "admin" || ownerScope === "ALL";
   if (canViewAll) return <Ranking day={day} range={range} teamId={teamId} teamFilter={teamFilter} clearDay={clearDay} />;
-  return <ListPanelCard title="分润排行榜" primaryControl={range.picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}>
+  return <ListPanelCard className="commission-ranking-panel" title="分润排行榜" primaryControl={range.picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}>
     <p className="muted">全员分润排行榜仅对有全员数据权限的用户开放。</p>
   </ListPanelCard>;
 }

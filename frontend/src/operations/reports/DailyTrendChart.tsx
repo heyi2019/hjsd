@@ -1,5 +1,6 @@
 /** 每日经营近 30 日趋势，独立于明细日期但共享团队筛选。 */
 import { useState, type PointerEvent } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { DailyPnlRow } from "../../shared/api/types/reporting";
@@ -21,6 +22,7 @@ type Metric = (typeof metrics)[number];
 
 export function DailyTrendChart({ teamId }: { teamId: number | null }) {
   const { can } = useSession();
+  const mobile = useH5Viewport();
   const [metricKey, setMetricKey] = useState<Metric["key"]>("outbound_profit");
   const [hovered, setHovered] = useState<number | null>(null);
   const available = metrics.filter((item) => !("customer" in item) || can("customer.read"));
@@ -55,10 +57,10 @@ export function DailyTrendChart({ teamId }: { teamId: number | null }) {
     </div>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {loading ? <p className="muted">趋势加载中…</p> : !error && data ? <>
-      <div className="daily-trend__readout">{hovered == null ? "移动光标查看每日数据" : `${points[hovered].date}：${format(points[hovered].value)} ${metric.money ? "元" : metric.key.startsWith("new_") ? "个" : "单"}`}</div>
+      <div className="daily-trend__readout">{hovered == null ? (mobile ? "点按或拖动查看每日数据" : "移动光标查看每日数据") : `${points[hovered].date}：${format(points[hovered].value)} ${metric.money ? "元" : metric.key.startsWith("new_") ? "个" : "单"}`}</div>
       <div className="daily-trend__chart">
         <span className="daily-trend__max">{format(max)}</span><span className="daily-trend__min">{format(min)}</span>
-        <svg role="img" aria-label={`近30日${metric.label}趋势`} viewBox="0 0 1000 190" preserveAspectRatio="none" onPointerMove={updateCursor} onPointerLeave={() => setHovered(null)}>
+        <svg role="img" aria-label={`近30日${metric.label}趋势`} viewBox="0 0 1000 190" preserveAspectRatio="none" onPointerDown={updateCursor} onPointerMove={updateCursor} onPointerLeave={(event) => { if (event.pointerType !== "touch") setHovered(null); }}>
           <desc>{points.map((point) => `${point.date}：${format(point.value)}`).join("；")}</desc>
           <line x1="20" x2="980" y1={y(0)} y2={y(0)} className="daily-trend__zero" />
           {hovered != null ? <line x1={position(hovered)} x2={position(hovered)} y1="20" y2="170" className="daily-trend__cursor" /> : null}

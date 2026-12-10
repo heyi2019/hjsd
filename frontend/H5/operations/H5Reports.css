@@ -35,6 +35,86 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* 每日明细：日期作为入口，四项核心数据紧凑排列，其余字段按需展开。 */
+.h5-reports .daily-report .daily-trend {
+  margin: var(--space-3) 0 var(--space-5);
+}
+.h5-reports .daily-report .daily-trend__header {
+  gap: var(--space-2);
+}
+.h5-reports .daily-report .daily-trend__header h3,
+.h5-reports .daily-report > .ant-card-body > h3,
+.h5-reports .commission-ranking-panel h3 {
+  margin: 0;
+  font: var(--font-card-title);
+}
+.h5-reports .daily-report .daily-trend__readout {
+  margin-block: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.h5-reports .daily-report .daily-trend__chart,
+.h5-reports .daily-report .daily-trend__dates {
+  padding-inline-start: 64px;
+}
+.h5-reports .daily-report .daily-trend__chart svg {
+  height: 160px;
+  touch-action: pan-y;
+}
+.h5-reports .daily-report :is(.daily-trend__max, .daily-trend__min) {
+  max-width: 60px;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.h5-reports .daily-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+  padding: var(--space-2) 0 !important;
+}
+.h5-reports .daily-records .h5-record__fields {
+  gap: var(--space-2) var(--space-3);
+}
+.h5-reports .daily-records [data-field-key="date"] dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.h5-reports .daily-records [data-field-key="date"] button {
+  min-height: 40px;
+  height: auto;
+  padding: 0;
+  font-weight: 650;
+}
+.h5-reports .daily-records .h5-record__toggle {
+  min-height: 40px;
+}
+
+/* 人员与金额同行，条形图独占一行，长姓名和负数仍有足够空间。 */
+.h5-reports .commission-ranking-panel .commission-ranking-chart {
+  margin-block: var(--space-3);
+  padding-inline-start: 1.75rem;
+}
+.h5-reports .commission-ranking-panel .commission-ranking-chart li {
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+.h5-reports .commission-ranking-panel .commission-ranking-chart li::marker {
+  color: var(--color-text-secondary);
+  font-weight: 650;
+}
+.h5-reports .commission-ranking-panel .commission-ranking-chart__row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+}
+.h5-reports .commission-ranking-panel .commission-ranking-chart__row svg {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: 18px;
+}
+.h5-reports .commission-ranking-panel .commission-ranking-chart__row > span:last-child {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
 .h5-reports .order-profit-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
   padding: 5px 2px !important;
 }

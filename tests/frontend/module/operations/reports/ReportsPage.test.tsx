@@ -690,6 +690,10 @@ describe("ReportsPage：经营中心报表", () => {
     expect(trend.querySelector(".daily-trend__cursor")).toBeInTheDocument();
     fireEvent.pointerLeave(trend);
     expect(screen.queryByText(`${today}：-20.00 元`)).not.toBeInTheDocument();
+    fireEvent.pointerDown(trend, { clientX: 980, pointerType: "touch" });
+    expect(screen.getByText(`${today}：-20.00 元`)).toBeVisible();
+    fireEvent.pointerLeave(trend, { pointerType: "touch" });
+    expect(screen.getByText(`${today}：-20.00 元`)).toBeVisible();
     await ui.click(screen.getByRole("combobox", { name: "趋势指标" }));
     await ui.click(await screen.findByText("出库订单", { selector: ".ant-select-item-option-content" }));
     expect(screen.getByRole("img", { name: "近30日出库订单趋势" })).toBeVisible();

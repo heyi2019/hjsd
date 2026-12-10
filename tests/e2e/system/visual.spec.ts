@@ -189,6 +189,9 @@ test.describe("UI visual baseline", () => {
       }
     }
 
+    test.describe("资源失效恢复", () => {
+    // 拦截网络资源时禁用 service worker，避免缓存绕过 route 模拟。
+    test.use({ serviceWorkers: "block" });
     test("手机建单资源失效后重新加载可以恢复三个入口", async ({ page }) => {
       await expectOrderRecovery(page, false);
       await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
@@ -229,11 +232,13 @@ test.describe("UI visual baseline", () => {
         await targetPage.close();
       }
     });
+    });
 
     test("业务、客户和经营页签与资金中心一样紧凑，首张卡片紧跟页签", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       async function measure(path: string, selectedTab: string) {
         await page.goto(`/#/${path}`);
+        if (path === "operations") await page.getByRole("button", { name: "查看经营损益" }).click();
         const panel = page.getByRole("tabpanel", { name: selectedTab, exact: true });
         const card = panel.locator(".ant-card").first();
         await expect(card).toBeVisible();
@@ -652,12 +657,12 @@ test.describe("UI visual baseline", () => {
     test("库存和订单统计在列表卡内排在筛选之后、数据之前，台账、分期和客户列表可以收起筛选并保留时序选择", async ({ page }) => {
       const business = page.locator(".orders-page");
       for (const [entry, tab, belowStats, action, exportLabel] of [
-        ["/#/business/inventory", "库存中心", ".inventory-mobile-list, .ui-datatable", "新建", "导出"],
-        [null, "订单台账", ".orders-mobile-list", "新建", "导出"],
+        ["/#/business/inventory", "库存中心", ".inventory-h5-list, .ui-datatable", "新建", "导出"],
+        [null, "订单台账", ".orders-h5-list", "新建", "导出"],
         [null, "分期与回款", '[aria-label="分期合约列表"]', "标记逾期", "导出分期与回款数据"],
-        ["/#/customers", "客户档案", ".mobile-party-list", "新建", "导出客户数据"],
+        ["/#/customers", "客户档案", ".h5-party-list", "新建", "导出客户数据"],
         [null, "合作方", null, "新建", null],
-        [null, "客户需求池", ".mobile-party-list", "新建", null],
+        [null, "客户需求池", ".h5-party-list", "新建", null],
       ] as const) {
         if (entry) await page.goto(entry);
         await page.getByRole("tab", { name: tab, exact: true }).click();
@@ -756,9 +761,9 @@ test.describe("UI visual baseline", () => {
         ["HS0106", "订单详情", "已取消", "11-19", "撤单经办人"],
       ]) {
         const summary = row(orderNo);
-        await expect(summary.locator(".orders-mobile-row__identity")).toHaveText(identity);
-        await expect(summary.locator(".orders-mobile-row__status")).toHaveText(status);
-        const fields = summary.locator(".orders-mobile-row__fields");
+        await expect(summary.locator(".orders-h5-row__identity")).toHaveText(identity);
+        await expect(summary.locator(".orders-h5-row__status")).toHaveText(status);
+        const fields = summary.locator(".orders-h5-row__fields");
         await expect(fields.getByText(orderNo, { exact: true })).toBeVisible();
         const texts = await fields.innerText();
         expect(texts.startsWith(orderNo)).toBe(true);
@@ -771,10 +776,10 @@ test.describe("UI visual baseline", () => {
         await page.setViewportSize(viewport);
         const summary = row("HS0101");
         await expect.poll(() => summary.evaluate((node) => {
-          const identity = node.querySelector(".orders-mobile-row__identity")!.getBoundingClientRect();
-          const status = node.querySelector(".orders-mobile-row__status")!.getBoundingClientRect();
-          const fields = node.querySelector(".orders-mobile-row__fields")!.getBoundingClientRect();
-          const values = node.querySelectorAll<HTMLElement>(".orders-mobile-row__fields > span");
+          const identity = node.querySelector(".orders-h5-row__identity")!.getBoundingClientRect();
+          const status = node.querySelector(".orders-h5-row__status")!.getBoundingClientRect();
+          const fields = node.querySelector(".orders-h5-row__fields")!.getBoundingClientRect();
+          const values = node.querySelectorAll<HTMLElement>(".orders-h5-row__fields > span");
           return Math.max(identity.top, status.top) < Math.min(identity.bottom, status.bottom)
             && Math.max(identity.bottom, status.bottom) <= fields.top + 1
             && Array.from(values).every((value) => value.scrollWidth <= value.clientWidth + 1)
@@ -786,7 +791,7 @@ test.describe("UI visual baseline", () => {
       }] }));
       await page.reload();
       const gameOnly = ledger.getByRole("button").filter({ hasText: "王者荣耀" });
-      await expect(gameOnly.locator(".orders-mobile-row__identity")).toHaveText("王者荣耀");
+      await expect(gameOnly.locator(".orders-h5-row__identity")).toHaveText("王者荣耀");
       await expect(gameOnly).not.toContainText("HS0101");
       await expect(gameOnly).toContainText("5,688.00");
     });
@@ -816,7 +821,7 @@ test.describe("UI visual baseline", () => {
         }),
         search.fill("HS02"),
       ]);
-      await page.locator(".orders-mobile-list__paging .ant-pagination-next button").tap();
+      await page.locator(".orders-h5-list__paging .ant-pagination-next button").tap();
       const summary = list.getByRole("button").filter({ hasText: "HS0218" });
       await expect(summary).toBeVisible();
       await search.evaluate((element) => element.scrollIntoView({ block: "end", behavior: "instant" }));

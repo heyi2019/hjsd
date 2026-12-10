@@ -831,7 +831,9 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await page.goto("/#/operations");
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
-  await expect(page.getByRole("row").filter({ hasText: order.order_no })).toHaveCount(0);
+  const profit = page.getByRole("row").filter({ hasText: order.order_no });
+  await expect(profit).toBeVisible();
+  await expect(profit.getByRole("cell", { name: "100.00", exact: true })).toHaveCount(3);
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();

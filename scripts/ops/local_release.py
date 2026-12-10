@@ -483,9 +483,97 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
             'log': str(log.resolve()), 'log_sha256': sha256(log), 'paths': paths, 'e2e_paths': sorted(e2e_paths)}
 
 
+def browser_resume_evidence(report: Path, log: Path, result: Path, commit: str, version: str, production: dict, original: dict) -> dict:
+    """按 Playwright 结构化结果复用上一轮通过的规格，失败规格整文件重跑。"""
+    report_text, log_text = report.read_text(encoding='utf-8'), log.read_text(encoding='utf-8')
+    def field(label: str) -> str:
+        values = re.findall(rf'^\| {re.escape(label)} \| `([^`]+)` \|$', report_text, re.M)
+        if len(values) != 1:
+            raise ValueError(f'浏览器报告缺少唯一的{label}')
+        return values[0]
+    previous = field('候选提交')
+    if (not re.fullmatch(r'[0-9a-f]{40}', previous) or field('基准提交') != production.get('commit')
+            or field('ERP 版本') != version or field('复用提交') != original['commit']
+            or field('复用报告 SHA256') != original['report_sha256'] or field('复用日志 SHA256') != original['log_sha256']):
+        raise ValueError('浏览器报告与原始证据或线上基准不一致')
+    if any(report_text.count(line) != 1 for line in ('| 风险等级 | P0 |', '| 后端全量 | 复用通过 |', '| 前端全量 | 复用通过 |', '| 浏览器 E2E | 失败 |')):
+        raise ValueError('浏览器报告阶段状态不完整')
+    if (f"线上版本: {production['version']}；候选版本: {version}；提交: {previous}" not in log_text
+            or f'全量测试报告：{report.resolve()}' not in log_text or '==> 浏览器 E2E' not in log_text):
+        raise ValueError('浏览器日志与报告并非同一次执行')
+    data = json.loads(result.read_text(encoding='utf-8'))
+    stats, argv = data['stats'], data['config']['argv']
+    def timestamp(value: str) -> datetime:
+        parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        if parsed.tzinfo is None:
+            raise ValueError('浏览器证据时间缺少时区')
+        return parsed
+    def report_time(label: str) -> datetime:
+        matches = re.findall(rf'^\| {label} \| ([^|]+) \|$', report_text, re.M)
+        if len(matches) != 1:
+            raise ValueError('浏览器报告时间不完整')
+        return timestamp(matches[0].strip())
+    started, ended = report_time('开始时间'), report_time('结束时间')
+    result_start = timestamp(stats['startTime'])
+    if not (started <= result_start <= ended) or not (0 <= stats['duration'] <= (ended - result_start).total_seconds() * 1000 + 2000):
+        raise ValueError('浏览器结果时间与报告不一致')
+    if (stats['skipped'] != 0 or stats['flaky'] != 0 or stats['unexpected'] < 1
+            or not re.search(rf'^\s*{stats["unexpected"]} failed\s*$', log_text, re.M)
+            or not re.search(rf'^\s*{stats["expected"]} passed\b', log_text, re.M)):
+        raise ValueError('浏览器结果存在遗漏或与日志不一致')
+    expected_specs = set(original['e2e_paths'])
+    argument_specs = {'tests/e2e/' + arg for arg in argv if isinstance(arg, str) and arg.endswith('.spec.ts')}
+    if argument_specs != expected_specs:
+        raise ValueError('浏览器执行范围与原计划不一致')
+    actual_specs, failed_specs = set(), set()
+    counts = {'expected': 0, 'unexpected': 0}
+    def visit(suite: dict, parent: str = '') -> None:
+        name = suite.get('file', parent)
+        for spec in suite.get('specs', []):
+            path = 'tests/e2e/' + spec.get('file', name)
+            actual_specs.add(path)
+            for test in spec.get('tests', []):
+                status, runs = test.get('status'), test.get('results', [])
+                if status not in counts or len(runs) != 1:
+                    raise ValueError('浏览器测试结果缺失或存在重试')
+                if status == 'expected' and runs[0].get('status') != 'passed':
+                    raise ValueError('浏览器通过记录不一致')
+                if status == 'unexpected':
+                    if runs[0].get('status') not in {'failed', 'timedOut'}:
+                        raise ValueError('浏览器失败记录不一致')
+                    failed_specs.add(path)
+                counts[status] += 1
+        for child in suite.get('suites', []):
+            visit(child, name)
+    for suite in data['suites']:
+        visit(suite)
+    if actual_specs != expected_specs or counts != {'expected': stats['expected'], 'unexpected': stats['unexpected']}:
+        raise ValueError('浏览器结果数量或规格不完整')
+    paths = [] if previous == commit else release_diff_paths(previous, commit)
+    if paths is None:
+        raise ValueError('无法确认浏览器续跑后的完整差异')
+    harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/test_release_local_contract.py',
+                'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md'}
+    if any(path not in harmless and not (path.startswith('tests/e2e/') and path.endswith('.spec.ts')) for path in paths):
+        raise ValueError('浏览器续跑后存在无法复用的变更')
+    failed_specs.update(path for path in paths if path.startswith('tests/e2e/'))
+    if not failed_specs or any(not (ROOT / path).is_file() for path in failed_specs):
+        raise ValueError('浏览器复测规格缺失')
+    return {'commit': previous, 'report': str(report.resolve()), 'report_sha256': sha256(report),
+            'log': str(log.resolve()), 'log_sha256': sha256(log), 'result': str(result.resolve()),
+            'result_sha256': sha256(result), 'paths': paths, 'e2e_paths': sorted(failed_specs)}
+
+
 def validate_resume_evidence(plan: dict, commit: str, version: str, production: dict) -> None:
     evidence = plan['resume']
-    if evidence != resume_evidence(Path(evidence['report']), Path(evidence['log']), commit, version, production):
+    expected = resume_evidence(Path(evidence['report']), Path(evidence['log']), commit, version, production)
+    if 'browser' in evidence:
+        browser = evidence['browser']
+        original = resume_evidence(Path(evidence['report']), Path(evidence['log']), browser['commit'], version, production)
+        checked = browser_resume_evidence(Path(browser['report']), Path(browser['log']), Path(browser['result']), commit, version, production, original)
+        expected['browser'] = checked
+        expected['e2e_paths'] = checked['e2e_paths']
+    if evidence != expected:
         raise ValueError('复用测试证据或范围发生变化')
 
 
@@ -944,6 +1032,10 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             f"| 复用报告 SHA256 | `{plan['resume']['report_sha256']}` |" if plan and plan.get('resume') else "| 复用报告 SHA256 | 无 |",
             f"| 复用日志 SHA256 | `{plan['resume']['log_sha256']}` |" if plan and plan.get('resume') else "| 复用日志 SHA256 | 无 |",
             f"| 浏览器复测规格 | {', '.join(plan['resume']['e2e_paths'])} |" if plan and plan.get('resume') else "| 浏览器复测规格 | 按测试计划 |",
+            f"| 浏览器复用提交 | `{plan['resume']['browser']['commit']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器复用提交 | 无 |",
+            f"| 浏览器报告 SHA256 | `{plan['resume']['browser']['report_sha256']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器报告 SHA256 | 无 |",
+            f"| 浏览器日志 SHA256 | `{plan['resume']['browser']['log_sha256']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器日志 SHA256 | 无 |",
+            f"| 浏览器结果 SHA256 | `{plan['resume']['browser']['result_sha256']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器结果 SHA256 | 无 |",
             "| 通道 | 本地发布 |",
             f"| 范围 | {backend_test}、{frontend_test}、{'浏览器 E2E' if '浏览器 E2E' in by_title else '无浏览器 E2E'}及发布预检 |",
             f"| 基准提交 | `{plan.get('base') or '线上提交无法确认' if plan else '未提供'}` |",
@@ -1162,10 +1254,13 @@ def main() -> int:
     parser.add_argument("--ssh-interface", default="en0", help="direct 模式的物理网卡，默认 en0")
     parser.add_argument("--resume-report", type=Path, help="复用的完整发布报告")
     parser.add_argument("--resume-log", type=Path, help="报告对应的完整执行日志")
+    parser.add_argument("--browser-resume-report", type=Path, help="上一轮浏览器续跑的报告")
+    parser.add_argument("--browser-resume-log", type=Path, help="上一轮浏览器续跑的日志")
+    parser.add_argument("--browser-resume-json", type=Path, help="上一轮 Playwright 结构化报告")
     args = parser.parse_args()
     production = select_production_route(args.ssh_route, args.ssh_interface)
     if args.action == "deploy":
-        if args.resume_report or args.resume_log:
+        if args.resume_report or args.resume_log or args.browser_resume_report or args.browser_resume_log or args.browser_resume_json:
             raise ValueError("部署时不能替换复用证据")
         if args.bundle is None:
             raise ValueError("deploy 需要指定本地发布包目录")
@@ -1186,6 +1281,19 @@ def main() -> int:
         if not args.resume_report or not args.resume_log or plan['mode'] != 'full':
             raise ValueError("复用需要完整报告、日志和全量发布计划")
         plan['resume'] = resume_evidence(args.resume_report, args.resume_log, commit, version, production)
+    browser_inputs = (args.browser_resume_report, args.browser_resume_log, args.browser_resume_json)
+    if any(browser_inputs):
+        if not all(browser_inputs) or 'resume' not in plan:
+            raise ValueError('浏览器续跑需要原始报告及完整的浏览器证据')
+        browser_report = args.browser_resume_report
+        browser_text = browser_report.read_text(encoding='utf-8')
+        matches = re.findall(r'^\| 候选提交 \| `([0-9a-f]{40})` \|$', browser_text, re.M)
+        if len(matches) != 1:
+            raise ValueError('浏览器报告缺少候选提交')
+        original = resume_evidence(args.resume_report, args.resume_log, matches[0], version, production)
+        browser = browser_resume_evidence(*browser_inputs, commit, version, production, original)
+        plan['resume']['browser'] = browser
+        plan['resume']['e2e_paths'] = browser['e2e_paths']
     versions = release_versions(commit, version, production)
     gates, schema_digest = run_gates(commit, version, plan, versions)
     if remote_state() != production:

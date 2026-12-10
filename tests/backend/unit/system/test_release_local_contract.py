@@ -1040,6 +1040,49 @@ Running 3 tests using 2 workers
         module.resume_evidence(report, log, current, '1.4.3', production)
 
 
+def test_browser_resume_binds_previous_scope_and_retests_failed_specs(tmp_path, monkeypatch):
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('release_browser_resume_contract', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    previous, current, base = 'c' * 40, 'a' * 40, 'b' * 40
+    original = {'commit': 'd' * 40, 'report_sha256': 'e' * 64, 'log_sha256': 'f' * 64,
+                'e2e_paths': ['tests/e2e/cross/orders-lifecycle.spec.ts', 'tests/e2e/system/visual.spec.ts']}
+    report = tmp_path / 'release-test-report.md'
+    report.write_text(f'''| ERP 版本 | `1.4.3` |
+| 风险等级 | P0 |
+| 候选提交 | `{previous}` |
+| 基准提交 | `{base}` |
+| 复用提交 | `{original['commit']}` |
+| 复用报告 SHA256 | `{original['report_sha256']}` |
+| 复用日志 SHA256 | `{original['log_sha256']}` |
+| 开始时间 | 2026-12-10T21:00:00+00:00 |
+| 结束时间 | 2026-12-10T21:05:00+00:00 |
+| 后端全量 | 复用通过 |
+| 前端全量 | 复用通过 |
+| 浏览器 E2E | 失败 |
+''')
+    log = tmp_path / 'browser.log'
+    log.write_text(f'线上版本: 1.4.2；候选版本: 1.4.3；提交: {previous}\n==> 浏览器 E2E\n  1 failed\n  1 passed\n全量测试报告：{report.resolve()}\n')
+    result = tmp_path / 'playwright.json'
+    result.write_text(json.dumps({'config': {'argv': ['playwright', 'test', 'cross/orders-lifecycle.spec.ts', 'system/visual.spec.ts']},
+        'stats': {'expected': 1, 'unexpected': 1, 'skipped': 0, 'flaky': 0, 'startTime': '2026-12-10T21:01:00Z', 'duration': 2000},
+        'suites': [
+            {'file': 'cross/orders-lifecycle.spec.ts', 'specs': [{'tests': [{'status': 'unexpected', 'results': [{'status': 'failed'}]}]}]},
+            {'file': 'system/visual.spec.ts', 'specs': [{'tests': [{'status': 'expected', 'results': [{'status': 'passed'}]}]}]},
+        ]}))
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['tests/e2e/cross/orders-lifecycle.spec.ts', 'scripts/ops/local_release.py'])
+    evidence = module.browser_resume_evidence(report, log, result, current, '1.4.3', {'commit': base, 'version': '1.4.2'}, original)
+    assert evidence['commit'] == previous
+    assert evidence['e2e_paths'] == ['tests/e2e/cross/orders-lifecycle.spec.ts']
+    data = json.loads(result.read_text())
+    data['stats']['skipped'] = 1
+    result.write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        module.browser_resume_evidence(report, log, result, current, '1.4.3', {'commit': base, 'version': '1.4.2'}, original)
+
+
 def test_release_diff_uses_ancestor_and_includes_both_sides_of_rename(tmp_path, monkeypatch):
     import importlib.util
     spec = importlib.util.spec_from_file_location('release_git_diff', PROJECT_ROOT / 'scripts/ops/local_release.py')

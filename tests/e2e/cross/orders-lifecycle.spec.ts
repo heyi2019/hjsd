@@ -367,6 +367,8 @@ test("提号入库直接保存新日期后，库存列表和操作明细都保�
   await expect(row.getByText(expected, { exact: true })).toBeVisible();
 
   await page.goto("/#/business/inventory");
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(order.order_no);
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).press("Enter");
   const stock = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
   await expect(stock.getByText(expected, { exact: true })).toBeVisible();
   await stock.getByRole("cell", { name: order.order_no, exact: true }).click();

@@ -76,7 +76,7 @@ export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow }: {
       </Descriptions>
     </> : null}
     <Typography.Text strong>操作明细</Typography.Text>
-    <DataTable<OrderEvent> size="small" rowKey="event_no" rows={order.events ?? []} page={1} pageSize={10} total={order.events?.length ?? 0} onPageChange={() => undefined} columns={[
+    <DataTable<OrderEvent> size="small" rowKey="event_no" rows={order.events ?? []} page={1} pageSize={10} total={order.events?.length ?? 0} onPageChange={() => undefined} h5Summary={["event_type", "amount", "occurred_on"]} columns={[
       { title: "动作", dataIndex: "event_type", render: (value: string) => configurableLabel("ORDER_EVENT_TYPE", value) },
       { title: "日期", dataIndex: "occurred_on" },
       { title: "金额", dataIndex: "amount", align: "right", render: (value: string) => money(value) },
@@ -84,7 +84,7 @@ export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow }: {
       { title: "备注", dataIndex: "note", render: (value: string | null) => value || "-" },
     ]} />
     <Typography.Text strong>资金明细</Typography.Text>
-    <DataTable<OrderCashflow> size="small" rowKey="flow_no" rows={order.cashflows ?? []} page={1} pageSize={10} total={order.cashflows?.length ?? 0} onPageChange={() => undefined} columns={[
+    <DataTable<OrderCashflow> size="small" rowKey="flow_no" rows={order.cashflows ?? []} page={1} pageSize={10} total={order.cashflows?.length ?? 0} onPageChange={() => undefined} h5Summary={["flow_no", "direction", "amount", "occurred_on"]} columns={[
       { title: "流水号", dataIndex: "flow_no" },
       { title: "日期", dataIndex: "occurred_on" },
       { title: "方向", dataIndex: "direction", render: (value: string) => configurableLabel("FUND_FLOW_DIRECTION", value) },
@@ -92,7 +92,7 @@ export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow }: {
       { title: "备注", dataIndex: "note", render: (value: string | null) => value || "-" },
     ]} />
     <Typography.Text strong>返点明细</Typography.Text>
-    <DataTable<OrderRebate> size="small" rowKey="rebate_no" rows={order.rebates ?? []} page={1} pageSize={10} total={order.rebates?.length ?? 0} onPageChange={() => undefined} columns={[
+    <DataTable<OrderRebate> size="small" rowKey="rebate_no" rows={order.rebates ?? []} page={1} pageSize={10} total={order.rebates?.length ?? 0} onPageChange={() => undefined} h5Summary={["rebate_no", "rebate_type", "amount", "collected_on"]} columns={[
       { title: "返点单号", dataIndex: "rebate_no" },
       { title: "类型", dataIndex: "rebate_type", render: (value: string) => configurableLabel("REBATE_TYPE", value) },
       { title: "收到日期", dataIndex: "collected_on" },

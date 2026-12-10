@@ -345,8 +345,9 @@ describe("ReportsPage：经营中心报表", () => {
   it("只加载当前入口的报表，切回我的收益时不重拉原标签", async () => {
     const { rerender } = renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
-    await waitFor(() => expect(vi.mocked(reportsApi.monthlyPnl)).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(reportsApi.businessPnl)).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(vi.mocked(reportsApi.dataCenter)).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
+    expect(vi.mocked(reportsApi.businessPnl)).not.toHaveBeenCalled();
     expect(vi.mocked(reportsApi.commission)).not.toHaveBeenCalled();
     expect(vi.mocked(reportsApi.orderProfit)).not.toHaveBeenCalled();
     expect(vi.mocked(poolsApi.list)).not.toHaveBeenCalled();
@@ -523,8 +524,7 @@ describe("ReportsPage：经营中心报表", () => {
     renderLight(<ReportsPage />, { user: "admin" });
 
     expect(await screen.findByText("当期配置读取失败，请重试")).toBeVisible();
-    expect(screen.getByText("所选区间无数据")).not.toBeVisible();
-    expect(screen.getByText("所选区间无业务数据")).not.toBeVisible();
+    expect(vi.mocked(reportsApi.dataCenter)).not.toHaveBeenCalled();
     expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
     expect(vi.mocked(reportsApi.businessPnl)).not.toHaveBeenCalled();
   });
@@ -537,7 +537,7 @@ describe("ReportsPage：经营中心报表", () => {
     expect(vi.mocked(reportsApi.monthlyPnl)).not.toHaveBeenCalled();
     expect(vi.mocked(reportsApi.businessPnl)).not.toHaveBeenCalled();
     await ui.click(screen.getByRole("button", { name: /重新加载/ }));
-    await waitFor(() => expect(vi.mocked(reportsApi.monthlyPnl)).toHaveBeenCalled());
+    await waitFor(() => expect(vi.mocked(reportsApi.dataCenter)).toHaveBeenCalled());
   });
 
   it.each([
@@ -632,16 +632,17 @@ describe("ReportsPage：经营中心报表", () => {
     ));
   });
 
-  it("四个 Tab 齐全（经营损益合并月度与业务报表）", async () => {
+  it("经营中心展示业务分析与各报表入口", async () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
     expect(Array.from(screen.getAllByRole("tab")).map((tab) => tab.textContent)).toEqual([
-      "数据中心",
+      "经营总览",
+      "业务分析",
       "订单利润",
       "分润对账",
       "经营损益",
     ]);
-    for (const label of ["经营损益", "分润对账", "订单利润", "数据中心"]) {
+    for (const label of ["经营损益", "分润对账", "订单利润", "经营总览", "业务分析"]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
     expect(screen.queryByRole("tab", { name: "月度损益" })).toBeNull();
@@ -654,9 +655,19 @@ describe("ReportsPage：经营中心报表", () => {
   it("数据中心 Tab：渲染资金统计与订单入口卡，点击入口卡跳业务中心", async () => {
     const onNavigate = vi.fn();
     renderLight(<ReportsPage onNavigate={onNavigate} />, { user: "admin" });
-    await gotoTab("数据中心");
+    await gotoTab("经营总览");
     expect(await screen.findByText("经营利润")).toBeInTheDocument();
     expect(document.querySelectorAll(".ant-tabs-tabpane-active .ant-picker-input")).toHaveLength(2);
+    await ui.click(screen.getByRole("button", { name: "查看订单利润" }));
+    expect(screen.getByRole("tab", { name: "订单利润" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(reportsApi.orderProfit).toHaveBeenLastCalledWith({ ...currentReportPeriod(), ...firstReportPage }));
+    await gotoTab("经营总览");
+    await ui.click(screen.getByRole("button", { name: "查看经营损益" }));
+    expect(screen.getByRole("tab", { name: "经营损益" })).toHaveAttribute("aria-selected", "true");
+    await gotoTab("经营总览");
+    await ui.click(screen.getByRole("button", { name: "查看分润对账" }));
+    expect(screen.getByRole("tab", { name: "分润对账" })).toHaveAttribute("aria-selected", "true");
+    await gotoTab("经营总览");
     await ui.click(screen.getByRole("button", { name: /订单总数/ }));
     const period = currentReportPeriod();
     expect(onNavigate).toHaveBeenCalledWith(`business/ledger?trade_date_from=${period.from}&trade_date_to=${period.to}`);
@@ -702,28 +713,36 @@ describe("ReportsPage：经营中心报表", () => {
 describe("ReportsPage：各报表渲染与错误态", () => {
   it("业务级损益分别展示业务模式与业务类型", async () => {
     resolveMock(vi.mocked(reportsApi.businessPnl), reportResponse([
-      { order_type: "TH", business_mode: "DISTRIBUTION", business_type: "PICKUP", main_income: "800.00", cost: "300.00", main_profit: "500.00" },
+      { order_type: "TH", business_mode: "DISTRIBUTION", business_type: "PICKUP", order_count: 3, main_income: "800.00", cost: "300.00", main_profit: "500.00" },
     ], {}));
     renderLight(<BusinessPnl range={{ params: {}, picker: null }} />, { user: "admin" });
     expect(await screen.findByText("提号（TH）")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "业务模式" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "业务类型" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "已核算订单数" })).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByText("分销")).toBeInTheDocument();
   });
 
-  it("经营损益：同时渲染月度趋势与业务拆分", async () => {
+  it("经营损益与业务分析分别展示月度和业务数据", async () => {
     resolveMockOnce(vi.mocked(reportsApi.monthlyPnl), reportResponse([
-      { month: "2026-09", sales_income: "2000.00", studio_other_income: "75.00", cost: "500.00", operating_expense: "100.00", rebate_income: "50.00", operating_profit: "1475.00" },
+      { month: "2026-09", net_profit: "1475.00", sales_income: "2000.00", studio_other_income: "75.00", cost: "500.00", operating_expense: "100.00", rebate_income: "50.00", operating_profit: "1475.00" },
+      { month: "2026-10", net_profit: "-40.00", sales_income: "0", studio_other_income: "0", cost: "40.00", operating_expense: "0", rebate_income: "0", operating_profit: "-40.00" },
+      { month: "2027-01", net_profit: "10.00", sales_income: "10.00", studio_other_income: "0", cost: "0", operating_expense: "0", rebate_income: "0", operating_profit: "10.00" },
     ], {}));
     resolveMock(vi.mocked(reportsApi.businessPnl), reportResponse([
       { order_type: "HS", main_income: "800.00", cost: "300.00", main_profit: "500.00" },
     ], {}));
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("经营损益");
-    expect(await screen.findByText("2026-09")).toBeInTheDocument();
+    expect((await screen.findAllByText("2026-09")).length).toBeGreaterThan(0);
+    expect(screen.getByRole("img", { name: /净利润趋势/ })).toHaveTextContent("2026-10：-40.00");
+    expect(Array.from(screen.getByRole("img", { name: /净利润趋势/ }).querySelectorAll("circle")).map((point) => point.getAttribute("cx"))).toEqual(["30", "165", "570"]);
+    expect(screen.getByRole("img", { name: /净利润趋势/ }).querySelectorAll(".profit-trend__line--gap")).toHaveLength(1);
     expect(screen.getAllByText("2,000.00").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("工作室其他收入")).toBeInTheDocument();
     expect(screen.getByText("75.00")).toBeInTheDocument();
+    await gotoTab("业务分析");
     expect(await screen.findByText(/HS/)).toBeInTheDocument();
     expect(screen.getAllByText("800.00").length).toBeGreaterThanOrEqual(1);
   });

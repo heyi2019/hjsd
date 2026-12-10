@@ -15,6 +15,8 @@ class ReportModel(BaseModel):
 class MonthlyPnlItemOut(ReportModel):
     month: str
     net_profit: Decimal
+    recognized_income: Decimal
+    recognized_expense: Decimal
     sales_income: Decimal
     studio_other_income: Decimal
     cost: Decimal
@@ -25,6 +27,8 @@ class MonthlyPnlItemOut(ReportModel):
 
 class MonthlyPnlTotalOut(ReportModel):
     net_profit: Decimal
+    recognized_income: Decimal
+    recognized_expense: Decimal
     sales_income: Decimal
     studio_other_income: Decimal
     cost: Decimal
@@ -75,14 +79,25 @@ class CommissionPersonOut(ReportModel):
     is_active: bool
 
 
+class CommissionPersonSummaryOut(ReportModel):
+    user_id: int
+    user_name: str
+    order_count: int
+    profit_base: Decimal
+
+
 class CommissionOut(ReportModel):
     order_groups: list[CommissionOrderGroupOut]
     people: list[CommissionPersonOut]
+    people_summary: list[CommissionPersonSummaryOut]
+    pending_order_count: int
+    unconfigured_order_count: int
     total: CommissionTotalOut
 
 
 class BusinessPnlItemOut(ReportModel):
     order_type: str
+    order_count: int
     business_mode: str | None = None
     business_type: str | None = None
     value_added_service: str | None = None
@@ -92,6 +107,7 @@ class BusinessPnlItemOut(ReportModel):
 
 
 class BusinessPnlTotalOut(ReportModel):
+    order_count: int
     main_income: Decimal
     cost: Decimal
     main_profit: Decimal
@@ -129,6 +145,8 @@ class FinanceOverviewOut(BaseModel):
 
 class DataCenterOut(ReportModel):
     net_profit: Decimal
+    recognized_income: Decimal
+    recognized_expense: Decimal
     order_count: int
     active_order_count: int
     sold_cost: Decimal

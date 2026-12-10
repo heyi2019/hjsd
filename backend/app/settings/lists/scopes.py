@@ -254,6 +254,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         columns=(
             ListColumn("business_mode", "业务模式"),
             ListColumn("order_type", "业务类型", value_set="ORDER_BUSINESS"),
+            ListColumn("order_count", "已核算订单数"),
             ListColumn("main_income", "主营收入"),
             ListColumn("cost", "成本"),
             ListColumn("main_profit", "主营毛利"),

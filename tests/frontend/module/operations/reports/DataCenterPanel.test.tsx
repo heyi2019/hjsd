@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
@@ -20,6 +20,8 @@ const summary = dataCenterSummary({
   studio_other_income: "20.00",
   profit: "50.00",
   net_profit: "80.00",
+  recognized_income: "180.00",
+  recognized_expense: "100.00",
 });
 
 beforeEach(() => {
@@ -55,6 +57,14 @@ describe("DataCenterPanel：经营指标", () => {
     expect(screen.getByText("订单利润 + 工作室其他收入 − 工作室成本 = 经营利润")).toBeInTheDocument();
     expect(screen.getByText(/部分押金可能已包含在在途成本中/)).toBeInTheDocument();
     expect(screen.getByText(/净利润包含符合条件的其他独立收支/)).toBeInTheDocument();
+    const period = screen.getByRole("region", { name: "期间经营" });
+    const position = screen.getByRole("region", { name: "库存与押金" });
+    expect(within(period).getByText("净利润")).toBeInTheDocument();
+    expect(within(period).getByText("核算收入").closest(".ui-stat")).toHaveTextContent("180.00");
+    expect(within(period).getByText("核算支出").closest(".ui-stat")).toHaveTextContent("100.00");
+    expect(within(position).getByText("在途成本")).toBeInTheDocument();
+    expect(within(position).getByText("所选期间入库、当前仍在库")).toBeInTheDocument();
+    expect(within(position).getByText(/截至今日/)).toBeInTheDocument();
   });
 
   it("日期范围只传给经营指标接口", async () => {

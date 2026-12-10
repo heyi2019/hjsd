@@ -137,6 +137,8 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
         "studio_other_income": "20.00",
         "profit": "50.00",
         "net_profit": "50.00",
+        "recognized_income": "180.00",
+        "recognized_expense": "130.00",
     }
 
     installment_order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")

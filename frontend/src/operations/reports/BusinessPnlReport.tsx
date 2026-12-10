@@ -32,6 +32,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       width: 120,
       render: (v: string, row) => `${row.business_type ? BUSINESS_TYPE_LABEL[row.business_type] ?? row.business_type : ORDER_TYPE_LABEL[v] ?? v}（${v}）`,
     },
+    { title: "已核算订单数", dataIndex: "order_count", align: "right", render: (v: number | undefined) => v ?? "—" },
     { title: "主营收入", dataIndex: "main_income", align: "right", render: (v: string) => <MoneyText value={v} /> },
     { title: "成本", dataIndex: "cost", align: "right", render: (v: string) => <MoneyText value={v} />},
     {
@@ -52,13 +53,14 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
     >
       <StatRow
         items={[
+          { label: "已核算订单数", kind: "count", amount: data?.total.order_count == null ? "—" : String(data.total.order_count), hint: "按利润核算日期统计" },
           { label: "主营收入", amount: data?.total.main_income ?? "-" },
           { label: "成本合计", amount: data?.total.cost ?? "-" },
           { label: "主营利润", amount: data?.total.main_profit ?? "-", tone: "auto" },
         ]}
       />
       <DataTable<BusinessPnlRow>
-        h5Summary={["order_type", "main_profit", "business_mode", "main_income", "cost"]}
+        h5Summary={["order_type", "main_profit", "order_count", "business_mode", "main_income", "cost"]}
         columns={arrangeBusinessPnl(columns)}
         rows={data?.items ?? []}
         loading={loading}

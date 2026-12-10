@@ -49,6 +49,9 @@ export interface CommissionReport {
   total: { order_count: number; profit_base: string };
   order_groups: CommissionOrderGroup[];
   people: { user_id: number; user_name: string; is_active: boolean }[];
+  people_summary?: { user_id: number; user_name: string; order_count: number; profit_base: string }[];
+  pending_order_count?: number;
+  unconfigured_order_count?: number;
 }
 
 export interface BusinessPnlRow {
@@ -68,6 +71,8 @@ export interface BusinessPnlReport {
 
 export interface DataCenterSummary {
   net_profit: string;
+  recognized_income?: string;
+  recognized_expense?: string;
   order_count: number;
   active_order_count: number;
   sold_cost: string;

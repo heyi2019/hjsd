@@ -14,12 +14,13 @@ import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import { Commission } from "./reports/CommissionReport";
 import { OrderProfit } from "./reports/OrderProfitReport";
 import { OperatingPnl } from "./reports/OperatingPnlReport";
+import { BusinessPnl } from "./reports/BusinessPnlReport";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
 
 export function ReportsPage({ onNavigate, active = true, initialReportTab, initialReportFrom, initialReportTo, initialReportAll = false }: { onNavigate?: (key: string) => void; active?: boolean; initialReportTab?: "commission" | "my-earnings"; initialReportFrom?: string; initialReportTo?: string; initialReportAll?: boolean }) {
   const mobile = useH5Viewport();
   const [myEarnings, setMyEarnings] = useState(initialReportTab === "my-earnings");
-  const [activeTab, setActiveTab] = useState(initialReportTab === "commission" || myEarnings ? "commission" : "pnl");
+  const [activeTab, setActiveTab] = useState(initialReportTab === "commission" || myEarnings ? "commission" : "data-center");
   const periodState = useBusinessPeriod();
   const entryKey = JSON.stringify([initialReportTab, initialReportFrom, initialReportTo, initialReportAll]);
   const [appliedEntry, setAppliedEntry] = useState<string | null>(null);
@@ -46,7 +47,8 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     showAll: periodState.useAllPeriods,
   };
   const tabItems = [
-    { key: "data-center", label: "数据中心", render: () => <DataCenterPanel onNavigate={onNavigate} range={reportRange} /> },
+    { key: "data-center", label: "经营总览", render: () => <DataCenterPanel onNavigate={onNavigate} onOpenReport={(tab) => { if (tab === "commission") setMyEarnings(false); setActiveTab(tab); }} range={reportRange} /> },
+    { key: "business-pnl", label: "业务分析", render: () => <BusinessPnl range={reportRange} /> },
     { key: "profit", label: "订单利润", render: () => <OrderProfit range={reportRange} /> },
     { key: "commission", label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
     { key: "pnl", label: "经营损益", render: () => <OperatingPnl range={reportRange} /> },

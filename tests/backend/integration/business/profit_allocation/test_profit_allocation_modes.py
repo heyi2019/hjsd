@@ -251,6 +251,8 @@ def test_legacy_company_only_partial_rate_is_excluded_from_confirmed_total(seede
     assert report["order_groups"][0]["needs_adjustment"] is True
     assert report["order_groups"][0]["profit_base"] is None
     assert report["total"]["profit_base"] == Decimal("0.00")
+    assert report["pending_order_count"] == 1
+    assert report["people_summary"] == []
 
 
 def test_legacy_missing_company_rate_is_unconfigured_in_commission(seeded_db, seeded_client, headers):
@@ -263,6 +265,8 @@ def test_legacy_missing_company_rate_is_unconfigured_in_commission(seeded_db, se
     assert group["allocation_unconfigured"] is True
     assert group["profit_base"] is None
     assert Decimal(response.json()["total"]["profit_base"]) == Decimal("0")
+    assert response.json()["unconfigured_order_count"] == 1
+    assert response.json()["people_summary"] == []
     from app.core.security import CurrentUser
     from app.operations.reports.commission import personal_commission_total
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")

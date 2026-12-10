@@ -51,7 +51,9 @@ def business_pnl_report(
 
     revenue: dict[str, Decimal] = defaultdict(lambda: ZERO)
     cost: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    order_counts: dict[str, int] = defaultdict(int)
     for order_id, order_type in order_rows:
+        order_counts[order_type] += 1
         if order_id not in cashflow_by_order:
             continue
         income, expense, _buy = cashflow_by_order[order_id]
@@ -59,7 +61,7 @@ def business_pnl_report(
         cost[order_type] += expense
 
     items = []
-    for order_type in sorted(set(revenue) | set(cost)):
+    for order_type in sorted(order_counts):
         income = revenue[order_type]
         direct = cost[order_type]
         gross_profit = income - direct
@@ -72,6 +74,7 @@ def business_pnl_report(
             {
                 "order_type": order_type,
                 **classification,
+                "order_count": order_counts[order_type],
                 "main_income": income,
                 "cost": direct,
                 "main_profit": gross_profit,
@@ -80,6 +83,7 @@ def business_pnl_report(
     return {
         "items": items,
         "total": {
+            "order_count": sum(order_counts.values()),
             "main_income": _sum_report_field(items, "main_income"),
             "cost": _sum_report_field(items, "cost"),
             "main_profit": _sum_report_field(items, "main_profit"),

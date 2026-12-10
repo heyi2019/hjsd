@@ -87,6 +87,7 @@ def data_center_summary(
     )
     studio_other_income = to_money(sum((income for income, _expense in studio.values()), ZERO))
     studio_cost = to_money(sum((expense for _income, expense in studio.values()), ZERO))
+    monthly_total = monthly_pnl_report(session, from_date=from_date, to_date=to_date, user=user)["total"]
 
     return {
         "order_count": order_count,
@@ -98,5 +99,7 @@ def data_center_summary(
         "account_sale_profit": to_money(account_sale_profit),
         "studio_other_income": studio_other_income,
         "profit": to_money(account_sale_profit + studio_other_income - studio_cost),
-        "net_profit": monthly_pnl_report(session, from_date=from_date, to_date=to_date, user=user)["total"]["net_profit"],
+        "net_profit": monthly_total["net_profit"],
+        "recognized_income": monthly_total["recognized_income"],
+        "recognized_expense": monthly_total["recognized_expense"],
     }

@@ -35,7 +35,8 @@ const CENTERS: Array<{ nav: string; tabs?: string[]; dynamic?: boolean }> = [
       "经营损益",
       "分润对账",
       "订单利润",
-      "数据中心",
+      "经营总览",
+      "业务分析",
     ],
   },
   {

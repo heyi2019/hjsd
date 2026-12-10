@@ -133,8 +133,13 @@ def monthly_pnl_report(
 
     # 当期净利润：已售订单按售出月归期，其他收支按实际发生月；押金和内部划转排除。
     net_profit: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    recognized_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    recognized_expense: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for order_id, (income, expense, _account_cost) in totals.items():
-        net_profit[_month_key(sale_dates[order_id])] += income - expense
+        month = _month_key(sale_dates[order_id])
+        net_profit[month] += income - expense
+        recognized_income[month] += income
+        recognized_expense[month] += expense
 
     excluded = (CashflowSourceType.DEPOSIT.value, CashflowSourceType.TRANSFER.value)
     unlinked_filters = [Cashflow.order_id.is_(None)]
@@ -161,7 +166,12 @@ def monthly_pnl_report(
             # 订单总额已经含押金占用/退回，只需把这部分从净利润中移除。
             if is_excluded and (flow.accounting_attribute != AccountingAttribute.DEPOSIT.value
                                 or flow.direction == Direction.IN.value or flow.category == "DEPOSIT_HOLD"):
-                net_profit[_month_key(sale_dates[flow.order_id])] -= signed
+                month = _month_key(sale_dates[flow.order_id])
+                net_profit[month] -= signed
+                if flow.direction == Direction.IN.value:
+                    recognized_income[month] -= to_money_or_zero(flow.amount)
+                else:
+                    recognized_expense[month] -= to_money_or_zero(flow.amount)
         elif not is_excluded:
             if pool_ids is not None and flow.pool_id not in pool_ids:
                 continue
@@ -169,7 +179,12 @@ def monthly_pnl_report(
                 continue
             if to_date is not None and flow.occurred_on > to_date:
                 continue
-            net_profit[_month_key(flow.occurred_on)] += signed
+            month = _month_key(flow.occurred_on)
+            net_profit[month] += signed
+            if flow.direction == Direction.IN.value:
+                recognized_income[month] += to_money_or_zero(flow.amount)
+            else:
+                recognized_expense[month] += to_money_or_zero(flow.amount)
 
     for bucket in (revenue, cost, operating, rebate_income, studio_income):
         for month in list(bucket):
@@ -186,6 +201,8 @@ def monthly_pnl_report(
             {
                 "month": month,
                 "net_profit": net_profit[month],
+                "recognized_income": recognized_income[month],
+                "recognized_expense": recognized_expense[month],
                 "sales_income": income,
                 "studio_other_income": studio_income[month],
                 "cost": month_cost,
@@ -199,6 +216,8 @@ def monthly_pnl_report(
         "items": items,
         "total": {
             "net_profit": _sum_report_field(items, "net_profit"),
+            "recognized_income": _sum_report_field(items, "recognized_income"),
+            "recognized_expense": _sum_report_field(items, "recognized_expense"),
             "sales_income": _sum_report_field(items, "sales_income"),
             "studio_other_income": _sum_report_field(items, "studio_other_income"),
             "cost": _sum_report_field(items, "cost"),

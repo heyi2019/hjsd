@@ -212,12 +212,14 @@ class TestMonthlyPnl:
         assert october["operating_expense"] == Decimal("30.00")
         assert october["operating_profit"] == Decimal("50.00")
         assert october["net_profit"] == Decimal("50.00")
+        assert (october["recognized_income"], october["recognized_expense"]) == (Decimal("180.00"), Decimal("130.00"))
 
         november = _month_item(monthly_pnl_report(seeded_db, from_date=later, to_date=later), "2026-11")
         assert november["studio_other_income"] == Decimal("-20.00")
         assert november["operating_expense"] == Decimal("-30.00")
         assert november["operating_profit"] == Decimal("10.00")
         assert november["net_profit"] == Decimal("10.00")
+        assert (november["recognized_income"], november["recognized_expense"]) == (Decimal("30.00"), Decimal("20.00"))
 
         for day, income, cost, profit in (
             (D, "20.00", "30.00", "50.00"),
@@ -436,9 +438,13 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     report = monthly_pnl_report(seeded_db)
     assert _month_item(report, '2026-10')['net_profit'] == Decimal('80')
     assert report['total']['net_profit'] == Decimal('80')
+    assert report['total']['recognized_income'] == Decimal('180')
+    assert report['total']['recognized_expense'] == Decimal('100')
     response = seeded_client.get('/api/reports/data-center', params={'from': '2026-10-01', 'to': '2026-10-31'}, headers=headers)
     assert response.status_code == 200, response.text
     assert Decimal(response.json()['net_profit']) == Decimal('80')
+    assert Decimal(response.json()['recognized_income']) == Decimal('180')
+    assert Decimal(response.json()['recognized_expense']) == Decimal('100')
 
 
 def test_deleted_studio_expense_is_removed_from_period_net_profit(seeded_db, seeded_client, headers):

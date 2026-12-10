@@ -199,6 +199,27 @@ def commission_reconciliation(
         ZERO,
     )
     order_count = len(order_groups)
+    person_totals: dict[int, dict[str, Any]] = {}
+    for group in order_groups:
+        for detail in group["orders"]:
+            person_id = detail["user_id"]
+            if person_id is None or detail["profit_base"] is None:
+                continue
+            person = person_totals.setdefault(person_id, {
+                "user_id": person_id,
+                "user_name": detail["user_name"] or f"人员{person_id}",
+                "profit_base": ZERO,
+                "order_ids": set(),
+            })
+            person["profit_base"] += detail["profit_base"]
+            person["order_ids"].add(group["order_id"])
+    people_summary = [
+        {"user_id": person["user_id"], "user_name": person["user_name"],
+         "profit_base": person["profit_base"], "order_count": len(person["order_ids"])}
+        for _, person in sorted(person_totals.items())
+    ]
+    pending_count = sum(bool(group["needs_adjustment"]) for group in order_groups)
+    unconfigured_count = sum(bool(group["allocation_unconfigured"]) for group in order_groups)
     if limit is not None:
         order_groups.sort(
             key=lambda group: (str(group["outbound_date"] or group["inventory_date"] or ""), group["order_id"]),
@@ -208,6 +229,9 @@ def commission_reconciliation(
     return {
         "order_groups": order_groups,
         "people": people,
+        "people_summary": people_summary,
+        "pending_order_count": pending_count,
+        "unconfigured_order_count": unconfigured_count,
         "total": {
             "order_count": order_count,
             "profit_base": total_profit_base,

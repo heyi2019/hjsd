@@ -1,5 +1,5 @@
 /** 数据中心：订单、三类成本与利润构成总览；资金明细仍归资金中心负责。 */
-import { Card, Space } from "antd";
+import { Button, Card, Space } from "antd";
 import { useCallback } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { reportsApi } from "../../shared/api/reports.api";
@@ -13,7 +13,7 @@ import {
   StatRow,
 } from "../../shared/ui";
 
-export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; range?: ReportRange }) {
+export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onOpenReport?: (tab: "profit" | "pnl" | "commission") => void; range?: ReportRange }) {
   const mobile = useH5Viewport();
   const from = range?.params.from;
   const to = range?.params.to;
@@ -41,12 +41,14 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
   };
 
   return (
-    <Card className="glass report-data-center" title={<h2 className="ui-card-heading">数据中心</h2>}>
+    <Card className="glass report-data-center" title={<h2 className="ui-card-heading">经营总览</h2>}>
     <section className="ui-stack">
       <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />
 
       {range ? <Space className="ui-filter-bar">{range.picker}</Space> : null}
 
+      <section className="ui-stack" aria-label="期间经营">
+      <h3>期间经营</h3>
       <EntryRow>
         <EntryCard
           title="订单总数"
@@ -63,23 +65,36 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
         />
       </EntryRow>
 
+      <StatRow items={[
+        { label: "核算收入", amount: summary?.recognized_income ?? "—" },
+        { label: "核算支出", amount: summary?.recognized_expense ?? "—" },
+        { label: "净利润", amount: summary?.net_profit ?? "—", tone: "auto" },
+      ]} />
+      <p className="muted">核算收入 − 核算支出 = 净利润；排除押金和内部划转，包含符合利润口径的非现金项目。</p>
+      {onOpenReport ? <Space wrap>
+        <Button onClick={() => onOpenReport("profit")}>查看订单利润</Button>
+        <Button onClick={() => onOpenReport("pnl")}>查看经营损益</Button>
+        <Button onClick={() => onOpenReport("commission")}>查看分润对账</Button>
+      </Space> : null}
+      </section>
+
+      <section className="ui-stack" aria-label="库存与押金">
+        <h3>库存与押金</h3>
+        <StatRow items={[
+          { label: "在途成本", amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库、当前仍在库" },
+          { label: "押金占用", amount: summary?.deposit_held ?? "—", hint: "截至今日；部分押金可能已包含在在途成本中" },
+        ]} />
+      </section>
+
       {mobile ? <StatRow
         items={[
           { label: "售出成本", amount: summary?.sold_cost ?? "—" },
-          { label: "在途成本", amount: summary?.in_transit_cost ?? "—" },
-          { label: "押金占用", amount: summary?.deposit_held ?? "—" },
           { label: "工作室成本", amount: summary?.studio_cost ?? "—" },
           { label: "订单利润", amount: summary?.account_sale_profit ?? "—", tone: "auto" },
           { label: "工作室其他收入", amount: summary?.studio_other_income ?? "—", tone: "auto" },
           { label: "利润", amount: summary?.profit ?? "—", tone: "auto" },
-          { label: "当期净利润", amount: summary?.net_profit ?? "—", tone: "auto" },
         ]}
       /> : <>
-        <StatRow items={[
-          { label: "净利润", amount: summary?.net_profit ?? "—", tone: "auto" },
-          { label: "在途成本", amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库、当前仍在库" },
-          { label: "押金占用", amount: summary?.deposit_held ?? "—", hint: "截至今日；部分押金可能已包含在在途成本中" },
-        ]} />
         <h3>利润构成</h3>
         <p className="muted">订单利润 + 工作室其他收入 − 工作室成本 = 经营利润</p>
         <StatRow items={[

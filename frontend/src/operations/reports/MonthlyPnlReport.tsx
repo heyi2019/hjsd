@@ -10,6 +10,7 @@ import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { ReportEmpty, type ReportRange, useReport } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
+import { ProfitTrendChart } from "./ProfitTrendChart";
 
 export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
   const { params, picker } = range;
@@ -51,6 +52,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
           { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
       />
+      {data ? <ProfitTrendChart rows={data.items} /> : null}
       <DataTable<MonthlyPnlRow>
         h5Summary={["month", "net_profit", "sales_income", "cost"]}
         columns={arrangeMonthlyPnl(columns)}

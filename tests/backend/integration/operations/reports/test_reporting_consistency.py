@@ -285,6 +285,8 @@ def test_installment_profit_waits_for_finished_contract(seeded_db, seeded_client
         assert summary["account_sale_profit"] == (Decimal("-40") if finished else 0), status
         assert summary["sold_cost"] == Decimal("100"), status
         assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)["total"]["net_profit"] == (Decimal("-40") if finished else 0), status
+        assert summary["recognized_income"] == (Decimal("60") if finished else 0), status
+        assert summary["recognized_expense"] == (Decimal("100") if finished else 0), status
     contract.status = "CANCELLED"
     seeded_db.flush()
     assert order_profit_detail(seeded_db)["items"] == []
@@ -344,6 +346,8 @@ def test_business_pnl_and_order_profit_detail_agree_on_profit(seeded_db):
     assert business_report["total"]["main_income"] == detail["total"]["income"]
     assert business_report["total"]["cost"] == detail["total"]["cost"]
     assert business_report["total"]["main_profit"] == detail["total"]["net_profit"]
+    assert business_report["total"]["order_count"] == 1
+    assert next(row for row in business_report["items"] if row["order_type"] == "TH")["order_count"] == 1
     # 历史无流水区间不应显示现存订单的业务类型。
     assert business_pnl_report(seeded_db, from_date=date(2000, 1, 1), to_date=date(2000, 1, 31))["items"] == []
     create_cashflow(

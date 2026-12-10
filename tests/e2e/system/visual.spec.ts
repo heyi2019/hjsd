@@ -342,6 +342,7 @@ test.describe("UI visual baseline", () => {
     test("窄屏可从日历跨月设置两张损益报表的周期", async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto("/#/operations");
+      await page.getByRole("tab", { name: "经营损益" }).click();
       const panel = page.getByRole("tabpanel", { name: "经营损益" });
       await panel.getByRole("button", { name: "全部", exact: true }).click();
       await panel.getByPlaceholder("开始日期").tap();
@@ -357,25 +358,37 @@ test.describe("UI visual baseline", () => {
       const from = (await day(0).getAttribute("title"))!;
       const to = (await day(1).getAttribute("title"))!;
       await day(0).tap();
-      const queries = ["monthly-pnl", "business-pnl"].map((name) => page.waitForRequest((request) => {
+      const monthlyQuery = page.waitForRequest((request) => {
         const url = new URL(request.url());
-        return url.pathname.endsWith(`/reports/${name}`) && url.searchParams.get("from") === from && url.searchParams.get("to") === to;
-      }));
+        return url.pathname.endsWith("/reports/monthly-pnl") && url.searchParams.get("from") === from && url.searchParams.get("to") === to;
+      });
       await popup.locator(`td.ant-picker-cell-in-view[title="${to}"]`).tap();
-      await Promise.all(queries);
+      await monthlyQuery;
       await expect(panel.getByPlaceholder("结束日期")).toHaveValue(to);
+      const businessQuery = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return url.pathname.endsWith("/reports/business-pnl") && url.searchParams.get("from") === from && url.searchParams.get("to") === to;
+      });
+      await page.getByRole("tab", { name: "业务分析" }).tap();
+      await businessQuery;
+      await expect(page.getByRole("tabpanel", { name: "业务分析" }).getByPlaceholder("结束日期")).toHaveValue(to);
     });
 
     test("手机损益报表可以切换月度时序并在各自筛选中导出", async ({ page }) => {
       await page.goto("/#/operations");
-      const panel = page.getByRole("tabpanel", { name: "经营损益" });
+      await page.getByRole("tab", { name: "经营损益" }).click();
+      let panel = page.getByRole("tabpanel", { name: "经营损益" });
       const monthly = panel.locator(".ant-card").filter({ hasText: "月度经营损益" });
-      const business = panel.locator(".ant-card").filter({ hasText: "业务级损益" });
       await expect(panel.getByPlaceholder("开始日期")).toHaveCount(1);
       await monthly.getByRole("button", { name: "筛选", exact: true }).click();
       await monthly.getByRole("button", { name: "最旧在前" }).click();
       await monthly.getByRole("button", { name: "筛选 · 1" }).click();
-      for (const [card, report] of [[monthly, "monthly-pnl"], [business, "business-pnl"]] as const) {
+      for (const report of ["monthly-pnl", "business-pnl"] as const) {
+        if (report === "business-pnl") {
+          await page.getByRole("tab", { name: "业务分析" }).tap();
+          panel = page.getByRole("tabpanel", { name: "业务分析" });
+        }
+        const card = panel.locator(".ant-card").filter({ hasText: report === "monthly-pnl" ? "月度经营损益" : "业务级损益" });
         const button = card.getByRole("button", { name: /导出/ });
         const filters = card.getByRole("button", { name: /^筛选/ });
         await expectStatsAbove(card);
@@ -452,11 +465,11 @@ test.describe("UI visual baseline", () => {
 
     test("手机数据卡每行两张，长金额保留在卡片内", async ({ page }) => {
       await page.route("**/api/reports/data-center*", (route) => route.fulfill({ json: {
-        order_count: 10, active_order_count: 2, sold_cost: "9876543212345.67",
+        order_count: 10, active_order_count: 2, recognized_income: "9876543212345.67", sold_cost: "100.00",
       } }));
       await page.goto("/#/operations");
-      await page.getByRole("tab", { name: "数据中心", exact: true }).click();
-      const panel = page.getByRole("tabpanel", { name: "数据中心" });
+      await page.getByRole("tab", { name: "经营总览", exact: true }).click();
+      const panel = page.getByRole("tabpanel", { name: "经营总览" });
       const amount = panel.locator(".ui-money").first();
       await expect(amount).toContainText("345.67");
       for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {

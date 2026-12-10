@@ -6,7 +6,7 @@ import { ReportsPage } from "@/operations/ReportsPage";
 import { ReportExportButton } from "@/operations/reports/ReportExportButton";
 import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { setAntdDateRange } from "@fixtures/antdRange";
-import { commissionResponse, poolBalancesResponse, reportResponse } from "@fixtures/api-responses";
+import { commissionResponse, dataCenterSummary, poolBalancesResponse, reportResponse } from "@fixtures/api-responses";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { optionSetsApi } from "@/shared/api/options.api";
 
@@ -53,6 +53,7 @@ beforeEach(() => {
   vi.mocked(employeesApi.list).mockResolvedValue([]);
   resolveMock(vi.mocked(reportsApi.businessPnl), reportResponse([], {}));
   resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([], { income: "0", cost: "0", rebate: "0", net_profit: "0" }));
+  resolveMock(vi.mocked(reportsApi.dataCenter), dataCenterSummary());
   resolveMock(vi.mocked(reportsApi.exportCsv), new Blob(["csv"]));
   // 数据中心面板（同页挂载）：空池空单——本文件只关心报表 Tab，桩位兜底即可。
   vi.mocked(poolsApi.list).mockResolvedValue([]);
@@ -96,9 +97,13 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
       }], { order_count: 1, profit_base: "200.00" }), people: [
         { user_id: 1, user_name: "张三", is_active: true },
         { user_id: 2, user_name: "李四", is_active: false },
-      ] });
+      ], people_summary: [{ user_id: 1, user_name: "张三", order_count: 3, profit_base: "300.00" }], pending_order_count: 2, unconfigured_order_count: 1 });
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("分润对账");
+    expect(await screen.findByText("人员分润汇总")).toBeInTheDocument();
+    expect(screen.getByText("300.00")).toBeInTheDocument();
+    expect(screen.getByText(/待调整 2 单/)).toBeInTheDocument();
+    expect(screen.getByText(/未配置 1 单/)).toBeInTheDocument();
     await screen.findAllByText("HS-2026-0010");
     expect(screen.getAllByText("HS-2026-0010")).toHaveLength(1);
     expect(screen.getByText("入库日期")).toBeInTheDocument();
@@ -147,6 +152,7 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
 
     await setRange("operating");
     await waitFor(() => expect(vi.mocked(reportsApi.monthlyPnl)).toHaveBeenLastCalledWith({ from: "2026-10-01", to: "2026-10-31" }));
+    await gotoTab("业务分析");
     await waitFor(() => expect(vi.mocked(reportsApi.businessPnl)).toHaveBeenLastCalledWith({ from: "2026-10-01", to: "2026-10-31" }));
     await setRange("commission");
     await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenLastCalledWith({ from: "2026-10-01", to: "2026-10-31", all_people: true, limit: 10, offset: 0, sort_desc: true }));
@@ -197,7 +203,7 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     expect(button).not.toHaveClass("ant-btn-loading");
   });
 
-  it("统计周期变更同时触发月度与业务损益重新请求", async () => {
+  it("统计周期在月度损益和业务分析之间保持一致", async () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("经营损益");
     await screen.findAllByText("订单收入"); // MonthlyPnl StatRow + 列标题一定渲染
@@ -208,6 +214,7 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     await waitFor(() =>
       expect(vi.mocked(reportsApi.monthlyPnl)).toHaveBeenCalledWith({ from: "2026-01-01", to: "2026-01-31" }),
     );
+    await gotoTab("业务分析");
     await waitFor(() =>
       expect(vi.mocked(reportsApi.businessPnl)).toHaveBeenCalledWith({ from: "2026-01-01", to: "2026-01-31" }),
     );
@@ -237,8 +244,9 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     let pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
     await setAntdDateRange(pane, ui, "2026-10-01", "2026-10-31");
     await waitFor(() => expect(vi.mocked(reportsApi.monthlyPnl)).toHaveBeenLastCalledWith({ from: "2026-10-01", to: "2026-10-31" }));
-    await waitFor(() => expect(vi.mocked(reportsApi.businessPnl)).toHaveBeenLastCalledWith({ from: "2026-10-01", to: "2026-10-31" }));
     await waitFor(() => expect(screen.queryByText("2026-11")).not.toBeInTheDocument());
+    await gotoTab("业务分析");
+    await waitFor(() => expect(vi.mocked(reportsApi.businessPnl)).toHaveBeenLastCalledWith({ from: "2026-10-01", to: "2026-10-31" }));
   });
 
   it("FE-272：订单利润历史空区间清空收入成本和净利明细", async () => {

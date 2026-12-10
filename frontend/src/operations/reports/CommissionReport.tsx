@@ -99,6 +99,14 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
           { label: mine ? "我的收益" : "分润合计", amount: data?.total.profit_base ?? "-" },
         ]}
       />
+      {!mine && data?.people_summary ? <section aria-label="人员分润汇总">
+        <h3>人员分润汇总</h3>
+        <p className="muted">仅统计已确认的人员分润；公司分润不包含在内。</p>
+        {((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0) ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单，未计入已确认金额。</p> : null}
+        {data.people_summary.length ? <StatRow items={data.people_summary.map((person) => ({
+          label: `${person.user_name}（${person.order_count} 单）`, amount: person.profit_base, tone: "auto" as const,
+        }))} /> : <p className="muted">所选范围暂无已确认人员分润</p>}
+      </section> : null}
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
       <DataTable<CommissionOrderGroup>
          h5Summary={["order_no", "profit_base", "user_name", "inventory_date", "outbound_date"]}

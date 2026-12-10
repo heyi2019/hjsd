@@ -180,6 +180,23 @@ for (const center of CENTERS) {
       await expect(pane).toBeVisible();
       if (center.nav === "经营中心" && label === "每日经营") {
         await expect(pane.getByRole("combobox", { name: "团队筛选" })).toBeVisible();
+        await expect(pane.getByRole("img", { name: "近30日出库利润趋势" })).toBeVisible();
+        const detailsHelp = pane.getByRole("button", { name: "每日经营明细说明" });
+        await detailsHelp.hover();
+        await expect(page.getByRole("tooltip")).toContainText("新增客户和需求按创建日期统计");
+        await page.mouse.move(0, 0);
+        await expect(page.getByRole("tooltip")).toBeHidden();
+        await detailsHelp.click();
+        await expect(page.getByRole("tooltip")).toContainText("新增客户和需求按创建日期统计");
+        await page.mouse.click(0, 0);
+        const dailyViewport = page.viewportSize();
+        await page.setViewportSize({ width: 320, height: 640 });
+        await detailsHelp.click();
+        await expect(page.getByRole("tooltip")).toContainText("新增客户和需求按创建日期统计");
+        await page.mouse.click(0, 0);
+        if (dailyViewport) await page.setViewportSize(dailyViewport);
+        await pane.getByRole("img", { name: "近30日出库利润趋势" }).hover();
+        await expect(pane.locator(".daily-trend__readout")).toContainText(/\d{4}-\d{2}-\d{2}：-?\d+\.\d{2} 元/);
         await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "团队筛选" })).toBeVisible();
         for (const column of ["入库订单", "入库资金占用", "出库订单", "出库利润"]) {
           await expect(pane.getByRole("columnheader", { name: column })).toBeVisible();

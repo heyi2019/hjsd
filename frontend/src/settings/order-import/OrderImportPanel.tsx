@@ -1,7 +1,7 @@
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Alert, Card, Checkbox, Radio, Space, Typography } from "antd";
 import type { ImportHistory, ImportRow, ImportSection } from "../../shared/api/orderImport.api";
-import { ConfirmButton, DataTable, ErrorBanner, PermissionButton } from "../../shared/ui";
+import { ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton } from "../../shared/ui";
 import { useOrderImport } from "./useOrderImport";
 import "./OrderImportPanel.css";
 
@@ -21,10 +21,8 @@ export function OrderImportPanel() {
     changeMode, changeSections, changeExisting, changeFile, download, check, execute, revert,
   } = useOrderImport();
   return (
-    <Card className="glass order-import-panel" title={<h2 className="ui-card-heading">订单导入</h2>}>
+    <Card className="glass order-import-panel" title={<h2 className="ui-card-heading">订单导入<HelpHint label="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</HelpHint></h2>}>
       <div className="ui-stack">
-        <Typography.Text type="secondary">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。</Typography.Text>
-        <Typography.Text type="secondary">代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</Typography.Text>
         <Space wrap>
           <span>导入范围：</span>
           <Radio.Group value={mode} disabled={executing || existing === "inventory"} onChange={(event) => changeMode(event.target.value)}>

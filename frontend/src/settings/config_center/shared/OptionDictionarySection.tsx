@@ -1,7 +1,7 @@
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { Alert, Card, Checkbox, Form, Input, Space, Switch, Typography } from "antd";
+import { Alert, Card, Checkbox, Form, Input, Space, Switch } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useRef, useState } from "react";
 import { optionSetsApi } from "../../../shared/api/options.api";
@@ -10,7 +10,7 @@ import type { OptionItem } from "../../../shared/api/types/common";
 import { normalizeError, type NormalizedError } from "../../../shared/api/client";
 import { useSettingsResource } from "../../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../../shared/hooks/useReferenceRefresh";
-import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../../shared/ui";
+import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton, PermissionGate, StatusTag } from "../../../shared/ui";
 
 export function OptionDictionarySection({ code, title, description, linkedField, renameOnly = false, allowDisable = false, allowReorder = false, allowDefault = false }: {
   code: string; title: string; description?: string; linkedField?: { field_id: number; order_type_code: string }; renameOnly?: boolean; allowDisable?: boolean; allowReorder?: boolean; allowDefault?: boolean;
@@ -152,12 +152,12 @@ export function OptionDictionarySection({ code, title, description, linkedField,
     </Space></PermissionGate> },
   ];
   const submitLabel = `保存${title}`;
-  return <Card className="dictionary-section glass" title={<h3 className="ui-card-heading">已配置{title}</h3>} extra={
+  return <Card className="dictionary-section glass" title={<h3 className="ui-card-heading">已配置{title}{description ? <HelpHint label={title}>{description}</HelpHint> : null}</h3>} extra={
       !editorOpen && !renameOnly && <PermissionGate permission={permission}>
         <PermissionButton permission={permission} type="primary" htmlType="button" disabled={!canEdit}
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>
       </PermissionGate>}>
-    <ErrorBanner error={error} onRetry={() => void reloadSection()} />{description && <Typography.Paragraph type="secondary">{description}</Typography.Paragraph>}
+    <ErrorBanner error={error} onRetry={() => void reloadSection()} />
     <DataTable<OptionItem> className="master-data-records" h5Summary={["label", "sort_order"]} columns={columns} rows={rows} loading={loading} page={1} pageSize={Math.max(rows.length, 10)} total={rows.length} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} onPageChange={() => undefined} pagination={false} rowKey="value" />
     <PermissionGate permission={permission}><div hidden={!editorOpen}>{editorStale && <Alert type="warning" showIcon message="选项已刷新，请重新选择要编辑的选项；当前输入已保留。" />}<FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} disabled={!canEdit}>
       <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>

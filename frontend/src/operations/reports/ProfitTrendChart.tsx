@@ -1,5 +1,6 @@
 /** 月度净利润趋势，金额只用于绘图定位，显示值仍使用报表原值。 */
 import type { MonthlyPnlRow } from "../../shared/api/types/reporting";
+import { HelpHint } from "../../shared/ui/HelpHint";
 import "./ProfitTrendChart.css";
 
 export function ProfitTrendChart({ rows }: { rows: MonthlyPnlRow[] }) {
@@ -20,8 +21,7 @@ export function ProfitTrendChart({ rows }: { rows: MonthlyPnlRow[] }) {
   const description = points.map((row) => `${row.month}：${row.net_profit}`).join("；");
 
   return <section aria-label="净利润趋势" className="profit-trend">
-    <h3>净利润趋势</h3>
-    <p className="muted">按自然月展示所选日期内的数据，仅显示有记录的月份；虚线表示中间有未显示的月份。</p>
+    <h3>净利润趋势<HelpHint label="净利润趋势">按自然月展示所选日期内的数据，仅显示有记录的月份；虚线表示中间有未显示的月份。</HelpHint></h3>
     <svg role="img" aria-label="净利润趋势" viewBox="0 0 600 175" preserveAspectRatio="none">
       <desc>{description}</desc>
       <line x1="30" x2="570" y1={y(0)} y2={y(0)} className="profit-trend__zero" />

@@ -384,11 +384,6 @@
   font-weight: 600;
   line-height: 1.35;
 }
-.business-registration-section__description {
-  color: var(--color-text-tertiary);
-  font-size: var(--fs-14);
-  line-height: 1.45;
-}
 .business-registration-section__action,
 .business-registration-group__action {
   flex: 0 0 auto;

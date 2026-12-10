@@ -6,7 +6,7 @@ import { sequencesApi } from "../../../shared/api/misc.api";
 import type { DocumentSequence } from "../../../shared/api/types/common";
 import { configurableLabel } from "../../../shared/lib/optionSets";
 import { useSettingsResource } from "../../../shared/state/useSettingsResource";
-import { DataTable, ErrorBanner } from "../../../shared/ui";
+import { DataTable, ErrorBanner, HelpHint } from "../../../shared/ui";
 import { SETTINGS_ITEMS } from "../../configCatalog";
 
 const SEQUENCE_KEY_LABEL: Record<string, string> = {
@@ -115,12 +115,9 @@ export function SequencesPanel() {
   ];
 
   return (
-    <Card className="glass sequences-panel" title={<h3 className="ui-card-heading">已配置编号序列</h3>}>
+    <Card className="glass sequences-panel" title={<h3 className="ui-card-heading">已配置编号序列<HelpHint label="编号序列">编号由系统自动生成，预计下一编号仅供参考，实际创建时可能变化。编号允许存在间隔。库存编号在新建库存账号时发放，例如普通建单或分期回收形成新库存时。</HelpHint></h3>}>
       <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
       {notificationSequence && <Typography.Paragraph type="warning">通知编号还剩 {notificationSequence.remaining} 个；用尽后需要生成通知的操作会失败，请联系管理员处理。</Typography.Paragraph>}
-      <Typography.Paragraph type="secondary" className="ui-card-hint">
-        编号由系统自动生成，预计下一编号仅供参考，实际创建时可能变化。编号允许存在间隔。
-      </Typography.Paragraph>
       {error ? (
         <Typography.Paragraph type="warning">编号序列数据不可用，请点击重新加载</Typography.Paragraph>
       ) : (
@@ -139,9 +136,6 @@ export function SequencesPanel() {
             pagination={false}
             emptyText="暂无编号序列"
           />
-          <Typography.Paragraph type="secondary" className="ui-card-hint">
-            库存编号在新建库存账号时发放，例如普通建单或分期回收形成新库存时。
-          </Typography.Paragraph>
           <Typography.Title level={3} className="ui-section-heading">按订单派生的编号</Typography.Title>
           <Descriptions column={1} size="small" bordered>
             <Descriptions.Item label="分期合约号">首次为 HS0001-FQ；取消后重新创建可为 HS0001-FQ-02、HS0001-FQ-03。</Descriptions.Item>

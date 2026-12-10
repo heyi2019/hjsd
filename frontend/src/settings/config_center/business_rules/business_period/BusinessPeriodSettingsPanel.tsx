@@ -9,7 +9,7 @@ import { optionSetsApi } from "../../../../shared/api/options.api";
 import { announceBusinessPeriodChange, BUSINESS_PERIOD_CODE } from "../../../../shared/state/businessPeriod";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
-import { BusinessRegistrationForm, ErrorBanner, PermissionButton, PermissionGate } from "../../../../shared/ui";
+import { BusinessRegistrationForm, ErrorBanner, HelpHint, PermissionButton, PermissionGate } from "../../../../shared/ui";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import "./BusinessPeriodSettingsPanel.css";
 
@@ -43,8 +43,7 @@ export function BusinessPeriodSettingsPanel() {
     <div className="business-period-settings__intro">
       <span className="business-period-settings__icon" aria-hidden="true"><CalendarOutlined /></span>
       <div>
-        <div className="business-period-settings__heading">统一业务周期</div>
-        <p>设置一次，每月自动沿用，工作台与经营中心共用。</p>
+        <div className="business-period-settings__heading">统一业务周期<HelpHint label="统一业务周期">设置一次，每月自动沿用，工作台与经营中心共用。</HelpHint></div>
       </div>
     </div>
     <PermissionGate permission="option-set.manage">

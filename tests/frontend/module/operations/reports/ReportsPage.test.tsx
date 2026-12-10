@@ -1,4 +1,4 @@
-import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
@@ -639,10 +639,17 @@ describe("ReportsPage：经营中心报表", () => {
   });
 
   it("经营中心展示业务分析与各报表入口", async () => {
-    vi.mocked(reportsApi.dailyPnl).mockResolvedValueOnce({ items: [] }).mockResolvedValue({ items: [
-      { date: "2026-11-20", order_count: 2, recognized_order_count: 1, inbound_order_count: 2, inbound_occupied: "100.00", outbound_order_count: 1, outbound_profit: "100.00", recognized_income: "200.00", recognized_expense: "100.00", net_profit: "100.00" },
+    const today = dayjs().format("YYYY-MM-DD");
+    const trendFrom = dayjs().subtract(29, "day").format("YYYY-MM-DD");
+    let tableCalls = 0;
+    const rows = [
+      { date: "2026-11-20", order_count: 2, recognized_order_count: 1, inbound_order_count: 2, inbound_occupied: "100.00", outbound_order_count: 1, outbound_profit: "100.00", recognized_income: "200.00", recognized_expense: "100.00", net_profit: "100.00", new_customer_count: 2, new_lead_count: 3 },
       { date: "2026-11-19", order_count: 1, recognized_order_count: 1, inbound_order_count: 1, inbound_occupied: "60.00", outbound_order_count: 1, outbound_profit: "40.00", recognized_income: "100.00", recognized_expense: "60.00", net_profit: "40.00" },
-    ] });
+    ];
+    vi.mocked(reportsApi.dailyPnl).mockImplementation(async (params) => {
+      if (params?.from === trendFrom && params?.to === today) return { items: [{ ...rows[0], date: today, outbound_profit: "-20.00" }] };
+      return { items: ++tableCalls === 1 ? [] : rows };
+    });
     resolveMock(vi.mocked(reportsApi.commission), { ...commissionResponse([], { order_count: 3, profit_base: "60.00" }), people: [{ user_id: 1, user_name: "甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }, { user_id: 3, user_name: "丙", is_active: true }],
       people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "30.00" }, { user_id: 3, user_name: "丙", order_count: 1, profit_base: "-20.00" }], pending_order_count: 1, unconfigured_order_count: 0 });
     renderLight(<ReportsPage />, { user: "admin" });
@@ -665,14 +672,37 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryByRole("tab", { name: "库存 R1" })).not.toBeInTheDocument();
     await gotoTab("每日经营");
     expect(await screen.findByText("所选区间无经营数据")).toBeVisible();
+    expect(screen.getByRole("button", { name: "近30日趋势说明" })).toBeInTheDocument();
+    const help = screen.getByRole("button", { name: "每日经营明细说明" });
+    expect(help.closest("h3")).toHaveTextContent("每日经营明细");
+    const description = "入库资金占用为当日入库且目前仍在库订单的累计支出减收入；出库利润按订单利润核算，未结束的分期暂不计入。新增客户和需求按创建日期统计。净利润还包含符合条件的独立收支，且排除押金和内部划转。点击日期查看当天分润排行榜。";
+    expect(screen.queryByText(description)).not.toBeInTheDocument();
+    await ui.hover(help);
+    expect(await screen.findByText(description)).toBeVisible();
+    await ui.unhover(help);
+    const trend = await screen.findByRole("img", { name: "近30日出库利润趋势" });
+    expect(trend.querySelectorAll("circle")).toHaveLength(30);
+    expect(trend.querySelector("desc")).toHaveTextContent(`${today}：-20.00`);
+    expect(trend.querySelector("desc")).toHaveTextContent(`${trendFrom}：0.00`);
+    vi.spyOn(trend, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
+    fireEvent.pointerMove(trend, { clientX: 980 });
+    expect(screen.getByText(`${today}：-20.00 元`)).toBeVisible();
+    expect(trend.querySelector(".daily-trend__cursor")).toBeInTheDocument();
+    fireEvent.pointerLeave(trend);
+    expect(screen.queryByText(`${today}：-20.00 元`)).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("combobox", { name: "趋势指标" }));
+    await ui.click(await screen.findByText("出库订单", { selector: ".ant-select-item-option-content" }));
+    expect(screen.getByRole("img", { name: "近30日出库订单趋势" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "团队筛选" }).closest(".ui-filter-bar")).not.toBeNull();
     await ui.click(screen.getByRole("combobox", { name: "团队筛选" }));
     await ui.click(await screen.findByText("测试团队", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(reportsApi.dailyPnl).toHaveBeenLastCalledWith({ ...currentReportPeriod(), team_id: 2 }));
-    for (const label of ["入库订单", "入库资金占用", "出库订单", "出库利润"]) expect(await screen.findByRole("columnheader", { name: label })).toBeVisible();
+    await waitFor(() => expect(reportsApi.dailyPnl).toHaveBeenCalledWith({ ...currentReportPeriod(), team_id: 2 }));
+    await waitFor(() => expect(reportsApi.dailyPnl).toHaveBeenCalledWith({ from: trendFrom, to: today, team_id: 2 }));
+    for (const label of ["入库订单", "入库资金占用", "出库订单", "出库利润", "新增客户数", "新增需求数"]) expect(await screen.findByRole("columnheader", { name: label })).toBeVisible();
     await gotoTab("分润排行榜");
     expect(screen.getByRole("combobox", { name: "团队筛选" }).closest(".ui-filter-bar")).not.toBeNull();
     const ranking = await screen.findByRole("region", { name: "分润排行榜" });
+    expect(within(ranking).getByRole("button", { name: "分润排行榜说明" })).toBeInTheDocument();
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), team_id: 2, all_people: true, limit: 1, offset: 0 }));
     expect(within(ranking).getByRole("heading", { name: "分润排行榜 · 所选期间" })).toBeVisible();
     expect(within(ranking).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["甲（1 单）：50.00", "乙（1 单）：30.00", "丙（1 单）：-20.00"]);

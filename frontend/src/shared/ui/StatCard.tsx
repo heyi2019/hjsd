@@ -1,6 +1,7 @@
 /** 指标卡：资金/经营概览的统一容器，金额一律以字符串传入。 */
 import type { ReactNode } from "react";
 import { MoneyText } from "./MoneyText";
+import { HelpHint } from "./HelpHint";
 
 /** 卡面语气：warn 只用于有风险但不是负数的场景。 */
 export type StatTone = "plain" | "income" | "expense" | "warn";
@@ -9,6 +10,7 @@ export function StatCard(props: {
   label: string;
   value: ReactNode;
   hint?: string;
+  hintPersistent?: boolean;
   tone?: StatTone;
   onClick?: () => void;
   testId?: string;
@@ -28,9 +30,9 @@ export function StatCard(props: {
         }
       } : undefined}
     >
-      <span className="ui-stat__label muted">{props.label}</span>
+      <span className="ui-stat__label muted">{props.label}{props.hint && !props.hintPersistent ? <HelpHint label={props.label}>{props.hint}</HelpHint> : null}</span>
       <span className="ui-stat__value">{props.value}</span>
-      {props.hint ? <span className="ui-stat__hint muted">{props.hint}</span> : null}
+      {props.hint && props.hintPersistent ? <span className="ui-stat__hint muted">{props.hint}</span> : null}
     </div>
   );
 }
@@ -44,6 +46,7 @@ export function StatRow(props: {
     /** count=计数（整数原样显示）；money=金额（千分位两位小数）。默认按 amount 推断。 */
     kind?: "count" | "money";
     hint?: string;
+    hintPersistent?: boolean;
     onClick?: () => void;
     testId?: string;
     /** auto：按金额正负自动上色（中国区惯例：正红负绿）。 */
@@ -71,6 +74,7 @@ export function StatRow(props: {
             label={item.label}
             value={value}
             hint={item.hint}
+            hintPersistent={item.hintPersistent}
             tone={item.tone === "auto" ? "plain" : item.tone}
             onClick={item.onClick}
             testId={item.testId}

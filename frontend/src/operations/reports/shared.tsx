@@ -1,7 +1,7 @@
 /** 经营中心各报表共用的取数壳、激活态上下文、统计周期类型与说明块。
  * 从 ReportsPage.tsx 拆出：报表本身分文件，壳留在这里避免每个报表重复 try/catch。 */
 
-import { Button, Typography } from "antd";
+import { Button } from "antd";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
@@ -79,11 +79,3 @@ export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[]) {
 }
 
 /** 区间选择已提升到父级（reportRange），各报表通过 range 属性复用父级统计周期。 */
-
-export function Note(props: { children: string }) {
-  return (
-    <Typography.Paragraph type="secondary" className="muted report-note">
-      {props.children}
-    </Typography.Paragraph>
-  );
-}

@@ -1,6 +1,7 @@
-import { Tabs, Typography } from "antd";
+import { Tabs } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { OptionDictionarySection } from "../../shared/OptionDictionarySection";
+import { HelpHint } from "../../../../shared/ui/HelpHint";
 
 const dictionaries = [
   { code: "INTERMEDIARY_PLATFORM", title: "经手平台" },
@@ -11,7 +12,7 @@ const dictionaries = [
 export function IntermediaryPlatformSettingsPanel() {
   const mobile = useH5Viewport();
   if (mobile) return <>
-    <Typography.Paragraph type="secondary">统一维护资金明细相关业务字典；修改后会同步到回收、提号等建单表单。</Typography.Paragraph>
+    <h3>中介业务<HelpHint label="中介业务">统一维护资金明细相关业务字典；修改后会同步到回收、提号等建单表单。</HelpHint></h3>
     <div className="ui-stack">
       {dictionaries.map((item) => <OptionDictionarySection key={item.code} {...item} allowDisable allowDefault />)}
     </div>

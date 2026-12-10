@@ -270,7 +270,7 @@ export function OrderConsignmentModal(props: {
           onFinish={submit}
         >
           <FieldConfigStatus scope="CONSIGN" ready={configReady} error={configError} retry={retryConfig} />
-          <BusinessRegistrationSection className="consignment-fields" title="寄售信息">
+          <BusinessRegistrationSection className="consignment-fields" title="寄售信息" description="每次确认只登记一个平台；可继续选择下一个平台并填写其上架时间。">
           <CfgItem
             name="platform_ids"
             label="寄售平台"
@@ -301,7 +301,6 @@ export function OrderConsignmentModal(props: {
           </CfgItem>
           <ResponsibleEmployeeSelect key={actionKey} name="operator_user_ids" label="操作人" employees={employees} />
           </BusinessRegistrationSection>
-          <p className="muted">每次确认只登记一个平台；可继续选择下一个平台并填写其上架时间。</p>
           <section aria-label="已上架记录">
             <Form form={editForm} component={false} disabled={submitting}>
             <DataTable<ListedPlatform>

@@ -10,6 +10,7 @@ import {
   EntryCard,
   EntryRow,
   ErrorBanner,
+  HelpHint,
   StatRow,
 } from "../../shared/ui";
 
@@ -48,7 +49,7 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
       {range ? <Space className="ui-filter-bar">{range.picker}</Space> : null}
 
       <section className="ui-stack" aria-label="期间经营">
-      <h3>期间经营</h3>
+      <h3>期间经营<HelpHint label="期间经营">核算收入 − 核算支出 = 净利润；排除押金和内部划转，包含符合利润口径的非现金项目。</HelpHint></h3>
       <EntryRow>
         <EntryCard
           title="订单总数"
@@ -59,7 +60,7 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
         <EntryCard
           title="进行中"
           value={summary === null ? unavailableValue : String(summary.active_order_count)}
-          description={mobile ? undefined : "属于全部订单"}
+          help="属于全部订单"
           disabled={orderCardsUnavailable}
           onClick={() => openOrders(true)}
         />
@@ -70,7 +71,6 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
         { label: "核算支出", amount: summary?.recognized_expense ?? "—" },
         { label: "净利润", amount: summary?.net_profit ?? "—", tone: "auto" },
       ]} />
-      <p className="muted">核算收入 − 核算支出 = 净利润；排除押金和内部划转，包含符合利润口径的非现金项目。</p>
       {onOpenReport ? <Space wrap>
         <Button onClick={() => onOpenReport("profit")}>查看订单利润</Button>
         <Button onClick={() => onOpenReport("pnl")}>查看经营损益</Button>
@@ -95,8 +95,7 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
           { label: "利润", amount: summary?.profit ?? "—", tone: "auto" },
         ]}
       /> : <>
-        <h3>利润构成</h3>
-        <p className="muted">订单利润 + 工作室其他收入 − 工作室成本 = 经营利润</p>
+        <h3>利润构成<HelpHint label="利润构成">订单利润 + 工作室其他收入 − 工作室成本 = 经营利润。净利润包含符合条件的其他独立收支，并排除押金和内部划转；与经营利润的统计范围不同。</HelpHint></h3>
         <StatRow items={[
           { label: "订单利润", amount: summary?.account_sale_profit ?? "—", tone: "auto" },
           { label: "工作室其他收入", amount: summary?.studio_other_income ?? "—", tone: "auto" },
@@ -106,7 +105,6 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
         <StatRow items={[
           { label: "售出成本", amount: summary?.sold_cost ?? "—", hint: "辅助指标；订单利润已按订单全部收支计算，请勿重复扣减" },
         ]} />
-        <p className="muted">净利润包含符合条件的其他独立收支，并排除押金和内部划转；与经营利润的统计范围不同。</p>
       </>}
 
     </section>

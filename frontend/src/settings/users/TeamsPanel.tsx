@@ -1,12 +1,12 @@
 import { appMessage } from "../../shared/ui/appFeedback";
-import { Card, Form, Input, Typography } from "antd";
+import { Card, Form, Input } from "antd";
 import { useCallback, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { teamsApi } from "../../shared/api/org.api";
 import type { Team } from "../../shared/api/types/org";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
-import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, StatusTag } from "../../shared/ui";
+import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton, StatusTag } from "../../shared/ui";
 
 export function TeamsPanel() {
   const [form] = Form.useForm();
@@ -34,9 +34,8 @@ export function TeamsPanel() {
     finally { createInFlight.current = false; setCreating(false); }
   };
   const toggle = async (team: Team) => { try { await teamsApi.update(team.id, { is_active: !team.is_active }); appMessage.success(team.is_active ? "团队已停用" : "团队已启用"); await reload(); } catch (err) { appMessage.error(normalizeError(err).message); } };
-  return <Card className="glass" title={<h3 className="ui-card-heading">已配置团队</h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || Boolean(error)} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
+  return <Card className="glass" title={<h3 className="ui-card-heading">已配置团队<HelpHint label="团队">维护人员所属团队及其状态。</HelpHint></h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || Boolean(error)} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
-    <Typography.Paragraph type="secondary">维护人员所属团队及其状态。</Typography.Paragraph>
     <DataTable<Team>
       h5Summary={["name", "is_active"]}
       className="ui-admin-table settings-summary-records"

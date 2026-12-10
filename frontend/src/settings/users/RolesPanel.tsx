@@ -1,4 +1,4 @@
-import { Alert, Card, Checkbox, Form, Input, Space, Typography } from "antd";
+import { Alert, Card, Checkbox, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { rolesApi, type ManagedRole } from "../../shared/api/roles.api";
 import { PERMISSION_LABEL, USER_ROLE_LABEL } from "../../shared/lib/labels";
@@ -6,7 +6,7 @@ import { ALL_PERMISSIONS } from "../../shared/state/session";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
-import { ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select, StatusTag } from "../../shared/ui";
+import { ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton, Select, StatusTag } from "../../shared/ui";
 import "./RolesPanel.css";
 
 const roleName = (role: ManagedRole) => role.system && role.name === role.code ? USER_ROLE_LABEL[role.code] ?? role.name : role.name;
@@ -56,9 +56,8 @@ export function RolesPanel() {
     setOpen(false);
     await reload();
   });
-  return <Card className="glass" title={<h3 className="ui-card-heading">已配置角色</h3>} extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)} onClick={() => begin()}>新增</PermissionButton>} loading={loading && !data}>
+  return <Card className="glass" title={<h3 className="ui-card-heading">已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></h3>} extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)} onClick={() => begin()}>新增</PermissionButton>} loading={loading && !data}>
     <ErrorBanner error={error} onRetry={() => void reload()} />
-    <Typography.Paragraph type="secondary">维护角色及其可使用的操作权限。</Typography.Paragraph>
     <DataTable<ManagedRole> className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" page={1} pageSize={Math.max(data?.length ?? 0, 20)} total={data?.length ?? 0} onPageChange={() => undefined} pagination={false} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} columns={[
       { title: "名称", key: "name", render: (_: unknown, role: ManagedRole) => roleName(role) },
       { title: "权限", key: "permissions", render: (_: unknown, role: ManagedRole) => `${role.permissions.length} 项` },

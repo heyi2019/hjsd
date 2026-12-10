@@ -1,4 +1,4 @@
-import { Input, Typography } from "antd";
+import { Input } from "antd";
 import type { FormInstance } from "antd";
 import { useEffect, useRef } from "react";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -77,7 +77,7 @@ export function CustomerCreateModal({
             className="form-no-colon customer-create-form"
             onFinish={onSubmit}
           >
-            <BusinessRegistrationSection className="customer-create-section" title="客户信息">
+            <BusinessRegistrationSection className="customer-create-section" title="客户信息" description="联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。">
               <CfgItem name="display_name" label="名字" rules={[{ required: true }] }>
                 <Input />
               </CfgItem>
@@ -108,9 +108,6 @@ export function CustomerCreateModal({
               <CfgItem className="business-registration-section__field--full" name="note" fixedLabel="客户备注">
                 <Input placeholder="可选填" />
               </CfgItem>
-              <Typography.Paragraph type="secondary" className="customer-create-note">
-                联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。
-              </Typography.Paragraph>
             </BusinessRegistrationSection>
           </BusinessRegistrationForm>
         </FieldConfigContext.Provider>

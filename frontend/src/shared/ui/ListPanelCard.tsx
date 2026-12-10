@@ -3,6 +3,7 @@ import { Button, Card, Space } from "antd";
 import { useId, useState, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./ListPanelCard.css";
+import { HelpHint } from "./HelpHint";
 
 type ToolbarProps = {
   primaryControl?: ReactNode;
@@ -39,8 +40,9 @@ export function ListFilterBar({ primaryControl, filters, activeFilterCount = 0, 
   </>;
 }
 
-export function ListPanelCard({ title, headingLevel = 2, showH5Title = false, className = "", notices, createAction, stats, children, ...toolbar }: ToolbarProps & {
+export function ListPanelCard({ title, help, headingLevel = 2, showH5Title = false, className = "", notices, createAction, stats, children, ...toolbar }: ToolbarProps & {
   title: string;
+  help?: ReactNode;
   headingLevel?: 2 | 3;
   createAction?: ReactNode;
   showH5Title?: boolean;
@@ -51,8 +53,8 @@ export function ListPanelCard({ title, headingLevel = 2, showH5Title = false, cl
 }) {
   const mobile = useH5Viewport();
   const [expanded, setExpanded] = useState(false);
-  const showHeader = !mobile || showH5Title || Boolean(createAction);
-  const heading = headingLevel === 3 ? <h3 className="ui-card-heading">{title}</h3> : <h2 className="ui-card-heading">{title}</h2>;
+  const showHeader = !mobile || showH5Title || Boolean(createAction) || Boolean(help);
+  const heading = headingLevel === 3 ? <h3 className="ui-card-heading" aria-label={title}>{title}{help ? <HelpHint label={title}>{help}</HelpHint> : null}</h3> : <h2 className="ui-card-heading" aria-label={title}>{title}{help ? <HelpHint label={title}>{help}</HelpHint> : null}</h2>;
   return <Card className={`glass ${className}${mobile ? " ui-list-card--h5" : ""}`} title={showHeader ? heading : undefined} extra={createAction}>
     {notices}
     <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />

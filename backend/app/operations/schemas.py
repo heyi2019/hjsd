@@ -50,6 +50,8 @@ class DailyPnlItemOut(ReportModel):
     inbound_occupied: Decimal
     outbound_order_count: int
     outbound_profit: Decimal
+    new_customer_count: int | None
+    new_lead_count: int | None
     recognized_income: Decimal
     recognized_expense: Decimal
     net_profit: Decimal

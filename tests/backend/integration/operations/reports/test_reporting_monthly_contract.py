@@ -8,7 +8,7 @@ import csv
 
 import io
 
-from datetime import date
+from datetime import date, datetime
 
 from decimal import Decimal
 
@@ -421,6 +421,7 @@ class TestReports:
 
 def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(seeded_db, seeded_client, headers):
     from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.parties import Customer, CustomerLead
     from app.domain.users import Team, User
 
     order = _order(seeded_db)
@@ -440,6 +441,12 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
         seeded_db.add(Cashflow(flow_no=no, pool_id=1, occurred_on=D, direction=direction,
             amount=Decimal(amount), source_type=source, source_id='test' if source == 'TRANSFER' else None,
             accounting_attribute=attribute, category=category, order_id=order_id))
+    seeded_db.add_all([
+        Customer(customer_no='daily-c1', display_name='团队客户', owner_id=7, created_at=datetime(2026, 10, 5)),
+        Customer(customer_no='daily-c2', display_name='其他客户', owner_id=8, created_at=datetime(2026, 10, 5)),
+        CustomerLead(lead_no='daily-l1', owner_id=7, created_at=datetime(2026, 10, 5)),
+        CustomerLead(lead_no='daily-l2', owner_id=8, created_at=datetime(2026, 10, 5)),
+    ])
     seeded_db.flush()
     from app.shared.scope import team_member_ids
     assert order.owner_id == 7
@@ -456,17 +463,28 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     assert Decimal(response.json()['recognized_expense']) == Decimal('100')
     daily = seeded_client.get('/api/reports/daily-pnl', params={'from': '2026-10-01', 'to': '2026-10-31'}, headers=headers)
     assert daily.status_code == 200, daily.text
+    customer_day = next(item for item in daily.json()['items'] if item['date'] == '2026-10-05')
+    assert (customer_day['new_customer_count'], customer_day['new_lead_count']) == (2, 2)
     row = next(item for item in daily.json()['items'] if item['date'] == D.isoformat())
     assert (row['order_count'], row['recognized_order_count']) == (1, 1)
     assert (Decimal(row['recognized_income']), Decimal(row['recognized_expense']), Decimal(row['net_profit'])) == (Decimal('180'), Decimal('100'), Decimal('80'))
     team_daily = seeded_client.get('/api/reports/daily-pnl', params={'from': '2026-10-01', 'to': '2026-10-31', 'team_id': team.id}, headers=headers)
     assert team_daily.status_code == 200, team_daily.text
+    team_customer_day = next(item for item in team_daily.json()['items'] if item['date'] == '2026-10-05')
+    assert (team_customer_day['new_customer_count'], team_customer_day['new_lead_count']) == (1, 1)
     team_row = next(item for item in team_daily.json()['items'] if item['date'] == D.isoformat())
     assert (Decimal(team_row['recognized_income']), Decimal(team_row['recognized_expense']), Decimal(team_row['net_profit'])) == (Decimal('160'), Decimal('100'), Decimal('60'))
     from app.core.security import CurrentUser
     from app.operations.reports.daily_pnl import daily_pnl_report
     outsider = CurrentUser.build(id=8, username='seeduser8', roles=['OPERATOR'], owner_scope='SELF')
     assert daily_pnl_report(seeded_db, from_date=D, to_date=D, user=outsider, team_id=team.id)['items'] == []
+    scoped = daily_pnl_report(seeded_db, from_date=date(2026, 10, 5), to_date=date(2026, 10, 5), user=outsider)
+    assert (scoped['items'][0]['new_customer_count'], scoped['items'][0]['new_lead_count']) == (1, 1)
+    no_customer_permission = CurrentUser(id=7, username='limited', owner_scope='ALL')
+    restricted = daily_pnl_report(seeded_db, from_date=date(2026, 10, 4), to_date=date(2026, 10, 5), user=no_customer_permission)
+    assert all(item['date'] != '2026-10-05' for item in restricted['items'])
+    assert restricted['items'][0]['new_customer_count'] is None
+    assert restricted['items'][0]['new_lead_count'] is None
 
 
 def test_deleted_studio_expense_is_removed_from_period_net_profit(seeded_db, seeded_client, headers):

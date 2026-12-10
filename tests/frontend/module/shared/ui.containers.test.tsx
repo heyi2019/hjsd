@@ -145,6 +145,7 @@ describe("BusinessRegistrationForm", () => {
     );
 
     expect(screen.getByRole("heading", { name: "客户信息" })).toHaveClass("business-registration-section__title");
+    expect(screen.getByRole("button", { name: "客户信息说明" })).toBeInTheDocument();
     expect(screen.getByText("字段区域").parentElement).toHaveClass("business-registration-section__fields");
   });
 

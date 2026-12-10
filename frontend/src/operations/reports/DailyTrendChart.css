@@ -1,0 +1,14 @@
+.daily-trend { margin: 0 0 28px; }
+.daily-trend__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.daily-trend__header h3 { margin: 0; }
+.daily-trend__chart { position: relative; padding-left: 70px; }
+.daily-trend__chart svg { display: block; width: 100%; height: 190px; overflow: visible; }
+.daily-trend__max, .daily-trend__min { position: absolute; left: 0; color: var(--color-text-secondary, #666); font-size: 12px; }
+.daily-trend__max { top: 10px; }
+.daily-trend__min { bottom: 12px; }
+.daily-trend__zero { stroke: #bfc8d5; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.daily-trend__cursor { stroke: #91a9cb; stroke-dasharray: 4 4; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.daily-trend__readout { min-height: 24px; color: var(--color-text-secondary, #666); font-size: 13px; }
+.daily-trend__line { fill: none; stroke: #1677ff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.daily-trend__point { fill: #1677ff; }
+.daily-trend__dates { display: flex; justify-content: space-between; padding-left: 70px; color: var(--color-text-secondary, #666); font-size: 12px; }

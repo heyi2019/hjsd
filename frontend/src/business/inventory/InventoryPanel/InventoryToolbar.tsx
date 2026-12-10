@@ -1,9 +1,9 @@
 import { ListFilterBar } from "../../../shared/ui/ListPanelCard";
-import { QuestionCircleOutlined } from "@ant-design/icons";
-import { Segmented, Tooltip } from "antd";
+import { Segmented } from "antd";
 import type { ReactNode } from "react";
 import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../../shared/ui/SearchInput";
+import { HelpHint } from "../../../shared/ui/HelpHint";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
 import { ToolbarMultiSelect } from "../../../shared/ui/ToolbarMultiSelect";
 import { ToolbarSelect } from "../../../shared/ui/ToolbarSelect";
@@ -103,9 +103,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
         ]}
         onChange={(value) => { setInventoryType(value === "all" ? undefined : String(value)); setPage(1); }}
       />
-      <Tooltip title="分类数量不受关键词和日期筛选影响，仍受其他筛选和数据权限影响。">
-        <QuestionCircleOutlined aria-label="库存类型数量说明" tabIndex={0} />
-      </Tooltip>
+      <HelpHint label="库存类型数量">分类数量不受关键词和日期筛选影响，仍受其他筛选和数据权限影响。</HelpHint>
       </div>
       <Segmented
         aria-label="库存业务模式筛选"

@@ -5,7 +5,7 @@ import { downloadBlob } from "../../shared/api/download";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
-import { ConfirmButton, ErrorBanner, MoneyInput, PermissionButton, Select } from "../../shared/ui";
+import { ConfirmButton, ErrorBanner, HelpHint, MoneyInput, PermissionButton, Select } from "../../shared/ui";
 import { moneyRules } from "../../shared/lib/validators";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { AiFinderBatchEvaluation } from "./AiFinderBatchEvaluation";
@@ -109,9 +109,7 @@ export function AiFinderSamplesPanel() {
       if (session.isCurrent(token)) setSimilar(findCrossGroupSimilar(fresh));
     });
   };
-  return <Card className="glass" title={<h3 className="ui-card-heading">找号话术样本</h3>} extra={<PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning} onClick={() => open(null)}>新增话术样本</PermissionButton>}>
-    <p>记录真实找号原话和正确条件。训练样本审核通过后用于识别时提供参考，不改变模型参数；评测时使用词库，不引用训练样本。新增或修改样本须重新审核。</p>
-    <p>按组导出已审核样本为 JSONL，历史沿用样本需先审核；导出后仍需按训练工具要求转换格式，并人工复核跨组近似话术。</p>
+  return <Card className="glass" title={<h3 className="ui-card-heading">找号话术样本<HelpHint label="找号话术样本">记录真实找号原话和正确条件。训练样本审核通过后用于识别时提供参考，不改变模型参数；评测时使用词库，不引用训练样本。新增或修改样本须重新审核。按组导出已审核样本为 JSONL，历史沿用样本需先审核；导出后仍需按训练工具要求转换格式，并人工复核跨组近似话术。</HelpHint></h3>} extra={<PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning} onClick={() => open(null)}>新增话术样本</PermissionButton>}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <ErrorBanner error={action.error} />
     <Space wrap>{([ ["train", "训练集"], ["validation", "验证集"], ["test", "测试集"] ] as const).map(([purpose, label]) => <PermissionButton key={purpose} permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning || editing !== undefined || !data?.some((item) => item.purpose === purpose && item.status === "approved")} onClick={() => void exportSamples(purpose, label)}>导出{label}</PermissionButton>)}</Space>

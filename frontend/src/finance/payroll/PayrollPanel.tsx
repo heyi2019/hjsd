@@ -10,7 +10,7 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { requiredMoneyRules } from "../../shared/lib/validators";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ConfirmButton, DataTable, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ConfirmButton, DataTable, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { validatePayrollResources } from "./payrollResources";
 
@@ -189,7 +189,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   ];
 
   return <section className="payroll-panel">
-    <h2 className="ui-page-header__title payroll-panel__title">工资发放</h2>
+    <h2 className="ui-page-header__title payroll-panel__title" aria-label="工资发放">工资发放<HelpHint label="工资发放">{payday ? `每月 ${payday} 日发放上期工资；当月没有该日期时按月末提醒。` : "尚未设置发薪日。"} 按系统业务期次核算；发放金额填写员工实得金额，系统不会自动转账。</HelpHint></h2>
     <Space wrap className="ui-filter-bar payroll-toolbar">
       <DatePicker value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
       <span>{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
@@ -200,7 +200,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
       <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
     </Space>
-    <Typography.Paragraph type="secondary">{payday ? `每月 ${payday} 日发放上期工资；当月没有该日期时按月末提醒。` : "尚未设置发薪日。"} 按系统业务期次核算；发放金额填写员工实得金额，系统不会自动转账。</Typography.Paragraph>
+    {!payday && <Typography.Paragraph type="secondary">尚未设置发薪日。</Typography.Paragraph>}
     {isHistorical && <Typography.Paragraph type="secondary">历史期次手工登记工资，发放后才生成资金流水。</Typography.Paragraph>}
     {payday && periodEnd && dayjs(periodEnd).isBefore(dayjs(), "day") && dayjs().date() >= Math.min(payday, dayjs().daysInMonth()) && rows.some(row => row.status !== "PAID" && row.status !== "SETTLED") ? <Alert type="info" showIcon message="已到发薪日，请核对上期工资并登记发放。" /> : null}
     {error && <Alert type="error" showIcon message={error.message} action={<PermissionButton permission="payroll.read" onClick={() => {

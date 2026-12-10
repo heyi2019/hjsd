@@ -25,7 +25,7 @@ export function SaleFinanceCard({
   pools: Pool[];
 }) {
   return (
-    <BusinessRegistrationSection title="资金明细" className="inventory-sale-cashflow">
+    <BusinessRegistrationSection title="资金明细" className="inventory-sale-cashflow" description={paymentMethod !== "FULL" ? "出售时选择分期，系统会建立对应的售出分期合同，并将账号标记为“分期中”。" : undefined}>
       <AdaptiveFormGrid>
         {isConsignment && (
           <CfgItem name="sale_amount" label="售出金额（仅记录）" rules={moneyRules("售出金额（仅记录）")}>
@@ -51,7 +51,6 @@ export function SaleFinanceCard({
           </>
         ) : (
           <div className="inventory-sale-installment-fields inventory-sale-installment-fields--grid">
-            <p className="muted">出售时选择分期，系统会建立对应的售出分期合同，并将账号标记为“分期中”。</p>
             <CfgItem name="down_payment" label="首付金额" initialValue="0" rules={[...moneyRules("首付金额"), { validator: async (_, value) => { const maximum = compareMoney(String(value || "0"), String(saleAmount ?? "")); if (maximum !== null && maximum > 0) throw new Error("首付不能为负数或超过售出金额"); } }]}><MoneyInput placeholder="没有首付填 0" /></CfgItem>
             <CfgItem name="pool_id" label="资金账户" rules={downPayment != null && Number(downPayment) > 0 ? [{ required: true, message: "请选择首付收款资金账户" }] : []}>
               <Select placeholder="首付收款资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />

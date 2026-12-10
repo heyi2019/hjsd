@@ -2,6 +2,7 @@
  *  用途：工作台「业务速览」区——新建业务动作卡 + 订单统计卡（点击进业务中心）。
  *  卡片只是容器，权限门控由页面层用 PermissionGate 决定是否渲染。 */
 import type { ReactNode } from "react";
+import { HelpHint } from "./HelpHint";
 
 export type EntryTone = "plain" | "primary" | "warn";
 
@@ -13,6 +14,7 @@ export function EntryCard(props: {
   value?: ReactNode;
   /** 说明文案：动作卡写清点击后发生什么；统计卡写清点击后去哪里。 */
   description?: string;
+  help?: string;
   tone?: EntryTone;
   disabled?: boolean;
   onClick: () => void;
@@ -37,7 +39,7 @@ export function EntryCard(props: {
       }}
     >
       {props.eyebrow ? <span className="ui-entry-card__eyebrow">{props.eyebrow}</span> : null}
-      <span className="ui-entry-card__title">{props.title}</span>
+      <span className="ui-entry-card__title">{props.title}{props.help ? <HelpHint label={props.title}>{props.help}</HelpHint> : null}</span>
       {props.value !== undefined && props.value !== null ? (
         <span className="ui-entry-card__value">{props.value}</span>
       ) : null}

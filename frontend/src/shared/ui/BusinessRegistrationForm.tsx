@@ -1,6 +1,7 @@
 import { Form, type FormProps } from "antd";
 import type { ReactNode } from "react";
 import { FormField } from "./AdaptiveFormGrid/FormField";
+import { HelpHint } from "./HelpHint";
 import "./BusinessRegistrationForm.css";
 
 export type BusinessRegistrationFormProps<Values = Record<string, unknown>> = FormProps<Values> & {
@@ -70,8 +71,7 @@ export function BusinessRegistrationSection({
     <section className={["business-registration-section", className].filter(Boolean).join(" ")}>
       <header className="business-registration-section__header">
         <div className="business-registration-section__heading">
-          <h2 className="business-registration-section__title">{title}</h2>
-          {description ? <div className="business-registration-section__description">{description}</div> : null}
+          <h2 className="business-registration-section__title" aria-label={typeof title === "string" ? title : undefined}>{title}{description ? <HelpHint label={typeof title === "string" ? title : "分区"}>{description}</HelpHint> : null}</h2>
         </div>
         {action ? <div className="business-registration-section__action">{action}</div> : null}
       </header>

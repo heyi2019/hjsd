@@ -285,11 +285,17 @@ describe("StatRow：金额与计数不能混", () => {
 });
 
 describe("StatCard：基础容器", () => {
-  it("label / value / hint 三段齐全", () => {
-    render(<StatCard label="本金" value="¥100" hint="含税" />);
+  it("label / value / hint 三段齐全", async () => {
+    const open = vi.fn();
+    render(<StatCard label="本金" value="¥100" hint="含税" onClick={open} />);
     expect(screen.getByText("本金")).toBeInTheDocument();
     expect(screen.getByText("¥100")).toBeInTheDocument();
-    expect(screen.getByText("含税")).toBeInTheDocument();
+    expect(screen.queryByText("含税")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "本金说明" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("含税");
+    expect(open).not.toHaveBeenCalled();
+    await ui.keyboard("{Enter}");
+    expect(open).not.toHaveBeenCalled();
   });
 
   it("默认 tone=plain", () => {

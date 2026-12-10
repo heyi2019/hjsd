@@ -4,6 +4,7 @@ export { PageHeader } from "./PageHeader";
 export { Select } from "./Select";
 export { DataTable } from "./DataTable";
 export { StatCard, StatRow } from "./StatCard";
+export { HelpHint } from "./HelpHint";
 export { EntryCard, EntryRow } from "./EntryCard";
 export { MoneyText } from "./MoneyText";
 export { StatusTag } from "./StatusTag";

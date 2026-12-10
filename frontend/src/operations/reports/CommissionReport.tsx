@@ -11,8 +11,8 @@ import { reportsApi } from "../../shared/api/reports.api";
 import type { CommissionOrderGroup, CommissionReport, CommissionRow } from "../../shared/api/types/reporting";
 import { normalizeError } from "../../shared/api/client";
 import { useListViewColumns } from "../../shared/lib/listColumns";
-import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../shared/ui";
-import { Note, ReportEmpty, type ReportRange, useReport, useReportPagination } from "./shared";
+import { DataTable, ErrorBanner, HelpHint, MoneyText, StatRow } from "../../shared/ui";
+import { ReportEmpty, type ReportRange, useReport, useReportPagination } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 import { CommissionDetailsTable } from "./CommissionDetailsTable";
 import { useSession } from "../../shared/state/session";
@@ -68,7 +68,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     { title: "分润合计", key: "profit_base", dataIndex: "profit_base", align: "right", render: (v: string | null, row) => row.allocation_unconfigured ? "未配置" : row.needs_adjustment ? "待调整" : <MoneyText value={v} /> },
   ];
   return (
-    <ListPanelCard title={mine ? "我的收益" : "分润对账"} primaryControl={picker}
+    <ListPanelCard title={mine ? "我的收益" : "分润对账"} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} primaryControl={picker}
       activeFilterCount={Number(mine || Boolean(selectedUserId))}
       filters={
         <>
@@ -92,7 +92,6 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         <ErrorBanner error={employeeError} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
       </>}
     >
-      {mine ? <Note>仅展示当前登录用户在分润配置中获得的收益。</Note> : null}
       <StatRow
         items={[
           { label: mine ? "收益订单数" : "订单数", kind: "count", amount: data ? String(data.total.order_count) : null },
@@ -100,8 +99,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         ]}
       />
       {!mine && data?.people_summary ? <section aria-label="人员分润汇总">
-        <h3>人员分润汇总</h3>
-        <p className="muted">仅统计已确认的人员分润；公司分润不包含在内。</p>
+        <h3>人员分润汇总<HelpHint label="人员分润汇总">仅统计已确认的人员分润；公司分润不包含在内。</HelpHint></h3>
         {((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0) ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单，未计入已确认金额。</p> : null}
         {data.people_summary.length ? <StatRow items={data.people_summary.map((person) => ({
           label: `${person.user_name}（${person.order_count} 单）`, amount: person.profit_base, tone: "auto" as const,

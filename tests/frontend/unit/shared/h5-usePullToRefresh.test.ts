@@ -1,6 +1,8 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
+import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePullToRefresh } from "@h5/shared/hooks/usePullToRefresh";
+import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
 
 /** jsdom 无真实 TouchEvent，构造带 touches/changedTouches 的普通事件。 */
 function dispatchTouch(type: "touchstart" | "touchmove" | "touchend", clientY: number) {
@@ -73,5 +75,57 @@ describe("usePullToRefresh", () => {
       resolve();
     });
     expect(result.current.refreshing).toBe(false);
+  });
+
+  it("显示释放刷新时松手即可刷新", async () => {
+    const onRefresh = vi.fn();
+    render(createElement(H5PullToRefresh, { onRefresh, children: "列表" }));
+    await act(async () => {
+      dispatchTouch("touchstart", 100);
+      dispatchTouch("touchmove", 200); // 阻尼后 50，提示已显示
+    });
+    expect(screen.getByText("释放刷新")).toBeInTheDocument();
+    await act(async () => { dispatchTouch("touchend", 200); });
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("加载切换取消动画帧后，提示仍能收起并支持再次刷新", async () => {
+    let nextFrame = 0;
+    const frames = new Map<number, FrameRequestCallback>();
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      const id = ++nextFrame;
+      frames.set(id, callback);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => { frames.delete(id); });
+    const flush = () => { for (const [id, callback] of frames) { frames.delete(id); callback(0); } };
+    let resolve!: () => void;
+    const onRefresh = vi.fn(() => new Promise<void>((done) => { resolve = done; }));
+    const { result, rerender } = renderHook(({ disabled }) => usePullToRefresh({ onRefresh, disabled }), { initialProps: { disabled: false } });
+    act(() => { dispatchTouch("touchstart", 100); dispatchTouch("touchmove", 250); flush(); });
+    expect(result.current.pullDistance).toBe(75);
+    await act(async () => { dispatchTouch("touchend", 250); });
+    rerender({ disabled: true });
+    await act(async () => { resolve(); });
+    act(flush);
+    expect(result.current.pullDistance).toBe(0);
+    rerender({ disabled: false });
+    act(() => { dispatchTouch("touchstart", 100); dispatchTouch("touchmove", 250); flush(); });
+    expect(result.current.pullDistance).toBe(75);
+  });
+
+  it("下拉中被禁用时立即收起提示", () => {
+    const { result, rerender } = renderHook(({ disabled }) => usePullToRefresh({ onRefresh: vi.fn(), disabled }), { initialProps: { disabled: false } });
+    act(() => { dispatchTouch("touchstart", 100); dispatchTouch("touchmove", 250); });
+    expect(result.current.pullDistance).toBe(75);
+    rerender({ disabled: true });
+    expect(result.current.pullDistance).toBe(0);
+  });
+
+  it("刷新回调同步失败时也会恢复状态", async () => {
+    const { result } = renderHook(() => usePullToRefresh({ onRefresh: () => { throw new Error("刷新失败"); } }));
+    await act(async () => { pull({ onRefresh: vi.fn() }); });
+    expect(result.current.refreshing).toBe(false);
+    expect(result.current.pullDistance).toBe(0);
   });
 });

@@ -29,7 +29,13 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
   const raf = useRef(0);
 
   useEffect(() => {
-    if (disabled) return;
+    if (disabled) {
+      gesture.current.startY = 0;
+      gesture.current.pulling = false;
+      gesture.current.distance = 0;
+      setPullDistance(0);
+      return;
+    }
 
     const atTop = () => (window.scrollY ?? document.scrollingElement?.scrollTop ?? 0) <= 0;
     const commit = () => {
@@ -69,12 +75,13 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
         gesture.current.distance = 48;
         setRefreshing(true);
         schedule();
-        Promise.resolve(onRefreshRef.current()).finally(() => {
+        const finish = () => {
           gesture.current.refreshing = false;
           gesture.current.distance = 0;
           setRefreshing(false);
           schedule();
-        });
+        };
+        Promise.resolve().then(() => onRefreshRef.current()).then(finish, finish);
       } else {
         gesture.current.distance = 0;
         schedule();
@@ -91,6 +98,7 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
       document.removeEventListener("touchend", onEnd);
       document.removeEventListener("touchcancel", onEnd);
       if (raf.current) cancelAnimationFrame(raf.current);
+      raf.current = 0;
     };
   }, [disabled, threshold]);
 

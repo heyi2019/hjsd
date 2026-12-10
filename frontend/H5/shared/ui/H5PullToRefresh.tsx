@@ -16,7 +16,7 @@ export function H5PullToRefresh({ onRefresh, disabled, children }: {
   disabled?: boolean;
   children: ReactNode;
 }) {
-  const { pullDistance, refreshing } = usePullToRefresh({ onRefresh, disabled });
+  const { pullDistance, refreshing } = usePullToRefresh({ onRefresh, disabled, threshold: RELEASE_THRESHOLD });
   const height = refreshing ? INDICATOR_HEIGHT : pullDistance;
   const ready = !refreshing && pullDistance >= RELEASE_THRESHOLD;
 

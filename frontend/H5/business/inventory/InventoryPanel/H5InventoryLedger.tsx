@@ -40,7 +40,7 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, cre
       <ErrorBanner error={list.error} onRetry={() => void list.load()} />
       {toolbar}
       {stats}
-      <H5PullToRefresh onRefresh={() => void list.load()} disabled={listLoading}>
+      <H5PullToRefresh onRefresh={list.load} disabled={listLoading}>
         <div className="inventory-h5-list" aria-busy={listLoading} aria-label="库存列表">
           {rows.map((row) => {
             const game = visible.has("account_game_type") && row.account_game_type ? gameLabel(row.account_game_type) : "";

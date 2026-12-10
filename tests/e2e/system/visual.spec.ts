@@ -238,8 +238,11 @@ test.describe("UI visual baseline", () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       async function measure(path: string, selectedTab: string) {
         await page.goto(`/#/${path}`);
-        if (path === "operations" && !(await page.getByRole("tabpanel", { name: selectedTab, exact: true }).isVisible())) {
-          await page.getByRole("button", { name: "查看经营损益" }).click();
+        if (path === "operations") {
+          const entry = page.getByRole("button", { name: "查看经营损益" });
+          const existing = page.getByRole("tabpanel", { name: selectedTab, exact: true });
+          await expect(entry.or(existing).first()).toBeVisible();
+          if (await entry.isVisible()) await entry.click();
         }
         const panel = page.getByRole("tabpanel", { name: selectedTab, exact: true });
         const card = panel.locator(".ant-card").first();

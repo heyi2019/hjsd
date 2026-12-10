@@ -958,7 +958,7 @@ test.describe("手机提号分期链路", () => {
     await expect(finance).toHaveCount(3);
     for (const amount of ["50.00", "100.00", "150.00"]) await expect(finance.getByText(amount, { exact: true })).toBeVisible();
     await page.goto("/#/operations");
-    await page.getByRole("tab", { name: "订单利润" }).tap();
+    await page.getByRole("button", { name: "查看订单利润" }).tap();
     const report = page.locator(".h5-record").filter({ hasText: order.order_no });
     await expect(report).toContainText("100.00");
     await report.getByRole("button", { name: "更多字段" }).tap();

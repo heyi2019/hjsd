@@ -1,4 +1,4 @@
-import { Form, Input } from "antd";
+import { Form, Input, type FormInstance } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -33,6 +33,18 @@ type SystemConsignment = {
   operator: string;
 };
 type DisplayConsignment = ConsignmentListing | SystemConsignment;
+
+function OffsaleFormInitializer({ form, open, accountKey, initialListingId }: {
+  form: FormInstance; open: boolean; accountKey: string; initialListingId?: string;
+}) {
+  useLayoutEffect(() => {
+    if (open) form.resetFields();
+  }, [form, open, accountKey]);
+  useEffect(() => {
+    if (open) form.setFieldsValue({ listing_id: initialListingId, unlisted_at: dayjs().second(0).millisecond(0) });
+  }, [form, open, accountKey, initialListingId]);
+  return null;
+}
 
 export function OrderPlatformOffsaleModal(props: {
   account: Account | null;
@@ -90,19 +102,17 @@ export function OrderPlatformOffsaleModal(props: {
   }, [accountKey, employeesRequest, session]);
 
   useLayoutEffect(() => {
-    if (open) form.resetFields();
-    else setEmployeeData(null);
-  }, [form, open, props.account?.id, props.account?.source_order_id]);
+    if (!open) setEmployeeData(null);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setSelectedMode(props.records.length ? "PLATFORM" : canSystemOffsale ? "SYSTEM" : "PLATFORM");
-    form.setFieldsValue({ listing_id: props.initialListingId, unlisted_at: dayjs().second(0).millisecond(0) });
     setEmployeeError(null);
     loadEmployees();
     return employeesRequest.invalidate;
-  }, [accountKey, canSystemOffsale, employeesRequest, form, loadEmployees, open, props.initialListingId, session]);
+  }, [accountKey, canSystemOffsale, employeesRequest, loadEmployees, open, props.initialListingId, session]);
 
   const submit = async (values: { listing_id: string; unlisted_at?: Dayjs; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;
@@ -194,6 +204,7 @@ export function OrderPlatformOffsaleModal(props: {
           labelAlign="left"
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} scope="INVOID" form={form} onFinish={submit} disabled={submitting}>
+          <OffsaleFormInitializer form={form} open={open} accountKey={accountKey} initialListingId={props.initialListingId} />
           <FieldConfigStatus scope="INVOID" ready={configReady} error={configError} retry={retryConfig} />
           <BusinessRegistrationSection title="下架信息">
             <BusinessRegistrationGroup className="offsale-fields">

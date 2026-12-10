@@ -5,6 +5,7 @@ import { DEV_ROLES, useSession } from "@/shared/state/session";
 import { MobileNavLink, MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
 import "./MyPage.css";
 import { navigation } from "@/app/navigation";
+import h5Version from "@h5/VERSION?raw";
 
 function ProfileHome() {
   const { can, displayName, username, role, roleName } = useSession();
@@ -14,7 +15,7 @@ function ProfileHome() {
     (entry.key === "operations" || entry.key === "settings") && (!entry.requiredPermission || can(entry.requiredPermission)),
   );
   return (
-    <section className="ui-stack mobile-drilldown-page mobile-profile" aria-label="我的">
+    <section className="ui-stack mobile-drilldown-page mobile-profile mobile-profile--home" aria-label="我的">
       <div className="mobile-profile__identity" aria-label="个人名片">
         <span className="mobile-profile__avatar" aria-hidden="true">{Array.from(name)[0]}</span>
         <div className="mobile-profile__identity-text">
@@ -27,6 +28,7 @@ function ProfileHome() {
         {shortcuts.map((entry) => <MobileNavLink key={entry.key} to={`/${entry.key}`}>{entry.label}</MobileNavLink>)}
         <LogoutButton className="profile-page__logout" />
       </nav>
+      <footer className="mobile-profile__footer" aria-label="版本与开发团队">V{h5Version.trim()} @宜游轩技术团队</footer>
     </section>
   );
 }

@@ -11,6 +11,7 @@ import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
 import { consignmentListings } from "@/business/shared/operations/consignment-logic";
 import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
+import * as sharedUi from "@/shared/ui";
 import { installmentsApi } from "@/shared/api/installments.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
@@ -89,6 +90,25 @@ const consignmentDetail = {
     }],
   }],
 } as unknown as AccountExecutionDetail;
+
+it("下架弹窗内容延迟挂载时不访问未连接的表单", async () => {
+  const dialog = vi.spyOn(sharedUi, "BusinessActionModal").mockImplementation(() => <div>弹窗加载中</div>);
+  const errors = vi.spyOn(console, "error");
+  try {
+    const view = renderLight(<OrderPlatformOffsaleModal account={consignmentRow} records={[]} initialListingId="SYSTEM" onClose={() => {}} onSystemOffsale={async () => {}} onChanged={async () => {}} />, { user: "admin" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    expect(errors.mock.calls.flat().join(" ")).not.toContain("Instance created by `useForm` is not connected");
+    dialog.mockRestore();
+    view.rerender(<OrderPlatformOffsaleModal account={consignmentRow} records={[]} initialListingId="SYSTEM" onClose={() => {}} onSystemOffsale={async () => {}} onChanged={async () => {}} />);
+    expect(await screen.findByLabelText("下架原因")).toBeInTheDocument();
+    expect((screen.getByLabelText("下架时间") as HTMLInputElement).value).toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(screen.getByRole("combobox", { name: "下架平台" }).closest(".ant-select")).toHaveTextContent("本系统");
+    expect(errors.mock.calls.flat().join(" ")).not.toContain("Instance created by `useForm` is not connected");
+  } finally {
+    dialog.mockRestore();
+    errors.mockRestore();
+  }
+});
 
 function activeStockDetail(account: Account): AccountExecutionDetail {
   return {

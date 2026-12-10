@@ -824,6 +824,16 @@ test.describe("UI visual baseline", () => {
         await expect(page).toHaveURL(/#\/me$/);
         const userCenter = main.getByRole("link", { name: "用户中心", exact: true });
         await expect(userCenter).toBeVisible();
+        const versionInfo = main.getByLabel("版本与开发团队");
+        await expect(versionInfo).toContainText(/V\d+\.\d+\.\d+ @宜游轩技术团队/);
+        await expect(versionInfo).toHaveCSS("text-align", "center");
+        if (viewport.height <= 500) await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const footerBox = await versionInfo.boundingBox();
+        const navBox = await nav.boundingBox();
+        expect(footerBox).not.toBeNull();
+        expect(navBox).not.toBeNull();
+        expect(Math.abs(footerBox!.x + footerBox!.width / 2 - viewport.width / 2)).toBeLessThan(2);
+        expect(footerBox!.y + footerBox!.height).toBeLessThanOrEqual(navBox!.y);
         await expect(mine).toHaveAttribute("aria-current", "page");
         await expect(main.getByRole("heading", { name: "我的", exact: true })).toHaveCount(0);
         await expect(main.getByText("账号信息", { exact: true })).toBeHidden();

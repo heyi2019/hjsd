@@ -6,6 +6,7 @@ import * as client from "@/shared/api/client";
 import { ACCESS_TOKEN_KEY, DEV_USER_KEY } from "@/shared/api/client";
 import { ALL_PERMISSIONS, ROLE_PERMISSIONS, type Permission, useSession } from "@/shared/state/session";
 import { MyPage } from "@h5/app/MyPage";
+import h5Version from "@h5/VERSION?raw";
 import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
@@ -169,6 +170,12 @@ describe("角色与用户分离", () => {
 });
 
 describe("useSession 边界", () => {
+  it("手机我的主页展示 H5 版本与开发团队", () => {
+    renderLight(<MemoryRouter initialEntries={["/me"]}><MyPage /></MemoryRouter>, { user: "admin" });
+    const info = screen.getByLabelText("版本与开发团队");
+    expect(info).toHaveTextContent(`V${h5Version.trim()}`);
+    expect(info).toHaveTextContent("宜游轩技术团队");
+  });
   it.each([["CUSTOM_123", "客户专员"], ["OPERATOR", "销售专员"]])("手机我的页面显示 %s 的实际角色名称", async (role, roleName) => {
     vi.stubEnv("DEV", false);
     localStorage.setItem(ACCESS_TOKEN_KEY, "token");

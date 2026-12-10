@@ -1,3 +1,15 @@
+.mobile-profile--home {
+  min-height: calc(100dvh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+.mobile-profile__footer {
+  margin-block-start: auto;
+  padding-block: var(--space-4);
+  color: var(--color-text-secondary);
+  font: var(--font-nav-caption);
+  text-align: center;
+}
+
 .mobile-profile__identity {
   display: flex;
   align-items: center;

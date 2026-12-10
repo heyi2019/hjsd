@@ -643,8 +643,8 @@ describe("ReportsPage：经营中心报表", () => {
       { date: "2026-11-20", order_count: 2, recognized_order_count: 1, inbound_order_count: 2, inbound_occupied: "100.00", outbound_order_count: 1, outbound_profit: "100.00", recognized_income: "200.00", recognized_expense: "100.00", net_profit: "100.00" },
       { date: "2026-11-19", order_count: 1, recognized_order_count: 1, inbound_order_count: 1, inbound_occupied: "60.00", outbound_order_count: 1, outbound_profit: "40.00", recognized_income: "100.00", recognized_expense: "60.00", net_profit: "40.00" },
     ] });
-    resolveMock(vi.mocked(reportsApi.commission), { ...commissionResponse([], { order_count: 2, profit_base: "80.00" }), people: [{ user_id: 1, user_name: "甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }],
-      people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "30.00" }], pending_order_count: 1, unconfigured_order_count: 0 });
+    resolveMock(vi.mocked(reportsApi.commission), { ...commissionResponse([], { order_count: 3, profit_base: "60.00" }), people: [{ user_id: 1, user_name: "甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }, { user_id: 3, user_name: "丙", is_active: true }],
+      people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "30.00" }, { user_id: 3, user_name: "丙", order_count: 1, profit_base: "-20.00" }], pending_order_count: 1, unconfigured_order_count: 0 });
     renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
     expect(Array.from(screen.getAllByRole("tab")).map((tab) => tab.textContent)).toEqual([
@@ -675,7 +675,12 @@ describe("ReportsPage：经营中心报表", () => {
     const ranking = await screen.findByRole("region", { name: "分润排行榜" });
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), team_id: 2, all_people: true, limit: 1, offset: 0 }));
     expect(within(ranking).getByRole("heading", { name: "分润排行榜 · 所选期间" })).toBeVisible();
-    expect(within(ranking).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["甲（1 单）：50.00", "乙（1 单）：30.00"]);
+    expect(within(ranking).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["甲（1 单）：50.00", "乙（1 单）：30.00", "丙（1 单）：-20.00"]);
+    const positive = within(ranking).getByRole("img", { name: "甲 分润 50.00" });
+    const negative = within(ranking).getByRole("img", { name: "丙 分润 -20.00" });
+    const zero = Number(positive.querySelector("line")?.getAttribute("x1"));
+    expect(Number(positive.querySelector("rect")?.getAttribute("x"))).toBeCloseTo(zero);
+    expect(Number(negative.querySelector("rect")?.getAttribute("x"))).toBeLessThan(zero);
     expect(screen.getByRole("combobox", { name: "人员筛选" }).closest(".ui-filter-bar")).not.toBeNull();
     await ui.click(screen.getByRole("combobox", { name: "人员筛选" }));
     await ui.click(await screen.findByText("乙", { selector: ".ant-select-item-option-content" }));
@@ -684,7 +689,7 @@ describe("ReportsPage：经营中心报表", () => {
     expect(within(ranking).getByRole("listitem")).toHaveTextContent("乙（1 单）：30.00");
     await ui.click(screen.getByRole("combobox", { name: "人员筛选" }));
     await ui.click(await screen.findByText("全部人员", { selector: ".ant-select-item-option-content" }));
-    expect(within(ranking).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(ranking).getAllByRole("listitem")).toHaveLength(3);
     await gotoTab("经营总览");
     await gotoTab("每日经营");
     await ui.click(screen.getByRole("button", { name: "2026-11-19" }));

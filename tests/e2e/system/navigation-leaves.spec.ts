@@ -145,6 +145,17 @@ for (const center of CENTERS) {
 
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    if (center.nav === "经营中心") {
+      await page.route("**/api/reports/commission?**", async (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        if (params.get("all_people") !== "true" || params.get("limit") !== "1") return route.continue();
+        return route.fulfill({ json: {
+          order_groups: [], people: [{ user_id: 1, user_name: "甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }],
+          people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "-20.00" }],
+          pending_order_count: 0, unconfigured_order_count: 0, total: { order_count: 2, profit_base: "30.00" },
+        } });
+      });
+    }
 
     await enterApp(page);
     await navItem(page, center.nav).click();
@@ -179,6 +190,17 @@ for (const center of CENTERS) {
         await expect(pane.getByRole("heading", { name: "分润排行榜 · 所选期间" })).toBeVisible();
         await expect(pane.getByRole("combobox", { name: "人员筛选" })).toBeVisible();
         await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "人员筛选" })).toBeVisible();
+        await expect(pane.getByRole("img", { name: "甲 分润 50.00" })).toBeVisible();
+        await expect(pane.getByRole("img", { name: "乙 分润 -20.00" })).toBeVisible();
+        const viewport = page.viewportSize();
+        await page.setViewportSize({ width: 320, height: 640 });
+        const chart = pane.locator(".commission-ranking-chart");
+        await expect.poll(() => chart.evaluate((node) => {
+          const bars = Array.from(node.querySelectorAll("svg"));
+          return Math.abs(bars[0].getBoundingClientRect().width - bars[1].getBoundingClientRect().width);
+        })).toBeLessThanOrEqual(1);
+        await expect.poll(() => chart.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+        if (viewport) await page.setViewportSize(viewport);
       }
     }
 

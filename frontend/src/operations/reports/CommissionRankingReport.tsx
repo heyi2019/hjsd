@@ -8,6 +8,7 @@ import { ErrorBanner, MoneyText } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 import { type ReportRange, useReport } from "./shared";
+import "./CommissionRankingReport.css";
 
 function Ranking({ day, range, teamId, teamFilter, clearDay }: { day: string | null; range: ReportRange; teamId: number | null; teamFilter: ReactNode; clearDay: () => void }) {
   const from = day ?? range.params.from;
@@ -23,6 +24,12 @@ function Ranking({ day, range, teamId, teamFilter, clearDay }: { day: string | n
   }
   const ranked = (data?.people_summary ?? []).map((person, index) => ({ ...person, rank: index + 1 }))
     .filter((person) => personId === 0 || person.user_id === personId);
+  const amounts = (data?.people_summary ?? []).map((person) => Number(person.profit_base)).filter(Number.isFinite);
+  const low = Math.min(0, ...amounts);
+  const high = Math.max(0, ...amounts);
+  const span = high - low || 1;
+  const position = (amount: number) => (amount - low) / span * 1000;
+  const zero = position(0);
   const personFilter = <ToolbarSelect aria-label="人员筛选" value={personId} disabled={loading || !!error}
     onChange={(value) => setPersonId(Number(value) || 0)} showSearch optionFilterProp="label"
     options={[{ value: 0, label: "全部人员" }, ...Array.from(people, ([id, person]) => ({ value: id, label: `${person.name}${person.active ? "" : "（已停用）"}` }))]} />;
@@ -31,12 +38,22 @@ function Ranking({ day, range, teamId, teamFilter, clearDay }: { day: string | n
     <h3>分润排行榜 · {day ?? "所选期间"}</h3>
     {day ? <Button onClick={clearDay}>查看所选期间排行</Button> : null}
     <p className="muted">按已确认的人员分润金额从高到低排列；待调整和未配置的订单不计入。</p>
+    {ranked.length ? <p className="muted">条形长度表示分润金额；零线左侧为负值。</p> : null}
     {teamId != null ? <p className="muted">按分润人员当前所属团队筛选。</p> : null}
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    {loading ? <p>加载中</p> : ranked.length ? <ol>
-      {ranked.map((person) => <li key={person.user_id} value={person.rank}>
-        {person.user_name}（{person.order_count} 单）：<MoneyText value={person.profit_base} tone="auto" />
-      </li>)}
+    {loading ? <p>加载中</p> : ranked.length ? <ol className="commission-ranking-chart">
+      {ranked.map((person) => {
+        const amount = Number(person.profit_base);
+        const end = position(Number.isFinite(amount) ? amount : 0);
+        return <li key={person.user_id} value={person.rank}><div className="commission-ranking-chart__row">
+          <span>{person.user_name}（{person.order_count} 单）：</span>
+          <svg role="img" aria-label={`${person.user_name} 分润 ${person.profit_base}`} viewBox="0 0 1000 24" preserveAspectRatio="none">
+            <line x1={zero} x2={zero} y1="0" y2="24" className="commission-ranking-chart__zero" />
+            <rect x={Math.min(zero, end)} y="5" width={Math.abs(end - zero)} height="14" className={amount < 0 ? "commission-ranking-chart__negative" : "commission-ranking-chart__positive"} />
+          </svg>
+          <MoneyText value={person.profit_base} tone="auto" />
+        </div></li>;
+      })}
     </ol> : !error ? <p className="muted">{personId ? "该人员在" : ""}{day ? "当天" : "所选期间"}暂无已确认人员分润</p> : null}
     {data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
       ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}

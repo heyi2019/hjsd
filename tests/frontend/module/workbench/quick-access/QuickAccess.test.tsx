@@ -13,7 +13,11 @@ import { depositsApi } from "@/shared/api/deposits.api";
 import { aiFinderApi } from "@/shared/api/aiFinder.api";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { today } from "@/shared/lib/format";
+import { optionSetsApi } from "@/shared/api/options.api";
+import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
+import * as depositModal from "@/finance/deposits/DepositModal";
+import * as studioModal from "@/finance/studio/StudioRegisterModal";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/deposits.api");
@@ -41,6 +45,34 @@ beforeEach(() => {
 });
 
 describe("QuickAccess 快捷入口", () => {
+  it.each(["押金", "工作室收支"] as const)("%s表单内容延迟挂载时不访问未连接的表单", async (kind) => {
+    clearOptionSetsCache();
+    seedOptionSets();
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    let resume!: () => void;
+    let ready = false;
+    const pending = new Promise<void>((resolve) => { resume = () => { ready = true; resolve(); }; });
+    const Deposit = depositModal.DepositModal;
+    const Studio = studioModal.StudioRegisterModal;
+    const modal = kind === "押金"
+      ? vi.spyOn(depositModal, "DepositModal").mockImplementation((props) => { if (!ready) throw pending; return <Deposit {...props} />; })
+      : vi.spyOn(studioModal, "StudioRegisterModal").mockImplementation((props) => { if (!ready) throw pending; return <Studio {...props} />; });
+    const errors = vi.spyOn(console, "error");
+    try {
+      renderLight(<QuickAccess />, { user: "admin" });
+      fireEvent.click(screen.getByRole("button", { name: kind }));
+      await waitFor(() => expect(modal).toHaveBeenCalled());
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+      expect(errors.mock.calls.flat().join(" ")).not.toContain("Instance created by `useForm` is not connected");
+      await act(async () => { resume(); await pending; });
+      expect(await screen.findByLabelText(kind === "押金" ? "占用金额" : "金额")).toBeInTheDocument();
+      expect(errors.mock.calls.flat().join(" ")).not.toContain("Instance created by `useForm` is not connected");
+    } finally {
+      modal.mockRestore();
+      errors.mockRestore();
+    }
+  });
   it("修改找号预算时拒绝超过两位小数", async () => {
     const onConfirm = vi.fn();
     renderLight(<AiFinderConditions initial={{ game: null, platform: null, region: null, price_min: null, price_max: null, keywords: [], exclude_keywords: [] }} pending={false} onConfirm={onConfirm} />, { user: "employee" });
@@ -51,6 +83,7 @@ describe("QuickAccess 快捷入口", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
   it("修改条件重试失败后保留输入", async () => {
+    const errors = vi.spyOn(console, "error");
     const filters = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: 3000, keywords: [], exclude_keywords: [] };
     vi.mocked(aiFinderApi.search).mockResolvedValueOnce({ filters, items: [], scanned: 0, matched: 0, ai_parsed: true, notice: null }).mockRejectedValueOnce(new Error("网络错误"));
     renderLight(<QuickAccess />, { user: "employee" });
@@ -65,6 +98,8 @@ describe("QuickAccess 快捷入口", () => {
     await ui.click(within(dialog).getByRole("button", { name: "按修改条件重新找号" }));
     expect(await within(dialog).findByText(/网络错误/)).toBeInTheDocument();
     expect(within(dialog).getByLabelText("预算上限（元）")).toHaveValue("2000");
+    expect(errors.mock.calls.flat().join(" ")).not.toContain("NaN");
+    errors.mockRestore();
   });
   it("直接找号后可修改识别条件重新搜索", async () => {
     const initial = { game: "王者荣耀", platform: "安卓QQ", region: null, price_min: null, price_max: 3000, keywords: ["孙悟空"], exclude_keywords: ["不可改实名"] };
@@ -233,6 +268,25 @@ describe("QuickAccess 快捷入口", () => {
     await ui.click(within(dialog).getByRole("button", { name: "登记入账" }));
     await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(expect.objectContaining({ pool_id: 1, direction: "OUT", ledger_type: "STUDIO", amount: "100" }), expect.any(String)));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+  it("工作室快捷登记使用默认账户、日期和科目提交", async () => {
+    clearOptionSetsCache();
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set, index) => ({
+      id: index + 1, ...set,
+      options: set.options.map((option, optionIndex) => ({ ...option, is_default: set.code === "STUDIO_EXPENSE_ITEM" && optionIndex === 0 })),
+    })) } as never);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "经营账户", pool_type: "OPERATING", status: "ACTIVE", is_default: true, note: null }]);
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
+    vi.mocked(cashflowsApi.create).mockResolvedValue({} as never);
+    renderLight(<QuickAccess />, { user: "admin" });
+    fireEvent.click(screen.getByRole("button", { name: /工作室收支/ }));
+    const amount = await screen.findByLabelText("金额", {}, { timeout: 10_000 });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.type(amount, "100");
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "登记入账" }));
+    await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      pool_id: 1, occurred_on: today(), direction: "OUT", category: "房租", amount: "100",
+    }), expect.any(String)));
   });
   it("工作室登记成功后完成回调异常仍关闭快捷入口", async () => {
     clearOptionSetsCache();

@@ -82,12 +82,14 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
     });
   };
 
-  const openRegister = () => {
+  const openRegister = (options?: { freshForm?: boolean }) => {
     idempotency.reset();
     write.clearError();
     setEditTarget(null);
-    registerForm.resetFields();
-    registerForm.setFieldsValue({ occurred_on: dayjs(today()), direction: "OUT", pool_id: pools.find((pool) => pool.status === "ACTIVE" && pool.is_default)?.id });
+    if (!options?.freshForm) {
+      registerForm.resetFields();
+      registerForm.setFieldsValue({ occurred_on: dayjs(today()), direction: "OUT", pool_id: pools.find((pool) => pool.status === "ACTIVE" && pool.is_default)?.id });
+    }
     setRegisterDirection("OUT");
     setRegisterOpen(true);
   };

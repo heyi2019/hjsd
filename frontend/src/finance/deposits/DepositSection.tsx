@@ -85,7 +85,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
       title="押金占用"
       showMobileTitle
       createAction={
-        <PermissionButton permission="deposit.post" type="primary" disabled={depositsUnavailable || !fundsReady} onClick={openDepositCreate}>
+        <PermissionButton permission="deposit.post" type="primary" disabled={depositsUnavailable || !fundsReady} onClick={() => openDepositCreate()}>
           新增占用
         </PermissionButton>
       }

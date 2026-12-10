@@ -38,6 +38,18 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it("离开未进入编辑的详情时不重置未挂载的表单", async () => {
+    let reset!: ReturnType<typeof vi.spyOn>;
+    function Probe() {
+      const editor = useOrderDetailEditor({ getExecutionDetail: () => undefined, onSaved: vi.fn(), onRefreshFailed: vi.fn() });
+      reset ??= vi.spyOn(editor.invEditExtraForm, "resetFields");
+      return <button onClick={editor.cancelInlineEdit}>离开详情</button>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "离开详情" }));
+    expect(reset).not.toHaveBeenCalled();
+    reset.mockRestore();
+  });
   it("切换编辑账号时，先前加载完成不能将编辑行与账号草稿错配", async () => {
     let resolveFirst!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
     vi.mocked(employeesApi.list).mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }));

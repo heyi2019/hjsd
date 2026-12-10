@@ -114,9 +114,10 @@ export function useOrderDetailEditor(params: {
       appMessage.warning("当前订单正在保存，请稍候");
       return;
     }
+    const hadEditor = openingEditor.current || originalAccount.current !== null || inlineEditId !== null;
     openingEditor.current = false;
     openVersion.invalidate();
-    clearEditor();
+    if (hadEditor) clearEditor();
   }
 
   function updateEventDraft(event: AccountExecutionEvent, changes: { amount?: string; note?: string | null; occurred_at?: string; form_extra?: Record<string, unknown>; operator_user_ids?: number[] }) {

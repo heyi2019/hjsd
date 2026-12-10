@@ -4,6 +4,11 @@ import { afterEach, vi } from "vitest";
 import { act, cleanup } from "@testing-library/react";
 import { resetTestBrowserState } from "@fixtures/browser-state";
 
+// jsdom 不加载浏览器默认表单样式；rc-textarea 计算自动高度时需要可解析的像素值。
+const textareaDefaults = document.createElement("style");
+textareaDefaults.textContent = "textarea { padding-top: 0px; padding-bottom: 0px; border-top-width: 0px; border-bottom-width: 0px; }";
+document.head.appendChild(textareaDefaults);
+
 // rc-trigger 在 jsdom 里偶尔会先执行弹层清理 effect，再拿到触发节点，
 // 因而输出一条不会影响交互的 shadow-root 提示。只过滤这一条已知第三方
 // 环境噪声，其他 console.error（包括业务异常）仍原样输出。
@@ -28,6 +33,8 @@ afterEach(async () => {
       if (hasNotifications) notification.destroy();
     }
   });
+  // 先卸载组件，避免卸载过程中的异步清理读到已重置的 API mock。
+  cleanup();
   // 清空所有 mock 的调用记录与一次性返回值队列（mockResolvedValueOnce 等），
   // 为后续启用 isolate:false 复用模块图扫清 mock 共享泄漏；配合各文件 beforeEach 重新设定返回值。
   vi.resetAllMocks();
@@ -43,7 +50,6 @@ afterEach(async () => {
     removeEventListener: vi.fn(),
     dispatchEvent: vi.fn(),
   }));
-  cleanup();
   resetTestBrowserState();
   // antd 浮动层（Select/Modal/message/notification/Drawer/Popover/Tooltip/DatePicker 等）
   // 渲染到 document.body 而非 RTL container，cleanup() 只卸 RTL 容器；isolate:false 下

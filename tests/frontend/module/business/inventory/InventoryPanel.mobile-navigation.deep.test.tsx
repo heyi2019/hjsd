@@ -124,7 +124,7 @@ async function openPanel(rows: Account[], user = "admin") {
       game_types: ["王者荣耀"],
       stats: { account_count: rows.length, in_transit_cost: "100.00", over_7d_count: 0, over_30d_count: 0 },
     }) as never);
-  renderInventory(user);
+  await act(async () => { renderInventory(user); });
   if (!window.matchMedia("(max-width: 640px)").matches) await screen.findByRole("table");
 }
 

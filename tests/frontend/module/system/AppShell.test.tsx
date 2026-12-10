@@ -45,6 +45,8 @@ vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
 vi.mock("@/shared/api/transfers.api");
+// 导航测试不覆盖后台库存预取；闲时动态导入可能在本文件卸载后才完成。
+vi.mock("@/shared/prefetch/businessData", () => ({ prefetchBusinessData: vi.fn() }));
 import { renderApp } from "@fixtures/render";
 import { cashflowPage, customerSummary, workbenchSummary, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse, reportResponse } from "@fixtures/api-responses";
 import { AppShell } from "@/app/AppShell";
@@ -138,6 +140,16 @@ beforeEach(() => {
   vi.mocked(optionSetsApi.get).mockImplementation(async (code) => code === "BUSINESS_PERIOD"
     ? { code, options: [{ value: "start_day", label: "16" }] } as never
     : [] as never);
+});
+
+it("业务首屏预取复用库存与游戏数据请求，重复调用不重复请求", async () => {
+  const { prefetchBusinessData } = await vi.importActual<typeof import("@/shared/prefetch/businessData")>("@/shared/prefetch/businessData");
+  prefetchBusinessData();
+  prefetchBusinessData();
+  expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
+  expect(stocksApi.inventoryLedger).toHaveBeenCalledWith({ sort_desc: true, limit: 10, offset: 0 });
+  expect(gameTypesApi.list).toHaveBeenCalledTimes(1);
+  expect(gameTypesApi.list).toHaveBeenCalledWith({ include_inactive: true });
 });
 
 async function renderShell(options: { user?: string; initialPath?: string } = {}) {

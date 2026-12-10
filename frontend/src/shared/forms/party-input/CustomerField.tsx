@@ -26,7 +26,7 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
   return <>
     <Form.Item name="customer_search" hidden><Input /></Form.Item>
     <Form.Item name="customer_selected_name" hidden><Input /></Form.Item>
-    <Form.Item name="customer_mode" initialValue="existing" hidden><Input /></Form.Item>
+    <Form.Item name="customer_mode" initialValue={form.getFieldValue("customer_mode") == null ? "existing" : undefined} hidden><Input /></Form.Item>
     {creating ? <>
       <Form.Item name={["customer_input", "display_name"]} label="客户名称" preserve={false}
         rules={[{ required: true, whitespace: true, message: "请填写客户名称" }]}>

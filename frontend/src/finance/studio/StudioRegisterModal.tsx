@@ -43,9 +43,9 @@ const DIRECTION_OPTIONS = [
   { value: "IN", label: "收入" },
 ];
 
-export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions, fundsReady = true, onClose }: {
+export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions, fundsReady = true, onClose, initialValues }: {
   pools: Pool[]; expenseItems: OptionItem[]; incomeItems: OptionItem[]; actions: ReturnType<typeof useStudioActions>;
-  fundsReady?: boolean; onClose?: () => void;
+  fundsReady?: boolean; onClose?: () => void; initialValues?: Record<string, unknown>;
 }) {
   const { registerOpen, editTarget, registerDirection, setRegisterDirection, registerForm, write, submitRegister, closeRegister } = actions;
   const { activeEmployees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
@@ -77,6 +77,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
           wrapperCol={{ flex: "auto" }}
           scope="STUDIOEXP"
           form={registerForm}
+          initialValues={initialValues}
           disabled={write.pending}
           onFinish={(values) => { if (employeesReady) void submitRegister(values); }}
         >

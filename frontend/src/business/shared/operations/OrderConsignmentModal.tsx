@@ -110,14 +110,13 @@ export function OrderConsignmentModal(props: {
     initializedPlatformKey.current = null;
     setOffsaleTarget(null);
     setEditTarget(null);
-    editForm.resetFields();
     if (!open) {
       setEmployeeData(null);
       return;
     }
     form.resetFields();
     form.setFieldsValue({ listed_at: dayjs().second(0).millisecond(0) });
-  }, [actionKey, editForm, form, open]);
+  }, [actionKey, form, open]);
 
   useEffect(() => {
     if (!open || !listingReady || listingKey.current !== actionKey || !platformResource.options || initializedPlatformKey.current === actionKey) return;
@@ -192,6 +191,7 @@ export function OrderConsignmentModal(props: {
   const startEdit = (row: ListedPlatform) => {
     if (!row.event) return;
     setError(null);
+    editForm.resetFields();
     editForm.setFieldsValue({ platform: row.platform, price: row.price == null ? "" : String(row.price), listedAt: dayjs(row.listedAt), operatorIds: row.event.operator_user_ids ?? [] });
     setEditTarget(row);
   };

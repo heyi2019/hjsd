@@ -25,11 +25,13 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
   const depositSession = useRequestSession(depositOpen ? depositEditTarget?.id ?? "create" : null);
   const [depositForm] = Form.useForm();
 
-  const openDepositCreate = () => {
+  const openDepositCreate = (options?: { freshForm?: boolean }) => {
     createDraft.reset();
     setDepositEditTarget(null);
-    depositForm.resetFields();
-    depositForm.setFieldsValue({ paid_on: today() });
+    if (!options?.freshForm) {
+      depositForm.resetFields();
+      depositForm.setFieldsValue({ paid_on: today() });
+    }
     setDepositOpen(true);
   };
 

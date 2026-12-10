@@ -99,7 +99,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     expect(await screen.findByRole("button", { name: "删除" })).toBeDisabled();
     userCount = 0;
-    window.dispatchEvent(new Event("focus"));
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
     await waitFor(() => expect(screen.getByRole("button", { name: "删除" })).toBeEnabled());
   });
   it("角色列表刷新失败时禁用旧角色的操作", async () => {

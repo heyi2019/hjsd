@@ -349,18 +349,18 @@ def release_test_plan(commit: str, production: dict) -> dict:
         return full
     paths = release_diff_paths(base, commit)
     if not paths:
-        return full
+        return {'mode': 'full', 'base': base, 'paths': [], 'reason': '无法确认祖先关系或完整变更范围'}
     allowed = ('backend/app/', 'tests/backend/', 'frontend/src/', 'frontend/H5/',
                'tests/frontend/', 'tests/e2e/', 'docs/')
     if any(path != 'VERSION' and not path.startswith(allowed) for path in paths):
-        return full
+        return {'mode': 'full', 'base': base, 'paths': paths, 'reason': '包含不支持选测的路径'}
     for path in paths:
         if path.startswith('tests/frontend/'):
             parts = path.split('/')
             if len(parts) < 5 or parts[2] not in ('unit', 'module'):
-                return full
+                return {'mode': 'full', 'base': base, 'paths': paths, 'reason': '前端测试路径无法归类'}
     if not backend_selection_understood(paths):
-        return full
+        return {'mode': 'full', 'base': base, 'paths': paths, 'reason': '后端测试归属无法确认'}
     return {'mode': 'selected', 'base': base, 'paths': paths}
 
 
@@ -784,8 +784,9 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             f"| 候选提交 | `{commit}` |",
             "| 通道 | 本地发布 |",
             f"| 范围 | {backend_test}、{frontend_test}、浏览器 E2E 全量及发布预检 |",
-            f"| 基准提交 | `{plan.get('base') or '无法确认，回退全量' if plan else '全量'}` |",
-            f"| 变更文件 | {', '.join(plan.get('paths', [])) if plan else '全量'} |",
+            f"| 基准提交 | `{plan.get('base') or '线上提交无法确认' if plan else '未提供'}` |",
+            f"| 全量原因 | {(plan.get('reason') or ('线上提交无法确认' if plan.get('mode') == 'full' and not plan.get('base') else '无')) if plan else '未提供'} |",
+            f"| 变更文件 | {', '.join(path.replace('|', '&#124;') for path in plan.get('paths', [])) or '无法确认或无变更' if plan else '未提供'} |",
             f"| 开始时间 | {started.isoformat(timespec='seconds')} |",
             f"| 结束时间 | {finished.isoformat(timespec='seconds')} |",
             f"| 结果 | {result} |",

@@ -126,11 +126,16 @@ describe("StudioExpensePanel：工作室支出", () => {
   });
   it("新建收支使用默认账户，编辑保留原账户", () => {
     const configured = pools.map((pool) => ({ ...pool, is_default: pool.id === 2 }));
-    const { result } = renderHook(() => useStudioActions({ pools: configured as never }));
-    act(() => result.current.openRegister());
-    expect(result.current.registerForm.getFieldValue("pool_id")).toBe(2);
-    act(() => result.current.openEdit(expenseFlows[0] as never));
-    expect(result.current.registerForm.getFieldValue("pool_id")).toBe(1);
+    let actions!: ReturnType<typeof useStudioActions>;
+    function Probe() {
+      actions = useStudioActions({ pools: configured as never });
+      return <Form form={actions.registerForm} />;
+    }
+    renderLight(<Probe />);
+    act(() => actions.openRegister());
+    expect(actions.registerForm.getFieldValue("pool_id")).toBe(2);
+    act(() => actions.openEdit(expenseFlows[0] as never));
+    expect(actions.registerForm.getFieldValue("pool_id")).toBe(1);
   });
   it("新增支出带出费用科目的默认项，编辑历史流水不覆盖", async () => {
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set) => set.code === "STUDIO_EXPENSE_ITEM"

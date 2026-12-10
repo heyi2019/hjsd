@@ -84,10 +84,13 @@ it("交付信息带出已配置的中介默认值", async () => {
 });
 
 it("建单提交期间客户来源不可编辑", async () => {
+  const errors = vi.spyOn(console, "error");
   renderLight(<Form disabled initialValues={{ customer_mode: "new", customer_input: { display_name: "客户", source: "其他" } }}>
     <CustomerField permission="order.create" />
   </Form>, { user: "admin" });
   await waitFor(() => expect(screen.getByLabelText("客户来源")).toBeDisabled());
+  expect(errors.mock.calls.flat().join(" ")).not.toContain("Form already set 'initialValues'");
+  errors.mockRestore();
 });
 
 it("中介类型字典缺失时提示错误并禁止选择", async () => {

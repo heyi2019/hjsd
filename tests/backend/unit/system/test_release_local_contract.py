@@ -866,12 +866,18 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan == {'mode': 'selected', 'base': base, 'paths': ['frontend/src/workbench/example.tsx', 'VERSION']}
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: None)
-    assert module.release_test_plan(candidate, {'commit': base})['mode'] == 'full'
+    plan = module.release_test_plan(candidate, {'commit': base})
+    assert plan['mode'] == 'full' and plan['base'] == base
+    assert plan['reason'] == '无法确认祖先关系或完整变更范围'
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['backend/alembic/versions/0012.py'])
-    assert module.release_test_plan(candidate, {'commit': base})['mode'] == 'full'
+    plan = module.release_test_plan(candidate, {'commit': base})
+    assert plan['base'] == base and plan['paths'] == ['backend/alembic/versions/0012.py']
+    assert plan['reason'] == '包含不支持选测的路径'
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['tests/frontend/unmapped.test.ts'])
+    assert module.release_test_plan(candidate, {'commit': base})['reason'] == '前端测试路径无法归类'
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['tests/backend/unit/system/test_unmapped.py'])
     monkeypatch.setattr(module, 'backend_selection_understood', lambda paths: False)
-    assert module.release_test_plan(candidate, {'commit': base})['mode'] == 'full'
+    assert module.release_test_plan(candidate, {'commit': base})['reason'] == '后端测试归属无法确认'
 
 
 def test_release_plan_rejects_changed_manifest(monkeypatch):
@@ -885,6 +891,29 @@ def test_release_plan_rejects_changed_manifest(monkeypatch):
     module.validate_test_plan(plan, 'a' * 40, production)
     with pytest.raises(ValueError):
         module.validate_test_plan({**plan, 'paths': []}, 'a' * 40, production)
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['backend/alembic/versions/0013.py'])
+    full = module.release_test_plan('a' * 40, production)
+    module.validate_test_plan(full, 'a' * 40, production)
+    with pytest.raises(ValueError):
+        module.validate_test_plan({**full, 'reason': '线上提交无法确认'}, 'a' * 40, production)
+
+
+def test_release_report_keeps_full_fallback_reason_and_known_base(tmp_path, monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_full_reason', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    monkeypatch.setattr(module, 'check_locks', lambda _env: None)
+    monkeypatch.setattr(module, 'check_production_schema', lambda _env: 'c' * 64)
+    monkeypatch.setattr(module, 'run_serial_gate', lambda *_: [])
+    monkeypatch.setattr(module, 'git', lambda operation, *_: 'a' * 40 if operation == 'rev-parse' else '')
+    plan = {'mode': 'full', 'base': 'b' * 40, 'paths': ['backend/alembic/0013.py'], 'reason': '包含不支持选测的路径'}
+    module.run_gates('a' * 40, '1.0.1', plan)
+    report = next((tmp_path / 'outputs/local-release/reports').glob('*/release-test-report.md')).read_text()
+    assert f"| 基准提交 | `{'b' * 40}` |" in report
+    assert '| 全量原因 | 包含不支持选测的路径 |' in report
+    assert '| 变更文件 | backend/alembic/0013.py |' in report
 
 
 def test_selected_release_gates_use_same_complete_diff():

@@ -22,7 +22,7 @@ export function DepositQuickRegister({ onClose, onCreated }: { onClose: () => vo
   useEffect(() => {
     if (!pools.settled || pools.loading || pools.error || started.current) return;
     started.current = true;
-    actions.openDepositCreate();
+    actions.openDepositCreate({ freshForm: true });
   }, [pools.settled, pools.loading, pools.error, actions]);
   if (!started.current) return <BusinessActionModal open title="新增押金占用" footer={null} onCancel={onClose}>
     {Boolean(pools.error) ? <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} /> : <div role="status">正在加载资金账户…</div>}

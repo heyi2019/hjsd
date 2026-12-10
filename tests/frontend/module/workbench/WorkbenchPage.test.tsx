@@ -59,7 +59,7 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     expect(await screen.findByText(/何一/)).toBeVisible();
     expect(screen.queryByText("运营团队")).not.toBeInTheDocument();
     expect(teamsApi.list).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "切换账号" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "切换账号" })); });
     expect(screen.queryByText("运营团队")).not.toBeInTheDocument();
   });
 

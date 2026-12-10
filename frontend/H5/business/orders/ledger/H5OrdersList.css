@@ -2,6 +2,14 @@
   min-width: 0;
 }
 
+.orders-h5-list__searchbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: var(--space-2) 0;
+  background: var(--color-bg);
+}
+
 .orders-h5-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(45%) auto;

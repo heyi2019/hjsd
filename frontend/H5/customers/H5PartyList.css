@@ -1,4 +1,5 @@
 .h5-party-list { display: grid; }
+.h5-party-list__searchbar { margin-block-end: var(--space-2); }
 .h5-party-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 45%) 20px;

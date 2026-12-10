@@ -138,7 +138,11 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => h5Columns.has("customer_display_name") ? row.customer_display_name || String(row.customer_id) : "需求详情"} number={(row) => h5Columns.has("lead_no") ? row.lead_no : ""}
         statusSet="LEAD_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.order_profit} profitLabel="订单利润" loading={loading}
         emptyText={error ? "客户需求数据不可用，请点击重新加载" : "暂无客户需求"} page={page} pageSize={pageSize} total={error ? 0 : total}
-        onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onReload={() => void load()} onOpen={(row) => openH5(`/customers/leads/${row.id}`)} /> : (
+        onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onReload={() => void load()}
+        searchValue={searchInput} searchPlaceholder="搜索需求编号 / 客户 / 需求目标"
+        onSearchChange={(value) => { setSearchInput(value); if (!value) { setKeyword(""); setPage(1); } }}
+        onSearch={(value) => { setKeyword(value); setPage(1); }}
+        onOpen={(row) => openH5(`/customers/leads/${row.id}`)} /> : (
       <DataTable<Lead>
         h5Summary={["customer_display_name", "status", "lead_no", "budget", "list_profit", "actions"]}
         columns={mobile ? h5CustomerColumns(arrangeColumns(columns).filter((column) => column.key !== "actions" || canActOnLead), "订单利润", row => row.order_profit) : arrangeColumns(columns)}

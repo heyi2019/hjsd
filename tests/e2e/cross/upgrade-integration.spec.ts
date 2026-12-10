@@ -907,7 +907,7 @@ test.describe("手机提号分期链路", () => {
     await page.goto("/#/business/inventory");
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
     await page.getByRole("button", { name: new RegExp(order.order_no) }).tap();
-    const inventory = page.locator(".inventory-mobile-detail");
+    const inventory = page.getByRole("tabpanel", { name: "库存中心" });
     await expect(inventory.getByRole("heading", { name: "库存详情" })).toBeVisible();
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
@@ -995,7 +995,7 @@ test.describe("手机代挂退款链路", () => {
     await page.goto("/#/business/inventory");
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
     await page.getByRole("button", { name: new RegExp(order.order_no) }).tap();
-    const inventory = page.locator(".inventory-mobile-detail");
+    const inventory = page.getByRole("tabpanel", { name: "库存中心" });
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const sale = page.getByRole("dialog", { name: "售出代挂账号" });
@@ -1098,7 +1098,7 @@ test.describe("手机回收分期退款链路", () => {
     await page.goto("/#/business/inventory");
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
     await page.getByRole("button", { name: new RegExp(order.order_no) }).tap();
-    const inventory = page.locator(".inventory-mobile-detail");
+    const inventory = page.getByRole("tabpanel", { name: "库存中心" });
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const sale = page.getByRole("dialog", { name: "售出回收账号" });

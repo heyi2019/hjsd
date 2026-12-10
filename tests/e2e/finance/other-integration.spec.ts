@@ -114,7 +114,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const interimReport = page.getByRole("row").filter({ hasText: order.order_no });
-  for (const amount of finish === "settle" ? ["85.00", "100.00", "-15.00"] : ["135.00", "100.00", "35.00"]) await expect(interimReport.getByRole("cell", { name: amount, exact: true })).toBeVisible();
+  await expect(interimReport).toHaveCount(0);
   await page.goto("/#/business/collections");
   if (finish === "pay") {
     await row.getByRole("button", { name: "登记收款" }).click();

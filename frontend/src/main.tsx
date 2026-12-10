@@ -58,3 +58,11 @@ createRoot(document.getElementById("root")!).render(
     </GlassProvider>
   </ThemeProvider>,
 );
+
+// PWA 离线兜底：仅生产环境注册，dev 下不注册避免缓存旧资源干扰调试。
+// 注册失败（私有模式 / 不支持）静默降级，不影响主流程。
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}

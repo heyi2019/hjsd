@@ -1,8 +1,14 @@
 {
   "name": "宜游轩 ERP",
   "short_name": "宜游轩",
+  "description": "宜游轩 ERP 移动端",
+  "lang": "zh-CN",
   "start_url": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "theme_color": "#0b1220",
+  "background_color": "#0b1220",
   "icons": [
     {
       "src": "/android-icon-192.png",

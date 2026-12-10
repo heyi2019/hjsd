@@ -57,11 +57,16 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
 
   const handledFocusRef = useRef<number | null>(null);
   useEffect(() => {
-    if (focusId == null || handledFocusRef.current === focusId) return;
+    if (!active || focusId == null) {
+      if (!active || handledFocusRef.current !== null) setDetailSelection(null);
+      handledFocusRef.current = null;
+      return;
+    }
+    if (handledFocusRef.current === focusId) return;
     const row = rows?.find((item) => item.id === focusId);
     handledFocusRef.current = focusId;
     void openDetail(focusId, row);
-  }, [focusId, rows]);
+  }, [active, focusId, rows]);
 
   const { arrange: arrangeColumns } = useListViewColumns("COUNTERPARTY");
   const columns: ColumnsType<Counterparty> = [

@@ -9,7 +9,9 @@ from app.core.security import CurrentUser
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order
+from app.domain.trade_models.account import Account
 from .filters import order_list_statement
+from .outbound_time import outbound_time_expression
 
 def list_orders(
     session: Session, *, order_type: str | None = None, status: str | None = None,
@@ -37,10 +39,10 @@ def list_orders(
         sale_operator_ids=sale_operator_ids, business_mode=business_mode, game_type=game_type,
         account_status=account_status, allocation_status=allocation_status, user=user, mine=mine, session=session,
     )
+    outbound = outbound_time_expression()
     ordering = (
-        (Order.id.desc(),) if sort_desc is True
-        else (Order.id.asc(),) if sort_desc is False
-        else (Order.trade_date.desc(), Order.id.desc())
+        ((outbound.desc() if sort_desc else outbound.asc()).nullslast(), Account.inventory_entry_at.desc().nullslast(), Order.id.desc())
+        if sort_desc is not None else (Order.trade_date.desc(), Order.id.desc())
     )
     return list(
         session.scalars(

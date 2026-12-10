@@ -130,6 +130,18 @@ beforeEach(() => {
   }));
 });
 describe("CustomersPage：客户档案", () => {
+  it("离开合作方后普通进入不会弹出旧详情，重新深链仍可打开", async () => {
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
+    vi.mocked(counterpartiesApi.get).mockResolvedValue(counterparties[0]);
+    const view = renderLight(<CustomersPage focusCounterpartyId={11} />, { user: "admin" });
+    expect(await screen.findByText("合作方档案 · CP-0001")).toBeVisible();
+    view.rerender(<CustomersPage active={false} />);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    view.rerender(<CustomersPage />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    view.rerender(<CustomersPage focusCounterpartyId={11} />);
+    expect(await screen.findByText("合作方档案 · CP-0001")).toBeVisible();
+  });
   it("新建合作方时可选择并保存来源", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [

@@ -44,7 +44,7 @@ def build_order_import_template(columns: Sequence[Mapping[str, Any]], sections: 
     finance_labels = dict(_FINANCE_COLUMNS)
     for column in columns:
         key = str(column["key"])
-        if not column.get("is_visible") or key in UI_ONLY_KEYS or key in {*_REQUIRED, "trade_date", "business_operator", "inventory_operator", "account_status", "in_hand_time", "allocation_status", "profit_rule"}:
+        if not column.get("is_visible") or key in UI_ONLY_KEYS or key in {*_REQUIRED, "trade_date", "business_operator", "inventory_operator", "account_status", "in_hand_time", "outbound_at", "allocation_status", "profit_rule"}:
             continue
         if key == "cost_amount":
             visible.extend((("recovery_price", "回收价", True), ("pickup_price", "提号价", True)))

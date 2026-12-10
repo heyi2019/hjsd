@@ -29,6 +29,7 @@ from app.business.profit_allocation.ledger_status import confirmed_allocation_id
 from app.business.profit_allocation.rules import rules_for_orders
 from app.shared.profit_allocation import allocation_block_reason
 from app.business.orders.router_outputs._shared import _operator_names
+from app.business.orders.querying.outbound_time import outbound_time_expression
 from app.business.shared.order_detail.timestamps import sale_timestamp
 from app.settings.field_definitions.classification import classification_for_order_type
 
@@ -36,6 +37,8 @@ from app.settings.field_definitions.classification import classification_for_ord
 def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | None = None) -> list[dict]:
     """组装工作台摘要，避免列表页为每一行再请求详情。"""
     order_ids = [item.id for item in orders]
+    outbound_times = dict(db.execute(select(Order.id, outbound_time_expression())
+        .outerjoin(Account, Account.id == Order.account_id).where(Order.id.in_(order_ids))).all()) if order_ids else {}
     profit_rules = rules_for_orders(db, orders)
     amount_summaries, events_by_order = order_amount_summaries(db, orders)
     consignment_ids = [item.id for item in orders if item.order_type == "DG"]
@@ -218,6 +221,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             "business_operator": business_operator,
             "inventory_operator": business_operator if account else None,
             "sale_at": sale_at,
+            "outbound_at": outbound_times.get(order.id),
             "sale_operator": sale_operator,
             "operation_operator": operation_operator,
             "in_hand_time": _elapsed_label(inventory_entry_at, sale_at),

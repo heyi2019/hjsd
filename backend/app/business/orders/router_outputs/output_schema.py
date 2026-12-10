@@ -64,6 +64,7 @@ class OrderListOut(OrderBaseOut):
     inventory_operator: str | None = None
     business_operator: str | None = None
     sale_at: datetime | None = None
+    outbound_at: datetime | None = None
     sale_operator: str | None = None
     in_hand_time: str | None = None
     sale_amount: Decimal | None = None

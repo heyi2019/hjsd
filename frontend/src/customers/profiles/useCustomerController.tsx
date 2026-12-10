@@ -39,6 +39,7 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
   const handledFocusRef = useRef<number | null>(null);
   useEffect(() => {
     if (!active || focusId == null) {
+      if (!active || handledFocusRef.current !== null) setDetailSelection(null);
       handledFocusRef.current = null;
       return;
     }

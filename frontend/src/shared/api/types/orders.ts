@@ -52,6 +52,7 @@ export interface Order {
   inventory_entry_at?: string | null;
   inventory_operator?: string | null;
   sale_at?: string | null;
+  outbound_at?: string | null;
   sale_operator?: string | null;
   operation_operator?: string | null;
   in_hand_time?: string | null;

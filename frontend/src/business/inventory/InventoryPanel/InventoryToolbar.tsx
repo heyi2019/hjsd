@@ -113,7 +113,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
         options={[{ value: "all", label: "全部模式" }, ...(businessOptions ?? []).map((item) => ({ value: item.value, label: item.label }))]}
         onChange={(value) => { setBusinessMode(value === "all" ? undefined : String(value)); setPage(1); }}
       />
-      <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
+      <TimeOrderControl label="入库时序" descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
     </>
   );
 

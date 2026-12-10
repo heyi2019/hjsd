@@ -45,7 +45,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const mounted = useMountedRef();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  // 订单台账排序：默认最新在前，可切换最旧在前（仅调展示顺序，不动接口）。
+  // 已出库订单按出库时间排序，未出库订单在后按入库时间倒序。
   const [ledgerSortDesc, setLedgerSortDesc] = useState(true);
   const [orderTypeFilter, setOrderTypeFilter] = useState<BusinessFilterKey>("all");
   const [orderStatusFilter, setOrderStatusFilter] = useState(initialStatus ?? "all");

@@ -23,6 +23,28 @@ from app.business.orders.event_processing.events import post_event
 
 TODAY = date(2026, 10, 4)
 
+
+def test_inventory_sorts_by_entry_time_before_pagination_and_export(seeded_client, seeded_db, headers):
+    import csv
+    from io import StringIO
+
+    accounts = [_account(seeded_db, f"entry-sort-{index}") for index in range(4)]
+    orders = [create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id) for account in accounts]
+    for account, entry in zip(accounts, [datetime(2026, 10, 3, 8), datetime(2026, 10, 1, 12), datetime(2026, 10, 3, 8), datetime(2026, 10, 2, 9)], strict=True):
+        account.inventory_entry_at = entry
+    seeded_db.commit()
+    for descending, expected in ((True, [2, 0, 3, 1]), (False, [1, 3, 0, 2])):
+        params = {"sort_desc": descending, "keyword": "entry-sort-"}
+        first = seeded_client.get("/api/stocks/inventory/ledger", params={**params, "limit": 2}, headers=headers)
+        second = seeded_client.get("/api/stocks/inventory/ledger", params={**params, "limit": 2, "offset": 2}, headers=headers)
+        assert first.status_code == second.status_code == 200
+        rows = first.json()["items"] + second.json()["items"]
+        assert [row["order"]["id"] for row in rows] == [orders[index].id for index in expected]
+        exported = seeded_client.get("/api/stocks/inventory/ledger/export.csv", params={**params, "mode": "visible"}, headers=headers)
+        assert exported.status_code == 200, exported.text
+        output = list(csv.DictReader(StringIO(exported.content.decode("utf-8-sig"))))
+        assert [row["订单号"] for row in output] == [orders[index].order_no for index in expected]
+
 def _account(seeded_db, game_account: str, **kwargs):
     inventory_type = kwargs.get("inventory_type", "RECOVERY")
     kwargs.setdefault(

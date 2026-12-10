@@ -33,7 +33,7 @@ from app.settings.field_definitions.pools import require_default_pool
 _SUMMARY_COLUMNS = ("成本", "售出金额", "利润")
 _SECTIONS = frozenset(SECTION_LABELS)
 _MASTER_FIELDS = frozenset({"行类型", "订单号", "业务类型", "游戏账号/产品", "游戏/产品类型", "订单备注", "入库操作人", "入库时间"})
-_UPDATE_ONLY_FIELDS = frozenset({"业务操作人", "在手时间", "利润"})
+_UPDATE_ONLY_FIELDS = frozenset({"业务操作人", "在手时间", "出库时间", "利润"})
 _DETAIL_FIELDS = frozenset(label for _key, label, _visible in ORDER_DETAIL_EXPORT_COLUMNS)
 
 

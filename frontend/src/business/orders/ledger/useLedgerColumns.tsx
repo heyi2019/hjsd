@@ -42,6 +42,7 @@ export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () 
       const inventoryType = inventoryTypeOfOrder(order);
       return inventoryType ? BUSINESS_TYPE_LABEL[inventoryType] ?? inventoryType : "-";
     } },
+    { title: "出库时间", dataIndex: "outbound_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
     { title: "售卖时间", dataIndex: "sale_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
     { title: "售卖操作人", dataIndex: "sale_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null) => v || "-" },
     { title: "运营操作人", dataIndex: "operation_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null) => v || "-" },

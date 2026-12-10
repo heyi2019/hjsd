@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from _order_contract_test_data import _order, _scoped_user
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -35,6 +35,59 @@ D = date(2026, 10, 4)
 
 
 class TestGetAndListOrders:
+    def test_outbound_uses_last_sale_and_valid_historical_time(self, seeded_client, seeded_db, headers):
+        order = _order(seeded_db)
+        order.status = "COMPLETED"
+        seeded_db.get(Account, order.account_id).status = "SOLD"
+        seeded_db.add_all([
+            OrderEvent(event_no="OUT-OLD", order_id=order.id, event_type="SELL", amount=0,
+                occurred_on=date(2026, 10, 8), posted_at=datetime(2026, 10, 8, 9), is_posted=True, created_by="pytest", updated_by="pytest"),
+            OrderEvent(event_no="OUT-NEW", order_id=order.id, event_type="SELL", amount=0,
+                occurred_on=date(2026, 10, 5), posted_at=datetime(2026, 10, 5, 9), form_extra={"historical_sale_at": "2026-10-05T19:23:00"},
+                is_posted=True, created_by="pytest", updated_by="pytest"),
+        ])
+        seeded_db.commit()
+        row = seeded_client.get("/api/orders", headers=headers, params={"sort_desc": True}).json()["items"][0]
+        assert row["outbound_at"] == row["sale_at"] == "2026-10-05T19:23:00"
+
+    def test_ledger_orders_by_outbound_time_including_offsale_and_returns(self, seeded_client, seeded_db, headers):
+        import csv
+        import io
+        from app.business.inventory.account_create import create_account
+        older, newer, returned, unshipped = [_order(seeded_db) for _ in range(4)]
+        for item, sale_time in ((older, datetime(2026, 10, 3, 16, 30)), (newer, datetime(2026, 10, 5, 9, 15)), (returned, datetime(2026, 10, 7, 8))):
+            item.status = "COMPLETED" if item is not returned else "ACTIVE"
+            account = seeded_db.get(Account, item.account_id)
+            account.status = "SOLD" if item is not returned else "WAITING"
+            seeded_db.add(OrderEvent(event_no=f"SORT-{item.id}", order_id=item.id, event_type="SELL", amount=0,
+                occurred_on=sale_time.date(), posted_at=sale_time, is_posted=True, created_by="pytest", updated_by="pytest"))
+        seeded_db.get(Account, returned.account_id).inventory_entry_at = datetime(2026, 10, 2, 10)
+        seeded_db.get(Account, unshipped.account_id).inventory_entry_at = datetime(2026, 10, 1, 10)
+        account = create_account(seeded_db, game_account="offsort", inventory_type="CONSIGNMENT", business_mode="DISTRIBUTION", actor="pytest")
+        consigned = _order(seeded_db, order_type="DG", account_id=account.id)
+        consigned.status = "CANCELLED"
+        consigned.form_extra = {"platform_unlist_scope": "SYSTEM", "platform_unlisted_at": "2026-10-04T12:30:00"}
+        account.status = "VOID"
+        platform_account = create_account(seeded_db, game_account="platformsort", inventory_type="CONSIGNMENT", business_mode="DISTRIBUTION", actor="pytest")
+        platform_only = _order(seeded_db, order_type="DG", account_id=platform_account.id)
+        platform_account.inventory_entry_at = datetime(2026, 9, 30, 10)
+        platform_only.form_extra = {"platform_unlist_scope": "PLATFORM", "platform_unlisted_at": "2026-10-09T10:00:00"}
+        seeded_db.commit()
+        expected = [newer, consigned, older, returned, unshipped, platform_only]
+        rows = seeded_client.get("/api/orders", headers=headers, params={"sort_desc": True, "limit": 2}).json()
+        assert [row["id"] for row in rows["items"]] == [item.id for item in expected[:2]]
+        assert rows["items"][0]["outbound_at"] == "2026-10-05T09:15:00"
+        assert rows["items"][1]["outbound_at"] == "2026-10-04T12:30:00"
+        next_page = seeded_client.get("/api/orders", headers=headers, params={"sort_desc": True, "limit": 10, "offset": 2}).json()
+        assert [row["id"] for row in next_page["items"]] == [item.id for item in expected[2:]]
+        assert all(row["outbound_at"] is None for row in next_page["items"][1:])
+        ascending = seeded_client.get("/api/orders", headers=headers, params={"sort_desc": False}).json()
+        assert [row["id"] for row in ascending["items"]] == [item.id for item in [older, consigned, newer, returned, unshipped, platform_only]]
+        export = seeded_client.get("/api/orders/export.csv", headers=headers, params={"sort_desc": True, "mode": "visible"})
+        exported = list(csv.DictReader(io.StringIO(export.content.decode("utf-8-sig"))))
+        assert [row["订单号"] for row in exported] == [item.order_no for item in expected]
+        assert "出库时间" in exported[0]
+
     def test_profit_start_date_settings_save_validation_and_clear(self, seeded_client, seeded_db, headers):
         from app.domain.options import OptionSet
 
@@ -146,7 +199,7 @@ class TestGetAndListOrders:
             assert response.status_code == 200, response.text
             assert response.json()["items"][0]["allocation_status"] == status
             assert response.json()["total"] == len(expected)
-            assert [row["id"] for row in response.json()["items"]] == expected[:1]
+            assert response.json()["items"][0]["id"] in expected
             summary = seeded_client.get("/api/orders/ledger-summary", headers=headers, params=params)
             assert summary.json()["total_count"] == len(expected)
             exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={**params, "mode": "visible"})

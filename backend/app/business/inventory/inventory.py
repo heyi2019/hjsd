@@ -162,8 +162,8 @@ def inventory_ledger(
             filtered.with_only_columns(Account.id, maintain_column_froms=True).subquery()
         )
     ) or 0)
-    order_by = Order.id.desc() if sort_desc else Order.id.asc()
-    item_query = filtered.order_by(order_by).limit(limit).offset(offset)
+    ordering = (Account.inventory_entry_at.desc(), Order.id.desc()) if sort_desc else (Account.inventory_entry_at.asc(), Order.id.asc())
+    item_query = filtered.order_by(*ordering).limit(limit).offset(offset)
     if not include_images:
         item_query = item_query.options(
             defer(Account.secondary_images), defer(Account.wallet_realname_images), defer(Account.account_images),

@@ -117,7 +117,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
           options={[{ value: "all", label: "全部模式" }, ...orderBusinessModeOptions.map((item) => ({ value: item.value, label: item.label }))]}
           onChange={(value) => { setBusinessModeFilter(value as BusinessModeFilterKey); setPage(1); }}
         />
-        <TimeOrderControl descending={ledgerSortDesc} onChange={(value) => { setLedgerSortDesc(value); setPage(1); }} />
+        <TimeOrderControl label="出库时序" descending={ledgerSortDesc} onChange={(value) => { setLedgerSortDesc(value); setPage(1); }} />
       </>
     }
     exportAction={

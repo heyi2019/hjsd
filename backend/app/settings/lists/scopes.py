@@ -48,6 +48,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("account_game_account", "游戏账号/产品"),
             ListColumn("business_mode", "业务模式"),
             ListColumn("inventory_type", "业务类型"),
+            ListColumn("outbound_at", "出库时间"),
             ListColumn("sale_at", "售卖时间"),
             ListColumn("sale_operator", "售卖操作人"),
             ListColumn("operation_operator", "运营操作人"),

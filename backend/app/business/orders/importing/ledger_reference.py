@@ -18,7 +18,7 @@ from app.settings.lists.services.labels import get_value_labels
 from .date_values import parse_date_only
 
 _KEYS = frozenset({
-    "stock_no", "inventory_entry_at", "cost_amount", "business_mode", "sale_at",
+    "stock_no", "inventory_entry_at", "cost_amount", "business_mode", "outbound_at", "sale_at",
     "sale_operator", "sale_amount", "status", "account_status", "profit_base", "allocation_status", "customers",
 })
 _COLUMNS = [("trade_date", "业务日期", True), ("business_operator", "业务操作人", True), ("profit_rule", "分润规则", True)] + [

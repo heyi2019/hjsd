@@ -390,6 +390,27 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
   });
 
+  it("离开客户中心后普通进入不会重新弹出上次详情", async () => {
+    const view = renderLight(<CustomersPage focusCustomerId={1} />);
+    expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
+    view.rerender(<CustomersPage active={false} />);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    view.rerender(<CustomersPage />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    view.rerender(<CustomersPage focusCustomerId={1} />);
+    expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
+  });
+
+  it("从客户列表打开详情后离开，再普通进入保持列表", async () => {
+    const view = renderLight(<CustomersPage />);
+    await userEvent.click(await screen.findByRole("link", { name: "CUS-0001" }));
+    expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
+    view.rerender(<CustomersPage active={false} />);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    view.rerender(<CustomersPage />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("切换深链客户时忽略较晚返回的旧详情", async () => {
     let finish!: (value: Awaited<ReturnType<typeof customersApi.detail>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof customersApi.detail>>>((resolve) => { finish = resolve; });

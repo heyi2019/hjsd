@@ -72,6 +72,8 @@ class OrderFormFieldOut(BaseModel):
             self.is_active = True
             self.locked = True
             self.required_locked = True
+        elif (self.order_type_code, self.field_key) == ("SYSORDER", "name"):
+            self.required_locked = True
         return self
 
 

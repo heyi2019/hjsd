@@ -13,6 +13,7 @@ from app.business.orders.creation.create_schema import OrderCreate
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.core.errors import Validation
 from app.domain.trade_models.form_config import OrderFormField
+from app.domain.trade_models.account import Account
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.shared.form_field_rules import validate_business_responsible, validate_compensation_required, validate_form_extra
 from app.shared.game_references import game_reference_labels
@@ -71,6 +72,7 @@ def prepare_order_inputs(
     session: Session, *, order_type: str, account_snapshot: dict[str, Any] | None,
     account_id: int | None, form_extra: Mapping[str, Any] | None, trade_date: date,
     note: str | None, historical_import: bool, form_context: Mapping[str, Any] | None = None,
+    existing_account: Account | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     # 账号资料的唯一输入是 account_snapshot；库存账号引用只传 account_id。
     if account_snapshot is not None and account_id is not None:
@@ -97,15 +99,18 @@ def prepare_order_inputs(
     snapshot_extra = dict((account_snapshot or {}).get("extra_values") or {})
     submitted_extra = dict(form_extra or {})
     merged_extra = {**snapshot_extra, **submitted_extra}
-    if not historical_import and account_id is None:
+    account_values = ({key: getattr(existing_account, key) for key in
+        ("game_account", "game_password", "game_type", "channel_region", "bound_phone", "has_secondary")}
+        if existing_account is not None else {})
+    if not historical_import:
         account_fields = session.scalars(select(OrderFormField).where(
             OrderFormField.order_type_code == order_type,
             OrderFormField.field_key.in_(("game_account", "game_password", "game_type", "channel_region", "bound_phone_owner")),
             OrderFormField.is_active.is_(True),
         )).all()
-        values = {**merged_extra, **(account_snapshot or {}), **(form_context or {})}
+        values = {**merged_extra, **account_values, **(account_snapshot or {}), **(form_context or {})}
         for account_field in account_fields:
-            value = (account_snapshot or {}).get(account_field.field_key, merged_extra.get(account_field.field_key))
+            value = (account_snapshot or {}).get(account_field.field_key, account_values.get(account_field.field_key, merged_extra.get(account_field.field_key)))
             values[account_field.field_key] = value
         for account_field in account_fields:
             value = values.get(account_field.field_key)
@@ -119,10 +124,11 @@ def prepare_order_inputs(
         order_type_code=order_type,
         values=merged_extra,
         context={
+            **account_values,
             **(account_snapshot or {}),
             "has_secondary": (
-                "Y" if (account_snapshot or {}).get("has_secondary") is True
-                else "N" if (account_snapshot or {}).get("has_secondary") is False
+                "Y" if ((account_snapshot or {}).get("has_secondary") if account_snapshot is not None else account_values.get("has_secondary")) is True
+                else "N" if ((account_snapshot or {}).get("has_secondary") if account_snapshot is not None else account_values.get("has_secondary")) is False
                 else None
             ),
             "game_account_note": (account_snapshot or {}).get("note"),
@@ -135,7 +141,7 @@ def prepare_order_inputs(
         session,
         order_type_code=order_type,
         values=merged_extra,
-        context={**(account_snapshot or {}), **(form_context or {}), "trade_date": trade_date, "note": note},
+        context={**account_values, **(account_snapshot or {}), **(form_context or {}), "trade_date": trade_date, "note": note},
     )
     validate_compensation_required(session, values=merged_extra)
     if not historical_import and merged_extra.get("delivery_responsible_ids") is not None:

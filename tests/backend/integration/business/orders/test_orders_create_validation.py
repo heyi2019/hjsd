@@ -42,6 +42,57 @@ def test_unsupported_existing_business_type_cannot_create_orders(seeded_db):
         create_order(seeded_db, order_type="TB", trade_date=D, actor="pytest")
 
 
+@pytest.mark.parametrize(("key", "label"), [("game_type", "游戏类型"), ("game_password", "账号密码"), ("channel_region", "渠道区服")])
+def test_existing_inventory_account_respects_required_order_fields(seeded_db, key, label):
+    from app.domain.trade_models.form_config import OrderFormField
+
+    field = OrderFormField(order_type_code="TH", field_key=key, label=label, field_type="TEXT",
+        required=True, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    account = create_account(seeded_db, game_account="existing-stock", business_mode="DISTRIBUTION", inventory_type="PICKUP", actor="pytest")
+    seeded_db.flush()
+    with pytest.raises(Validation, match=f"字段 {label} 必填"):
+        create_order(seeded_db, order_type="TH", trade_date=D, actor="pytest", account_id=account.id)
+    field.required = False
+    seeded_db.flush()
+    order = create_order(seeded_db, order_type="TH", trade_date=D, actor="pytest", account_id=account.id)
+    assert order.account_id == account.id
+
+
+def test_existing_inventory_field_conditions_use_actual_account_values(seeded_db):
+    from app.domain.trade_models.form_config import OrderFormField
+
+    field = OrderFormField(order_type_code="TH", field_key="game_password", label="账号密码", field_type="TEXT",
+        required=False, required_when={"field": "has_secondary", "op": "eq", "values": ["Y"]},
+        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    account = create_account(seeded_db, game_account="conditional-stock", has_secondary=True,
+        business_mode="DISTRIBUTION", inventory_type="PICKUP", actor="pytest")
+    seeded_db.flush()
+    with pytest.raises(Validation, match="字段 账号密码 必填"):
+        create_order(seeded_db, order_type="TH", trade_date=D, actor="pytest", account_id=account.id)
+    account.has_secondary = False
+    seeded_db.flush()
+    order = create_order(seeded_db, order_type="TH", trade_date=D, actor="pytest", account_id=account.id)
+    assert order.account_id == account.id
+
+
+def test_existing_inventory_attributes_drive_custom_field_conditions(seeded_db):
+    from app.domain.trade_models.form_config import OrderFormField
+
+    seeded_db.add(OrderFormField(order_type_code="TH", field_key="region_description", label="区服说明", field_type="TEXT",
+        required=False, required_when={"field": "game_type", "op": "filled"},
+        is_active=True, is_custom=True, locked=False, created_by="pytest", updated_by="pytest"))
+    account = create_account(seeded_db, game_account="conditional-custom", game_type="game_01",
+        business_mode="DISTRIBUTION", inventory_type="PICKUP", actor="pytest")
+    seeded_db.flush()
+    with pytest.raises(Validation, match="字段 区服说明 必填"):
+        create_order(seeded_db, order_type="TH", trade_date=D, actor="pytest", account_id=account.id)
+    order = create_order(seeded_db, order_type="TH", trade_date=D, actor="pytest", account_id=account.id,
+        form_extra={"region_description": "已核对"})
+    assert order.form_extra["region_description"] == "已核对"
+
+
 class TestCreateOrderValidation:
 
     def test_order_owner_must_be_active(self, seeded_db):

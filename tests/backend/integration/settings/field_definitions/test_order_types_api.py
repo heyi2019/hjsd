@@ -6,6 +6,27 @@ from app.settings.field_definitions.classification import classification_for_ord
 ORDER_TYPES = "/api/order-types"
 
 
+def test_business_type_name_remains_required(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.trade_models.form_config import OrderFormField
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+
+    seed_catalog(seeded_db, actor="pytest")
+    field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSORDER", OrderFormField.field_key == "name"))
+    seeded_db.commit()
+    fields = seeded_client.get("/api/order-form-fields", params={"order_type_code": "SYSORDER", "include_inactive": "true"}, headers=headers)
+    assert fields.status_code == 200, fields.text
+    name_field = next(row for row in fields.json() if row["field_key"] == "name")
+    assert name_field["required_locked"] is True
+    order_type = next(row for row in seeded_client.get(ORDER_TYPES, headers=headers).json() if row["code"] == "HS")
+    assert seeded_client.patch(f"/api/order-form-fields/{field.id}", json={"required": False}, headers=headers).status_code == 422
+    assert seeded_client.patch(f"/api/order-form-fields/{field.id}/active", params={"active": "false"}, headers=headers).status_code == 422
+    assert seeded_client.patch(f"{ORDER_TYPES}/{order_type['id']}", json={"name": ""}, headers=headers).status_code == 422
+    saved = seeded_client.patch(f"{ORDER_TYPES}/{order_type['id']}", json={"name": None}, headers=headers)
+    assert saved.status_code == 200
+    assert saved.json()["name"] == order_type["name"]
+
+
 def test_creating_business_type_through_api_is_not_supported(client, headers):
     response = client.post(ORDER_TYPES, json={"code": "TB", "name": "其他类型"}, headers=headers)
     assert response.status_code == 405

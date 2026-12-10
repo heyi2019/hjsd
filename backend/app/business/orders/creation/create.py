@@ -75,13 +75,14 @@ def create_order(
             code=ErrorCode.ORDER_TYPE_DISABLED,
             details={"order_type": order_type},
         )
+    existing_account = get_account(session, account_id, user) if account_id is not None and account_snapshot is None else None
     account_snapshot, form_extra = prepare_order_inputs(
         session, order_type=definition.code, account_snapshot=account_snapshot, account_id=account_id,
         form_context=form_context, form_extra=form_extra, trade_date=trade_date, note=note,
-        historical_import=imported_order_no is not None,
+        historical_import=imported_order_no is not None, existing_account=existing_account,
     )
     if account_id is not None:
-        account = get_account(session, account_id, user)
+        account = existing_account or get_account(session, account_id, user)
         _validate_existing_account_context(
             definition.code,
             account,

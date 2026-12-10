@@ -49,8 +49,12 @@ describe("DataCenterPanel：经营指标", () => {
     expect(screen.getByText("工作室成本").closest(".ui-stat")?.textContent).toContain("30.00");
     expect(screen.getByText("订单利润").closest(".ui-stat")?.textContent).toContain("60.00");
     expect(screen.getByText("工作室其他收入").closest(".ui-stat")?.textContent).toContain("20.00");
-    expect(screen.getByText("利润").closest(".ui-stat")?.textContent).toContain("50.00");
-    expect(screen.getByText("当期净利润").closest(".ui-stat")?.textContent).toContain("80.00");
+    expect(screen.getByText("经营利润").closest(".ui-stat")?.textContent).toContain("50.00");
+    expect(screen.getByText("净利润").closest(".ui-stat")?.textContent).toContain("80.00");
+    expect(screen.getByText("利润构成")).toBeInTheDocument();
+    expect(screen.getByText("订单利润 + 工作室其他收入 − 工作室成本 = 经营利润")).toBeInTheDocument();
+    expect(screen.getByText(/部分押金可能已包含在在途成本中/)).toBeInTheDocument();
+    expect(screen.getByText(/净利润包含符合条件的其他独立收支/)).toBeInTheDocument();
   });
 
   it("日期范围只传给经营指标接口", async () => {

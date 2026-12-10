@@ -655,7 +655,7 @@ describe("ReportsPage：经营中心报表", () => {
     const onNavigate = vi.fn();
     renderLight(<ReportsPage onNavigate={onNavigate} />, { user: "admin" });
     await gotoTab("数据中心");
-    expect(await screen.findByText("利润")).toBeInTheDocument();
+    expect(await screen.findByText("经营利润")).toBeInTheDocument();
     expect(document.querySelectorAll(".ant-tabs-tabpane-active .ant-picker-input")).toHaveLength(2);
     await ui.click(screen.getByRole("button", { name: /订单总数/ }));
     const period = currentReportPeriod();

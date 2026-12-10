@@ -432,3 +432,10 @@ def test_operation_operator_ids_prefers_override_when_present():
     events = [_evt("OPERATE", [1]), _evt("OPERATE", [2])]
     extra = {"operation_responsible_ids": [7], "delivery_responsible_ids": [3]}
     assert operation_operator_ids(events, extra) == [7]
+
+
+def test_operation_operator_ids_filters_invalid_operate_actors():
+    """运营事件里的非正整数/bool 操作人必须过滤，避免穿透到分润候选。"""
+    from app.business.profit_allocation.candidates import operation_operator_ids
+    events = [_evt("OPERATE", [1, 0, -2, True, "3", None]), _evt("OPERATE", [2, 1])]
+    assert operation_operator_ids(events, {}) == [1, 2]

@@ -146,8 +146,8 @@ def operation_operator_ids(events: Sequence[OrderEvent], extra: dict | None) -> 
     override = _ids((extra or {}).get("operation_responsible_ids"))
     if override:
         return override
-    operate = [uid for event in events if event.event_type == "OPERATE"
-               for uid in (event.operator_user_ids or [])]
+    operate = _ids([uid for event in events if event.event_type == "OPERATE"
+                    for uid in (event.operator_user_ids or [])])
     delivery = _ids((extra or {}).get("delivery_responsible_ids"))
     sell_delivery = _ids((extra or {}).get("sell_delivery_responsible_ids"))
     return list(dict.fromkeys(operate + delivery + sell_delivery))

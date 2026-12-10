@@ -169,6 +169,17 @@ def panel_columns(scope: str) -> list[tuple[str, str | None]]:
     assert False, f"{columns_file} 里 {marker} 之后没找到可解析的列数组；最近一次解析错误：{errors[-1] if errors else '无'}"
 
 
+def test_ledger_table_exposes_operation_operator_column() -> None:
+    """订单台账必须把运营操作人纳入可配置列表列（与前端同名同序由 parity 守卫保证）。
+
+    台账界面加了列却漏登记注册表，会让设置页拒绝该列、导出少列。
+    """
+    scope = get_scope("LEDGER")
+    assert scope is not None
+    assert any(column.key == "operation_operator" and column.label == "运营操作人"
+               for column in scope.columns)
+
+
 def test_installment_table_exposes_operator_column() -> None:
     """分期台必须把合约创建操作人纳入可配置列表列。"""
     scope = get_scope("INSTALLMENT")

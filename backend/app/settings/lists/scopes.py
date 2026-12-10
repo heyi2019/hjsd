@@ -50,6 +50,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("inventory_type", "业务类型"),
             ListColumn("sale_at", "售卖时间"),
             ListColumn("sale_operator", "售卖操作人"),
+            ListColumn("operation_operator", "运营操作人"),
             ListColumn("sale_amount", "售出金额"),
             ListColumn("in_hand_time", "在手时间"),
             ListColumn("status", "订单状态", value_set="ORDER_STATUS"),

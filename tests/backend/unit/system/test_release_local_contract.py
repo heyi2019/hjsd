@@ -900,6 +900,7 @@ def test_release_plan_rejects_changed_manifest(monkeypatch):
 
 def test_release_report_keeps_full_fallback_reason_and_known_base(tmp_path, monkeypatch):
     import importlib.util
+    monkeypatch.delenv('HEIJIN_RELEASE_PARALLEL', raising=False)
     spec = importlib.util.spec_from_file_location('release_full_reason', PROJECT_ROOT / 'scripts/ops/local_release.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

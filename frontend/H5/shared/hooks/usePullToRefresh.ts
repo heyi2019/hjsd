@@ -37,7 +37,7 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
       return;
     }
 
-    const atTop = () => (window.scrollY ?? document.scrollingElement?.scrollTop ?? 0) <= 0;
+    const atTop = () => Math.max(window.scrollY, document.scrollingElement?.scrollTop ?? 0, document.body.scrollTop) <= 0;
     const commit = () => {
       raf.current = 0;
       setPullDistance(gesture.current.distance);

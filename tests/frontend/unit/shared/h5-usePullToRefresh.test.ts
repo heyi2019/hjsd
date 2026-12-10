@@ -52,6 +52,25 @@ describe("usePullToRefresh", () => {
     expect(onRefresh).not.toHaveBeenCalled();
   });
 
+  it("body 已滚动时下滑不拦截手势或触发刷新", async () => {
+    const onRefresh = vi.fn();
+    document.body.scrollTop = 300;
+    try {
+      renderHook(() => usePullToRefresh({ onRefresh }));
+      const move = new Event("touchmove", { bubbles: true, cancelable: true });
+      Object.defineProperty(move, "touches", { value: [{ clientY: 250, identifier: 1 }] });
+      await act(async () => {
+        dispatchTouch("touchstart", 100);
+        document.dispatchEvent(move);
+        dispatchTouch("touchend", 250);
+      });
+      expect(move.defaultPrevented).toBe(false);
+      expect(onRefresh).not.toHaveBeenCalled();
+    } finally {
+      document.body.scrollTop = 0;
+    }
+  });
+
   it("disabled 时不监听手势", async () => {
     const onRefresh = vi.fn();
     renderHook(() => usePullToRefresh({ onRefresh, disabled: true }));

@@ -238,7 +238,9 @@ test.describe("UI visual baseline", () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       async function measure(path: string, selectedTab: string) {
         await page.goto(`/#/${path}`);
-        if (path === "operations") await page.getByRole("button", { name: "查看经营损益" }).click();
+        if (path === "operations" && !(await page.getByRole("tabpanel", { name: selectedTab, exact: true }).isVisible())) {
+          await page.getByRole("button", { name: "查看经营损益" }).click();
+        }
         const panel = page.getByRole("tabpanel", { name: selectedTab, exact: true });
         const card = panel.locator(".ant-card").first();
         await expect(card).toBeVisible();

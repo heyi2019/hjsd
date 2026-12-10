@@ -32,6 +32,10 @@ def test_recover_rejects_order_without_account(seeded_db):
         order.id,
         contract_type=InstallmentContractType.PICKUP_SALE.value,
     )
+    # create_order 对未指定账号的订单会自动建内联库存；此处显式清空关联，
+    # 构造「订单无库存账号」场景（本用例前提），否则会走到账号回收而非拦截。
+    order.account_id = None
+    seeded_db.flush()
     contract.status = InstallmentStatus.OVERDUE.value
     seeded_db.flush()
     with pytest.raises(Validation, match="分期合约没有可回收的账号"):

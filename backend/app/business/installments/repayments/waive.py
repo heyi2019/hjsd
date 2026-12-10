@@ -61,13 +61,17 @@ def waive_schedule(
         or_(PendingInstallmentPayment.schedule_id == schedule.id, PendingInstallmentPayment.scope == "INSTSETTLE"),
         PendingInstallmentPayment.pool_id.is_(None), PendingInstallmentPayment.cancelled.is_(False),
     )))
-    if money + pending > outstanding:
-        raise Validation("减免金额与待关联收款合计超过期次未收金额")
     if money > outstanding:
         raise Validation(
             "减免金额超过未收金额",
             code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
             details={"period_no": period_no, "outstanding": str(outstanding)},
+        )
+    if money + pending > outstanding:
+        raise Validation(
+            "减免金额与待关联收款合计超过期次未收金额",
+            code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
+            details={"period_no": period_no, "outstanding": str(outstanding - pending)},
         )
     before_waived = to_money(schedule.waived_amount)
     schedule.waived_amount = before_waived + money

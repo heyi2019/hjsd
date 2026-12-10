@@ -18,6 +18,7 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.shared.scope import owner_scope_filter
 from app.shared.form_field_value import field_is_required, has_field_value
 
+from ..profiles.customer_merge import assert_customer_usable
 from .leads_queries import get_lead
 
 
@@ -27,6 +28,7 @@ def convert_lead(
     *,
     order_no: str | None,
     confirmed_order_no: str | None = None,
+    customer_id: int | None = None,
     actor: str,
     user: CurrentUser | None = None,
     extra_values: Mapping[str, Any] | None = None,
@@ -64,19 +66,26 @@ def convert_lead(
     if order is None:
         raise NotFound("订单不存在", details={"order_no": normalized_order_no})
     if lead.customer_id is None:
-        saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
-                         values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
-                         context={"order_id": normalized_order_no, "order_no": normalized_order_no})
-        lead.converted_order_id = order.id
-        lead.pending_conversion = True
-        lead.updated_by = actor
-        session.flush()
-        record_audit(session, action=AuditAction.LEAD_CONVERT, entity_type="lead", entity_id=lead.lead_no,
-                     actor=actor, after={"status": lead.status, "pending_conversion": True, "order_no": order.order_no,
-                                         **({"extra_values": saved_extras} if saved_extras else {})})
-        upsert_operation_operators(session, entity_type="lead", entity_id=lead.lead_no,
-                                   operation_key="CONVERT", actor=actor, operator_user_ids=operator_user_ids)
-        return lead
+        # 缺客户的需求无法完成转单。转单弹窗提供客户补录：本次带上 customer_id 时
+        # 先校验并补齐客户，再继续走正常转单；否则维持原「待关联客户」挂起行为。
+        if customer_id is None:
+            saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
+                             values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
+                             context={"order_id": normalized_order_no, "order_no": normalized_order_no})
+            lead.converted_order_id = order.id
+            lead.pending_conversion = True
+            lead.updated_by = actor
+            session.flush()
+            record_audit(session, action=AuditAction.LEAD_CONVERT, entity_type="lead", entity_id=lead.lead_no,
+                         actor=actor, after={"status": lead.status, "pending_conversion": True, "order_no": order.order_no,
+                                             **({"extra_values": saved_extras} if saved_extras else {})})
+            upsert_operation_operators(session, entity_type="lead", entity_id=lead.lead_no,
+                                       operation_key="CONVERT", actor=actor, operator_user_ids=operator_user_ids)
+            return lead
+        filled_customer = assert_customer_usable(session, customer_id, user=user)
+        lead.customer_id = filled_customer.id
+    else:
+        filled_customer = None
     role_id = session.scalar(select(OrderCustomerRole.id).where(
         OrderCustomerRole.order_id == order.id, OrderCustomerRole.customer_id == lead.customer_id,
     ).limit(1).with_for_update(read=True))
@@ -87,6 +96,11 @@ def convert_lead(
             details={"requires_confirmation": True, "order_no": order.order_no, "lead_id": lead.id},
         )
     before_extras = {key: (lead.form_extra or {}).get(key) for key in (extra_values or {})}
+    audit_before: dict[str, Any] = {}
+    if before_extras:
+        audit_before["extra_values"] = before_extras
+    if filled_customer is not None:
+        audit_before["filled_customer_id"] = None
     saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
                      values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
                      context={"order_id": normalized_order_no, "order_no": normalized_order_no})
@@ -101,8 +115,9 @@ def convert_lead(
         entity_type="lead",
         entity_id=lead.lead_no,
         actor=actor,
-        before={"extra_values": before_extras} if before_extras else None,
+        before=audit_before or None,
         after={"status": lead.status, "converted_order_no": order.order_no,
+               **({"filled_customer_id": lead.customer_id} if filled_customer is not None else {}),
                **({"cross_customer_confirmed": True, "customer_id": lead.customer_id} if cross_customer else {}),
                **({"extra_values": saved_extras} if saved_extras else {})},
     )

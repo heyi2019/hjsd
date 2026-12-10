@@ -18,6 +18,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const closeFormId = useId();
   const convertFormId = useId();
   const customerSearch = useLeadCustomerSearch();
+  const convertCustomerSearch = useLeadCustomerSearch();
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Lead | null>(null);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(createOpen ? "LEAD" : undefined);
@@ -88,13 +89,21 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
       const operatorIds = values.operator_user_ids as number[] | undefined;
       const extras = values.form_extra as Record<string, unknown> | undefined;
       const orderNo = String(values.order_id ?? "").trim().toUpperCase();
+      const customerId = values.convert_customer_id != null ? Number(values.convert_customer_id) : undefined;
+      // 缺客户补录时才追加 customer_id，其余情况保持原有调用签名不变。
       let saved: Lead;
       if (confirmationOrder === orderNo && values.confirm_cross === true) {
-        saved = await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, orderNo);
+        saved = customerId != null
+          ? await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, orderNo, customerId)
+          : await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, orderNo);
       } else if (operatorIds?.length) {
-        saved = await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds);
+        saved = customerId != null
+          ? await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, undefined, customerId)
+          : await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds);
       } else {
-        saved = await leadsApi.convert(convertTarget.id, orderNo, extras);
+        saved = customerId != null
+          ? await leadsApi.convert(convertTarget.id, orderNo, extras, undefined, undefined, customerId)
+          : await leadsApi.convert(convertTarget.id, orderNo, extras);
       }
       if (!convertSession.isCurrent(token)) return;
       appMessage.success(saved.pending_conversion || !orderNo ? "已保存，待关联" : "需求已转单"); setConvertTarget(null); convertForm.resetFields(); await load();
@@ -102,7 +111,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   };
 
   return {
-    createFormId, closeFormId, convertFormId, customerSearch, createOpen, setCreateOpen, editTarget, openEdit,
+    createFormId, closeFormId, convertFormId, customerSearch, convertCustomerSearch, createOpen, setCreateOpen, editTarget, openEdit,
     config, configReady, configError, retryConfig, activeExtraCount, leadTypesUsable,
     closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
     closeLabels, convertLabels, countExtra, write, confirmationOrder,

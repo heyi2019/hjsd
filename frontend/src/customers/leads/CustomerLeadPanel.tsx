@@ -54,7 +54,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const employeeBanner = <ErrorBanner error={employeeError ? { message: "员工目录加载失败，请重新加载" } : null} onRetry={() => void reloadEmployees().catch(() => undefined)} retrying={employeesLoading} />;
   const {
-    createFormId, closeFormId, convertFormId, customerSearch, createOpen, setCreateOpen, editTarget, openEdit,
+    createFormId, closeFormId, convertFormId, customerSearch, convertCustomerSearch, createOpen, setCreateOpen, editTarget, openEdit,
     config, configReady, configError, retryConfig, activeExtraCount, leadTypesUsable,
     closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
     closeLabels, convertLabels, countExtra, write, confirmationOrder,
@@ -70,7 +70,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
   const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2}>
     {(!row.customer_id || !row.request_type || !row.target) && <PermissionButton permission="customer.update" size="small" onClick={() => openEdit(row)}>补资料</PermissionButton>}
-    {row.status === "OPEN" && <><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); setConvertTarget(row); }}>{row.pending_conversion ? "补关联" : "转单"}</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></>}
+    {row.status === "OPEN" && <><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); if (!row.customer_id) convertCustomerSearch.open(); setConvertTarget(row); }}>{row.pending_conversion ? "补关联" : "转单"}</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></>}
   </Space>;
   const columns: ColumnsType<Lead> = [
     { title: "需求编号", dataIndex: "lead_no" },
@@ -224,14 +224,15 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     {convertTarget ? <BusinessActionModal
       mobileCard
       wrapClassName="customer-form-modal"
-      title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + countExtra(convertConfig.config)} open
+      title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + countExtra(convertConfig.config)} open
       closable={!write.pending} maskClosable={!write.pending}
-      onCancel={() => { if (write.isPending()) return; write.clearError(); convertForm.resetFields(); setConvertTarget(null); }}
+      onCancel={() => { if (write.isPending()) return; write.clearError(); convertCustomerSearch.close(); convertForm.resetFields(); setConvertTarget(null); }}
       footer={null}
       mobileFooterAction={convertActions}
     >
       <InlineError error={write.error} />
       {employeeBanner}
+      <ErrorBanner error={convertCustomerSearch.error} onRetry={convertCustomerSearch.retry} retrying={convertCustomerSearch.loading} />
       <FieldConfigContext.Provider value={convertConfig.config}><SectionLabelsContext.Provider value={convertLabels}>
         <FieldConfigStatus scope="LEADCONVERT" ready={convertConfig.ready} error={convertConfig.error} retry={convertConfig.retry} />
         {convertConfig.ready && (
@@ -245,7 +246,11 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
             if ("order_id" in changes) { write.clearError(); convertForm.setFieldValue("confirm_cross", false); }
           }}>
           <BusinessRegistrationSection title="转单信息">
-          <Form.Item label="需求客户">{convertTarget.customer_display_name || convertTarget.customer_id}</Form.Item>
+          <Form.Item label="需求客户">{convertTarget.customer_display_name || convertTarget.customer_id || "待关联"}</Form.Item>
+          {!convertTarget.customer_id && <Form.Item name="convert_customer_id" label="补充客户" rules={[{ required: true, message: "请选择本单客户后再转单" }]}>
+            <Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={convertCustomerSearch.loading} onSearch={convertCustomerSearch.schedule}
+              options={convertCustomerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} />
+          </Form.Item>}
           <LeadOrderField key={convertTarget.id} lead={convertTarget} />
           {confirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="ui-grid-full"
             rules={[{ validator: async (_, checked) => {

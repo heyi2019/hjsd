@@ -76,6 +76,46 @@ def test_conversion_waits_for_missing_customer_without_losing_order(seeded_clien
     assert linked.status_code == 200 and linked.json()["status"] == "CONVERTED"
 
 
+def test_conversion_fills_customer_in_one_step_from_convert_modal(seeded_client, seeded_db, headers):
+    """转单弹窗补录客户：缺客户的需求带 customer_id 一次转单即完成，不再卡在待关联。"""
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    customer = create_customer(seeded_db, display_name="弹窗补录客户", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    seed_catalog(seeded_db, actor="pytest")
+    customer_field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEAD", OrderFormField.field_key == "customer_id"))
+    customer_field.required = False
+    seeded_db.commit()
+    created = seeded_client.post("/api/leads", json={"request_type": "FIND_ACCOUNT", "target": "目标"}, headers=headers)
+    assert created.status_code == 201, created.text
+    lead_id = created.json()["id"]
+    # 补录的客户即订单关联客户，一次转单成功，无跨客户确认。
+    linked = seeded_client.post(f"/api/leads/{lead_id}/convert", json={"order_no": order.order_no, "customer_id": customer.id}, headers=headers)
+    assert linked.status_code == 200, linked.text
+    assert linked.json()["status"] == "CONVERTED"
+    assert linked.json()["customer_id"] == customer.id
+    assert linked.json()["converted_order_id"] == order.id
+    assert linked.json()["pending_conversion"] is False
+
+
+def test_conversion_fill_customer_rejects_disabled_customer(seeded_client, seeded_db, headers):
+    """转单补录的客户必须可用，停用客户不能用于一步转单。"""
+    from app.domain.enums import CustomerStatus
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    customer = create_customer(seeded_db, display_name="停用补录客户", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    seed_catalog(seeded_db, actor="pytest")
+    customer_field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEAD", OrderFormField.field_key == "customer_id"))
+    customer_field.required = False
+    seeded_db.commit()
+    created = seeded_client.post("/api/leads", json={"request_type": "FIND_ACCOUNT", "target": "目标"}, headers=headers)
+    lead_id = created.json()["id"]
+    customer = seeded_db.get(type(customer), customer.id)
+    customer.status = CustomerStatus.DISABLED.value
+    seeded_db.commit()
+    response = seeded_client.post(f"/api/leads/{lead_id}/convert", json={"order_no": order.order_no, "customer_id": customer.id}, headers=headers)
+    assert response.status_code == 422, response.text
+
+
 def test_closing_pending_conversion_discards_unconfirmed_order(seeded_client, seeded_db, headers):
     from app.settings.field_definitions.catalog_seed import seed_catalog
     customer = create_customer(seeded_db, display_name="待确认客户", actor="pytest")

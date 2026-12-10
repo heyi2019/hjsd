@@ -769,6 +769,22 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "HS0001", undefined, [1]));
   });
 
+  it("缺客户需求可在转单弹窗补录客户并一步转单", async () => {
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{ ...leads[0], customer_id: null, customer_display_name: "" }]));
+    vi.mocked(leadsApi.convert).mockResolvedValue({ ...leads[0], status: "CONVERTED" });
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const row = (await screen.findByText("LD-1")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "转单" }));
+    const modal = (await screen.findByText("需求转单")).closest(".ant-modal-content") as HTMLElement;
+    // 缺客户时弹窗提供「补充客户」入口。
+    const customerSelect = within(modal).getByLabelText("补充客户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement;
+    await ui.click(customerSelect);
+    await ui.click(await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" }));
+    await ui.type(within(modal).getByLabelText("订单编号"), "HS0001");
+    await ui.click(within(modal).getByRole("button", { name: /确认转单/ }));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "HS0001", undefined, [1], undefined, 1));
+  });
+
   it("跨客户转单须再次勾选确认，替换订单号时清除确认", async () => {
     const conflict = { isAxiosError: true, response: { status: 409, data: { message: "订单未关联此客户",
       details: { requires_confirmation: true, order_no: "HS0099", lead_id: 1 } } } };

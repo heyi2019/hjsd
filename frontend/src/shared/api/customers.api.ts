@@ -78,6 +78,6 @@ export const leadsApi = {
   update: (id: number, data: Record<string, unknown>) => api.patch<Lead>(`/leads/${id}`, data).then(r => r.data),
   close: (id: number, reason: string, extra_values?: Record<string, unknown>, operator_user_ids?: number[]) => api.post<Lead>(`/leads/${id}/close`, { reason, extra_values, operator_user_ids }).then(r => r.data),
   orderOptions: (id: number, keyword = "") => api.get<string[]>(`/leads/${id}/order-options`, { params: { keyword } }).then(r => r.data),
-  convert: (id: number, order_no: string, extra_values?: Record<string, unknown>, operator_user_ids?: number[], confirmed_order_no?: string) =>
-    api.post<Lead>(`/leads/${id}/convert`, { order_no, extra_values, operator_user_ids, confirmed_order_no }).then(r => r.data),
+  convert: (id: number, order_no: string, extra_values?: Record<string, unknown>, operator_user_ids?: number[], confirmed_order_no?: string, customer_id?: number) =>
+    api.post<Lead>(`/leads/${id}/convert`, { order_no, extra_values, operator_user_ids, confirmed_order_no, customer_id }).then(r => r.data),
 };

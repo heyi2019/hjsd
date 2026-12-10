@@ -34,6 +34,7 @@ class LeadConvert(RequestModel):
 
     order_no: str | None = Field(default=None, max_length=32)
     confirmed_order_no: str | None = Field(default=None, min_length=1, max_length=32)
+    customer_id: int | None = Field(default=None, gt=0)
     extra_values: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 

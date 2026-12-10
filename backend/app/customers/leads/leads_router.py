@@ -166,6 +166,7 @@ def convert_lead(
         lead_id,
         order_no=payload.order_no,
         confirmed_order_no=payload.confirmed_order_no,
+        customer_id=payload.customer_id,
         actor=_actor(user),
         user=user,
         extra_values=payload.extra_values,

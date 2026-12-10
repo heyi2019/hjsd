@@ -11,7 +11,7 @@ import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/for
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
-import { configurableLabel } from "../../shared/lib/optionSets";
+import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 
@@ -28,6 +28,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   onRequestEdit: (target: Counterparty) => void;
 }) {
   const mobile = useH5Viewport();
+  useOptionSetWithHistory("SUPPLIER_SOURCE");
   const request = useLatestRequest();
   const [state, setState] = useState<{
     selection: CounterpartyDetailSelection;
@@ -71,6 +72,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             <Descriptions.Item label="合作方编号">{detailData.counterparty_no}</Descriptions.Item>
             <Descriptions.Item label="名称">{detailData.display_name}</Descriptions.Item>
             <Descriptions.Item label="类型">{configurableLabel("COUNTERPARTY_TYPE", detailData.type)}</Descriptions.Item>
+            <Descriptions.Item label="合作方来源">{configurableLabel("SUPPLIER_SOURCE", detailData.source)}</Descriptions.Item>
             <Descriptions.Item label="联系人">{detailData.contact_name || "-"}</Descriptions.Item>
             <Descriptions.Item label="手机">{detailData.phone || "-"}</Descriptions.Item>
             <Descriptions.Item label="微信">{detailData.wechat || "-"}</Descriptions.Item>

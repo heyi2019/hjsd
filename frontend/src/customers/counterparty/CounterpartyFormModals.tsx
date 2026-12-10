@@ -7,7 +7,7 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { useOptionSet } from "../../shared/lib/optionSets";
+import { useOptionSet, useOptionSetResource, useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { collectExtras } from "../shared/customer-form-extra";
@@ -26,6 +26,11 @@ export function CounterpartyFormModals({
   onSaved: () => Promise<void>;
 }) {
   const mobile = useH5Viewport();
+  const sources = useOptionSetResource("SUPPLIER_SOURCE", Boolean(open || editTarget));
+  const sourceHistory = useOptionSetWithHistory("SUPPLIER_SOURCE");
+  const editSourceOptions = sourceHistory && editTarget?.source && !sourceHistory.some((item) => item.value === editTarget.source)
+    ? [...sourceHistory, { value: editTarget.source, label: editTarget.source, disabled: true }]
+    : sourceHistory;
   const createFormId = useId();
   const editFormId = useId();
   const { config: fieldConfig, ready: fieldConfigReady, error: fieldConfigError, retry: retryFieldConfig } = fieldConfigResource;
@@ -66,6 +71,7 @@ export function CounterpartyFormModals({
         phone: values.phone as string,
         wechat: values.wechat as string,
         qq: values.qq as string,
+        source: (values.source as string) || null,
         note: (values.note as string) || null,
         extra_values: collectCounterpartyExtras(values),
       });
@@ -85,6 +91,7 @@ export function CounterpartyFormModals({
         phone: values.phone as string,
         wechat: values.wechat as string,
         qq: values.qq as string,
+        source: (values.source as string) || null,
         note: (values.note as string) || null,
         extra_values: collectCounterpartyExtras(values, true),
       });
@@ -111,7 +118,7 @@ export function CounterpartyFormModals({
       <BusinessActionModal
         h5Card
         wrapClassName="customer-form-modal"
-        title="新建合作方" fieldCount={5 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={null} h5FooterAction={createAction}>
+        title="新建合作方" fieldCount={6 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={null} h5FooterAction={createAction}>
         <InlineError error={write.error} />
         <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
         <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
@@ -128,6 +135,9 @@ export function CounterpartyFormModals({
           </CfgItem>
           <CfgItem name="type" label="类型" rules={[{ required: true }]}>
             <Select options={counterpartyTypeOptions ?? []} />
+          </CfgItem>
+          <CfgItem name="source" fixedLabel="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
+            <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []} />
           </CfgItem>
           <CfgItem name="contact_name" label="联系人">
             <Input />
@@ -149,7 +159,7 @@ export function CounterpartyFormModals({
         h5Card
         wrapClassName="customer-form-modal"
         title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
-        fieldCount={6 + activeExtraCount}
+        fieldCount={7 + activeExtraCount}
         open={Boolean(editTarget)}
         closable={!write.pending}
         maskClosable={!write.pending}
@@ -186,6 +196,7 @@ export function CounterpartyFormModals({
                   phone: editTarget.phone ?? "",
                   wechat: editTarget.wechat ?? "",
                   qq: editTarget.qq ?? "",
+                  source: editTarget.source ?? undefined,
                   note: editTarget.note ?? "",
                   form_extra: editTarget.extra_values ?? {},
                 }
@@ -195,6 +206,9 @@ export function CounterpartyFormModals({
           <BusinessRegistrationSection title="合作方信息">
           <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>
             <Input />
+          </Form.Item>
+          <Form.Item name="source" label="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
+            <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={editSourceOptions ?? []} />
           </Form.Item>
           <Form.Item name="contact_name" label="联系人">
             <Input />

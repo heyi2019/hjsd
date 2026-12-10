@@ -130,6 +130,75 @@ beforeEach(() => {
   }));
 });
 describe("CustomersPage：客户档案", () => {
+  it("新建合作方时可选择并保存来源", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
+      optionSet({ code: "COUNTERPARTY_TYPE", options: [{ value: "PEER", label: "同行" }] }),
+      optionSet({ code: "SUPPLIER_SOURCE", options: [{ value: "REF", label: "朋友介绍" }] }),
+    ] });
+    act(() => notifyReferenceDataChanged("optionSets"));
+    vi.mocked(counterpartiesApi.create).mockResolvedValue({ id: 12 } as never);
+    renderLight(<CustomersPage />, { user: "admin" });
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    await user.click(await screen.findByRole("button", { name: "新建合作方" }));
+    const dialog = await screen.findByRole("dialog", { name: "新建合作方" });
+    await user.type(within(dialog).getByLabelText("名称"), "合作方乙");
+    await user.click(within(dialog).getByLabelText("合作方来源"));
+    await user.click(await screen.findByText("朋友介绍", { selector: ".ant-select-item-option-content" }));
+    await user.click(within(dialog).getByRole("button", { name: "建档" }));
+    await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({ source: "REF" })));
+  });
+
+  it("合作方来源在详情显示名称并可修改", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
+      optionSet({ code: "COUNTERPARTY_TYPE", options: [{ value: "PEER", label: "同行" }] }),
+      optionSet({ code: "SUPPLIER_SOURCE", options: [{ value: "REF", label: "朋友介绍" }, { value: "WEB", label: "网络" }] }),
+    ] });
+    act(() => notifyReferenceDataChanged("optionSets"));
+    const row = { ...counterparties[0], source: "REF" };
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([row]));
+    vi.mocked(counterpartiesApi.get).mockResolvedValue(row);
+    vi.mocked(counterpartiesApi.patch).mockResolvedValue(row);
+    renderLight(<CustomersPage />, { user: "admin" });
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    await user.click(await screen.findByRole("link", { name: "CP-0001" }));
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText("朋友介绍")).toBeVisible();
+    await user.click(within(drawer).getByRole("button", { name: /编辑/ }));
+    const dialog = await screen.findByRole("dialog", { name: /编辑合作方/ });
+    expect(within(dialog).getByLabelText("合作方来源").closest(".ant-select")).toHaveTextContent("朋友介绍");
+    await user.click(within(dialog).getByLabelText("合作方来源"));
+    await user.click(await screen.findByText("网络", { selector: ".ant-select-item-option-content" }));
+    await user.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(counterpartiesApi.patch).toHaveBeenCalledWith(11, expect.objectContaining({ source: "WEB" })));
+  });
+
+  it("编辑时保留已删除的历史来源，且不能重新选择", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
+      optionSet({ code: "COUNTERPARTY_TYPE", options: [{ value: "PEER", label: "同行" }] }),
+      optionSet({ code: "SUPPLIER_SOURCE", options: [{ value: "WEB", label: "网络" }] }),
+      optionSet({ code: "OPTION_ITEM_ARCHIVE", options: [{ value: "SUPPLIER_SOURCE:OLD", label: "旧来源" }] }),
+    ] });
+    act(() => notifyReferenceDataChanged("optionSets"));
+    const row = { ...counterparties[0], source: "OLD" };
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([row]));
+    vi.mocked(counterpartiesApi.get).mockResolvedValue(row);
+    vi.mocked(counterpartiesApi.patch).mockResolvedValue(row);
+    renderLight(<CustomersPage />, { user: "admin" });
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    await user.click(await screen.findByRole("link", { name: "CP-0001" }));
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText("旧来源")).toBeVisible();
+    await user.click(within(drawer).getByRole("button", { name: /编辑/ }));
+    const dialog = await screen.findByRole("dialog", { name: /编辑合作方/ });
+    expect(within(dialog).getByLabelText("合作方来源").closest(".ant-select")).toHaveTextContent("旧来源");
+    await user.click(within(dialog).getByLabelText("合作方来源"));
+    expect((await screen.findByText("旧来源", { selector: ".ant-select-item-option-content" })).closest(".ant-select-item-option")).toHaveClass("ant-select-item-option-disabled");
+    await user.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(counterpartiesApi.patch).toHaveBeenCalledWith(11, expect.objectContaining({ source: "OLD" })));
+  });
   it("合作方末页拉黑后回到仍有数据的页", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     let changed = false;

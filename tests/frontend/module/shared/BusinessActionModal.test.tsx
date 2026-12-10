@@ -5,6 +5,7 @@ import { renderLight } from "@fixtures/render";
 import { BusinessActionModal } from "@/shared/ui/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
 import { Select } from "@/shared/ui/Select";
+import { useMobileModalSwipe } from "@h5/shared/hooks/useMobileModalSwipe";
 
 // 本文件局部覆盖 rc-motion：尊重传入的 visible（open=false 时弹层真正卸载），
 // 使 antd Select 下拉「打开/关闭」在 jsdom 中可被观测（否则落到全局 motion-stub 的
@@ -51,6 +52,44 @@ vi.mock("rc-motion", async () => {
 });
 
 describe("BusinessActionModal", () => {
+  it("手机右滑只关闭最上层弹窗，表格横向滑动不关闭", () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(() => ({
+      matches: true, media: "", onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    const outerCancel = vi.fn();
+    const innerCancel = vi.fn();
+    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    try {
+      renderLight(<><SwipeHandler />
+        <BusinessActionModal open title="外层" onCancel={outerCancel}><div>外层内容</div></BusinessActionModal>
+        <BusinessActionModal open title="内层" onCancel={innerCancel}>
+          <div data-testid="swipe-area">滑动区域</div>
+          <div data-testid="swipe-table" style={{ overflowX: "auto" }}>表格</div>
+        </BusinessActionModal>
+      </>);
+      const swipe = (element: HTMLElement) => {
+        fireEvent.touchStart(element, { touches: [{ identifier: 1, clientX: 30, clientY: 100 }] });
+        fireEvent.touchEnd(element, { changedTouches: [{ identifier: 1, clientX: 150, clientY: 105 }] });
+      };
+      const table = screen.getByTestId("swipe-table");
+      Object.defineProperty(table, "scrollWidth", { value: 600 });
+      Object.defineProperty(table, "clientWidth", { value: 200 });
+      swipe(table);
+      expect(innerCancel).not.toHaveBeenCalled();
+      const area = screen.getByTestId("swipe-area");
+      fireEvent.touchStart(area, { touches: [{ identifier: 1, clientX: 150, clientY: 100 }] });
+      fireEvent.touchEnd(area, { changedTouches: [{ identifier: 1, clientX: 30, clientY: 105 }] });
+      fireEvent.touchStart(area, { touches: [{ identifier: 1, clientX: 30, clientY: 100 }] });
+      fireEvent.touchEnd(area, { changedTouches: [{ identifier: 1, clientX: 150, clientY: 200 }] });
+      expect(innerCancel).not.toHaveBeenCalled();
+      swipe(screen.getByTestId("swipe-area"));
+      expect(innerCancel).toHaveBeenCalledTimes(1);
+      expect(outerCancel).not.toHaveBeenCalled();
+    } finally {
+      matchMedia.mockRestore();
+    }
+  });
   it("复用建单弹窗的完整可拖拽缩放外壳", () => {
     renderLight(
       <BusinessActionModal open title="资金收支" onCancel={() => undefined}>

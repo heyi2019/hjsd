@@ -8,6 +8,7 @@ import { GlassProvider } from "./shared/state/glass";
 import { SessionProvider } from "./shared/state/session";
 import { ThemeProvider, useTheme } from "./shared/state/theme";
 import { buildTheme } from "./shared/state/antdTheme";
+import { useMobileModalSwipe } from "@h5/shared/hooks/useMobileModalSwipe";
 import "./styles.css";
 import "./system-shell.css";
 import "./shared/styles/tokens.css";
@@ -27,6 +28,7 @@ import "./settings/auth/LoginPage.css";
 
 function ThemedApp() {
   const { resolvedMode } = useTheme();
+  useMobileModalSwipe();
   return (
     <ConfigProvider
       locale={zhCN}

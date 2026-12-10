@@ -955,6 +955,91 @@ def test_selected_release_gates_use_same_complete_diff():
     assert '浏览器 E2E' not in unit_gates
 
 
+def test_release_resume_reuses_only_passed_stages_and_retests_failed_scopes(tmp_path, monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('release_resume_contract', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    base, previous, current = 'b' * 40, 'c' * 40, 'a' * 40
+    report = tmp_path / 'release-test-report.md'
+    report.write_text(f'''| ERP 版本 | `1.4.3` |
+| 风险等级 | P0 |
+| 候选提交 | `{previous}` |
+| 基准提交 | `{base}` |
+| 后端全量 | 通过 |
+| 前端全量 | 通过 |
+| 浏览器 E2E | 失败 |
+''')
+    log = tmp_path / 'release.log'
+    log.write_text(f'''线上版本: 1.4.2；候选版本: 1.4.3；提交: {previous}
+==> 后端全量
+3617 passed in 200s
+==> 前端全量
+      Tests  262 passed (262)
+      Tests  297 passed (297)
+ Test Files  87 passed (87)
+      Tests  1695 passed (1695)
+ Test Files  16 passed (16)
+      Tests  178 passed (178)
+==> 浏览器 E2E
+Running 2 tests using 1 worker
+[1/2] [chromium] › ../tests/e2e/cross/orders-lifecycle.spec.ts:1:1 › a
+[2/2] [chromium] › ../tests/e2e/cross/orders-lifecycle.spec.ts:2:1 › b
+  1 failed
+    [chromium] › ../tests/e2e/cross/orders-lifecycle.spec.ts:1:1 › a
+  1 did not run
+  0 passed
+Running 1 test using 1 worker
+[1/1] [chromium] › ../tests/e2e/system/smoke.spec.ts:1:1 › c
+  1 passed
+Running 3 tests using 2 workers
+  1 failed
+    [chromium] › ../tests/e2e/cross/orders-lifecycle.spec.ts:1:1 › a
+  1 did not run
+  1 passed
+全量测试报告：{report.resolve()}
+''')
+    paths = ['frontend/H5/operations/H5Reports.css', 'tests/e2e/cross/orders-lifecycle.spec.ts', 'scripts/ops/local_release.py']
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: paths)
+    plan = {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': ['scripts/ops/local_release.py'], 'reason': '关键路径'}
+    production = {'commit': base, 'version': '1.4.2'}
+    evidence = module.resume_evidence(report, log, current, '1.4.3', production)
+    assert evidence['commit'] == previous
+    assert evidence['e2e_paths'] == ['tests/e2e/cross/orders-lifecycle.spec.ts', 'tests/e2e/system/visual.spec.ts']
+    resumed = {**plan, 'resume': evidence}
+    commands = {name: args for name, _, args in module.gate_commands(resumed)}
+    assert 'test:e2e:parallel' not in commands['浏览器 E2E']
+    assert 'cross/orders-lifecycle.spec.ts' in commands['浏览器 E2E']
+    module.validate_resume_evidence(resumed, current, '1.4.3', production)
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    monkeypatch.delenv('HEIJIN_RELEASE_PARALLEL', raising=False)
+    monkeypatch.setattr(module, 'check_locks', lambda _: None)
+    monkeypatch.setattr(module, 'check_production_schema', lambda _: 'd' * 64)
+    monkeypatch.setattr(module, 'git', lambda operation, *_: current if operation == 'rev-parse' else '')
+    executed = []
+    monkeypatch.setattr(module, 'run_serial_gate', lambda cwd, args, env: executed.append(args) or [])
+    passed, _ = module.run_gates(current, '1.4.3', resumed)
+    assert '后端全量' in passed and '前端全量' in passed and '浏览器 E2E' in passed
+    assert not any('test:full:all' in command or 'ci' in command for command in executed)
+    assert any('test:e2e' in command for command in executed)
+    generated = next((tmp_path / 'outputs/local-release/reports').glob('*/release-test-report.md')).read_text()
+    assert '| 后端全量 | 复用通过 |' in generated
+    assert '| 前端全量 | 复用通过 |' in generated
+    assert '| 浏览器 E2E | 通过 |' in generated
+    log.write_text(log.read_text() + 'tampered')
+    with pytest.raises(ValueError):
+        module.validate_resume_evidence(resumed, current, '1.4.3', production)
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: None)
+    with pytest.raises(ValueError, match='差异'):
+        module.resume_evidence(report, log, current, '1.4.3', production)
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['tests/e2e/support/party-selection.ts'])
+    with pytest.raises(ValueError, match='公共代码'):
+        module.resume_evidence(report, log, current, '1.4.3', production)
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['backend/app/finance/unsafe.py'])
+    with pytest.raises(ValueError):
+        module.resume_evidence(report, log, current, '1.4.3', production)
+
+
 def test_release_diff_uses_ancestor_and_includes_both_sides_of_rename(tmp_path, monkeypatch):
     import importlib.util
     spec = importlib.util.spec_from_file_location('release_git_diff', PROJECT_ROOT / 'scripts/ops/local_release.py')

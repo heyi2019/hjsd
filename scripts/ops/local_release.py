@@ -411,9 +411,92 @@ def release_test_plan(commit: str, production: dict) -> dict:
             'e2e_mode': e2e_mode, 'e2e_paths': e2e_paths}
 
 
-def validate_test_plan(plan: dict, commit: str, production: dict) -> None:
-    if plan != release_test_plan(commit, production):
+def resume_evidence(report: Path, log: Path, commit: str, version: str, production: dict) -> dict:
+    """只复用有完整记录的已通过全量阶段；失败与未运行的浏览器规格重新执行。"""
+    report_text = report.read_text(encoding='utf-8')
+    log_text = log.read_text(encoding='utf-8')
+    def field(label: str) -> str:
+        values = re.findall(rf'^\| {re.escape(label)} \| `([^`]+)` \|$', report_text, re.M)
+        if len(values) != 1:
+            raise ValueError(f'复用报告缺少唯一的{label}')
+        return values[0]
+    previous, base = field('候选提交'), field('基准提交')
+    if not re.fullmatch(r'[0-9a-f]{40}', previous) or base != production.get('commit') or field('ERP 版本') != version:
+        raise ValueError('复用报告与当前线上基准或版本不一致')
+    if (f"线上版本: {production['version']}；候选版本: {version}；提交: {previous}" not in log_text
+            or f'全量测试报告：{report.resolve()}' not in log_text
+            or not all(f'==> {stage}' in log_text for stage in ('后端全量', '前端全量', '浏览器 E2E'))):
+        raise ValueError('复用日志与报告并非同一次发布验证')
+    for line in ('| 风险等级 | P0 |', '| 后端全量 | 通过 |', '| 前端全量 | 通过 |', '| 浏览器 E2E | 失败 |'):
+        if report_text.count(line) != 1:
+            raise ValueError('复用报告缺少已通过阶段或失败阶段记录')
+    if not re.search(r'\b\d+ passed in [\d.]+s', log_text) or len(re.findall(r'Tests\s+\d+ passed \(\d+\)', log_text)) < 4:
+        raise ValueError('复用日志缺少完整前后端测试结果')
+    paths = [] if previous == commit else release_diff_paths(previous, commit)
+    if paths is None:
+        raise ValueError('无法确认复用提交至候选的完整差异')
+    harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/test_release_local_contract.py',
+                'frontend/H5/operations/H5Reports.css', 'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md'}
+    if any(p not in harmless and not p.startswith('tests/e2e/') for p in paths):
+        raise ValueError('复用基准后存在影响已通过阶段的变更')
+    if any(p.startswith('tests/e2e/') and not p.endswith('.spec.ts') for p in paths):
+        raise ValueError('浏览器测试公共代码变更不能复用失败阶段')
+    e2e_paths = {p for p in paths if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
+    if 'frontend/H5/operations/H5Reports.css' in paths:
+        e2e_paths.add('tests/e2e/system/visual.spec.ts')
+    merged = re.search(r'^Running (\d+) tests using \d+ workers\s*$', log_text, re.M)
+    if not merged:
+        raise ValueError('浏览器全量报告不完整')
+    summary = log_text[merged.end():]
+    failures = list(re.finditer(r'^\s*(\d+) failed\s*$', summary, re.M))
+    if not failures:
+        raise ValueError('浏览器失败清单缺失')
+    tail = summary[failures[-1].end():]
+    skipped = re.search(r'^\s*(\d+) did not run\s*$', tail, re.M)
+    passed = re.search(r'^\s*(\d+) passed\b', tail, re.M)
+    failure_paths = re.findall(r'\[chromium\] › \.\./tests/e2e/([^ :]+\.spec\.ts):\d+:\d+', tail[:passed.start()] if passed else '')
+    if not passed or len(failure_paths) != int(failures[-1].group(1)) or int(passed.group(1)) + len(failure_paths) + (int(skipped.group(1)) if skipped else 0) != int(merged.group(1)):
+        raise ValueError('浏览器测试数量或失败清单不一致')
+    e2e_paths.update('tests/e2e/' + p for p in failure_paths)
+    # 有未运行用例时，重跑其所属完整分片，避免误把未执行视为通过。
+    if skipped and int(skipped.group(1)):
+        prefix = log_text[:merged.start()]
+        shard_results = list(re.finditer(r'^\s*(\d+) failed\s*$', prefix, re.M))
+        found_shard = False
+        for index, result in enumerate(shard_results):
+            section = prefix[result.end():shard_results[index + 1].start() if index + 1 < len(shard_results) else len(prefix)]
+            missing = re.search(r'^\s*(\d+) did not run\s*$', section, re.M)
+            ok = re.search(r'^\s*(\d+) passed\b', section, re.M)
+            if not missing or not ok:
+                continue
+            total = int(result.group(1)) + int(missing.group(1)) + int(ok.group(1))
+            matches = re.findall(r'\[(\d+)/' + str(total) + r'\] \[chromium\] › \.\./tests/e2e/([^ :]+\.spec\.ts):', prefix)
+            if {int(n) for n, _ in matches} != set(range(1, total + 1)):
+                raise ValueError('未运行测试所属分片无法确认')
+            e2e_paths.update('tests/e2e/' + path for _, path in matches)
+            found_shard = True
+        if not found_shard:
+            raise ValueError('未运行测试所属分片无法确认')
+    if not e2e_paths or any(not (ROOT / p).is_file() for p in e2e_paths):
+        raise ValueError('浏览器复测规格缺失')
+    return {'commit': previous, 'report': str(report.resolve()), 'report_sha256': sha256(report),
+            'log': str(log.resolve()), 'log_sha256': sha256(log), 'paths': paths, 'e2e_paths': sorted(e2e_paths)}
+
+
+def validate_resume_evidence(plan: dict, commit: str, version: str, production: dict) -> None:
+    evidence = plan['resume']
+    if evidence != resume_evidence(Path(evidence['report']), Path(evidence['log']), commit, version, production):
+        raise ValueError('复用测试证据或范围发生变化')
+
+
+def validate_test_plan(plan: dict, commit: str, production: dict, version: str | None = None) -> None:
+    base_plan = {key: value for key, value in plan.items() if key != 'resume'}
+    if base_plan != release_test_plan(commit, production):
         raise ValueError('发布包测试计划与线上提交及完整差异不一致')
+    if 'resume' in plan:
+        if plan.get('mode') != 'full' or not version:
+            raise ValueError('复用仅适用于完整发布验证')
+        validate_resume_evidence(plan, commit, version, production)
 
 
 def release_versions(commit: str, version: str, production: dict) -> dict:
@@ -463,7 +546,10 @@ def gate_commands(plan: dict | None = None) -> list[tuple[str, Path, list[str]]]
     ]
     if not unit:
         e2e_mode = plan.get('e2e_mode', 'all') if selected else 'all'
-        if e2e_mode == 'all':
+        if plan and plan.get('resume'):
+            specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['resume']['e2e_paths']]
+            commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', *specs]))
+        elif e2e_mode == 'all':
             commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e:parallel']))
         elif e2e_mode == 'selected':
             specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['e2e_paths']]
@@ -484,7 +570,7 @@ def validate_bundle(directory: Path) -> dict:
         version, commit = manifest["version"], manifest["commit"]
         production = manifest["production"]
         plan = manifest['test_plan']
-        validate_test_plan(plan, commit, production)
+        validate_test_plan(plan, commit, production, version)
         if manifest['versions'] != release_versions(commit, version, production):
             raise ValueError('发布包 PC 或 H5 版本与候选提交不一致')
         validate_candidate("dev", commit, commit, False, version, production["version"])
@@ -708,12 +794,18 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
     frontend_test = {'selected': '前端选测', 'unit': '前端单元测试', 'full': '前端全量'}[mode]
     backend_titles = ["后端静态检查", "导入分层", "共享层检查", "迁移基线", backend_test]
     frontend_titles = ["前端类型检查", frontend_test, *(["浏览器 E2E"] if "浏览器 E2E" in by_title else [])]
+    reused = {"后端全量", "前端全量"} if plan and plan.get('resume') else set()
 
     def check_candidate() -> None:
         if git("rev-parse", "HEAD") != commit or git("status", "--porcelain", "--untracked-files=normal"):
             raise RuntimeError("门禁期间代码发生变化，发布中止")
 
     def run_step(title: str, action):
+        if title in reused:
+            check_candidate()
+            statuses[title] = "复用通过"
+            print(f"\n==> {title}（复用已通过结果）", flush=True)
+            return None
         print(f"\n==> {title}", flush=True)
         statuses[title] = "运行中"
         start = time.time()
@@ -826,7 +918,7 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             raise RuntimeError("发布门禁与执行计划不匹配")
         run_step(gates[0], lambda: check_locks(base_env))
         run_step("测试依赖", lambda: run_command("测试依赖"))
-        if os.environ.get("HEIJIN_RELEASE_PARALLEL") == "1":
+        if os.environ.get("HEIJIN_RELEASE_PARALLEL") == "1" and not reused:
             run_parallel()
         else:
             for title, _, _ in commands[1:-1]:
@@ -834,7 +926,7 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
         run_step("前端生产构建", lambda: run_command("前端生产构建"))
         schema_digest = run_step("线上结构恢复演练", lambda: check_production_schema(env))
         succeeded = True
-        return [gate for gate in gates if statuses[gate] == "通过"], schema_digest
+        return [gate for gate in gates if statuses[gate] in {"通过", "复用通过"}], schema_digest
     finally:
         finished = datetime.now(timezone.utc)
         result = "通过" if succeeded else "失败"
@@ -848,6 +940,10 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             f"| PC 版本变化 | {versions['pc_before']} → {versions['pc_after']} |" if versions else "| PC 版本变化 | 未提供 |",
             f"| H5 版本变化 | {versions['h5_before'] or '线上版本无法确认'} → {versions['h5_after']} |" if versions else "| H5 版本变化 | 未提供 |",
             f"| 候选提交 | `{commit}` |",
+            f"| 复用提交 | `{plan['resume']['commit']}` |" if plan and plan.get('resume') else "| 复用提交 | 无 |",
+            f"| 复用报告 SHA256 | `{plan['resume']['report_sha256']}` |" if plan and plan.get('resume') else "| 复用报告 SHA256 | 无 |",
+            f"| 复用日志 SHA256 | `{plan['resume']['log_sha256']}` |" if plan and plan.get('resume') else "| 复用日志 SHA256 | 无 |",
+            f"| 浏览器复测规格 | {', '.join(plan['resume']['e2e_paths'])} |" if plan and plan.get('resume') else "| 浏览器复测规格 | 按测试计划 |",
             "| 通道 | 本地发布 |",
             f"| 范围 | {backend_test}、{frontend_test}、{'浏览器 E2E' if '浏览器 E2E' in by_title else '无浏览器 E2E'}及发布预检 |",
             f"| 基准提交 | `{plan.get('base') or '线上提交无法确认' if plan else '未提供'}` |",
@@ -1064,9 +1160,13 @@ def main() -> int:
     parser.add_argument("bundle", nargs="?", type=Path, help="deploy 时指定 prepare 生成的目录")
     parser.add_argument("--ssh-route", choices=("auto", "tun", "direct"), default="auto", help="auto 先 TUN 后直连；tun 使用 TUN；direct 使用物理网卡直连")
     parser.add_argument("--ssh-interface", default="en0", help="direct 模式的物理网卡，默认 en0")
+    parser.add_argument("--resume-report", type=Path, help="复用的完整发布报告")
+    parser.add_argument("--resume-log", type=Path, help="报告对应的完整执行日志")
     args = parser.parse_args()
     production = select_production_route(args.ssh_route, args.ssh_interface)
     if args.action == "deploy":
+        if args.resume_report or args.resume_log:
+            raise ValueError("部署时不能替换复用证据")
         if args.bundle is None:
             raise ValueError("deploy 需要指定本地发布包目录")
         manifest = validate_bundle(args.bundle.resolve())
@@ -1082,6 +1182,10 @@ def main() -> int:
     form_digest = audit_production_form_cleanup(production["revision"]) if crosses_form_cleanup(production["revision"]) else None
     validate_form_review(production["revision"], form_digest)
     plan = release_test_plan(commit, production)
+    if args.resume_report or args.resume_log:
+        if not args.resume_report or not args.resume_log or plan['mode'] != 'full':
+            raise ValueError("复用需要完整报告、日志和全量发布计划")
+        plan['resume'] = resume_evidence(args.resume_report, args.resume_log, commit, version, production)
     versions = release_versions(commit, version, production)
     gates, schema_digest = run_gates(commit, version, plan, versions)
     if remote_state() != production:

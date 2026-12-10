@@ -145,7 +145,13 @@ for (const center of CENTERS) {
 
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    const dailyDate = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
     if (center.nav === "经营中心") {
+      await page.route("**/api/reports/daily-pnl?**", (route) => route.fulfill({ json: { items: [{
+        date: dailyDate, order_count: 1, recognized_order_count: 1, inbound_order_count: 1, inbound_occupied: "0.00",
+        outbound_order_count: 1, outbound_profit: "50.00", new_customer_count: 0, new_lead_count: 0,
+        recognized_income: "100.00", recognized_expense: "50.00", net_profit: "50.00",
+      }] } }));
       await page.route("**/api/reports/commission?**", async (route) => {
         const params = new URL(route.request().url()).searchParams;
         if (params.get("all_people") !== "true" || params.get("limit") !== "1") return route.continue();
@@ -201,6 +207,11 @@ for (const center of CENTERS) {
         for (const column of ["入库订单", "入库资金占用", "出库订单", "出库利润"]) {
           await expect(pane.getByRole("columnheader", { name: column })).toBeVisible();
         }
+        await pane.getByRole("button", { name: dailyDate }).click();
+        const dateInputs = pane.locator(".ant-tabs-tabpane-active .ant-picker-input input");
+        await expect(dateInputs.nth(0)).toHaveValue(dailyDate);
+        await expect(dateInputs.nth(1)).toHaveValue(dailyDate);
+        await pane.getByRole("button", { name: "查看所选期间排行" }).click();
         await pane.getByRole("tab", { name: "分润排行榜" }).click();
         await expect(pane.getByRole("combobox", { name: "团队筛选" })).toBeVisible();
         await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "团队筛选" })).toBeVisible();

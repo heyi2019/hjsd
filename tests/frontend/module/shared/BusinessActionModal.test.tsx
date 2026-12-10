@@ -6,6 +6,7 @@ import { BusinessActionModal } from "@/shared/ui/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
 import { Select } from "@/shared/ui/Select";
 import { useMobileModalSwipe } from "@h5/shared/hooks/useMobileModalSwipe";
+import { DatePicker } from "antd";
 
 // 本文件局部覆盖 rc-motion：尊重传入的 visible（open=false 时弹层真正卸载），
 // 使 antd Select 下拉「打开/关闭」在 jsdom 中可被观测（否则落到全局 motion-stub 的
@@ -89,6 +90,116 @@ describe("BusinessActionModal", () => {
     } finally {
       matchMedia.mockRestore();
     }
+  });
+
+  it("手机右滑遇到多指、触摸取消或输入框时不关闭弹窗", () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(() => ({
+      matches: true, media: "", onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    const onCancel = vi.fn();
+    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    try {
+      renderLight(<><SwipeHandler /><BusinessActionModal open title="触摸边界" onCancel={onCancel}>
+        <div data-testid="gesture-area">滑动区域</div><input aria-label="输入内容" />
+      </BusinessActionModal></>);
+      const area = screen.getByTestId("gesture-area");
+      const start = { identifier: 1, clientX: 30, clientY: 100 };
+      const end = { identifier: 1, clientX: 160, clientY: 105 };
+      const second = { identifier: 2, clientX: 50, clientY: 100 };
+
+      fireEvent.touchStart(area, { touches: [start, second] });
+      fireEvent.touchEnd(area, { changedTouches: [end] });
+      expect(onCancel).not.toHaveBeenCalled();
+
+      fireEvent.touchStart(area, { touches: [start] });
+      fireEvent.touchMove(area, { touches: [start, second] });
+      fireEvent.touchEnd(area, { changedTouches: [end] });
+      expect(onCancel).not.toHaveBeenCalled();
+
+      fireEvent.touchStart(area, { touches: [start] });
+      fireEvent.touchCancel(area, { changedTouches: [start] });
+      fireEvent.touchEnd(area, { changedTouches: [end] });
+      expect(onCancel).not.toHaveBeenCalled();
+
+      const input = screen.getByRole("textbox", { name: "输入内容" });
+      fireEvent.touchStart(input, { touches: [start] });
+      fireEvent.touchMove(input, { touches: [end] });
+      fireEvent.touchEnd(input, { changedTouches: [end] });
+      expect(onCancel).not.toHaveBeenCalled();
+
+      fireEvent.touchStart(area, { touches: [start] });
+      fireEvent.touchMove(area, { touches: [end] });
+      fireEvent.touchEnd(area, { changedTouches: [end] });
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    } finally {
+      matchMedia.mockRestore();
+    }
+  });
+
+  it("下拉浮层打开时右滑不会关闭外层弹窗", async () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(() => ({
+      matches: true, media: "", onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    try {
+      renderLight(<><SwipeHandler /><BusinessActionModal open title="选择平台" onCancel={onCancel}>
+        <div data-testid="gesture-area">滑动区域</div><Select placeholder="请选择平台" options={[{ value: "a", label: "平台甲" }]} />
+      </BusinessActionModal></>);
+      await user.click(screen.getByText("请选择平台").closest(".ant-select-selector")!);
+      expect(await screen.findByText("平台甲")).toBeInTheDocument();
+      const area = screen.getByTestId("gesture-area");
+      fireEvent.touchStart(area, { touches: [{ identifier: 1, clientX: 30, clientY: 100 }] });
+      fireEvent.touchMove(area, { touches: [{ identifier: 1, clientX: 160, clientY: 100 }] });
+      fireEvent.touchEnd(area, { changedTouches: [{ identifier: 1, clientX: 160, clientY: 100 }] });
+      expect(onCancel).not.toHaveBeenCalled();
+      expect(screen.getByText("平台甲")).toBeInTheDocument();
+    } finally { matchMedia.mockRestore(); }
+  });
+
+  it("提交中禁止关闭的弹窗不会因右滑退出", () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(() => ({
+      matches: true, media: "", onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    const onCancel = vi.fn();
+    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    try {
+      renderLight(<><SwipeHandler /><BusinessActionModal open title="提交中" closable={false} confirmLoading onCancel={onCancel}>
+        <div data-testid="gesture-area">滑动区域</div>
+      </BusinessActionModal></>);
+      const area = screen.getByTestId("gesture-area");
+      fireEvent.touchStart(area, { touches: [{ identifier: 1, clientX: 30, clientY: 100 }] });
+      fireEvent.touchMove(area, { touches: [{ identifier: 1, clientX: 160, clientY: 100 }] });
+      fireEvent.touchEnd(area, { changedTouches: [{ identifier: 1, clientX: 160, clientY: 100 }] });
+      expect(onCancel).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog", { name: "提交中" })).toBeInTheDocument();
+    } finally { matchMedia.mockRestore(); }
+  });
+
+  it("日期选择器打开时右滑不会关闭外层弹窗", async () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(() => ({
+      matches: true, media: "", onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    try {
+      renderLight(<><SwipeHandler /><BusinessActionModal open title="选择日期" onCancel={onCancel}>
+        <div data-testid="gesture-area">滑动区域</div><DatePicker placeholder="请选择日期" />
+      </BusinessActionModal></>);
+      await user.click(screen.getByPlaceholderText("请选择日期"));
+      await waitFor(() => expect(document.querySelector(".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)")).toBeInTheDocument());
+      const area = screen.getByTestId("gesture-area");
+      fireEvent.touchStart(area, { touches: [{ identifier: 1, clientX: 30, clientY: 100 }] });
+      fireEvent.touchMove(area, { touches: [{ identifier: 1, clientX: 160, clientY: 100 }] });
+      fireEvent.touchEnd(area, { changedTouches: [{ identifier: 1, clientX: 160, clientY: 100 }] });
+      expect(onCancel).not.toHaveBeenCalled();
+    } finally { matchMedia.mockRestore(); }
   });
   it("复用建单弹窗的完整可拖拽缩放外壳", () => {
     renderLight(

@@ -24,6 +24,7 @@ import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSee
 import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
 import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
+import { useMobileModalSwipe } from "@h5/shared/hooks/useMobileModalSwipe";
 
 let ui: ReturnType<typeof userEvent.setup>;
 
@@ -549,6 +550,31 @@ it("提号新建合作方后保留联系方式", async () => {
     expect(onClose).not.toHaveBeenCalled();
     await ui.click(screen.getByRole("button", { name: "放弃" }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("手机右滑有未保存内容的建单弹窗时先确认，取消后保留输入", async () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(() => ({
+      matches: true, media: "", onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    const onClose = vi.fn();
+    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    try {
+      renderLight(<><SwipeHandler /><CreateBusinessModal open onClose={onClose} onCreated={() => undefined} initialOrderType="HS" /></>, { user: "admin" });
+      await screen.findByText("新建回收订单");
+      await ui.type(screen.getByLabelText("游戏账号"), "unsaved-account");
+      const area = screen.getByText("新建回收订单");
+      await ui.click(area);
+      fireEvent.touchStart(area, { touches: [{ identifier: 1, clientX: 30, clientY: 100 }] });
+      fireEvent.touchMove(area, { touches: [{ identifier: 1, clientX: 160, clientY: 100 }] });
+      fireEvent.touchEnd(area, { changedTouches: [{ identifier: 1, clientX: 160, clientY: 100 }] });
+      const title = await screen.findByText("放弃未保存的建单内容？");
+      expect(onClose).not.toHaveBeenCalled();
+      const confirmBox = title.closest(".ant-modal-content") as HTMLElement;
+      await ui.click(confirmBox.querySelector(".ant-modal-close") as Element);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("游戏账号")).toHaveValue("unsaved-account");
+    } finally { matchMedia.mockRestore(); }
   });
 
   it("放弃确认框可用 X 收起：不关闭表单，也不触发 onClose", async () => {

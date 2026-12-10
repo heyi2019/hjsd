@@ -28,7 +28,8 @@ export function useOrderFormFieldToggle(
     const token = session.current();
     try {
       await orderFormFieldsApi.update(row.id, { required: checked });
-      appMessage.success(checked ? "已设为必填" : row.required_when ? "已设为条件必填" : "已设为选填");
+      const message = checked ? "已设为必填" : row.required_when ? "已设为条件必填" : "已设为选填";
+      appMessage.success(session.isCurrent(token) ? message : `原表单：${message}`);
       await load(scope);
     } catch (cause) {
       const error = normalizeError(cause);

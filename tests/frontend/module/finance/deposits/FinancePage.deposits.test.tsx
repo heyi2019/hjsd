@@ -7,6 +7,7 @@ import { FinancePage } from "@/finance/FinancePage";
 import { Form } from "antd";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useDepositSettlementActions } from "@/finance/deposits/useDepositSettlementActions";
+import { useDepositActions } from "@/finance/deposits/useDepositActions";
 import { usePartyOptionSearch } from "@/shared/forms/party-input/usePartyOptionSearch";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { depositsApi } from "@/shared/api/deposits.api";
@@ -630,6 +631,43 @@ describe("FinancePage：押金操作", () => {
     expect(screen.getByRole("combobox", { name: "合作方" }).closest(".ant-select")).toHaveTextContent("CP0016");
     await ui.click(screen.getByRole("button", { name: "保存修改" }));
     await waitFor(() => expect(vi.mocked(depositsApi.update)).toHaveBeenCalledWith(11, expect.objectContaining({ counterparty_id: 99, amount: "500.00", paid_on: "2026-10-17" })));
+  });
+
+  it("押金保存中切换编辑目标，旧响应成功提示带原押金前缀且不关闭当前弹窗", async () => {
+    const success = vi.spyOn(appMessage, "success").mockImplementation(() => undefined as never);
+    let resolveUpdate!: (value: unknown) => void;
+    vi.mocked(depositsApi.update).mockImplementationOnce(
+      () => new Promise((resolve) => { resolveUpdate = resolve; }) as never,
+    );
+    const load = vi.fn().mockResolvedValue(undefined);
+    const { result, unmount } = renderHook(() => {
+      const write = useAsyncAction();
+      return { write, actions: useDepositActions({ load, write }) };
+    });
+    renderLight(<Form form={result.current.actions.depositForm} />);
+    try {
+      const choice = { needsChoice: false, decision: undefined } as never;
+      const customerChoice = { needsChoice: false, decision: undefined } as never;
+      const values = { pool_id: 1, amount: "500.00", paid_on: "2026-10-01", note: "测试" };
+      // 打开目标 A 并发起保存，token 绑定目标 A 的会话。
+      act(() => result.current.actions.openDepositEdit(deposits[0] as never));
+      let submitPromise!: Promise<void>;
+      act(() => {
+        submitPromise = result.current.actions.submitDeposit(values, choice, customerChoice);
+      });
+      await waitFor(() => expect(depositsApi.update).toHaveBeenCalledTimes(1));
+      // 更新请求返回前切到目标 B，会话 key 变化令旧 token 失效。
+      act(() => result.current.actions.openDepositEdit({ ...deposits[0], id: 12 } as never));
+      await act(async () => { resolveUpdate({ id: 12 }); await submitPromise; });
+      // 旧响应只报带前缀的提示，且不关闭当前（目标 B）弹窗。
+      expect(success).toHaveBeenCalledWith("原押金：押金占用已更新");
+      expect(success).not.toHaveBeenCalledWith("押金占用已更新");
+      expect(result.current.actions.depositEditTarget?.id).toBe(12);
+      expect(result.current.actions.depositOpen).toBe(true);
+    } finally {
+      success.mockRestore();
+      unmount();
+    }
   });
 
   it("编辑押金时核对同名合作方，另建档案的重试复用同一个请求键", async () => {

@@ -107,7 +107,8 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
         if (error.details?.kind === "counterparty" && choice.handleError(error, draft)) return;
         throw cause;
       }
-      appMessage.success(editing ? "押金占用已更新" : "押金占用已登记");
+      const successMessage = editing ? "押金占用已更新" : "押金占用已登记";
+      appMessage.success(depositSession.isCurrent(token) ? successMessage : `原押金：${successMessage}`);
       if (depositSession.isCurrent(token)) closeDeposit();
       await refreshAfterFinanceWrite(load, "押金已保存，但刷新失败，请手动刷新");
     });

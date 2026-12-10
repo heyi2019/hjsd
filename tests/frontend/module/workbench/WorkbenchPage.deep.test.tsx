@@ -243,7 +243,8 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     expect(within(totalCard).getByText("3")).toBeInTheDocument();
     expect(within(customerCard).getByText("2")).toBeInTheDocument();
     expect(within(earningsCard).getByText("123.45")).toBeInTheDocument();
-    expect(within(earningsCard).getByText("当期 · 本人分润基数")).toBeInTheDocument();
+    await ui.hover(within(earningsCard).getByRole("button", { name: "我的当期收益说明" }));
+    expect(await screen.findByText("当期 · 本人分润基数")).toBeInTheDocument();
     expect(within(earningsCard).queryByText("999.99")).toBeNull();
   });
 

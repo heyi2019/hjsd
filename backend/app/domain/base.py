@@ -41,14 +41,42 @@ class Base(DeclarativeBase):
 
 @event.listens_for(Base.metadata, "before_create")
 def _install_postgres_extensions(target, connection, **kw):
-    """GIN trigram 索引（编号模糊搜）依赖 pg_trgm 扩展，create_all 前幂等安装。
+    """create_all 前幂等安装 pg_trgm，并保证 gin_trgm_ops 在当前 search_path 可见。
 
     挂在 Base.metadata 上，任何 ``create_all``（测试快速建库 / 独立并发库 /
-    基线 0001）都会在首张表建表前自动装扩展；PostgreSQL 之外方言无此需求直接跳过。
+    基线 0001）都会在首张表建表前执行；PostgreSQL 之外方言无此需求直接跳过。
+
+    pg_trgm 是**数据库级**对象：扩展已装在 public 时，``IF NOT EXISTS`` 会跳过，
+    但 operator class ``gin_trgm_ops`` 只存在于扩展所在 schema。并发 / 隔离测试
+    常把 search_path 设为单个独立 schema（不含 public），建 GIN 索引即报
+    ``UndefinedObject: operator class "gin_trgm_ops" does not exist``。这里把
+    扩展所在 schema 追加到本次事务 search_path 末尾——不改首个 schema，表的
+    落点不变；``SET LOCAL`` 随事务结束自动恢复，不污染后续业务 SQL。
     """
     if connection.dialect.name != "postgresql":
         return
     connection.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+
+    # 扩展可能已装在 public：此时 IF NOT EXISTS 不会把它装进当前独立 schema。
+    # 查出真实安装位置，仅在 gin_trgm_ops 不可见时把它补进当前事务 search_path。
+    ext_schema = connection.execute(
+        text(
+            "SELECT n.nspname FROM pg_extension e "
+            "JOIN pg_namespace n ON n.oid = e.extnamespace "
+            "WHERE e.extname = 'pg_trgm'"
+        )
+    ).scalar()
+    if not ext_schema:
+        return
+    visible = connection.execute(text("SELECT current_schemas(true)")).scalar() or ()
+    if ext_schema in visible:
+        return
+    current = connection.execute(text("SELECT current_setting('search_path')")).scalar()
+    connection.execute(
+        text("SELECT set_config('search_path', :path, true)").bindparams(
+            path=f"{current}, {ext_schema}"
+        )
+    )
 
 
 def create_all(url: str | None = None) -> Engine:

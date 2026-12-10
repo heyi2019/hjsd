@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
+import { MemoryRouter } from "react-router-dom";
 import { useRef, useState, type Key } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,6 +58,13 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it("库存客户名称可打开客户详情", async () => {
+    vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([{
+      account: accounts[0], order: { id: 21, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15", status: "ACTIVE", customers: [{ id: 17, name: "库存客户", role: "SELLER" }] },
+    }]) as never);
+    renderLight(<MemoryRouter><InventoryPanel /></MemoryRouter>, { user: "admin" });
+    expect(await screen.findByRole("link", { name: "库存客户" })).toHaveAttribute("href", "/customers?customer_id=17");
+  });
   it.each(["admin", "operator"])("%s 的库存台账不提供物理删除入口", async (user) => {
     renderLight(<InventoryPanel />, { user });
     const row = (await screen.findByText("acc-1")).closest("tr") as HTMLElement;

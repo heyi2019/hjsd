@@ -127,17 +127,17 @@ def installment_order_context(
         ).all()
     } if account_ids else {}
 
-    party_names: dict[int, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-    for order_id, role, name in session.execute(
-        select(OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.display_name)
+    party_names: dict[int, dict[str, list[dict[str, object]]]] = defaultdict(lambda: defaultdict(list))
+    for order_id, role, customer_id, name in session.execute(
+        select(OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.id, Customer.display_name)
         .join(Customer, Customer.id == OrderCustomerRole.customer_id)
         .where(OrderCustomerRole.order_id == any_(cast(order_ids, ARRAY(Integer))),
                OrderCustomerRole.role.in_(("INSTALLMENT_CUSTOMER", "BUYER")))
         .order_by(OrderCustomerRole.id)
     ):
-        party_names[order_id][role].append(name)
+        party_names[order_id][role].append({"id": customer_id, "name": name})
     parties = {
-        order_id: "、".join(names.get("INSTALLMENT_CUSTOMER") or names["BUYER"])
+        order_id: names.get("INSTALLMENT_CUSTOMER") or names["BUYER"]
         for order_id, names in party_names.items()
     }
 
@@ -154,7 +154,8 @@ def installment_order_context(
             "account_game_type": (account.game_type if account else None) or snapshot.get("game_type"),
             "account_game_account": (account.game_account if account else None) or snapshot.get("game_account"),
             "account_business_mode": account.business_mode if account else None,
-            "party_name": parties.get(order.id),
+            "party_name": "、".join(str(item["name"]) for item in parties[order.id]) if order.id in parties else None,
+            "party_customers": parties.get(order.id, []),
             # 已保存的卖号交付资料是当前值；显式清空时也不能回退到旧账号快照。
             "bound_phone": delivery.get(
                 "sell_bound_phone", (account.bound_phone if account else None) or snapshot.get("bound_phone")

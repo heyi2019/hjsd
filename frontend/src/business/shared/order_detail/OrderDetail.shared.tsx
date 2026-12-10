@@ -1,5 +1,7 @@
 import { Typography } from "antd";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { useSession } from "../../../shared/state/session";
 import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 
@@ -145,4 +147,13 @@ export function missingOrderCustomerRole(order: { order_type: string; customers?
 
 export function formatOrderCustomers(customers: { name: string; role: string }[] | undefined): string {
   return (customers ?? []).map(({ name, role }) => `${PARTY_ROLE_LABEL[role] ?? role} ${name}`).join(" · ");
+}
+
+export function CustomerLinks({ customers, showRole = true, separator = " · " }: { customers?: { id?: number; name: string; role?: string }[]; showRole?: boolean; separator?: string }) {
+  const { can } = useSession();
+  if (!customers?.length) return null;
+  return <>{customers.map((customer, index) => <Fragment key={`${customer.id ?? index}-${customer.role ?? ""}`}>
+    {index > 0 && separator}{showRole && customer.role && `${PARTY_ROLE_LABEL[customer.role] ?? customer.role} `}
+    {customer.id && can("customer.read") ? <Link to={`/customers?customer_id=${customer.id}`} onClick={(event) => event.stopPropagation()}>{customer.name}</Link> : customer.name}
+  </Fragment>)}</>;
 }

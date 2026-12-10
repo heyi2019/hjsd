@@ -32,6 +32,7 @@ class OrderOut(OrderBaseOut):
 
 
 class OrderListCustomer(BaseModel):
+    id: int
     name: str
     role: str
 

@@ -96,7 +96,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
     } if operation_field_ids else {}
 
     parties: dict[int, tuple[str, str, str | None, str, datetime, str, int]] = {}
-    customers_by_order: dict[int, list[dict[str, str]]] = {}
+    customers_by_order: dict[int, list[dict[str, str | int]]] = {}
     supplier_names: dict[int, str] = {}
     if order_ids:
         for order_id, role, name, source, created_by, created_at, participant_id in db.execute(
@@ -107,7 +107,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             .order_by(OrderCustomerRole.id)
         ).all():
             parties.setdefault(order_id, (name, role, source, created_by, created_at, "customer", participant_id))
-            customers_by_order.setdefault(order_id, []).append({"name": name, "role": role})
+            customers_by_order.setdefault(order_id, []).append({"id": participant_id, "name": name, "role": role})
         for order_id, role, name, source, created_by, created_at, participant_id in db.execute(
             select(OrderCounterpartyRole.order_id, OrderCounterpartyRole.role, Counterparty.display_name,
                    Counterparty.source, Counterparty.created_by, Counterparty.created_at, Counterparty.id)

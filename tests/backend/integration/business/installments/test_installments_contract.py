@@ -909,5 +909,7 @@ def test_repayment_customer_comes_from_borrower_or_buyer(seeded_db):
     order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
                          customer_roles=[(seller.id, "SELLER"), (buyer.id, "BUYER")])
     assert inst_queries.installment_order_context(seeded_db, [order])[order.id]["party_name"] == "售出买家"
+    assert inst_queries.installment_order_context(seeded_db, [order])[order.id]["party_customers"] == [{"id": buyer.id, "name": "售出买家"}]
     add_customer_role(seeded_db, order.id, borrower.id, "INSTALLMENT_CUSTOMER", actor="pytest")
     assert inst_queries.installment_order_context(seeded_db, [order])[order.id]["party_name"] == "分期客户"
+    assert inst_queries.installment_order_context(seeded_db, [order])[order.id]["party_customers"] == [{"id": borrower.id, "name": "分期客户"}]

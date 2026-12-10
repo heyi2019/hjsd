@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
 import { UnboundOrderDetail } from "@/business/orders/UnboundOrderDetail";
@@ -146,6 +146,23 @@ async function openLedger(user?: string) {
 }
 
 describe("OrdersPage：四类订单台账", () => {
+  it("客户名称可打开对应客户详情", async () => {
+    setupLedgerApi([{ ...orders[0], customers: [{ id: 12, name: "卖家甲", role: "SELLER" }, { id: 13, name: "买家乙", role: "BUYER" }] }]);
+    function LocationProbe() { const location = useLocation(); return <span data-testid="location">{location.pathname + location.search}</span>; }
+    renderLight(<MemoryRouter><OrdersPage /><LocationProbe /></MemoryRouter>, { user: "admin" });
+    await ui.click(await screen.findByRole("tab", { name: "订单台账" }));
+    await screen.findByText("HS-2026-0001");
+    expect(screen.getByRole("link", { name: "卖家甲" })).toHaveAttribute("href", "/customers?customer_id=12");
+    expect(screen.getByRole("link", { name: "买家乙" })).toHaveAttribute("href", "/customers?customer_id=13");
+    await ui.click(screen.getByRole("link", { name: "买家乙" }));
+    expect(screen.getByTestId("location")).toHaveTextContent("/customers?customer_id=13");
+  });
+  it("无客户查看权限时名称不提供详情入口", async () => {
+    setupLedgerApi([{ ...orders[0], customers: [{ id: 12, name: "卖家甲", role: "SELLER" }] }]);
+    await openLedger("viewer");
+    expect(screen.getByText(/卖家甲/)).toBeVisible();
+    expect(screen.queryByRole("link", { name: "卖家甲" })).toBeNull();
+  });
   it("回收订单缺少卖方客户时可补关联", async () => {
     vi.mocked(customersApi.options).mockResolvedValue([{ id: 9, customer_no: "KH0009", display_name: "补关联客户" }] as never);
     vi.mocked(ordersApi.addCustomerRole).mockResolvedValue({} as never);

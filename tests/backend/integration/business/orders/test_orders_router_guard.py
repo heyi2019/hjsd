@@ -184,6 +184,7 @@ def test_order_list_payload_includes_customer_role(seeded_db):
     assert payloads[0]["party_name"] in {"甲", "乙"}
     assert payloads[0]["party_type"] == "customer"
     assert {(item["name"], item["role"]) for item in payloads[0]["customers"]} == {("甲", "BUYER"), ("乙", "SELLER"), ("甲", "INSTALLMENT_CUSTOMER")}
+    assert all(isinstance(item["id"], int) and item["id"] > 0 for item in payloads[0]["customers"])
     assert (payloads[0]["party_name"], payloads[0]["party_role"]) in {("甲", "BUYER"), ("乙", "SELLER"), ("甲", "INSTALLMENT_CUSTOMER")}
     assert len(queries) == 2
     assert all(".phone" not in query and ".wechat" not in query and ".note" not in query for query in queries)

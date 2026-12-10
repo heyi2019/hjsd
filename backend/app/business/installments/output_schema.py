@@ -60,6 +60,11 @@ class DispositionOut(BaseModel):
     note: str
 
 
+class InstallmentCustomerOut(BaseModel):
+    id: int
+    name: str
+
+
 class InstallmentOrderOut(BaseModel):
     """分期列表所需的订单事实，直接由后端从订单/库存/参与方表装配。"""
 
@@ -71,6 +76,7 @@ class InstallmentOrderOut(BaseModel):
     account_game_account: str | None = None
     account_business_mode: str | None = None
     party_name: str | None = None
+    party_customers: list[InstallmentCustomerOut] = Field(default_factory=list)
     bound_phone: str | None = None
     bound_phone_owner: str | None = None
 

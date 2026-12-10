@@ -3,6 +3,8 @@
 
 def prepare_ledger_export_rows(rows: list[dict]) -> None:
     for row in rows:
+        if row.get("customers") is not None:
+            row["customers"] = [{"name": item["name"], "role": item["role"]} for item in row["customers"]]
         if row.get("profit_rule") is None and row.get("sale_at"):
             row["profit_rule"] = "UNCONFIGURED"
         row["account_game_type"] = row.get("account_game_type_label") or row.get("account_game_type")

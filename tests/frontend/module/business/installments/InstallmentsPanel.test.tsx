@@ -144,6 +144,11 @@ beforeEach(() => {
 });
 
 describe("InstallmentsPanel：分期合约", () => {
+  it("还款客户可打开对应客户详情", async () => {
+    installmentListFixture.mockResolvedValue(withBackendActions([{ ...installments[0], order: { ...installments[0].order, party_name: "还款客户甲", party_customers: [{ id: 21, name: "还款客户甲" }] } }]));
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    expect(await screen.findByRole("link", { name: "还款客户甲" })).toHaveAttribute("href", "/customers?customer_id=21");
+  });
   it("状态筛选无结果时提示调整条件，清除筛选后恢复合约", async () => {
     installmentListFixture.mockImplementation(async (params) => params?.status ? [] : withBackendActions(installments));
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });

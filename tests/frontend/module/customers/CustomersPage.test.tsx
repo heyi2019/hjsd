@@ -381,6 +381,15 @@ describe("CustomersPage：客户档案", () => {
     await act(async () => finish(pageResponse([]) as never));
   });
 
+  it("离开后再次进入同一客户深链会重新打开详情", async () => {
+    const view = renderLight(<CustomersPage focusCustomerId={1} />);
+    expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    view.rerender(<CustomersPage active={false} />);
+    view.rerender(<CustomersPage focusCustomerId={1} />);
+    expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
+  });
+
   it("切换深链客户时忽略较晚返回的旧详情", async () => {
     let finish!: (value: Awaited<ReturnType<typeof customersApi.detail>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof customersApi.detail>>>((resolve) => { finish = resolve; });

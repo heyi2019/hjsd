@@ -57,6 +57,7 @@ export interface InstallmentOrderContext {
   account_game_account?: string | null;
   account_business_mode?: string | null;
   party_name?: string | null;
+  party_customers?: { id: number; name: string }[];
   bound_phone?: string | null;
   bound_phone_owner?: string | null;
 }

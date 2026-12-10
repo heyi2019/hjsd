@@ -205,7 +205,10 @@ def test_shift_moves_bad_debt_rebate_and_buy_date(seeded_db):
     )
     assert disp.occurred_on == D2
 
-    # 报表归月随之迁移；坏账留在合约中，不重复计入支出。
+    # 违约未结案时暂不核算；结案后按平移后的售出日期归月，坏账不重复计入支出。
+    assert not any(r["month"] == "2026-10" for r in monthly_pnl_report(seeded_db)["items"])
+    seeded_db.get(Installment, inst.id).status = InstallmentStatus.CLOSED.value
+    seeded_db.flush()
     oct_item = next(r for r in monthly_pnl_report(seeded_db)["items"] if r["month"] == "2026-10")
     assert oct_item["rebate_income"] == Decimal("200.00")
     assert oct_item["cost"] == Decimal("1000.00")

@@ -54,17 +54,22 @@ describe("DataCenterPanel：经营指标", () => {
     expect(screen.getByText("经营利润").closest(".ui-stat")?.textContent).toContain("50.00");
     expect(screen.getByText("净利润").closest(".ui-stat")?.textContent).toContain("80.00");
     expect(screen.getByText("利润构成")).toBeInTheDocument();
-    expect(screen.getByText("订单利润 + 工作室其他收入 − 工作室成本 = 经营利润")).toBeInTheDocument();
-    expect(screen.getByText(/部分押金可能已包含在在途成本中/)).toBeInTheDocument();
-    expect(screen.getByText(/净利润包含符合条件的其他独立收支/)).toBeInTheDocument();
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.hover(screen.getByRole("button", { name: "利润构成说明" }));
+    expect(await screen.findByText(/订单利润 \+ 工作室其他收入 − 工作室成本 = 经营利润/)).toBeVisible();
+    expect(screen.getByText(/净利润包含符合条件的其他独立收支/)).toBeVisible();
+    await ui.unhover(screen.getByRole("button", { name: "利润构成说明" }));
+    await ui.hover(screen.getByRole("button", { name: "押金占用说明" }));
+    expect(await screen.findByText(/部分押金可能已包含在在途成本中/)).toBeVisible();
     const period = screen.getByRole("region", { name: "期间经营" });
     const position = screen.getByRole("region", { name: "库存与押金" });
     expect(within(period).getByText("净利润")).toBeInTheDocument();
     expect(within(period).getByText("核算收入").closest(".ui-stat")).toHaveTextContent("180.00");
     expect(within(period).getByText("核算支出").closest(".ui-stat")).toHaveTextContent("100.00");
     expect(within(position).getByText("在途成本")).toBeInTheDocument();
-    expect(within(position).getByText("所选期间入库、当前仍在库")).toBeInTheDocument();
-    expect(within(position).getByText(/截至今日/)).toBeInTheDocument();
+    await ui.unhover(screen.getByRole("button", { name: "押金占用说明" }));
+    await ui.hover(within(position).getByRole("button", { name: "在途成本说明" }));
+    expect(await screen.findByText("所选期间入库、当前仍在库")).toBeVisible();
   });
 
   it("日期范围只传给经营指标接口", async () => {
@@ -116,14 +121,15 @@ describe("DataCenterPanel：订单入口", () => {
     const view = renderLight(<DataCenterPanel onNavigate={onNavigate} range={range} />, { user: "admin" });
     const total = await screen.findByRole("button", { name: /订单总数/ });
     expect(total).toHaveTextContent("2");
-    expect(screen.getByRole("button", { name: /进行中/ })).toHaveTextContent("1");
+    const activeCard = screen.getByText("进行中").closest(".ui-entry-card") as HTMLElement;
+    expect(activeCard).toHaveTextContent("1");
     await userEvent.setup({ pointerEventsCheck: 0 }).click(total);
     expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?trade_date_from=2026-11-01&trade_date_to=2026-11-15");
-    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: /进行中/ }));
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(activeCard);
     expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?trade_date_from=2026-11-01&trade_date_to=2026-11-15&status=IN_PROGRESS");
     view.rerender(<DataCenterPanel onNavigate={onNavigate} range={{ params: {}, picker: null }} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: /进行中/ })).toHaveTextContent("1"));
-    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: /进行中/ }));
+    await waitFor(() => expect(activeCard).toHaveTextContent("1"));
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(activeCard);
     expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?status=IN_PROGRESS");
   });
 });

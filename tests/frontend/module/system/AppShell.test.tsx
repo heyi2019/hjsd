@@ -241,6 +241,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     vi.mocked(optionSetsApi.get).mockImplementation((code) => code === "BUSINESS_PERIOD" ? configPending : Promise.resolve([] as never));
     vi.mocked(reportsApi.monthlyPnl).mockReturnValueOnce(reportPending);
     await renderShell({ user: "admin", initialPath: "/operations" });
+    await ui.click(await screen.findByRole("tab", { name: "经营损益" }, { timeout: 15_000 }));
     expect(await screen.findByRole("columnheader", { name: "月份" }, { timeout: 15_000 })).toBeVisible();
     expect(reportsApi.monthlyPnl).not.toHaveBeenCalled();
     expect(screen.getAllByRole("button", { name: "导出" }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
@@ -452,6 +453,7 @@ describe("AppShell：角色展示与退出", () => {
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenLastCalledWith(previous));
     const nav = screen.getByRole("navigation", { name: "主导航" });
     await ui.click(within(nav).getByRole("button", { name: "经营中心" }));
+    await ui.click(screen.getByRole("tab", { name: "经营损益" }));
     await waitFor(() => expect(reportsApi.monthlyPnl).toHaveBeenCalledWith(previous));
     await ui.click(screen.getByRole("button", { name: "本期" }));
     await ui.click(within(nav).getByRole("button", { name: "工作台" }));

@@ -289,7 +289,8 @@ describe("AI 找号简称库", () => {
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
-    expect(screen.getByText(/评测时使用词库，不引用训练样本/)).toBeInTheDocument();
+    await ui.hover(screen.getByRole("button", { name: "找号话术样本说明" }));
+    expect(await screen.findByText(/评测时使用词库，不引用训练样本/)).toBeVisible();
     await ui.click(await screen.findByRole("button", { name: "新增话术样本" }));
     await ui.type(screen.getByLabelText("找号原话"), "王者3000内要猴子");
     await ui.type(screen.getByLabelText("游戏"), "王者荣耀");

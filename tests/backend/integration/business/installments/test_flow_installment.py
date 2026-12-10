@@ -137,7 +137,9 @@ def test_api_installment_cross_month_stock_balance_and_reports(seeded_client, he
     assert get("/api/stocks/inventory/ledger", {"keyword": order["order_no"]})["total"] == 0
     assert Decimal(get("/api/finance/overview")["in_transit_cost"]) == Decimal("0.00")
     assert Decimal(get("/api/pools/1/balance")["cash_balance"]) == Decimal("-40.00")
-    assert Decimal(get("/api/reports/order-profit", period)["total"]["net_profit"]) == Decimal("-40.00")
+    # 首付款已进入资金账户，但分期未结束前不核算订单利润。
+    assert Decimal(get("/api/reports/order-profit", period)["total"]["net_profit"]) == Decimal("0.00")
+    assert Decimal(get("/api/reports/data-center", period)["account_sale_profit"]) == Decimal("0.00")
 
     post(f"/api/installments/{contract['id']}/payments", {"amount": "100.00", "paid_on": "2026-11-02",
         "period_no": 1, "pool_id": 1})

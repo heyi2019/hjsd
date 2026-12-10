@@ -7,8 +7,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.schemas import RequestModel
 
 
+class LeadCustomerInput(RequestModel):
+    display_name: str = Field(min_length=1, max_length=128)
+    source: str = Field(min_length=1, max_length=64)
+
+
 class LeadCreate(RequestModel):
     customer_id: int | None = Field(default=None, gt=0)
+    customer_input: LeadCustomerInput | None = None
     request_type: str | None = Field(default=None, min_length=1, max_length=32)
     budget: Decimal | None = Field(default=None, ge=0)
     target: str | None = Field(default=None, min_length=1, max_length=2000)
@@ -18,8 +24,17 @@ class LeadCreate(RequestModel):
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
 
+class LeadConversionUpdate(RequestModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    order_no: str = Field(min_length=1, max_length=32)
+    expected_order_id: int = Field(gt=0)
+    confirmed_order_no: str | None = Field(default=None, min_length=1, max_length=32)
+
+
 class LeadUpdate(RequestModel):
     customer_id: int | None = Field(default=None, gt=0)
+    customer_input: LeadCustomerInput | None = None
+    conversion: LeadConversionUpdate | None = None
     request_type: str | None = Field(default=None, min_length=1, max_length=32)
     budget: Decimal | None = Field(default=None, ge=0)
     target: str | None = Field(default=None, min_length=1, max_length=2000)

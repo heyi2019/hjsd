@@ -379,7 +379,7 @@ class TestPartiesLeadGuards:
         assert len(page.json()["items"]) == 1
 
     def test_update_lead_not_open(self, seeded_db):
-        # 816: 非 OPEN 需求不可编辑 -> Conflict
+        # 非 OPEN 需求可编辑，关闭状态不改变。
         cust = _customer(seeded_db)
         lead = create_lead(
             seeded_db, customer_id=cust.id, request_type="FIND_ACCOUNT",
@@ -388,8 +388,8 @@ class TestPartiesLeadGuards:
         seeded_db.commit()
         close_lead(seeded_db, lead.id, reason="关闭", actor="pytest")
         seeded_db.commit()
-        with pytest.raises(Conflict):
-            update_lead(seeded_db, lead.id, actor="pytest", note="改")
+        result = update_lead(seeded_db, lead.id, actor="pytest", note="改")
+        assert result.note == "改" and result.status == "CLOSED"
 
     def test_update_lead_unknown_field(self, seeded_db):
         # 820: 不支持的更新字段 -> Validation

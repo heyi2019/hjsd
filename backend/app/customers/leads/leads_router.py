@@ -24,8 +24,8 @@ from app.settings.auth.session import require_permissions
 from app.customers.leads.lead_schemas import LeadClose, LeadConvert, LeadCreate, LeadOut, LeadSummaryOut, LeadUpdate
 from app.customers.leads.leads_lifecycle import close_lead as parties_close_lead, convert_lead as parties_convert_lead
 from app.customers.leads.leads_writes import (
-    create_lead as parties_create_lead,
-    update_lead as parties_update_lead,
+    create_lead_with_customer,
+    update_lead_with_customer,
 )
 from app.customers.leads.leads_queries import (
     list_lead_order_options,
@@ -106,9 +106,10 @@ def create_lead(
         if user.is_admin or user.owner_scope == "ALL"
         else user.id
     )
-    item = parties_create_lead(
+    item = create_lead_with_customer(
         db,
         customer_id=payload.customer_id,
+        customer_input=payload.customer_input.model_dump() if payload.customer_input else None,
         request_type=payload.request_type,
         budget=payload.budget,
         target=payload.target,
@@ -131,11 +132,15 @@ def update_lead(
 ) -> LeadOut:
     changes = payload.model_dump(exclude_unset=True)
     operator_user_ids = changes.pop("operator_user_ids", None)
+    customer_input = changes.pop("customer_input", None)
+    conversion = changes.pop("conversion", None)
     if "owner_id" in changes and not (user.is_admin or user.owner_scope == "ALL"):
         raise PermissionDenied("只有全量范围用户可以转交需求负责人")
-    item = parties_update_lead(
+    item = update_lead_with_customer(
         db,
         lead_id,
+        customer_input=customer_input,
+        conversion=conversion,
         actor=_actor(user),
         user=user,
         operator_user_ids=operator_user_ids,
@@ -149,7 +154,7 @@ def lead_order_options(
     lead_id: int,
     keyword: str = Query(default="", max_length=32),
     db: Session = Depends(get_db),
-    user: CurrentUser = create_customers,
+    user: CurrentUser = require_permissions(PERM_CUSTOMER_CREATE, PERM_CUSTOMER_UPDATE, require_all=False),
 ) -> list[str]:
     return list_lead_order_options(db, lead_id, user, keyword)
 

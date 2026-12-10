@@ -27,6 +27,7 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useCustomerLeadList } from "./useCustomerLeadList";
 import { LeadOrderField } from "./LeadOrderField";
 import { useCustomerLeadActions } from "./useCustomerLeadActions";
+import { CustomerField } from "../../shared/forms/party-input/CustomerField";
 
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
 
@@ -57,7 +58,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     createFormId, closeFormId, convertFormId, customerSearch, convertCustomerSearch, createOpen, setCreateOpen, editTarget, openEdit,
     config, configReady, configError, retryConfig, activeExtraCount, leadTypesUsable,
     closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
-    closeLabels, convertLabels, countExtra, write, confirmationOrder,
+    closeLabels, convertLabels, countExtra, write, confirmationOrder, editConfirmationOrder,
     createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,
   } = useCustomerLeadActions({ employeesReady, leadTypesReady, load: async () => { await load(); setDetailRevision((value) => value + 1); }, clearListError: () => setError(null) });
 
@@ -69,7 +70,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
 
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
   const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2}>
-    {(!row.customer_id || !row.request_type || !row.target) && <PermissionButton permission="customer.update" size="small" onClick={() => openEdit(row)}>补资料</PermissionButton>}
+    {(row.status !== "OPEN" || !row.customer_id || !row.request_type || !row.target) && <PermissionButton permission="customer.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" ? "补资料" : "编辑"}</PermissionButton>}
     {row.status === "OPEN" && <><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); if (!row.customer_id) convertCustomerSearch.open(); setConvertTarget(row); }}>{row.pending_conversion ? "补关联" : "转单"}</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></>}
   </Space>;
   const columns: ColumnsType<Lead> = [
@@ -162,7 +163,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     {createOpen ? <BusinessActionModal
       h5Card
       wrapClassName="customer-form-modal"
-      title={editTarget ? "补充需求资料" : "新增客户需求"}
+      title={editTarget ? editTarget.status === "OPEN" ? "补充需求资料" : "编辑客户需求" : "新增客户需求"}
       fieldCount={6 + activeExtraCount}
       open={createOpen}
       closable={!write.pending}
@@ -176,15 +177,21 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <ErrorBanner error={leadTypes.error} onRetry={leadTypes.retry} retrying={leadTypes.loading} />
       <ErrorBanner error={customerSearch.error} onRetry={customerSearch.retry} retrying={customerSearch.loading} />
       <FieldConfigContext.Provider value={config}>
-        <BusinessRegistrationForm id={createFormId} scope="LEAD" form={createForm} onFinish={createLead} disabled={write.pending}>
+        <BusinessRegistrationForm id={createFormId} scope="LEAD" form={createForm} onFinish={createLead} disabled={write.pending}
+          onValuesChange={(changes) => { if ("order_id" in changes || "customer_id" in changes || "customer_input" in changes) { write.clearError(); createForm.setFieldValue("confirm_cross", false); } }}>
           <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
           <BusinessRegistrationSection title="需求信息">
-          <CfgItem name="customer_id" label="客户" alwaysActive={Boolean(editTarget && !editTarget.customer_id)} rules={[{ required: true, message: "请选择客户" }]}><Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={customerSearch.loading} onSearch={customerSearch.schedule} options={customerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} /></CfgItem>
+          <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)} selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} />
           <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
           <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
-          <CfgItem name="target" label="需求目标" alwaysActive={Boolean(editTarget && !editTarget.target)} rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
-          <CfgItem name="note" label="备注"><Input.TextArea rows={2} /></CfgItem>
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+          {editTarget?.status === "CONVERTED" && <LeadOrderField key={editTarget.id} lead={editTarget} optional />}
+          {editConfirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="business-registration-section__field--full"
+            rules={[{ validator: async (_, checked) => { if (!checked) throw new Error("请先核对并勾选跨客户转单确认"); } }]}>
+            <Checkbox>已核对，确认关联其他客户的订单 {editConfirmationOrder}</Checkbox>
+          </Form.Item>}
+          <CfgItem name="target" label="需求目标" className="business-registration-section__field--full" alwaysActive={Boolean(editTarget && !editTarget.target)} rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
+          <CfgItem name="note" fixedLabel="需求备注" className="business-registration-section__field--full"><Input.TextArea rows={2} /></CfgItem>
           </BusinessRegistrationSection>
           <CustomFieldSection testIdSuffix="lead-create" />
           {!mobile && createAction}

@@ -31,9 +31,11 @@ def get_lead(
 
 def list_lead_order_options(session: Session, lead_id: int, user: CurrentUser, keyword: str) -> list[str]:
     lead = get_lead(session, lead_id, user)
-    stmt = select(Order.order_no).where(Order.id.in_(
-        select(OrderCustomerRole.order_id).where(OrderCustomerRole.customer_id == lead.customer_id)
-    ))
+    stmt = select(Order.order_no)
+    if not keyword.strip():
+        stmt = stmt.where(Order.id.in_(
+            select(OrderCustomerRole.order_id).where(OrderCustomerRole.customer_id == lead.customer_id)
+        ))
     scope = owner_scope_filter(Order.owner_id, user, session)
     if scope is not None:
         stmt = stmt.where(scope)

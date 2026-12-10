@@ -36,6 +36,8 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const conflict = write.error?.details;
   const confirmationOrder = conflict?.requires_confirmation === true && conflict.lead_id === convertTarget?.id
     && typeof conflict.order_no === "string" ? conflict.order_no : undefined;
+  const editConfirmationOrder = conflict?.requires_confirmation === true && conflict.lead_id === editTarget?.id
+    && typeof conflict.order_no === "string" ? conflict.order_no : undefined;
   const [createForm] = Form.useForm();
   const [closeForm] = Form.useForm();
   const [convertForm] = Form.useForm();
@@ -64,10 +66,20 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
     await write.run(async () => {
       const payload: Record<string, unknown> = { operator_user_ids: values.operator_user_ids as number[] | undefined };
       for (const key of ["customer_id", "request_type", "budget", "target", "note"]) {
-        if (editTarget && editTarget.status !== "OPEN" && (!(key in editTarget) || editTarget[key as keyof Lead] != null)) continue;
         if (key in values) payload[key] = key === "customer_id" && values[key] != null ? Number(values[key]) : values[key] ?? null;
       }
-      if ((!editTarget || editTarget.status === "OPEN") && "form_extra" in values) payload.extra_values = values.form_extra;
+      if (values.customer_mode === "new") {
+        const customer = values.customer_input as { display_name?: string; source?: string } | undefined;
+        if (customer) payload.customer_input = { display_name: customer.display_name?.trim(), source: customer.source };
+        delete payload.customer_id;
+      }
+      if ("form_extra" in values) payload.extra_values = values.form_extra;
+      const orderNo = String(values.order_id ?? "").trim().toUpperCase();
+      if (editTarget?.status === "CONVERTED" && orderNo) {
+        if (editTarget.converted_order_id == null) throw new Error("原关联订单不可用，请重新加载");
+        payload.conversion = { order_no: orderNo, expected_order_id: editTarget.converted_order_id,
+          ...(editConfirmationOrder === orderNo && values.confirm_cross === true ? { confirmed_order_no: orderNo } : {}) };
+      }
       if (editTarget) await leadsApi.update(editTarget.id, payload);
       else await leadsApi.create(payload);
       appMessage.success(editTarget ? "客户需求已更新" : "客户需求已创建"); customerSearch.close(); setCreateOpen(false); setEditTarget(null); createForm.resetFields(); await load();
@@ -114,7 +126,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
     createFormId, closeFormId, convertFormId, customerSearch, convertCustomerSearch, createOpen, setCreateOpen, editTarget, openEdit,
     config, configReady, configError, retryConfig, activeExtraCount, leadTypesUsable,
     closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
-    closeLabels, convertLabels, countExtra, write, confirmationOrder,
+    closeLabels, convertLabels, countExtra, write, confirmationOrder, editConfirmationOrder,
     createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,
   };
 }

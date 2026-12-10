@@ -21,6 +21,41 @@ from ..profiles.customer_merge import assert_customer_usable
 from .leads_queries import get_lead
 
 
+def reassign_lead_order(session: Session, lead_id: int, *, order_no: str, expected_order_id: int,
+                        confirmed_order_no: str | None = None, actor: str, user: CurrentUser) -> CustomerLead:
+    lead = get_lead(session, lead_id, user, for_update=True)
+    if lead.status != LeadStatus.CONVERTED.value or lead.converted_order_id != expected_order_id:
+        raise Conflict("转单状态或关联订单已变化，请重新加载")
+    normalized = order_no.strip().upper()
+    if not normalized:
+        raise Validation("请选择系统内的订单")
+    stmt = select(Order).where(Order.order_no == normalized)
+    scope = owner_scope_filter(Order.owner_id, user, session)
+    if scope is not None:
+        stmt = stmt.where(scope)
+    order = session.scalar(stmt.with_for_update(read=True, key_share=True).execution_options(populate_existing=True))
+    if order is None:
+        raise NotFound("订单不存在", details={"order_no": normalized})
+    role_id = session.scalar(select(OrderCustomerRole.id).where(
+        OrderCustomerRole.order_id == order.id, OrderCustomerRole.customer_id == lead.customer_id,
+    ).limit(1).with_for_update(read=True))
+    cross_customer = role_id is None
+    if cross_customer and (confirmed_order_no or "").strip().upper() != order.order_no:
+        raise Conflict(f"订单 {order.order_no} 未关联此需求的客户，请核对后确认跨客户转单",
+                       details={"requires_confirmation": True, "order_no": order.order_no, "lead_id": lead.id})
+    if order.id == lead.converted_order_id:
+        return lead
+    previous_id = lead.converted_order_id
+    lead.converted_order_id = order.id
+    lead.updated_by = actor
+    session.flush()
+    record_audit(session, action=AuditAction.LEAD_CONVERT, entity_type="lead", entity_id=lead.lead_no, actor=actor,
+                 before={"converted_order_id": previous_id},
+                 after={"converted_order_id": order.id, "converted_order_no": order.order_no,
+                        "customer_id": lead.customer_id, "cross_customer_confirmed": cross_customer})
+    return lead
+
+
 def convert_lead(
     session: Session,
     lead_id: int,

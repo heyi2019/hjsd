@@ -32,6 +32,83 @@ from app.settings.field_definitions.seeds import seed_foundation
 pytestmark = pytest.mark.db
 
 
+def test_converted_lead_can_change_system_order_with_confirmation_and_audit(seeded_client, seeded_db, headers):
+    customer = create_customer(seeded_db, display_name="转单客户", actor="pytest")
+    original = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")])
+    other = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="找号", actor="pytest")
+    lead.status = "CONVERTED"
+    lead.converted_order_id = original.id
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}"
+    payload = {"order_no": other.order_no, "expected_order_id": original.id}
+    assert other.order_no in seeded_client.get(f"/api/leads/{lead.id}/order-options", params={"keyword": other.order_no}, headers=headers).json()
+    missing = seeded_client.patch(url, json={"conversion": {**payload, "order_no": "HS9999"}, "target": "不应保存"}, headers=headers)
+    assert missing.status_code == 404
+    seeded_db.expire_all()
+    assert seeded_db.get(CustomerLead, lead.id).target == "找号"
+    conflict = seeded_client.patch(url, json={"conversion": payload}, headers=headers)
+    assert conflict.status_code == 409 and conflict.json()["details"]["requires_confirmation"]
+    updated = seeded_client.patch(url, json={"conversion": {**payload, "confirmed_order_no": other.order_no}, "target": "已更新"}, headers=headers)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["status"] == "CONVERTED" and updated.json()["converted_order_id"] == other.id
+    assert updated.json()["target"] == "已更新"
+    assert seeded_client.patch(url, json={"conversion": {**payload, "confirmed_order_no": other.order_no}}, headers=headers).status_code == 409
+    audits = list(seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "lead", AuditLog.entity_id == lead.lead_no, AuditLog.action == "LEAD_CONVERT")))
+    assert any(row.before_json and row.before_json.get("converted_order_id") == original.id and row.after_json.get("converted_order_id") == other.id for row in audits)
+
+
+@pytest.mark.parametrize("status", ["CLOSED", "CONVERTED"])
+def test_terminal_lead_can_edit_without_changing_status_or_order(seeded_client, seeded_db, headers, status):
+    customer = create_customer(seeded_db, display_name="编辑需求客户", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="原目标", actor="pytest")
+    lead.status = status
+    lead.converted_order_id = order.id if status == "CONVERTED" else None
+    seeded_db.commit()
+    result = seeded_client.patch(f"/api/leads/{lead.id}", json={"target": "新目标", "note": "补充说明"}, headers=headers)
+    assert result.status_code == 200, result.text
+    assert result.json()["target"] == "新目标" and result.json()["note"] == "补充说明"
+    assert result.json()["status"] == status and result.json()["converted_order_id"] == (order.id if status == "CONVERTED" else None)
+
+
+def test_lead_creates_customer_atomically(seeded_client, seeded_db, headers):
+    payload = {"customer_input": {"display_name": "需求新客户", "source": "INTRO"}, "request_type": "FIND_ACCOUNT", "target": "找号"}
+    failed = seeded_client.post("/api/leads", json={**payload, "request_type": "INVALID"}, headers=headers)
+    assert failed.status_code == 422
+    seeded_db.expire_all()
+    assert seeded_db.scalar(select(Customer).where(Customer.display_name == "需求新客户")) is None
+    result = seeded_client.post("/api/leads", json=payload, headers=headers)
+    assert result.status_code == 201, result.text
+    customer = seeded_db.get(Customer, result.json()["customer_id"])
+    assert customer is not None and customer.display_name == "需求新客户" and customer.source == "INTRO"
+
+
+def test_lead_customer_draft_reuses_unique_customer_and_rejects_ambiguous_names(seeded_client, seeded_db, headers):
+    customer = create_customer(seeded_db, display_name="同名客户", source="旧来源", actor="pytest")
+    seeded_db.commit()
+    payload = {"customer_input": {"display_name": "同名客户", "source": "INTRO"}, "request_type": "FIND_ACCOUNT", "target": "找号"}
+    result = seeded_client.post("/api/leads", json=payload, headers=headers)
+    assert result.status_code == 201 and result.json()["customer_id"] == customer.id
+    seeded_db.refresh(customer)
+    assert customer.source == "旧来源"
+    create_customer(seeded_db, display_name="同名客户", actor="pytest")
+    seeded_db.commit()
+    result = seeded_client.post("/api/leads", json=payload, headers=headers)
+    assert result.status_code == 409
+
+
+def test_lead_customer_draft_rolls_back_when_update_is_rejected(seeded_client, seeded_db, headers):
+    customer = create_customer(seeded_db, display_name="已有客户", actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="找号", actor="pytest")
+    lead.status = "CLOSED"
+    seeded_db.commit()
+    result = seeded_client.patch(f"/api/leads/{lead.id}", json={"customer_input": {"display_name": "不应保留的客户", "source": "INTRO"}, "request_type": "INVALID"}, headers=headers)
+    assert result.status_code == 422
+    seeded_db.expire_all()
+    assert seeded_db.scalar(select(Customer).where(Customer.display_name == "不应保留的客户")) is None
+
+
 def test_optional_lead_fields_can_be_completed_later(seeded_client, seeded_db, headers):
     from app.settings.field_definitions.catalog_seed import seed_catalog
     seed_catalog(seeded_db, actor="pytest")
@@ -147,8 +224,8 @@ def test_closed_lead_can_link_missing_customer_without_rewriting_history(seeded_
     linked = seeded_client.patch(f"/api/leads/{lead_id}", json={"customer_id": customer.id}, headers=headers)
     assert linked.status_code == 200, linked.text
     assert linked.json()["customer_id"] == customer.id and linked.json()["status"] == "CLOSED"
-    rejected = seeded_client.patch(f"/api/leads/{lead_id}", json={"target": "修改历史"}, headers=headers)
-    assert rejected.status_code == 409
+    edited = seeded_client.patch(f"/api/leads/{lead_id}", json={"target": "修改历史"}, headers=headers)
+    assert edited.status_code == 200 and edited.json()["status"] == "CLOSED"
 
 
 def test_optional_conversion_order_can_be_linked_later(seeded_client, seeded_db, headers):

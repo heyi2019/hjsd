@@ -53,6 +53,7 @@ export function resolveExecutionPlatform(
   fallback: string,
   event: Pick<AccountExecutionEvent, "event_type" | "operation_type" | "form_extra"> | null | undefined,
   draft?: Pick<OrderEventDraft, "form_extra">,
+  platformLabels?: ReadonlyMap<string, string>,
 ): string {
   if (!event || event.event_type !== "OPERATE") return fallback || "-";
 
@@ -62,7 +63,14 @@ export function resolveExecutionPlatform(
 
   const platforms = extra.consignment_platforms;
   if (Array.isArray(platforms)) {
-    const value = platforms.filter((item): item is string => typeof item === "string" && Boolean(item.trim())).join("、");
+    const snapshots = extra.consignment_platform_labels;
+    const labels = snapshots && typeof snapshots === "object" && !Array.isArray(snapshots) ? snapshots as Record<string, unknown> : {};
+    const value = platforms.filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
+      .map((item) => {
+        const code = item.trim();
+        const snapshot = labels[code];
+        return (typeof snapshot === "string" && snapshot.trim() ? snapshot : platformLabels?.get(code)) || code;
+      }).join("、");
     return value || (hasDraftExtra ? "-" : fallback || "-");
   }
   return hasDraftExtra ? "-" : fallback || "-";

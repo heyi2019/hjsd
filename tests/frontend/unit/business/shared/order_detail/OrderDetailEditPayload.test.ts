@@ -101,6 +101,18 @@ describe("详情编辑保存载荷", () => {
     })).toBe("盼之");
   });
 
+  it("操作明细优先显示历史平台快照，并用字典解析没有快照的平台和草稿", () => {
+    const event = {
+      event_type: "OPERATE",
+      operation_type: "CONSIGNMENT" as const,
+      form_extra: { consignment_platforms: ["platform_1", "platform_2"], consignment_platform_labels: { platform_1: "历史名称" } },
+    };
+    const labels = new Map([["platform_1", "当前名称"], ["platform_2", "盼之"], ["platform_3", "新平台"]]);
+    expect(resolveExecutionPlatform("历史名称、盼之", event, undefined, labels)).toBe("历史名称、盼之");
+    expect(resolveExecutionPlatform("历史名称、盼之", event, { form_extra: { consignment_platforms: ["platform_3"] } }, labels)).toBe("新平台");
+    expect(resolveExecutionPlatform("-", { ...event, form_extra: { consignment_platforms: ["unknown"] } }, undefined, labels)).toBe("unknown");
+  });
+
   it("运营动作清空平台后，执行明细不再回退到旧快照", () => {
     const event = {
       event_type: "OPERATE",

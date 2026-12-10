@@ -18,6 +18,7 @@ import {
 } from "./OrderDetail.shared";
 import { defaultOperatorUserIds } from "./editing/editor-utils";
 import { currentDevUser } from "../../../shared/api/client";
+import { useOptionSetWithHistory } from "../../../shared/lib/optionSets";
 
 const CATEGORY_RANK: Record<OrderExecutionCategory, number> = {
   INBOUND: 0,
@@ -47,6 +48,8 @@ export function OrderDetailExecutionSection({
   employees: OrderEmployeeOption[];
   operatorUsername?: string;
 }) {
+  const platformOptions = useOptionSetWithHistory("INTERMEDIARY_PLATFORM");
+  const platformLabels = useMemo(() => new Map((platformOptions ?? []).map((option) => [option.value, option.label])), [platformOptions]);
   const defaultOperatorIds = defaultOperatorUserIds(employees, operatorUsername) ?? [];
   const sortedRows = useMemo(
     () => [...rows].sort((a, b) => CATEGORY_RANK[a.category] - CATEGORY_RANK[b.category]),
@@ -68,7 +71,7 @@ export function OrderDetailExecutionSection({
       title: "平台",
       dataIndex: "platform",
       key: "platform",
-      render: (value: string, item) => resolveExecutionPlatform(value, item.event, item.event ? eventDrafts?.[item.event.id] : undefined),
+      render: (value: string, item) => resolveExecutionPlatform(value, item.event, item.event ? eventDrafts?.[item.event.id] : undefined, platformLabels),
     },
     {
       title: "动作时间",
@@ -166,7 +169,7 @@ export function OrderDetailExecutionSection({
         return <Input aria-label={`编辑执行备注 ${item.action}`} value={eventDrafts?.[event.id]?.note ?? event.note ?? ""} onChange={(inputEvent) => onEventEdit?.(event, { note: inputEvent.target.value })} />;
       },
     },
-  ], [defaultOperatorIds, editing, eventDrafts, employeeOptions, onEventEdit, onOrderEdit, onOrderExtraChange, orderDrafts]);
+  ], [defaultOperatorIds, editing, eventDrafts, employeeOptions, onEventEdit, onOrderEdit, onOrderExtraChange, orderDrafts, platformLabels]);
 
   return (
     <div className="order-detail__section order-detail__section--execution inventory-execution-list">

@@ -6,6 +6,7 @@ import argparse
 import ast
 import gzip
 import hashlib
+import importlib.util
 import ipaddress
 import json
 import os
@@ -328,40 +329,86 @@ def release_diff_paths(base: str, commit: str) -> list[str] | None:
 
 
 def backend_selection_understood(paths: list[str]) -> bool:
-    if not any(path.startswith('tests/backend/') for path in paths):
-        return True
     env = dict(os.environ)
     env['PYTHONPATH'] = os.pathsep.join((str(ROOT / 'dependencies/python313-runtime'), str(ROOT / 'backend')))
     env['CI'] = 'true'
     try:
         result = subprocess.run([PY313, 'run_regression.py', 'changed', '--backend-only', '--list',
                                  '--changed-paths', ','.join(paths)], cwd=ROOT / 'backend', env=env,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-        return result.returncode == 0
+                                capture_output=True, text=True, timeout=30)
+        return result.returncode == 0 and '结构性变更降级全量' not in result.stdout
     except (OSError, subprocess.SubprocessError):
         return False
 
 
 def release_test_plan(commit: str, production: dict) -> dict:
-    full = {'mode': 'full', 'base': None, 'paths': []}
+    full = {'mode': 'full', 'severity': 'P0', 'base': None, 'paths': [], 'reason': '线上提交无法确认'}
     base = production.get('commit')
     if not isinstance(base, str) or not re.fullmatch(r'[0-9a-f]{40}', base):
         return full
     paths = release_diff_paths(base, commit)
     if not paths:
-        return {'mode': 'full', 'base': base, 'paths': [], 'reason': '无法确认祖先关系或完整变更范围'}
+        return {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': [], 'reason': '无法确认祖先关系或完整变更范围'}
+    def fallback(reason: str) -> dict:
+        return {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': paths, 'reason': reason}
+
+    # 发布基础设施、权限、共享层、数据结构和全站入口不可由调用方降级。
+    critical = ('scripts/', 'deploy/', 'backend/alembic/', 'backend/app/core/', 'backend/app/domain/', 'backend/app/auth/',
+                'backend/app/shared/', 'backend/app/finance/', 'frontend/src/app/', 'frontend/src/shared/',
+                'frontend/src/settings/auth/',
+                'frontend/H5/app/', 'frontend/H5/shared/', 'tests/config/', 'tests/fixtures/',
+                'tests/backend/unit/system/', 'tests/frontend/module/system/', 'tests/frontend/module/shared/', 'tests/frontend/unit/system/')
+    critical_files = {'frontend/index.html', 'frontend/nginx.conf', 'frontend/public/manifest.json',
+                      'frontend/public/sw.js', 'package.json', 'package-lock.json', 'frontend/package.json'}
+    for path in paths:
+        if path in critical_files or path.startswith(critical):
+            return fallback(f'P0 全站或关键基础设施变更：{path}')
+        for prefix in ('frontend/src/', 'frontend/H5/'):
+            if path.startswith(prefix) and path != 'frontend/H5/VERSION':
+                domain = path[len(prefix):].split('/', 1)[0]
+                if domain not in {'business', 'customers', 'finance', 'operations', 'settings', 'workbench'}:
+                    return fallback(f'前端影响范围无法确认：{path}')
     allowed = ('backend/app/', 'tests/backend/', 'frontend/src/', 'frontend/H5/',
                'tests/frontend/', 'tests/e2e/', 'docs/')
-    if any(path != 'VERSION' and not path.startswith(allowed) for path in paths):
-        return {'mode': 'full', 'base': base, 'paths': paths, 'reason': '包含不支持选测的路径'}
+    if any(path not in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} and not path.startswith(allowed) for path in paths):
+        return fallback('包含不支持选测的路径')
     for path in paths:
         if path.startswith('tests/frontend/'):
             parts = path.split('/')
             if len(parts) < 5 or parts[2] not in ('unit', 'module'):
-                return {'mode': 'full', 'base': base, 'paths': paths, 'reason': '前端测试路径无法归类'}
-    if not backend_selection_understood(paths):
-        return {'mode': 'full', 'base': base, 'paths': paths, 'reason': '后端测试归属无法确认'}
-    return {'mode': 'selected', 'base': base, 'paths': paths}
+                return fallback('前端测试路径无法归类')
+    unit_only = all(path in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} or path.startswith(('docs/', 'tests/backend/unit/', 'tests/frontend/unit/')) for path in paths)
+    if unit_only:
+        return {'mode': 'unit', 'severity': 'P2', 'base': base, 'paths': paths}
+    # 单独修改板块测试时也必须选中整个板块；版本与文档不参与源码选测。
+    material = [p for p in paths if p not in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} and not p.startswith('docs/')]
+    backend_paths = list(material)
+    frontend_paths = list(material)
+    domains = {'business', 'customers', 'finance', 'operations', 'settings', 'workbench'}
+    for path in material:
+        if path.startswith('tests/backend/integration/'):
+            parts = path.split('/')
+            if len(parts) < 5 or parts[3] not in domains:
+                return fallback(f'后端板块测试归属无法确认：{path}')
+            backend_paths.append('backend/app/' + '/'.join(parts[3:5]) + '/')
+        if path.startswith('tests/frontend/module/'):
+            domain = path.split('/')[3]
+            if domain not in domains:
+                return fallback(f'前端板块测试归属无法确认：{path}')
+            frontend_paths.append(f'frontend/src/{domain}/')
+    if not backend_selection_understood(backend_paths):
+        return fallback('后端测试归属无法确认')
+    spec = importlib.util.spec_from_file_location('release_e2e_scope', Path(__file__).with_name('e2e_test_scope.py'))
+    if spec is None or spec.loader is None:
+        return fallback('浏览器测试范围无法确认')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    e2e_mode, e2e_paths = module.select(material, False)
+    if e2e_mode == 'all':
+        return fallback('浏览器测试影响范围无法收窄')
+    return {'mode': 'selected', 'severity': 'P1', 'base': base, 'paths': paths,
+            'backend_paths': sorted(set(backend_paths)), 'frontend_paths': sorted(set(frontend_paths)),
+            'e2e_mode': e2e_mode, 'e2e_paths': e2e_paths}
 
 
 def validate_test_plan(plan: dict, commit: str, production: dict) -> None:
@@ -392,20 +439,37 @@ def gate_commands(plan: dict | None = None) -> list[tuple[str, Path, list[str]]]
     backend = ROOT / "backend"
     frontend = ROOT / "frontend"
     venv = backend / ".venv" / "bin"
-    selected = plan and plan.get('mode') == 'selected'
-    paths = ','.join(plan['paths']) if selected else ''
-    return [
+    selected = bool(plan and plan.get('mode') == 'selected')
+    unit = bool(plan and plan.get('mode') == 'unit')
+    backend_paths = ','.join(plan.get('backend_paths', plan['paths'])) if selected else ''
+    frontend_paths = ','.join(plan.get('frontend_paths', plan['paths'])) if selected else ''
+    backend_test = ("后端单元测试", ROOT, ["bash", "scripts/ops/test-local.sh", "tests/backend/unit", "-n", "4", "--dist=loadfile", "-q"]) if unit else (
+        "后端选测" if selected else "后端全量", backend,
+        [*(['env', 'CI=true', 'HEIJIN_LOCAL_RELEASE=1'] if selected else []), PY313, 'run_regression.py', 'changed' if selected else 'ci', '--backend-only', '--parallel', *(['--changed-paths', backend_paths] if selected else [])],
+    )
+    frontend_test = ("前端单元测试", frontend, ['npm', 'run', 'test:unit']) if unit else (
+        "前端选测" if selected else "前端全量", frontend,
+        ['env', 'TEST_CHANGED_PATHS=' + frontend_paths, 'npm', 'run', 'test:changed'] if selected else ['npm', 'run', 'test:full:all'],
+    )
+    commands = [
         ("测试依赖", ROOT, ["python3", "backend/scripts/setup_test_environment.py", "--check"]),
         ("后端静态检查", backend, [str(venv / "python3"), "run_regression.py", "lint"]),
         ("导入分层", backend, [str(venv / "lint-imports")]),
         ("共享层检查", backend, [str(venv / "python3"), "scripts/check_shared_layer.py"]),
         ("迁移基线", backend, ["bash", "scripts/check_baseline.sh"]),
-        ("后端选测" if selected else "后端全量", backend, [*(["env", "CI=true", "HEIJIN_LOCAL_RELEASE=1"] if selected else []), PY313, "run_regression.py", "changed" if selected else "ci", "--backend-only", "--parallel", *(["--changed-paths", paths] if selected else [])]),
+        backend_test,
         ("前端类型检查", frontend, ["npm", "run", "check"]),
-        ("前端选测" if selected else "前端全量", frontend, (["env", "TEST_CHANGED_PATHS=" + paths, "npm", "run", "test:changed"] if selected else ["npm", "run", "test:full:all"])),
-        ("浏览器 E2E", frontend, ["npm", "run", "test:e2e:parallel"]),
-        ("前端生产构建", frontend, ["npm", "run", "build"]),
+        frontend_test,
     ]
+    if not unit:
+        e2e_mode = plan.get('e2e_mode', 'all') if selected else 'all'
+        if e2e_mode == 'all':
+            commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e:parallel']))
+        elif e2e_mode == 'selected':
+            specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['e2e_paths']]
+            commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', *specs]))
+    commands.append(('前端生产构建', frontend, ['npm', 'run', 'build']))
+    return commands
 
 
 def required_gates(plan: dict | None = None) -> list[str]:
@@ -639,10 +703,11 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
     failures: dict[str, str] = {}
     test_locations: dict[str, list[str]] = {}
     by_title = {title: (cwd, args) for title, cwd, args in commands}
-    backend_test = "后端选测" if plan and plan['mode'] == 'selected' else "后端全量"
-    frontend_test = "前端选测" if plan and plan['mode'] == 'selected' else "前端全量"
+    mode = plan['mode'] if plan else 'full'
+    backend_test = {'selected': '后端选测', 'unit': '后端单元测试', 'full': '后端全量'}[mode]
+    frontend_test = {'selected': '前端选测', 'unit': '前端单元测试', 'full': '前端全量'}[mode]
     backend_titles = ["后端静态检查", "导入分层", "共享层检查", "迁移基线", backend_test]
-    frontend_titles = ["前端类型检查", frontend_test, "浏览器 E2E"]
+    frontend_titles = ["前端类型检查", frontend_test, *(["浏览器 E2E"] if "浏览器 E2E" in by_title else [])]
 
     def check_candidate() -> None:
         if git("rev-parse", "HEAD") != commit or git("status", "--porcelain", "--untracked-files=normal"):
@@ -779,11 +844,12 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             "| 项目 | 内容 |",
             "| --- | --- |",
             f"| ERP 版本 | `{version}` |",
+            f"| 风险等级 | {plan.get('severity', 'P0')} |" if plan else "| 风险等级 | P0 |",
             f"| PC 版本变化 | {versions['pc_before']} → {versions['pc_after']} |" if versions else "| PC 版本变化 | 未提供 |",
             f"| H5 版本变化 | {versions['h5_before'] or '线上版本无法确认'} → {versions['h5_after']} |" if versions else "| H5 版本变化 | 未提供 |",
             f"| 候选提交 | `{commit}` |",
             "| 通道 | 本地发布 |",
-            f"| 范围 | {backend_test}、{frontend_test}、浏览器 E2E 全量及发布预检 |",
+            f"| 范围 | {backend_test}、{frontend_test}、{'浏览器 E2E' if '浏览器 E2E' in by_title else '无浏览器 E2E'}及发布预检 |",
             f"| 基准提交 | `{plan.get('base') or '线上提交无法确认' if plan else '未提供'}` |",
             f"| 全量原因 | {(plan.get('reason') or ('线上提交无法确认' if plan.get('mode') == 'full' and not plan.get('base') else '无')) if plan else '未提供'} |",
             f"| 变更文件 | {', '.join(path.replace('|', '&#124;') for path in plan.get('paths', [])) or '无法确认或无变更' if plan else '未提供'} |",

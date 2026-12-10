@@ -246,7 +246,7 @@ def test_local_full_release_retains_versioned_report(tmp_path, monkeypatch, fail
         else:
             assert module.main() == 0
 
-    expected_bundle = (commit, "1.0.1", {"version": "1.0.0", "revision": "0007"}, module.required_gates()[:-1], "b" * 64, None, {'mode': 'full', 'base': None, 'paths': []}, versions)
+    expected_bundle = (commit, "1.0.1", {"version": "1.0.0", "revision": "0007"}, module.required_gates()[:-1], "b" * 64, None, {'mode': 'full', 'severity': 'P0', 'base': None, 'paths': [], 'reason': '线上提交无法确认'}, versions)
     assert bundles == ([] if fail_e2e else [expected_bundle, expected_bundle])
 
     reports = sorted((tmp_path / "outputs/local-release/reports").glob("1.0.1-aaaaaaaaaaaa-*/release-test-report.md"))
@@ -543,7 +543,7 @@ def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path, monkeyp
                        "frontend_image": "sha256:" + "c" * 64},
         "images": ["heijin-local-backend:1.0.1-aaaaaaaaaaaa", "heijin-local-frontend:1.0.1-aaaaaaaaaaaa"],
         "gates": module.required_gates(), "schema_sha256": "d" * 64, "form_config_sha256": None,
-        "test_plan": {"mode": "full", "base": None, "paths": []},
+        "test_plan": {"mode": "full", "severity": "P0", "base": None, "paths": [], "reason": "线上提交无法确认"},
         "versions": versions,
         "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (images, source)},
     }
@@ -556,7 +556,8 @@ def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path, monkeyp
     manifest['versions'] = versions
     manifest['production']['commit'] = 'b' * 40
     monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['frontend/src/workbench/example.tsx'])
-    selected = {'mode': 'selected', 'base': 'b' * 40, 'paths': ['frontend/src/workbench/example.tsx']}
+    monkeypatch.setattr(module, 'backend_selection_understood', lambda _: True)
+    selected = module.release_test_plan('a' * 40, manifest['production'])
     manifest['test_plan'] = selected
     manifest['gates'] = module.required_gates(selected)
     (tmp_path / 'manifest.json').write_text(json.dumps(manifest))
@@ -571,7 +572,7 @@ def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path, monkeyp
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(ValueError):
         module.validate_bundle(tmp_path)
-    manifest["test_plan"] = {"mode": "full", "base": None, "paths": []}
+    manifest["test_plan"] = {"mode": "full", "severity": "P0", "base": None, "paths": [], "reason": "线上提交无法确认"}
     manifest["production"]["revision"] = "0005"
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="摘要"):
@@ -861,10 +862,27 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     candidate, base = 'a' * 40, 'b' * 40
-    assert module.release_test_plan(candidate, {}) == {'mode': 'full', 'base': None, 'paths': []}
+    assert module.release_test_plan(candidate, {}) == {'mode': 'full', 'severity': 'P0', 'base': None, 'paths': [], 'reason': '线上提交无法确认'}
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/src/workbench/example.tsx', 'VERSION'])
     plan = module.release_test_plan(candidate, {'commit': base})
-    assert plan == {'mode': 'selected', 'base': base, 'paths': ['frontend/src/workbench/example.tsx', 'VERSION']}
+    assert plan['mode'] == 'selected' and plan['severity'] == 'P1'
+    assert plan['base'] == base and plan['paths'] == ['frontend/src/workbench/example.tsx', 'VERSION']
+    assert 'VERSION' not in plan['frontend_paths']
+    monkeypatch.setattr(module, 'backend_selection_understood', lambda paths: True)
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: [
+        'tests/backend/integration/business/orders/test_example.py',
+        'tests/frontend/module/operations/example.test.tsx', 'frontend/H5/VERSION'])
+    plan = module.release_test_plan(candidate, {'commit': base})
+    assert plan['severity'] == 'P1'
+    assert 'backend/app/business/orders/' in plan['backend_paths']
+    assert 'frontend/src/operations/' in plan['frontend_paths']
+    assert 'frontend/H5/VERSION' not in plan['frontend_paths']
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['docs/example.md', 'VERSION'])
+    plan = module.release_test_plan(candidate, {'commit': base})
+    assert plan['mode'] == 'unit' and plan['severity'] == 'P2'
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/nginx.conf'])
+    plan = module.release_test_plan(candidate, {'commit': base})
+    assert plan['mode'] == 'full' and plan['severity'] == 'P0'
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: None)
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'full' and plan['base'] == base
@@ -872,10 +890,10 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['backend/alembic/versions/0012.py'])
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['base'] == base and plan['paths'] == ['backend/alembic/versions/0012.py']
-    assert plan['reason'] == '包含不支持选测的路径'
+    assert plan['reason'].startswith('P0 全站或关键基础设施变更：')
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['tests/frontend/unmapped.test.ts'])
     assert module.release_test_plan(candidate, {'commit': base})['reason'] == '前端测试路径无法归类'
-    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['tests/backend/unit/system/test_unmapped.py'])
+    monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['backend/app/business/orders/example.py'])
     monkeypatch.setattr(module, 'backend_selection_understood', lambda paths: False)
     assert module.release_test_plan(candidate, {'commit': base})['reason'] == '后端测试归属无法确认'
 
@@ -931,6 +949,10 @@ def test_selected_release_gates_use_same_complete_diff():
     assert 'TEST_CHANGED_PATHS=' + paths in gates['前端选测']
     assert gates['前端选测'][-2:] == ['run', 'test:changed']
     assert 'test:e2e:parallel' in gates['浏览器 E2E']
+    unit_gates = {name: args for name, _, args in module.gate_commands({'mode': 'unit', 'severity': 'P2', 'base': 'b' * 40, 'paths': ['docs/example.md']})}
+    assert 'test:unit' in unit_gates['前端单元测试']
+    assert 'tests/backend/unit' in unit_gates['后端单元测试']
+    assert '浏览器 E2E' not in unit_gates
 
 
 def test_release_diff_uses_ancestor_and_includes_both_sides_of_rename(tmp_path, monkeypatch):

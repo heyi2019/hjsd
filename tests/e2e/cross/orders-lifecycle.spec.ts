@@ -328,9 +328,11 @@ test("编辑订单资金明细时金额和长备注完整可见", async ({ page,
     await page.setViewportSize({ width, height: 900 });
     if (width === 375) {
       await page.goto(`/#/business/ledger/${order.id}`);
-      const detail = page.locator(".orders-ledger-mobile-detail");
-      await detail.getByRole("button", { name: "操作", exact: true }).click();
-      await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+      const detail = page.getByRole("tabpanel", { name: "订单台账" });
+      if (!(await amount.isVisible())) {
+        await detail.getByRole("button", { name: "操作", exact: true }).click();
+        await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+      }
     }
     const amountFits = await amount.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth + 1);
     expect(amountFits, `${width}px 金额应完整显示`).toBe(true);
@@ -397,7 +399,7 @@ test("售出动作改时分后订单台账直接显示新时间", async ({ page,
   await page.locator('[data-type="minute"] [data-value="31"]').click();
   await page.getByRole("button", { name: "保存修改" }).click();
   const expected = "2026-10-18 16:31";
-  await expect(row.getByText(expected, { exact: true })).toBeVisible();
+  await expect(row.getByText(expected, { exact: true })).toHaveCount(2);
   const action = page.getByRole("cell", { name: "账号售出", exact: true }).locator("..");
   await expect(action.getByText(expected, { exact: true })).toBeVisible();
 });

@@ -214,7 +214,7 @@ test.describe("手机订单台账", () => {
         const width = page.viewportSize()!.width;
         expect.soft(boxes.every(box => box.left >= 0 && box.right <= width)).toBe(true);
 
-        const record = finance.locator(".mobile-record").filter({ hasText: note });
+        const record = finance.getByRole("table", { name: "资金明细表" }).getByRole("row").filter({ hasText: note });
         for (const viewport of [{ width: 320, height: 680 }, { width: 844, height: 390 }]) {
           await page.setViewportSize(viewport);
           await expect(record.getByText("4,650.00")).toBeVisible();
@@ -245,7 +245,7 @@ test.describe("手机订单台账", () => {
     await page.goto("/#/business/ledger");
     await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
     await page.getByLabel("订单列表").getByRole("button", { name: new RegExp(order.order_no) }).tap();
-    const detail = page.locator(".orders-ledger-mobile-detail");
+    const detail = page.getByRole("tabpanel", { name: "订单台账" });
     const actions = detail.getByRole("button", { name: "操作", exact: true });
     await page.setViewportSize({ width: 320, height: 568 });
     await actions.tap();
@@ -263,7 +263,7 @@ test.describe("手机订单台账", () => {
     await expect(account).toHaveValue(gameAccount);
     await expect.poll(async () => {
       const [field, header, footer] = await Promise.all([
-        account.boundingBox(), page.locator(".topbar").boundingBox(), page.locator(".order-detail__mobile-footer").boundingBox(),
+        account.boundingBox(), page.getByRole("banner").boundingBox(), page.locator(".order-detail__h5-footer").boundingBox(),
       ]);
       return field && header && footer && field.y >= header.y + header.height && field.y + field.height <= footer.y;
     }, { message: "从操作菜单进入编辑，即可在顶栏和保存条之间看到完整的游戏账号输入框", timeout: 3000 }).toBe(true);
@@ -321,7 +321,7 @@ test.describe("手机订单台账", () => {
       expect(event.status(), await event.text()).toBe(201);
     }
     await page.goto(`/#/business/ledger/${order.id}`);
-    const detail = page.locator(".orders-ledger-mobile-detail");
+    const detail = page.getByRole("tabpanel", { name: "订单台账" });
     const title = detail.getByRole("heading", { name: "订单详情" });
     const actions = detail.getByRole("button", { name: "操作", exact: true });
     await expect(actions).toBeVisible();
@@ -430,7 +430,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await createModal.locator(".ant-select:has(#game_type) .ant-select-selector").click();
     await createModal.locator("#game_type").fill(game);
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-    await createModal.getByLabel("游戏账号").fill(gameAccount);
+    await createModal.getByRole("textbox", { name: /游戏账号/ }).fill(gameAccount);
     await createModal.getByLabel("账号密码").fill("E2E-pass");
     await createModal.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
@@ -743,7 +743,7 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
   await create.locator("#game_type").fill(game);
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByLabel("游戏账号").fill(gameAccount);
+  await create.getByRole("textbox", { name: /游戏账号/ }).fill(gameAccount);
   await create.getByLabel("账号密码").fill("E2E-pass");
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
@@ -865,7 +865,7 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await historical.getByRole("button", { name: "Close", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/#/business/ledger/${order.id}`);
-  await page.locator(".orders-ledger-mobile-detail").getByRole("button", { name: "操作", exact: true }).click();
+  await page.getByRole("tabpanel", { name: "订单台账" }).getByRole("button", { name: "操作", exact: true }).click();
   await page.getByRole("menuitem", { name: "返点", exact: true }).click({ timeout: 10000 });
   const mobileHistorical = page.getByRole("dialog", { name: "登记返点" });
   await expect(mobileHistorical.getByText("已取消订单不可新增返点，已有返点仍可编辑。")).toBeVisible();
@@ -890,7 +890,7 @@ test.describe("手机提号分期链路", () => {
     await create.locator(".ant-select:has(#game_type) .ant-select-selector").tap();
     await create.locator("#game_type").fill(game);
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).tap();
-    await create.getByLabel("游戏账号").fill(account);
+    await create.getByRole("textbox", { name: /游戏账号/ }).fill(account);
     await create.getByLabel("账号密码").fill("E2E-pass");
     await create.locator(".ant-select:has(#channel_region) .ant-select-selector").tap();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).tap();
@@ -982,7 +982,7 @@ test.describe("手机代挂退款链路", () => {
     await create.locator(".ant-select:has(#game_type) .ant-select-selector").tap();
     await create.locator("#game_type").fill(game);
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).tap();
-    await create.getByLabel("游戏账号").fill(account);
+    await create.getByRole("textbox", { name: /游戏账号/ }).fill(account);
     await create.getByLabel("账号密码").fill("E2E-pass");
     await create.locator(".ant-select:has(#channel_region) .ant-select-selector").tap();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).tap();
@@ -1006,7 +1006,7 @@ test.describe("手机代挂退款链路", () => {
     expect((await sold).status()).toBe(201);
 
     await page.goto(`/#/business/ledger/${order.id}`);
-    const detail = page.locator(".orders-ledger-mobile-detail");
+    const detail = page.getByRole("tabpanel", { name: "订单台账" });
     await detail.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "返点", exact: true }).tap();
     const rebate = page.getByRole("dialog", { name: "登记返点" });
@@ -1080,7 +1080,7 @@ test.describe("手机回收分期退款链路", () => {
     await create.locator(".ant-select:has(#game_type) .ant-select-selector").tap();
     await create.locator("#game_type").fill(game);
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).tap();
-    await create.getByLabel("游戏账号").fill(account);
+    await create.getByRole("textbox", { name: /游戏账号/ }).fill(account);
     await create.getByLabel("账号密码").fill("E2E-pass");
     await create.locator(".ant-select:has(#channel_region) .ant-select-selector").tap();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).tap();

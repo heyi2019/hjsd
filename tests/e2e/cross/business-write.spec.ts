@@ -92,7 +92,7 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
     await create.locator("#game_type").fill(game);
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-    await create.getByLabel("游戏账号").fill(scenario.account);
+    await create.getByRole("textbox", { name: /游戏账号/ }).fill(scenario.account);
     await create.getByLabel("账号密码").fill("E2E-pass");
     await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
@@ -523,7 +523,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await modal.locator(".ant-select:has(#game_type) .ant-select-selector").click();
   await modal.locator("#game_type").fill(game);
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await modal.getByLabel("游戏账号").fill(gameAccount);
+  await modal.getByRole("textbox", { name: /游戏账号/ }).fill(gameAccount);
   await modal.getByLabel("账号密码").fill("E2E-pass");
   await modal.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
@@ -703,7 +703,7 @@ test("提号分期售出回执丢失后重试，首付与利润只计一次", as
   const create = page.getByRole("dialog");
   await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByLabel("游戏账号").fill(gameAccount);
+  await create.getByRole("textbox", { name: /游戏账号/ }).fill(gameAccount);
   await create.getByLabel("账号密码").fill("E2E-pass");
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();

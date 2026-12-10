@@ -69,8 +69,9 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   await ledgerRow.getByRole("button", { name: "编辑", exact: true }).click();
   // 资金明细已改为独立表格：返点行走「编辑」按钮进入行内编辑，金额 label 为「编辑金额」。
   await expect(page.locator(".inventory-execution-table").getByRole("row").filter({ hasText: "返点" })).toHaveCount(0);
-  const rebateRow = page.locator(".cashflow-details-table").getByRole("row").filter({ hasText: "买号返点" });
+  const rebateRow = page.locator(".cashflow-details-table tbody").getByRole("row");
   await expect(rebateRow).toHaveCount(1);
+  await expect(rebateRow).toContainText("130.00");
   await rebateRow.getByRole("button", { name: "编辑" }).click();
   const financeAmount = page.getByLabel("编辑金额", { exact: true }).first();
   await expect(financeAmount).toHaveValue("130.00");
@@ -84,7 +85,9 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await page.getByRole("button", { name: new RegExp(order.order_no) }).click();
-  const flowCard = page.locator(".cashflow-details-table .mobile-record").filter({ hasText: "买号返点" });
+  const flowCard = page.getByRole("table", { name: "资金明细表" }).getByRole("row");
+  await expect(flowCard).toHaveCount(1);
+  await expect(flowCard).toContainText("132.00");
   await flowCard.getByRole("button", { name: "编辑" }).click();
   await flowCard.getByLabel("编辑金额", { exact: true }).fill("133.00");
   await flowCard.getByRole("button", { name: "取消" }).click();
@@ -95,7 +98,7 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   await expect(flowCard.getByText("134.00")).toBeVisible();
   await page.getByRole("button", { name: "操作", exact: true }).click();
   await page.getByRole("menuitem", { name: "返点", exact: true }).click();
-  const rebateCard = table.locator(".mobile-record").filter({ hasText: "买号返点" });
+  const rebateCard = table.getByRole("row").filter({ hasText: "买号返点" });
   await expect(rebateCard.getByText("134.00")).toBeVisible();
   await table.getByRole("button", { name: "编辑" }).click();
   await expect(rebateCard.getByLabel("编辑返点时间")).toBeVisible();

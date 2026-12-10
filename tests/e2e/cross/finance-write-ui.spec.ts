@@ -558,7 +558,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
   await create.locator("#game_type").fill(game);
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByLabel("游戏账号").fill(gameAccount);
+  await create.getByRole("textbox", { name: /游戏账号/ }).fill(gameAccount);
   await create.getByLabel("账号密码").fill("E2E-pass");
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
@@ -735,7 +735,7 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
   await create.locator("#game_type").fill(game);
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByLabel("游戏账号").fill(account);
+  await create.getByRole("textbox", { name: /游戏账号/ }).fill(account);
   await create.getByLabel("账号密码").fill("E2E-pass");
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
@@ -826,7 +826,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
   await create.locator("#game_type").fill(game);
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByLabel("游戏账号").fill(account);
+  await create.getByRole("textbox", { name: /游戏账号/ }).fill(account);
   await create.getByLabel("账号密码").fill("E2E-pass");
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
@@ -979,7 +979,7 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
   await create.locator("#game_type").fill(game);
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByLabel("游戏账号").fill(account);
+  await create.getByRole("textbox", { name: /游戏账号/ }).fill(account);
   await create.getByLabel("账号密码").fill("E2E-pass");
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();

@@ -141,10 +141,6 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           loading={tableLoading} emptyText={error ? "客户数据不可用，请点击重新加载" : "暂无客户档案"}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
           onReload={() => void load()}
-          searchValue={searchInput} searchPlaceholder="搜索客户编号 / 名字 / 手机 / 微信 / QQ"
-          onSearchChange={(value) => { setSearchInput(value); if (!value) { setKeyword(""); setPage(1); } }}
-          onSearch={(value) => { setKeyword(value); setPage(1); }}
-          statusFilter={statusFilter} onStatusFilterChange={(value) => { setStatusFilter(value); setPage(1); }}
           onOpen={(row) => openH5(`/customers/profiles/${row.id}`)} /> : (
         <DataTable<Customer>
           h5Summary={["display_name", "status", "customer_no", "created_at", "list_profit", "actions"]}

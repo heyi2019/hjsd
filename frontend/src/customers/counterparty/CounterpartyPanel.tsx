@@ -162,10 +162,6 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           loading={loading || (rows === null && !error)} emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
           onReload={() => void load()}
-          searchValue={searchInput} searchPlaceholder="搜索合作方编号 / 名称 / 联系方式"
-          onSearchChange={(value) => { setSearchInput(value); if (!value) { setKeyword(""); setPage(1); } }}
-          onSearch={(value) => { setKeyword(value); setPage(1); }}
-          statusFilter={statusFilter} onStatusFilterChange={(value) => { setStatusFilter(value); setPage(1); }}
           onOpen={(row) => openH5(`/customers/counterparties/${row.id}`)} /> : (
         <DataTable<Counterparty>
           h5Summary={["display_name", "status", "counterparty_no", "type", "list_profit", "actions"]}

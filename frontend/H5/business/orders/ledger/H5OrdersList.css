@@ -2,23 +2,6 @@
   min-width: 0;
 }
 
-.orders-h5-list__searchbar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  padding: var(--space-2) 0;
-  background: var(--color-bg);
-}
-
-.orders-h5-list__filters {
-  margin-block-end: var(--space-2);
-  overflow-x: auto;
-}
-
-.orders-h5-list__filters .ant-segmented {
-  white-space: nowrap;
-}
-
 .orders-h5-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(45%) auto;

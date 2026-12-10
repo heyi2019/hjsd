@@ -2,18 +2,6 @@
   margin-block-end: var(--space-3);
 }
 
-.inventory-h5-ledger__searchbar {
-  margin-block-end: var(--space-2);
-}
-
-.inventory-h5-ledger__filterbar {
-  margin-block-end: var(--space-2);
-}
-
-.inventory-h5-ledger__filterbar .ant-select {
-  width: 100%;
-}
-
 .inventory-h5-list {
   min-width: 0;
 }

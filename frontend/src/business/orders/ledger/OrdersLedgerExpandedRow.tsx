@@ -6,6 +6,7 @@ import type { OrderPartyLink } from "../../shared/order_detail/OrderDetail.share
 import { ReferenceDataErrors } from "../../shared/order_detail/editing/ReferenceDataErrors";
 import { UnboundOrderDetail } from "../UnboundOrderDetail";
 import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
+import { OrderPartyLink as OrderPendingPartyLink } from "./OrderPartyLink";
 
 type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
   | "addOperationDraft" | "cancelInlineEdit" | "editingAccount" | "employeeError" | "employees"
@@ -15,21 +16,24 @@ type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
   | "updateEditingAccount" | "updateEventDraft" | "updateOperationDraft" | "updateOrderDraft" | "updatePartyDraft"
 >;
 
-export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername, onNavigate, mobileEditFooter }: {
+export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername, onNavigate, mobileEditFooter, showPartyFallback }: {
   order: Order;
   editor: LedgerDetailEditor;
   load: () => Promise<void>;
   operatorUsername: string;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   mobileEditFooter?: boolean;
+  showPartyFallback?: boolean;
 }) {
-  if (order.account_id == null) return <UnboundOrderDetail orderId={order.id} ledgerRow={order} />;
+  const partyFallback = showPartyFallback ? <OrderPendingPartyLink order={order} onSaved={load} /> : null;
+  if (order.account_id == null) return <>{partyFallback}<UnboundOrderDetail orderId={order.id} ledgerRow={order} /></>;
   const detail = editor.ledgerOrderDetails[order.id];
-  if (!detail) return editor.ledgerOrderDetailLoading[order.id] ? <Spin size="small" /> : (
+  if (!detail) return <>{partyFallback}{editor.ledgerOrderDetailLoading[order.id] ? <Spin size="small" /> : (
     <div role="alert">订单详情加载失败，请重新加载 <Button size="small" onClick={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</Button></div>
-  );
+  )}</>;
 
   return (<>
+    {partyFallback}
     {editor.inlineEditId === detail.account.id ? <ReferenceDataErrors employeeError={editor.employeeError} poolError={editor.poolError} retryEmployees={editor.retryEmployees} retryPools={editor.retryPools} /> : null}
     <OrderDetail
       row={detail.account}

@@ -560,7 +560,7 @@ def test_inventory_import_rejects_changed_action_after_lock(seeded_client, seede
     from app.business.orders.importing import execute
     from app.business.orders.importing.inventory import create_order_inventory
 
-    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest", imported_order_no="DG9999", bind_inventory=False)
     seeded_db.commit()
     original_preview = execute.preview_order_import
     calls = 0
@@ -786,7 +786,11 @@ def test_import_without_game_account_preserves_game_type(seeded_client, seeded_d
     assert all(item["account_game_type_label"] == "缺少账号的历史游戏" for item in listed.json()["items"])
 
 
-def test_optional_import_account_does_not_change_regular_order_validation(seeded_client, headers):
+def test_optional_import_account_does_not_change_regular_order_validation(seeded_client, seeded_db, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    seeded_db.add(OrderFormField(order_type_code="DG", field_key="game_account", label="游戏账号", field_type="TEXT", required=True,
+        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
     response = seeded_client.post(
         "/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex},
         json={"order_type": "DG", "trade_date": "2026-10-17", "account_snapshot": {"game_type": "手游"}},

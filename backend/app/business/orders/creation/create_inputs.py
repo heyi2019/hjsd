@@ -98,15 +98,20 @@ def prepare_order_inputs(
     submitted_extra = dict(form_extra or {})
     merged_extra = {**snapshot_extra, **submitted_extra}
     if not historical_import and account_id is None:
-        account_field = session.scalar(select(OrderFormField).where(
+        account_fields = session.scalars(select(OrderFormField).where(
             OrderFormField.order_type_code == order_type,
-            OrderFormField.field_key == "game_account",
+            OrderFormField.field_key.in_(("game_account", "game_password", "game_type", "channel_region", "bound_phone_owner")),
             OrderFormField.is_active.is_(True),
-        ))
+        )).all()
         values = {**merged_extra, **(account_snapshot or {}), **(form_context or {})}
-        values["game_account"] = (account_snapshot or {}).get("game_account")
-        if account_field and field_is_required(account_field, values) and not has_field_value(values.get("game_account")):
-            raise Validation(f"字段 {account_field.label} 必填", details={"field_key": "game_account"})
+        for account_field in account_fields:
+            value = (account_snapshot or {}).get(account_field.field_key, merged_extra.get(account_field.field_key))
+            values[account_field.field_key] = value
+        for account_field in account_fields:
+            value = values.get(account_field.field_key)
+            provided = value is not None and value != "" if account_field.field_key == "game_password" else has_field_value(value)
+            if field_is_required(account_field, values) and not provided:
+                raise Validation(f"字段 {account_field.label} 必填", details={"field_key": account_field.field_key})
     if account_snapshot is not None and "bound_phone" in account_snapshot and "bound_phone" not in merged_extra:
         merged_extra["bound_phone"] = account_snapshot.get("bound_phone")
     form_extra = validate_form_extra(
@@ -130,6 +135,7 @@ def prepare_order_inputs(
         session,
         order_type_code=order_type,
         values=merged_extra,
+        context={**(account_snapshot or {}), **(form_context or {}), "trade_date": trade_date, "note": note},
     )
     validate_compensation_required(session, values=merged_extra)
     if not historical_import and merged_extra.get("delivery_responsible_ids") is not None:

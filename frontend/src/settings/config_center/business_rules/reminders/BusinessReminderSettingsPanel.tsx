@@ -1,4 +1,4 @@
-import { isFieldActive } from "../../../../shared/forms/configurable-field/rules";
+import { isFieldActive, resolveRules, useConditionValues } from "../../../../shared/forms/configurable-field/rules";
 import { FieldConfigScope, useFieldConfig } from "../../../../shared/forms/configurable-field/context";
 import { Card, Checkbox, Form, InputNumber, Space, Switch } from "antd";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -38,6 +38,14 @@ function ReminderRow({ group, label, field, children }: {
   return <Form.Item className={group === "profit_pending" ? undefined : "reminder-inline-row"} label={label} htmlFor={field} tooltip={group === "inventory" ? "在库天数超过设置值时提醒" : undefined}>
     <div className="reminder-row-primary">{children}</div>
     {group !== "profit_pending" && <LatestSwitches form={form} group={group} label={label} />}
+  </Form.Item>;
+}
+
+function InventoryDaysInput() {
+  const config = useFieldConfig();
+  const values = useConditionValues(config, "inventoryAgingDays");
+  return <Form.Item name="inventoryAgingDays" noStyle rules={resolveRules(config, "inventoryAgingDays", [{ required: true, message: "请输入提醒天数" }], values)}>
+    <InputNumber min={1} max={365} precision={0} suffix="天" />
   </Form.Item>;
 }
 
@@ -107,9 +115,7 @@ export function BusinessReminderSettingsPanel() {
               })}
             </ReminderRow>
             <ReminderRow group="inventory" label="库存提醒" field="inventoryAgingDays">
-              <Form.Item name="inventoryAgingDays" noStyle rules={[{ required: true, message: "请输入提醒天数" }]}>
-                <InputNumber min={1} max={365} precision={0} suffix="天" />
-              </Form.Item>
+              <InventoryDaysInput />
             </ReminderRow>
             <ReminderRow group="overdue" label="逾期提醒" field="overdueInstallmentsEnabled">
               <Form.Item name="overdueInstallmentsEnabled" noStyle valuePropName="checked">

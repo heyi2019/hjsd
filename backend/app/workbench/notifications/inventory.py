@@ -25,6 +25,8 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> int
     # 与同用户同步/已读操作串行，同时允许通知插入时的外键 KEY SHARE，避免与编号锁死锁。
     lock_recipient(db, user.id)
     days = read_reminder_config(db)["inventory_aging_days"]
+    if days is None:
+        return 0
     cutoff = datetime.combine(date.today() - timedelta(days=days), time.min)
     already_notified = exists(select(Notification.id).where(
         Notification.recipient_user_id == user.id,

@@ -314,6 +314,18 @@ async function clickModalOk(modal: HTMLElement) {
 }
 
 describe("OrdersPage：操作与筛选分支", () => {
+  it("手机订单列表提示缺失的建单客户", async () => {
+    renderLight(<MobileOrdersList rows={[{ ...order1, customers: [] }]} columns={[{ dataIndex: "order_no" }, { key: "customers" }]}
+      loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={() => {}} />);
+    expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).toHaveTextContent("客户待关联");
+  });
+
+  it("手机提号订单提示缺失的供货方", async () => {
+    renderLight(<MobileOrdersList rows={[{ ...order1, order_type: "TH", supplier_linked: false }]} columns={[{ dataIndex: "order_no" }, { key: "customers" }]}
+      loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={() => {}} />);
+    expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).toHaveTextContent("供货方待关联");
+  });
+
   it.each(["BUY", "SELL"] as const)("取消 %s 等待操作人期间关闭弹窗不会写入旧订单", async (eventType) => {
     let finish!: (value: Awaited<ReturnType<typeof client.currentUser>>) => void;
     vi.mocked(client.currentUser).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));

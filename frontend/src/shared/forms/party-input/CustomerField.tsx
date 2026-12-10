@@ -2,6 +2,8 @@ import { Form, Input } from "antd";
 import { useEffect } from "react";
 import { customersApi } from "../../api/customers.api";
 import { CfgItem } from "../configurable-field/items";
+import { useFieldConfig } from "../configurable-field/context";
+import { isFieldActive, resolveRules, useConditionValues } from "../configurable-field/rules";
 import { useOptionSetResource } from "../../lib/optionSets";
 import { ErrorBanner, PermissionButton, Select } from "../../ui";
 import { usePartyPicker } from "./usePartyPicker";
@@ -9,15 +11,18 @@ import { usePartyPicker } from "./usePartyPicker";
 const findCustomers = (keyword: string) => customersApi.options(keyword);
 const customerLabel = (row: Awaited<ReturnType<typeof findCustomers>>[number]) => `${row.customer_no} · ${row.display_name}`;
 
-export function CustomerField({ selectedId, selectedLabel, permission, required = false, onInteraction }: { selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; required?: boolean; onInteraction?: () => void }) {
+export function CustomerField({ selectedId, selectedLabel, permission, required = false, onInteraction, sourceFieldKey = "__customer_source" }: { selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; required?: boolean; onInteraction?: () => void; sourceFieldKey?: string }) {
   const { form, creating, options, searchText, open, setOpen, selected, picker, search, select, editName, create } =
     usePartyPicker("customer", findCustomers, customerLabel, true);
   const sources = useOptionSetResource("CUSTOMER_SOURCE", creating);
+  const config = useFieldConfig();
+  const conditionValues = useConditionValues(config, sourceFieldKey);
+  const sourceActive = isFieldActive(config, sourceFieldKey);
   useEffect(() => {
-    if (!creating || !sources.options || form.isFieldTouched(["customer_input", "source"]) || form.getFieldValue(["customer_input", "source"])) return;
+    if (!creating || !sourceActive || !sources.options || form.isFieldTouched(["customer_input", "source"]) || form.getFieldValue(["customer_input", "source"])) return;
     const selectedSource = sources.options.find((item) => item.is_default && !item.disabled);
     if (selectedSource) form.setFieldValue(["customer_input", "source"], selectedSource.value);
-  }, [creating, sources.options, form]);
+  }, [creating, sourceActive, sources.options, form]);
   return <>
     <Form.Item name="customer_search" hidden><Input /></Form.Item>
     <Form.Item name="customer_selected_name" hidden><Input /></Form.Item>
@@ -27,16 +32,16 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
         rules={[{ required: true, whitespace: true, message: "请填写客户名称" }]}>
         <Input maxLength={128} autoFocus allowClear onChange={(event) => editName(event.target.value)} />
       </Form.Item>
-      <Form.Item name={["customer_input", "source"]} label="客户来源" preserve={false}
-        rules={[{ required: true, message: "请选择客户来源" }, { validator: (_rule, value) => {
-          if (!sources.options) return Promise.reject(new Error("客户来源字典不可用，请重新加载"));
-          return !value || sources.options.some((item) => item.value === value && !item.disabled)
+      {sourceActive && <Form.Item name={["customer_input", "source"]} label="客户来源" preserve={false}
+        rules={resolveRules(config, sourceFieldKey, [{ required: true, message: "请选择客户来源" }, { validator: (_rule, value) => {
+          if (value && !sources.options) return Promise.reject(new Error("客户来源字典不可用，请重新加载"));
+          return !value || sources.options?.some((item) => item.value === value && !item.disabled)
             ? Promise.resolve() : Promise.reject(new Error("请选择可用的客户来源"));
-        } }]}
+        } }], conditionValues)}
         extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
         <Select placeholder="请选择客户来源" loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []} />
-      </Form.Item>
-    </> : <CfgItem name="customer_id" fixedLabel="客户" alwaysActive alwaysRequired={required} rules={required ? [{ required: true, message: "请选择客户" }] : []}
+      </Form.Item>}
+    </> : <CfgItem name="customer_id" fixedLabel="客户" rules={required ? [{ required: true, message: "请选择客户" }] : []}
     extra={options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
     <Select ref={picker} showSearch allowClear filterOption={false}
       loading={options.loading} open={open} onOpenChange={setOpen} searchValue={searchText}

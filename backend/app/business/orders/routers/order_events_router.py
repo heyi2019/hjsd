@@ -20,14 +20,14 @@ from app.settings.auth.session import (
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
-from app.business.orders.participant_schema import CustomerRoleInput
+from app.business.orders.participant_schema import CounterpartyRoleInput, CustomerRoleInput
 from app.business.orders.router_outputs.output_schema import OrderOut
 from app.business.orders.event_processing.event_schema import EventCreate, EventPostResult
 from app.business.orders.actions.stock_sale_schema import StockSaleIn
 from app.business.orders.event_processing.event_registration import register_order_event
 from app.business.orders.actions.stock_sale import execute_stock_sale
 from app.shared.order_access import get_order as orders_get_order
-from app.business.orders.creation.create_roles.roles import add_customer_role
+from app.business.orders.creation.create_roles.roles import add_counterparty_role, add_customer_role
 
 from app.core.actor import actor_name as _actor
 from ..router_outputs._shared import (
@@ -127,5 +127,16 @@ def add_order_customer_role(
     )
     order = orders_get_order(db, order_id, user)
     return _order_output(order)
+
+
+@router.post("/orders/{order_id}/counterparty-roles", response_model=OrderOut)
+def add_order_counterparty_role(
+    order_id: int,
+    payload: CounterpartyRoleInput,
+    db: Session = Depends(get_db),
+    user: CurrentUser = update_orders,
+) -> OrderOut:
+    add_counterparty_role(db, order_id, payload.counterparty_id, payload.role, actor=_actor(user), user=user)
+    return _order_output(orders_get_order(db, order_id, user))
 
 __all__ = ["router"]

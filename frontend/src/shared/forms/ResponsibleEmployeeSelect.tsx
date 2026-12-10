@@ -9,6 +9,8 @@ import { useSession } from "../state/session";
 import { Select } from "../ui";
 import { appMessage } from "../ui/appFeedback";
 import { CfgItem } from "./configurable-field/items";
+import { useFieldConfig } from "./configurable-field/context";
+import { isFieldActive } from "./configurable-field/rules";
 import "./ResponsibleEmployeeSelect.css";
 
 type EmployeeSelectControlProps = Omit<SelectProps, "options"> & {
@@ -71,6 +73,7 @@ export function EmployeeSelectControl({ employees, options, onOpenChange, ...pro
 /** 多人操作人：优先用当前会话员工默认值，仍允许补充其他在职员工。 */
 export function ResponsibleEmployeeSelect(props: { name: string; label: string; employees: EmployeeOption[]; className?: string }) {
   const form = Form.useFormInstance();
+  const active = isFieldActive(useFieldConfig(), props.name);
   // 按人匹配必须用 username（users.username），不能用 role（ADMIN/OPERATOR 这类系统角色）：
   // 拿角色去比 username 在生产环境恒不命中，默认值只能靠 /auth/me 那一路兜。
   const { username } = useSession();
@@ -82,16 +85,16 @@ export function ResponsibleEmployeeSelect(props: { name: string; label: string; 
     return props.employees.find((employee) => employee.is_active && employee.username === devUsername)?.id;
   }, [props.employees, username]);
   useEffect(() => {
+    if (!active) return;
     const currentValue = form.getFieldValue(props.name);
     const isEmpty = currentValue == null || (Array.isArray(currentValue) && currentValue.length === 0);
     if (defaultEmployeeId !== undefined && isEmpty) {
       form.setFieldValue(props.name, [defaultEmployeeId]);
     }
-  }, [defaultEmployeeId, form, props.name]);
+  }, [active, defaultEmployeeId, form, props.name]);
 
   return (
     <CfgItem
-      alwaysActive
       className={["responsible-employee-select", props.className].filter(Boolean).join(" ")}
       name={props.name}
       label={props.label}

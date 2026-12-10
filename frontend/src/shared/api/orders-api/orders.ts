@@ -94,6 +94,10 @@ export const ordersApi = {
       .then((r) => r.data),
   get: (orderId: number, options?: { fresh?: boolean }) =>
     api.get<Order>(`/orders/${orderId}`, options?.fresh ? { refreshCache: true } as CacheAwareRequestConfig : undefined).then((r) => r.data),
+  addCustomerRole: (orderId: number, customer_id: number, role: "SELLER" | "CONSIGNOR") =>
+    api.post<Order>(`/orders/${orderId}/customer-roles`, { customer_id, role }).then((r) => r.data),
+  addCounterpartyRole: (orderId: number, counterparty_id: number) =>
+    api.post<Order>(`/orders/${orderId}/counterparty-roles`, { counterparty_id, role: "PEER" }).then((r) => r.data),
   executionDetail: (orderId: number, options?: { fresh?: boolean; imagePreviews?: boolean }) =>
     api.get<AccountExecutionDetail>(`/orders/${orderId}/execution-detail`, options ? {
       ...(options.fresh ? { refreshCache: true } : {}),

@@ -53,7 +53,7 @@ export function ThSupplierSection(props: { participantExtras?: ReactNode; onPart
       <Form.Item name="__supplier_profile_ready" hidden initialValue="ready" rules={[{ validator: () => ready ? Promise.resolve() : Promise.reject(new Error("请先加载合作方资料")) }]}><Input /></Form.Item>
       <ErrorBanner error={lookup && lookup.id === id ? lookup.error : null} onRetry={() => setRetry((value) => value + 1)} />
       {mode !== "new" && ["contact_name", "phone", "wechat", "qq"].map((key) => <Form.Item key={key} name={`supplier_${key}`} hidden><Input /></Form.Item>)}
-      <CounterpartyField permission="order.create" required={supplierRequired} fixedType="PEER" onInteraction={props.onPartyInteraction} />
+      <CounterpartyField permission="order.create" required={supplierRequired} fixedType="PEER" onInteraction={props.onPartyInteraction} sourceFieldKey="supplier_source" />
       {mode === "new" && <BusinessRegistrationGroup className="supplier-contacts" title="联系方式">
         <CfgNestedItem name="supplier_contact_name" label="公司名"><Input placeholder="可选填" /></CfgNestedItem>
         <CfgNestedItem name="supplier_phone" label="手机号"><Input placeholder="可选填" /></CfgNestedItem>

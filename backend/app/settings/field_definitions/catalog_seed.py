@@ -406,4 +406,9 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
                 session.add(OrderFormField(order_type_code=scope, field_key=key, label=label, field_type=kind,
                     required=required, is_active=True, locked=True, is_custom=False, sort_order=20,
                     section="FINANCE", created_by=actor, updated_by=actor))
+    for scope in ("HS", "DG"):
+        if (scope, "customer_id") not in existing_fields:
+            session.add(OrderFormField(order_type_code=scope, field_key="customer_id", label="客户", field_type="SELECT",
+                required=True, is_active=True, locked=False, is_custom=False, sort_order=10,
+                section="PARTICIPANT", created_by=actor, updated_by=actor))
     session.flush()

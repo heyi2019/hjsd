@@ -92,6 +92,7 @@ export function buildOrderFormFieldColumns(params: {
       title: "选项",
       dataIndex: "options",
       render: (value: Array<{ value: string; label: string }> | null | undefined, row) =>
+        ["HS", "DG"].includes(activeType) && row.field_key === "customer_id" ? "客户档案 · 按编号或名称搜索" :
         activeType === "LEAD" && row.field_key === "request_type" ? "客户建档 · 需求类型" :
         row.field_key === "game_type" ? referenceNames("游戏类型主数据", gameTypeNames) :
         row.field_key === "channel_region" ? "游戏类型渠道／区服主数据 · 随游戏类型联动" :

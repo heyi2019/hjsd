@@ -173,8 +173,8 @@ export function OrderDetailProfileSection({
     [profileSource],
   );
   const visibleAccountProfileFields = useMemo(
-    () => accountProfileFields.filter((field) => isFieldActive(creationConfig, field.cfgKey)),
-    [accountProfileFields, creationConfig],
+    () => accountProfileFields.filter((field) => isFieldActive(creationConfig, field.cfgKey) || (editing && field.value === "-")),
+    [accountProfileFields, creationConfig, editing],
   );
   const images = useMemo(() => profileAccount ? accountImages(profileAccount) : { secondary: [], walletRealname: [] }, [profileAccount]);
 

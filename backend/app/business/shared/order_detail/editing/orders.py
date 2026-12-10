@@ -18,7 +18,7 @@ from ..timestamps import business_timestamp
 from .schemas import ExecutionOrderEditItem
 
 
-def apply_order_edits(db: Session, account: Account, target_order_id: int, items: list[ExecutionOrderEditItem], user: CurrentUser) -> None:
+def apply_order_edits(db: Session, account: Account, target_order_id: int, items: list[ExecutionOrderEditItem], user: CurrentUser, *, profile_changes: dict | None = None) -> None:
     for item in items:
         if item.order_id != target_order_id:
             raise NotFound("订单不存在")
@@ -54,7 +54,9 @@ def apply_order_edits(db: Session, account: Account, target_order_id: int, items
         if "form_extra" in item.model_fields_set and item.form_extra is not None:
             validate_system_offsale_metadata_edit(order, item.form_extra)
             next_extra = {**(order.form_extra or {}), **item.form_extra}
-            validate_business_responsible(db, order_type_code=order.order_type, values=next_extra)
+            profile_context = {key: getattr(account, key, None) for key in ("game_type", "game_account", "game_password", "channel_region", "bound_phone")}
+            validate_business_responsible(db, order_type_code=order.order_type, values=next_extra,
+                context={**profile_context, **(profile_changes or {}), "trade_date": order.trade_date, "note": order.note})
             order.option_label_snapshot = update_option_label_snapshot(db, order.option_label_snapshot, order.form_extra, next_extra, scopes=(order.order_type,)) or None
             order.form_extra = next_extra
         if "occurred_at" in item.model_fields_set and item.occurred_at is not None:

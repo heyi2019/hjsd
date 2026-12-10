@@ -40,6 +40,8 @@ export interface Order {
   business_operator?: string | null;
   account_status?: string | null;
   customers?: { name: string; role: string }[];
+  supplier_linked?: boolean | null;
+  supplier_name?: string | null;
   party_name?: string | null;
   party_type?: "customer" | "counterparty" | null;
   party_role?: string | null;

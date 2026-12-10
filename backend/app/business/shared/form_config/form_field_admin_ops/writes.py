@@ -173,7 +173,7 @@ def update_order_form_field(
     if definition.field_key in REQUIRED_CORE_FIELDS.get(definition.order_type_code, ()):
         if required is False or (required_when is not _UNSET and required_when is not None):
             raise Validation("该业务必填字段不可改为选填或条件必填")
-    if definition.locked and any(scope.code == definition.order_type_code and scope.group == GROUP_SYSTEM for scope in FORM_SCOPES):
+    if definition.locked and (definition.order_type_code, definition.field_key) != ("SYSREMIND", "inventoryAgingDays") and any(scope.code == definition.order_type_code and scope.group == GROUP_SYSTEM for scope in FORM_SCOPES):
         if required is False or (required_when is not _UNSET and required_when is not None):
             raise Validation("系统必填字段不可改为选填或条件必填")
     if label is not None:

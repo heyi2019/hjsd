@@ -105,7 +105,7 @@ def create_option_set(
         raise Validation("请通过公司分润设置修改")
     options = _validate_options(payload.options)
     if payload.code == REMINDER_CODE:
-        validate_reminder_options(options)
+        validate_reminder_options(options, db)
     if db.scalars(select(OptionSet).where(OptionSet.code == payload.code)).first():
         raise Validation("选项词典 code 已存在", code=ErrorCode.DUPLICATE_CODE, details={"code": payload.code})
     _, fixed = builtin_option_set_policy()
@@ -173,7 +173,7 @@ def update_option_set(
             if old_day != int(options[0].label):
                 schedule_payroll_period_change(db, old_day, int(options[0].label), user.username)
     if code == REMINDER_CODE and payload.options is not None:
-        validate_reminder_options([item.model_dump() for item in payload.options])
+        validate_reminder_options([item.model_dump() for item in payload.options], db)
     if code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE" and payload.options is not None:
         if [item.model_dump() for item in payload.options] != accounting_attribute_options():
             raise Validation("核算属性取值与名称由系统统一维护")

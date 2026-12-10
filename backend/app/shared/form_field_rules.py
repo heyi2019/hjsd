@@ -282,6 +282,7 @@ def validate_business_responsible(
     *,
     order_type_code: str,
     values: Mapping[str, Any] | None,
+    context: Mapping[str, Any] | None = None,
     field_key: str = BUSINESS_RESPONSIBLE_FIELD_KEY,
     fallback_label: str = "业务操作人",
 ) -> None:
@@ -297,7 +298,7 @@ def validate_business_responsible(
     )
     raw = (values or {}).get(field_key)
     label = definition.label if definition is not None else fallback_label
-    if raw in (None, []) and (definition is None or not definition.required):
+    if raw in (None, []) and (definition is None or not field_is_required(definition, {**(context or {}), **(values or {})})):
         return
     if not isinstance(raw, list) or not raw or any(
         isinstance(item, bool) or not isinstance(item, int) or item <= 0 for item in raw

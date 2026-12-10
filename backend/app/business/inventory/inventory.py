@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Date, case, cast, exists, func, or_, select
+from sqlalchemy import Date, case, cast, exists, func, literal, or_, select
 from sqlalchemy.orm import Session, defer
 
 from app.core.money import to_money
@@ -257,15 +257,13 @@ def _inventory_stats_for_filter(
 def dashboard_inventory_summary(
     session: Session,
     *,
-    reminder_days: int,
+    reminder_days: int | None,
     today: date | None = None,
     user: CurrentUser | None = None,
 ) -> dict[str, int]:
     """工作台库存卡片和提醒与库存台账使用同一账号及订单范围。"""
     reference = today or date.today()
-    aging_cutoff = datetime.combine(
-        reference - timedelta(days=reminder_days), time.min
-    )
+    aging_cutoff = datetime.combine(reference - timedelta(days=reminder_days), time.min) if reminder_days is not None else None
     overdue_cutoff = datetime.combine(
         reference - timedelta(days=AGE_WARNING_MAX_DAYS), time.min
     )
@@ -274,7 +272,7 @@ def dashboard_inventory_summary(
         func.coalesce(
             func.sum(case((Account.inventory_entry_at < aging_cutoff, 1), else_=0)),
             0,
-        ),
+        ) if aging_cutoff is not None else literal(0),
         func.coalesce(
             func.sum(case((Account.inventory_entry_at < overdue_cutoff, 1), else_=0)),
             0,

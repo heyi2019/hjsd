@@ -139,7 +139,7 @@ export function DeliverySubSection({
       <FieldConfigStatus scope={`DELIVERY_${order?.order_id ?? "none"}_${title}`} ready={ready} error={error} retry={retry} />
       <OrderDetailDescriptions columns={3}>
         {mainFields
-          .filter((field) => isFieldActive(config, field.key))
+          .filter((field) => isFieldActive(config, field.key) || (editing && field.key === "bound_phone_owner" && (field.value === "-" || field.value === "")))
           .filter((field) => field.key !== "intermediary_platform_other" || hasOptionBehavior(platformOptions, editableValues.intermediary_platform, "OTHER"))
           .map((field) => (
             <Descriptions.Item key={field.key} label={fieldLabel(config, field.key, field.fallback)}>

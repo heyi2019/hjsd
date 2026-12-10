@@ -20,6 +20,7 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
 import * as client from "@/shared/api/client";
 import { employeesApi } from "@/shared/api/org.api";
 import { ResponsibleEmployeeSelect } from "@/shared/forms/ResponsibleEmployeeSelect";
+import { FieldConfigContext } from "@/shared/forms/configurable-field/context";
 
 const employees = [
   { id: 3, username: "operator", display_name: "业务员", is_active: true },
@@ -44,6 +45,16 @@ beforeEach(() => {
 });
 
 describe("ResponsibleEmployeeSelect：按人匹配用 username，不用角色", () => {
+  it("操作人字段停用时不显示输入或自动提交操作人", async () => {
+    const submit = vi.fn();
+    renderLight(<FieldConfigContext.Provider value={{ owners: { field_key: "owners", label: "交付操作人", is_active: false } as never }}><Form onFinish={submit}>
+      <ResponsibleEmployeeSelect name="owners" label="交付操作人" employees={employees} /><button type="submit">保存</button>
+    </Form></FieldConfigContext.Provider>);
+    await waitFor(() => expect(screen.queryByLabelText("交付操作人")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({}));
+  });
+
   it("默认勾选与当前用户名一致的员工，而不是同名的角色", async () => {
     renderLight(<Harness />);
     const select = screen.getByLabelText("交付操作人");

@@ -87,7 +87,8 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     shifted_days = next(((item.occurred_at.date() - order.trade_date).days for item in payload.orders
                          if item.order_id == order_id and item.occurred_at is not None), 0)
     # 先平移订单日期及其关联账期，再应用本次对具体事件、流水的明确修改。
-    apply_order_edits(db, account, order_id, payload.orders, user)
+    apply_order_edits(db, account, order_id, payload.orders, user,
+                      profile_changes=payload.profile.model_dump(exclude_unset=True) if payload.profile is not None else None)
     if payload.orders:
         db.flush()
     event_changes, cost_delta = validate_event_edits(db, account, order_id, payload, user, shifted_days)

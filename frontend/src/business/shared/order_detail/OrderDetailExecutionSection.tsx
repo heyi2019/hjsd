@@ -1,4 +1,4 @@
-import { Input } from "antd";
+import { Button, Input, Space } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useMemo } from "react";
 import type { ColumnsType } from "antd/es/table";
@@ -105,16 +105,17 @@ export function OrderDetailExecutionSection({
         const event = item.event;
         if (!editing) return value;
         if (!event || item.category === "INBOUND") {
-          const storedIds = (orderDrafts?.[item.orderId]?.form_extra?.business_responsible_ids as number[] | undefined) ?? item.operatorUserIds ?? [];
-          const operatorIds = storedIds.length ? storedIds : defaultOperatorIds;
+          const draftIds = orderDrafts?.[item.orderId]?.form_extra?.business_responsible_ids as number[] | undefined;
+          const storedIds = item.operatorUserIds ?? [];
+          const operatorIds = draftIds ?? (storedIds.length ? storedIds : defaultOperatorIds);
           return (
-            <MultipleOperatorSelect
+            <Space wrap><MultipleOperatorSelect
               ariaLabel={`编辑执行操作人 ${item.action}`}
               value={operatorIds}
               options={employeeOptions}
               placeholder={value}
-              onChange={(ids) => onOrderExtraChange?.(item.orderId, "business_responsible_ids", ids.length ? ids : operatorIds)}
-            />
+              onChange={(ids) => onOrderExtraChange?.(item.orderId, "business_responsible_ids", ids)}
+            />{draftIds === undefined && !storedIds.length && defaultOperatorIds.length > 0 && <Button type="link" size="small" onClick={() => onOrderExtraChange?.(item.orderId, "business_responsible_ids", defaultOperatorIds)}>关联当前操作人</Button>}</Space>
           );
         }
         const storedIds = eventDrafts?.[event.id]?.operator_user_ids ?? event.operator_user_ids ?? [];

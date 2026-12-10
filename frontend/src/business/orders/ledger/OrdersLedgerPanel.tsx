@@ -4,6 +4,7 @@ import { OrdersLedgerExpandedRow } from "./OrdersLedgerExpandedRow";
 import { OrdersLedgerCard } from "./OrdersLedgerCard";
 import { OrdersLedgerTable } from "./OrdersLedgerTable";
 import { MobileOrdersLedger } from "@h5/business/orders/ledger/MobileOrdersLedger";
+import { columnKey } from "../../../shared/lib/listColumns";
 import "../../shared/BusinessLedger.css";
 import "./OrdersLedgerPanel.css";
 
@@ -23,7 +24,8 @@ export function OrdersLedgerPanel({ list, editor, columns, operatorUsername, onN
   active: boolean;
 }) {
   const renderDetail = (order: Order) => <OrdersLedgerExpandedRow order={order} editor={editor} load={list.load}
-    operatorUsername={operatorUsername} onNavigate={onNavigate} mobileEditFooter={mobile && active} />;
+    operatorUsername={operatorUsername} onNavigate={onNavigate} mobileEditFooter={mobile && active}
+    showPartyFallback={!columns.some((column) => columnKey(column) === "customers")} />;
   const renderCard = (children: ReactNode) => (
     <OrdersLedgerCard list={list} employees={editor.employees} createAction={createAction}>{children}</OrdersLedgerCard>
   );

@@ -165,7 +165,7 @@ class TestCreateOrderValidation:
 
     def test_hs_buy_requires_inventory_account(self, seeded_db):
         order = create_order(
-            seeded_db, order_type="HS", trade_date=D, actor="pytest"
+            seeded_db, order_type="HS", trade_date=D, actor="pytest", imported_order_no="HS9999", bind_inventory=False
         )
 
         with pytest.raises(Validation, match="库存账号"):

@@ -43,6 +43,8 @@ def test_merged_0013_preserves_profit_override_configuration(migration_db):
     with engine.begin() as connection:
         connection.execute(text("UPDATE order_form_fields SET override_allowed = false WHERE order_type_code = 'ALLOCATION' AND field_key = 'business_responsible_ids'"))
         connection.execute(text("UPDATE order_form_fields SET required = false WHERE order_type_code = 'INSTCANCEL' AND field_key = 'refund_amount'"))
+        connection.execute(text("UPDATE order_form_fields SET required = false WHERE order_type_code = 'HS' AND field_key = 'customer_id'"))
+        connection.execute(text("DELETE FROM order_form_fields WHERE order_type_code = 'DG' AND field_key = 'customer_id'"))
         connection.execute(text("DROP TABLE pending_installment_cancellations"))
         connection.execute(text("ALTER TABLE pending_installment_payments DROP COLUMN cancelled"))
         connection.execute(text("UPDATE alembic_version SET version_num = '0012'"))
@@ -53,6 +55,8 @@ def test_merged_0013_preserves_profit_override_configuration(migration_db):
         assert "cancelled" in _column_names(engine, "pending_installment_payments")
         assert "pending_installment_cancellations" in inspect(engine).get_table_names()
         assert connection.execute(text("SELECT required FROM order_form_fields WHERE order_type_code = 'INSTCANCEL' AND field_key = 'refund_amount'")).scalar_one() is False
+        assert connection.execute(text("SELECT required FROM order_form_fields WHERE order_type_code = 'HS' AND field_key = 'customer_id'")).scalar_one() is False
+        assert connection.execute(text("SELECT required FROM order_form_fields WHERE order_type_code = 'DG' AND field_key = 'customer_id'")).scalar_one() is True
         assert connection.execute(text("SELECT override_allowed FROM order_form_fields WHERE order_type_code = 'ALLOCATION' AND field_key = 'business_responsible_ids'")).scalar_one() is False
 
 

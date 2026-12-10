@@ -1,4 +1,5 @@
 """在同一事务中解析参与方、创建订单并登记初始资金。"""
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.actor import actor_name
@@ -7,6 +8,9 @@ from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_O
 from app.settings.field_definitions.pools import require_default_pool
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.domain.trade_models.order import Order
+from app.domain.trade_models.form_config import OrderFormField
+from app.shared.form_field_value import field_is_required, has_field_value
+from app.domain.parties import Counterparty, Customer
 from app.business.orders.creation.create import create_order
 from app.business.orders.creation.create_schema import OrderCreate
 from app.business.orders.creation.create_inputs import order_create_form_context
@@ -46,11 +50,23 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
     if payload.initial_buy is not None:
         payment_pool_id = payload.initial_buy.pool_id or require_default_pool(db).id
     form_context = order_create_form_context(payload, normalized_order_type, payment_pool_id)
+    if normalized_order_type == "TH":
+        supplier_id = next((party_id for party_id, role in counterparty_roles if role == "PEER"), None)
+        supplier_field = db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "TH", OrderFormField.field_key == "supplier_nickname"))
+        context = {**(payload.form_extra or {}), **form_context, "counterparty_id": supplier_id}
+        if supplier_field and supplier_field.is_active and field_is_required(supplier_field, context) and supplier_id is None:
+            raise Validation(f"字段 {supplier_field.label} 必填", details={"field_key": "supplier_nickname"})
+    customer_role_key = {"HS": "SELLER", "DG": "CONSIGNOR"}.get(normalized_order_type)
+    if customer_role_key:
+        selected_customer_id = next((customer_id for customer_id, role in customer_roles if role == customer_role_key), None)
+        form_context["customer_id"] = selected_customer_id
+        customer_field = db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == normalized_order_type, OrderFormField.field_key == "customer_id"))
+        context = {**(payload.form_extra or {}), **form_context}
+        if customer_field and customer_field.is_active and field_is_required(customer_field, context) and selected_customer_id is None:
+            raise Validation(f"字段 {customer_field.label} 必填", details={"field_key": "customer_id"})
     if (customer_role is not None and payload.customer_input is not None
             and payload.customer_input.resolution is not None
             and payload.customer_input.resolution.action == "USE"):
-        from app.domain.parties import Customer
-
         selected_customer = db.get(Customer, customer_role[0])
         if selected_customer is not None:
             prefix = "dg_customer_" if normalized_order_type == "DG" else "customer_"
@@ -60,12 +76,24 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
     if (counterparty_id is not None and payload.counterparty_input is not None
             and payload.counterparty_input.resolution is not None
             and payload.counterparty_input.resolution.action == "USE"):
-        from app.domain.parties import Counterparty
-
         selected_party = db.get(Counterparty, counterparty_id)
         if selected_party is not None:
             for field in ("source", "phone", "wechat", "qq", "contact_name"):
                 form_context["supplier_" + field] = getattr(selected_party, field)
+    source_key = {"HS": "customer_source", "DG": "dg_customer_source", "TH": "supplier_source"}.get(normalized_order_type)
+    party_id = (next((item_id for item_id, role in counterparty_roles if role == "PEER"), None)
+                if normalized_order_type == "TH" else
+                next((item_id for item_id, role in customer_roles if role == customer_role_key), None))
+    if source_key and party_id is not None:
+        party = db.get(Counterparty if normalized_order_type == "TH" else Customer, party_id)
+        if party is not None:
+            form_context[source_key] = party.source
+        source_field = db.scalar(select(OrderFormField).where(
+            OrderFormField.order_type_code == normalized_order_type, OrderFormField.field_key == source_key))
+        context = {**(payload.account_snapshot.model_dump(exclude_none=True) if payload.account_snapshot else {}),
+                   **(payload.form_extra or {}), **form_context}
+        if source_field and source_field.is_active and field_is_required(source_field, context) and not has_field_value(form_context.get(source_key)):
+            raise Validation(f"字段 {source_field.label} 必填", details={"field_key": source_key})
     order = create_order(
         db,
         order_type=normalized_order_type,

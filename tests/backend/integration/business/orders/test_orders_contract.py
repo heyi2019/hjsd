@@ -34,6 +34,172 @@ from app.business.orders.router_outputs.list_payload import order_list_payload
 D = date(2026, 10, 4)
 
 
+@pytest.mark.parametrize(("order_type", "key", "role"), [("HS", "customer_source", "SELLER"), ("DG", "dg_customer_source", "CONSIGNOR"), ("TH", "supplier_source", "PEER")])
+def test_party_source_required_follows_configuration(seeded_client, seeded_db, headers, order_type, key, role):
+    field = OrderFormField(order_type_code=order_type, field_key=key, label="来源", field_type="SELECT", required=True,
+        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    seeded_db.commit()
+    party = {"display_name": "无来源客户", "role": role}
+    if order_type == "TH":
+        party["type"] = "PEER"
+    payload = {"order_type": order_type, "trade_date": D.isoformat(),
+        "counterparty_input" if order_type == "TH" else "customer_input": party}
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422, missing.text
+    field.required = False
+    seeded_db.commit()
+    saved = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert saved.status_code == 201, saved.text
+
+
+def test_th_supplier_configuration_allows_later_link(seeded_client, seeded_db, headers, viewer_headers):
+    from app.customers.counterparty.counterparties import create_counterparty
+    field = OrderFormField(order_type_code="TH", field_key="supplier_nickname", label="供货方", field_type="TEXT", required=True,
+        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    supplier = create_counterparty(seeded_db, display_name="补关联供货方", type="PEER", actor="pytest")
+    seeded_db.commit()
+    payload = {"order_type": "TH", "trade_date": D.isoformat()}
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422, missing.text
+    field.required = False
+    seeded_db.commit()
+    created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert created.status_code == 201, created.text
+    order_id = created.json()["id"]
+    assert seeded_client.get(f"/api/orders/{order_id}/ledger-row", headers=headers).json()["supplier_linked"] is False
+    forbidden = seeded_client.post(f"/api/orders/{order_id}/counterparty-roles", headers=viewer_headers, json={"counterparty_id": supplier.id, "role": "PEER"})
+    assert forbidden.status_code == 403
+    linked = seeded_client.post(f"/api/orders/{order_id}/counterparty-roles", headers=headers, json={"counterparty_id": supplier.id, "role": "PEER"})
+    assert linked.status_code == 200, linked.text
+    repeated = seeded_client.post(f"/api/orders/{order_id}/counterparty-roles", headers=headers, json={"counterparty_id": supplier.id, "role": "PEER"})
+    assert repeated.status_code == 200, repeated.text
+    row = seeded_client.get(f"/api/orders/{order_id}/ledger-row", headers=headers).json()
+    assert row["supplier_linked"] is True and row["supplier_name"] == "补关联供货方"
+
+
+@pytest.mark.parametrize(("order_type", "role"), [("HS", "SELLER"), ("DG", "CONSIGNOR")])
+def test_order_customer_configuration_allows_later_link(seeded_client, seeded_db, headers, order_type, role):
+    from app.customers.profiles.customer_ops.writes import create_customer
+    field = OrderFormField(order_type_code=order_type, field_key="customer_id", label="客户", field_type="SELECT", required=True,
+        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    customer = create_customer(seeded_db, display_name="补关联客户", actor="pytest")
+    seeded_db.commit()
+    payload = {"order_type": order_type, "trade_date": D.isoformat()}
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422, missing.text
+    field.required = False
+    seeded_db.commit()
+    created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert created.status_code == 201, created.text
+    order_id = created.json()["id"]
+    linked = seeded_client.post(f"/api/orders/{order_id}/customer-roles", json={"customer_id": customer.id, "role": role}, headers=headers)
+    assert linked.status_code == 200, linked.text
+    listed = seeded_client.get(f"/api/orders/{order_id}/ledger-row", headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert any(item["role"] == role and item["name"] == "补关联客户" for item in listed.json()["customers"])
+
+
+@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
+def test_order_responsible_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers, order_type):
+    field = OrderFormField(order_type_code=order_type, field_key="business_responsible_ids", label="业务操作人", field_type="MULTI_SELECT", required=True,
+        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    seeded_db.commit()
+    payload = {"order_type": order_type, "trade_date": D.isoformat()}
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422, missing.text
+    field.is_active = False
+    seeded_db.commit()
+    created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert created.status_code == 201, created.text
+    order_id = created.json()["id"]
+    saved = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "orders": [{"order_id": order_id, "expected": {"form_extra": {"business_responsible_ids": None}}, "form_extra": {"business_responsible_ids": [1]}}]})
+    assert saved.status_code == 200, saved.text
+    seeded_db.expire_all()
+    assert seeded_db.get(Order, order_id).form_extra["business_responsible_ids"] == [1]
+
+
+def test_order_responsible_condition_uses_account_data(seeded_client, seeded_db, headers):
+    seeded_db.add(OrderFormField(order_type_code="HS", field_key="business_responsible_ids", label="业务操作人", field_type="MULTI_SELECT", required=False,
+        required_when={"field": "game_type", "op": "filled"}, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    payload = {"order_type": "HS", "trade_date": D.isoformat(), "account_snapshot": {"game_type": "测试游戏"}}
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422, missing.text
+    payload["form_extra"] = {"business_responsible_ids": [1]}
+    saved = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert saved.status_code == 201, saved.text
+    order_id = saved.json()["id"]
+    cleared = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "orders": [{"order_id": order_id, "expected": {"form_extra": {"business_responsible_ids": [1]}}, "form_extra": {"business_responsible_ids": []}}]})
+    assert cleared.status_code == 422, cleared.text
+    cleared_with_game = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "profile": {"game_type": None}, "expected_profile": {"game_type": "测试游戏"}, "orders": [{"order_id": order_id, "expected": {"form_extra": {"business_responsible_ids": [1]}}, "form_extra": {"business_responsible_ids": []}}]})
+    assert cleared_with_game.status_code == 200, cleared_with_game.text
+
+
+def test_order_phone_owner_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers):
+    field = OrderFormField(order_type_code="HS", field_key="bound_phone_owner", label="手机号绑定人", field_type="TEXT", required=True,
+        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    seeded_db.commit()
+    payload = {"order_type": "HS", "trade_date": D.isoformat()}
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422, missing.text
+    field.is_active = False
+    seeded_db.commit()
+    created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert created.status_code == 201, created.text
+    order_id = created.json()["id"]
+    saved = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "orders": [{"order_id": order_id, "expected": {"form_extra": {"bound_phone_owner": None}}, "form_extra": {"bound_phone_owner": "张三"}}]})
+    assert saved.status_code == 200, saved.text
+    seeded_db.expire_all()
+    assert seeded_db.get(Order, order_id).form_extra["bound_phone_owner"] == "张三"
+
+
+@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
+@pytest.mark.parametrize("field_key", ["game_type", "channel_region"])
+def test_order_game_reference_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers, order_type, field_key):
+    from app.settings.field_definitions.game_types import create_game_type
+    game = create_game_type(seeded_db, name="测试游戏类型", channel_regions=[{"label": "测试区服"}], actor="pytest")
+    field = OrderFormField(order_type_code=order_type, field_key=field_key, label="游戏资料", field_type="SELECT", required=True,
+        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    seeded_db.commit()
+    snapshot = {"game_type": game.value} if field_key == "channel_region" else {}
+    payload = {"order_type": order_type, "trade_date": D.isoformat(), "account_snapshot": snapshot}
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422, missing.text
+    field.is_active = False
+    seeded_db.commit()
+    created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert created.status_code == 201, created.text
+    value = game.value if field_key == "game_type" else game.channel_regions[0]["value"]
+    saved = seeded_client.patch(f"/api/orders/{created.json()['id']}/execution-edit", headers=headers, json={"events": [], "profile": {field_key: value}, "expected_profile": {field_key: None}})
+    assert saved.status_code == 200, saved.text
+    assert getattr(seeded_db.get(Account, created.json()["account_id"]), field_key) == value
+
+
+@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
+def test_order_password_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers, order_type):
+    field = OrderFormField(order_type_code=order_type, field_key="game_password", label="账号密码", field_type="TEXT", required=True,
+        is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    seeded_db.commit()
+    payload = {"order_type": order_type, "trade_date": D.isoformat()}
+    missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert missing.status_code == 422, missing.text
+    field.is_active = False
+    seeded_db.commit()
+    created = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert created.status_code == 201, created.text
+    order_id = created.json()["id"]
+    saved = seeded_client.patch(f"/api/orders/{order_id}/execution-edit", headers=headers, json={"events": [], "profile": {"game_password": "补录密码"}, "expected_profile": {"game_password": None}})
+    assert saved.status_code == 200, saved.text
+    assert seeded_db.get(Account, created.json()["account_id"]).game_password == "补录密码"
+
+
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
 def test_optional_game_account_creates_inventory_and_required_rejects_empty(seeded_client, seeded_db, headers, order_type):
     from app.settings.field_definitions.catalog_seed import seed_catalog
@@ -43,6 +209,19 @@ def test_optional_game_account_creates_inventory_and_required_rejects_empty(seed
     row.required = False
     responsible = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == order_type, OrderFormField.field_key == "business_responsible_ids"))
     responsible.required = False
+    password = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == order_type, OrderFormField.field_key == "game_password"))
+    if password is not None:
+        password.required = False
+    for key in ("game_type", "channel_region"):
+        reference = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == order_type, OrderFormField.field_key == key))
+        if reference is not None:
+            reference.required = False
+    customer = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == order_type, OrderFormField.field_key == "customer_id"))
+    if customer is not None:
+        customer.required = False
+    supplier = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == order_type, OrderFormField.field_key == "supplier_nickname"))
+    if supplier is not None:
+        supplier.required = False
     seeded_db.commit()
     payload = {"order_type": order_type, "trade_date": D.isoformat(), "account_snapshot": {"game_type": "测试游戏"}}
     response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})

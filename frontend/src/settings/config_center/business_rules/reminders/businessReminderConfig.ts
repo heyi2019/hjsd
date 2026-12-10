@@ -1,6 +1,7 @@
 import type { OptionItem } from "../../../../shared/api/types/common";
 
 export const BUSINESS_REMINDER_CONFIG_CODE = "BUSINESS_OVERVIEW_REMINDERS";
+const UNSET_INVENTORY_AGING_DAYS = "UNSET";
 
 export const profitReminderOptions = [
   { value: "profit_pending_enabled", label: "待配置" },
@@ -19,7 +20,7 @@ type LatestOption = typeof latestOptions[number]["value"];
 export interface BusinessReminderConfig {
   profitStartDate: string;
   latest: Record<ReminderGroup, LatestOption[]>;
-  inventoryAgingDays: number;
+  inventoryAgingDays: number | null;
   profitNotificationsEnabled: ProfitReminderKey[];
   overdueInstallmentsEnabled: boolean;
 }
@@ -52,7 +53,7 @@ export function parseBusinessReminderConfig(options?: OptionItem[] | null): Busi
   return {
     profitStartDate: values.get("profit_start_date") ?? "",
     latest: { profit_pending: latest("profit_pending"), profit_allocated: latest("profit_allocated"), profit_modified: latest("profit_modified"), inventory: latest("inventory"), overdue: latest("overdue") },
-    inventoryAgingDays: positiveInteger(values.get("inventory_aging_days"), DEFAULT_BUSINESS_REMINDER_CONFIG.inventoryAgingDays),
+    inventoryAgingDays: values.get("inventory_aging_days") === UNSET_INVENTORY_AGING_DAYS ? null : positiveInteger(values.get("inventory_aging_days"), 7),
     profitNotificationsEnabled: profitReminderOptions.map((item) => item.value).filter((key) => enabled(values.get(key), legacyEnabled)),
     overdueInstallmentsEnabled: enabled(values.get("overdue_installments_enabled"), DEFAULT_BUSINESS_REMINDER_CONFIG.overdueInstallmentsEnabled),
   };
@@ -61,7 +62,7 @@ export function parseBusinessReminderConfig(options?: OptionItem[] | null): Busi
 export function buildBusinessReminderOptions(config: BusinessReminderConfig): OptionItem[] {
   return [
     ...(config.profitStartDate ? [{ value: "profit_start_date", label: config.profitStartDate }] : []),
-    { value: "inventory_aging_days", label: String(config.inventoryAgingDays) },
+    { value: "inventory_aging_days", label: config.inventoryAgingDays == null ? UNSET_INVENTORY_AGING_DAYS : String(config.inventoryAgingDays) },
     ...Object.entries(config.latest).flatMap(([group, flags]) => latestOptions.map(({ value }) => ({
       value: `${group}_latest_${value}`, label: flags.includes(value) ? "1" : "0",
     }))),

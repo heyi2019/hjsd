@@ -29,6 +29,23 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.clearAllMocks();
   });
 
+  it("库存提醒天数设为选填时可以清空并保存", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "inventory_aging_days", label: "7" }] } as never);
+    vi.mocked(optionSetsApi.update).mockResolvedValue({} as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{ field_key: "inventoryAgingDays", label: "提醒天数", is_active: true, required: false, field_type: "NUMBER" }] as never);
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
+    const input = await screen.findByRole("spinbutton");
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", expect.objectContaining({
+      options: expect.arrayContaining([{ value: "inventory_aging_days", label: "UNSET" }]),
+    })));
+  });
+
   it("业务提醒编辑取消后恢复原配置", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "inventory_aging_days", label: "7" }] } as never);
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{ field_key: "inventoryAgingDays", label: "提醒天数", is_active: true, required: true, field_type: "NUMBER" }] as never);

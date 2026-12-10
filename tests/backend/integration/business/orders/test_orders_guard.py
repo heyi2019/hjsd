@@ -142,7 +142,7 @@ def test_hs_sell_blocked_when_installment_exists(seeded_db):
 
 
 def test_hs_sell_requires_recovered_account(seeded_db):
-    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", imported_order_no="HS9999", bind_inventory=False)
     seeded_db.commit()
     with pytest.raises(Validation, match="回收账号售出必须关联已回收的库存账号"):
         post_event(

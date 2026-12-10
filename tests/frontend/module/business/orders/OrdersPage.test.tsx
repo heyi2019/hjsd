@@ -146,6 +146,39 @@ async function openLedger(user?: string) {
 }
 
 describe("OrdersPage：四类订单台账", () => {
+  it("回收订单缺少卖方客户时可补关联", async () => {
+    vi.mocked(customersApi.options).mockResolvedValue([{ id: 9, customer_no: "KH0009", display_name: "补关联客户" }] as never);
+    vi.mocked(ordersApi.addCustomerRole).mockResolvedValue({} as never);
+    await openLedger("admin");
+    await ui.click(screen.getByRole("button", { name: "补关联客户 HS-2026-0001" }));
+    const dialog = await screen.findByRole("dialog", { name: "补关联客户 · HS-2026-0001" });
+    await ui.click(within(dialog).getByRole("combobox", { name: "客户" }));
+    await ui.click(await screen.findByText("KH0009 · 补关联客户", { selector: ".ant-select-item-option-content" }));
+    await ui.click(within(dialog).getByRole("button", { name: "确认关联" }));
+    await waitFor(() => expect(ordersApi.addCustomerRole).toHaveBeenCalledWith(1, 9, "SELLER"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "补关联客户 · HS-2026-0001" })).not.toBeInTheDocument());
+  });
+
+  it("无订单编辑权限时仍可看到客户待关联状态", async () => {
+    await openLedger("viewer");
+    expect(screen.getByText("待关联", { selector: "span" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "补关联客户 HS-2026-0001" })).not.toBeInTheDocument();
+  });
+
+  it("提号订单缺少供货方时可以补关联", async () => {
+    setupLedgerApi([orders[0], { ...orders[1], supplier_linked: false }]);
+    vi.mocked(counterpartiesApi.options).mockResolvedValue([{ id: 8, counterparty_no: "CP0008", display_name: "补关联供货方" }] as never);
+    vi.mocked(ordersApi.addCounterpartyRole).mockResolvedValue({} as never);
+    await openLedger("admin");
+    await ui.click(screen.getByRole("button", { name: "补关联供货方 TH-2026-0002" }));
+    const dialog = await screen.findByRole("dialog", { name: "补关联供货方 · TH-2026-0002" });
+    await waitFor(() => expect(counterpartiesApi.options).toHaveBeenCalledWith(undefined, ""));
+    await ui.click(within(dialog).getByRole("combobox", { name: "供货方" }));
+    await ui.click(await screen.findByText("CP0008 · 补关联供货方", { selector: ".ant-select-item-option-content" }));
+    await ui.click(within(dialog).getByRole("button", { name: "确认关联" }));
+    await waitFor(() => expect(ordersApi.addCounterpartyRole).toHaveBeenCalledWith(2, 8));
+  });
+
   it("搜索无结果时提示调整条件，清除关键词后恢复订单", async () => {
     await openLedger("admin");
     fireEvent.change(screen.getByRole("searchbox", { name: "搜索订单" }), { target: { value: "无匹配订单" } });

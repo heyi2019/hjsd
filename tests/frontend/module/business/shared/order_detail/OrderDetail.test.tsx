@@ -22,6 +22,8 @@ import { renderApp, renderLight } from "@fixtures/render";
 import { Descriptions } from "antd";
 import { OrderDetailDescriptions } from "@/business/shared/order_detail/OrderDetailDescriptions";
 import { EditableProfileField } from "@/business/shared/order_detail/OrderDetailProfileInput";
+import { OrderDetailProfileSection } from "@/business/shared/order_detail/OrderDetailProfileSection";
+import { DeliverySubSection } from "@/business/shared/order_detail/OrderDetailDeliveryFields";
 
 const account = {
   id: 1,
@@ -70,6 +72,42 @@ async function settleFieldConfig() {
 }
 
 describe("OrderDetail", () => {
+  it("没有入库操作人时可以确认关联默认操作人", async () => {
+    const onOrderExtraChange = vi.fn();
+    renderLight(<OrderDetailExecutionSection editing rows={[{ key: "buy", orderId: 1, category: "INBOUND", action: "回收入库", occurredAt: "2026-10-15T10:20:00", operator: "-", amount: "0", note: "", platform: "-", operatorUserIds: [] }]}
+      employees={[{ id: 1, username: "admin", display_name: "管理员", is_active: true }]} operatorUsername="admin" onOrderExtraChange={onOrderExtraChange} />);
+    await userEvent.click(screen.getByRole("button", { name: "关联当前操作人" }));
+    expect(onOrderExtraChange).toHaveBeenCalledWith(1, "business_responsible_ids", [1]);
+  });
+
+  it("编辑订单时允许清空选填的入库操作人", async () => {
+    const onOrderExtraChange = vi.fn();
+    renderLight(<OrderDetailExecutionSection editing rows={[{ key: "buy", orderId: 1, category: "INBOUND", action: "回收入库", occurredAt: "2026-10-15T10:20:00", operator: "管理员", amount: "0", note: "", platform: "-", operatorUserIds: [1] }]}
+      employees={[{ id: 1, username: "admin", display_name: "管理员", is_active: true }]} operatorUsername="admin" onOrderExtraChange={onOrderExtraChange} />);
+    const select = screen.getByRole("combobox", { name: "编辑执行操作人 回收入库" }).closest(".ant-select")!;
+    const remove = select.querySelector(".ant-select-selection-item-remove")!;
+    fireEvent.mouseDown(remove);
+    fireEvent.click(remove);
+    expect(onOrderExtraChange).toHaveBeenCalledWith(1, "business_responsible_ids", []);
+  });
+
+  it("已停用的游戏账号字段为空时仍可在编辑态补录", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{ id: 901, order_type_code: "HS", field_key: "game_account", label: "游戏账号", field_type: "TEXT", required: false, is_active: false, locked: true, is_custom: false, sort_order: 1, section: "ACCOUNT_PRODUCT" }] as never);
+    const detail = { orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS" }] } as unknown as AccountExecutionDetail;
+    renderLight(<OrderDetailProfileSection meta={{ ...emptyMeta, sourceOrderNo: "HS0001" }} account={{ ...account, game_account: null } as unknown as Account} detail={detail} editing onProfileChange={vi.fn()} />);
+    await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("HS", true));
+    await settleFieldConfig();
+    expect(screen.getByLabelText("编辑游戏账号 / 产品")).toBeInTheDocument();
+  });
+
+  it("已停用的手机号绑定人为空时仍可在编辑态补录", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{ id: 902, order_type_code: "HS", field_key: "bound_phone_owner", label: "手机号绑定人", field_type: "TEXT", required: false, is_active: false, locked: true, is_custom: false, sort_order: 1, section: "DELIVER" }] as never);
+    renderLight(<DeliverySubSection title="买号交付" orderType="HS" direction="BUY" hasSale={false} account={account} editing onExtraChange={vi.fn()} />);
+    await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("HS", true));
+    await settleFieldConfig();
+    expect(screen.getByLabelText("编辑手机号绑定人")).toBeInTheDocument();
+  });
+
   it("详情字段随容器宽度调整列数，且保留字段内容", () => {
     let width = 600;
     let resize = () => {};

@@ -57,7 +57,7 @@ export function CustomerSection(props: { createPermission: React.ComponentProps<
         <Form.Item name={contactName} hidden><Input /></Form.Item>
         {["phone", "wechat", "qq"].map((key) => <Form.Item key={key} name={`${prefix}${key}`} hidden><Input /></Form.Item>)}
       </>}
-      <CustomerField permission={props.createPermission} required={!props.customerOptional} onInteraction={props.onPartyInteraction} />
+      <CustomerField permission={props.createPermission} required={!props.customerOptional} onInteraction={props.onPartyInteraction} sourceFieldKey={`${prefix}source`} />
       {(customerMode === "new") && <BusinessRegistrationGroup className="customer-contacts" title="联系方式">
         <CfgNestedItem name={props.consignment ? "dg_customer_contact" : "customer_contact_name"} label="姓名"><Input placeholder="可选填" /></CfgNestedItem>
         <CfgNestedItem name={`${prefix}phone`} label="手机号"><Input placeholder="可选填" /></CfgNestedItem>

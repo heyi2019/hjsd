@@ -11,12 +11,13 @@ import { ACCOUNT_STATUS_LABEL, BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL } from "
 import { ALLOCATION_STATUS_LABEL, formatOrderAmount, getLedgerProfit } from "../helpers";
 import { useSession } from "../../../shared/state/session";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
+import { OrderPartyLink } from "./OrderPartyLink";
 
 /**
  * 库存与订单字段按台账配置显示；桌面表格、手机摘要和详情使用同一组可见列。
  * 弹窗动作由调用方传入，本模块负责列展示与点击转发。
  */
-export function useLedgerColumns(actions: LedgerActionContext) {
+export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () => Promise<void>) {
   const { can } = useSession();
   const { gameLabel } = useGameReferences();
   const mobile = useMobileViewport();
@@ -24,12 +25,15 @@ export function useLedgerColumns(actions: LedgerActionContext) {
   const ledgerColumns: ColumnsType<Order> = [
     { title: "库存编号", dataIndex: "stock_no", width: "var(--col-w-86)", ellipsis: true, render: (v: string | null) => v || "-" },
     { title: "订单号", dataIndex: "order_no", width: "var(--col-w-80)", ellipsis: true },
-    { title: "客户", key: "customers", width: 180, ellipsis: true, render: (_value, row) => formatOrderCustomers(row.customers) || "-" },
+    { title: "客户", key: "customers", width: 180, ellipsis: true, render: (_value, row) => {
+      const names = [formatOrderCustomers(row.customers), row.supplier_name].filter(Boolean).join(" · ");
+      return <>{names || (row.order_type === "TH" && row.supplier_linked !== false ? "-" : "")}<OrderPartyLink order={row} onSaved={reloadOrders} /></>;
+    } },
     { title: "入库时间", dataIndex: "inventory_entry_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
-    { title: "入库操作人", dataIndex: "inventory_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null, order) => v || (!order.account_id ? order.business_operator : null) || "-" },
+    { title: "入库操作人", dataIndex: "inventory_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null, order) => v || (!order.account_id ? order.business_operator : null) || "待关联" },
     { title: "成本", dataIndex: "cost_amount", width: "var(--col-w-90)", align: "right", ellipsis: true, render: (_v: string | null, order) => order.cost_amount != null ? `¥${money(order.cost_amount)}` : "-" },
-    { title: "游戏/产品类型", dataIndex: "account_game_type", width: "var(--col-w-80)", ellipsis: true, render: (v: string | null, row) => row.account_game_type_label || (v ? gameLabel(v) : "-") },
-    { title: "游戏账号/产品", dataIndex: "account_game_account", width: "var(--col-w-120)", ellipsis: true, render: (v: string | null) => v || "-" },
+    { title: "游戏/产品类型", dataIndex: "account_game_type", width: "var(--col-w-80)", ellipsis: true, render: (v: string | null, row) => row.account_game_type_label || (v ? gameLabel(v) : "待关联") },
+    { title: "游戏账号/产品", dataIndex: "account_game_account", width: "var(--col-w-120)", ellipsis: true, render: (v: string | null, row) => v || (row.account_id ? "待补资料" : "待关联") },
     { title: "业务模式", key: "business_mode", width: "var(--col-w-80)", ellipsis: true, render: (_v, order) => {
       const mode = order.business_mode ?? order.account_business_mode;
       return mode ? BUSINESS_MODE_LABEL[mode] ?? mode : "-";

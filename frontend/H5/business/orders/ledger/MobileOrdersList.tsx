@@ -1,4 +1,4 @@
-import { formatOrderCustomers } from "@/business/shared/order_detail/OrderDetail.shared";
+import { formatOrderCustomers, missingOrderCustomerRole } from "@/business/shared/order_detail/OrderDetail.shared";
 import { RightOutlined } from "@ant-design/icons";
 import { Pagination, Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -82,6 +82,8 @@ export function MobileOrdersList({ rows, columns, loading, error, page, pageSize
           <span className="orders-mobile-row__fields">
             {visible.has("order_no") && <span>{order.order_no}</span>}
             {visible.has("customers") && order.customers?.length ? <span className="orders-mobile-row__customers">{formatOrderCustomers(order.customers)}</span> : null}
+            {visible.has("customers") && missingOrderCustomerRole(order) && <span>客户待关联</span>}
+            {visible.has("customers") && order.order_type === "TH" && (order.supplier_linked === false ? <span>供货方待关联</span> : order.supplier_name ? <span>{order.supplier_name}</span> : null)}
             {summary(order)}
             {visible.has("allocation_status") && <span>分润状态 {order.allocation_status ? <StatusTag status={order.allocation_status} label={ALLOCATION_STATUS_LABEL[order.allocation_status]} color={order.allocation_status === "allocated" ? "green" : "red"} /> : "—"}</span>}
           </span>

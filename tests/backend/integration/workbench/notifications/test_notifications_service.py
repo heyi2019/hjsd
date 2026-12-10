@@ -262,6 +262,28 @@ def test_inventory_reminder_respects_calendar_threshold_and_changes(seeded_db, m
     assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == 0
 
 
+def test_unset_inventory_reminder_does_not_generate_alerts(seeded_db):
+    from app.business.inventory.inventory import dashboard_inventory_summary
+    from app.domain.options import OptionSet
+    from app.shared.fixed_option_codes import REMINDER_CODE
+    from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
+
+    setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
+    if setting is None:
+        setting = OptionSet(code=REMINDER_CODE, label="业务提醒", group="BUSINESS", editable=False, options=[])
+        seeded_db.add(setting)
+    setting.options = [{"value": "inventory_aging_days", "label": "UNSET"}]
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1, account_snapshot={"game_account": "aging-unset"})
+    account = seeded_db.get(Account, order.account_id)
+    account.inventory_entry_at = datetime(2020, 1, 1)
+    seeded_db.flush()
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    assert sync_inventory_notifications_for_user(seeded_db, user) == 0
+    summary = dashboard_inventory_summary(seeded_db, reminder_days=None, user=user)
+    assert summary["account_count"] >= 1
+    assert summary["aging_count"] == 0
+
+
 def test_inventory_sync_batches_numbers_and_is_idempotent(seeded_db):
     from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
     for i in range(4):
@@ -298,9 +320,9 @@ def test_inventory_sync_and_profit_notice_do_not_deadlock(v1_engine):
     schema = f"notification_concurrency_{uuid4().hex[:12]}"
     with v1_engine.begin() as connection:
         connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-    engine = create_engine(v1_engine.url, connect_args={"options": f"-c search_path={schema}"})
+    engine = create_engine(v1_engine.url, connect_args={"options": f"-c search_path={schema},public"})
     try:
-        Base.metadata.create_all(engine)
+        Base.metadata.create_all(engine, checkfirst=False)
         with Session(engine) as setup:
             seed_foundation(setup, actor="pytest", include_example_data=True)
             setup.add_all([User(id=1, username="admin", display_name="admin", password_hash="test", role="ADMIN", owner_scope="ALL"),
@@ -424,9 +446,9 @@ def test_concurrent_read_returns_position_after_previous_commit(v1_engine):
     schema = f"notification_read_{uuid4().hex[:12]}"
     with v1_engine.begin() as connection:
         connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-    engine = create_engine(v1_engine.url, connect_args={"options": f"-c search_path={schema}"})
+    engine = create_engine(v1_engine.url, connect_args={"options": f"-c search_path={schema},public"})
     try:
-        Base.metadata.create_all(engine)
+        Base.metadata.create_all(engine, checkfirst=False)
         with Session(engine, autoflush=False) as setup:
             seed_foundation(setup, actor="pytest", include_example_data=True)
             setup.add(User(id=1, username="admin", display_name="admin", password_hash="test", role="ADMIN", owner_scope="ALL"))

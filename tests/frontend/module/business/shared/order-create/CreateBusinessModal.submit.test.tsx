@@ -178,6 +178,9 @@ it("回收建单使用搜索选中的已有客户", async () => {
 });
 
 it("回收建单新建客户时提交客户来源", async () => {
+  vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => allFormFields()
+    .filter((field) => field.order_type_code === scope)
+    .map((field) => field.field_key === "customer_source" ? { ...field, required: true } : field) as never);
   resolveMock(vi.mocked(customersApi.options), []);
   resolveMockOnce(vi.mocked(ordersApi.create), { id: 32, order_no: "HS0032" });
   await openTypedModal("HS");
@@ -198,6 +201,17 @@ it("回收建单新建客户时提交客户来源", async () => {
   await waitFor(() => expect(ordersApi.create).toHaveBeenCalledWith(expect.objectContaining({
     customer_input: expect.objectContaining({ display_name: "客户乙", role: "SELLER", source: "微博" }),
   }), expect.any(String)));
+});
+
+it("回收建单停用客户来源后，新建客户不再显示该字段", async () => {
+  vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => allFormFields()
+    .filter((field) => field.order_type_code === scope)
+    .map((field) => field.field_key === "customer_source" ? { ...field, is_active: false } : field) as never);
+  resolveMock(vi.mocked(customersApi.options), []);
+  await openTypedModal("HS");
+  await ui.type(screen.getByLabelText("客户"), "客户乙");
+  await ui.click(await screen.findByRole("button", { name: "新建客户：客户乙" }));
+  expect(screen.queryByLabelText("客户来源")).not.toBeInTheDocument();
 });
 
 it("切换客户后迟到的旧资料不能覆盖新客户来源", async () => {

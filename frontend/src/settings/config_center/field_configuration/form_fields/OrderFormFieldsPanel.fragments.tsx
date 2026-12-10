@@ -13,7 +13,7 @@ const MANAGED_OPTION_FIELD_KEYS = [
   "business_responsible_ids",
 ];
 export function isManagedOptionField(scope: string, key: string) {
-  return MANAGED_OPTION_FIELD_KEYS.includes(key) || (scope === "LEAD" && key === "request_type") || (["INSTPAY", "INSTSETTLE"].includes(scope) && key === "pool_id") || (["INSTCANCEL", "INVCANCEL"].includes(scope) && key === "refund_pool_id");
+  return MANAGED_OPTION_FIELD_KEYS.includes(key) || (["HS", "DG"].includes(scope) && key === "customer_id") || (scope === "LEAD" && key === "request_type") || (["INSTPAY", "INSTSETTLE"].includes(scope) && key === "pool_id") || (["INSTCANCEL", "INVCANCEL"].includes(scope) && key === "refund_pool_id");
 }
 // 系统统一术语字段：显示名由业务口径固定，配置中心不允许改名（后端有同名校验兜底）。
 export const FIXED_LABEL_FIELD_KEYS = ["payment_pool_id"];

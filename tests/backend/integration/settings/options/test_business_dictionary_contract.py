@@ -347,6 +347,46 @@ def test_business_reminder_rejects_invalid_inventory_aging_days(client, headers)
     response = _put_options(client, url, json={"options": [{"value": "inventory_aging_days", "label": "0" * 5000 + "1"}]}, headers=headers)
     assert response.status_code == 200, response.text
 
+
+def test_optional_inventory_reminder_can_be_cleared_and_restored(seeded_client, seeded_db, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from app.shared.reminder_config import read_reminder_config
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+
+    seed_catalog(seeded_db, actor="pytest")
+    field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSREMIND", OrderFormField.field_key == "inventoryAgingDays"))
+    seeded_db.commit()
+    url = f"{OPTION_SETS}/BUSINESS_OVERVIEW_REMINDERS"
+    unset = [{"value": "inventory_aging_days", "label": "UNSET"}]
+    blocked = _put_options(seeded_client, url, json={"options": unset}, headers=headers)
+    assert blocked.status_code == 422, blocked.text
+    field.required = False
+    seeded_db.commit()
+    cleared = _put_options(seeded_client, url, json={"options": unset}, headers=headers)
+    assert cleared.status_code == 200, cleared.text
+    seeded_db.expire_all()
+    assert read_reminder_config(seeded_db)["inventory_aging_days"] is None
+    restored = _put_options(seeded_client, url, json={"options": [{"value": "inventory_aging_days", "label": "14"}]}, headers=headers)
+    assert restored.status_code == 200, restored.text
+    seeded_db.expire_all()
+    assert read_reminder_config(seeded_db)["inventory_aging_days"] == 14
+
+
+def test_inventory_reminder_conditional_required_uses_default_switch_values(seeded_client, seeded_db, headers):
+    from app.domain.trade_models.form_config import OrderFormField
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+
+    seed_catalog(seeded_db, actor="pytest")
+    field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "SYSREMIND", OrderFormField.field_key == "inventoryAgingDays"))
+    field.required = False
+    field.required_when = {"field": "overdueInstallmentsEnabled", "op": "eq", "values": ["true"]}
+    seeded_db.commit()
+    url = f"{OPTION_SETS}/BUSINESS_OVERVIEW_REMINDERS"
+    unset = [{"value": "inventory_aging_days", "label": "UNSET"}]
+    assert _put_options(seeded_client, url, json={"options": unset}, headers=headers).status_code == 422
+    response = _put_options(seeded_client, url, json={"options": [*unset, {"value": "overdue_installments_enabled", "label": "0"}]}, headers=headers)
+    assert response.status_code == 200, response.text
+
 def test_business_reminder_configuration_rejects_invalid_switches(client, headers):
     url = f"{OPTION_SETS}/BUSINESS_OVERVIEW_REMINDERS"
     valid = [

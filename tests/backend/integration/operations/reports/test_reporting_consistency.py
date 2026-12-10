@@ -229,6 +229,10 @@ def test_installment_payment_after_sale_month_is_reported_in_sale_month(seeded_d
     assert "分期结束后才能配置分润" in pending.text
     pending_order = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers).json()["items"][0]
     assert pending_order["profit_allocation_allowed"] is False
+    assert order_profit_detail(seeded_db, from_date=sale_date, to_date=sale_date)["items"] == []
+    assert business_pnl_report(seeded_db, from_date=sale_date, to_date=sale_date)["total"]["main_profit"] == 0
+    assert data_center_summary(seeded_db, from_date=sale_date, to_date=sale_date)["account_sale_profit"] == 0
+    assert monthly_pnl_report(seeded_db, from_date=sale_date, to_date=sale_date)["total"]["net_profit"] == 0
     payment = seeded_client.post(f"/api/installments/{sale.json()['id']}/payments", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "amount": "100", "paid_on": payment_date.isoformat(), "period_no": 1, "pool_id": 1,
     })
@@ -256,6 +260,37 @@ def test_installment_payment_after_sale_month_is_reported_in_sale_month(seeded_d
     assert payment_month.status_code == 200, payment_month.text
     assert sale_month.json()["account_sale_profit"] == "60.00"
     assert payment_month.json()["account_sale_profit"] == "0.00"
+
+
+def test_installment_profit_waits_for_finished_contract(seeded_db, seeded_client, headers):
+    from app.domain.trade_models.installment import Installment
+
+    account = create_account(seeded_db, game_account="installment-profit-states", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=account.id, actor="pytest")
+    events.post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=TODAY, actor="pytest")
+    sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "order_id": order.id, "principal": "160", "down_payment": "60", "periods": 1,
+        "per_period": "100", "first_due_on": "2026-11-17", "paid_on": TODAY.isoformat(),
+        "pool_id": 1, "operator_user_ids": [1],
+    })
+    assert sale.status_code == 201, sale.text
+    contract = seeded_db.get(Installment, sale.json()["id"])
+    for status in ("PENDING", "ACTIVE", "OVERDUE", "DEFAULTED", "SETTLED", "DELIVERED", "CLOSED"):
+        contract.status = status
+        seeded_db.flush()
+        finished = status in {"SETTLED", "DELIVERED", "CLOSED"}
+        detail = order_profit_detail(seeded_db, from_date=TODAY, to_date=TODAY)
+        assert len(detail["items"]) == int(finished), status
+        summary = data_center_summary(seeded_db, from_date=TODAY, to_date=TODAY)
+        assert summary["account_sale_profit"] == (Decimal("-40") if finished else 0), status
+        assert summary["sold_cost"] == Decimal("100"), status
+        assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)["total"]["net_profit"] == (Decimal("-40") if finished else 0), status
+    contract.status = "CANCELLED"
+    seeded_db.flush()
+    assert order_profit_detail(seeded_db)["items"] == []
+    order.status = "COMPLETED"  # 历史已取消分期不阻碍之后的全款售出。
+    seeded_db.flush()
+    assert order_profit_detail(seeded_db)["items"][0]["net_profit"] == Decimal("-40")
 
 
 def test_recovered_installment_can_allocate_after_close(seeded_db, seeded_client, headers):

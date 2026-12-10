@@ -80,6 +80,9 @@ export function formatOrderAmount(order: Order): string {
 }
 
 export function getLedgerProfit(order: Order): string | null {
+  const installment = order.installment_status;
+  if ((installment && installment !== "CANCELLED" && !["SETTLED", "DELIVERED", "CLOSED"].includes(installment)) ||
+      (order.status === "INSTALLMENT" && (!installment || installment === "CANCELLED"))) return null;
   if (order.order_type === "DG") {
     return order.consignment_profit_recognition_date != null ? order.profit_base ?? null : null;
   }

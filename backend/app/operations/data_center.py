@@ -52,12 +52,14 @@ def data_center_summary(
     sold_orders_stmt = _apply_order_scope(
         select(Order.id, Account.status, Account.cost_amount)
         .outerjoin(Account, Account.id == Order.account_id)
-        .where(*profit_report_filters(sale_date, from_date, to_date)),
+        .where(*profit_report_filters(recognized_profit_date_expression(include_unfinished_installments=True), from_date, to_date)),
         user,
         session,
     )
     sold_orders = session.execute(sold_orders_stmt).all()
-    sold_order_ids = [order_id for order_id, _, _ in sold_orders]
+    sold_order_ids = list(session.scalars(_apply_order_scope(
+        select(Order.id).where(*profit_report_filters(sale_date, from_date, to_date)), user, session,
+    )))
     cashflow_totals = cashflow_totals_by_order(
         session,
         order_ids=sold_order_ids,

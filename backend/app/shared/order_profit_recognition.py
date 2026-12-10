@@ -1,13 +1,14 @@
 """订单利润核算日期，供订单台账、经营报表和客户利润共用。"""
 from sqlalchemy import Date, and_, case, cast, exists, func, or_, select
 
-from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, InventoryStatus, InventoryType, OrderStatus
+from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, InstallmentStatus, InventoryStatus, InventoryType, OrderStatus
 from app.domain.trade_models.account import Account
+from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.order_sale import recognized_sale_date_expression
 
 
-def recognized_profit_date_expression():
+def recognized_profit_date_expression(*, include_unfinished_installments: bool = False):
     """售出利润按售出日，结束代挂的利润按实际本系统下架日核算。"""
     offsale_at = Order.form_extra["platform_unlisted_at"].as_string()
     offsale_date = func.substr(offsale_at, 1, 10)
@@ -37,7 +38,18 @@ def recognized_profit_date_expression():
                 Account.inventory_type.is_distinct_from(InventoryType.CONSIGNMENT.value)),
         ).correlate(Order)),
     )
+    active_installment = exists(select(Installment.id).where(
+        Installment.order_id == Order.id,
+        Installment.status != InstallmentStatus.CANCELLED.value,
+    ).correlate(Order))
+    unfinished_installment = exists(select(Installment.id).where(
+        Installment.order_id == Order.id,
+        Installment.status.notin_((InstallmentStatus.CANCELLED.value, InstallmentStatus.SETTLED.value,
+                                   InstallmentStatus.DELIVERED.value, InstallmentStatus.CLOSED.value)),
+    ).correlate(Order))
+    pending = or_(unfinished_installment, and_(Order.status == OrderStatus.INSTALLMENT.value, ~active_installment))
     return case(
+        *([(pending, None)] if not include_unfinished_installments else []),
         (is_system_offsale, cast(offsale_date, Date)),
         (inconsistent_sale_account, None),
         else_=recognized_sale_date_expression(),

@@ -340,7 +340,7 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
         platform = session.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_PLATFORM"))
         platform.options = [{"value": "千寻", "label": "千寻"}, {"value": "盼之", "label": "盼之"},
                             {"value": "螃蟹", "label": "螃蟹"}]
-        account = create_account(session, game_account="legacy-migration-test", game_type=game.name,
+        account = create_account(session, game_account="legacy-migration-test", game_type=game.name, game_password="fixture-password",
                                  channel_region="安卓QQ", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
         account.wallet_realname = "未注销"
         order = create_order(session, order_type="HS", trade_date=date(2026, 1, 1), actor="pytest", account_id=account.id,
@@ -366,8 +366,8 @@ def test_upgrade_0002_migrates_existing_data_without_changing_financial_links(mi
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == EXPECTED_HEAD
         assert next(column for column in inspect(connection).get_columns("attachments") if column["name"] == "attachment_no")["nullable"] is True
-        stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname FROM stocks WHERE id=:id"), {"id": account_id}).one()
-        assert tuple(stock) == ("game_01", "channel_01", "N")
+        stock = connection.execute(text("SELECT game_type, channel_region, wallet_realname, game_password FROM stocks WHERE id=:id"), {"id": account_id}).one()
+        assert tuple(stock) == ("game_01", "channel_01", "N", "fixture-password")
         snapshot = connection.scalar(text("SELECT account_snapshot FROM orders WHERE id=:id"), {"id": order_id})
         assert snapshot["game_type_label"] == "王者荣耀" and snapshot["channel_region_label"] == "安卓QQ"
         event = connection.scalar(text("SELECT form_extra FROM order_events WHERE event_no='MIGRATION-LIST'"))

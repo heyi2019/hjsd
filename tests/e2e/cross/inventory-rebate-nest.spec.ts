@@ -1,3 +1,4 @@
+import { orderParticipant } from "../support/order-participant";
 import { expect, test } from "@playwright/test";
 
 // 使用隔离测试库，验证库存和台账共用的返点行内编辑及历史收入保留。
@@ -10,7 +11,7 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   const gameAccount = `e2e-rebate-inline-${Date.now()}`;
   const orderRes = await request.post(`${API_BASE}/orders`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { order_type: "HS", account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
+    data: { order_type: "HS", ...orderParticipant("HS"), account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: gameAccount, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] }, trade_date: "2026-11-01" },
   });
   expect(orderRes.status(), await orderRes.text()).toBe(201);

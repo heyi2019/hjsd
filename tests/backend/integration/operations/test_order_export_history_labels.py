@@ -130,9 +130,10 @@ def test_order_keeps_original_delivery_option_labels_after_rename(seeded_client,
     seed_catalog(seeded_db, actor="pytest")
     seed_example_catalog(seeded_db)
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 1, 1), actor="pytest",
-                         account_snapshot={"game_account": "history-delivery-test"},
-                         form_extra={"intermediary_type": "intermediary_type_02", "business_responsible_ids": [1]})
-    assert getattr(order, "option_label_snapshot", None) == {"intermediary_type": "包赔"}
+                         account_snapshot={"game_account": "history-delivery-test", "game_type": "game_01",
+                                           "channel_region": "fixture-channel", "game_password": "fixture-password"},
+                         form_extra={"intermediary_type": "intermediary_type_02", "compensation_type": "compensation_type_01", "business_responsible_ids": [1]})
+    assert getattr(order, "option_label_snapshot", None) == {"intermediary_type": "包赔", "compensation_type": "首保"}
     dictionary = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_TYPE"))
     dictionary.options = [{**item, "label": "保障交易"} if item["value"] == "intermediary_type_02" else item
                           for item in dictionary.options]
@@ -293,7 +294,8 @@ def test_order_party_source_keeps_original_option_label(seeded_client, headers, 
     seed_example_catalog(seeded_db)
     customer = create_customer(seeded_db, display_name="老客户", source="customer_source_02", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 1, 1), actor="pytest",
-                         account_snapshot={"game_account": "history-source-test"},
+                         account_snapshot={"game_account": "history-source-test", "game_type": "game_01",
+                                           "channel_region": "fixture-channel", "game_password": "fixture-password"},
                          form_extra={"business_responsible_ids": [1]},
                          customer_roles=[(customer.id, "SELLER")])
     dictionary = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "CUSTOMER_SOURCE"))

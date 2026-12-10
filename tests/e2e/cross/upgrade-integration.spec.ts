@@ -1,3 +1,4 @@
+import { orderParticipant } from "../support/order-participant";
 import { selectParty } from "../support/party-selection";
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
@@ -14,8 +15,8 @@ test.describe("手机库存详情", () => {
   test("编辑库存在手机横竖屏完整显示账号、交付和图片控件", async ({ page, request }) => {
     const gameAccount = `edit-mobile-${Date.now()}`;
     const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
-      order_type: "HS", trade_date: "2026-10-17",
-      account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
+      order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-10-17",
+      account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: gameAccount, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
     } });
     expect(created.status(), await created.text()).toBe(201);
@@ -88,8 +89,8 @@ test.describe("手机库存详情", () => {
     for (let index = 1; index <= 8; index++) {
       const created = await request.post(`${base}/orders`, {
         headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
-        data: { order_type: "DG", trade_date: "2026-10-17",
-          account_snapshot: { game_account: `${prefix}-${index}`, game_type: "王者荣耀" },
+        data: { order_type: "DG", ...orderParticipant("DG"), trade_date: "2026-10-17",
+          account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `${prefix}-${index}`, game_type: "王者荣耀" },
           form_extra: { business_responsible_ids: [1] } },
       });
       expect(created.status(), await created.text()).toBe(201);
@@ -172,8 +173,8 @@ test.describe("手机订单台账", () => {
   test("订单和库存的资金明细在手机横竖屏展示摘要和完整流水卡片", async ({ page, request }) => {
     const gameAccount = `cashflow-mobile-${Date.now()}`;
     const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
-      order_type: "HS", trade_date: "2026-10-17",
-      account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
+      order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-10-17",
+      account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: gameAccount, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
     } });
     expect(created.status(), await created.text()).toBe(201);
@@ -235,8 +236,8 @@ test.describe("手机订单台账", () => {
   test("横竖屏滚动订单详情时可直接保存修改", async ({ page, request }) => {
     const gameAccount = `ledger-mobile-${Date.now()}`;
     const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
-      order_type: "HS", trade_date: "2026-10-17",
-      account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
+      order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-10-17",
+      account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: gameAccount, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
     } });
     expect(created.status(), await created.text()).toBe(201);
@@ -294,22 +295,20 @@ test.describe("手机订单台账", () => {
     await menu.getByRole("menuitem", { name: "资金收支", exact: true }).tap();
     const cashflow = page.getByRole("dialog", { name: /资金收支/ });
     const saveCashflow = cashflow.getByRole("button", { name: /^保\s*存$/ });
-    const cancelCashflow = cashflow.getByRole("button", { name: /^取\s*消$/ });
     await expect(saveCashflow).toBeInViewport({ ratio: 1 });
     await expect.poll(async () => {
-      const [primary, secondary, dialog] = await Promise.all([saveCashflow.boundingBox(), cancelCashflow.boundingBox(), cashflow.boundingBox()]);
-      return primary && secondary && dialog && Math.abs(primary.y - secondary.y) < 2
-        && primary.width > dialog.width * 0.6;
+      const [primary, dialog] = await Promise.all([saveCashflow.boundingBox(), cashflow.boundingBox()]);
+      return primary && dialog && primary.width > dialog.width * 0.6;
     }).toBe(true);
-    await cancelCashflow.tap();
+    await cashflow.getByRole("button", { name: "Close" }).tap();
     await expect(cashflow).toHaveCount(0);
   });
 
   test("直达已售订单时从标题右侧打开操作，资金和分润在前、取消在末尾", async ({ page, request }) => {
     const tradeDate = "2026-10-17";
     const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
-      order_type: "HS", trade_date: tradeDate,
-      account_snapshot: { game_account: `ledger-menu-${Date.now()}`, game_type: "王者荣耀" },
+      order_type: "HS", ...orderParticipant("HS"), trade_date: tradeDate,
+      account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `ledger-menu-${Date.now()}`, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
     } });
     expect(created.status(), await created.text()).toBe(201);
@@ -347,8 +346,8 @@ test.describe("手机订单台账", () => {
 
 test("已交付分期订单可从页面登记退款，手机操作随分期结清状态更新", async ({ page, request }) => {
   const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "HS", trade_date: "2026-10-17",
-    account_snapshot: { game_account: `e2e-refund-${Date.now()}`, game_type: "王者荣耀" },
+    order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-10-17",
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-refund-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
   } });
   expect(created.status()).toBe(201);
@@ -367,7 +366,10 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
   await expect(menu.getByRole("menuitem", { name: "资金收支", exact: true })).toBeEnabled();
   await expect(menu.getByRole("menuitem", { name: "售出", exact: true })).toHaveCount(0);
   await expect(menu.getByRole("menuitem", { name: "分润配置", exact: true, disabled: false })).toHaveCount(0);
-  const payment = await request.post(`${base}/installments/${contract.id}/payments`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { amount: "100", paid_on: "2026-10-17", period_no: 1 } });
+  const pools = await (await request.get(`${base}/pools`, { headers })).json();
+  const receiptPool = pools.find((pool: { status: string }) => pool.status === "ACTIVE");
+  expect(receiptPool).toBeTruthy();
+  const payment = await request.post(`${base}/installments/${contract.id}/payments`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { amount: "100", paid_on: "2026-10-17", period_no: 1, pool_id: receiptPool.id, operator_user_ids: [1] } });
   expect(payment.status()).toBe(200);
   await page.reload();
   await actions.click();
@@ -440,9 +442,6 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     const sourceOrder = await created;
     expect(sourceOrder.status(), await sourceOrder.text()).toBe(201);
     const order = await sourceOrder.json();
-    const users = await (await request.get(`${base}/users`, { headers })).json();
-    const admin = users.find((u: { username: string }) => u.username === "admin");
-    expect(admin).toBeTruthy();
     await page.goto("/");
     await navItem(page, "业务中心").click();
     await page.getByRole("tab", { name: "库存中心" }).click();
@@ -507,8 +506,14 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     // 后端按委托方昵称复用或建立客户并关联原订单。
     const buyerName = `E2E买家-${Date.now()}`;
     await selectParty(page, request, saleModal, "customer", buyerName);
-    await saleModal.locator('.ant-form-item:has(.ant-form-item-label:has-text("售出操作人")) .ant-select-selector').click();
-    await page.getByTitle("系统管理员", { exact: true }).last().click();
+    const employees = await (await request.get(`${base}/users/options`, { headers })).json();
+    const operator = employees.find((employee: { is_active: boolean }) => employee.is_active);
+    expect(operator).toBeTruthy();
+    const saleOperator = saleModal.locator('.ant-form-item:has(.ant-form-item-label:has-text("售出操作人"))');
+    if (await saleOperator.getByTitle(operator.display_name, { exact: true }).count() === 0) {
+      await saleOperator.locator('.ant-select-selector').click();
+      await page.getByTitle(operator.display_name, { exact: true }).last().click();
+    }
     await saleModal.getByRole("heading", { name: "委托方信息" }).click();
     await expect(page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)")).toHaveCount(0);
 
@@ -564,7 +569,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     // 库存统一口径：代挂（CONSIGNMENT）售出映射为 DG 订单类型。
     expect(detail.order_type).toBe("DG");
     const sell = detail.events.find((e: { event_type: string }) => e.event_type === "SELL");
-    expect(sell.operator_user_ids).toContain(admin.id);
+    expect(sell.operator_user_ids).toContain(operator.id);
     expect(Number(sell.form_extra.sale_amount)).toBe(1000);
     expect(detail.events.filter((e: { event_type: string }) => e.event_type === "SELL")).toHaveLength(1);
     const saleFlows = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
@@ -1169,8 +1174,8 @@ test.describe("手机回收分期退款链路", () => {
 
 test("已取消但仍在库的代挂单可从订单台账办理系统出库", async ({ page, request }) => {
   const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "DG", trade_date: "2026-10-17",
-    account_snapshot: { game_account: `cancelled-dg-offsale-${Date.now()}`, game_type: "王者荣耀" },
+    order_type: "DG", ...orderParticipant("DG"), trade_date: "2026-10-17",
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `cancelled-dg-offsale-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
   } });
   expect(created.status()).toBe(201);

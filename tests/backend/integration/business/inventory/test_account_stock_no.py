@@ -99,12 +99,12 @@ class TestStockNoAtOrderCreation:
         ) is None
 
     def test_hs_order_without_game_account_rejected_at_buy(self, seeded_db):
-        """缺账号资料（API 直调）时建单不建号，BUY 被明确拦截不发号。"""
+        """历史导入的未绑定订单登记 BUY 时仍须绑定库存，且不会发号。"""
         from decimal import Decimal
 
         from app.core.errors import Validation
 
-        order = service_create_order(seeded_db)
+        order = service_create_order(seeded_db, imported_order_no="HS9999", bind_inventory=False)
         assert order.account_id is None
         with pytest.raises(Validation, match="回收订单建单时必须填写游戏账号并绑定库存账号"):
             order_events.post_event(

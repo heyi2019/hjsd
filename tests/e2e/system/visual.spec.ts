@@ -178,11 +178,11 @@ test.describe("UI visual baseline", () => {
         ["customers", "CustomersPage", "客户档案", true],
         ["funds", "FinancePage", "总览", true],
       ] as const) {
-        await page.goto("/#/workbench");
+        const targetPage = await page.context().newPage();
         let stale = true;
         let intercepted = false;
         const resource = new RegExp(`/assets/${chunk}-[^/]+\\.js(?:\\?.*)?$`);
-        await page.route(resource, async (route) => {
+        await targetPage.route(resource, async (route) => {
           if (!stale) return route.continue();
           intercepted = true;
           await route.fulfill({
@@ -192,14 +192,14 @@ test.describe("UI visual baseline", () => {
             body: missing ? "Not found" : "<!doctype html><title>过期资源</title>",
           });
         });
-        await page.goto(`/#/${path}`);
-        const error = page.getByRole("alert").filter({ hasText: "页面渲染出错" });
+        await targetPage.goto(`/#/${path}`);
+        const error = targetPage.getByRole("alert").filter({ hasText: "页面渲染出错" });
         await expect(error).toBeVisible();
         expect(intercepted).toBe(true);
         stale = false;
-        await Promise.all([page.waitForEvent("load"), error.getByRole("button", { name: "重新加载" }).tap()]);
-        await expect(page.getByRole("tab", { name: tab, exact: true })).toBeVisible();
-        await page.unroute(resource);
+        await Promise.all([targetPage.waitForEvent("load"), error.getByRole("button", { name: "重新加载" }).tap()]);
+        await expect(targetPage.getByRole("tab", { name: tab, exact: true })).toBeVisible();
+        await targetPage.close();
       }
     });
 
@@ -1004,7 +1004,12 @@ test.describe("UI visual baseline", () => {
       await expect(current).toContainText("ERP 系统");
       await expect(current).toContainText("H5 手机端");
       await expect(main.getByRole("heading", { name: "发布记录", exact: true })).toBeVisible();
-      await expect(main.getByText("最近发布", { exact: true })).toBeVisible();
+      const pending = main.getByText("当前版本的发布记录尚未确认", { exact: true });
+      if (await pending.isVisible()) {
+        await expect(main.getByText("最近发布", { exact: true })).toHaveCount(0);
+      } else {
+        await expect(main.getByText("最近发布", { exact: true })).toBeVisible();
+      }
       await expect(main.locator(".version-history__details li").first()).toBeVisible();
       await main.getByRole("button", { name: "返回设置", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings$/);

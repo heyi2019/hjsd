@@ -9,7 +9,7 @@ export async function selectParty(page: Page, request: APIRequestContext, dialog
   expect(search.status()).toBe(200);
   let row = (await search.json()).find((item: { display_name: string }) => item.display_name === name);
   if (!row) {
-    const response = await request.post(`${base}/${resource}`, { headers, data: { display_name: name, ...(kind === "counterparty" ? { type: "PEER" } : {}) } });
+    const response = await request.post(`${base}/${resource}`, { headers, data: { display_name: name, source: "E2E", ...(kind === "counterparty" ? { type: "PEER" } : {}) } });
     expect(response.status(), await response.text()).toBe(201);
     const result = await response.json();
     row = kind === "customer" ? result.customer : result;

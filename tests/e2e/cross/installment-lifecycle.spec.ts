@@ -1,3 +1,4 @@
+import { orderParticipant } from "../support/order-participant";
 import { test, expect } from "@playwright/test";
 
 /**
@@ -20,13 +21,21 @@ const TRADE_DATE = "2026-10-17";
 /** Decimal 在 JSON 里序列化为字符串或数字，统一转 number 比较金额口径。 */
 const money = (v: unknown): number => Number(String(v));
 
+async function receiptPoolId(request: any): Promise<number> {
+  const response = await request.get(`${apiBase()}/pools`, { headers: ADMIN });
+  expect(response.status()).toBe(200);
+  const pool = (await response.json()).find((item: { status: string }) => item.status === "ACTIVE");
+  expect(pool).toBeTruthy();
+  return pool.id;
+}
+
 /** 建 HS 回收单并入库（BUY 事件），返回 order id。 */
 async function createBoughtHsOrder(request: any): Promise<number> {
   const orderRes = await request.post(`${apiBase()}/orders`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
-      order_type: "HS", trade_date: TRADE_DATE,
-      account_snapshot: { game_account: `e2e-installment-${Date.now()}`, game_type: "王者荣耀" },
+      order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
+      account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-installment-${Date.now()}`, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
     },
   });
@@ -81,9 +90,9 @@ test("分期合约：金额口径 + 状态机 PENDING→ACTIVE→SETTLED→DELIV
   // 第 1 期收款 → ACTIVE，剩余应收递减
   const p1 = await request.post(`${base}/installments/${inst.id}/payments`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
+    data: { pool_id: await receiptPoolId(request), operator_user_ids: [1], amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
   });
-  expect(p1.status(), "第 1 期收款失败").toBe(200);
+  expect(p1.status(), await p1.text()).toBe(200);
   const afterP1 = (await p1.json()).installment;
   expect(afterP1.status).toBe("ACTIVE");
   expect(money(afterP1.remaining_receivable), "第 1 期后剩余应收应递减").toBe(800);
@@ -93,7 +102,7 @@ test("分期合约：金额口径 + 状态机 PENDING→ACTIVE→SETTLED→DELIV
   for (const period_no of [2, 3]) {
     const p = await request.post(`${base}/installments/${inst.id}/payments`, {
       headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-      data: { amount: "400.00", paid_on: TRADE_DATE, period_no },
+      data: { pool_id: await receiptPoolId(request), operator_user_ids: [1], amount: "400.00", paid_on: TRADE_DATE, period_no },
     });
     expect(p.status(), `第 ${period_no} 期收款失败`).toBe(200);
     settledInst = (await p.json()).installment;
@@ -116,8 +125,8 @@ test("业务规则：DG/代挂订单不允许建分期（仅全款）", async ({
   const orderRes = await request.post(`${base}/orders`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
-      order_type: "DG", trade_date: TRADE_DATE,
-      account_snapshot: { game_account: `e2e-installment-dg-${Date.now()}`, game_type: "王者荣耀" },
+      order_type: "DG", ...orderParticipant("DG"), trade_date: TRADE_DATE,
+      account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-installment-dg-${Date.now()}`, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
     },
   });
@@ -166,14 +175,14 @@ test("分期独有动作：提前结清（剩余应收归零）", async ({ reque
   // 先收 1 期
   const p1 = await request.post(`${base}/installments/${instId}/payments`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
+    data: { pool_id: await receiptPoolId(request), operator_user_ids: [1], amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
   });
   expect(p1.status()).toBe(200);
 
   // 提前结清：剩余应收应归零
   const settle = await request.post(`${base}/installments/${instId}/settle-early`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { paid_on: TRADE_DATE },
+    data: { pool_id: await receiptPoolId(request), operator_user_ids: [1], paid_on: TRADE_DATE },
   });
   expect(settle.status(), "提前结清失败").toBe(200);
   const settledInst = await settle.json();
@@ -204,7 +213,7 @@ test("分期独有动作：未结清分期可取消并冲销", async ({ request 
   // 收 1 期后再取消（未结清状态）
   const p1 = await request.post(`${base}/installments/${instId}/payments`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
+    data: { pool_id: await receiptPoolId(request), operator_user_ids: [1], amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
   });
   expect(p1.status()).toBe(200);
   const pools = await (await request.get(`${base}/pools`, { headers: ADMIN })).json();
@@ -213,7 +222,7 @@ test("分期独有动作：未结清分期可取消并冲销", async ({ request 
 
   const cancel = await request.post(`${base}/installments/${instId}/cancel`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { cancelled_on: TRADE_DATE, reason: "E2E 取消冲销验证", refund_amount: "400", refund_pool_id: refundPool.id },
+    data: { operator_user_ids: [1], cancelled_on: TRADE_DATE, reason: "E2E 取消冲销验证", refund_amount: "400", refund_pool_id: refundPool.id },
   });
   expect(cancel.status(), "取消分期失败").toBe(200);
   const cancelBody = await cancel.json();
@@ -248,7 +257,7 @@ test("业务规则：已结清分期不可取消（终态约束）", async ({ re
   for (const period_no of [1, 2, 3]) {
     const p = await request.post(`${base}/installments/${instId}/payments`, {
       headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-      data: { amount: "400.00", paid_on: TRADE_DATE, period_no },
+      data: { pool_id: await receiptPoolId(request), operator_user_ids: [1], amount: "400.00", paid_on: TRADE_DATE, period_no },
     });
     expect(p.status()).toBe(200);
     paidInst = (await p.json()).installment;
@@ -258,7 +267,7 @@ test("业务规则：已结清分期不可取消（终态约束）", async ({ re
   // 已结清（终态）→ 取消应被拒
   const cancel = await request.post(`${base}/installments/${instId}/cancel`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { cancelled_on: TRADE_DATE, reason: "E2E 终态校验", refund_amount: "0" },
+    data: { operator_user_ids: [1], cancelled_on: TRADE_DATE, reason: "E2E 终态校验", refund_amount: "0" },
   });
   expect(cancel.status(), "已结清分期取消应被拒").toBe(409);
 

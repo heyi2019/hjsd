@@ -103,7 +103,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     const rejected = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
     await dialog.getByRole("button", { name: "确认收款" }).click();
     expect((await rejected).status()).toBe(422);
-    await expect(dialog.getByText("第 2 期剩余应收 85.00")).toBeVisible();
+    await expect(dialog.getByText("第 2 期可登记金额 85.00")).toBeVisible();
     const afterInvalid = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
     expect(afterInvalid.items).toEqual(beforeInvalid.items);
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
@@ -150,7 +150,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     });
     expect(replay.status()).toBe(200);
     expect(await replay.json()).toEqual(result);
-    const retry = await request.post(`${base}/installments/${installment.id}/settle-early`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { paid_on: "2026-01-01" } });
+    const retry = await request.post(`${base}/installments/${installment.id}/settle-early`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { ...original.postDataJSON(), paid_on: "2026-01-01" } });
     expect(retry.status()).toBe(409);
     const afterRetry = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
     expect(afterRetry.items).toEqual(beforeRetry.items);

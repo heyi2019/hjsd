@@ -76,6 +76,8 @@ class TestCounterpartyGuards:
                                           resolution={"action": "USE", "record_id": party_id})
         assert resolve_counterparty(seeded_db, selected, admin, update_contacts=True) == party_id
         order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 10, 4), actor="pytest",
+                             account_snapshot={"game_account": "custom-counterparty-order", "game_type": "fixture-game",
+                                               "channel_region": "fixture-channel", "game_password": "fixture-password"},
                              counterparty_roles=[(party_id, "PEER")], form_extra={"business_responsible_ids": [1]})
         assert order.id > 0
         seeded_db.commit()

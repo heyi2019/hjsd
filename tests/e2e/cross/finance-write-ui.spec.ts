@@ -1,3 +1,4 @@
+import { orderParticipant } from "../support/order-participant";
 import { test, expect, type Locator } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 import { selectParty } from "../support/party-selection";
@@ -436,7 +437,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     // 买号返点关联 HS 订单；用唯一账号快照建单，避免依赖共享库存夹具。
     const order = await request.post(`${API_BASE}/orders`, {
       headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-      data: { order_type: "HS", account_snapshot: { game_account: `e2e-rebate-${Date.now()}`, game_type: "王者荣耀" }, trade_date: "2026-10-21", form_extra: { business_responsible_ids: [1] } },
+      data: { order_type: "HS", ...orderParticipant("HS"), account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-rebate-${Date.now()}`, game_type: "王者荣耀" }, trade_date: "2026-10-21", form_extra: { business_responsible_ids: [1] } },
     });
     expect(order.status(), await order.text()).toBe(201);
     const orderBody = (await order.json()) as { id: number; order_no: string };
@@ -472,8 +473,8 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const order = await request.post(`${API_BASE}/orders`, {
       headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
       data: {
-        order_type: "HS", trade_date: "2026-10-21",
-        account_snapshot: { game_account: `e2e-payment-${Date.now()}`, game_type: "王者荣耀" },
+        order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-10-21",
+        account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-payment-${Date.now()}`, game_type: "王者荣耀" },
         form_extra: { business_responsible_ids: [1] },
       },
     });
@@ -712,7 +713,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await page.getByRole("tab", { name: "数据中心" }).click();
   const soldCost = page.getByText("售出成本", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
   await expect(soldCost).toContainText(money(Number(beforeDataCenter.sold_cost) + 100));
-  const saleProfit = page.getByText("账号售出利润", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
+  const saleProfit = page.locator(".ui-stat").filter({ hasText: "订单利润" });
   await expect(saleProfit).toContainText(money(Number(beforeDataCenter.account_sale_profit) + 200));
 });
 
@@ -816,7 +817,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   expect((await request.post(`${base}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
   const buyerResponse = await request.post(`${base}/customers`, { headers, data: { display_name: buyer } });
   expect(buyerResponse.status()).toBe(201);
-  const supplierResponse = await request.post(`${base}/counterparties`, { headers, data: { type: "PEER", display_name: `供货方-${suffix}` } });
+  const supplierResponse = await request.post(`${base}/counterparties`, { headers, data: { type: "PEER", display_name: `供货方-${suffix}`, source: "E2E" } });
   expect(supplierResponse.status()).toBe(201);
   const supplierRecord = await supplierResponse.json();
   await page.goto("/");
@@ -969,7 +970,7 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   expect((await request.post(`${base}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
   const buyerResponse = await request.post(`${base}/customers`, { headers, data: { display_name: buyer } });
   expect(buyerResponse.status()).toBe(201);
-  const supplierResponse = await request.post(`${base}/counterparties`, { headers, data: { type: "PEER", display_name: `展期供货方-${suffix}` } });
+  const supplierResponse = await request.post(`${base}/counterparties`, { headers, data: { type: "PEER", display_name: `展期供货方-${suffix}`, source: "E2E" } });
   expect(supplierResponse.status()).toBe(201);
   const supplierRecord = await supplierResponse.json();
   await page.goto("/");

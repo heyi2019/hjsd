@@ -1,3 +1,4 @@
+import { orderParticipant } from "../support/order-participant";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { navItem } from "../support/api-stub";
@@ -20,8 +21,8 @@ const TRADE_DATE = "2026-10-17";
 test("工作台分润消息在弹窗打开后才已读", async ({ page, request }) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "HS", trade_date: TRADE_DATE,
-    account_snapshot: { game_account: `e2e-notification-${Date.now()}`, game_type: "王者荣耀" },
+    order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-notification-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
   } });
   expect(created.status(), await created.text()).toBe(201);
@@ -57,8 +58,8 @@ test("工作台分润消息在弹窗打开后才已读", async ({ page, request 
 test("手机按库存编号查订单并进入详情，桌面仍可展开同一笔订单", async ({ page, request }) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "HS", trade_date: TRADE_DATE,
-    account_snapshot: { game_account: `e2e-mobile-${Date.now()}`, game_type: "王者荣耀" },
+    order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-mobile-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
   } });
   expect(created.status(), await created.text()).toBe(201);
@@ -88,8 +89,8 @@ test("手机按库存编号查订单并进入详情，桌面仍可展开同一�
 test("订单台账下架弹窗使用后端当前上架记录", async ({ page, request }) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "DG", trade_date: TRADE_DATE,
-    account_snapshot: { game_account: `e2e-consignment-${Date.now()}`, game_type: "王者荣耀" },
+    order_type: "DG", ...orderParticipant("DG"), trade_date: TRADE_DATE,
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-consignment-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
   } });
   expect(created.status(), await created.text()).toBe(201);
@@ -120,8 +121,8 @@ test("订单完整生命周期：建单→详情可见→编辑→取消并保�
   const created = await request.post(`${base}/orders`, {
     headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
     data: {
-      order_type: "HS", trade_date: TRADE_DATE,
-      account_snapshot: { game_account: `e2e-order-${Date.now()}`, game_type: "王者荣耀" },
+      order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
+      account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-order-${Date.now()}`, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
     },
   });
@@ -164,8 +165,8 @@ test("库存页面可选择导出可见列或完整明细", async ({ page, reque
   const base = apiBase();
   const gameAccount = `e2e-export-${Date.now()}`;
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "HS", trade_date: TRADE_DATE,
-    account_snapshot: { game_account: gameAccount, game_type: "王者荣耀" },
+    order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: gameAccount, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
   } });
   expect(created.status()).toBe(201);
@@ -203,8 +204,8 @@ test("库存页面可选择导出可见列或完整明细", async ({ page, reque
 test("分润比例即时换算并按最新利润保存", async ({ page, request }) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "HS", trade_date: TRADE_DATE,
-    account_snapshot: { game_account: `e2e-allocation-${Date.now()}`, game_type: "王者荣耀" },
+    order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-allocation-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
   } });
   expect(created.status()).toBe(201);
@@ -237,6 +238,7 @@ test("分润比例即时换算并按最新利润保存", async ({ page, request 
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "分润配置" }).click();
   const dialog = page.getByRole("dialog", { name: `分润 · ${order.order_no}` });
+  await dialog.getByRole("button", { name: "编辑", exact: true }).click();
   const rates = dialog.getByLabel("比例");
   const amounts = dialog.getByLabel("金额");
   const buyRate = Math.min(20, staffRate);
@@ -280,8 +282,8 @@ test("经营中心切换我的收益和全员分润，导出遵循时序", async
 test("编辑订单资金明细时金额和长备注完整可见", async ({ page, request }) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "HS", trade_date: TRADE_DATE,
-    account_snapshot: { game_account: `e2e-finance-display-${Date.now()}`, game_type: "王者荣耀" },
+    order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-finance-display-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
   } });
   expect(created.status(), await created.text()).toBe(201);
@@ -339,8 +341,8 @@ test("编辑订单资金明细时金额和长备注完整可见", async ({ page,
 test("提号入库直接保存新日期后，库存列表和操作明细都保留新时间", async ({ page, request }) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "TH", trade_date: "2026-12-01",
-    account_snapshot: { game_account: `e2e-entry-time-${Date.now()}`, game_type: "王者荣耀" },
+    order_type: "TH", ...orderParticipant("TH"), trade_date: "2026-12-01",
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-entry-time-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1] },
   } });
   expect(created.status(), await created.text()).toBe(201);
@@ -373,7 +375,7 @@ test("提号入库直接保存新日期后，库存列表和操作明细都保�
 test("售出动作改时分后订单台账直接显示新时间", async ({ page, request }) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
-    order_type: "HS", trade_date: TRADE_DATE, account_snapshot: { game_account: `sale-clock-${Date.now()}` },
+    order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE, account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_type: "王者荣耀", game_account: `sale-clock-${Date.now()}` },
     form_extra: { business_responsible_ids: [1] },
   } });
   expect(created.status(), await created.text()).toBe(201);

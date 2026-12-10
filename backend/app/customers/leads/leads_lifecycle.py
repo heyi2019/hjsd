@@ -5,7 +5,6 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.input_validation import required_text
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, EntityType, LeadStatus

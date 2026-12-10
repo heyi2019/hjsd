@@ -260,7 +260,8 @@ def test_consignment_platform_code_keeps_original_name_after_rename(seeded_db, s
     seed_catalog(seeded_db, actor="pytest")
     seed_example_catalog(seeded_db)
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
-                         account_snapshot={"game_account": "platform-snapshot"},
+                         account_snapshot={"game_account": "platform-snapshot", "game_type": "game_01",
+                                           "channel_region": "channel_01", "game_password": "fixture-password"},
                          form_extra={"business_responsible_ids": [1]})
     listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                                       form_extra={"consignment_platforms": ["intermediary_platform_02"]})
@@ -290,7 +291,8 @@ def test_editing_consignment_keeps_platform_name_snapshots_in_sync(seeded_db, se
     seed_catalog(seeded_db, actor="pytest")
     seed_example_catalog(seeded_db)
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
-                         account_snapshot={"game_account": "platform-edit-snapshot"},
+                         account_snapshot={"game_account": "platform-edit-snapshot", "game_type": "game_01",
+                                           "channel_region": "channel_01", "game_password": "fixture-password"},
                          form_extra={"business_responsible_ids": [1]})
     listing, _ = register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                                       form_extra={"consignment_platforms": ["intermediary_platform_02"]})

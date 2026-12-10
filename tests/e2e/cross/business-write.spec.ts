@@ -1,3 +1,4 @@
+import { orderParticipant } from "../support/order-participant";
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
@@ -52,7 +53,8 @@ test("三类业务建单并按业务规则取消", async ({ request }) => {
     const response = await request.post(`${apiBase}/orders`, {
       headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
       data: { order_type: orderType, trade_date: "2026-10-17",
-        account_snapshot: { game_account: `e2e-${orderType}-${Date.now()}`, game_type: "王者荣耀" },
+        ...orderParticipant(orderType as "HS" | "TH" | "DG"),
+        account_snapshot: { game_account: `e2e-${orderType}-${Date.now()}`, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" },
         form_extra: { business_responsible_ids: [1] } },
     });
     expect(response.status(), await response.text()).toBe(201);
@@ -262,7 +264,7 @@ test("客户需求池：新建、查询与转单", async ({ request }) => {
   });
   expect(customerResponse.status()).toBe(201);
   const customer = (await customerResponse.json()).customer;
-  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
+  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", ...orderParticipant("DG"), trade_date: "2026-10-17", account_snapshot: { game_account: `e2e-${crypto.randomUUID()}`, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" }, form_extra: { business_responsible_ids: [1] } } });
   expect(orderResponse.status()).toBe(201);
   const order = await orderResponse.json();
   const created = await request.post(`${apiBase}/leads`, {
@@ -289,7 +291,7 @@ test("客户需求页面关闭和转单与后端状态一致", async ({ page, re
   const customerResponse = await request.post(`${apiBase}/customers`, { headers, data: { display_name: customerName } });
   expect(customerResponse.status(), await customerResponse.text()).toBe(201);
   const customer = (await customerResponse.json()).customer;
-  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
+  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", ...orderParticipant("DG"), trade_date: "2026-10-17", account_snapshot: { game_account: `e2e-${crypto.randomUUID()}`, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" }, form_extra: { business_responsible_ids: [1] } } });
   expect(orderResponse.status(), await orderResponse.text()).toBe(201);
   const order = await orderResponse.json();
   const leads = [];
@@ -353,7 +355,7 @@ test("治理能力：报表导出与订单附件闭环", async ({ request }) => 
   const report = await request.get(`${apiBase}/reports/order-profit/export.csv`, { headers, params: { from: "2026-01-01", to: "2026-12-31" } });
   expect(report.status()).toBe(200);
   expect(report.headers()["content-type"]).toContain("text/csv");
-  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
+  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", ...orderParticipant("DG"), trade_date: "2026-10-17", account_snapshot: { game_account: `e2e-${crypto.randomUUID()}`, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" }, form_extra: { business_responsible_ids: [1] } } });
   expect(orderResponse.status()).toBe(201);
   const order = await orderResponse.json();
   const attachmentContent = `E2E ATTACH ${order.order_no} ${Date.now()}`;
@@ -387,7 +389,7 @@ test("治理权限：viewer 拒绝报表导出，审计可追溯业务操作", a
   const viewerExport = await request.get(`${apiBase}/reports/order-profit/export.csv`, { headers: { "X-Dev-User": "viewer" } });
   expect(viewerExport.status()).toBe(403);
   const adminHeaders = { "X-Dev-User": "admin" };
-  const created = await request.post(`${apiBase}/orders`, { headers: { ...adminHeaders, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", trade_date: "2026-10-17", form_extra: { business_responsible_ids: [1] } } });
+  const created = await request.post(`${apiBase}/orders`, { headers: { ...adminHeaders, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", ...orderParticipant("DG"), trade_date: "2026-10-17", account_snapshot: { game_account: `e2e-${crypto.randomUUID()}`, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" }, form_extra: { business_responsible_ids: [1] } } });
   expect(created.status(), await created.text()).toBe(201);
   const order = await created.json();
   const adminAudit = await request.get(`${apiBase}/audit-logs`, { headers: adminHeaders, params: { entity_type: "order", entity_id: order.order_no, action: "ORDER_CREATE" } });
@@ -503,7 +505,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   const game = `建单游戏-${suffix}`;
   const gameAccount = `retry-${suffix}`;
   const createdParty = await request.post(`${apiBase}/counterparties`, {
-    headers, data: { type: "PEER", display_name: supplier, phone: originalPhone },
+    headers, data: { type: "PEER", display_name: supplier, phone: originalPhone, source: "E2E" },
   });
   expect(createdParty.status()).toBe(201);
   const party = await createdParty.json();
@@ -693,7 +695,7 @@ test("提号分期售出回执丢失后重试，首付与利润只计一次", as
   const buyerResponse = await request.post(`${apiBase}/customers`, { headers, data: { display_name: buyer } });
   expect(buyerResponse.status()).toBe(201);
   const buyerRecord = (await buyerResponse.json()).customer;
-  const supplierResponse = await request.post(`${apiBase}/counterparties`, { headers, data: { type: "PEER", display_name: supplier } });
+  const supplierResponse = await request.post(`${apiBase}/counterparties`, { headers, data: { type: "PEER", display_name: supplier, source: "E2E" } });
   expect(supplierResponse.status()).toBe(201);
   const supplierRecord = await supplierResponse.json();
   await page.goto("/");
@@ -809,8 +811,8 @@ test("重开买入日期早于历史买入时取消库存使用最后登记的�
   expect(originalPool).toBeTruthy();
   expect(reopenedPool).toBeTruthy();
   const created = await request.post(`${apiBase}/orders`, { headers: writeHeaders(), data: {
-    order_type: "HS", trade_date: "2026-01-01",
-    account_snapshot: { game_account: accountName, game_type: "王者荣耀" },
+    order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-01-01",
+    account_snapshot: { game_account: accountName, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" },
     form_extra: { business_responsible_ids: [1] },
   } });
   expect(created.status(), await created.text()).toBe(201);
@@ -861,8 +863,8 @@ test("订单台账按登记顺序区分重开入库取消和再售退款", async
   expect(pool).toBeTruthy();
   for (const resold of [false, true]) {
     const created = await request.post(`${apiBase}/orders`, { headers: writeHeaders(), data: {
-      order_type: "HS", trade_date: "2026-01-01",
-      account_snapshot: { game_account: `ledger-cancel-${resold}-${Date.now()}`, game_type: "王者荣耀" },
+      order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-01-01",
+      account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `ledger-cancel-${resold}-${Date.now()}`, game_type: "王者荣耀" },
       form_extra: { business_responsible_ids: [1] },
     } });
     expect(created.status(), await created.text()).toBe(201);
@@ -911,8 +913,8 @@ test("售出部分退款回库后再次取消入库按买入流水处理", async
   const pool = pools.find((item: { name: string }) => item.name === "投资款荷包");
   expect(pool).toBeTruthy();
   const created = await request.post(`${apiBase}/orders`, { headers: writeHeaders(), data: {
-    order_type: "HS", trade_date: "2026-01-01",
-    account_snapshot: { game_account: `partial-return-${Date.now()}`, game_type: "王者荣耀" },
+    order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-01-01",
+    account_snapshot: { game_account: `partial-return-${Date.now()}`, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" },
     form_extra: { business_responsible_ids: [1] },
   } });
   expect(created.status(), await created.text()).toBe(201);

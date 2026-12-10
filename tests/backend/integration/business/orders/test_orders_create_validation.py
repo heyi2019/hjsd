@@ -59,6 +59,54 @@ def test_existing_inventory_account_respects_required_order_fields(seeded_db, ke
     assert order.account_id == account.id
 
 
+@pytest.mark.parametrize(("order_type", "mode", "inventory_type"), [
+    ("HS", "SELF", "RECOVERY"), ("TH", "DISTRIBUTION", "PICKUP"), ("DG", "DISTRIBUTION", "CONSIGNMENT"),
+])
+def test_existing_inventory_missing_account_can_be_used_after_field_disabled(seeded_db, order_type, mode, inventory_type):
+    from app.domain.trade_models.form_config import OrderFormField
+
+    field = OrderFormField(order_type_code=order_type, field_key="game_account", label="游戏账号", field_type="TEXT",
+        required=True, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest")
+    seeded_db.add(field)
+    account = create_account(seeded_db, game_account=None, allow_missing_game_account=True,
+        business_mode=mode, inventory_type=inventory_type, actor="pytest")
+    seeded_db.flush()
+    with pytest.raises(Validation, match="字段 游戏账号 必填"):
+        create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_id=account.id)
+    field.is_active = False
+    seeded_db.flush()
+    order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_id=account.id)
+    assert order.account_id == account.id
+    assert seeded_db.get(Account, account.id).game_account is None
+
+
+@pytest.mark.parametrize(("order_type", "mode", "inventory_type"), [
+    ("HS", "SELF", "RECOVERY"), ("TH", "DISTRIBUTION", "PICKUP"), ("DG", "DISTRIBUTION", "CONSIGNMENT"),
+])
+def test_existing_inventory_with_required_field_filled_is_accepted(seeded_db, order_type, mode, inventory_type):
+    from app.domain.trade_models.form_config import OrderFormField
+
+    seeded_db.add(OrderFormField(order_type_code=order_type, field_key="game_password", label="账号密码", field_type="TEXT",
+        required=True, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    account = create_account(seeded_db, game_account="existing-filled", game_password="  keep spaces  ",
+        business_mode=mode, inventory_type=inventory_type, actor="pytest")
+    order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_id=account.id)
+    assert order.account_id == account.id
+    assert seeded_db.get(Account, account.id).game_password == "  keep spaces  "
+
+
+def test_foreign_inventory_is_hidden_before_missing_required_fields_are_checked(seeded_db):
+    from app.domain.trade_models.form_config import OrderFormField
+
+    seeded_db.add(OrderFormField(order_type_code="HS", field_key="game_type", label="游戏类型", field_type="TEXT",
+        required=True, is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
+    account = create_account(seeded_db, game_account="foreign-stock", business_mode="SELF", inventory_type="RECOVERY", actor="another-operator")
+    seeded_db.flush()
+    with pytest.raises(NotFound):
+        create_order(seeded_db, order_type="HS", trade_date=D, actor="operator", account_id=account.id, user=_scoped_user())
+    assert seeded_db.scalar(select(Order.id).where(Order.account_id == account.id)) is None
+
+
 def test_existing_inventory_field_conditions_use_actual_account_values(seeded_db):
     from app.domain.trade_models.form_config import OrderFormField
 

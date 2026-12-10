@@ -185,14 +185,15 @@ def test_pickup_accepts_custom_peer_type(seeded_client, seeded_db, headers, exis
     type_code = next(item["value"] for item in created.json()["options"] if item["label"] == "合作商")
     assert type_code.startswith("counterparty_type_")
     payload = _base_payload("TH")
+    payload["account_snapshot"].update({"game_type": "fixture-game", "channel_region": "fixture-channel", "game_password": "fixture-password"})
     payload["form_extra"] = {"business_responsible_ids": [1]}
     if existing:
-        party = create_counterparty(seeded_db, display_name="合作商甲", type=type_code, actor="pytest")
+        party = create_counterparty(seeded_db, display_name="合作商甲", type=type_code, source="合作商引荐", actor="pytest")
         seeded_db.commit()
         payload["counterparty_input"] = {"display_name": "合作商甲", "type": "PEER", "role": "PEER",
                                          "resolution": {"action": "USE", "record_id": party.id}}
     else:
-        payload["counterparty_input"] = {"display_name": "合作商甲", "type": type_code, "role": "PEER"}
+        payload["counterparty_input"] = {"display_name": "合作商甲", "type": type_code, "role": "PEER", "source": "合作商引荐"}
     response = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert response.status_code == 201, response.text
     link = seeded_db.scalar(select(OrderCounterpartyRole).where(OrderCounterpartyRole.order_id == response.json()["id"]))

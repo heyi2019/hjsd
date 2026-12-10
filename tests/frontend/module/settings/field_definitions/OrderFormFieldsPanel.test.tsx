@@ -388,6 +388,19 @@ describe("OrderFormFieldsPanel", () => {
     expect(screen.getByLabelText("条件必填·依赖字段")).toBeDisabled();
   });
 
+  it("业务类型名称在设置中不能停用或改为选填", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ id: 63, order_type_code: "SYSORDER", field_key: "name", label: "业务类型名称", required: true, required_locked: true, locked: true, is_custom: false }),
+    ]);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await screen.findByText("业务类型名称");
+    expect(screen.getByLabelText("必填_name")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "停用" })).toBeDisabled();
+    await ui.click(screen.getByRole("button", { name: "编辑业务类型名称" }));
+    expect(screen.getByLabelText("必填")).toBeDisabled();
+    expect(screen.getByLabelText("条件必填·依赖字段")).toBeDisabled();
+  });
+
   it("顶部筛选工具栏使用稳定的横向布局容器", async () => {
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
 

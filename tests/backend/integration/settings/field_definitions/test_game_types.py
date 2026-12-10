@@ -137,7 +137,7 @@ def test_one_step_encoding_migration_preserves_existing_orders(seeded_db):
     seed_catalog(seeded_db, actor="pytest")
     seed_example_catalog(seeded_db)
     game = list_game_types(seeded_db)[0]
-    account = create_account(seeded_db, game_account="legacy-migration", game_type=game.name,
+    account = create_account(seeded_db, game_account="legacy-migration", game_type=game.name, game_password="fixture-password",
                              channel_region="安卓QQ", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 1, 1), actor="pytest",
                          account_id=account.id, form_extra={"business_responsible_ids": [1], "intermediary_type": "包赔"})
@@ -152,6 +152,7 @@ def test_one_step_encoding_migration_preserves_existing_orders(seeded_db):
     migration.migrate_codes(seeded_db, actor="pytest")
     assert account.game_type == game.value
     assert account.channel_region == "channel_01"
+    assert account.game_password == "fixture-password"
     assert account.wallet_realname == "N"
     assert order.account_snapshot["game_type_label"] == "王者荣耀"
     assert order.account_snapshot["channel_region_label"] == "安卓QQ"
@@ -231,7 +232,11 @@ def test_encoding_migration_preserves_consignment_listing_state(seeded_db):
     seed_example_catalog(seeded_db)
     platforms = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_PLATFORM"))
     platforms.options = [{"value": "千寻", "label": "千寻"}, {"value": "盼之", "label": "盼之"}, {"value": "螃蟹", "label": "螃蟹"}]
+    game = list_game_types(seeded_db)[0]
+    game.channel_regions = [{"value": "channel_01", "label": "测试渠道"}]
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 1, 1), actor="pytest",
+                         account_snapshot={"game_account": "listing-migration", "game_type": game.value,
+                                           "game_password": "fixture-password", "channel_region": game.channel_regions[0]["value"]},
                          form_extra={"business_responsible_ids": [1]})
     listing = OrderEvent(order_id=order.id, event_no="TEST-LIST", event_type="OPERATE", amount=0,
                          occurred_on=date(2026, 1, 1), is_posted=True, created_by="pytest", updated_by="pytest",

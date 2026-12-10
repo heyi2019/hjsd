@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
-import { MobileOrdersList } from "@h5/business/orders/ledger/MobileOrdersList";
+import { H5OrdersList } from "@h5/business/orders/ledger/H5OrdersList";
 import { defaultOperatorUserIds } from "@/business/shared/order_detail/editing/editor-utils";
 import { CashflowModal } from "@/finance/cashflow/CashflowModal";
 import { createOrderCashflow } from "@/finance/cashflow/cashflow-service";

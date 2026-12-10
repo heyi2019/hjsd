@@ -55,10 +55,10 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
     },
   ];
   return (
-    <ListPanelCard title="资金对账" showMobileTitle createAction={<PermissionButton permission="deposit.post" type="primary" disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>新增对账</PermissionButton>}>
+    <ListPanelCard title="资金对账" showH5Title createAction={<PermissionButton permission="deposit.post" type="primary" disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>新增对账</PermissionButton>}>
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
       <DataTable<Reconciliation>
-        mobileSummary={["pool", "status", "difference", "reconciled_on"]}
+        h5Summary={["pool", "status", "difference", "reconciled_on"]}
         columns={arrangeReconciliationColumns(reconciliationColumns).filter((column) => column.key !== "actions" || can("deposit.post"))}
         rows={reconciliationUnavailable ? [] : reconciliations}
         controlledPaging

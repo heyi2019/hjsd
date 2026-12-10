@@ -128,7 +128,7 @@ async function openPanel(rows: Account[], user = "admin") {
   if (!window.matchMedia("(max-width: 640px)").matches) await screen.findByRole("table");
 }
 
-function mockMobileViewport() {
+function mockH5Viewport() {
   const media = window.matchMedia("(max-width: 640px)");
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
     ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media),
@@ -326,7 +326,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   });
 
   it("库存超期深链按库龄筛选", async () => {
-    mockMobileViewport();
+    mockH5Viewport();
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([]) as never);
     renderInventory("employee", { initialAgeGtDays: 30 });
 

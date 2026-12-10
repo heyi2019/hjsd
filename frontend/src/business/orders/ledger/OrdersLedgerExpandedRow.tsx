@@ -16,13 +16,13 @@ type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
   | "updateEditingAccount" | "updateEventDraft" | "updateOperationDraft" | "updateOrderDraft" | "updatePartyDraft"
 >;
 
-export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername, onNavigate, mobileEditFooter, showPartyFallback }: {
+export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername, onNavigate, h5EditFooter, showPartyFallback }: {
   order: Order;
   editor: LedgerDetailEditor;
   load: () => Promise<void>;
   operatorUsername: string;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
-  mobileEditFooter?: boolean;
+  h5EditFooter?: boolean;
   showPartyFallback?: boolean;
 }) {
   const partyFallback = showPartyFallback ? <OrderPendingPartyLink order={order} onSaved={load} /> : null;
@@ -62,7 +62,7 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
       onCancel={editor.cancelInlineEdit}
       saving={editor.savingAccount}
       saveError={editor.saveError}
-      mobileEditFooter={mobileEditFooter}
+      h5EditFooter={h5EditFooter}
     />
   </>);
 }

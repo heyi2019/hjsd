@@ -41,7 +41,7 @@
   .workbench-page .ui-entry-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* 手机横竖屏共用底部导航，与 useMobileViewport 的判定一致。 */
+/* 手机横竖屏共用底部导航，与 useH5Viewport 的判定一致。 */
 @media (max-width: 640px),
   (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
   (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
@@ -76,11 +76,11 @@
   }
   .sidebar .nav-item--secondary { display: none; }
   .sidebar .nav-item--profile { display: flex; }
-  .nav-list .nav-item[data-mobile-order="1"] { order: 1; }
-  .nav-list .nav-item[data-mobile-order="2"] { order: 2; }
-  .nav-list .nav-item[data-mobile-order="3"] { order: 3; }
-  .nav-list .nav-item[data-mobile-order="4"] { order: 4; }
-  .nav-list .nav-item[data-mobile-order="5"] { order: 5; }
+  .nav-list .nav-item[data-h5-order="1"] { order: 1; }
+  .nav-list .nav-item[data-h5-order="2"] { order: 2; }
+  .nav-list .nav-item[data-h5-order="3"] { order: 3; }
+  .nav-list .nav-item[data-h5-order="4"] { order: 4; }
+  .nav-list .nav-item[data-h5-order="5"] { order: 5; }
   .sidebar .nav-item {
     flex: 1 1 0;
     min-width: 0;

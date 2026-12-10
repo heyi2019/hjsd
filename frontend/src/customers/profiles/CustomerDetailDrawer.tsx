@@ -1,6 +1,6 @@
-import { MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
+import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
@@ -36,7 +36,7 @@ export function CustomerDetailDrawer({
   onClose: () => void;
   onRequestEdit: (target: Customer) => void;
 }) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const request = useLatestRequest();
   const [state, setState] = useState<{
     selection: CustomerDetailSelection;
@@ -135,7 +135,7 @@ export function CustomerDetailDrawer({
                 <h3 className="ui-title-spaced customer-detail__section-title">关联订单</h3>
                 <DataTable<CustomerBusiness>
                   rowKey="order_id"
-                  mobileSummary={["order_no", "status", "roles", "trade_date"]}
+                  h5Summary={["order_no", "status", "roles", "trade_date"]}
                   columns={[
                     { title: "订单", dataIndex: "order_no" },
                     { title: "业务", render: (_value, row) => orderTypeLabel(row.order_type) },
@@ -160,7 +160,7 @@ export function CustomerDetailDrawer({
                />
                 <h3 className="ui-title-spaced customer-detail__section-title">分期收款</h3>
                 <DataTable<CustomerInstallment>
-                  mobileSummary={["inst_no", "display_status", "remaining_amount", "overdue_periods"]}
+                  h5Summary={["inst_no", "display_status", "remaining_amount", "overdue_periods"]}
                   columns={[
                     { title: "合约", dataIndex: "inst_no" },
                     { title: "订单", dataIndex: "order_no" },
@@ -182,9 +182,9 @@ export function CustomerDetailDrawer({
           </>
         ) : null}
   </>);
-  if (inline) return selection ? <section className="mobile-customer-detail mobile-drilldown-page">
-    <MobilePageHeader title="客户详情" parent={parent} parentLabel="客户列表" action={customer?.status === "ACTIVE" && <PermissionButton permission="customer.update" size="small" onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}>编辑</PermissionButton>} />
-    {customer && <div className="mobile-customer-detail__actions">{renderActions?.(customer)}</div>}
+  if (inline) return selection ? <section className="h5-customer-detail h5-drilldown-page">
+    <H5PageHeader title="客户详情" parent={parent} parentLabel="客户列表" action={customer?.status === "ACTIVE" && <PermissionButton permission="customer.update" size="small" onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}>编辑</PermissionButton>} />
+    {customer && <div className="h5-customer-detail__actions">{renderActions?.(customer)}</div>}
     {content}
   </section> : null;
   return (

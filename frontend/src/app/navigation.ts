@@ -11,9 +11,9 @@ import { createElement } from "react";
  */
 export const navigation = [
   { key: "workbench", label: "工作台", icon: createElement(HomeOutlined) },
-  { key: "business", label: "业务中心", mobileLabel: "业务", icon: createElement(FileTextOutlined) },
-  { key: "customers", label: "客户中心", mobileLabel: "客户", icon: createElement(TeamOutlined) },
-  { key: "funds", label: "资金中心", mobileLabel: "资金", icon: createElement(WalletOutlined), requiredPermission: "finance.read" },
+  { key: "business", label: "业务中心", h5Label: "业务", icon: createElement(FileTextOutlined) },
+  { key: "customers", label: "客户中心", h5Label: "客户", icon: createElement(TeamOutlined) },
+  { key: "funds", label: "资金中心", h5Label: "资金", icon: createElement(WalletOutlined), requiredPermission: "finance.read" },
   { key: "operations", label: "经营中心", icon: createElement(BarChartOutlined), requiredPermission: "report.read" },
   { key: "settings", label: "设置", icon: createElement(SettingOutlined) },
   { key: "me", label: "我的", icon: createElement(UserOutlined) },

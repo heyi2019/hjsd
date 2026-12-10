@@ -179,7 +179,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     orderDetailEditor.cancelInlineEdit();
   };
 
-  const leaveMobileDetail = () => {
+  const leaveH5Detail = () => {
     params.actionRequest?.invalidate();
     if (!orderDetailEditor.isSaving()) {
       cancelInlineEdit();
@@ -205,7 +205,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     refreshCachedLedgerDetail,
     openLedgerEditor,
     handleLedgerExpand,
-    leaveMobileDetail,
+    leaveH5Detail,
     cancelInlineEdit,
     editingAccount: orderDetailEditor.editingAccount,
     employees: orderDetailEditor.employees,

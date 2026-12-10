@@ -1,7 +1,7 @@
 import { formatOrderCustomers } from "../../shared/order_detail/OrderDetail.shared";
 import type { ColumnsType } from "antd/es/table";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { Order } from "../../../shared/api/types/orders";
 import { formatDateTimeMinute, money } from "../../../shared/lib/format";
 import { StatusTag } from "../../../shared/ui";
@@ -20,7 +20,7 @@ import { OrderPartyLink } from "./OrderPartyLink";
 export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () => Promise<void>) {
   const { can } = useSession();
   const { gameLabel } = useGameReferences();
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const { arrange: arrangeLedgerColumns } = useListViewColumns("LEDGER");
   const ledgerColumns: ColumnsType<Order> = [
     { title: "库存编号", dataIndex: "stock_no", width: "var(--col-w-86)", ellipsis: true, render: (v: string | null) => v || "-" },

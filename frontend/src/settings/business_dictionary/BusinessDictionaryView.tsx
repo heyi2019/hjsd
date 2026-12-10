@@ -1,6 +1,6 @@
 import { Descriptions, Typography } from "antd";
 import { createContext, useContext, type ReactNode } from "react";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { BusinessDictionaryId } from "./businessDictionaryData";
 
 const DictionaryTextContext = createContext<Record<string, string>>({});
@@ -50,7 +50,7 @@ function EntryGroup({ title, children, stacked = false }: { title: string; child
 }
 
 export function BusinessDictionaryView({ text }: { text: Record<string, string> }) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   return (
       <DictionaryTextContext.Provider value={text}>
       <Typography.Paragraph type="secondary"><DictionaryText id="intro" /></Typography.Paragraph>

@@ -334,7 +334,7 @@ describe("设置面板：游戏类型", () => {
       ...media, media: query, matches: query.includes("max-width: 640px"),
     }));
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
-    const record = (await screen.findByText("原神")).closest(".mobile-record") as HTMLElement;
+    const record = (await screen.findByText("原神")).closest(".h5-record") as HTMLElement;
     await ui.click(within(record).getByRole("button", { name: "更多字段" }));
     const edit = await screen.findByRole("button", { name: "编辑原神" });
     await ui.click(edit);

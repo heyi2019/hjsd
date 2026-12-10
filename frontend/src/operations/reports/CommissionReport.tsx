@@ -101,7 +101,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
       />
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
       <DataTable<CommissionOrderGroup>
-         mobileSummary={["order_no", "profit_base", "user_name", "inventory_date", "outbound_date"]}
+         h5Summary={["order_no", "profit_base", "user_name", "inventory_date", "outbound_date"]}
          className="ui-datatable--expandable commission-records"
          columns={arrangeCommission(columns)}
          rows={data?.order_groups ?? []}

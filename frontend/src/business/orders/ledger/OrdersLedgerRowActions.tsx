@@ -4,7 +4,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import { PermissionButton } from "../../../shared/ui";
 import { inventoryTypeOfOrder } from "../../inventory/InventoryPanel/types";
 import { canSellInventory } from "../../shared/inventory/inventory-logic";
-import { MobileOrderActions, type OrderRowAction } from "@h5/business/shared/MobileOrderActions";
+import { H5OrderActions, type OrderRowAction } from "@h5/business/shared/H5OrderActions";
 import { authorizedOrderOperationItems, orderOperationMenuItems } from "../../shared/operations/menu";
 
 export type LedgerActionContext = {
@@ -83,7 +83,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     const actions = financeFirst
       ? [...finance, ...sale, rebate, ...operations, ...last]
       : [...sale, ...operations, rebate, ...finance, ...last];
-    return <MobileOrderActions actions={actions.filter((action) => !action.disabled)} onOpen={refreshOperations} />;
+    return <H5OrderActions actions={actions.filter((action) => !action.disabled)} onOpen={refreshOperations} />;
   }
 
   return <Space size={4} className="orders-ledger-actions">

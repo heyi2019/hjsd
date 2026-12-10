@@ -243,7 +243,7 @@ export function OrderConsignmentModal(props: {
     <BusinessActionModal
       fieldCount={4 + customFieldCount}
       width={900}
-      mobileCard
+      h5Card
       title="登记寄售"
       open={open && !offsaleTarget}
       destroyOnHidden

@@ -1,0 +1,141 @@
+.h5-reports .report-data-center .ui-entry-card__desc {
+  display: none;
+}
+
+.h5-reports .ui-stat-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.h5-reports .ui-stat-row > .ui-stat {
+  min-height: 0;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.h5-reports .ui-stat__value {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.h5-reports .report-data-center .ui-stat:last-child {
+  grid-column: 1 / -1;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.h5-reports .order-profit-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+  padding: 5px 2px !important;
+}
+
+.h5-reports .order-profit-records .h5-record {
+  position: relative;
+  padding-block: 0;
+  min-height: 48px;
+}
+
+.h5-reports .order-profit-records .h5-record:has(.h5-record__toggle) {
+  padding-inline-end: 34px;
+}
+
+.h5-reports .order-profit-records .h5-record > dl:first-child {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px var(--space-2);
+  align-items: center;
+}
+
+.h5-reports .order-profit-records .h5-record > dl:first-child > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+
+.h5-reports .order-profit-records .h5-record > dl:first-child > [data-field-key="order_no"] { grid-area: 1 / 1; }
+.h5-reports .order-profit-records [data-field-key="status"] { grid-area: 1 / 2; justify-self: end; }
+.h5-reports .order-profit-records [data-field-key="net_profit"] { grid-area: 2 / 1; }
+.h5-reports .order-profit-records [data-field-key="trade_date"] { grid-area: 2 / 2; justify-self: end; }
+
+.h5-reports .order-profit-records [data-field-key="order_no"] button {
+  height: 26px;
+  padding: 0;
+}
+.h5-reports .order-profit-records .ant-tag { margin-inline-end: 0; }
+.h5-reports .order-profit-records [data-field-key="status"] dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.h5-reports .order-profit-records .h5-record__toggle {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 32px;
+  height: 48px;
+  font-size: 0;
+}
+
+@media (max-width: 360px) {
+  .h5-reports .order-profit-records [data-field-key="trade_date"] dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 360px) {
+  .h5-reports .ui-h5-list-query:has(.ant-picker-range) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .h5-reports .ui-h5-list-query:has(.ant-picker-range) > .ant-btn {
+    justify-self: end;
+  }
+}
+
+.h5-reports .commission-records .h5-record > dl:first-child:has(> [data-field-key="order_no"]) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+.h5-reports .commission-records .h5-record > dl:first-child > [data-field-key="order_no"] { grid-area: 1 / 1; }
+.h5-reports .commission-records .h5-record > dl:first-child > [data-field-key="profit_base"] { grid-area: 1 / 2; }
+.h5-reports .commission-records .h5-record > dl:first-child > [data-field-key="user_name"] { grid-area: 2 / 1 / 3 / 3; }
+.h5-reports .commission-records .h5-record > dl:first-child > [data-field-key="inventory_date"] { grid-area: 3 / 1; }
+.h5-reports .commission-records .h5-record > dl:first-child > [data-field-key="outbound_date"] { grid-area: 3 / 2; }
+.h5-reports .commission-records .h5-record > dl:first-child > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+}
+.h5-reports .commission-records [data-field-key="order_no"] button { height: 26px; padding: 0; }
+.h5-reports .commission-records :is([data-field-key="inventory_date"], [data-field-key="outbound_date"]) dt {
+  font-size: 0;
+}
+.h5-reports .commission-records [data-field-key="inventory_date"] dt::after { content: "入库"; font: var(--font-caption-2); }
+.h5-reports .commission-records [data-field-key="outbound_date"] dt::after { content: "出库"; font: var(--font-caption-2); }
+.h5-reports .commission-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+  padding: 5px 2px !important;
+}
+.h5-reports .commission-records .h5-record > dl:first-child > :is(
+  [data-field-key="inventory_date"], [data-field-key="outbound_date"]
+) {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.h5-reports .commission-records :is(
+  [data-field-key="order_no"] button, [data-field-key="profit_base"] dd,
+  [data-field-key="inventory_date"] dd, [data-field-key="outbound_date"] dd
+) {
+  font: var(--font-caption-2);
+}

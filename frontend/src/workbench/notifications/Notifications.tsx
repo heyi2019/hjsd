@@ -5,17 +5,17 @@ import { formatDateTimeMinute, money } from "../../shared/lib/format";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
 import { ProfitNotificationModal } from "./ProfitNotificationModal";
 import { isProfitNotification, useNotifications } from "./useNotifications";
-import { MobileLatestMessages } from "@h5/workbench/notifications/MobileLatestMessages";
+import { H5LatestMessages } from "@h5/workbench/notifications/H5LatestMessages";
 import "./notifications.css";
 
 export function Notifications(props: Parameters<typeof useNotifications>[0] & { mobile?: boolean; onPartyNavigate?: (path: string) => void }) {
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [h5Open, setH5Open] = useState(false);
   const { gameLabel } = useGameReferences();
   const displayMessage = (item: { notification_type?: string | null; message: string }) =>
     item.notification_type === "INVENTORY_AGING"
       ? item.message.replace(/^(订单 .+? · )([^·]+)( · 成本 )/, (_match, prefix: string, game: string, suffix: string) => `${prefix}${gameLabel(game)}${suffix}`)
       : item.message;
-  const expanded = !props.mobile || mobileOpen;
+  const expanded = !props.mobile || h5Open;
   const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
   const inbox = expanded && (
       <Card className="glass" title={props.mobile ? undefined : <h3 className="ui-card-heading">我的消息</h3>}>
@@ -56,13 +56,13 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   );
   return (
     <section aria-label="我的消息" className="notifications--expanded">
-      {props.mobile ? <MobileLatestMessages expanded={mobileOpen} onToggle={() => {
-        if (mobileOpen) setCategory("latest");
-        setMobileOpen(!mobileOpen);
+      {props.mobile ? <H5LatestMessages expanded={h5Open} onToggle={() => {
+        if (h5Open) setCategory("latest");
+        setH5Open(!h5Open);
       }} items={ordered} displayMessage={displayMessage} onOpen={openNotification} loading={notificationLoading}
         error={notificationError} onRetry={() => retryItem ? void openNotification(retryItem) : setReload((n) => n + 1)}>
         {inbox}
-      </MobileLatestMessages> : inbox}
+      </H5LatestMessages> : inbox}
       {props.active !== false && ownerIsCurrent && selected?.notification_type === "PROFIT_ALLOCATED" && <ProfitNotificationModal
         selected={selected}
         summary={notificationDetails[selected.id]}

@@ -128,7 +128,7 @@ async function openPanel(rows: Account[], user = "admin") {
   if (!window.matchMedia("(max-width: 640px)").matches) await screen.findByRole("table");
 }
 
-function mockMobileViewport() {
+function mockH5Viewport() {
   const media = window.matchMedia("(max-width: 640px)");
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
     ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media),

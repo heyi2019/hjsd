@@ -2,21 +2,21 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { MobileBackButton, MobileNavLink, MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
-import { useMobileListNavigation } from "@h5/shared/ui/useMobileListNavigation";
+import { H5BackButton, H5NavLink, H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 
 /** 探针：显示当前 pathname 与父页 state，验证钻取导航与返回语义。 */
 function LocationProbe() {
   const location = useLocation();
   return (
     <span data-testid="probe">
-      {location.pathname}|{String(location.state?.mobileParent ?? "")}
+      {location.pathname}|{String(location.state?.h5Parent ?? "")}
     </span>
   );
 }
 
 function ListNavHarness({ detailPath }: { detailPath?: string }) {
-  const go = useMobileListNavigation(detailPath);
+  const go = useH5ListNavigation(detailPath);
   return (
     <button type="button" data-testid="go" onClick={() => go("/detail")}>
       去详情
@@ -25,13 +25,13 @@ function ListNavHarness({ detailPath }: { detailPath?: string }) {
 }
 
 describe("H5 移动端钻取导航", () => {
-  it("MobileNavLink 点击导航到目标并携带父页 state", async () => {
+  it("H5NavLink 点击导航到目标并携带父页 state", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={["/list"]}>
         <div>
           <Routes>
-            <Route path="/list" element={<MobileNavLink to="/detail">详情</MobileNavLink>} />
+            <Route path="/list" element={<H5NavLink to="/detail">详情</H5NavLink>} />
             <Route path="/detail" element={<div data-testid="detail-page">详情页</div>} />
           </Routes>
           <LocationProbe />
@@ -48,14 +48,14 @@ describe("H5 移动端钻取导航", () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter
-        initialEntries={[{ pathname: "/parent" }, { pathname: "/child", state: { mobileParent: "/parent" } }]}
+        initialEntries={[{ pathname: "/parent" }, { pathname: "/child", state: { h5Parent: "/parent" } }]}
       >
         <div>
           <Routes>
             <Route path="/parent" element={<div data-testid="parent-page">父页</div>} />
             <Route
               path="/child"
-              element={<MobilePageHeader title="子页" parent="/parent" parentLabel="父页" />}
+              element={<H5PageHeader title="子页" parent="/parent" parentLabel="父页" />}
             />
           </Routes>
           <LocationProbe />
@@ -78,7 +78,7 @@ describe("H5 移动端钻取导航", () => {
             <Route path="/parent" element={<div data-testid="parent-page">父页</div>} />
             <Route
               path="/child"
-              element={<MobilePageHeader title="子页" parent="/parent" parentLabel="父页" />}
+              element={<H5PageHeader title="子页" parent="/parent" parentLabel="父页" />}
             />
           </Routes>
           <LocationProbe />
@@ -90,10 +90,10 @@ describe("H5 移动端钻取导航", () => {
     expect(screen.getByTestId("parent-page")).toBeInTheDocument();
   });
 
-  it("MobilePageHeader 渲染标题、返回按钮与自定义 action", () => {
+  it("H5PageHeader 渲染标题、返回按钮与自定义 action", () => {
     render(
       <MemoryRouter initialEntries={["/child"]}>
-        <MobilePageHeader
+        <H5PageHeader
           title="子页标题"
           parent="/parent"
           parentLabel="父页"
@@ -107,7 +107,7 @@ describe("H5 移动端钻取导航", () => {
     expect(screen.getByTestId("action")).toBeInTheDocument();
   });
 
-  it("useMobileListNavigation 导航到详情并记录父页路径", async () => {
+  it("useH5ListNavigation 导航到详情并记录父页路径", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={["/list?x=1"]}>

@@ -5,7 +5,7 @@ import { renderLight } from "@fixtures/render";
 import { BusinessActionModal } from "@/shared/ui/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
 import { Select } from "@/shared/ui/Select";
-import { useMobileModalSwipe } from "@h5/shared/hooks/useMobileModalSwipe";
+import { useH5ModalSwipe } from "@h5/shared/hooks/useH5ModalSwipe";
 import { DatePicker } from "antd";
 
 // 本文件局部覆盖 rc-motion：尊重传入的 visible（open=false 时弹层真正卸载），
@@ -60,7 +60,7 @@ describe("BusinessActionModal", () => {
     }));
     const outerCancel = vi.fn();
     const innerCancel = vi.fn();
-    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    function SwipeHandler() { useH5ModalSwipe(); return null; }
     try {
       renderLight(<><SwipeHandler />
         <BusinessActionModal open title="外层" onCancel={outerCancel}><div>外层内容</div></BusinessActionModal>
@@ -98,7 +98,7 @@ describe("BusinessActionModal", () => {
       addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
     }));
     const onCancel = vi.fn();
-    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    function SwipeHandler() { useH5ModalSwipe(); return null; }
     try {
       renderLight(<><SwipeHandler /><BusinessActionModal open title="触摸边界" onCancel={onCancel}>
         <div data-testid="gesture-area">滑动区域</div><input aria-label="输入内容" />
@@ -144,7 +144,7 @@ describe("BusinessActionModal", () => {
     }));
     const user = userEvent.setup();
     const onCancel = vi.fn();
-    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    function SwipeHandler() { useH5ModalSwipe(); return null; }
     try {
       renderLight(<><SwipeHandler /><BusinessActionModal open title="选择平台" onCancel={onCancel}>
         <div data-testid="gesture-area">滑动区域</div><Select placeholder="请选择平台" options={[{ value: "a", label: "平台甲" }]} />
@@ -166,7 +166,7 @@ describe("BusinessActionModal", () => {
       addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
     }));
     const onCancel = vi.fn();
-    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    function SwipeHandler() { useH5ModalSwipe(); return null; }
     try {
       renderLight(<><SwipeHandler /><BusinessActionModal open title="提交中" closable={false} confirmLoading onCancel={onCancel}>
         <div data-testid="gesture-area">滑动区域</div>
@@ -187,7 +187,7 @@ describe("BusinessActionModal", () => {
     }));
     const user = userEvent.setup();
     const onCancel = vi.fn();
-    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    function SwipeHandler() { useH5ModalSwipe(); return null; }
     try {
       renderLight(<><SwipeHandler /><BusinessActionModal open title="选择日期" onCancel={onCancel}>
         <div data-testid="gesture-area">滑动区域</div><DatePicker placeholder="请选择日期" />

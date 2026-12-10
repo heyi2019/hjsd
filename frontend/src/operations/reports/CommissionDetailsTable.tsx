@@ -16,7 +16,7 @@ export function CommissionDetailsTable({ row, personName }: { row: CommissionOrd
     <div className="ui-table-wrap commission-detail-container">
       <div className="commission-detail-table">
         <DataTable<CommissionRow & { detail_key: string }>
-          mobileSummary={["user_name", "profit_base", "rate"]}
+          h5Summary={["user_name", "profit_base", "rate"]}
           ariaLabel="分润明细"
           columns={arrange(columns)}
           rows={row.orders.map((detail, index) => ({ ...detail, detail_key: `${row.order_id}-${index}` }))}

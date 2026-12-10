@@ -1,4 +1,4 @@
-import { MobileInventoryLedger } from "@h5/business/inventory/InventoryPanel/MobileInventoryLedger";
+import { H5InventoryLedger } from "@h5/business/inventory/InventoryPanel/H5InventoryLedger";
 import { Button, Card, Dropdown } from "antd";
 import { useState, type ReactNode } from "react";
 import { DataTable, ExportButton, StatRow } from "../../../shared/ui";
@@ -117,7 +117,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       onCancel={cancelInlineEdit}
       saving={savingAccount}
       saveError={detail.saveError}
-      mobileEditFooter={mobile}
+      h5EditFooter={mobile}
     />
   </>);
   const toolbar = (
@@ -125,7 +125,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       expanded={filtersExpanded} onToggle={() => setFiltersExpanded((open) => !open)} />
   );
   if (mobile) return (<>
-    <MobileInventoryLedger list={list} detail={detail} toolbar={toolbar} stats={stats} emptyText={emptyText} createAction={createAction}
+    <H5InventoryLedger list={list} detail={detail} toolbar={toolbar} stats={stats} emptyText={emptyText} createAction={createAction}
       renderDetail={renderDetail} onLeaveDetail={(row) => void handleExpand(false, row)} />
   </>);
   return (

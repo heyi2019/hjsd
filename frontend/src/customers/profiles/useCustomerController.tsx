@@ -1,6 +1,6 @@
 import { Form } from "antd";
 import { useCustomerColumns } from "./useCustomerColumns";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useEffect, useRef, useState } from "react";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { customersApi } from "../../shared/api/customers.api";
@@ -12,14 +12,14 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { collectExtras } from "../shared/customer-form-extra";
 import type { CustomerDetailSelection } from "./CustomerDetailDrawer";
 
-export function useCustomerController({ active = true, focusId, load, mobileDetail = false, onStatusChanged }: {
+export function useCustomerController({ active = true, focusId, load, h5Detail = false, onStatusChanged }: {
   active?: boolean;
   focusId?: number;
   load: () => Promise<void>;
-  mobileDetail?: boolean;
+  h5Detail?: boolean;
   onStatusChanged?: () => void;
 }) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const fieldConfigResource = useOrderFormConfig("CUSTOMER");
   const { config: fieldConfig } = fieldConfigResource;
   const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
@@ -101,7 +101,7 @@ export function useCustomerController({ active = true, focusId, load, mobileDeta
     await load();
     onStatusChanged?.();
   };
-  const { columns, arrangeColumns } = useCustomerColumns({ mobile, mobileDetail, fieldConfigResource, fieldDefs, openDetail, requestMerge, changeStatus });
+  const { columns, arrangeColumns } = useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fieldDefs, openDetail, requestMerge, changeStatus });
 
   return {
     activeDefs, actionError: write.error, actionPending: write.pending,

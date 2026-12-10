@@ -11,8 +11,8 @@ import type { BusinessCenterEntryTab } from "../business/businessCenter";
 import { QuickAccess } from "./quick-access/QuickAccess";
 import { BusinessOverview } from "./overview/BusinessOverview";
 import { Notifications } from "./notifications/Notifications";
-import "@h5/workbench/MobileWorkbench.css";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import "@h5/workbench/H5Workbench.css";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { samePeriod, useWorkbenchSummary } from "./overview/useWorkbenchSummary";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { currentReportPeriod } from "../shared/lib/reportPeriod";
@@ -30,7 +30,7 @@ function currentGreeting() {
 
 export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onWorkbenchNavigate?: (path: string) => void; active?: boolean }) {
   const { displayName, username, dataOwnerKey, can } = useSession();
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const pendingSession = useRequestSession(`${dataOwnerKey}:${active}`);
   const [greeting, setGreeting] = useState(currentGreeting);
   useEffect(() => {
@@ -90,7 +90,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
     />
   );
   return (
-    <section className={mobile ? "ui-stack workbench-page mobile-workbench" : "ui-stack workbench-page"}>
+    <section className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
       <PageHeader title={`${greeting}，${displayName?.trim() || username}`} />
       <QuickAccess onNavigate={onNavigate} onCreated={() => void loadSummary()} />
 

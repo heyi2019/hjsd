@@ -84,7 +84,7 @@ export function FundsActionModal({
     loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
   return (
-    <Modal mobileCard title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={wrapClassName} open={open}
+    <Modal h5Card title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={wrapClassName} open={open}
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (!write.isPending()) onCancel(); }} footer={null}>
       <InlineError error={write.error} />

@@ -9,7 +9,7 @@ type ResizableModalProps = {
   getLayout?: (width: number) => string;
   /** 布局标识写入的属性名，默认是 data-modal-layout。 */
   layoutAttribute?: string;
-  mobileBreakpoint?: number;
+  h5Breakpoint?: number;
   minWidth?: number;
   minHeight?: number;
 };
@@ -19,7 +19,7 @@ export function ResizableModal({
   children,
   getLayout,
   layoutAttribute = "data-modal-layout",
-  mobileBreakpoint = 640,
+  h5Breakpoint = 640,
   minWidth = 520,
   minHeight = 360,
 }: ResizableModalProps) {
@@ -44,10 +44,10 @@ export function ResizableModal({
     return () => observer.disconnect();
   }, [getLayout, layoutAttribute]);
 
-  const isMobile = () => window.matchMedia(`(max-width: ${mobileBreakpoint}px)`).matches;
+  const isH5 = () => window.matchMedia(`(max-width: ${h5Breakpoint}px)`).matches;
 
   const startDrag = (event: PointerEvent<HTMLDivElement>) => {
-    if (isMobile() || event.pointerType !== "mouse" || event.button !== 0) return;
+    if (isH5() || event.pointerType !== "mouse" || event.button !== 0) return;
     if ((event.target as HTMLElement).closest("input, textarea, button, [role='combobox'], .ant-select, .ant-picker, .resizable-modal__resize-handle")) return;
     const shell = shellRef.current;
     const modal = shell?.closest<HTMLElement>(".ant-modal");
@@ -78,7 +78,7 @@ export function ResizableModal({
   };
 
   const startResize = (event: PointerEvent<HTMLElement>, direction: ResizeDirection) => {
-    if (isMobile() || event.button !== 0) return;
+    if (isH5() || event.button !== 0) return;
     const shell = shellRef.current;
     const modal = shell?.closest<HTMLElement>(".ant-modal");
     if (!shell || !modal) return;

@@ -24,7 +24,7 @@ import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSee
 import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
 import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
-import { useMobileModalSwipe } from "@h5/shared/hooks/useMobileModalSwipe";
+import { useH5ModalSwipe } from "@h5/shared/hooks/useH5ModalSwipe";
 
 let ui: ReturnType<typeof userEvent.setup>;
 
@@ -500,7 +500,7 @@ it("提号新建合作方后保留联系方式", async () => {
     view.unmount();
     const changedClose = vi.fn();
     renderLight(<CreateBusinessModal open onClose={changedClose} onCreated={() => undefined} initialOrderType="HS" />, { user: "admin" });
-    await ui.type(await screen.findByLabelText("游戏账号"), "mobile-account");
+    await ui.type(await screen.findByLabelText("游戏账号"), "h5-account");
     await ui.click(document.querySelector(".ant-modal-close") as Element);
     expect(await screen.findByText("放弃未保存的建单内容？")).toBeInTheDocument();
     expect(changedClose).not.toHaveBeenCalled();
@@ -561,7 +561,7 @@ it("提号新建合作方后保留联系方式", async () => {
       addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
     }));
     const onClose = vi.fn();
-    function SwipeHandler() { useMobileModalSwipe(); return null; }
+    function SwipeHandler() { useH5ModalSwipe(); return null; }
     try {
       renderLight(<><SwipeHandler /><CreateBusinessModal open onClose={onClose} onCreated={() => undefined} initialOrderType="HS" /></>, { user: "admin" });
       await screen.findByText("新建回收订单");

@@ -244,7 +244,7 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
         { title: "备注", dataIndex: ["detail", "note"] },
         { title: "操作", key: "actions", render: (_, row) => <button onClick={() => onCollect(row.id)}>登记收款</button> },
       ]}
-      mobileSummary={["id", "actions"]} rows={[{ id: 17, detail: { note: "现场结算" } }]}
+      h5Summary={["id", "actions"]} rows={[{ id: 17, detail: { note: "现场结算" } }]}
       expandable={{ expandRowByClick: true, expandedRowRender: () => <span>第 1 期</span> }}
       page={1} pageSize={10} total={1} onPageChange={() => {}}
     />);

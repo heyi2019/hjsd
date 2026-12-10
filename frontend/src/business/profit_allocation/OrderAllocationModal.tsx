@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
 import { InventoryAccountSummary } from "../shared/inventory/InventoryAccountSummary";
 import "./OrderAllocationModal.css";
-import "@h5/business/orders/MobileAllocationModal.css";
+import "@h5/business/orders/H5AllocationModal.css";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../shared/forms/configurable-field/context";
 import {
@@ -169,7 +169,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
   return (
     <>
     <BusinessActionModal
-      mobileCard
+      h5Card
       title={actionOrder ? `分润 · ${actionOrder.order_no}` : "分润"}
       fieldCount={21}
       open={allocationOpen}

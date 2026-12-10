@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useSession } from "../../../shared/state/session";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { type BusinessCenterEntryTab } from "../../businessCenter";
 import { useOrderDetailEditor } from "../../shared/order_detail/editing/use-order-detail-editor";
 import { useInventoryList } from "./useInventoryList";
@@ -10,7 +10,7 @@ import { useInventoryColumns } from "./useInventoryColumns";
 
 export function useInventoryController({ refreshKey = 0, active = true, initialAgeGtDays, initialKeyword, onNavigate }: { refreshKey?: number; active?: boolean; initialAgeGtDays?: number; initialKeyword?: string; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void }) {
   const { username } = useSession();
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
 
   // —— 列表域：加载 / 筛选 / 分页 / 排序 / 统计 / 派生行 / 导出 ——
   const list = useInventoryList({ active, refreshKey, initialAgeGtDays, initialKeyword });

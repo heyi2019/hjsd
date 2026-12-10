@@ -2,7 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { LogoutButton } from "@/settings/auth/LogoutButton";
 import { UserCenterPage } from "@/settings/auth/UserCenterPage";
 import { DEV_ROLES, useSession } from "@/shared/state/session";
-import { MobileNavLink, MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
+import { H5NavLink, H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import "./MyPage.css";
 import { navigation } from "@/app/navigation";
 import h5Version from "@h5/VERSION?raw";
@@ -15,20 +15,20 @@ function ProfileHome() {
     (entry.key === "operations" || entry.key === "settings") && (!entry.requiredPermission || can(entry.requiredPermission)),
   );
   return (
-    <section className="ui-stack mobile-drilldown-page mobile-profile mobile-profile--home" aria-label="我的">
-      <div className="mobile-profile__identity" aria-label="个人名片">
-        <span className="mobile-profile__avatar" aria-hidden="true">{Array.from(name)[0]}</span>
-        <div className="mobile-profile__identity-text">
+    <section className="ui-stack h5-drilldown-page h5-profile h5-profile--home" aria-label="我的">
+      <div className="h5-profile__identity" aria-label="个人名片">
+        <span className="h5-profile__avatar" aria-hidden="true">{Array.from(name)[0]}</span>
+        <div className="h5-profile__identity-text">
           <strong>{name}</strong>
           <span>{username} · {roleLabel}</span>
         </div>
       </div>
-      <nav className="mobile-page-menu" aria-label="个人与业务入口">
-        <MobileNavLink to="/me/account">用户中心</MobileNavLink>
-        {shortcuts.map((entry) => <MobileNavLink key={entry.key} to={`/${entry.key}`}>{entry.label}</MobileNavLink>)}
+      <nav className="h5-page-menu" aria-label="个人与业务入口">
+        <H5NavLink to="/me/account">用户中心</H5NavLink>
+        {shortcuts.map((entry) => <H5NavLink key={entry.key} to={`/${entry.key}`}>{entry.label}</H5NavLink>)}
         <LogoutButton className="profile-page__logout" />
       </nav>
-      <footer className="mobile-profile__footer" aria-label="版本与开发团队">V{h5Version.trim()} @宜游轩技术团队</footer>
+      <footer className="h5-profile__footer" aria-label="版本与开发团队">V{h5Version.trim()} @宜游轩技术团队</footer>
     </section>
   );
 }
@@ -40,12 +40,12 @@ function AccountScreen({ section }: { section: keyof typeof accountTitles }) {
   const parent = isOverview ? "/me" : "/me/account";
   const parentLabel = isOverview ? "我的" : "用户中心";
   return (
-    <section className="ui-stack mobile-drilldown-page mobile-profile" aria-label={accountTitles[section]}>
-      <MobilePageHeader title={accountTitles[section]} parent={parent} parentLabel={parentLabel} />
+    <section className="ui-stack h5-drilldown-page h5-profile" aria-label={accountTitles[section]}>
+      <H5PageHeader title={accountTitles[section]} parent={parent} parentLabel={parentLabel} />
       <UserCenterPage section={section} />
-      {isOverview && <nav className="mobile-page-menu" aria-label="账号设置">
-        <MobileNavLink to="/me/account/username">修改用户名</MobileNavLink>
-        <MobileNavLink to="/me/account/password">修改密码</MobileNavLink>
+      {isOverview && <nav className="h5-page-menu" aria-label="账号设置">
+        <H5NavLink to="/me/account/username">修改用户名</H5NavLink>
+        <H5NavLink to="/me/account/password">修改密码</H5NavLink>
       </nav>}
     </section>
   );

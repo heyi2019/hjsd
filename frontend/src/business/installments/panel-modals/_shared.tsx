@@ -2,7 +2,7 @@ import "@h5/business/installments/InstallmentActionModal.css";
 import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useOpenVersion } from "../../../shared/hooks/useOpenVersion";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import type { FormInstance } from "antd";
@@ -69,7 +69,7 @@ export function InstallmentActionModal({
   children,
 }: InstallmentActionModalProps) {
   const openVersion = useOpenVersion(open);
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const formId = useId();
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
@@ -93,8 +93,8 @@ export function InstallmentActionModal({
       open={open}
       onCancel={onCancel}
       footer={null}
-      mobileFooterAction={submitButton}
-      mobileCard={contractActionScopes.has(scope)}
+      h5FooterAction={submitButton}
+      h5Card={contractActionScopes.has(scope)}
       wrapClassName={mobile && contractActionScopes.has(scope) ? "h5-installment-action" : undefined}
     >
       <InlineError error={write.error} />

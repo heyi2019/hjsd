@@ -1,5 +1,5 @@
 import { Tabs, Typography } from "antd";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { OptionDictionarySection } from "../../shared/OptionDictionarySection";
 
 const dictionaries = [
@@ -9,7 +9,7 @@ const dictionaries = [
 ];
 
 export function IntermediaryPlatformSettingsPanel() {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   if (mobile) return <>
     <Typography.Paragraph type="secondary">统一维护资金明细相关业务字典；修改后会同步到回收、提号等建单表单。</Typography.Paragraph>
     <div className="ui-stack">

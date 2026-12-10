@@ -10,7 +10,7 @@ import { normalizeError, type NormalizedError } from "../../../../shared/api/cli
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../../../shared/hooks/useReferenceRefresh";
 import { useSession } from "../../../../shared/state/session";
-import { useMobileEditorFocus } from "@h5/settings/config_center/useMobileEditorFocus";
+import { useH5EditorFocus } from "@h5/settings/config_center/useH5EditorFocus";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../../../shared/ui";
 import "./GameTypeSettingsPanel.css";
 
@@ -21,7 +21,7 @@ function FocusLoadedEditor({ onReady }: { onReady: () => void }) {
 
 export function GameTypeSettingsPanel() {
   const { can } = useSession();
-  const { editorRef, focusEditor } = useMobileEditorFocus<HTMLDivElement>();
+  const { editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   const focusLoadedEditor = useCallback(() => {
     if (document.activeElement === editorRef.current) focusEditor();
   }, [editorRef, focusEditor]);
@@ -206,7 +206,7 @@ export function GameTypeSettingsPanel() {
           </PermissionGate>}>
         <DataTable<GameTypeOption>
           className="master-data-records"
-          mobileSummary={["name", "sort_order"]}
+          h5Summary={["name", "sort_order"]}
           size="small"
           rowKey="id"
           columns={columns.filter((column) => column.key !== "actions" || can("order-type.manage"))}

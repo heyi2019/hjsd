@@ -1,4 +1,4 @@
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useEffect, useMemo } from "react";
 import { poolsApi } from "../../../shared/api/pools.api";
 import { useReferenceList } from "../../../shared/hooks/useReferenceList";
@@ -35,7 +35,7 @@ function PaymentPoolField({ previous, configurable = false }: { previous?: numbe
 
 export function PayModal({ controller }: { controller: ContractTableController }) {
   const { employees, payForm, payTarget, paymentPermission, setPayTarget, submitPay, write } = controller;
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const amountField = (
     <CfgItem name="amount" label="本次实收" rules={requiredPositiveMoneyRules("本次实收")}>
       <MoneyInput />

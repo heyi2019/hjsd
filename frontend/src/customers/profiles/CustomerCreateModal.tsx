@@ -50,7 +50,7 @@ export function CustomerCreateModal({
   );
   return (
       <BusinessActionModal
-        mobileCard
+        h5Card
         title="新建客户"
         open={createOpen}
         closable={!pending}
@@ -59,7 +59,7 @@ export function CustomerCreateModal({
         wrapClassName="customer-create-modal customer-form-modal"
         fieldCount={6 + activeDefs.length}
         footer={createAction}
-        mobileFooterAction={createAction}
+        h5FooterAction={createAction}
       >
         <InlineError error={error} />
         <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />

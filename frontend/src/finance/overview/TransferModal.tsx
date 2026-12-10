@@ -1,4 +1,4 @@
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Input } from "antd";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -8,7 +8,7 @@ import type { FinancePageController } from "../controller/useFinancePageControll
 import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
 
 export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const { transferOpen, closeTransfer, transferForm, submitTransfer, write, pools, employees } = ctrl;
   return (
     <FundsActionModal

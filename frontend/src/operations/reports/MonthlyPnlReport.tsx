@@ -38,7 +38,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
   return (
     <ListPanelCard
       title="月度经营损益"
-      showMobileTitle
+      showH5Title
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
       primaryControl={showPicker && picker}
       filters={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
@@ -52,7 +52,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
         ]}
       />
       <DataTable<MonthlyPnlRow>
-        mobileSummary={["month", "net_profit", "sales_income", "cost"]}
+        h5Summary={["month", "net_profit", "sales_income", "cost"]}
         columns={arrangeMonthlyPnl(columns)}
         rows={sortedRows}
         loading={loading}

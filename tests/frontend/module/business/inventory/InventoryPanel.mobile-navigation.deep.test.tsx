@@ -128,7 +128,7 @@ async function openPanel(rows: Account[], user = "admin") {
   if (!window.matchMedia("(max-width: 640px)").matches) await screen.findByRole("table");
 }
 
-function mockMobileViewport() {
+function mockH5Viewport() {
   const media = window.matchMedia("(max-width: 640px)");
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
     ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media),
@@ -174,7 +174,7 @@ beforeEach(() => {
 
 describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   it("手机统计项可筛选在途成本", async () => {
-    mockMobileViewport();
+    mockH5Viewport();
     await openPanel([inStockRow]);
     await ui.click(await screen.findByRole("button", { name: /超7天库存账号/ }));
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, offset: 0 })));
@@ -193,7 +193,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
 
   });
   it.each(["admin", "operator", "employee", "finance", "auditor"])("手机点击库存进入详情，%s 只能在有权限的操作菜单中售出", async (user) => {
-    mockMobileViewport();
+    mockH5Viewport();
     const account = { ...inStockRow, game_type: "王者荣耀", stock_no: "KU_00001", inventory_age_days: 12 };
     vi.mocked(ordersApi.executionDetail).mockResolvedValue(activeStockDetail(account));
     await openPanel([account], user);
@@ -225,7 +225,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   });
 
   it("手机库存摘要和操作入口遵循隐藏列配置", async () => {
-    mockMobileViewport();
+    mockH5Viewport();
     const scope = { code: "INVENTORY", label: "库存中心" };
     const account = { ...inStockRow, stock_no: "KU_00001" };
     vi.mocked(ordersApi.executionDetail).mockResolvedValue(activeStockDetail(account));
@@ -246,7 +246,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   });
 
   it("手机返回库存列表时保留搜索、库龄和第二页的记录", async () => {
-    mockMobileViewport();
+    mockH5Viewport();
     const second = { ...inStockRow, id: 2, stock_no: "KU_00002", game_account: "acc-2", source_order_id: 22, source_order_no: "HS0022" };
     const ledger = vi.mocked(stocksApi.inventoryLedger);
     ledger.mockImplementation(async ({ offset }) => {
@@ -276,7 +276,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   });
 
   it("手机直达库存详情时能加载当前列表页之外的账号并返回列表", async () => {
-    mockMobileViewport();
+    mockH5Viewport();
     const account = { ...inStockRow, id: 2, stock_no: "KU_00002", game_account: "acc-target", source_order_id: 22, source_order_no: "HS0022" };
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([{
       account: inStockRow,
@@ -299,7 +299,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     { inventoryStatus: "IN_STOCK", orderStatus: "COMPLETED" },
     { inventoryStatus: "OUT_OF_STOCK", orderStatus: "ACTIVE" },
   ])("手机直达已离开库存台账的 $inventoryStatus / $orderStatus 记录没有操作入口", async ({ inventoryStatus, orderStatus }) => {
-    mockMobileViewport();
+    mockH5Viewport();
     const account = { ...inStockRow, id: 2, inventory_status: inventoryStatus, source_order_id: 28, source_order_no: "HS0028" };
     const execution = activeStockDetail(account);
     execution.orders = [{ ...execution.orders[0], order_id: 22, order_no: "HS0022", status: orderStatus }];
@@ -317,7 +317,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   });
 
   it("手机库存空结果可清空搜索和深链库龄，按原排序查看第一页", async () => {
-    mockMobileViewport();
+    mockH5Viewport();
     const ledger = vi.mocked(stocksApi.inventoryLedger);
     const item = {
       account: inStockRow,
@@ -350,7 +350,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
   });
 
   it("手机库存空结果区分真实空库和查询失败，两者均无清空入口", async () => {
-    mockMobileViewport();
+    mockH5Viewport();
     const ledger = vi.mocked(stocksApi.inventoryLedger);
     ledger.mockResolvedValue(inventoryLedgerResponse([]) as never);
     renderInventory("employee");

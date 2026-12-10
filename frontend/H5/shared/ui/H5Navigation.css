@@ -1,0 +1,71 @@
+.h5-drilldown-page {
+  min-width: 0;
+}
+
+.h5-drilldown-page__header,
+.h5-page-menu__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--sz-48);
+}
+
+.h5-drilldown-page__back {
+  display: grid;
+  place-items: center;
+  min-width: var(--ui-control-height);
+  min-height: var(--ui-control-height);
+  color: var(--color-primary-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.h5-drilldown-page__header > .ui-page-header__title {
+  margin-inline-end: auto;
+}
+
+.h5-page-menu {
+  display: grid;
+  background: var(--glass);
+  border: var(--border-w) solid var(--glass-border);
+  border-radius: var(--radius-lg);
+}
+
+.h5-page-menu__link {
+  justify-content: space-between;
+  padding-inline: var(--space-4);
+  font: var(--font-body-s);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.h5-page-menu__link + .h5-page-menu__link {
+  border-block-start: var(--border-w) solid var(--glass-border);
+}
+
+.h5-page-menu__link .anticon {
+  color: var(--color-text-secondary);
+}
+
+.h5-drilldown-page .profile-page__logout {
+  align-self: flex-start;
+}
+
+:is(.h5-settings, .h5-profile) .h5-drilldown-page__header {
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--color-primary) 20%, var(--color-antd-bg-container)),
+    var(--color-antd-bg-container));
+  padding-inline: var(--space-1) var(--space-3);
+}
+
+:is(.h5-settings, .h5-profile) .h5-page-menu {
+  background: var(--color-antd-bg-container);
+  border-radius: var(--radius-14);
+}
+
+:is(.h5-settings, .h5-profile) .h5-page-menu__link {
+  gap: var(--space-3);
+  padding-inline: var(--space-3);
+}

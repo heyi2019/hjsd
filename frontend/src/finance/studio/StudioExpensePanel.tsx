@@ -101,7 +101,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
 
   return (
     <>
-      <ListPanelCard className="studio-expense-shell" title="工作室运营" showMobileTitle filterClassName="studio-expense-filters" filterLayout="flex"
+      <ListPanelCard className="studio-expense-shell" title="工作室运营" showH5Title filterClassName="studio-expense-filters" filterLayout="flex"
         activeFilterCount={Number(Boolean(category))}
         createAction={
           <PermissionButton
@@ -151,7 +151,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
         }
       >
         <DataTable<Cashflow>
-          mobileSummary={["category", "amount", "direction", "occurred_on"]}
+          h5Summary={["category", "amount", "direction", "occurred_on"]}
           columns={columns.filter((column) => column.key !== "actions" || can("deposit.post"))}
           rows={error ? [] : flows}
           page={page}

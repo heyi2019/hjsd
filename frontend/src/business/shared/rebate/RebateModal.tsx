@@ -23,7 +23,7 @@ export function InventoryRebateModal(props: {
   return (
     <>
     <BusinessActionModal
-      mobileCard
+      h5Card
       title="登记返点"
       fieldCount={3 + customFieldCount}
       open={open}

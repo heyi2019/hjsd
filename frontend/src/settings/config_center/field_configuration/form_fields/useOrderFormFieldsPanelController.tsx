@@ -6,7 +6,7 @@ import { normalizeError } from "../../../../shared/api/client";
 import { useOptionSet } from "../../../../shared/lib/optionSets";
 import { buildGroupedScopeOptions, useFormScopes } from "../../shared/formScopes";
 import { distinguishFieldLabels } from "../../shared/fieldOptionLabels";
-import { useMobileEditorFocus } from "@h5/settings/config_center/useMobileEditorFocus";
+import { useH5EditorFocus } from "@h5/settings/config_center/useH5EditorFocus";
 import {
   FIXED_LABEL_FIELD_KEYS,
   isManagedOptionField,
@@ -30,7 +30,7 @@ export function useOrderFormFieldsPanelController({
   onConfigureCustomerSource,
 }: OrderFormFieldsPanelProps = {}) {
   const editorFormId = "order-form-field-editor";
-  const { editorRef, focusEditor } = useMobileEditorFocus<HTMLDivElement>();
+  const { editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   // 字段类型必须来自后端词典。
   const fieldTypeOptions = useOptionSet("FIELD_TYPE") ?? [];
   // 作用域清单以后端注册表为唯一事实源。

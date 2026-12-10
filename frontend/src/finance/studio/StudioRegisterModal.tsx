@@ -56,7 +56,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active).length;
   return (
       <BusinessActionModal
-        mobileCard
+        h5Card
         size="compact"
         fieldCount={7 + customFieldCount}
         wrapClassName="studio-ledger-modal"

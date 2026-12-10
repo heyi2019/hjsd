@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 
 type ChangeListener = (event: { matches: boolean }) => void;
 
@@ -35,33 +35,33 @@ function installMatchMedia(initial: boolean) {
   };
 }
 
-describe("useMobileViewport", () => {
+describe("useH5Viewport", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("matchMedia 命中移动端断点时返回 true", () => {
     installMatchMedia(true);
-    const { result } = renderHook(() => useMobileViewport());
+    const { result } = renderHook(() => useH5Viewport());
     expect(result.current).toBe(true);
   });
 
   it("matchMedia 未命中时返回 false", () => {
     installMatchMedia(false);
-    const { result } = renderHook(() => useMobileViewport());
+    const { result } = renderHook(() => useH5Viewport());
     expect(result.current).toBe(false);
   });
 
   it("enabled=false 时恒返回 false，且不创建 matchMedia 监听", () => {
     const media = installMatchMedia(true);
-    const { result } = renderHook(() => useMobileViewport(false));
+    const { result } = renderHook(() => useH5Viewport(false));
     expect(result.current).toBe(false);
     expect(media.matchMedia).not.toHaveBeenCalled();
   });
 
   it("视口跨断点时通过 change 事件实时同步判定", () => {
     const media = installMatchMedia(false);
-    const { result } = renderHook(() => useMobileViewport());
+    const { result } = renderHook(() => useH5Viewport());
     expect(result.current).toBe(false);
 
     act(() => media.fireChange(true));

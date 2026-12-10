@@ -206,7 +206,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
 
   return (
     <BusinessActionModal
-      mobileCard
+      h5Card
       title={title}
       fieldCount={21}
       open={open}

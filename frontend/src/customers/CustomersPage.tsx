@@ -1,11 +1,11 @@
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Tabs } from "antd";
 import { useEffect, useState } from "react";
 import { MemoryRouter, useInRouterContext, useMatch } from "react-router-dom";
 import { CustomerLeadPanel } from "./leads/CustomerLeadPanel";
 import "./CustomersPage.css";
-import "@h5/customers/MobileCustomerLists.css";
-import "@h5/customers/MobileCustomerForms.css";
+import "@h5/customers/H5CustomerLists.css";
+import "@h5/customers/H5CustomerForms.css";
 import { CustomerPanel } from "./profiles/CustomerPanel";
 import { CounterpartyPanel } from "./counterparty/CounterpartyPanel";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
@@ -33,7 +33,7 @@ function CustomersPageContent({
   customerOrderFilter,
   onClearCustomerOrderFilter,
 }: CustomersPageProps) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const counterpartyDetail = useMatch("/customers/counterparties/:id");
   const leadDetail = useMatch("/customers/leads/:id");
   const customerDetail = useMatch("/customers/profiles/:id");
@@ -68,7 +68,7 @@ function CustomersPageContent({
   const waitingForPeriod = active && !periodState.ready && !periodState.error;
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
-    <section className={mobile ? "ui-stack mobile-customers" : "ui-stack"}>
+    <section className={mobile ? "ui-stack h5-customers" : "ui-stack"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       <Tabs
         className="ui-center-tabs"

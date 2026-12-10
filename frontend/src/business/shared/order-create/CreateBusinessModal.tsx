@@ -17,7 +17,7 @@ import { RecoveryFeeSection } from "./recovery/RecoveryFeeSection";
 import { ThOrderSection } from "./th/ThOrderSection";
 import { DgOrderSection } from "./dg/DgOrderSection";
 import "./CreateBusinessModal.css";
-import "@h5/business/shared/order-create/MobileCreateBusinessModal.css";
+import "@h5/business/shared/order-create/H5CreateBusinessModal.css";
 import { buildCreateOrderPayload } from "./create/submit-helpers";
 import { useCreateBusinessLookups } from "./create/useCreateBusinessLookups";
 import { useCreateDraftBaseline } from "./create/useCreateDraftBaseline";
@@ -200,7 +200,7 @@ export function CreateBusinessModal(props: {
   return (
     <>
     <BusinessActionModal
-      mobileCard
+      h5Card
       title={<span className="resizable-modal__drag-handle">{modalTitle}</span>}
       wrapClassName="order-create-modal"
       fieldCount={21}

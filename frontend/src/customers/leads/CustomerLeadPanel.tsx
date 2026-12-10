@@ -1,10 +1,10 @@
 import { MemoryRouter, useInRouterContext, useLocation, useMatch } from "react-router-dom";
-import { MobilePartyList } from "@h5/customers/MobilePartyList";
-import { MobileLeadDetail } from "@h5/customers/MobileLeadDetail";
-import { useMobileListNavigation } from "@h5/shared/ui/useMobileListNavigation";
+import { H5PartyList } from "@h5/customers/H5PartyList";
+import { H5LeadDetail } from "@h5/customers/H5LeadDetail";
+import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { columnKey } from "../../shared/lib/listColumns";
-import { mobileCustomerColumns } from "@h5/customers/mobileCustomerColumns";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { h5CustomerColumns } from "@h5/customers/h5CustomerColumns";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
@@ -36,11 +36,11 @@ export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
   return routed ? <CustomerLeadPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CustomerLeadPanelContent {...props} /></MemoryRouter>;
 }
 function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreatedPeriod, createdPicker }: CustomerLeadPanelProps) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const match = useMatch("/customers/leads/:id");
   const location = useLocation();
-  const openMobile = useMobileListNavigation(mobile ? match?.pathname : undefined);
-  const mobileId = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
+  const openH5 = useH5ListNavigation(mobile ? match?.pathname : undefined);
+  const h5Id = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
   const [detailRevision, setDetailRevision] = useState(0);
   const { can } = useSession();
   const canActOnLead = can("customer.create") || can("customer.update");
@@ -103,9 +103,9 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
     </CompactActions>
   );
-  const mobileColumns = new Set(arrangeColumns(columns).map(columnKey));
+  const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
   return <section className="ui-stack">
-    <div hidden={Boolean(mobileId)}><ListPanelCard
+    <div hidden={Boolean(h5Id)}><ListPanelCard
       title="客户需求池"
       className="customer-lead-shell"
       filterClassName="customer-list-filters"
@@ -135,13 +135,13 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         <StatRow items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
-      {mobile ? <MobilePartyList rows={error ? [] : rows} name={(row) => mobileColumns.has("customer_display_name") ? row.customer_display_name || String(row.customer_id) : "需求详情"} number={(row) => mobileColumns.has("lead_no") ? row.lead_no : ""}
-        statusSet="LEAD_STATUS" showStatus={mobileColumns.has("status")} profit={(row) => row.order_profit} profitLabel="订单利润" loading={loading}
+      {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => h5Columns.has("customer_display_name") ? row.customer_display_name || String(row.customer_id) : "需求详情"} number={(row) => h5Columns.has("lead_no") ? row.lead_no : ""}
+        statusSet="LEAD_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.order_profit} profitLabel="订单利润" loading={loading}
         emptyText={error ? "客户需求数据不可用，请点击重新加载" : "暂无客户需求"} page={page} pageSize={pageSize} total={error ? 0 : total}
-        onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onOpen={(row) => openMobile(`/customers/leads/${row.id}`)} /> : (
+        onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onReload={() => void load()} onOpen={(row) => openH5(`/customers/leads/${row.id}`)} /> : (
       <DataTable<Lead>
-        mobileSummary={["customer_display_name", "status", "lead_no", "budget", "list_profit", "actions"]}
-        columns={mobile ? mobileCustomerColumns(arrangeColumns(columns).filter((column) => column.key !== "actions" || canActOnLead), "订单利润", row => row.order_profit) : arrangeColumns(columns)}
+        h5Summary={["customer_display_name", "status", "lead_no", "budget", "list_profit", "actions"]}
+        columns={mobile ? h5CustomerColumns(arrangeColumns(columns).filter((column) => column.key !== "actions" || canActOnLead), "订单利润", row => row.order_profit) : arrangeColumns(columns)}
         rows={error ? [] : rows}
         loading={loading}
         page={page}
@@ -157,10 +157,10 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       />
       )}
     </ListPanelCard></div>
-    {mobileId && <MobileLeadDetail key={`${mobileId}:${detailRevision}`} id={mobileId} parent={location.state?.mobileParent ?? `/customers${location.search}`} fieldDefs={Object.values(config).filter((field) => field.is_custom)}
+    {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={location.state?.h5Parent ?? `/customers${location.search}`} fieldDefs={Object.values(config).filter((field) => field.is_custom)}
       actions={leadActions} />}
     {createOpen ? <BusinessActionModal
-      mobileCard
+      h5Card
       wrapClassName="customer-form-modal"
       title={editTarget ? "补充需求资料" : "新增客户需求"}
       fieldCount={6 + activeExtraCount}
@@ -169,7 +169,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; customerSearch.close(); write.clearError(); createForm.resetFields(); setCreateOpen(false); }}
       footer={null}
-      mobileFooterAction={createAction}
+      h5FooterAction={createAction}
     >
       <InlineError error={write.error} />
       {employeeBanner}
@@ -192,13 +192,13 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       </FieldConfigContext.Provider>
     </BusinessActionModal> : null}
     {closeTarget ? <BusinessActionModal
-      mobileCard
+      h5Card
       wrapClassName="customer-form-modal"
       title="关闭客户需求" fieldCount={2 + countExtra(closeConfig.config)} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); closeForm.resetFields(); setCloseTarget(null); }}
       footer={null}
-      mobileFooterAction={closeActions}
+      h5FooterAction={closeActions}
     >
       <InlineError error={write.error} />
       {employeeBanner}
@@ -222,13 +222,13 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       </SectionLabelsContext.Provider></FieldConfigContext.Provider>
     </BusinessActionModal> : null}
     {convertTarget ? <BusinessActionModal
-      mobileCard
+      h5Card
       wrapClassName="customer-form-modal"
       title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + countExtra(convertConfig.config)} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); convertCustomerSearch.close(); convertForm.resetFields(); setConvertTarget(null); }}
       footer={null}
-      mobileFooterAction={convertActions}
+      h5FooterAction={convertActions}
     >
       <InlineError error={write.error} />
       {employeeBanner}

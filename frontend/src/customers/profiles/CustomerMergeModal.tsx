@@ -1,4 +1,4 @@
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Form, Input } from "antd";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { customersApi } from "../../shared/api/customers.api";
@@ -21,7 +21,7 @@ export function CustomerMergeModal({
   onCancel: () => void;
   onMerged: () => Promise<void>;
 }) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const formId = useId();
   const [mergeForm] = Form.useForm();
   const [candidates, setCandidates] = useState<CustomerOption[] | null>(null);
@@ -98,7 +98,7 @@ export function CustomerMergeModal({
   );
   return (
       <BusinessActionModal
-        mobileCard
+        h5Card
         wrapClassName="customer-form-modal customer-merge-modal"
         title={mergeTarget ? `合并客户 · ${mergeTarget.customer_no}` : "合并客户"}
         open={Boolean(mergeTarget)}
@@ -106,7 +106,7 @@ export function CustomerMergeModal({
         maskClosable={!write.pending}
         onCancel={() => { if (!write.isPending()) cancel(); }}
         footer={null}
-        mobileFooterAction={mergeActions}
+        h5FooterAction={mergeActions}
       >
         <InlineError error={write.error} />
         <ErrorBanner error={candidateError} retrying={candidateLoading} onRetry={() => {

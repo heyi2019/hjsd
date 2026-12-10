@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Form, Input } from "antd";
 import type { FormInstance } from "antd";
 import type { Customer } from "../../shared/api/types/customers";
@@ -28,7 +28,7 @@ export function CustomerEditModal({
   onCancel: () => void;
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const formId = useId();
   const sources = useOptionSetResource("CUSTOMER_SOURCE");
   const saveAction = (
@@ -38,7 +38,7 @@ export function CustomerEditModal({
   );
   return (
       <BusinessActionModal
-        mobileCard
+        h5Card
         wrapClassName="customer-form-modal"
         title={editTarget ? `编辑客户 · ${editTarget.customer_no}` : "编辑客户"}
         fieldCount={7 + activeDefs.length}
@@ -47,7 +47,7 @@ export function CustomerEditModal({
         maskClosable={!pending}
         onCancel={onCancel}
         footer={null}
-        mobileFooterAction={saveAction}
+        h5FooterAction={saveAction}
         destroyOnHidden
       >
         <InlineError error={error} />

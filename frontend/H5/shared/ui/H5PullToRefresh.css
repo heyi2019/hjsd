@@ -1,0 +1,38 @@
+.h5-ptr__indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  height: 0;
+  transition: height 0.15s ease;
+  color: var(--color-text-secondary, #8c8c8c);
+  font-size: var(--fs-caption-1, 12px);
+  user-select: none;
+}
+
+.h5-ptr__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+  white-space: nowrap;
+}
+
+/* 移动端列表骨架屏卡片 */
+.h5-list-skeleton__card {
+  padding: var(--space-3, 12px);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-antd-bg-container, #fff);
+  margin-bottom: var(--space-2, 8px);
+}
+
+/* 移动端列表空态/错误态里的「重新加载」文本按钮 */
+.h5-list-retry {
+  display: inline-block;
+  margin-inline-start: var(--space-1, 4px);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary, #1677ff);
+  font: inherit;
+  cursor: pointer;
+}

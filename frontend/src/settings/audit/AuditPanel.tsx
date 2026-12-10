@@ -266,7 +266,7 @@ export function AuditPanel() {
             onChange={(value) => setToDate(value?.format("YYYY-MM-DD") ?? "")}
           />
         </>}>
-        <DataTable<AuditLogRow> className="settings-summary-records audit-records" mobileSummary={["action", "occurred_at", "actor"]} scroll={{ x: 900 }}
+        <DataTable<AuditLogRow> className="settings-summary-records audit-records" h5Summary={["action", "occurred_at", "actor"]} scroll={{ x: 900 }}
           columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : hasFilters ? <div>
             <div>没有符合条件的审计记录，请调整筛选条件</div>
             <Button type="link" onClick={() => { setConfigItem(""); setEntityType(""); setEntityId(""); setAction(""); setActor(""); setFromDate(""); setToDate(""); setPage(1); }}>清空审计筛选条件</Button>

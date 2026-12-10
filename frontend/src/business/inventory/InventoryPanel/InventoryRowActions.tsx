@@ -4,7 +4,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { Account } from "../../../shared/api/types/accounts";
 import { PermissionButton } from "../../../shared/ui";
 import { canSellInventory, isEditableAccountType } from "../../shared/inventory/inventory-logic";
-import { MobileOrderActions, type OrderRowAction } from "@h5/business/shared/MobileOrderActions";
+import { H5OrderActions, type OrderRowAction } from "@h5/business/shared/H5OrderActions";
 import { authorizedOrderOperationItems } from "../../shared/operations/menu";
 import { operationMenuItems, type InventoryActionKey } from "./helpers";
 import type { InventoryOrderRow } from "./types";
@@ -68,7 +68,7 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
 
   const refreshOperations = () => { if (operations.length) void context.loadExecution(account, true); };
   if (context.mobile) {
-    return <MobileOrderActions actions={[...sale, ...operationActions, ...otherActions]} onOpen={refreshOperations} />;
+    return <H5OrderActions actions={[...sale, ...operationActions, ...otherActions]} onOpen={refreshOperations} />;
   }
   const menu = operationActions.length ? <Dropdown
     trigger={["click"]} placement="bottomLeft"

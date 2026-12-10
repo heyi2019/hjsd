@@ -211,7 +211,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {!action && <InlineError error={write.error} />}
     {unknownOrders.length > 0 && <Alert type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={<details><summary>查看 {unknownOrders.length} 笔待处理订单</summary><Space wrap>{unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}</Space></details>} />}
     {!loading && !error && <Space wrap>应发 <MoneyText value={total(rows, "payable")} />　已发 <MoneyText value={total(rows, "paid")} />　待发 <MoneyText value={total(rows, "remaining")} /></Space>}
-    <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={columns} page={1} pageSize={20} total={displayRows.length} onPageChange={() => {}} mobileSummary={["user_name", "payable", "remaining", "status"]}
+    <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={columns} page={1} pageSize={20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
       expandable={{ expandedRowRender: row => <div className="payroll-detail">
         {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
         <Typography.Title level={3} className="ui-section-heading">订单分润</Typography.Title>

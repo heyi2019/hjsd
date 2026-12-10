@@ -1,6 +1,6 @@
-import { MobilePageHeader } from "@h5/shared/ui/MobileNavigation";
+import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { counterpartiesApi } from "../../shared/api/customers.api";
@@ -27,7 +27,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   onClose: () => void;
   onRequestEdit: (target: Counterparty) => void;
 }) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const request = useLatestRequest();
   const [state, setState] = useState<{
     selection: CounterpartyDetailSelection;
@@ -91,7 +91,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           <h3 className="ui-title-spaced customer-detail__section-title">成单明细</h3>
           <DataTable
             rowKey="order_id"
-            mobileSummary={["order_no", "status", "trade_date", "profit"]}
+            h5Summary={["order_no", "status", "trade_date", "profit"]}
             columns={[
               { title: "订单", dataIndex: "order_no" },
               { title: "业务", render: (_value, row) => orderTypeLabel(row.order_type) },
@@ -130,9 +130,9 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           </>
         ) : null}
   </>);
-  if (inline) return selection ? <section className="mobile-customer-detail mobile-drilldown-page">
-    <MobilePageHeader title="合作方详情" parent={parent} parentLabel="合作方列表" />
-    {detailData && <div className="mobile-customer-detail__actions">{renderActions?.(detailData)}</div>}
+  if (inline) return selection ? <section className="h5-customer-detail h5-drilldown-page">
+    <H5PageHeader title="合作方详情" parent={parent} parentLabel="合作方列表" />
+    {detailData && <div className="h5-customer-detail__actions">{renderActions?.(detailData)}</div>}
     {content}
   </section> : null;
   return (

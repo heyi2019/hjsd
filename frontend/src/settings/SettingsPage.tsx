@@ -10,18 +10,18 @@
  * 故 SETTINGS_TAB_ORDER 不含该项。 */
 import { Tabs } from "antd";
 import { useEffect, useState } from "react";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../shared/state/session";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "./configCatalog";
 import { PANEL_REGISTRY } from "./panels/panelRegistry";
-import { MobileSettings } from "@h5/settings/MobileSettings";
+import { H5Settings } from "@h5/settings/H5Settings";
 import { ConfigCenterPanel } from "./config_center/ConfigCenterPanel";
 import "./SettingsPage.css";
 
 /** 设置页左侧页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */
 export function SettingsPage({ active = true }: { active?: boolean } = {}) {
   const { can } = useSession();
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const [compact, setCompact] = useState(false);
   const [activeTab, setActiveTab] = useState("business-dictionary");
 
@@ -53,7 +53,7 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
     ...standaloneTabs.filter((t) => t.key !== "business-dictionary"),
   ];
 
-  if (mobile) return active ? <MobileSettings items={items} /> : null;
+  if (mobile) return active ? <H5Settings items={items} /> : null;
 
   return (
     <section className="ui-stack">

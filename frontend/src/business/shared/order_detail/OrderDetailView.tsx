@@ -24,7 +24,7 @@ import type {
 import type { OrderDraft } from "./editing/editor-types";
 import type { PartyAddition } from "./editing/editor-types";
 import "./OrderDetail.css";
-import "@h5/business/shared/order_detail/MobileOrderDetail.css";
+import "@h5/business/shared/order_detail/H5OrderDetail.css";
 
 type OrderDetailViewProps = {
   meta: OrderDetailMeta;
@@ -54,7 +54,7 @@ type OrderDetailViewProps = {
   onSave?: () => void;
   onCancel?: () => void;
   saving?: boolean;
-  mobileEditFooter?: boolean;
+  h5EditFooter?: boolean;
 };
 
 /** 详情容器：只负责「板块怎么摆」，板块内部各自独立成文件（见 OrderDetail*.tsx）。
@@ -87,7 +87,7 @@ export function OrderDetailView({
   onSave,
   onCancel,
   saving,
-  mobileEditFooter,
+  h5EditFooter,
 }: OrderDetailViewProps) {
   const [cashflowBusy, setCashflowBusy] = useState(false);
   const creationType = detail?.orders.find((order) => order.order_no === meta.sourceOrderNo)?.order_type;
@@ -148,8 +148,8 @@ export function OrderDetailView({
               operatorUsername={operatorUsername}
             />
           </fieldset>
-          {mobileEditFooter
-            ? createPortal(<div className="order-detail__mobile-footer">{actions}</div>, document.body)
+          {h5EditFooter
+            ? createPortal(<div className="order-detail__h5-footer">{actions}</div>, document.body)
             : <div className="order-detail__footer">{actions}</div>}
         </div>
       </ConfigProvider>

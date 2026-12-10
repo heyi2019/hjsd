@@ -111,7 +111,7 @@ export function OrderFormFieldsPanel({
         </div>
         <DataTable<OrderFormField>
           className="settings-summary-records"
-          mobileSummary={["label", "field_key", "section", "is_active"]}
+          h5Summary={["label", "field_key", "section", "is_active"]}
           key={activeType}
           columns={showFieldKeys ? columns : columns.filter((column) => column.key !== "field_key")}
           rows={visibleRows}

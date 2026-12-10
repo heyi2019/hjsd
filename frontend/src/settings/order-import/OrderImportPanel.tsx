@@ -57,7 +57,7 @@ export function OrderImportPanel() {
         {preview && <>
           <Alert type={blocked ? "warning" : "info"} showIcon message={blocked ? "预检发现问题，请修正文件后重新预检" : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
           {preview.detail_errors.map((item, index) => <Alert key={`${item.sheet}-${item.row}-${index}`} type="error" message={`${item.sheet}${item.row ? ` 第 ${item.row} 行` : ""}：${item.message}`} />)}
-          <DataTable<ImportRow> mobileSummary={["position", "order_no", "action", "issues"]}
+          <DataTable<ImportRow> h5Summary={["position", "order_no", "action", "issues"]}
             size="small" rowKey={(row) => `${row.sheet}-${row.row}`} rows={preview.rows} page={1} pageSize={20} total={preview.rows.length} onPageChange={() => undefined} scroll={{ x: 700 }} columns={[
             { title: "位置", key: "position", render: (_, row) => `${row.sheet} 第 ${row.row} 行` },
             { title: "订单号", dataIndex: "order_no" },
@@ -68,7 +68,7 @@ export function OrderImportPanel() {
         {result && <Alert type="success" showIcon message={`导入完成：新建 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`} description={<span>库存新增 {result.inventories_created}；操作新增 {result.events_created}、匹配 {result.events_matched}；资金新增 {result.cashflows_created}、匹配 {result.cashflows_matched}；返点新增 {result.rebates_created}、更新 {result.rebates_updated}。{result.cashflows_renumbered.length > 0 && <> 流水编号对应：{result.cashflows_renumbered.map((item) => `${item.source} → ${item.current}`).join("、")}。</>}</span>} />}
         <Typography.Title level={3} className="ui-section-heading">导入记录</Typography.Title>
         <ErrorBanner error={historyError ? { message: historyError } : null} onRetry={historyUnavailable ? () => void refreshHistory() : undefined} retrying={historyLoading} />
-        <DataTable<ImportHistory> className="settings-summary-records" mobileSummary={["file_name", "imported_at", "status", "actions"]}
+        <DataTable<ImportHistory> className="settings-summary-records" h5Summary={["file_name", "imported_at", "status", "actions"]}
           size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
           page={1} pageSize={10} total={history.length} onPageChange={() => undefined} emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : "暂无导入记录"} scroll={{ x: 820 }} columns={[
             { title: "导入时间", dataIndex: "imported_at", render: (value: string) => value.replace("T", " ").slice(0, 16) },

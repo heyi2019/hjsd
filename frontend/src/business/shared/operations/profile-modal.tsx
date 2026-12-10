@@ -14,7 +14,7 @@ import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
 import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import "./profile-modal.css";
-import "@h5/business/shared/operations/MobileProfileImages.css";
+import "@h5/business/shared/operations/H5ProfileImages.css";
 
 export type OrderProfileTarget = {
   account: Account;
@@ -149,7 +149,7 @@ export function OrderProfileModal({
     <BusinessActionModal
       fieldCount={target.mode === "images" ? 1 : 2}
       width={900}
-      mobileCard
+      h5Card
       open={Boolean(target)}
       title={target.mode === "images" ? "作图" : "描述"}
       okText={hasExisting && !editing ? "编辑" : "保存"}

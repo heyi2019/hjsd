@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { MemoryRouter, useInRouterContext, useLocation, useMatch, useNavigate } from "react-router-dom";
-import { MobilePartyList } from "@h5/customers/MobilePartyList";
-import { useMobileListNavigation } from "@h5/shared/ui/useMobileListNavigation";
+import { H5PartyList } from "@h5/customers/H5PartyList";
+import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { columnKey } from "../../shared/lib/listColumns";
-import { mobileCustomerColumns } from "@h5/customers/mobileCustomerColumns";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { h5CustomerColumns } from "@h5/customers/h5CustomerColumns";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../shared/ui/SearchInput";
@@ -34,13 +34,13 @@ export function CounterpartyPanel(props: CounterpartyPanelProps) {
   return routed ? <CounterpartyPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CounterpartyPanelContent {...props} /></MemoryRouter>;
 }
 function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onClearCreatedPeriod, createdPicker }: CounterpartyPanelProps) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const match = useMatch("/customers/counterparties/:id");
   const location = useLocation();
   const navigate = useNavigate();
-  const openMobile = useMobileListNavigation(mobile ? match?.pathname : undefined);
-  const mobileId = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
-  const mobileSelection = useMemo(() => mobileId ? { id: mobileId } : null, [mobileId]);
+  const openH5 = useH5ListNavigation(mobile ? match?.pathname : undefined);
+  const h5Id = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
+  const h5Selection = useMemo(() => h5Id ? { id: h5Id } : null, [h5Id]);
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS");
   const { statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
@@ -94,7 +94,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
       key: "actions",
       render: (_v, row) => (
         <Space size={2}>
-          {!mobileSelection && <PermissionButton permission="counterparty.read" size="small" onClick={() => void openDetail(row.id, row)}>
+          {!h5Selection && <PermissionButton permission="counterparty.read" size="small" onClick={() => void openDetail(row.id, row)}>
             详情
           </PermissionButton>}
           <PermissionButton permission="counterparty.manage" size="small" disabled={row.status !== "ACTIVE"} onClick={() => { setEditTarget(row); }}>
@@ -113,7 +113,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
               await counterpartiesApi.setStatus(row.id, row.status !== "ACTIVE");
               appMessage.success(row.status === "ACTIVE" ? "合作方已拉黑，历史关系保留" : "合作方已解除拉黑");
               await load();
-              if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true });
+              if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true });
             }}
           >
             {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
@@ -122,10 +122,10 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
       ),
     },
   ];
-  const mobileColumns = new Set(arrangeColumns(columns).map(columnKey));
+  const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
   return (
     <>
-      <div hidden={Boolean(mobileSelection)}><ListPanelCard
+      <div hidden={Boolean(h5Selection)}><ListPanelCard
         title="合作方"
         filterClassName="counterparty-filter-bar"
         activeFilterCount={[createdPeriod, statusFilter, creatorFilter.length].filter(Boolean).length}
@@ -157,14 +157,15 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           </>
         }
       >
-        {mobile ? <MobilePartyList rows={error ? [] : rows ?? []} name={(row) => mobileColumns.has("display_name") ? row.display_name : "合作方详情"} number={(row) => mobileColumns.has("counterparty_no") ? row.counterparty_no : ""}
-          statusSet="COUNTERPARTY_STATUS" showStatus={mobileColumns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
+        {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "合作方详情"} number={(row) => h5Columns.has("counterparty_no") ? row.counterparty_no : ""}
+          statusSet="COUNTERPARTY_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
           loading={loading || (rows === null && !error)} emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
-          onOpen={(row) => openMobile(`/customers/counterparties/${row.id}`)} /> : (
+          onReload={() => void load()}
+          onOpen={(row) => openH5(`/customers/counterparties/${row.id}`)} /> : (
         <DataTable<Counterparty>
-          mobileSummary={["display_name", "status", "counterparty_no", "type", "list_profit", "actions"]}
-          columns={mobile ? mobileCustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}
+          h5Summary={["display_name", "status", "counterparty_no", "type", "list_profit", "actions"]}
+          columns={mobile ? h5CustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}
           rows={error ? [] : rows ?? []}
           loading={loading || (rows === null && !error)}
           page={page}
@@ -187,18 +188,18 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         listError={Boolean(error)}
         onCloseCreate={() => setOpen(false)}
         onCloseEdit={() => setEditTarget(null)}
-        onSaved={async () => { await load(); if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true }); }}
+        onSaved={async () => { await load(); if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true }); }}
       />
 
       <CounterpartyDetailDrawer
-        selection={mobileSelection ?? detailSelection}
-        inline={Boolean(mobileSelection)}
+        selection={h5Selection ?? detailSelection}
+        inline={Boolean(h5Selection)}
         renderActions={(row) => columns.find((column) => column.key === "actions")?.render?.(undefined, row, 0) as ReactNode}
-        parent={location.state?.mobileParent ?? `/customers${location.search}`}
+        parent={location.state?.h5Parent ?? `/customers${location.search}`}
         fieldDefs={fieldDefs}
         fieldConfigResource={fieldConfigResource}
         onClose={() => setDetailSelection(null)}
-        onRequestEdit={(target) => { if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true }); setDetailSelection(null); setEditTarget(target); }}
+        onRequestEdit={(target) => { if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true }); setDetailSelection(null); setEditTarget(target); }}
       />
     </>
   );

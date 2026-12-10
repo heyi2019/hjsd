@@ -83,7 +83,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
   return (
     <><ListPanelCard
       title="押金占用"
-      showMobileTitle
+      showH5Title
       createAction={
         <PermissionButton permission="deposit.post" type="primary" disabled={depositsUnavailable || !fundsReady} onClick={() => openDepositCreate()}>
           新增占用
@@ -92,7 +92,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     >
       <ErrorBanner error={depositsError} onRetry={() => void reloadDeposits()} retrying={depositsLoading} />
       <DataTable<Deposit>
-        mobileSummary={["ledger_type", "status", "counterparty", "customer", "remaining"]}
+        h5Summary={["ledger_type", "status", "counterparty", "customer", "remaining"]}
         columns={arrangeDepositColumns(depositColumns).filter((column) => column.key !== "actions" || can("deposit.post"))}
         rows={depositsUnavailable ? [] : deposits}
         controlledPaging

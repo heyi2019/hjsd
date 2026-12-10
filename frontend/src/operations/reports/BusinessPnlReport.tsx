@@ -45,7 +45,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
     <ListPanelCard
       title="业务级损益"
       headingLevel={3}
-      showMobileTitle
+      showH5Title
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
       primaryControl={showPicker && picker}
       exportAction={can("report.export") && <ReportExportButton name="business-pnl" params={params} />}
@@ -58,7 +58,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         ]}
       />
       <DataTable<BusinessPnlRow>
-        mobileSummary={["order_type", "main_profit", "business_mode", "main_income", "cost"]}
+        h5Summary={["order_type", "main_profit", "business_mode", "main_income", "cost"]}
         columns={arrangeBusinessPnl(columns)}
         rows={data?.items ?? []}
         loading={loading}

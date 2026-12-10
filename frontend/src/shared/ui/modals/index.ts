@@ -8,7 +8,7 @@
  */
 export {
   BusinessActionModal,
-  MobileActionFooterContext,
+  H5ActionFooterContext,
   ModalCancelContext,
 } from "../BusinessActionModal";
 export {

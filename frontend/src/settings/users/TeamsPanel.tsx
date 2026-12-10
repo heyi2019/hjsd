@@ -38,7 +38,7 @@ export function TeamsPanel() {
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <Typography.Paragraph type="secondary">维护人员所属团队及其状态。</Typography.Paragraph>
     <DataTable<Team>
-      mobileSummary={["name", "is_active"]}
+      h5Summary={["name", "is_active"]}
       className="ui-admin-table settings-summary-records"
       rows={rows}
       page={1}

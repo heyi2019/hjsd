@@ -31,7 +31,7 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
       }>
         <div data-testid="form-section-management">
           <DataTable<SectionManagementRow>
-            mobileSummary={["label", "count"]}
+            h5Summary={["label", "count"]}
             className="order-form-section-management__table settings-summary-records"
             columns={[
               { title: "板块键", dataIndex: "value", render: (value: string) => <Typography.Text code>{value}</Typography.Text>, width: 150 },

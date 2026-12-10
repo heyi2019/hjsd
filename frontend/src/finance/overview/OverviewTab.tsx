@@ -45,7 +45,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
         ]}
       />
       <DataTable<Pool>
-        mobileSummary={["pool_code", "status", "available"]}
+        h5Summary={["pool_code", "status", "available"]}
         columns={arrangeFundPoolColumns(poolColumns)}
         rows={fundsReady ? pools : []}
         pagination={false}

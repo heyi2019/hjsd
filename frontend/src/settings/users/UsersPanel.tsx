@@ -115,7 +115,7 @@ export function UsersPanel() {
   return <Card className="glass" title={<h3 className="ui-card-heading">已配置人员</h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || !loaded || Boolean(loadError)} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
     <DataTable<User>
-      mobileSummary={["display_name", "username", "role"]}
+      h5Summary={["display_name", "username", "role"]}
       className="ui-admin-table settings-summary-records"
       rows={rows}
       loading={loading}

@@ -77,7 +77,7 @@ export function CashflowModal({
 
   return (
     <BusinessActionModal
-      mobileCard
+      h5Card
       title={target ? `资金收支 · ${target.orderNo}` : "资金收支"}
       wrapClassName="cashflow-modal"
       width={modalWidth}

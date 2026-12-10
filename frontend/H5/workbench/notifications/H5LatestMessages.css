@@ -1,0 +1,43 @@
+.h5-latest-messages {
+  background: var(--glass);
+  border: var(--border-w) solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.h5-latest-messages header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.h5-latest-messages button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.h5-latest-messages > header button,
+.h5-latest-messages > section button {
+  border: 0;
+  background: transparent;
+  color: var(--color-primary-text);
+  min-height: 44px;
+}
+
+.h5-latest-messages > section .h5-latest-messages__row {
+  display: grid;
+  width: 100%;
+  text-align: start;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-top: var(--border-w) solid var(--glass-border);
+  overflow-wrap: anywhere;
+}
+
+.h5-latest-messages time,
+.h5-latest-messages p {
+  color: var(--color-text-secondary);
+  font: var(--font-caption-2);
+}

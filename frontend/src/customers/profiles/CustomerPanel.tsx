@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { useLocation, useMatch, useNavigate } from "react-router-dom";
-import { MobilePartyList } from "@h5/customers/MobilePartyList";
-import { useMobileListNavigation } from "@h5/shared/ui/useMobileListNavigation";
+import { H5PartyList } from "@h5/customers/H5PartyList";
+import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { columnKey } from "../../shared/lib/listColumns";
-import { mobileCustomerColumns } from "@h5/customers/mobileCustomerColumns";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { h5CustomerColumns } from "@h5/customers/h5CustomerColumns";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
@@ -24,14 +24,14 @@ import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
 import { Button } from "antd";
 
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, onClearCreatedPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode }) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const { username } = useSession();
   const match = useMatch("/customers/profiles/:id");
   const location = useLocation();
   const navigate = useNavigate();
-  const openMobile = useMobileListNavigation(mobile ? match?.pathname : undefined);
-  const mobileId = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
-  const mobileSelection = useMemo(() => mobileId ? { id: mobileId } : null, [mobileId]);
+  const openH5 = useH5ListNavigation(mobile ? match?.pathname : undefined);
+  const h5Id = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
+  const h5Selection = useMemo(() => h5Id ? { id: h5Id } : null, [h5Id]);
   const {
     rows, total, summary, summaryLoading, summaryError, error, loading,
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
@@ -43,15 +43,15 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
     closeDetail, clearActionError, columns, createOpen, customerStatusOptions,
     creatorOptions, detailSelection, editForm, editTarget, fieldConfigResource, fieldDefs, form,
     mergeTarget, requestEdit, setCreateOpen, submitCreate, submitEdit, write,
-  } = useCustomerController({ active, focusId, load, mobileDetail: Boolean(mobileSelection), onStatusChanged: () => { if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true }); } });
+  } = useCustomerController({ active, focusId, load, h5Detail: Boolean(h5Selection), onStatusChanged: () => { if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true }); } });
   const newThisMonthCount = summary?.month_count;
   const newTodayCount = summary?.today_count;
   const initialLoading = rows === null && !error && (active || waitingForPeriod);
   const tableLoading = loading || initialLoading;
-  const mobileColumns = new Set(arrangeColumns(columns).map(columnKey));
+  const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
   return (
     <>
-      <div hidden={Boolean(mobileSelection)}><ListPanelCard
+      <div hidden={Boolean(h5Selection)}><ListPanelCard
         title="客户档案"
         filterClassName="customer-list-filters"
         activeFilterCount={[createdPeriod, orderFilter, statusFilter, creatorFilter.length].filter(Boolean).length}
@@ -136,14 +136,15 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           />
         }
       >
-        {mobile ? <MobilePartyList rows={error ? [] : rows ?? []} name={(row) => mobileColumns.has("display_name") ? row.display_name : "客户详情"} number={(row) => mobileColumns.has("customer_no") ? row.customer_no : ""}
-          statusSet="CUSTOMER_STATUS" showStatus={mobileColumns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
+        {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "客户详情"} number={(row) => h5Columns.has("customer_no") ? row.customer_no : ""}
+          statusSet="CUSTOMER_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
           loading={tableLoading} emptyText={error ? "客户数据不可用，请点击重新加载" : "暂无客户档案"}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
-          onOpen={(row) => openMobile(`/customers/profiles/${row.id}`)} /> : (
+          onReload={() => void load()}
+          onOpen={(row) => openH5(`/customers/profiles/${row.id}`)} /> : (
         <DataTable<Customer>
-          mobileSummary={["display_name", "status", "customer_no", "created_at", "list_profit", "actions"]}
-          columns={mobile ? mobileCustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}
+          h5Summary={["display_name", "status", "customer_no", "created_at", "list_profit", "actions"]}
+          columns={mobile ? h5CustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}
           rows={error ? [] : rows ?? []}
           loading={tableLoading}
           showHeaderWhileLoading
@@ -185,20 +186,20 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         onSubmit={submitEdit}
       />
       <CustomerDetailDrawer
-        selection={mobileSelection ?? detailSelection}
-        inline={Boolean(mobileSelection)}
+        selection={h5Selection ?? detailSelection}
+        inline={Boolean(h5Selection)}
         renderActions={(row) => columns.find((column) => column.key === "actions")?.render?.(undefined, row, 0) as ReactNode}
-        parent={location.state?.mobileParent ?? `/customers${location.search}`}
+        parent={location.state?.h5Parent ?? `/customers${location.search}`}
         fieldDefs={fieldDefs}
         fieldConfigResource={fieldConfigResource}
         onClose={closeDetail}
-        onRequestEdit={(row) => { if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true }); requestEdit(row); }}
+        onRequestEdit={(row) => { if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true }); requestEdit(row); }}
       />
       <CustomerMergeModal
         mergeTarget={mergeTarget}
         write={write}
         onCancel={cancelMerge}
-        onMerged={async () => { await load(); if (mobileSelection) navigate(location.state?.mobileParent ?? `/customers${location.search}`, { replace: true }); }}
+        onMerged={async () => { await load(); if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true }); }}
       />
     </>
   );

@@ -1,8 +1,8 @@
-import "@h5/business/MobileBusiness.css";
+import "@h5/business/H5Business.css";
 /** 业务中心：库存中心、订单台账与分期回款。 */
 import { lazy, Suspense, useState } from "react";
 import { Dropdown, Tabs } from "antd";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ErrorBanner, PermissionButton } from "../shared/ui";
 import { appMessage } from "../shared/ui/appFeedback";
 import { installmentsApi } from "../shared/api/installments.api";
@@ -35,7 +35,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   active?: boolean;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
 } = {}) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const controller = useOrdersPageController({ initialTab, initialMine, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, active });
   const {
     activeTab,
@@ -89,7 +89,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
   );
 
   return (
-    <section className={mobile ? "ui-stack orders-page mobile-business" : "ui-stack orders-page"}>
+    <section className={mobile ? "ui-stack orders-page h5-business" : "ui-stack orders-page"}>
       {activeTab === "ledger" ? <ErrorBanner error={loadError} onRetry={() => void load()} retrying={loading} /> : null}
       <Tabs
         className="ui-center-tabs"

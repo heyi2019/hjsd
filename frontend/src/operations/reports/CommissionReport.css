@@ -44,7 +44,7 @@
   }
 }
 
-.ui-list-card--mobile .commission-detail-container {
+.ui-list-card--h5 .commission-detail-container {
   position: sticky;
   inset-inline-start: var(--space-3);
   width: calc(100cqi - 2 * var(--space-3));

@@ -1,4 +1,4 @@
-import "@h5/shared/ui/MobileActionCard.css";
+import "@h5/shared/ui/H5ActionCard.css";
 import { Modal, type ModalProps } from "antd";
 import {
   createContext,
@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { ResizableModal } from "./AdaptiveFormGrid/ResizableModal";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 
 /** Esc 时若这些浮层处于展开态，应先让它们自己处理（关浮层），不关闭弹窗。 */
 const NESTED_OVERLAY_SELECTOR =
@@ -37,13 +37,13 @@ if (typeof document !== "undefined") {
  * 否则每个紧凑弹窗都得把 onCancel 手动透传一遍——既冗余又易漏。
  */
 export const ModalCancelContext = createContext<(() => void) | undefined>(undefined);
-export const MobileActionFooterContext = createContext(false);
+export const H5ActionFooterContext = createContext(false);
 
 export type BusinessActionModalProps = ModalProps & {
   size?: BusinessModalSize;
   fieldCount?: number;
-  mobileFooterAction?: ReactNode;
-  mobileCard?: boolean;
+  h5FooterAction?: ReactNode;
+  h5Card?: boolean;
 };
 
 /**
@@ -88,16 +88,16 @@ export function BusinessActionModal({
   width,
   wrapClassName,
   modalRender,
-  mobileFooterAction,
-  mobileCard = false,
+  h5FooterAction,
+  h5Card = false,
   footer,
   ...props
 }: BusinessActionModalProps) {
   const { children, onCancel, ...restProps } = props;
-  const mobile = useMobileViewport();
-  const styleExistingFooter = useContext(MobileActionFooterContext);
-  const resolvedFooter = mobile && mobileFooterAction != null ? mobileFooterAction : footer;
-  const hasMobileFooter = mobile && (mobileFooterAction != null || ((styleExistingFooter || mobileCard) && footer !== null));
+  const mobile = useH5Viewport();
+  const styleExistingFooter = useContext(H5ActionFooterContext);
+  const resolvedFooter = mobile && h5FooterAction != null ? h5FooterAction : footer;
+  const hasH5Footer = mobile && (h5FooterAction != null || ((styleExistingFooter || h5Card) && footer !== null));
   // 每个实例一个稳定标记类，用于在 Esc 处理器里定位「本弹窗自己的 .ant-modal-wrap」。
   // 不能用内容根 ref 反查：antd 的弹窗内容要等入场后才挂载，effect 首次执行时 ref 还是空的，
   // 反查会拿到 undefined，最上层判定整段失效（表现为 Esc 把下面那层也关掉）。
@@ -109,8 +109,8 @@ export function BusinessActionModal({
   const mergedWrapClassName = [
     "adaptive-business-modal",
     "business-registration-modal",
-    hasMobileFooter ? "mobile-action-footer" : null,
-    mobile && mobileCard ? "h5-action-card" : null,
+    hasH5Footer ? "h5-action-footer" : null,
+    mobile && h5Card ? "h5-action-card" : null,
     instanceClass,
     fieldLayout ? `business-form-layout-${fieldLayout}` : null,
     size === "compact" ? "compact-form-modal" : null,

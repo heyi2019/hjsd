@@ -1,10 +1,10 @@
 import { Tabs } from "antd";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { OptionDictionarySection } from "../../shared/OptionDictionarySection";
 import { PoolsPanel } from "./PoolsPanel";
 
 export function PoolsAndRoutesPanel() {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const types = <OptionDictionarySection code="POOL_TYPE" title="资金账户类型" allowDisable allowDefault />;
   if (mobile) return <div className="ui-stack"><PoolsPanel />{types}</div>;
   return <Tabs className="dictionary-tabs" destroyOnHidden items={[

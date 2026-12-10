@@ -201,7 +201,7 @@ export function PoolsPanel() {
       <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<Pool>
         className="master-data-records"
-        mobileSummary={["name", "status"]}
+        h5Summary={["name", "status"]}
         columns={columns.filter((column) => column.key !== "actions" || can("pool.manage"))}
         rows={rows}
         loading={loading}

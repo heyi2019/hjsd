@@ -316,15 +316,15 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     const nav = screen.getByRole("navigation", { name: "主导航" });
 
     expect(
-      [...nav.querySelectorAll<HTMLElement>("[data-mobile-order]")]
-        .map((item) => item.dataset.mobileOrder)
+      [...nav.querySelectorAll<HTMLElement>("[data-h5-order]")]
+        .map((item) => item.dataset.h5Order)
         .sort(),
     ).toEqual(["1", "2", "3", "4", "5"]);
-    expect(nav.querySelector('[data-nav-key="business"]')).toHaveAttribute("data-mobile-order", "1");
-    expect(nav.querySelector('[data-nav-key="customers"]')).toHaveAttribute("data-mobile-order", "2");
-    expect(nav.querySelector('[data-nav-key="workbench"]')).toHaveAttribute("data-mobile-order", "3");
-    expect(nav.querySelector('[data-nav-key="funds"]')).toHaveAttribute("data-mobile-order", "4");
-    expect(within(nav).getByRole("button", { name: "我的" })).toHaveAttribute("data-mobile-order", "5");
+    expect(nav.querySelector('[data-nav-key="business"]')).toHaveAttribute("data-h5-order", "1");
+    expect(nav.querySelector('[data-nav-key="customers"]')).toHaveAttribute("data-h5-order", "2");
+    expect(nav.querySelector('[data-nav-key="workbench"]')).toHaveAttribute("data-h5-order", "3");
+    expect(nav.querySelector('[data-nav-key="funds"]')).toHaveAttribute("data-h5-order", "4");
+    expect(within(nav).getByRole("button", { name: "我的" })).toHaveAttribute("data-h5-order", "5");
   });
 
   it("默认落工作台，顶栏不重复显示页面名称", async () => {

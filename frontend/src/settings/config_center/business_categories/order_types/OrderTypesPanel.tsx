@@ -104,7 +104,7 @@ export function OrderTypesPanel() {
       <ErrorBanner error={reorderAction.error ?? error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<OrderType>
         className="master-data-records"
-        mobileSummary={["name", "is_active"]}
+        h5Summary={["name", "is_active"]}
         columns={columns.filter((column) => column.key !== "actions" || can("order-type.manage"))}
         rows={rows}
         loading={loading}

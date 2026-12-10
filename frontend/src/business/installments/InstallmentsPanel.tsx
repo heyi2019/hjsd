@@ -1,5 +1,5 @@
-import { MobileContracts } from "@h5/business/installments/MobileContracts";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { H5Contracts } from "@h5/business/installments/H5Contracts";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./InstallmentsPanel.css";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
@@ -33,7 +33,7 @@ function ContractTable({
   initialStatus?: string;
   overdueAction?: ReactNode;
 }) {
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [status, setStatus] = useState(initialStatus);
   useEffect(() => { setStatus(initialStatus); }, [initialStatus]);
@@ -111,7 +111,7 @@ function ContractTable({
         {Boolean(row.pending_cancellations?.length) && <PendingInstallmentCancellations row={row} permission={controller.paymentPermission} onSaved={load} />}
         <ErrorBanner error={operatorErrors[row.id]} />
         <DataTable<Schedule>
-          mobileSummary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
+          h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
           rows={row.schedules}
           page={1}
           pageSize={20}
@@ -124,7 +124,7 @@ function ContractTable({
           <div>
             <Typography.Text strong>动作操作人</Typography.Text>
             <DataTable
-              mobileSummary={["operation_key", "operator_user_ids", "occurred_at"]}
+              h5Summary={["operation_key", "operator_user_ids", "occurred_at"]}
               rows={operationOperators}
               page={1}
               pageSize={20}
@@ -219,8 +219,9 @@ function ContractTable({
           /></>
         }
       >
-        {mobile ? <MobileContracts rows={rows} columns={columns} contractActions={contractActions} loading={loading} error={Boolean(listError)}
+        {mobile ? <H5Contracts rows={rows} columns={columns} contractActions={contractActions} loading={loading} error={Boolean(listError)}
           page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
+          onReload={() => void load()}
           onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
           className="installment-contract-table"
           columns={columns}

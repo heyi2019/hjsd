@@ -9,8 +9,8 @@
 import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
-import { mobileRecordColumns } from "@h5/shared/ui/MobileTableRecord";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { h5RecordColumns } from "@h5/shared/ui/H5TableRecord";
 
 const TableLoadingContext = createContext<"default" | "headers" | "preparing">("default");
 
@@ -22,7 +22,7 @@ export function DataTableLoadingProvider({ children, enabled = true, preparing =
 export function DataTable<T>(props: {
   columns: ColumnsType<T>;
   /** 手机上直接展示的字段，其他可见字段可逐行展开。 */
-  mobileSummary?: readonly string[];
+  h5Summary?: readonly string[];
   rows: T[];
   loading?: boolean;
   /** 首次加载或空列表刷新时保留表头，在表格内容区显示加载状态。 */
@@ -53,7 +53,7 @@ export function DataTable<T>(props: {
   size?: TableProps<T>["size"];
 }) {
   const loadingMode = useContext(TableLoadingContext);
-  const mobile = useMobileViewport(Boolean(props.mobileSummary));
+  const mobile = useH5Viewport(Boolean(props.h5Summary));
   const loading = Boolean(props.loading || loadingMode === "preparing");
   const showHeaderWhileLoading = props.showHeaderWhileLoading ?? loadingMode !== "default";
   const defaultRowKey = (row: T) => {
@@ -132,7 +132,7 @@ export function DataTable<T>(props: {
         },
       };
   const pagination = props.pagination !== undefined ? props.pagination : defaultPagination;
-  const recordLayout = mobile && props.mobileSummary;
+  const recordLayout = mobile && props.h5Summary;
   const tableScroll = displayedRows.length > 0 && !recordLayout ? (props.scroll ?? { x: "max-content" }) : undefined;
 
   return (
@@ -141,7 +141,7 @@ export function DataTable<T>(props: {
         <Table<T>
           aria-label={props.ariaLabel}
           size={props.size ?? "small"}
-          columns={recordLayout ? mobileRecordColumns(props.columns, recordLayout) : props.columns}
+          columns={recordLayout ? h5RecordColumns(props.columns, recordLayout) : props.columns}
           showHeader={!recordLayout || Boolean(props.rowSelection)}
           tableLayout={recordLayout ? "fixed" : undefined}
           dataSource={displayedRows}

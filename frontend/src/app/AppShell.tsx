@@ -11,13 +11,13 @@ import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
 import { INVENTORY_DETAIL_PATH, ORDER_LEDGER_DETAIL_PATH, type BusinessCenterEntryTab } from "../business/businessCenter";
-import { MobileBackButton } from "@h5/shared/ui/MobileNavigation";
+import { H5BackButton } from "@h5/shared/ui/H5Navigation";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
 import { PageSlot, PAGES, prefetchAllPages, prefetchPage } from "./PageFrame";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
-import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { VersionUpdateNotice } from "./VersionUpdateNotice";
 
 const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span>;
@@ -38,7 +38,7 @@ export function AppShell() {
 function SignedInShell() {
   const location = useLocation();
   const navigate = useNavigate();
-  const mobile = useMobileViewport();
+  const mobile = useH5Viewport();
   // 选项词典预加载：让表格展示（StatusTag / labels.ts 映射）在首屏就能读到配置文案，
   // 而不是等某个筛选器组件首次 useOptionSet 时才拉取。
   useEffect(() => {
@@ -53,11 +53,11 @@ function SignedInShell() {
     initialFundsTab, initialCashflowKeyword,
     focusCustomerId, focusCounterpartyId, customerOrderFilter,
   } = useAppRoute(location.pathname, location.search);
-  const hideMobileNav = mobile && (active === "operations" || active === "settings"
+  const hideH5Nav = mobile && (active === "operations" || active === "settings"
     || Boolean(matchPath("/customers/profiles/:id", location.pathname) || matchPath("/customers/counterparties/:id", location.pathname) || matchPath("/customers/leads/:id", location.pathname))
     || (active === "me" && !matchPath("/me", location.pathname))
     || Boolean(matchPath(INVENTORY_DETAIL_PATH, location.pathname) || matchPath(ORDER_LEDGER_DETAIL_PATH, location.pathname)));
-  const fromWorkbench = location.state?.mobileParent === "/workbench";
+  const fromWorkbench = location.state?.h5Parent === "/workbench";
   const [userCenterOpen, setUserCenterOpen] = useState(false);
   const { displayName, username, dataOwnerKey, can } = useSession();
   const { mode, setMode } = useTheme();
@@ -87,7 +87,7 @@ function SignedInShell() {
     navigate(`/${key}${tab ? `/${tab}` : ""}`);
   }, [navigate]);
   const returnToWorkbench = useCallback(() => navigate(-1), [navigate]);
-  const navigateToWorkbenchPath = useCallback((path: string) => navigate(path, { state: { mobileParent: "/workbench" } }), [navigate]);
+  const navigateToWorkbenchPath = useCallback((path: string) => navigate(path, { state: { h5Parent: "/workbench" } }), [navigate]);
   const clearCustomerOrderFilter = useCallback(() => navigate("/customers", { replace: true }), [navigate]);
   // keep-alive：访问过的页面持续挂载，仅非激活态隐藏（display:none），避免切导航重挂载丢状态。
   const [visited, setVisited] = useState<Set<string>>(() => new Set([active]));
@@ -120,7 +120,7 @@ function SignedInShell() {
       >
         跳到主内容
       </a>
-      <aside className="sidebar glass" hidden={hideMobileNav}>
+      <aside className="sidebar glass" hidden={hideH5Nav}>
         <div className="app-brand">
           {brandMark}
           宜游轩 <span>ERP</span>
@@ -129,14 +129,14 @@ function SignedInShell() {
           {navigation
             .filter((n) => !n.requiredPermission || can(n.requiredPermission))
             .map((n) => {
-              const label = mobile ? n.mobileLabel ?? n.label : n.label;
+              const label = mobile ? n.h5Label ?? n.label : n.label;
               const isCurrent = active === n.key;
               return (
                 <button
                   key={n.key}
                   type="button"
                   data-nav-key={n.key}
-                  data-mobile-order={MOBILE_NAV_ORDER[n.key]}
+                  data-h5-order={MOBILE_NAV_ORDER[n.key]}
                   className={`nav-item${n.key === "me" ? " nav-item--profile" : ""}${n.key === "operations" || n.key === "settings" ? " nav-item--secondary" : ""}${isCurrent ? " nav-item--active" : ""}`}
                   onClick={() => navigateTo(n.key)}
                   onMouseEnter={() => prefetchPage(n.key)}
@@ -156,7 +156,7 @@ function SignedInShell() {
       <div className="main">
         <header className="topbar view-head">
           {mobile && active === "operations" && <div className="topbar__page">
-            <MobileBackButton parent={fromWorkbench ? "/workbench" : "/me"} parentLabel={fromWorkbench ? "工作台" : "我的"} />
+            <H5BackButton parent={fromWorkbench ? "/workbench" : "/me"} parentLabel={fromWorkbench ? "工作台" : "我的"} />
             <h2 className="ui-page-header__title">经营中心</h2>
           </div>}
           <div className="topbar__title">

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
-import { MobileOrdersList } from "@h5/business/orders/ledger/MobileOrdersList";
+import { H5OrdersList } from "@h5/business/orders/ledger/H5OrdersList";
 import { defaultOperatorUserIds } from "@/business/shared/order_detail/editing/editor-utils";
 import { CashflowModal } from "@/finance/cashflow/CashflowModal";
 import { createOrderCashflow } from "@/finance/cashflow/cashflow-service";
@@ -315,13 +315,13 @@ async function clickModalOk(modal: HTMLElement) {
 
 describe("OrdersPage：操作与筛选分支", () => {
   it("手机订单列表提示缺失的建单客户", async () => {
-    renderLight(<MobileOrdersList rows={[{ ...order1, customers: [] }]} columns={[{ dataIndex: "order_no" }, { key: "customers" }]}
+    renderLight(<H5OrdersList rows={[{ ...order1, customers: [] }]} columns={[{ dataIndex: "order_no" }, { key: "customers" }]}
       loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={() => {}} />);
     expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).toHaveTextContent("客户待关联");
   });
 
   it("手机提号订单提示缺失的供货方", async () => {
-    renderLight(<MobileOrdersList rows={[{ ...order1, order_type: "TH", supplier_linked: false }]} columns={[{ dataIndex: "order_no" }, { key: "customers" }]}
+    renderLight(<H5OrdersList rows={[{ ...order1, order_type: "TH", supplier_linked: false }]} columns={[{ dataIndex: "order_no" }, { key: "customers" }]}
       loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={() => {}} />);
     expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).toHaveTextContent("供货方待关联");
   });
@@ -349,7 +349,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(ordersApi.postEvent).not.toHaveBeenCalled();
   });
   it("手机订单列表显示实时合约状态，保留尚未手工标记的逾期", async () => {
-    renderLight(<MobileOrdersList
+    renderLight(<H5OrdersList
       rows={[{ ...order3, status: "INSTALLMENT", installment_status: "PENDING", installment_display_status: "OVERDUE" }]}
       columns={[{ dataIndex: "order_no" }]} loading={false} error={false} page={1} pageSize={10} total={1}
       onPageChange={() => {}} onOpen={() => {}}
@@ -363,7 +363,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       { ...order2, id: 33, order_no: "DG-0033", status: "COMPLETED", account_status: "SOLD", profit_base: "60.00", consignment_profit_recognition_date: null },
       { ...order2, id: 34, order_no: "DG-0034", status: "COMPLETED", account_status: "SOLD", profit_base: "50.00", consignment_profit_recognition_date: "2026-12-01" },
     ];
-    renderLight(<MobileOrdersList rows={rows} columns={[{ dataIndex: "order_no" }, { dataIndex: "profit_base" }]}
+    renderLight(<H5OrdersList rows={rows} columns={[{ dataIndex: "order_no" }, { dataIndex: "profit_base" }]}
       loading={false} error={false} page={1} pageSize={10} total={4} onPageChange={() => {}} onOpen={() => {}} />);
     expect(await screen.findByRole("button", { name: /DG-0031/ })).toHaveTextContent("利润 ¥80.00");
     expect(screen.getByRole("button", { name: /DG-0032/ })).not.toHaveTextContent("¥30.00");

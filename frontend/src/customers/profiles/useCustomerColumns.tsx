@@ -12,9 +12,9 @@ import { MoneyText } from "../../shared/ui/MoneyText";
 type FieldConfigResource = ReturnType<typeof useOrderFormConfig>;
 
 /** 客户列表的列展示及列表内操作入口。 */
-export function useCustomerColumns({ mobile, mobileDetail, fieldConfigResource, fieldDefs, openDetail, requestMerge, changeStatus }: {
+export function useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fieldDefs, openDetail, requestMerge, changeStatus }: {
   mobile: boolean;
-  mobileDetail: boolean;
+  h5Detail: boolean;
   fieldConfigResource: FieldConfigResource;
   fieldDefs: FieldConfigResource["config"][string][];
   openDetail: (row: Customer) => void;
@@ -72,7 +72,7 @@ export function useCustomerColumns({ mobile, mobileDetail, fieldConfigResource, 
       key: "actions",
       render: (_v, row) => (
         <Space size={2}>
-          {!mobileDetail && <PermissionButton permission="customer.read" size="small" onClick={() => void openDetail(row)}>
+          {!h5Detail && <PermissionButton permission="customer.read" size="small" onClick={() => void openDetail(row)}>
             详情
           </PermissionButton>}
           {/* 已合并为终态：仅保留详情入口，不再暴露合并 / 拉黑 / 解除拉黑，避免误判终态可再次流转（L1595）。 */}

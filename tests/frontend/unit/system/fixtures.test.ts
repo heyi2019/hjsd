@@ -96,6 +96,7 @@ describe("测试夹具隔离", () => {
       allocatable_profit: "10.00",
       totals_by_type: {},
       action_candidates: { BUY: [], SELL: [9], OPERATION: [], COMPANY: [] },
+      override_flags: { BUY: true, SELL: true, OPERATION: false },
       form_rows: [
         { allocation_type: "BUY", employee_ids: [], role: "BUYER", allocation_rate: "", allocation_amount: "" },
         { allocation_type: "SELL", employee_ids: [9], role: "SALES", allocation_rate: "", allocation_amount: "" },

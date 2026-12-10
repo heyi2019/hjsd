@@ -341,6 +341,27 @@ def test_execution_edit_saves_more_than_twenty_operations(seeded_client, seeded_
     assert len(events) == 21
 
 
+def test_responsible_link_requires_order_update_permission(seeded_client, seeded_db):
+    from app.core.security import CurrentUser
+    from app.settings.auth.session import get_current_user
+
+    account = create_account(seeded_db, game_account="responsible-link-permission", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    seeded_db.commit()
+    user = CurrentUser(id=1, username="reader", permissions=frozenset(), owner_scope="ALL")
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: user
+    try:
+        response = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", json={
+            "events": [], "orders": [{"order_id": order.id, "expected": {"form_extra": {"business_responsible_ids": None}},
+                                      "form_extra": {"business_responsible_ids": [1]}}],
+        })
+        assert response.status_code == 403, response.text
+        seeded_db.expire_all()
+        assert not (seeded_db.get(Order, order.id).form_extra or {}).get("business_responsible_ids")
+    finally:
+        seeded_client.app.dependency_overrides.pop(get_current_user, None)
+
+
 def test_new_operation_requires_event_permission(seeded_client, seeded_db):
     from app.business.orders.routers.order_execution_router import edit_order_detail
     from app.core.security import CurrentUser, PERM_ORDER_UPDATE

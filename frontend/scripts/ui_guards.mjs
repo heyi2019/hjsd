@@ -137,7 +137,15 @@ const READ_ONLY_BUTTONS = new Map([
     '<Button type="primary" onClick={() => setShowOrderDetail(true)}>查看订单详情</Button>',
   ]],
   ["src/business/profit_allocation/OrderAllocationModal.tsx", [
-    '<Button htmlType="button" onClick={() => setShowOrderDetail(true)}>查看订单详情</Button>',
+    '<Button htmlType="button" disabled={false} onClick={() => setShowOrderDetail(true)}>查看订单详情</Button>',
+    '<Button disabled={write.pending} onClick={cancelEditing}>取消</Button>',
+  ]],
+  ["src/business/shared/operations/profile-modal.tsx", [
+    '<Button disabled={saving} onClick={cancelEdit}>取消</Button>',
+  ]],
+  ["src/business/shared/order_detail/OrderDetailExecutionSection.tsx", [
+    // 仅更新编辑草稿，实际保存由外层写操作及权限控制负责。
+    '<Button type="link" size="small" onClick={() => onOrderExtraChange?.(item.orderId, "business_responsible_ids", defaultOperatorIds)}>关联当前操作人</Button>',
   ]],
   ["src/business/shared/order_detail/OrderDetailDialog.tsx", [
     '<Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>',

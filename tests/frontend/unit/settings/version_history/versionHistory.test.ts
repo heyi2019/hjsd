@@ -114,6 +114,12 @@ describe("当前版本的发布记录", () => {
       expect(result.currentCandidate).toEqual({ version: "V1.4.1", h5Version: "V1.1.0", highlights: ["当前版本的更新。"] });
       expect(source).not.toContain("后续版本的更新");
       expect(source).not.toContain("不显示内部摘要");
+      const emitted: Array<{ fileName: string; source: string }> = [];
+      const generate = plugin.generateBundle as unknown as (this: { emitFile(asset: { fileName: string; source: string }): void }) => void;
+      generate.call({ emitFile: (asset) => emitted.push(asset) });
+      expect(emitted).toHaveLength(1);
+      expect(emitted[0].fileName).toBe("version-update.json");
+      expect(JSON.parse(emitted[0].source)).toEqual({ version: "V1.4.1", h5Version: "V1.1.0", highlights: ["当前版本的更新。"] });
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -130,5 +136,24 @@ describe("当前版本的发布记录", () => {
     expect(confirmPublishedCandidate(candidate, { version: "1.5.0", published_at: "2026-12-09T09:13:37+00:00" })).toBeNull();
     expect(confirmPublishedCandidate(candidate, { version: "1.4.1", published_at: "2026-12-09T09:13:37" })).toBeNull();
     expect(confirmPublishedCandidate(candidate, null)).toBeNull();
+  });
+
+  it("当前版本已有发布记录时也生成对应的公开更新摘要", () => {
+    const directory = mkdtempSync(join(tmpdir(), "heijin-version-history-"));
+    try {
+      const documentPath = join(directory, "history.md");
+      const versionPath = join(directory, "VERSION");
+      writeFileSync(documentPath, document.replace("**发布日期：** 待发布", "**发布日期：** 2026-12-10")
+        .replace("**发布时间：** 待发布", "**发布时间：** 18:00:00（北京时间）")
+        .replace("**发布状态：** 待发布", "**发布状态：** 已发布"));
+      writeFileSync(versionPath, "1.4.1\n");
+      const plugin = versionHistoryPlugin(documentPath, versionPath);
+      const emitted: Array<{ fileName: string; source: string }> = [];
+      const generate = plugin.generateBundle as unknown as (this: { emitFile(asset: { fileName: string; source: string }): void }) => void;
+      generate.call({ emitFile: (asset) => emitted.push(asset) });
+      expect(JSON.parse(emitted[0].source)).toEqual({ version: "V1.4.1", h5Version: "V1.1.0", highlights: ["当前版本的更新。"] });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

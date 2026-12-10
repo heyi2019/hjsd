@@ -18,6 +18,7 @@ import { PageSlot, PAGES, prefetchAllPages, prefetchPage } from "./PageFrame";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
 import { useMobileViewport } from "@h5/shared/hooks/useMobileViewport";
+import { VersionUpdateNotice } from "./VersionUpdateNotice";
 
 const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span>;
 
@@ -209,6 +210,7 @@ function SignedInShell() {
             <LogoutButton className="topbar-action topbar-action--logout" />
           </Space>
         </header>
+        <VersionUpdateNotice currentVersion={projectVersion} onRefresh={() => window.location.reload()} />
         <BusinessPeriodProvider key={dataOwnerKey}><main
           ref={timingRootRef}
           id="main-content"

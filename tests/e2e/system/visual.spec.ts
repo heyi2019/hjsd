@@ -79,6 +79,33 @@ async function dragMouseSteps(
  * 纯截图基线与样式测量已按 E2E 功能化口径移除。
  */
 test.describe("UI visual baseline", () => {
+  test.describe("版本更新提示", () => {
+    // Service Worker 的 fetch 不经过 Playwright 页面路由；此处用真实页面和受控发布响应验证提示。
+    test.use({ serviceWorkers: "block" });
+    test("电脑和手机在发现已发布的新版本时提示保存后刷新", async ({ page }) => {
+      await page.route("**/api/health", (route) => route.fulfill({ json: { status: "ok", app_version: "99.0.0" } }));
+      await page.route("**/release-info/99.0.0.json", (route) => route.fulfill({
+        json: { version: "99.0.0", published_at: "2026-12-10T18:00:00+08:00" },
+      }));
+      await page.route("**/version-update.json?version=99.0.0", (route) => route.fulfill({
+        json: { version: "V99.0.0", h5Version: "V9.0.0", highlights: ["优化订单显示。"] },
+      }));
+      for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto("/#/workbench");
+        await page.reload();
+        const notice = page.getByRole("status", { name: "系统更新" });
+        await expect(notice).toContainText("先保存当前内容");
+        await notice.getByText("查看更新内容").click();
+        await expect(notice.getByText("优化订单显示。")).toBeVisible();
+        await expect(notice.getByRole("button", { name: "保存后刷新" })).toBeVisible();
+        await notice.getByRole("button", { name: "稍后" }).click();
+        await expect(notice).toBeHidden();
+        await expect(page).toHaveURL(/#\/workbench$/);
+      }
+    });
+  });
+
   test("桌面数据内容保持实底，玻璃透明度仍作用于导航", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/#/business/inventory");

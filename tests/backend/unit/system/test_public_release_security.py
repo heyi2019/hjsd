@@ -77,6 +77,16 @@ def test_public_nginx_configuration_has_brute_force_and_browser_protections():
     assert "zone=login" in global_nginx and "zone=api" in global_nginx
 
 
+def test_version_update_metadata_is_never_cached_or_replaced_by_spa_html():
+    nginx = (_frontend_root() / "nginx.conf").read_text(encoding="utf-8")
+    blocks = [block for block in _location_blocks(nginx) if re.match(r"\s*location\s*=\s*/version-update\.json\s*\{", block)]
+    assert len(blocks) == 2
+    for block in blocks:
+        assert 'Cache-Control "no-store" always' in block
+        assert "try_files $uri =404" in block
+        assert SNIPPET_INCLUDE in block
+
+
 def test_every_location_declaring_headers_also_includes_the_shared_snippet():
     frontend = _frontend_root()
     nginx = (frontend / "nginx.conf").read_text(encoding="utf-8")

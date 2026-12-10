@@ -36,7 +36,7 @@ FEATURE,SYS03,SYS,编号生成,backend/app/shared/numbering.py; backend/app/shar
 FEATURE,SYS04,SYS,状态机,backend/app/core/state_machine.py,订单、库存和分期状态机,高,,,,,,,,,,
 FEATURE,SYS05,SYS,审计日志,backend/app/settings/audit; backend/app/shared/audit.py,关键操作审计,中,,,,,,,,,,
 FEATURE,SYS06,SYS,基础数据/种子/池,backend/app/settings/field_definitions,基础配置、资金账户和种子,中,,,,,,,,,,
-FEATURE,SYS07,SYS,请求/API 契约,backend/app/main.py; backend/app/core,路由、Schema 与统一接口契约,高,,,,,,,,,,
+FEATURE,SYS07,SYS,请求/API 契约,backend/app/main.py; backend/app/core; frontend/src/app,路由、Schema、统一接口契约与全站版本更新提示,高,,,,,,,,,,
 FEATURE,SYS08,SYS,通知/订单详情附件,backend/app/workbench/notifications; backend/app/settings/attachments,消息通知与订单详情附件,中,,,,,,,,,,
 FEATURE,SYS09,SYS,部署脚本/备份,deploy; backend/scripts,备份、恢复与部署,中,,,,,,,,,,
 FEATURE,SYS10,SYS,测试基础设施与夹具,tests/backend/conftest.py; tests/fixtures,测试数据库隔离与夹具,中,,,,,,,,,,

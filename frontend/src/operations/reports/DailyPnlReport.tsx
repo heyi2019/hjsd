@@ -1,13 +1,14 @@
 /** 每日经营和选定日期的人员分润排行。 */
 import { Button } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import type { ReactNode } from "react";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { DailyPnlRow } from "../../shared/api/types/reporting";
 import { DataTable, ErrorBanner, MoneyText } from "../../shared/ui";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { ReportEmpty, type ReportRange, useReport } from "./shared";
 
-export function DailyPnl({ range, teamId, onSelectDay }: { range: ReportRange; teamId: number | null; onSelectDay: (day: string) => void }) {
+export function DailyPnl({ range, teamId, teamFilter, onSelectDay }: { range: ReportRange; teamId: number | null; teamFilter: ReactNode; onSelectDay: (day: string) => void }) {
   const { data, loading, error, reload } = useReport<{ items: DailyPnlRow[] }>(
     () => reportsApi.dailyPnl({ ...range.params, ...(teamId != null ? { team_id: teamId } : {}) }), [range.params.from, range.params.to, teamId],
   );
@@ -22,7 +23,7 @@ export function DailyPnl({ range, teamId, onSelectDay }: { range: ReportRange; t
     { title: "核算支出", dataIndex: "recognized_expense", align: "right", render: (value: string) => <MoneyText value={value} /> },
     { title: "净利润", dataIndex: "net_profit", align: "right", render: (value: string) => <MoneyText value={value} tone="auto" /> },
   ];
-  return <ListPanelCard title="每日经营" primaryControl={range.picker}
+  return <ListPanelCard title="每日经营" primaryControl={range.picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
     <h3>每日经营明细</h3>
     <p className="muted">入库资金占用为当日入库且目前仍在库订单的累计支出减收入；出库利润按订单利润核算，未结束的分期暂不计入。净利润还包含符合条件的独立收支，且排除押金和内部划转。点击日期查看当天分润排行榜。</p>

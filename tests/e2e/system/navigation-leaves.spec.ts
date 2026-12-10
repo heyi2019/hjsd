@@ -169,13 +169,16 @@ for (const center of CENTERS) {
       await expect(pane).toBeVisible();
       if (center.nav === "经营中心" && label === "每日经营") {
         await expect(pane.getByRole("combobox", { name: "团队筛选" })).toBeVisible();
+        await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "团队筛选" })).toBeVisible();
         for (const column of ["入库订单", "入库资金占用", "出库订单", "出库利润"]) {
           await expect(pane.getByRole("columnheader", { name: column })).toBeVisible();
         }
         await pane.getByRole("tab", { name: "分润排行榜" }).click();
         await expect(pane.getByRole("combobox", { name: "团队筛选" })).toBeVisible();
+        await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "团队筛选" })).toBeVisible();
         await expect(pane.getByRole("heading", { name: "分润排行榜 · 所选期间" })).toBeVisible();
         await expect(pane.getByRole("combobox", { name: "人员筛选" })).toBeVisible();
+        await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "人员筛选" })).toBeVisible();
       }
     }
 

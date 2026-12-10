@@ -20,14 +20,14 @@ export function DailyCenter({ range }: { range: ReportRange }) {
   const visibleTeams = teams.items.filter((team) => (role === "admin" || ownerScope === "ALL" || teamIds.includes(team.id)));
   const selectedTeam = teamId != null && visibleTeams.some((team) => team.id === teamId) ? teamId : null;
   const day = rankingDay && (!range.params.from || rankingDay >= range.params.from) && (!range.params.to || rankingDay <= range.params.to) ? rankingDay : null;
+  const teamFilter = <ToolbarSelect aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
+    onChange={(value) => setTeamId(Number(value) || null)}
+    options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />;
   return <div className="ui-stack">
     <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
-    <ToolbarSelect aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
-      onChange={(value) => setTeamId(Number(value) || null)}
-      options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />
     <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
-      { key: "daily", label: "每日明细", children: activeTab === "daily" ? <DailyPnl range={range} teamId={selectedTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} /> : null },
-      { key: "ranking", label: "分润排行榜", children: activeTab === "ranking" ? <CommissionRanking range={range} teamId={selectedTeam} day={day} clearDay={() => setRankingDay(null)} /> : null },
+      { key: "daily", label: "每日明细", children: activeTab === "daily" ? <DailyPnl range={range} teamId={selectedTeam} teamFilter={teamFilter} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} /> : null },
+      { key: "ranking", label: "分润排行榜", children: activeTab === "ranking" ? <CommissionRanking range={range} teamId={selectedTeam} teamFilter={teamFilter} day={day} clearDay={() => setRankingDay(null)} /> : null },
     ]} />
   </div>;
 }

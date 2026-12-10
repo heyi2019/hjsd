@@ -1,3 +1,7 @@
+.h5-reports .ui-center-tabs > .ant-tabs-nav .ant-tabs-nav-more {
+  padding-block: var(--space-2);
+}
+
 .h5-reports .report-data-center .ui-entry-card__desc {
   display: none;
 }

@@ -21,6 +21,7 @@ from app.business.profit_allocation.terms import company_rate_for_order
 from app.business.profit_allocation.rules import rules_for_orders
 from app.shared.order_sale import recognized_sale_date_expression, order_sale_dates
 from app.shared.profit_allocation import allocation_block_reasons
+from app.shared.scope import team_member_ids
 from .._shared import (
     ZERO,
     _apply_order_scope,
@@ -114,7 +115,7 @@ def commission_reconciliation(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, mine: bool = False, all_people: bool = False,
     user_id: int | None = None, order_id: int | None = None, limit: int | None = None,
-    offset: int = 0, sort_desc: bool = True,
+    offset: int = 0, sort_desc: bool = True, team_id: int | None = None,
 ) -> dict[str, Any]:
     """分润对账：按订单汇总，展开订单查看人员明细。"""
     # 全员分润（含薪酬）是敏感数据：解除 owner_scope 的 all_people 开关须有全量数据范围。
@@ -134,6 +135,9 @@ def commission_reconciliation(
     outbound_dates = order_sale_dates(session, order_ids)
     if mine and user is not None:
         rows = [row for row in rows if row[0].user_id == user.id]
+    if team_id is not None:
+        members = team_member_ids(session, team_id)
+        rows = [row for row in rows if row[0].user_id in members]
 
     # 报表中的历史分润仍属于原人员，即使其账号已停用也须能显示和筛选。
     # 人员选项在 user_id 筛选前收集，使切换人员后仍可选择同一范围内的其他人。
@@ -216,7 +220,7 @@ def commission_reconciliation(
     people_summary = [
         {"user_id": person["user_id"], "user_name": person["user_name"],
          "profit_base": person["profit_base"], "order_count": len(person["order_ids"])}
-        for _, person in sorted(person_totals.items())
+        for _, person in sorted(person_totals.items(), key=lambda entry: (-entry[1]["profit_base"], entry[0]))
     ]
     pending_count = sum(bool(group["needs_adjustment"]) for group in order_groups)
     unconfigured_count = sum(bool(group["allocation_unconfigured"]) for group in order_groups)

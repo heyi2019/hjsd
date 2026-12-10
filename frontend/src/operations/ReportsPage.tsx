@@ -15,6 +15,7 @@ import { Commission } from "./reports/CommissionReport";
 import { OrderProfit } from "./reports/OrderProfitReport";
 import { OperatingPnl } from "./reports/OperatingPnlReport";
 import { BusinessPnl } from "./reports/BusinessPnlReport";
+import { DailyCenter } from "./reports/DailyCenter";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
 
 export function ReportsPage({ onNavigate, active = true, initialReportTab, initialReportFrom, initialReportTo, initialReportAll = false }: { onNavigate?: (key: string) => void; active?: boolean; initialReportTab?: "commission" | "my-earnings"; initialReportFrom?: string; initialReportTo?: string; initialReportAll?: boolean }) {
@@ -48,6 +49,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   };
   const tabItems = [
     { key: "data-center", label: "经营总览", render: () => <DataCenterPanel onNavigate={onNavigate} onOpenReport={(tab) => { if (tab === "commission") setMyEarnings(false); setActiveTab(tab); }} range={reportRange} /> },
+    { key: "daily", label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
     { key: "business-pnl", label: "业务分析", render: () => <BusinessPnl range={reportRange} /> },
     { key: "profit", label: "订单利润", render: () => <OrderProfit range={reportRange} /> },
     { key: "commission", label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },

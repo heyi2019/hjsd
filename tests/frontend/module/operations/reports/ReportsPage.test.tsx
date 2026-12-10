@@ -18,7 +18,7 @@ import { commissionResponse, dataCenterSummary, orderLedgerSummary, poolBalances
 
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
-import { employeesApi } from "@/shared/api/org.api";
+import { employeesApi, teamsApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { reportsApi } from "@/shared/api/reports.api";
 import * as downloads from "@/shared/api/download";
@@ -118,6 +118,7 @@ beforeEach(() => {
     { id: 7, username: "operator", display_name: "业务同事", is_active: true },
     { id: 8, username: "finance", display_name: "财务同事", is_active: true },
   ]);
+  vi.mocked(teamsApi.list).mockResolvedValue([{ id: 2, code: "team_2", name: "测试团队", is_active: true }]);
   resolveMock(vi.mocked(reportsApi.businessPnl), reportResponse([], {}));
   resolveMock(vi.mocked(reportsApi.dataCenter), dataCenterSummary());
   resolveMock(vi.mocked(reportsApi.orderProfit), reportResponse([], { income: "0", cost: "0", rebate: "0", net_profit: "0" }));
@@ -402,6 +403,11 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryByText("全员分润", { selector: ".ant-segmented-item-label" })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "导出" }));
     await waitFor(() => expect(reportsApi.exportCsv).toHaveBeenCalledWith("commission", expect.objectContaining({ mine: true })));
+    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [{ date: "2026-11-20", order_count: 1, recognized_order_count: 1, recognized_income: "100", recognized_expense: "50", net_profit: "50" }] });
+    await gotoTab("每日经营");
+    await gotoTab("分润排行榜");
+    expect(await screen.findByText(/全员分润排行榜仅对有全员数据权限的用户开放/)).toBeVisible();
+    expect(reportsApi.commission).not.toHaveBeenCalledWith(expect.objectContaining({ all_people: true }));
   });
 
   it("非管理员获得全部数据范围后可查看全员分润", async () => {
@@ -633,16 +639,23 @@ describe("ReportsPage：经营中心报表", () => {
   });
 
   it("经营中心展示业务分析与各报表入口", async () => {
+    vi.mocked(reportsApi.dailyPnl).mockResolvedValueOnce({ items: [] }).mockResolvedValue({ items: [
+      { date: "2026-11-20", order_count: 2, recognized_order_count: 1, recognized_income: "200.00", recognized_expense: "100.00", net_profit: "100.00" },
+      { date: "2026-11-19", order_count: 1, recognized_order_count: 1, recognized_income: "100.00", recognized_expense: "60.00", net_profit: "40.00" },
+    ] });
+    resolveMock(vi.mocked(reportsApi.commission), { ...commissionResponse([], { order_count: 2, profit_base: "80.00" }), people: [],
+      people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "30.00" }], pending_order_count: 1, unconfigured_order_count: 0 });
     renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
     expect(Array.from(screen.getAllByRole("tab")).map((tab) => tab.textContent)).toEqual([
       "经营总览",
+      "每日经营",
       "业务分析",
       "订单利润",
       "分润对账",
       "经营损益",
     ]);
-    for (const label of ["经营损益", "分润对账", "订单利润", "经营总览", "业务分析"]) {
+    for (const label of ["经营损益", "分润对账", "订单利润", "经营总览", "业务分析", "每日经营"]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
     expect(screen.queryByRole("tab", { name: "月度损益" })).toBeNull();
@@ -650,6 +663,23 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryByRole("tab", { name: "资金日报" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "审计记录" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "库存 R1" })).not.toBeInTheDocument();
+    await gotoTab("每日经营");
+    expect(await screen.findByText("所选区间无经营数据")).toBeVisible();
+    await ui.click(screen.getByRole("combobox", { name: "团队筛选" }));
+    await ui.click(await screen.findByText("测试团队", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(reportsApi.dailyPnl).toHaveBeenLastCalledWith({ ...currentReportPeriod(), team_id: 2 }));
+    await gotoTab("分润排行榜");
+    const ranking = await screen.findByRole("region", { name: "分润排行榜" });
+    await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), team_id: 2, all_people: true, limit: 1, offset: 0 }));
+    expect(within(ranking).getByRole("heading", { name: "分润排行榜 · 所选期间" })).toBeVisible();
+    expect(within(ranking).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["甲（1 单）：50.00", "乙（1 单）：30.00"]);
+    await gotoTab("经营总览");
+    await gotoTab("每日经营");
+    await ui.click(screen.getByRole("button", { name: "2026-11-19" }));
+    expect(screen.getByRole("tab", { name: "分润排行榜" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ from: "2026-11-19", to: "2026-11-19", all_people: true, limit: 1, offset: 0 }));
+    await ui.click(screen.getByRole("button", { name: "查看所选期间排行" }));
+    await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), all_people: true, limit: 1, offset: 0 }));
   });
 
   it("数据中心 Tab：渲染资金统计与订单入口卡，点击入口卡跳业务中心", async () => {

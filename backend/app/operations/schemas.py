@@ -42,6 +42,19 @@ class MonthlyPnlOut(ReportModel):
     total: MonthlyPnlTotalOut
 
 
+class DailyPnlItemOut(ReportModel):
+    date: date
+    order_count: int
+    recognized_order_count: int
+    recognized_income: Decimal
+    recognized_expense: Decimal
+    net_profit: Decimal
+
+
+class DailyPnlOut(ReportModel):
+    items: list[DailyPnlItemOut]
+
+
 class CommissionOrderOut(ReportModel):
     user_id: int | None = None
     user_name: str | None = None

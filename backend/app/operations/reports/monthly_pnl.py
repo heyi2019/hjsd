@@ -47,10 +47,11 @@ from .._shared import (
 
 def monthly_pnl_report(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
-    user: CurrentUser | None = None,
+    user: CurrentUser | None = None, group_by_day: bool = False, owner_ids: set[int] | None = None,
 ) -> dict[str, Any]:
     """月度经营损益：订单收支按资金明细，期间费用/返点单列。"""
     _validate_date_range(from_date, to_date)
+    bucket_key = (lambda value: value.isoformat()) if group_by_day else _month_key
     revenue: dict[str, Decimal] = defaultdict(lambda: ZERO)
     cost: dict[str, Decimal] = defaultdict(lambda: ZERO)
 
@@ -59,17 +60,19 @@ def monthly_pnl_report(
     orders_stmt = _apply_order_scope(
         select(Order.id, sale_date.label("sale_date")).where(*profit_report_filters(sale_date, from_date, to_date)), user, session,
     )
+    if owner_ids is not None:
+        orders_stmt = orders_stmt.where(Order.owner_id.in_(owner_ids))
     sale_dates = {order_id: sold_on for order_id, sold_on in session.execute(orders_stmt)}
     totals = cashflow_totals_by_order(session, order_ids=sale_dates)
     for order_id, (income, expense, _account_cost) in totals.items():
-        month = _month_key(sale_dates[order_id])
+        month = bucket_key(sale_dates[order_id])
         revenue[month] += income
         cost[month] += expense
 
     # 返点是收入其中项；单列按订单核算月份汇总，不再次计入经营利润。
     rebate_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for order_id, amount in active_rebate_totals_by_order(session, sale_dates).items():
-        rebate_income[_month_key(sale_dates[order_id])] += amount
+        rebate_income[bucket_key(sale_dates[order_id])] += amount
 
     # 押金损失是已占用押金的重分类，不是第二笔经营支出；无论费用分类如何，
     # 都不能作为独立运营费用重复计入。
@@ -87,6 +90,8 @@ def monthly_pnl_report(
             Cashflow.category == "OPERATING_COST",
         ),
     )
+    if owner_ids is not None:
+        op_stmt = op_stmt.where(False)
     pool_ids = _visible_pool_ids(user)
     if pool_ids is not None:
         op_stmt = op_stmt.where(Cashflow.pool_id.in_(pool_ids))
@@ -117,26 +122,27 @@ def monthly_pnl_report(
                 original.accounting_attribute == AccountingAttribute.OPERATING_EXPENSE.value
                 or original.category == "OPERATING_COST"
             ):
-                operating[_month_key(occurred_on)] -= amount
+                operating[bucket_key(occurred_on)] -= amount
         elif (
             flow.direction == Direction.OUT.value
             and flow.source_type != CashflowSourceType.TRANSFER.value
         ):
-            operating[_month_key(occurred_on)] += amount
+            operating[bucket_key(occurred_on)] += amount
 
     studio_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    for occurred_on, (income, expense) in studio_totals_by_date(
+    studio_totals = {} if owner_ids is not None else studio_totals_by_date(
         session, occurred_from=from_date, occurred_to=to_date, user=user,
-    ).items():
-        studio_income[_month_key(occurred_on)] += income
-        operating[_month_key(occurred_on)] += expense
+    )
+    for occurred_on, (income, expense) in studio_totals.items():
+        studio_income[bucket_key(occurred_on)] += income
+        operating[bucket_key(occurred_on)] += expense
 
     # 当期净利润：已售订单按售出月归期，其他收支按实际发生月；押金和内部划转排除。
     net_profit: dict[str, Decimal] = defaultdict(lambda: ZERO)
     recognized_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
     recognized_expense: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for order_id, (income, expense, _account_cost) in totals.items():
-        month = _month_key(sale_dates[order_id])
+        month = bucket_key(sale_dates[order_id])
         net_profit[month] += income - expense
         recognized_income[month] += income
         recognized_expense[month] += expense
@@ -166,20 +172,22 @@ def monthly_pnl_report(
             # 订单总额已经含押金占用/退回，只需把这部分从净利润中移除。
             if is_excluded and (flow.accounting_attribute != AccountingAttribute.DEPOSIT.value
                                 or flow.direction == Direction.IN.value or flow.category == "DEPOSIT_HOLD"):
-                month = _month_key(sale_dates[flow.order_id])
+                month = bucket_key(sale_dates[flow.order_id])
                 net_profit[month] -= signed
                 if flow.direction == Direction.IN.value:
                     recognized_income[month] -= to_money_or_zero(flow.amount)
                 else:
                     recognized_expense[month] -= to_money_or_zero(flow.amount)
         elif not is_excluded:
+            if owner_ids is not None:
+                continue
             if pool_ids is not None and flow.pool_id not in pool_ids:
                 continue
             if from_date is not None and flow.occurred_on < from_date:
                 continue
             if to_date is not None and flow.occurred_on > to_date:
                 continue
-            month = _month_key(flow.occurred_on)
+            month = bucket_key(flow.occurred_on)
             net_profit[month] += signed
             if flow.direction == Direction.IN.value:
                 recognized_income[month] += to_money_or_zero(flow.amount)

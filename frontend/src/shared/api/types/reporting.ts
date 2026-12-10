@@ -20,6 +20,15 @@ export interface MonthlyPnlReport {
   items: MonthlyPnlRow[];
 }
 
+export interface DailyPnlRow {
+  date: string;
+  order_count: number;
+  recognized_order_count: number;
+  recognized_income: string;
+  recognized_expense: string;
+  net_profit: string;
+}
+
 export interface CommissionRow {
   user_id: number | null;
   user_name: string | null;

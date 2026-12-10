@@ -31,6 +31,7 @@ from app.settings.lists.scopes import report_scope
 from app.operations.reports.export import report_for_export
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
+from app.operations.reports.daily_pnl import daily_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
@@ -40,6 +41,7 @@ from app.operations.schemas import (
     BusinessPnlOut,
     CommissionOut,
     DataCenterOut,
+    DailyPnlOut,
     MonthlyPnlOut,
     OrderProfitOut,
 )
@@ -66,6 +68,17 @@ def monthly_pnl(
     return monthly_pnl_report(db, from_date=from_date, to_date=to_date, user=user)
 
 
+@router.get("/reports/daily-pnl", response_model=DailyPnlOut)
+def daily_pnl(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = read_access,
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+    team_id: int | None = Query(default=None, gt=0),
+) -> DailyPnlOut:
+    return daily_pnl_report(db, from_date=from_date, to_date=to_date, user=user, team_id=team_id)
+
+
 @router.get("/reports/commission", response_model=CommissionOut)
 def commission(
     db: Annotated[Session, Depends(get_db)],
@@ -79,6 +92,7 @@ def commission(
     limit: int | None = Query(default=None, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     sort_desc: bool = Query(default=True),
+    team_id: int | None = Query(default=None, gt=0),
 ) -> CommissionOut:
     """分润对账：默认按权限范围汇总；全量数据范围用户可显式查看全员并按人员筛选。"""
     if notification_id is not None:
@@ -106,7 +120,7 @@ def commission(
         raise PermissionDenied("当前角色无权查看分润报表")
     return commission_reconciliation(
         db, from_date=from_date, to_date=to_date, user=user, mine=mine, all_people=all_people,
-        user_id=user_id, limit=limit, offset=offset, sort_desc=sort_desc,
+        user_id=user_id, limit=limit, offset=offset, sort_desc=sort_desc, team_id=team_id,
     )
 
 

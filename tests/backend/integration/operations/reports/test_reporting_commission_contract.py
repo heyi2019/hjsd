@@ -144,6 +144,11 @@ def _pool1_user(seeded_db) -> CurrentUser:
     )
 
 def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seeded_client, headers):
+    from app.domain.users import Team
+    team = Team(code="ranking-team", name="排行团队")
+    seeded_db.add(team)
+    seeded_db.flush()
+    seeded_db.get(User, 7).team_ids = [team.id]
     orders = []
     for trade_day in (EARLY, D, D):
         order = _order(seeded_db, trade_date=trade_day)
@@ -162,6 +167,15 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
     assert result["unconfigured_order_count"] == 0
     assert {person["user_id"] for person in result["people"]} == {7, 8}
     assert all(row["user_id"] == 7 for row in _commission_details(result))
+    policy_allocations.set_allocations(seeded_db, orders[0].id, items=[
+        {"user_id": 7, "role": "OWNER", "allocation_rate": Decimal("20")},
+        {"user_id": 8, "role": "OWNER", "allocation_rate": Decimal("40")},
+        {"user_id": None, "role": "OWNER", "allocation_rate": Decimal("40")},
+    ], actor="pytest")
+    ranking = seeded_client.get("/api/reports/commission", params={"all_people": "true", "limit": 1}, headers=headers).json()["people_summary"]
+    assert [(person["user_id"], person["profit_base"]) for person in ranking] == [(8, "60.00"), (7, "48.00")]
+    team_ranking = seeded_client.get("/api/reports/commission", params={"all_people": "true", "limit": 1, "team_id": team.id}, headers=headers).json()["people_summary"]
+    assert [(person["user_id"], person["profit_base"]) for person in team_ranking] == [(7, "48.00")]
     ascending = seeded_client.get("/api/reports/commission", params={**params, "offset": 0, "limit": 2, "sort_desc": "false"}, headers=headers)
     assert [group["order_id"] for group in ascending.json()["order_groups"]] == [orders[0].id, orders[1].id]
     exported = seeded_client.get("/api/reports/commission/export.csv", params={"all_people": "true", "user_id": 7, "sort_desc": "true"}, headers=headers)
@@ -332,6 +346,8 @@ class TestCommission:
         )
         with pytest.raises(PermissionDenied, match="当前数据范围无权查看全员分润"):
             commission_reconciliation(seeded_db, user=scoped, all_people=True)
+        with pytest.raises(PermissionDenied, match="当前数据范围无权查看全员分润"):
+            commission_reconciliation(seeded_db, user=scoped, all_people=True, team_id=1)
         # 同为 VIEWER 但全量范围：放行，证明门槛按数据范围而非角色收紧。
         full = CurrentUser.build(
             id=7, username="seeduser7", roles=["VIEWER"], owner_scope="ALL"

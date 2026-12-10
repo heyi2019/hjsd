@@ -16,6 +16,7 @@ from app.operations.data_center import data_center_summary
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.reports.monthly_pnl import monthly_pnl_report
+from app.operations.reports.daily_pnl import daily_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.finance.cashflow.writes.create import create_cashflow
 
@@ -37,6 +38,11 @@ def test_cross_month_order_profit_is_grouped_by_sale_date(seeded_db):
     assert data_center_summary(seeded_db, from_date=sale_date, to_date=sale_date)["account_sale_profit"] == Decimal("60.00")
     month = monthly_pnl_report(seeded_db, from_date=sale_date, to_date=sale_date)
     assert month["total"]["operating_profit"] == Decimal("60.00")
+    daily = daily_pnl_report(seeded_db, from_date=buy_date, to_date=sale_date, user=None)["items"]
+    assert [(item["date"], item["order_count"], item["recognized_order_count"], item["net_profit"]) for item in daily] == [
+        (sale_date.isoformat(), 0, 1, Decimal("60.00")),
+        (buy_date.isoformat(), 1, 0, Decimal("0")),
+    ]
     set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}])
     assert commission_reconciliation(seeded_db, from_date=buy_date, to_date=buy_date)["order_groups"] == []
     assert commission_reconciliation(seeded_db, from_date=sale_date, to_date=sale_date)["total"]["profit_base"] == Decimal("60.00")
@@ -287,6 +293,8 @@ def test_installment_profit_waits_for_finished_contract(seeded_db, seeded_client
         assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)["total"]["net_profit"] == (Decimal("-40") if finished else 0), status
         assert summary["recognized_income"] == (Decimal("60") if finished else 0), status
         assert summary["recognized_expense"] == (Decimal("100") if finished else 0), status
+        day = daily_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY, user=None)["items"][0]
+        assert day["recognized_order_count"] == int(finished), status
     contract.status = "CANCELLED"
     seeded_db.flush()
     assert order_profit_detail(seeded_db)["items"] == []

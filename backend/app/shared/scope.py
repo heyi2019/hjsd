@@ -40,4 +40,9 @@ def owner_scope_filter(
     return None if ids is None else column.in_(ids)
 
 
-__all__ = ["owner_scope_filter", "owner_scope_ids"]
+def team_member_ids(session: Session, team_id: int) -> set[int]:
+    """按当前团队成员关系查找人员，包含停用人员的历史记录。"""
+    return set(session.scalars(select(User.id).where(cast(User.team_ids, JSONB).contains([team_id]))).all())
+
+
+__all__ = ["owner_scope_filter", "owner_scope_ids", "team_member_ids"]

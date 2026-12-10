@@ -36,6 +36,7 @@ const CENTERS: Array<{ nav: string; tabs?: string[]; dynamic?: boolean }> = [
       "分润对账",
       "订单利润",
       "经营总览",
+      "每日经营",
       "业务分析",
     ],
   },
@@ -166,6 +167,12 @@ for (const center of CENTERS) {
         name: new RegExp(`^${label.split("").join("\\s*")}$`),
       });
       await expect(pane).toBeVisible();
+      if (center.nav === "经营中心" && label === "每日经营") {
+        await expect(pane.getByRole("combobox", { name: "团队筛选" })).toBeVisible();
+        await pane.getByRole("tab", { name: "分润排行榜" }).click();
+        await expect(pane.getByRole("combobox", { name: "团队筛选" })).toBeVisible();
+        await expect(pane.getByRole("heading", { name: "分润排行榜 · 所选期间" })).toBeVisible();
+      }
     }
 
     expect(errors).toEqual([]);

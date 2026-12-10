@@ -403,7 +403,7 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryByText("全员分润", { selector: ".ant-segmented-item-label" })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "导出" }));
     await waitFor(() => expect(reportsApi.exportCsv).toHaveBeenCalledWith("commission", expect.objectContaining({ mine: true })));
-    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [{ date: "2026-11-20", order_count: 1, recognized_order_count: 1, recognized_income: "100", recognized_expense: "50", net_profit: "50" }] });
+    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [{ date: "2026-11-20", order_count: 1, recognized_order_count: 1, inbound_order_count: 1, inbound_occupied: "50", outbound_order_count: 1, outbound_profit: "50", recognized_income: "100", recognized_expense: "50", net_profit: "50" }] });
     await gotoTab("每日经营");
     await gotoTab("分润排行榜");
     expect(await screen.findByText(/全员分润排行榜仅对有全员数据权限的用户开放/)).toBeVisible();
@@ -640,10 +640,10 @@ describe("ReportsPage：经营中心报表", () => {
 
   it("经营中心展示业务分析与各报表入口", async () => {
     vi.mocked(reportsApi.dailyPnl).mockResolvedValueOnce({ items: [] }).mockResolvedValue({ items: [
-      { date: "2026-11-20", order_count: 2, recognized_order_count: 1, recognized_income: "200.00", recognized_expense: "100.00", net_profit: "100.00" },
-      { date: "2026-11-19", order_count: 1, recognized_order_count: 1, recognized_income: "100.00", recognized_expense: "60.00", net_profit: "40.00" },
+      { date: "2026-11-20", order_count: 2, recognized_order_count: 1, inbound_order_count: 2, inbound_occupied: "100.00", outbound_order_count: 1, outbound_profit: "100.00", recognized_income: "200.00", recognized_expense: "100.00", net_profit: "100.00" },
+      { date: "2026-11-19", order_count: 1, recognized_order_count: 1, inbound_order_count: 1, inbound_occupied: "60.00", outbound_order_count: 1, outbound_profit: "40.00", recognized_income: "100.00", recognized_expense: "60.00", net_profit: "40.00" },
     ] });
-    resolveMock(vi.mocked(reportsApi.commission), { ...commissionResponse([], { order_count: 2, profit_base: "80.00" }), people: [],
+    resolveMock(vi.mocked(reportsApi.commission), { ...commissionResponse([], { order_count: 2, profit_base: "80.00" }), people: [{ user_id: 1, user_name: "甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }],
       people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "30.00" }], pending_order_count: 1, unconfigured_order_count: 0 });
     renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
@@ -668,11 +668,20 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.click(screen.getByRole("combobox", { name: "团队筛选" }));
     await ui.click(await screen.findByText("测试团队", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(reportsApi.dailyPnl).toHaveBeenLastCalledWith({ ...currentReportPeriod(), team_id: 2 }));
+    for (const label of ["入库订单", "入库资金占用", "出库订单", "出库利润"]) expect(await screen.findByRole("columnheader", { name: label })).toBeVisible();
     await gotoTab("分润排行榜");
     const ranking = await screen.findByRole("region", { name: "分润排行榜" });
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), team_id: 2, all_people: true, limit: 1, offset: 0 }));
     expect(within(ranking).getByRole("heading", { name: "分润排行榜 · 所选期间" })).toBeVisible();
     expect(within(ranking).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["甲（1 单）：50.00", "乙（1 单）：30.00"]);
+    await ui.click(within(ranking).getByRole("combobox", { name: "人员筛选" }));
+    await ui.click(await screen.findByText("乙", { selector: ".ant-select-item-option-content" }));
+    expect(within(ranking).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(ranking).getByRole("listitem")).toHaveAttribute("value", "2");
+    expect(within(ranking).getByRole("listitem")).toHaveTextContent("乙（1 单）：30.00");
+    await ui.click(within(ranking).getByRole("combobox", { name: "人员筛选" }));
+    await ui.click(await screen.findByText("全部人员", { selector: ".ant-select-item-option-content" }));
+    expect(within(ranking).getAllByRole("listitem")).toHaveLength(2);
     await gotoTab("经营总览");
     await gotoTab("每日经营");
     await ui.click(screen.getByRole("button", { name: "2026-11-19" }));

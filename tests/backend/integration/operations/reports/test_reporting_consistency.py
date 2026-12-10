@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -43,6 +43,16 @@ def test_cross_month_order_profit_is_grouped_by_sale_date(seeded_db):
         (sale_date.isoformat(), 0, 1, Decimal("60.00")),
         (buy_date.isoformat(), 1, 0, Decimal("0")),
     ]
+    stock = create_account(seeded_db, game_account="cross-month-stock", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    stock_order = create_order(seeded_db, order_type="HS", trade_date=buy_date, account_id=stock.id, actor="pytest")
+    events.post_event(seeded_db, stock_order.id, event_type="BUY", amount=Decimal("120"), occurred_on=buy_date, actor="pytest")
+    account.inventory_entry_at = datetime.combine(buy_date, datetime.min.time())
+    stock.inventory_entry_at = datetime(2026, 9, 21)
+    seeded_db.flush()
+    by_day = {item["date"]: item for item in daily_pnl_report(seeded_db, from_date=buy_date, to_date=sale_date, user=None)["items"]}
+    assert (by_day[buy_date.isoformat()]["inbound_order_count"], by_day[buy_date.isoformat()]["inbound_occupied"]) == (1, Decimal("0"))
+    assert (by_day["2026-09-21"]["inbound_order_count"], by_day["2026-09-21"]["inbound_occupied"]) == (1, Decimal("120"))
+    assert (by_day[sale_date.isoformat()]["outbound_order_count"], by_day[sale_date.isoformat()]["outbound_profit"]) == (1, Decimal("60"))
     set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}])
     assert commission_reconciliation(seeded_db, from_date=buy_date, to_date=buy_date)["order_groups"] == []
     assert commission_reconciliation(seeded_db, from_date=sale_date, to_date=sale_date)["total"]["profit_base"] == Decimal("60.00")
@@ -81,6 +91,8 @@ def test_system_offsale_consignment_profit_is_recognized_on_offsale_date(seeded_
         ("2026-12", Decimal("80.00"), Decimal("100.00"))
     ]
     assert month["total"]["net_profit"] == Decimal("80.00")
+    daily = daily_pnl_report(seeded_db, from_date=offsale_date, to_date=offsale_date, user=None)["items"]
+    assert (daily[0]["outbound_order_count"], daily[0]["outbound_profit"]) == (1, Decimal("80.00"))
     assert commission_reconciliation(seeded_db, from_date=offsale_date, to_date=offsale_date)["order_groups"] == []
     seeded_db.commit()
     ledger = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
@@ -192,6 +204,10 @@ def test_consignment_sale_profit_requires_sold_inventory_state(seeded_db, seeded
     assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == Decimal("0")
     summary = data_center_summary(seeded_db)
     assert summary["account_sale_profit"] == Decimal("0")
+    day = next(item for item in daily_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY, user=None)["items"] if item["date"] == TODAY.isoformat())
+    assert day["outbound_profit"] == Decimal("0")
+    if inconsistent_state in {"returned", "stock_flag", "void_account"}:
+        assert day["outbound_order_count"] == 0
     if inconsistent_state == "returned":
         assert summary["in_transit_cost"] == Decimal("-1000")
     seeded_db.commit()
@@ -295,6 +311,8 @@ def test_installment_profit_waits_for_finished_contract(seeded_db, seeded_client
         assert summary["recognized_expense"] == (Decimal("100") if finished else 0), status
         day = daily_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY, user=None)["items"][0]
         assert day["recognized_order_count"] == int(finished), status
+        assert day["outbound_order_count"] == 1, status
+        assert day["outbound_profit"] == (Decimal("-40") if finished else 0), status
     contract.status = "CANCELLED"
     seeded_db.flush()
     assert order_profit_detail(seeded_db)["items"] == []

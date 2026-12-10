@@ -46,6 +46,10 @@ class DailyPnlItemOut(ReportModel):
     date: date
     order_count: int
     recognized_order_count: int
+    inbound_order_count: int
+    inbound_occupied: Decimal
+    outbound_order_count: int
+    outbound_profit: Decimal
     recognized_income: Decimal
     recognized_expense: Decimal
     net_profit: Decimal

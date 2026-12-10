@@ -24,6 +24,10 @@ export interface DailyPnlRow {
   date: string;
   order_count: number;
   recognized_order_count: number;
+  inbound_order_count: number;
+  inbound_occupied: string;
+  outbound_order_count: number;
+  outbound_profit: string;
   recognized_income: string;
   recognized_expense: string;
   net_profit: string;

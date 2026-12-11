@@ -200,7 +200,7 @@ export function PoolsPanel() {
     </PermissionGate>}>
       <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<Pool>
-        className="master-data-records"
+        className="master-data-records pool-settings-records"
         h5Summary={["name", "status"]}
         columns={columns.filter((column) => column.key !== "actions" || can("pool.manage"))}
         rows={rows}

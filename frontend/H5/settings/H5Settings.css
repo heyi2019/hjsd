@@ -222,16 +222,41 @@
   white-space: nowrap;
 }
 
-.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records) .h5-record > .h5-record__fields:not(:first-child) > div {
+.h5-settings .order-import-panel .settings-summary-records .h5-record--secondary-actions {
+  grid-template-columns: minmax(0, 1fr) 64px 36px;
+  column-gap: var(--space-1);
+}
+.h5-settings .order-import-panel .settings-summary-records .h5-record--secondary-actions > .h5-record__fields:first-child {
+  display: grid;
+  grid-area: 1 / 1 / 2 / 3;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  grid-template-rows: auto auto minmax(36px, auto);
+  align-items: center;
+  gap: var(--space-1);
+}
+.h5-settings .order-import-panel .h5-record--secondary-actions > .h5-record__fields:first-child > [data-field-key="file_name"] { grid-area: 1 / 1 / 2 / 3; }
+.h5-settings .order-import-panel .h5-record--secondary-actions > .h5-record__fields:first-child > [data-field-key="imported_at"] { grid-area: 2 / 1 / 3 / 3; }
+.h5-settings .order-import-panel .h5-record--secondary-actions > .h5-record__fields:first-child > [data-field-key="status"] { grid-area: 3 / 1; }
+.h5-settings .order-import-panel .h5-record--secondary-actions [data-field-key="imported_at"] dt { flex: none; white-space: nowrap; }
+.h5-settings .order-import-panel .h5-record--secondary-actions :is([data-field-key="imported_at"], [data-field-key="status"]) dd { font-size: var(--fs-14); }
+.h5-settings .order-import-panel .h5-record--secondary-actions > .h5-record__controls { display: contents; }
+.h5-settings .order-import-panel .h5-record--secondary-actions > .h5-record__controls > .h5-record__fields {
+  grid-area: 1 / 2;
+  align-self: end;
+  justify-self: center;
+}
+.h5-settings .order-import-panel .h5-record--secondary-actions > .h5-record__controls > .h5-record__toggle { grid-area: 1 / 3; align-self: center; }
+
+.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records, .order-import-panel, .pool-settings-records) .h5-record > .h5-record__fields:not(:first-child) > div {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: 0 var(--space-1);
   min-width: 0;
 }
-.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records) .h5-record > .h5-record__fields:not(:first-child) dt { flex: none; }
+.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records, .order-import-panel, .pool-settings-records) .h5-record > .h5-record__fields:not(:first-child) dt { flex: none; }
 .h5-settings .order-form-fields-panel .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="options"] { grid-column: 1 / -1; }
-.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records) .h5-record > .h5-record__fields:not(:first-child) dd {
+.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records, .order-import-panel, .pool-settings-records) .h5-record > .h5-record__fields:not(:first-child) dd {
   flex: 1 1 0;
   min-width: 0;
   font-size: var(--fs-14);
@@ -240,6 +265,7 @@
 .h5-settings .audit-records .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="entity_type"] {
   grid-column: 1 / -1;
 }
+.h5-settings .order-import-panel .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="result"] { grid-column: 1 / -1; }
 
 .h5-settings .sequences-panel .h5-record:has(.h5-record__toggle) {
   grid-template-columns: minmax(0, 1fr) 36px;

@@ -74,7 +74,8 @@ it("手机导入记录可展开查看操作人，并在摘要中发起撤回", a
   await screen.findByText("历史订单.csv");
   const revert = screen.getByRole("button", { name: "撤回" });
   expect(revert).toBeVisible();
-  await ui.click(screen.getByText(/更多字段/));
+  expect(revert.closest(".h5-record__controls")).toBe(screen.getByRole("button", { name: "更多字段" }).parentElement);
+  await ui.click(screen.getByRole("button", { name: "更多字段" }));
   expect(screen.getByText("登记员工")).toBeVisible();
   await ui.click(revert);
   expect(await screen.findByRole("button", { name: "确认撤回" })).toBeVisible();

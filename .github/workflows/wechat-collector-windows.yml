@@ -48,10 +48,28 @@ jobs:
           git clone --no-checkout https://github.com/kn007/silk-v3-decoder.git "$work/silk-source"
           git -C "$work/silk-source" checkout --detach 507be6bca8ce1fb977a061481f1d79e8c610e309
           sh desktop/customers/wechat_collector/silk/build_windows.sh "$work/silk-source" "$work/decoder.exe"
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          choco install nsis --version=3.11.0 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw '安装 NSIS 失败' }
       - name: Package collector
         shell: pwsh
         run: |
           & ./desktop/customers/wechat_collector/build_windows.ps1 -WxkitBinary "$env:RUNNER_TEMP/wxkit.exe" -DecoderBinary "$env:RUNNER_TEMP/decoder.exe"
+      - name: Verify silent installation
+        shell: pwsh
+        run: |
+          $installer = Join-Path $PWD 'outputs/wechat_collector/windows/宜游轩微信采集助手-安装程序.exe'
+          $installDir = Join-Path $env:RUNNER_TEMP 'wechat-collector-smoke'
+          $result = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw '静默安装失败' }
+          $app = Join-Path $installDir '宜游轩微信采集助手.exe'
+          $wxkit = Join-Path $installDir '_internal/wxkit.exe'
+          $decoder = Join-Path $installDir '_internal/decoder.exe'
+          python desktop/customers/wechat_collector/check_windows_binaries.py $wxkit $decoder
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $app)) { throw '安装后组件检查失败' }
+          if (-not (Get-ChildItem -LiteralPath (Join-Path $installDir '_internal/av.libs') -Filter 'avcodec*.dll')) { throw '安装后缺少图片解码组件' }
       - name: Upload test package
         uses: actions/upload-artifact@v4
         with:

@@ -14,11 +14,17 @@ python (Join-Path $PSScriptRoot 'check_build_dependencies.py')
 if ($LASTEXITCODE -ne 0) { throw '构建依赖检查失败' }
 $DistDir = Join-Path $Root 'outputs/wechat_collector/windows'
 $Guide = Join-Path $PSScriptRoot '员工使用说明.md'
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name '宜游轩微信采集助手' --paths $Root --add-binary "${WxkitBinary};." --add-binary "${DecoderBinary};." --add-data "$(Join-Path $PSScriptRoot 'SILK_SDK_LICENSE.txt');." --add-data "$(Join-Path $PSScriptRoot 'SILK_DECODER_LICENSE.txt');." --add-data "$(Join-Path $PSScriptRoot 'WXKIT_LICENSE.txt');." --add-data "$(Join-Path $PSScriptRoot 'licenses');licenses" --add-data "${Guide};." --distpath $DistDir --workpath (Join-Path $env:TEMP 'heijin-wechat-build') --specpath $env:TEMP (Join-Path $PSScriptRoot 'app.py')
+python -m PyInstaller --noconfirm --clean --onedir --windowed --name '宜游轩微信采集助手' --paths $Root --add-binary "${WxkitBinary};." --add-binary "${DecoderBinary};." --add-data "$(Join-Path $PSScriptRoot 'SILK_SDK_LICENSE.txt');." --add-data "$(Join-Path $PSScriptRoot 'SILK_DECODER_LICENSE.txt');." --add-data "$(Join-Path $PSScriptRoot 'WXKIT_LICENSE.txt');." --add-data "$(Join-Path $PSScriptRoot 'licenses');licenses" --add-data "${Guide};." --distpath $DistDir --workpath (Join-Path $env:TEMP 'heijin-wechat-build') --specpath $env:TEMP (Join-Path $PSScriptRoot 'app.py')
 if ($LASTEXITCODE -ne 0) { throw '构建失败' }
 Copy-Item -LiteralPath $Guide -Destination (Join-Path $DistDir '员工使用说明.md')
-
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'register_windows_protocol.ps1') -Destination (Join-Path $DistDir '注册网页打开助手.ps1')
+$CollectorDir = Join-Path $DistDir '宜游轩微信采集助手'
+Copy-Item -LiteralPath $Guide -Destination (Join-Path $CollectorDir '员工使用说明.md')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'register_windows_protocol.ps1') -Destination (Join-Path $CollectorDir '注册网页打开助手.ps1')
+$MakeNsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
+if (-not (Test-Path -LiteralPath $MakeNsis)) { throw '需要安装 NSIS 才能生成压缩安装程序' }
+$Installer = Join-Path $DistDir '宜游轩微信采集助手-安装程序.exe'
+& $MakeNsis /INPUTCHARSET UTF8 "/DSOURCE=$CollectorDir" "/DOUTPUT=$Installer" (Join-Path $PSScriptRoot 'windows_installer.nsi')
+if ($LASTEXITCODE -ne 0) { throw '安装程序构建失败' }
 
 # 将程序、协议注册脚本和员工说明作为同一交付包；不引用构建机上的私有数据。
 $PackageName = '宜游轩微信采集助手-Windows测试包'
@@ -27,8 +33,7 @@ $Staging = Join-Path $env:TEMP ('heijin-wechat-delivery-' + [guid]::NewGuid().To
 try {
     $PackageDir = Join-Path $Staging $PackageName
     New-Item -ItemType Directory -Path $PackageDir -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $DistDir '宜游轩微信采集助手.exe') -Destination $PackageDir
-    Copy-Item -LiteralPath (Join-Path $DistDir '注册网页打开助手.ps1') -Destination $PackageDir
+    Copy-Item -LiteralPath $Installer -Destination $PackageDir
     Copy-Item -LiteralPath (Join-Path $DistDir '员工使用说明.md') -Destination $PackageDir
     $CollectorVersion = python -c "import runpy, sys; print(runpy.run_path(sys.argv[1])['COLLECTOR_VERSION'])" (Join-Path $PSScriptRoot 'version.py')
     if ($LASTEXITCODE -ne 0) { throw '读取采集助手版本失败' }

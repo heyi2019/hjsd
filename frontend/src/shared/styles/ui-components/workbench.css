@@ -273,7 +273,9 @@
 }
 .workbench-entry-group--studio .ui-entry-card__title,
 .workbench-entry-group--tools .ui-entry-card__title { font-size: var(--fs-caption-1); }
+.workbench-entry-group--studio .ui-entry-card__title,
 .workbench-entry-group--tools .ui-entry-card__title { transform: none; }
+.workbench-entry-group--studio .ui-entry-card::after,
 .workbench-entry-group--tools .ui-entry-card::after {
   inset-block-start: 50%;
   translate: 0 -50%;

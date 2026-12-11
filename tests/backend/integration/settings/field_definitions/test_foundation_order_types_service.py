@@ -185,6 +185,14 @@ def test_initialization_does_not_accept_custom_order_prefix(db):
         create_order_type(db, code="HS", name="回收", sequence_prefix="CUSTOM", actor="pytest")
 
 
+def test_order_types_http_exposes_zero_principal_flag(seeded_client, headers):
+    response = seeded_client.get("/api/order-types", headers=headers)
+    assert response.status_code == 200
+    types = {item["code"]: item["is_zero_principal"] for item in response.json()}
+    assert types["HS"] is False
+    assert types["DG"] is True
+
+
 def test_reorder_order_types_rejects_stale_order(seeded_client, headers):
     original = [row["id"] for row in seeded_client.get("/api/order-types", headers=headers).json()]
     reordered = list(reversed(original))

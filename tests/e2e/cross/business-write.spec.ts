@@ -255,35 +255,6 @@ test("资金闭环：停用流水冲销入口、资金账户划转与日对账",
   expect((await resolved.json()).status).toBe("RESOLVED");
 });
 
-test("客户需求池：新建、查询与转单", async ({ request }) => {
-  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
-  const headers = { "X-Dev-User": "admin" };
-  const customerResponse = await request.post(`${apiBase}/customers`, {
-    headers,
-    data: { display_name: "E2E 需求客户", contact_name: "E2E", phone: "13900000000" },
-  });
-  expect(customerResponse.status()).toBe(201);
-  const customer = (await customerResponse.json()).customer;
-  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", ...orderParticipant("DG"), trade_date: "2026-10-17", account_snapshot: { game_account: `e2e-${crypto.randomUUID()}`, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" }, form_extra: { business_responsible_ids: [1] } } });
-  expect(orderResponse.status()).toBe(201);
-  const order = await orderResponse.json();
-  const created = await request.post(`${apiBase}/leads`, {
-    headers,
-    data: { customer_id: customer.id, request_type: "FIND_ACCOUNT", target: "E2E 指定账号", budget: "100.00" },
-  });
-  expect(created.status()).toBe(201);
-  const lead = await created.json();
-  const listed = await request.get(`${apiBase}/leads/page?status=OPEN&customer_id=${customer.id}`, { headers });
-  expect(listed.ok()).toBe(true);
-  expect((await listed.json()).items.some((item: { id: number }) => item.id === lead.id)).toBe(true);
-  const convertUrl = `${apiBase}/leads/${lead.id}/convert`;
-  const unconfirmed = await request.post(convertUrl, { headers, data: { order_no: order.order_no } });
-  expect(unconfirmed.status()).toBe(409);
-  const converted = await request.post(convertUrl, { headers, data: { order_no: order.order_no, confirmed_order_no: order.order_no } });
-  expect(converted.status()).toBe(200);
-  expect((await converted.json()).status).toBe("CONVERTED");
-});
-
 test("客户需求页面关闭和转单与后端状态一致", async ({ page, request }) => {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
   const headers = { "X-Dev-User": "admin" };
@@ -362,16 +333,6 @@ test("治理能力：报表导出与订单附件闭环", async ({ request }) => 
   expect(await downloaded.text()).toBe(attachmentContent);
   const removed = await request.delete(`${apiBase}/attachments/${attachmentBody.id}`, { headers });
   expect(removed.status()).toBe(200);
-});
-
-test("主数据治理：业务类型零本金标记可见", async ({ request }) => {
-  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
-  const headers = { "X-Dev-User": "admin" };
-  const types = await request.get(`${apiBase}/order-types`, { headers });
-  expect(types.ok()).toBe(true);
-  const orderTypes = await types.json();
-  expect(orderTypes.find((item: { code: string }) => item.code === "HS")?.is_zero_principal).toBe(false);
-  expect(orderTypes.find((item: { code: string }) => item.code === "DG")?.is_zero_principal).toBe(true);
 });
 
 test("治理权限：viewer 拒绝报表导出，审计可追溯业务操作", async ({ request }) => {

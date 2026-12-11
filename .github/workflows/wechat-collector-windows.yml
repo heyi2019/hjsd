@@ -1,0 +1,61 @@
+name: wechat-collector-windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths: [.github/workflows/wechat-collector-windows.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Keep shell scripts in Unix format
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Install locked Python dependencies
+        run: python -m pip install -r desktop/customers/wechat_collector/requirements-windows.txt
+      - name: Prepare fixed wxkit source
+        shell: pwsh
+        run: |
+          git clone --no-checkout https://github.com/liusheng22/wxkit.git "$env:RUNNER_TEMP/wxkit-source"
+          if ($LASTEXITCODE -ne 0) { throw '下载 wxkit 源码失败' }
+          git -C "$env:RUNNER_TEMP/wxkit-source" checkout --detach ec760f98637835348804d7e13097c86dd74d2718
+          if ($LASTEXITCODE -ne 0) { throw '检出 wxkit 固定版本失败' }
+      - name: Build wxkit
+        shell: pwsh
+        run: |
+          & ./desktop/customers/wechat_collector/wxkit/build_windows.ps1 -Source "$env:RUNNER_TEMP/wxkit-source" -Output "$env:RUNNER_TEMP/wxkit.exe"
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: git make tar mingw-w64-x86_64-gcc
+      - name: Build SILK decoder from fixed source
+        shell: msys2 {0}
+        run: |
+          set -e
+          work="$(cygpath -u "$RUNNER_TEMP")"
+          git clone --no-checkout https://github.com/kn007/silk-v3-decoder.git "$work/silk-source"
+          git -C "$work/silk-source" checkout --detach 507be6bca8ce1fb977a061481f1d79e8c610e309
+          sh desktop/customers/wechat_collector/silk/build_windows.sh "$work/silk-source" "$work/decoder.exe"
+      - name: Package collector
+        shell: pwsh
+        run: |
+          & ./desktop/customers/wechat_collector/build_windows.ps1 -WxkitBinary "$env:RUNNER_TEMP/wxkit.exe" -DecoderBinary "$env:RUNNER_TEMP/decoder.exe"
+      - name: Upload test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: wechat-collector-windows-x64-test
+          path: |
+            outputs/wechat_collector/windows/*测试包.zip
+            outputs/wechat_collector/windows/*测试包.zip.sha256
+          if-no-files-found: error
+          retention-days: 7

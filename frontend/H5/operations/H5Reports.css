@@ -9,7 +9,7 @@
 .h5-reports .ui-stat-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-1);
   padding-block: var(--space-3);
   border-bottom: 1px solid var(--color-border);
 }
@@ -17,7 +17,7 @@
 .h5-reports .ui-stat-row > .ui-stat {
   min-height: 0;
   gap: 2px;
-  padding: 0;
+  padding: var(--space-1);
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -31,7 +31,7 @@
 
 .h5-reports .report-data-center .ui-stat:last-child {
   grid-column: 1 / -1;
-  padding-top: var(--space-2);
+  padding-top: var(--space-1);
   border-top: 1px solid var(--color-border);
 }
 

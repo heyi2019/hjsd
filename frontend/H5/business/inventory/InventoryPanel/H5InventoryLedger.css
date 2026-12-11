@@ -2,12 +2,6 @@
   margin-block-end: var(--space-3);
 }
 
-@media (orientation: portrait) {
-  .h5-business .inventory-h5-ledger .ui-stat-row > .ui-stat {
-    padding: var(--space-2);
-  }
-}
-
 .inventory-h5-list {
   min-width: 0;
 }

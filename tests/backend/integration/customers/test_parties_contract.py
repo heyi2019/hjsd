@@ -38,6 +38,28 @@ def _audit_actions(seeded_db, action: AuditAction) -> list[str]:
     ).all()
     return [row.entity_id for row in rows]
 
+def test_customer_http_create_list_update_and_disable(seeded_client, headers):
+    created = seeded_client.post(CUSTOMERS, headers=headers, json={"display_name": "接口闭环客户"})
+    assert created.status_code == 201, created.text
+    customer = created.json()["customer"]
+    assert customer["status"] == "ACTIVE"
+    customer_id = customer["id"]
+
+    listing = seeded_client.get(CUSTOMERS, headers=headers)
+    assert listing.status_code == 200
+    assert any(item["id"] == customer_id and item["display_name"] == "接口闭环客户" for item in listing.json()["items"])
+
+    changed = seeded_client.patch(f"{CUSTOMERS}/{customer_id}", headers=headers, json={"display_name": "接口闭环客户_改"})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["display_name"] == "接口闭环客户_改"
+    reread = seeded_client.get(f"{CUSTOMERS}/{customer_id}", headers=headers)
+    assert reread.status_code == 200
+    assert reread.json()["display_name"] == "接口闭环客户_改"
+
+    disabled = seeded_client.patch(f"{CUSTOMERS}/{customer_id}/status", headers=headers, json={"status": "DISABLED"})
+    assert disabled.status_code == 200, disabled.text
+    assert disabled.json()["status"] == "DISABLED"
+
 def test_customer_list_supports_limit_and_offset(seeded_client, seeded_db):
     _customer(seeded_db, "客户一")
     _customer(seeded_db, "客户二")

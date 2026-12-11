@@ -271,7 +271,6 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "finance-write-ui.spec.ts": "D02",        # 资金流水/划转/返点/分期 UI 写路径
     "inventory-rebate-nest.spec.ts": "D02",   # 返点弹窗内层编辑弹窗（Modal 嵌套 / Esc 路由）
     "other-integration.spec.ts": "D02",       # 划转派生流水、对账核销
-    "crud.spec.ts": "SYS07",                  # 真实后端 CRUD 闭环
     "integration.spec.ts": "SYS07",           # 真实接口 -> 页面渲染
     "smoke.spec.ts": "SYS07",                 # 外壳挂载与一级导航可达
     "navigation-leaves.spec.ts": "SYS07",     # 二级 Tab 叶子逐个走查

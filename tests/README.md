@@ -328,10 +328,10 @@ mock 注册了却没命中被测模块，测试改用真实现照常通过，保
 | FE-001 ~ FE-007 | 登录态、导航、首次加载、空态、弹窗基础行为 | `workbench/`、`shared/`、`system/` | `system/smoke.spec.ts`、`system/navigation-leaves.spec.ts`、`system/fallback.spec.ts`、`system/visual.spec.ts` | 模块自动化已有；异常路径仍以手工为主 |
 | FE-008 ~ FE-024 | 回收/提号/代挂建单、字段校验、费用、图片、库存 | `business/`、`shared/` | `cross/business-write.spec.ts`、`cross/integration.spec.ts` | 建单主路径已有；下拉、图片、重复提交需补逐用例关联 |
 | FE-025 ~ FE-037 | 售出、分期、寄售、返点、取消和重复操作 | `business/`、`finance/` | `cross/business-write.spec.ts`、`cross/finance-write-ui.spec.ts`、`cross/integration.spec.ts` | 业务模块已有；终态与跨页面一致性需补专项功能用例 |
-| FE-038 ~ FE-047 | 客户、合作方、用户、团队、密码和权限 | `customers/`、`settings/`、`system/` | `cross/crud.spec.ts`、`system/auth-login.spec.ts`、`system/role-switch.spec.ts` | 主路径已有；格式校验、重复编码和异常反馈需补关联 |
+| FE-038 ~ FE-047 | 客户、合作方、用户、团队、密码和权限 | `customers/`、`settings/`、`system/` | `system/auth-login.spec.ts`、`system/role-switch.spec.ts` | 客户 CRUD 由后端集成测试覆盖；格式校验、重复编码和异常反馈需补关联 |
 | FE-048 ~ FE-056 | 资金划转、冲销、报表、导出和审计 | `finance/`、`operations/`、`system/` | `cross/finance-write-ui.spec.ts`、`finance/other-integration.spec.ts`、`cross/integration.spec.ts` | 模块自动化已有；导出反馈和报表口径需补专项场景 |
 | FE-057 ~ FE-073 | 自定义字段、列配置、游戏渠道、资金池、导入、视觉 | `settings/`、`operations/`、`workbench/` | `system/visual.spec.ts`、`cross/integration.spec.ts` | 配置与视觉已有；导入异常和下拉完整性需补逐用例关联 |
-| FE-074 ~ FE-140 | 终态动作、附件、质量、需求、资金和权限扩展场景 | `business/`、`customers/`、`operations/`、`finance/`、`settings/` | `cross/crud.spec.ts`、`cross/finance-write-ui.spec.ts`、`finance/other-integration.spec.ts` | 组件级覆盖较多；组合流程与异常恢复以手工为主 |
+| FE-074 ~ FE-140 | 终态动作、附件、质量、需求、资金和权限扩展场景 | `business/`、`customers/`、`operations/`、`finance/`、`settings/` | `cross/finance-write-ui.spec.ts`、`finance/other-integration.spec.ts` | 组件级覆盖较多；组合流程与异常恢复以手工为主 |
 | FE-141 ~ FE-240 | 跨页面一致性、可访问性、超时、错误态、下拉和保存保护 | 各业务区域的 `.deep.test.tsx` / `.actions.test.tsx` / `.write.test.tsx` | `system/fallback.spec.ts`、`cross/integration.spec.ts`、`cross/upgrade-integration.spec.ts`、`system/visual.spec.ts` | 主要来自手工探索发现，自动化映射与稳定复现仍不足 |
 
 ### 8.1 补映射规则

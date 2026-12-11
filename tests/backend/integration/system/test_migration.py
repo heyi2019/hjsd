@@ -38,6 +38,21 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
 EXPECTED_HEAD = "0014"
 
 
+def test_wechat_migration_removes_legacy_raw_attachment_table(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text('DROP TABLE IF EXISTS wechat_attachments'))
+        connection.execute(text('CREATE TABLE wechat_attachments (id integer PRIMARY KEY, data bytea NOT NULL)'))
+        connection.execute(text("INSERT INTO wechat_attachments (id, data) VALUES (1, decode('616263', 'hex'))"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    result = _alembic(env, 'upgrade', 'head')
+    assert result.returncode == 0, result.stderr
+    assert 'wechat_attachments' not in inspect(engine).get_table_names()
+    assert 'wechat_messages' in inspect(engine).get_table_names()
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM audit_logs WHERE action = 'WECHAT_ATTACHMENT_PURGE'")) == 1
+
+
 def test_merged_0013_preserves_profit_override_configuration(migration_db):
     engine, _target, env = migration_db
     with engine.begin() as connection:

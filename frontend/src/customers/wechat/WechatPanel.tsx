@@ -18,7 +18,6 @@ import { DataTable } from "../../shared/ui/DataTable";
 import { HelpHint } from "../../shared/ui/HelpHint";
 import { WechatAnalysisPanel } from "./WechatAnalysisPanel";
 import { WechatMedia } from "./WechatMedia";
-import { WechatAttachments } from "./WechatAttachments";
 import { WechatBatchAnalysis } from "./WechatBatchAnalysis";
 import { WechatSyncHistory } from "./WechatSyncHistory";
 import { WechatFollowupPanel } from "./WechatFollowupPanel";
@@ -259,7 +258,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
         { title: "选择", key: "select", width: 64, render: (_, row) => <Checkbox aria-label={`选择消息 ${row.id}`} checked={selectedIds.includes(row.id)} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /> },
         { title: "时间", dataIndex: "sent_at", width: 190, className: "wechat-chat-messages__time", render: (v: number) => new Date(v * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) },
         { title: "发送人", dataIndex: "sender", width: 180, render: displaySender },
-        { title: "内容", dataIndex: "content", render: (content: string, row) => <>{content}{(row.kind === "voice" || row.kind === "image") && <WechatMedia key={row.id} message={row} settings={recognition} canManage={Boolean(target?.can_manage)} onRecognitionChanged={() => void load()} />}{(row.kind === "file" || row.kind === "video") && <WechatAttachments key={row.id} messageId={row.id} />}</> },
+        { title: "内容", dataIndex: "content", render: (content: string, row) => <>{content}{(row.kind === "voice" || row.kind === "image") && <WechatMedia key={row.id} message={row} settings={recognition} canManage={Boolean(target?.can_manage)} onRecognitionChanged={() => void load()} />}{(row.kind === "file" || row.kind === "video") && <Typography.Text type="secondary">（附件不保存、不分析）</Typography.Text>}</> },
       ]} />
       {target && <WechatAnalysisPanel key={`analysis-${target.id}`} conversationId={target.id} selectedIds={selectedIds} canManage={target.can_manage} displaySender={displaySender} onConfirmed={() => void load()} />}
       {target && <WechatFollowupPanel key={`followup-${target.id}`} conversationId={target.id} canManage={target.can_manage} canReadCustomers={can("customer.read")} customerIds={target.customer_ids} initialCustomerId={customerId} customers={knownCustomers} statuses={followupStatuses} statusesError={followupStatusError} onReloadStatuses={() => void loadFollowupStatuses()} onPendingChange={setFollowupPending} onSaved={() => void load()} />}

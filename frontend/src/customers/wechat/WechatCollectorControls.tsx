@@ -8,7 +8,6 @@ import { HelpHint } from "../../shared/ui/HelpHint";
 import "./WechatCollectorControls.css";
 import { WechatCollectorDownloads } from "./WechatCollectorDownloads";
 
-type FailedAttachment = { account: string; chat: string; source_id: string; kind: string; error_code: string };
 type CollectorAccount = { wxid: string; display_name?: string };
 export type CollectorSenderNames = { account: string; names: Map<string, string> };
 export type CollectorSenderLookup = { account: string; senders: string[] };
@@ -37,8 +36,6 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
   const [autoMinutes, setAutoMinutes] = useState(15);
   const [pollError, setPollError] = useState("");
   const [scopeMessage, setScopeMessage] = useState("");
-  const [attachments, setAttachments] = useState<FailedAttachment[] | null>(null);
-  const [attachmentsTruncated, setAttachmentsTruncated] = useState(false);
   const [connectionFailed, setConnectionFailed] = useState(false);
   const [availability, setAvailability] = useState<"checking" | "available" | "unavailable">("checking");
   const [waiting, setWaiting] = useState(false);
@@ -67,7 +64,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         generation.current += 1;
         launchWait.current?.abort(); launchWait.current = null;
         setSession(""); setCollectorVersion(""); setAccounts([]); setAccount(""); setSessions([]); setSelected([]); setUnsupportedGroups(0);
-        setAutoEnabled(false); setJob(null); setAttachments(null); setWaiting(false);
+        setAutoEnabled(false); setJob(null); setWaiting(false);
         setAvailability("unavailable"); setConnectionFailed(true); setPollError("");
         throw new Error("助手连接已断开，请重新点击“连接微信”。");
       }
@@ -146,7 +143,10 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         throw error;
       }
       if (version !== generation.current) return;
-      setSessions(result.sessions.filter((item) => !item.username.startsWith("gh_"))); setUnsupportedGroups(result.unsupported_count ?? 0); setSelected([]); setScopeMessage("");
+      setSessions(result.sessions.filter((item) => {
+        const id = item.username.toLowerCase();
+        return !id.startsWith("gh_") && !["brandsessionholder", "brandservicesessionholder", "@placeholder_foldgroup", "filehelper", "weixin", "fmessage", "newsapp", "medianote", "floatbottle", "qmessage", "tmessage", "qqmail", "mphelper", "cmb4008205555"].includes(id);
+      })); setUnsupportedGroups(result.unsupported_count ?? 0); setSelected([]); setScopeMessage("");
     });
   };
   const restoreScope = async () => {
@@ -182,20 +182,6 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         await command(session, "auto_start", { account, chats: selected, since, incremental, minutes: autoMinutes });
         if (version === generation.current) { setAutoEnabled(true); setJob({ status: "IDLE", message: "自动同步已开启，首次同步将在一个间隔后执行" }); }
       }
-    });
-  };
-  const loadAttachments = async () => {
-    const version = generation.current;
-    await action.run(async () => {
-      const result = await command<{ items: FailedAttachment[]; truncated: boolean }>(session, "attachments");
-      if (version === generation.current) { setAttachments(result.items); setAttachmentsTruncated(result.truncated); }
-    });
-  };
-  const retryAttachment = async (item: FailedAttachment) => {
-    const version = generation.current;
-    await action.run(async () => {
-      await command(session, "retry_attachment", { account: item.account, chat: item.chat, source_id: item.source_id, kind: item.kind });
-      if (version === generation.current) { notified.current = false; setJob({ status: "RUNNING", message: "正在重试附件" }); }
     });
   };
   const respond = async (confirmed: boolean) => {
@@ -234,7 +220,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
     {pollError && <Alert type="error" showIcon message={pollError} action={<PermissionButton permission="wechat.manage" onClick={() => void poll()}>重试</PermissionButton>} />}
     {session && <>
       <label>微信账号 <select aria-label="微信账号" value={account} disabled={running || autoEnabled || action.pending} onChange={(event) => { setAccount(event.target.value); setSessions([]); setSelected([]); setUnsupportedGroups(0); }}><option value="">请选择</option>{accounts.map((item) => <option key={item.wxid} value={item.wxid}>{item.display_name ? `${item.display_name}（${item.wxid}）` : item.wxid}</option>)}</select></label>
-      <Space wrap><PermissionButton permission="wechat.manage" disabled={!account || running || autoEnabled} loading={action.pending} onClick={() => void initialize()}>初始化微信连接</PermissionButton><HelpHint label="初始化微信">首次连接或读取失败时可初始化；Mac 请先完全退出微信，再按提示登录。</HelpHint><label>读取会话数量 <select aria-label="读取会话数量" value={sessionLimit} disabled={running || autoEnabled || action.pending} onChange={(event) => { const value = event.target.value; setSessionLimit(value); try { localStorage.setItem(SESSION_LIMIT_KEY, value); } catch { /* 浏览器禁用存储时仍可使用当次选择 */ } }}><option value="100">最近 100 个</option><option value="200">最近 200 个</option><option value="500">最近 500 个</option><option value="1000">最近 1000 个</option><option value="all">全部联系人和会话</option></select></label><HelpHint label="读取会话数量">按最后聊天时间筛选；选择全部可查看没有当前会话的联系人并按微信标签筛选。修改后需重新读取，不影响已同步记录。</HelpHint><PermissionButton permission="wechat.manage" disabled={!account || running || autoEnabled} loading={action.pending} onClick={() => void read()}>读取微信会话</PermissionButton><Input aria-label="筛选本机会话" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={sessionLimit === "all" ? "搜索名称或标签" : "搜索名称"} /><label>会话类型 <select aria-label="会话类型" value={sessionType} onChange={(event) => setSessionType(event.target.value as "all" | "private" | "group")}><option value="all">全部</option><option value="private">私聊</option><option value="group">群聊</option></select></label></Space>
+      <Space wrap><PermissionButton permission="wechat.manage" disabled={!account || running || autoEnabled} loading={action.pending} onClick={() => void initialize()}>初始化微信连接</PermissionButton><HelpHint label="初始化微信">首次连接或读取失败时可初始化；Mac 请先完全退出微信，再按提示登录；Windows 请保持微信登录。</HelpHint><label>读取会话数量 <select aria-label="读取会话数量" value={sessionLimit} disabled={running || autoEnabled || action.pending} onChange={(event) => { const value = event.target.value; setSessionLimit(value); try { localStorage.setItem(SESSION_LIMIT_KEY, value); } catch { /* 浏览器禁用存储时仍可使用当次选择 */ } }}><option value="100">最近 100 个</option><option value="200">最近 200 个</option><option value="500">最近 500 个</option><option value="1000">最近 1000 个</option><option value="all">全部联系人和会话</option></select></label><HelpHint label="读取会话数量">按最后聊天时间筛选；选择全部可查看没有当前会话的联系人并按微信标签筛选。修改后需重新读取，不影响已同步记录。</HelpHint><PermissionButton permission="wechat.manage" disabled={!account || running || autoEnabled} loading={action.pending} onClick={() => void read()}>读取微信会话</PermissionButton><Input aria-label="筛选本机会话" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={sessionLimit === "all" ? "搜索名称或标签" : "搜索名称"} /><label>会话类型 <select aria-label="会话类型" value={sessionType} onChange={(event) => setSessionType(event.target.value as "all" | "private" | "group")}><option value="all">全部</option><option value="private">私聊</option><option value="group">群聊</option></select></label></Space>
       {unsupportedGroups > 0 && <Alert type="warning" showIcon message={`${unsupportedGroups} 个企业微信群暂不支持读取，已从会话列表排除。`} />}
       {sessions.length > 0 && <><Space><Typography.Text>已选 {selected.length} 个会话</Typography.Text><HelpHint label="选择会话">只选择公司业务私信和已成单交易群，单次最多 1000 个会话。</HelpHint></Space>
         <Space wrap><PermissionButton permission="wechat.manage" disabled={running || autoEnabled || new Set([...selected, ...visible.map((item) => item.username)]).size > 1000} onClick={() => setSelected((old) => [...new Set([...old, ...visible.map((item) => item.username)])])}>选择当前筛选结果</PermissionButton><PermissionButton permission="wechat.manage" disabled={running || autoEnabled || !selected.length} onClick={() => setSelected([])}>清空选择</PermissionButton><PermissionButton permission="wechat.manage" disabled={running || autoEnabled} loading={action.pending} onClick={() => void restoreScope()}>恢复未完成范围</PermissionButton></Space>
@@ -242,8 +228,6 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         <div className="wechat-collector-sessions">{visible.map((item) => <div key={item.username}><Checkbox disabled={running || autoEnabled || (selected.length >= 1000 && !selected.includes(item.username))} checked={selected.includes(item.username)} onChange={(event) => setSelected((old) => event.target.checked ? [...old, item.username] : old.filter((id) => id !== item.username))}>{item.display_name} · {item.is_group ? "群聊" : "私信"}{item.contact_only ? " · 无当前会话" : ""}</Checkbox></div>)}</div>
         <Space wrap><label>起始日期 <input aria-label="同步起始日期" type="date" value={since} disabled={running || autoEnabled} onChange={(event) => setSince(event.target.value)} /></label><Checkbox checked={incremental} disabled={running || autoEnabled} onChange={(event) => setIncremental(event.target.checked)}>从上次进度续传</Checkbox><PermissionButton permission="wechat.manage" type="primary" disabled={!selected.length || !since || running || autoEnabled} loading={action.pending} onClick={() => void start()}>同步选中会话</PermissionButton></Space></>}
       {(sessions.length > 0 || autoEnabled) && <Space wrap><label>自动同步间隔（分钟） <input aria-label="自动同步间隔" type="number" min={1} max={1440} value={autoMinutes} disabled={autoEnabled || running} onChange={(event) => setAutoMinutes(Number(event.target.value))} /></label><PermissionButton permission="wechat.manage" loading={action.pending} disabled={!autoEnabled && (running || !selected.length || !incremental || autoMinutes < 1 || autoMinutes > 1440 || !Number.isInteger(autoMinutes))} onClick={() => void toggleAuto()}>{autoEnabled ? "停止自动同步" : "开启自动同步"}</PermissionButton><HelpHint label="自动同步">助手运行期间生效，关闭后需重新开启。</HelpHint></Space>}
-      <Space wrap><PermissionButton permission="wechat.manage" disabled={running} loading={action.pending} onClick={() => void loadAttachments()}>{attachments ? "刷新附件失败记录" : "查看附件失败记录"}</PermissionButton><HelpHint label="附件重试">重试转写或识别可能产生费用；缺少消息映射时请重新同步。</HelpHint></Space>
-      {attachments && <div className="wechat-collector-sessions">{attachments.length === 0 ? <Typography.Text>暂无待处理附件。</Typography.Text> : attachments.map((item) => <div key={`${item.account}:${item.chat}:${item.source_id}:${item.kind}`}><Typography.Text>{item.account} · {item.chat} · {item.source_id} · {item.kind} · {item.error_code}</Typography.Text> <PermissionButton permission="wechat.manage" disabled={running || autoEnabled} loading={action.pending} onClick={() => void retryAttachment(item)}>重试此附件</PermissionButton></div>)}{attachmentsTruncated && <Typography.Text>仅显示前 500 项，请处理后刷新。</Typography.Text>}</div>}
       {job && <Alert type={job.status === "FAILED" || job.status === "PARTIAL" ? "warning" : "info"} message={job.message} />}
       {job?.confirmation && <div><Typography.Text>会话 {job.confirmation.chat} 的附件 {job.confirmation.filename} 仅按文件信息匹配，请确认归属。</Typography.Text><Space><PermissionButton permission="wechat.manage" loading={action.pending} onClick={() => void respond(true)}>确认上传</PermissionButton><PermissionButton permission="wechat.manage" loading={action.pending} onClick={() => void respond(false)}>不上传</PermissionButton></Space></div>}
     </>}

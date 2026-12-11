@@ -6,7 +6,6 @@ import { wechatApi, type RecognitionSettings, type WechatMessage } from "../../s
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { PermissionButton } from "../../shared/ui/PermissionButton";
-import { WechatAttachments } from "./WechatAttachments";
 import "./WechatMedia.css";
 
 type Item = { status: string; text: string | null };
@@ -51,7 +50,5 @@ export function WechatMedia({ message, settings, canManage, onRecognitionChanged
     {item?.status === "FAILED" && <Typography.Text type="danger">识别失败，可重试</Typography.Text>}
     {item?.text && <p>{item.text}</p>}
     {enabled && canManage && item && <PermissionButton permission="wechat.manage" size="small" loading={action.pending} onClick={() => void run()}>{isVoice ? "转写语音" : "识别图片"}</PermissionButton>}
-    <Typography.Text strong>原始附件</Typography.Text>
-    <WechatAttachments messageId={message.id} emptyText="原始附件尚未归档" />
   </div>;
 }

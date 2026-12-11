@@ -3,6 +3,7 @@ from wechat_test_support import post_wechat_import
 import pytest
 from desktop.customers.wechat_collector.collector import Collector, CollectorError, PartialSyncError
 from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
+from desktop.customers.wechat_collector import media_collector
 
 pytestmark = pytest.mark.db
 
@@ -290,15 +291,15 @@ def test_assistant_retries_failed_image_through_erp(seeded_client, headers, tmp_
     client, assistant = Client(), Assistant()
     ledger = AttachmentLedger(tmp_path / 'ledger.sqlite3', 'scope')
     def missing(*_args): raise CollectorError('本地资源索引缺失', code='resource_missing')
-    monkeypatch.setattr(app, 'image_original', missing)
+    monkeypatch.setattr(media_collector, 'image_original', missing)
     collector = assistant.make_collector(client, None, {'voice_enabled': False, 'image_enabled': False}, ledger)
     with pytest.raises(PartialSyncError):
         collector.sync('wxid_test', {'username': 'selected', 'display_name': '合成客户'}, '2026-12-01')
     entry = ledger.list_entries()[0]
     assert entry['status'] == 'FAILED' and entry['error_code'] == 'resource_missing'
 
-    monkeypatch.setattr(app, 'image_original', lambda *_args: ('sample.png', image))
-    monkeypatch.setattr(app, 'decode_image', lambda data, _account: data)
+    monkeypatch.setattr(media_collector, 'image_original', lambda *_args: ('sample.png', image))
+    monkeypatch.setattr(media_collector, 'decode_image', lambda data, _account: data)
     app.Application.retry_attachments(assistant, client, ledger, [entry])
     assert '1 个附件，0 个仍未完成' in assistant.status.value
     assert ledger.list_entries()[0]['status'] == 'RESOLVED'
@@ -323,7 +324,7 @@ def test_v2_image_reaches_erp_and_respects_recognition_switch(seeded_client, hea
     encrypted = b'\x07\x08V2\x08\x07' + struct.pack('<II', len(original), 0) + b'\x00' + cipher.update(padded) + cipher.finalize()
     calls = []
     monkeypatch.setattr(image_v2, 'local_codes', lambda: ['12345'])
-    monkeypatch.setattr(app, 'image_original', lambda *_args: ('sample.dat', encrypted))
+    monkeypatch.setattr(media_collector, 'image_original', lambda *_args: ('sample.dat', encrypted))
     monkeypatch.setattr(media, '_settings', lambda _db: ('synthetic-key', 'test'))
     monkeypatch.setattr(media, 'recognize_image', lambda _key, data: calls.append(data) or {'text': '合成图片结果'})
     if enabled:

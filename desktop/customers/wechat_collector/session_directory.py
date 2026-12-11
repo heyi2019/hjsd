@@ -1,6 +1,12 @@
 """合并本机微信会话及联系人，供员工手动选择。"""
 from desktop.customers.wechat_collector.collector import CollectorError
 
+SYSTEM_SESSIONS = {
+    'brandsessionholder', 'brandservicesessionholder', '@placeholder_foldgroup',
+    'filehelper', 'weixin', 'fmessage', 'newsapp', 'medianote', 'floatbottle',
+    'qmessage', 'tmessage', 'qqmail', 'mphelper', 'cmb4008205555',
+}
+
 
 def is_unsupported_group(item):
     username = item.get('username', '')
@@ -9,8 +15,8 @@ def is_unsupported_group(item):
 
 def is_business_session(item):
     username = item.get('username', '')
-    return (isinstance(username, str) and bool(username) and not username.startswith('gh_')
-            and username not in {'brandsessionholder', 'brandservicesessionholder', '@placeholder_foldgroup'}
+    return (isinstance(username, str) and bool(username) and not username.lower().startswith('gh_')
+            and username.lower() not in SYSTEM_SESSIONS
             and item.get('kind') not in {'official', 'system'} and not is_unsupported_group(item))
 
 

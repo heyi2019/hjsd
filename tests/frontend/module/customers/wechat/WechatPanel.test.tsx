@@ -13,7 +13,7 @@ vi.mock("@/shared/state/session", () => ({ useSession: () => ({ can: (permission
 vi.mock("@/shared/ui/PermissionButton", () => ({ PermissionButton: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button> }));
 vi.mock("@/customers/wechat/WechatBatchAnalysis", () => ({ WechatBatchAnalysis: () => null }));
 vi.mock("@/customers/wechat/WechatSyncHistory", () => ({ WechatSyncHistory: () => null }));
-vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { leadRules: vi.fn(), recognitionSettings: vi.fn(), autoSettings: vi.fn(), list: vi.fn(), messages: vi.fn(), linkCustomers: vi.fn(), analyses: vi.fn(), analyze: vi.fn(), confirm: vi.fn(), message: vi.fn(), exportConversation: vi.fn(), exportAnalyses: vi.fn(), voice: vi.fn(), image: vi.fn(), recognition: vi.fn(), recognizeImage: vi.fn(), attachments: vi.fn(), followups: vi.fn(), createFollowup: vi.fn() } }));
+vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { leadRules: vi.fn(), recognitionSettings: vi.fn(), autoSettings: vi.fn(), list: vi.fn(), messages: vi.fn(), linkCustomers: vi.fn(), analyses: vi.fn(), analyze: vi.fn(), confirm: vi.fn(), message: vi.fn(), exportConversation: vi.fn(), exportAnalyses: vi.fn(), voice: vi.fn(), image: vi.fn(), recognition: vi.fn(), recognizeImage: vi.fn(), followups: vi.fn(), createFollowup: vi.fn() } }));
 vi.mock("@/shared/api/customers.api", () => ({ customersApi: { options: vi.fn().mockResolvedValue([]), optionsByIds: vi.fn().mockResolvedValue([]) } }));
 vi.mock("@/shared/api/options.api", () => ({ optionSetsApi: { get: vi.fn() } }));
 vi.mock("@/shared/api/wechatCollector.api", () => ({ collectorBridge: { probe: vi.fn().mockResolvedValue(true), connect: vi.fn().mockResolvedValue("session"), command: vi.fn(), isUnavailable: () => false } }));
@@ -543,7 +543,6 @@ it("手动识别后刷新线索，提示分析需要核对", async () => {
   vi.mocked(wechatApi.recognitionSettings).mockResolvedValue({ voice_enabled: false, image_enabled: true });
   vi.mocked(wechatApi.messages).mockResolvedValue({ items: [{ id: 99, sent_at: 1, sender: "客户", kind: "image", content: "[图片]" }], total: 1, limit: 100, offset: 0 } as never);
   vi.mocked(wechatApi.recognition).mockResolvedValue({ message_id: 99, voice: null, image: { status: "PENDING", text: null } });
-  vi.mocked(wechatApi.attachments).mockResolvedValue({ items: [] });
   vi.mocked(wechatApi.recognizeImage).mockResolvedValue({ message_id: 99, status: "COMPLETE", text: "图片文字" });
   render(<WechatPanel active />);
   fireEvent.click(await screen.findByRole("button", { name: "查看聊天" }));

@@ -7,7 +7,6 @@ import subprocess
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from urllib.parse import urlencode
 
 from desktop.customers.wechat_collector.collector import CollectorError, validate_server_url
 
@@ -124,16 +123,3 @@ class ErpClient:
             raise CollectorError(f'图片上传失败（HTTP {exc.code}）') from exc
         except (URLError, TimeoutError, ValueError) as exc:
             raise CollectorError('图片上传失败，请检查网络') from exc
-
-    def upload_attachment(self, message_id, filename, data):
-        if not self.token or not isinstance(message_id, int) or message_id <= 0:
-            raise CollectorError('ERP 登录或附件归档标识无效')
-        query = urlencode({'filename': filename, 'identity_confirmed': 'true'})
-        request = Request(self.server + f'/api/wechat/messages/{message_id}/attachments?' + query, data=data, headers={'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/octet-stream'}, method='PUT')
-        try:
-            with urlopen(request, timeout=120) as response:
-                return json.load(response)
-        except HTTPError as exc:
-            raise CollectorError(f'附件上传失败（HTTP {exc.code}）') from exc
-        except (URLError, TimeoutError, ValueError) as exc:
-            raise CollectorError('附件上传失败，请检查网络') from exc

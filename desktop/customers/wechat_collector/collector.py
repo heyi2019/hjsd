@@ -30,7 +30,7 @@ def validate_server_url(url):
 
 
 class Collector:
-    def __init__(self, runner, post, page_size=2000, voice_handler=None, image_handler=None, attachment_handler=None, attachment_ledger=None, on_read_progress=None):
+    def __init__(self, runner, post, page_size=2000, voice_handler=None, image_handler=None, attachment_ledger=None, on_read_progress=None):
         if not 1 <= page_size <= 2000:
             raise ValueError('分页大小必须为 1 至 2000')
         self.runner = runner
@@ -38,14 +38,13 @@ class Collector:
         self.page_size = page_size
         self.voice_handler = voice_handler
         self.image_handler = image_handler
-        self.attachment_handler = attachment_handler
         self.attachment_ledger = attachment_ledger
         self.on_read_progress = on_read_progress
         self.conversation_id = None
         self.last_snapshot = None
 
     def _handler(self, kind):
-        return self.voice_handler if kind == 'voice' else self.image_handler if kind == 'image' else self.attachment_handler
+        return self.voice_handler if kind == 'voice' else self.image_handler if kind == 'image' else None
 
     def retry_attachment(self, entry):
         account, chat, source, kind, target = (entry.get(k) for k in ('account', 'chat', 'source_id', 'kind', 'target_id'))
@@ -144,6 +143,8 @@ class Collector:
             self.conversation_id = result_id
             for msg in batch:
                 if msg['kind'] not in ('voice', 'image', 'video', 'file'):
+                    continue
+                if msg['kind'] in ('file', 'video'):
                     continue
                 target = mapping.get(msg['server_id'])
                 handler = self._handler(msg['kind'])

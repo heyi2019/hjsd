@@ -19,6 +19,19 @@ async function connect() {
   await act(async () => { fireEvent.click(button); });
 }
 
+it("连接后不展示附件失败记录入口", async () => {
+  vi.mocked(collectorBridge.connect).mockResolvedValue("session");
+  vi.mocked(collectorBridge.command).mockImplementation(async (_session, command) => {
+    if (command === "accounts") return { accounts: [] } as never;
+    if (command === "auto_state") return { enabled: false, minutes: null } as never;
+    return { status: "IDLE", message: "" } as never;
+  });
+  render(<WechatCollectorControls onComplete={() => {}} />);
+  await connect();
+  expect(await screen.findByText("助手已连接")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /附件失败记录/ })).not.toBeInTheDocument();
+});
+
 it("连接后显示采集助手的版本号", async () => {
   vi.mocked(collectorBridge.connect).mockResolvedValue("session");
   vi.mocked(collectorBridge.command).mockImplementation(async (_session, command) => {
@@ -113,6 +126,10 @@ it("按私聊和群聊筛选业务会话，并排除公众号", async () => {
       { username: "friend", display_name: "客户甲", is_group: false, contact_only: false, labels: [] },
       { username: "group", display_name: "交易群", is_group: true, contact_only: false, labels: [] },
       { username: "gh_news", display_name: "公众号", is_group: false, contact_only: false, labels: [] },
+      { username: "brandservicesessionholder", display_name: "公众号入口", is_group: false, contact_only: false, labels: [] },
+      { username: "@placeholder_foldgroup", display_name: "折叠的群聊", is_group: false, contact_only: false, labels: [] },
+      { username: "qqmail", display_name: "QQ邮箱提醒", is_group: false, contact_only: false, labels: [] },
+      { username: "cmb4008205555", display_name: "招商银行信用卡", is_group: false, contact_only: false, labels: [] },
     ] } as never;
     return { status: "IDLE", message: "" } as never;
   });
@@ -122,6 +139,8 @@ it("按私聊和群聊筛选业务会话，并排除公众号", async () => {
   expect(await screen.findByText(/1 个企业微信群暂不支持/)).toBeInTheDocument();
   expect(await screen.findByRole("checkbox", { name: /客户甲/ })).toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: /公众号/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: /折叠的群聊|QQ邮箱提醒/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: /招商银行信用卡/ })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("combobox", { name: "会话类型" }), { target: { value: "group" } });
   expect(screen.getByRole("checkbox", { name: /交易群/ })).toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: /客户甲/ })).not.toBeInTheDocument();

@@ -1,7 +1,7 @@
 """微信语音、图片及其他附件归档与识别。"""
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from app.core.database import get_db
@@ -15,7 +15,7 @@ from app.customers.wechat.recognition_settings import _recognition_settings
 from app.customers.wechat.service import get_conversation
 from app.domain.enums import AuditAction
 from app.domain.wechat import WechatMessage
-from app.domain.wechat_ai import WechatVoice, WechatImage, WechatAttachment
+from app.domain.wechat_ai import WechatVoice, WechatImage
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
 
@@ -150,54 +150,11 @@ def get_recognition(message_id: int, db: Session = Depends(get_db), user: Curren
 
 @router.put('/wechat/messages/{message_id}/attachments')
 async def upload_attachment(message_id: int, request: Request, filename: str = Query(min_length=1, max_length=255), identity_confirmed: bool = Query(), db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
-    import hashlib
-    message = db.scalar(select(WechatMessage).where(WechatMessage.id == message_id).with_for_update())
+    # 旧助手会先上传原件再处理语音或图片；直接丢弃，避免影响后续转换。
+    message = db.get(WechatMessage, message_id)
     if message is None: raise NotFound('消息不存在')
     _owner(get_conversation(db, message.conversation_id), user)
-    if message.kind not in ('file', 'video', 'voice', 'image'): raise Validation('该消息不支持此附件')
-    if not identity_confirmed: raise Validation('附件归属尚未确认')
-    if '/' in filename or '\\' in filename or any(ord(c) < 32 for c in filename): raise Validation('文件名无效')
-    raw_length = request.headers.get('content-length')
-    if raw_length and (not raw_length.isdigit() or int(raw_length) > 64 * 1024 * 1024): raise Validation('附件超过 64 MiB')
-    data = bytearray()
-    async for chunk in request.stream():
-        data.extend(chunk)
-        if len(data) > 64 * 1024 * 1024: raise Validation('附件超过 64 MiB')
-    if not data: raise Validation('附件为空')
-    digest = hashlib.sha256(data).hexdigest()
-    existing = db.scalar(select(WechatAttachment).where(WechatAttachment.message_id == message_id, WechatAttachment.sha256 == digest, WechatAttachment.filename == filename))
-    if existing: return {'id':existing.id, 'filename':existing.filename, 'size':len(existing.data)}
-    item = WechatAttachment(message_id=message_id, filename=filename, sha256=digest, data=bytes(data), created_by=user.username, updated_by=user.username)
-    db.add(item); db.flush()
-    record_audit(db, action=AuditAction.WECHAT_ATTACHMENT_UPLOAD, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id, 'attachment_id':item.id})
-    return {'id':item.id, 'filename':item.filename, 'size':len(item.data)}
-
-@router.get('/wechat/messages/{message_id}/attachments')
-def list_attachments(message_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
-    if db.scalar(select(WechatMessage.id).where(WechatMessage.id == message_id)) is None: raise NotFound('消息不存在')
-    items = db.execute(select(WechatAttachment.id, WechatAttachment.filename, func.octet_length(WechatAttachment.data).label('size'))
-        .where(WechatAttachment.message_id == message_id).order_by(WechatAttachment.id)).all()
-    return {'items':[{'id':item.id, 'filename':item.filename, 'size':item.size} for item in items]}
-
-@router.get('/wechat/attachments/{attachment_id}')
-def download_attachment(attachment_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
-    item=db.get(WechatAttachment, attachment_id)
-    if item is None: raise NotFound('附件不存在')
-    message=db.get(WechatMessage, item.message_id)
-    record_audit(db, action=AuditAction.WECHAT_READ, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message.id, 'attachment_id':item.id})
-    suffix = item.filename.lower().rsplit('.', 1)[-1] if '.' in item.filename else ''
-    mime = {'txt':'text/plain', 'pdf':'application/pdf', 'mp4':'video/mp4', 'webm':'video/webm'}.get(suffix)
-    if mime is None: raise Validation('此文件类型无法预览，请使用导出')
-    return Response(content=item.data, media_type=mime, headers={'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', 'Content-Disposition':'inline', 'Content-Security-Policy':"sandbox; default-src 'none'"})
-
-@router.get('/wechat/attachments/{attachment_id}/download')
-def export_attachment(attachment_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_EXPORT)):
-    from urllib.parse import quote
-    item = db.get(WechatAttachment, attachment_id)
-    if item is None: raise NotFound('附件不存在')
-    message = db.get(WechatMessage, item.message_id)
-    record_audit(db, action=AuditAction.WECHAT_EXPORT, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'attachment_id':item.id})
-    return Response(content=item.data, media_type='application/octet-stream', headers={'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', 'Content-Disposition':"attachment; filename*=UTF-8''" + quote(item.filename, safe='')})
+    return {'stored': False}
 
 @router.get('/wechat/messages/{message_id}/voice/download')
 def export_voice(message_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_EXPORT)):

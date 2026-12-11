@@ -7,7 +7,8 @@ from app.domain.users import CustomRole
 from app.domain.wechat import WechatConversation, WechatConversationCustomer, WechatMessage, WechatFollowup, WechatSyncTask, WechatSyncTaskItem
 from app.domain.options import OptionSet
 from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
-from app.domain.wechat_ai import WechatAnalysis, WechatVoice, WechatImage, WechatAttachment, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatAiUsage
+from app.domain.wechat_ai import WechatAnalysis, WechatVoice, WechatImage, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatAiUsage
+from app.customers.wechat.attachment_cleanup import remove_attachment_table
 
 revision = "0014"
 down_revision = "0013"
@@ -17,8 +18,9 @@ depends_on = None
 
 def upgrade():
     bind = op.get_bind()
-    for model in (WechatConversation, WechatMessage, WechatConversationCustomer, WechatFollowup, WechatSyncTask, WechatSyncTaskItem, WechatAnalysis, WechatVoice, WechatImage, WechatAttachment, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatAiUsage):
+    for model in (WechatConversation, WechatMessage, WechatConversationCustomer, WechatFollowup, WechatSyncTask, WechatSyncTaskItem, WechatAnalysis, WechatVoice, WechatImage, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatAiUsage):
         model.__table__.create(bind, checkfirst=True)
+    remove_attachment_table(bind)
     # 允许迁移前已存在旧版微信分析表的开发库保留历史摘要。
     op.execute('ALTER TABLE wechat_analyses ADD COLUMN IF NOT EXISTS lead_data JSON')
     op.execute('ALTER TABLE wechat_ai_usage ADD COLUMN IF NOT EXISTS operation_group VARCHAR(80)')

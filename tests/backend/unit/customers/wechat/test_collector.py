@@ -564,61 +564,19 @@ def test_attachment_failure_records_resource_missing_category(tmp_path):
     assert ledger.list_entries()[0]['error_code'] == 'resource_missing'
 
 
-@pytest.mark.parametrize('approved', [True, False])
-def test_media_collector_requires_attachment_confirmation_before_upload(approved):
-    from pathlib import Path
-    from desktop.customers.wechat_collector.media_collector import make_media_collector
-    confirmed, uploads = [], []
+def test_file_and_video_sync_only_message_metadata():
+    messages = [{'server_id': i, 'chat_username': 'chat', 'create_time': 1800000000,
+                 'sender_username': 'person', 'msg_type': kind, 'content': '[附件]'}
+                for i, kind in ((7, 'file'), (8, 'video'))]
+    sent = []
     def runner(args):
-        if '--out' in args:
-            Path(args[args.index('--out') + 1]).write_bytes(b'file-data')
-            return {}
-        return {'attachment': {'status': 'candidate', 'files': [{'role': 'original', 'relative_path': 'msg/test.txt'}]}}
-    class Client:
-        def upload(self, _payload): pass
-        def upload_attachment(self, target, filename, data): uploads.append((target, filename, data))
-    def confirm(chat, source, filename):
-        confirmed.append((chat, source, filename))
-        return approved
-    collector = make_media_collector(Client(), None, {}, None, runner=runner, confirm_attachment=confirm)
-    if approved:
-        collector.attachment_handler('acct', 'chat', '7', 4)
-        assert uploads == [(4, 'test.txt', b'file-data')]
-    else:
-        with pytest.raises(CollectorError, match='归属待人工确认'):
-            collector.attachment_handler('acct', 'chat', '7', 4)
-        assert uploads == []
-    assert confirmed == [('chat', '7', 'test.txt')]
-
-
-@pytest.mark.parametrize('web', [True, False])
-def test_application_routes_attachment_confirmation_to_its_own_interface(monkeypatch, web):
-    from pathlib import Path
-    from types import SimpleNamespace
-    from desktop.customers.wechat_collector import app
-    requested, uploads = [], []
-    def runner(args):
-        if '--out' in args:
-            Path(args[args.index('--out') + 1]).write_bytes(b'file-data')
-            return {}
-        return {'attachment': {'status': 'candidate', 'files': [{'role': 'original', 'relative_path': 'msg/test.txt'}]}}
-    class Events:
-        def put(self, event):
-            kind, (done, answer, chat, source, filename), _ = event
-            requested.append((kind, chat, source, filename))
-            answer.append(True)
-            done.set()
-    class Client:
-        def upload(self, _payload): pass
-        def upload_attachment(self, target, filename, data): uploads.append((target, filename, data))
-    def web_confirm(chat, source, filename):
-        requested.append(('web', chat, source, filename))
-        return True
-    monkeypatch.setattr(app, 'run_wxkit', runner)
-    collector = app.Application.make_collector(SimpleNamespace(events=Events()), Client(), None, {}, None, web_confirm if web else None)
-    collector.attachment_handler('acct', 'chat', '7', 4)
-    assert requested == [('web' if web else 'confirm', 'chat', '7', 'test.txt')]
-    assert uploads == [(4, 'test.txt', b'file-data')]
+        assert args[:2] == ['messages', 'list']
+        return {'messages': messages, 'skipped_shards': []}
+    def post(payload):
+        sent.extend(payload['messages'])
+        return {'id': 3, 'message_ids': {'7': 4, '8': 5}}
+    assert Collector(runner, post).sync('acct', {'username': 'chat'}, '2026-12-01') == 2
+    assert [row['kind'] for row in sent] == ['file', 'video']
 
 
 def test_retry_does_not_resolve_when_recognition_settings_unavailable(tmp_path, monkeypatch):
@@ -669,7 +627,8 @@ def test_v2_image_is_decoded_for_erp_and_ai_only_runs_when_enabled(monkeypatch, 
         def request(self, path, payload): calls.append(('recognize', path))
     collector = app.Application.make_collector(None, Client(), None, {'image_enabled': enabled}, None)
     collector.image_handler('acct', 'chat', '7', 4)
-    assert calls[:3] == [('original', b'encrypted'), ('decode', 'acct'), ('image', b'\xff\xd8\xffdecoded')]
+    assert calls[:2] == [('decode', 'acct'), ('image', b'\xff\xd8\xffdecoded')]
+    assert not any(item[0] == 'original' for item in calls)
     assert any(item[0] == 'recognize' for item in calls) is enabled
 
 
@@ -1342,3 +1301,18 @@ def test_windows_package_rejects_wrong_or_invalid_binary_architecture(tmp_path):
     for content in (b'not a PE file', pe(machine=0x14c), pe(machine=0xaa64), pe(magic=0x10b), pe(characteristics=0x2002), pe()[:100]):
         binary.write_bytes(content)
         assert not is_x64_executable(binary)
+
+
+def test_media_collector_does_not_upload_raw_attachments(monkeypatch):
+    from desktop.customers.wechat_collector import media_collector
+    calls = []
+    monkeypatch.setattr(media_collector, 'image_original', lambda *args: ('image.dat', b'original'))
+    monkeypatch.setattr(media_collector, 'decode_image', lambda *args: b'\xff\xd8\xffdecoded')
+    class Client:
+        def upload(self, payload): pass
+        def upload_attachment(self, *args): calls.append('raw')
+        def upload_image(self, target, data): calls.append('image')
+    collector = media_collector.make_media_collector(Client(), None, {'image_enabled': False}, None, runner=lambda _: None)
+    collector.image_handler('acct', 'chat', '7', 4)
+    assert calls == ['image']
+    assert collector._handler('file') is None

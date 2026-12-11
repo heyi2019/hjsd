@@ -231,6 +231,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   LIST_COLUMN_ADD: "列表新增自定义列",
   LIST_COLUMN_REMOVE: "列表删除自定义列",
   WECHAT_ATTACHMENT_UPLOAD: "上传微信附件",
+  WECHAT_ATTACHMENT_PURGE: "清理微信附件原文件",
   WECHAT_IMAGE_UPLOAD: "上传微信图片",
   WECHAT_IMAGE_RECOGNIZE: "识别微信图片",
   WECHAT_EXPORT: "导出微信资料",

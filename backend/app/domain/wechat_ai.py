@@ -39,16 +39,6 @@ class WechatImage(Base, AuditMixin):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default='PENDING')
 
 
-class WechatAttachment(Base, AuditMixin):
-    __tablename__ = 'wechat_attachments'
-    __table_args__ = (UniqueConstraint('message_id', 'sha256', 'filename', name='uq_wechat_attachment_source'),)
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    message_id: Mapped[int] = mapped_column(ForeignKey('wechat_messages.id', ondelete='CASCADE'), index=True, nullable=False)
-    filename: Mapped[str] = mapped_column(String(255), nullable=False)
-    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
-
-
 class WechatBatchAnalysis(Base, AuditMixin):
     __tablename__ = 'wechat_batch_analyses'
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

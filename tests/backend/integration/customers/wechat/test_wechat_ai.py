@@ -332,23 +332,21 @@ def test_recognition_switches_and_image_processing(seeded_client, seeded_db, hea
     assert called == ['image']
 
 
-def test_file_attachment_requires_confirmed_identity_and_is_preserved(seeded_client, seeded_db, headers):
+def test_legacy_attachment_upload_is_discarded_without_persisting_original(seeded_client, seeded_db, headers):
+    from sqlalchemy import inspect
     seeded_client.app.include_router(router, prefix='/api')
-    body={'account':'wx-attachment','conversation':'c','name':'测试','kind':'PRIVATE','messages':[{'server_id':'1','sent_at':123,'sender':'a','kind':'file','content':'[文件]'}]}
+    body={'account':'wx-attachment','conversation':'c','name':'测试','kind':'PRIVATE','messages':[
+        {'server_id':str(i),'sent_at':123+i,'sender':'a','kind':kind,'content':'[媒体]'}
+        for i, kind in enumerate(('file', 'video', 'image', 'voice'), 1)]}
     cid=post_wechat_import(seeded_client,json=body,headers=headers).json()['id']
-    seeded_db.expire_all(); mid=seeded_db.scalar(select(WechatMessage.id).where(WechatMessage.conversation_id==cid))
-    url=f'/api/wechat/messages/{mid}/attachments'
-    assert seeded_client.put(url, params={'filename':'订单.txt','identity_confirmed':False},content=b'hello',headers=headers).status_code == 422
-    upload=seeded_client.put(url, params={'filename':'订单.txt','identity_confirmed':True},content=b'hello',headers=headers)
-    assert upload.status_code == 200, upload.text
-    aid=upload.json()['id']
-    listing=seeded_client.get(url,headers=headers)
-    assert listing.json()['items'][0]['filename'] == '订单.txt'
-    download=seeded_client.get(f'/api/wechat/attachments/{aid}',headers=headers)
-    assert download.content == b'hello'
+    seeded_db.expire_all(); mids=seeded_db.scalars(select(WechatMessage.id).where(WechatMessage.conversation_id==cid)).all()
+    for mid in mids:
+        upload=seeded_client.put(f'/api/wechat/messages/{mid}/attachments', params={'filename':'订单.txt','identity_confirmed':True},content=b'hello',headers=headers)
+        assert upload.status_code == 200 and upload.json() == {'stored': False}
+    assert 'wechat_attachments' not in inspect(seeded_db.get_bind()).get_table_names()
 
 
-def test_custom_role_revoked_read_cannot_access_recognition_or_attachment(seeded_client, seeded_db, headers):
+def test_custom_role_revoked_read_cannot_access_recognition(seeded_client, seeded_db, headers):
     from app.core.security import CurrentUser
     from app.core.tokens import build_access_token
     from app.domain.users import CustomRole, User
@@ -356,22 +354,14 @@ def test_custom_role_revoked_read_cannot_access_recognition_or_attachment(seeded
     body={'account':'wx-role','conversation':'c','name':'测试','kind':'PRIVATE','messages':[{'server_id':'1','sent_at':123,'sender':'a','kind':'file','content':'[文件]'}]}
     cid=post_wechat_import(seeded_client,json=body,headers=headers).json()['id']
     seeded_db.expire_all(); mid=seeded_db.scalar(select(WechatMessage.id).where(WechatMessage.conversation_id==cid))
-    attachment=seeded_client.put(f'/api/wechat/messages/{mid}/attachments',params={'filename':'a.txt','identity_confirmed':True},content=b'test',headers=headers).json()['id']
     role=CustomRole(code='CUSTOM_WX_TEST',name='微信访问测试',permissions=['wechat.read'],is_active=True,is_deleted=False)
     user=User(username='wx_test_reader',display_name='微信测试',password_hash='x',role=role.code,owner_scope='SELF',pool_ids=[],team_ids=[],is_active=True)
     seeded_db.add_all([role,user]); seeded_db.commit()
     token=build_access_token(CurrentUser(id=user.id,username=user.username,display_name=user.display_name,roles=(role.code,)))
     auth={'Authorization':'Bearer '+token}
     assert seeded_client.get(f'/api/wechat/messages/{mid}/recognition',headers=auth).status_code == 200
-    assert seeded_client.get(f'/api/wechat/attachments/{attachment}',headers=auth).status_code == 200
-    assert seeded_client.get(f'/api/wechat/attachments/{attachment}/download',headers=auth).status_code == 403
-    role.permissions=['wechat.read','wechat.export']; seeded_db.commit()
-    assert seeded_client.get(f'/api/wechat/attachments/{attachment}/download',headers=auth).status_code == 200
-    role.permissions=['wechat.export']; seeded_db.commit()
-    assert seeded_client.get(f'/api/wechat/attachments/{attachment}/download',headers=auth).status_code == 403
     role.permissions=[]; seeded_db.commit()
     assert seeded_client.get(f'/api/wechat/messages/{mid}/recognition',headers=auth).status_code == 403
-    assert seeded_client.get(f'/api/wechat/attachments/{attachment}',headers=auth).status_code == 403
 
 
 def test_owner_without_read_cannot_use_analysis_or_transcription_to_bypass_read_permission(seeded_client, seeded_db, headers, monkeypatch):
@@ -415,9 +405,8 @@ def test_owner_without_read_cannot_use_analysis_or_transcription_to_bypass_read_
 
 
 def test_media_metadata_queries_do_not_load_binary_or_chat_body(seeded_client, seeded_db, headers):
-    import hashlib
     from sqlalchemy import event
-    from app.domain.wechat_ai import WechatAttachment, WechatImage, WechatVoice
+    from app.domain.wechat_ai import WechatImage, WechatVoice
     body = {'account': 'metadata-only', 'conversation': 'chat', 'name': '合成客户', 'kind': 'PRIVATE', 'messages': [
         {'server_id': '1', 'sent_at': 100, 'sender': '客户', 'kind': 'voice', 'content': '合成语音正文'},
         {'server_id': '2', 'sent_at': 101, 'sender': '客户', 'kind': 'image', 'content': '合成图片正文'}]}
@@ -428,7 +417,6 @@ def test_media_metadata_queries_do_not_load_binary_or_chat_body(seeded_client, s
     seeded_db.add_all([
         WechatVoice(message_id=voice_id, audio_wav=data, status='COMPLETE', transcript='合成转写'),
         WechatImage(message_id=image_id, image_data=data, mime='image/png', status='COMPLETE', recognition_text='合成识别'),
-        WechatAttachment(message_id=image_id, filename='原件.dat', sha256=hashlib.sha256(data).hexdigest(), data=data),
     ])
     seeded_db.commit()
     statements = []
@@ -439,15 +427,12 @@ def test_media_metadata_queries_do_not_load_binary_or_chat_body(seeded_client, s
     try:
         voice = seeded_client.get(f'/api/wechat/messages/{voice_id}/recognition', headers=headers)
         image = seeded_client.get(f'/api/wechat/messages/{image_id}/recognition', headers=headers)
-        attachments = seeded_client.get(f'/api/wechat/messages/{image_id}/attachments', headers=headers)
     finally:
         event.remove(engine, 'before_cursor_execute', capture)
-    assert voice.status_code == image.status_code == attachments.status_code == 200
+    assert voice.status_code == image.status_code == 200
     assert voice.json()['voice'] == {'status': 'COMPLETE', 'text': '合成转写'}
     assert image.json()['image'] == {'status': 'COMPLETE', 'text': '合成识别'}
-    assert attachments.json()['items'][0]['size'] == len(data)
     assert not any('wechat_voices.audio_wav' in sql or 'wechat_images.image_data' in sql or 'wechat_messages.content' in sql for sql in statements)
-    assert any('octet_length(wechat_attachments.data)' in sql for sql in statements)
 
 
 def test_analysis_uses_recognized_text_without_loading_media_binary(seeded_client, seeded_db, headers, monkeypatch):

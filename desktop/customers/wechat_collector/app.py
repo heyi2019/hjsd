@@ -138,7 +138,7 @@ class Application(tk.Tk):
             ledger = AttachmentLedger.for_client(client)
             recognition = client.get('/wechat/recognition-settings')
             with VoiceCache(run_wxkit) as cache:
-                collector = self.make_collector(client, cache, recognition, ledger, controller.confirm_attachment)
+                collector = self.make_collector(client, cache, recognition, ledger)
                 collector.retry_attachment(entry)
         controller = WebController(run_wxkit, lambda account, chosen, since, incremental, progress: self.web_sync(client, account, chosen, since, incremental, progress),
                                    on_busy=lambda value: self.events.put(('web-busy', value, None)), is_busy=lambda: self.busy, pending_scope=pending_scope,
@@ -310,11 +310,6 @@ class Application(tk.Tk):
                 if done == 'web-busy':
                     self.set_busy(value)
                     if not value: self.process_pending_launch()
-                    continue
-                if done == 'confirm':
-                    event, answer, chat_id, source_id, filename = value
-                    answer.append(messagebox.askyesno('确认附件归属', f'会话：{chat_id}\n消息编号：{source_id}\n附件：{filename}\n\n仅凭文件名和大小匹配，请核对附件是否属于该业务消息。确认后才会上传。'))
-                    event.set()
                     continue
                 self.set_busy(False)
                 if error: self.status.set(error)
@@ -624,18 +619,10 @@ class Application(tk.Tk):
         self.status.set('正在恢复分析任务，可能产生模型调用费用。')
         self.start(action, done)
 
-    def make_collector(self, client, voice_cache, recognition, ledger, confirm_from_web=None):
-        def confirm(chat, source, filename):
-            if confirm_from_web is not None:
-                return confirm_from_web(chat, source, filename)
-            event = threading.Event(); answer = []
-            self.events.put(('confirm', (event, answer, chat, source, filename), None))
-            event.wait()
-            return bool(answer and answer[0])
-        return make_media_collector(client, voice_cache, recognition, ledger, runner=run_wxkit, confirm_attachment=confirm)
+    def make_collector(self, client, voice_cache, recognition, ledger):
+        return make_media_collector(client, voice_cache, recognition, ledger, runner=run_wxkit)
 
     def web_sync(self, client, account, chosen, since, incremental, progress):
-        controller = self.web_controller
         errors = []
         try: recognition = client.get('/wechat/recognition-settings')
         except CollectorError:
@@ -644,7 +631,7 @@ class Application(tk.Tk):
         try: run_wxkit(['keys', 'sync', '--scope', 'media', '--reuse-local', '--wxid', account, '--json'])
         except CollectorError: errors.append('媒体密钥检查失败，部分附件可能无法获取')
         with VoiceCache(run_wxkit) as voice_cache:
-            collector = self.make_collector(client, voice_cache, recognition, AttachmentLedger.for_client(client), controller.confirm_attachment)
+            collector = self.make_collector(client, voice_cache, recognition, AttachmentLedger.for_client(client))
             result = sync_selected(client, SyncTaskDraftStore.for_client(client), SyncCheckpointStore.for_client(client),
                                    account, chosen, since, incremental, collector, on_progress=progress)
         errors.extend(result['errors'])

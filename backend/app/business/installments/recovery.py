@@ -33,7 +33,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import InstallmentDisposition, PendingInstallmentPayment
 from app.domain.trade_models.order import Order, OrderEvent
 
-from ._shared import _merge_form_extra, get_installment
+from ._shared import _merge_form_extra, get_installment, prepare_overdue_action
 from app.shared.installment_amounts import total_receivable
 from app.business.inventory.account_create import create_account
 from app.settings.field_definitions.order_types import require_order_type_by_code
@@ -69,6 +69,7 @@ def recover_account(
         session, installment, scope="INSTRECOVER", values=form_extra,
         context={"occurred_on": occurred_on, "recovery_cost": cost, "note": note, "operator_user_ids": operator_user_ids},
     )
+    prepare_overdue_action(session, installment)
     if installment.status not in {
         InstallmentStatus.OVERDUE.value,
         InstallmentStatus.DEFAULTED.value,

@@ -10,14 +10,18 @@ export function fieldsOf<T>(columns: ColumnsType<T>): ColumnType<T>[] {
   });
 }
 
-function fieldValue<T>(column: ColumnType<T>, row: T, index: number): ReactNode {
+function isActionColumn<T>(column: ColumnType<T>, label?: ReactNode): boolean {
+  return columnKey(column) === "actions" || column.title === "操作" || label === "操作";
+}
+
+function fieldValue<T>(column: ColumnType<T>, row: T, index: number, isAction: boolean): ReactNode {
   const path = column.dataIndex;
   let value: unknown = row;
   for (const key of Array.isArray(path) ? path : path == null || path === "" ? [] : [path]) {
     value = value == null ? undefined : (value as Record<string, unknown>)[String(key)];
   }
   const rendered = column.render ? column.render(value, row, index) : value;
-  if ((rendered == null || rendered === "") && columnKey(column) === "actions") return null;
+  if ((rendered == null || rendered === "") && isAction) return null;
   if (rendered == null || rendered === "") return "—";
   if (typeof rendered === "object" && "children" in rendered && !isValidElement(rendered)) {
     return rendered.children as ReactNode;
@@ -29,21 +33,19 @@ export function RecordFields<T>({ fields, row, index }: { fields: ColumnType<T>[
   return <dl className="h5-record__fields">{fields.map((column, position) => {
     const label = typeof column.title === "function" ? column.title({}) : column.title;
     const key = columnKey(column) || (typeof label === "string" ? label : position);
-    const value = fieldValue(column, row, index);
-    if (key === "actions" && value == null) return null;
-    const isAction = key === "actions" || label === "操作";
+    const isAction = isActionColumn(column, label);
+    const value = fieldValue(column, row, index, isAction);
+    if (isAction && value == null) return null;
     return <div key={key} data-field-key={columnKey(column)} className={isAction ? "h5-record__actions" : undefined}>
       {!isAction && <dt>{label}</dt>}<dd>{value}</dd>
     </div>;
   })}</dl>;
 }
 
-function H5TableRecord<T>({ primary, secondary, row, index }: {
-  primary: ColumnType<T>[]; secondary: ColumnType<T>[]; row: T; index: number;
+function H5TableRecord<T>({ primary, actions, details, row, index }: {
+  primary: ColumnType<T>[]; actions: ColumnType<T>[]; details: ColumnType<T>[]; row: T; index: number;
 }) {
   const [open, setOpen] = useState(false);
-  const actions = secondary.filter((column) => columnKey(column) === "actions" || column.title === "操作");
-  const details = secondary.filter((column) => !actions.includes(column));
   const toggle = details.length > 0 && <button type="button" className="h5-record__toggle" aria-label={open ? "收起字段" : "更多字段"} aria-expanded={open} onClick={() => setOpen(!open)} />;
   return <div className={`h5-record${actions.length ? " h5-record--secondary-actions" : ""}`} onClick={(event) => {
     // 行点击可能展开合约或分润明细。卡片内控件只执行自身的操作。
@@ -64,9 +66,13 @@ export function h5RecordColumns<T>(columns: ColumnsType<T>, summary: readonly st
     if (field && !primary.includes(field)) primary.push(field);
   }
   if (!primary.length && fields.length) primary.push(fields[0]);
-  const secondary = fields.filter((column) => !primary.includes(column));
+  const actions: ColumnType<T>[] = [];
+  const details: ColumnType<T>[] = [];
+  for (const field of fields) {
+    if (!primary.includes(field)) (isActionColumn(field) ? actions : details).push(field);
+  }
   return [{
     key: "h5-record", title: "记录",
-    render: (_, row, index) => <H5TableRecord primary={primary} secondary={secondary} row={row} index={index} />,
+    render: (_, row, index) => <H5TableRecord primary={primary} actions={actions} details={details} row={row} index={index} />,
   }];
 }

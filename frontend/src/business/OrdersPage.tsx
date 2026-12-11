@@ -121,7 +121,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
             label: "分期与回款",
             children: (
               <Suspense fallback={loadingTab}>
-                <InstallmentsPanel active={active} refreshKey={installmentRefreshKey} initialStatus={initialInstallmentStatus} overdueAction={mobile ? overdueAction : undefined} />
+                <InstallmentsPanel active={active} refreshKey={installmentRefreshKey} initialStatus={initialInstallmentStatus} />
               </Suspense>
             ),
           },

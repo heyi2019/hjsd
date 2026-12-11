@@ -9,3 +9,26 @@
 
 /* 标题与工具栏分离，保留可识别的页面层级。 */
 .payroll-panel .payroll-panel__title { margin-bottom: var(--space-3); }
+
+@media (min-width: 641px) {
+  .payroll-panel {
+    padding: 20px;
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    background: var(--color-antd-bg-container);
+  }
+
+  .payroll-panel .payroll-toolbar { margin-bottom: 16px; }
+  .payroll-panel .payroll-period { color: var(--color-text-secondary); font-size: 14px; }
+  .payroll-panel .payroll-pending-warning { padding: 12px 16px; }
+  .payroll-panel .payroll-pending-warning .ant-alert-description { margin-top: 4px; }
+  .payroll-panel .payroll-pending-warning summary { color: var(--color-primary-text); cursor: pointer; }
+  .payroll-panel .payroll-totals { display: flex; gap: 32px !important; padding-block: 16px; }
+  .payroll-panel .payroll-projects {
+    margin-top: 20px;
+    padding: 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+  }
+  .payroll-panel .payroll-projects .ui-section-heading { margin-top: 0; }
+}

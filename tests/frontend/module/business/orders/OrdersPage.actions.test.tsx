@@ -465,6 +465,18 @@ describe("OrdersPage：操作与筛选分支", () => {
     );
   });
 
+  it("手机分期与回款不显示手工标记逾期入口", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    installmentListFixture.mockResolvedValue([]);
+    renderLight(<MemoryRouter initialEntries={["/business/collections"]}><OrdersPage initialTab="collections" /></MemoryRouter>, { user: "admin" });
+    await screen.findByRole("tab", { name: "分期与回款" });
+    await waitFor(() => expect(installmentListFixture).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "标记逾期" })).toBeNull();
+  });
+
   it("标记逾期失败时提示错误且允许重试", async () => {
     installmentListFixture.mockResolvedValue([]);
     vi.mocked(installmentsApi.markOverdue).mockRejectedValueOnce(new Error("逾期标记失败"));

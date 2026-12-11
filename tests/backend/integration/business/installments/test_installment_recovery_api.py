@@ -73,7 +73,7 @@ class TestInstallmentsApi:
             recover_installment_account(contract.id, RecoverIn(**payload), seeded_db, revoked,
                                         idempotency_key=request_headers["Idempotency-Key"])
 
-    def test_overdue_account_can_be_recovered_without_rewriting_contract(self, seeded_db):
+    def test_overdue_account_can_be_recovered_without_manual_marking(self, seeded_db):
         account = _account(seeded_db, "overdue-recovery-account")
         order = _order(seeded_db, order_type="HS", account_id=account.id)
         _buy(seeded_db, order.id, amount="800")
@@ -83,7 +83,6 @@ class TestInstallmentsApi:
             principal="1000", down_payment="100", periods=1,
             per_period="900", first_due_on=PAST,
         )
-        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         recovered = inst_recovery.recover_account(
             seeded_db, contract.id, occurred_on=TODAY,
             actor="recovery-operator", note="客户逾期回收", recovery_cost=0

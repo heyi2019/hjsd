@@ -146,7 +146,7 @@ def _installment_outputs(
                 for row in operator_rows_by_installment.get(item.inst_no, [])
             ],
             "available_actions": actions.available_installment_actions(
-                item.status,
+                "OVERDUE" if item.id in overdue_ids else item.status,
                 [row.action for row in dispositions_by_installment.get(item.id, [])],
             ),
         })

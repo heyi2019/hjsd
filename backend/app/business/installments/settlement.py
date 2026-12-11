@@ -29,7 +29,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
 from .repayments.pay import pay, receipt_pool_id
 
-from ._shared import _merge_form_extra, configured_reason, get_installment
+from ._shared import _merge_form_extra, configured_reason, get_installment, prepare_overdue_action
 
 def settle_early(
     session: Session,
@@ -146,6 +146,7 @@ def mark_default(
         session, installment, scope="INSTDEFAULT", values=form_extra,
         context={"reason": reason, "operator_user_ids": operator_user_ids},
     )
+    prepare_overdue_action(session, installment)
     if installment.status != InstallmentStatus.OVERDUE.value:
         raise Validation(
             f"合约 {installment.inst_no} 当前不是逾期状态，不能登记违约",

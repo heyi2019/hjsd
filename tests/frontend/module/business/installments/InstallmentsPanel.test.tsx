@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
 import { resolveMockOnce } from "@fixtures/mock-api";
@@ -144,6 +144,18 @@ beforeEach(() => {
 });
 
 describe("InstallmentsPanel：分期合约", () => {
+  it("手机点击还款客户直接进入客户详情", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    installmentListFixture.mockResolvedValue(withBackendActions([{ ...installments[0], order: { ...installments[0].order, party_customers: [{ id: 21, name: "还款客户甲" }] } }]));
+    function CurrentPath() { return <span data-testid="current-path">{useLocation().pathname}</span>; }
+    renderLight(<MemoryRouter initialEntries={["/business/collections"]}><InstallmentsPanel /><CurrentPath /></MemoryRouter>, { user: "admin" });
+    await userEvent.click(await screen.findByRole("link", { name: "还款客户甲" }));
+    expect(screen.getByTestId("current-path")).toHaveTextContent("/customers/profiles/21");
+    expect(screen.queryByRole("button", { name: "返回分期与回款" })).toBeNull();
+  });
   it("手机分期客户独立进入客户详情，合约行仍可打开合约", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

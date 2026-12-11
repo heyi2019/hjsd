@@ -192,7 +192,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     <h2 className="ui-page-header__title payroll-panel__title" aria-label="工资发放">工资发放<HelpHint label="工资发放">{payday ? `每月 ${payday} 日发放上期工资；当月没有该日期时按月末提醒。` : "尚未设置发薪日。"} 按系统业务期次核算；发放金额填写员工实得金额，系统不会自动转账。</HelpHint></h2>
     <Space wrap className="ui-filter-bar payroll-toolbar">
       <DatePicker value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
-      <span>{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
+      <span className="payroll-period">{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
       <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
       <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
       <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod(dayjs().format("YYYY-MM-DD"))}>本期</PermissionButton>
@@ -209,8 +209,8 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     }}>重试</PermissionButton>} />}
     {Boolean(employeeError) && <Alert type="error" showIcon message="员工名单加载失败，请刷新后重试" />}
     {!action && <InlineError error={write.error} />}
-    {unknownOrders.length > 0 && <Alert type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={<details><summary>查看 {unknownOrders.length} 笔待处理订单</summary><Space wrap>{unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}</Space></details>} />}
-    {!loading && !error && <Space wrap>应发 <MoneyText value={total(rows, "payable")} />　已发 <MoneyText value={total(rows, "paid")} />　待发 <MoneyText value={total(rows, "remaining")} /></Space>}
+    {unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={<details><summary>查看 {unknownOrders.length} 笔待处理订单</summary><Space wrap>{unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}</Space></details>} />}
+    {!loading && !error && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={total(rows, "payable")} /></span><span>已发 <MoneyText value={total(rows, "paid")} /></span><span>待发 <MoneyText value={total(rows, "remaining")} /></span></Space>}
     <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={columns} page={1} pageSize={20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
       expandable={{ expandedRowRender: row => <div className="payroll-detail">
         {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
@@ -222,8 +222,10 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         {row.payments.map(item => <div key={item.id}>{item.occurred_on} · {poolName(item.pool_id)} · <MoneyText value={item.amount} /> · 流水 {item.flow_no} · {item.operator} {item.note && `· ${item.note}`} {item.voided_at ? "（历史已撤销）" : "（已锁定）"}</div>)}
         {row.locked_at && <div>锁定时间：{row.locked_at}</div>}
       </div> }} />
-    <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
-    <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
+    <section className="payroll-projects">
+      <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
+      <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
+    </section>
     <BusinessActionModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
       wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} okButtonProps={{ disabled: action === "payment" && !fundsReady }} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden>
       <InlineError error={write.error} />

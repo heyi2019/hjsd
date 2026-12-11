@@ -153,6 +153,32 @@
     vertical-align: middle;
   }
 
+  & .payroll-panel .payroll-toolbar {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  & .payroll-toolbar > .ant-space-item { grid-column: span 2; min-width: 0; }
+  & .payroll-toolbar > .ant-space-item:has(:is(.ant-picker, .payroll-period)) { grid-column: span 3; }
+  & .payroll-toolbar :is(.ant-picker, .ant-btn) { width: 100%; }
+  & .payroll-toolbar .ant-btn { padding-inline: 4px; font-size: 12px; }
+  & .payroll-period { display: block; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+  & .payroll-pending-warning { padding: 10px 12px; }
+  & .payroll-pending-warning .ant-alert-message { font-size: 14px; line-height: 1.5; }
+  & .payroll-pending-warning .ant-alert-description { margin-top: 4px; font-size: 12px; }
+  & .payroll-pending-warning summary { cursor: pointer; color: var(--color-primary-text); }
+  & .payroll-totals { display: flex; justify-content: space-between; width: 100%; padding-block: 12px; font-size: 12px; }
+  & .payroll-projects {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-antd-bg-container);
+  }
+  & .payroll-projects .ui-section-heading { margin-top: 0; }
+  & .payroll-projects .ant-space { width: 100%; }
+
   /* 流水号、关联订单、收支和金额 */
   & .finance-cashflow .h5-record > .h5-record__fields > [data-field-key] :is(dt, dd) {
     font-size: var(--fs-caption-2);

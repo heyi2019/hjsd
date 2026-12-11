@@ -32,6 +32,19 @@ PAST = date(2026, 9, 1)
 
 
 class TestMarkOverdue:
+    def test_overdue_contract_can_default_without_manual_marking(self, seeded_db):
+        from app.business.installments.routers._router_shared import _installment_output
+
+        order = _order(seeded_db)
+        contract = _contract(seeded_db, order.id, down_payment="0", periods=1,
+                             per_period="300", first_due_on=date.today() - timedelta(days=5))
+        output = _installment_output(seeded_db, contract)
+        assert output.is_overdue
+        assert "default" in output.available_actions
+        assert "recover" in output.available_actions
+        defaulted = inst_settlement.mark_default(seeded_db, contract.id, actor="risk", reason="逾期未还")
+        assert defaulted.status == InstallmentStatus.DEFAULTED.value
+
     def test_partial_payment_keeps_overdue_then_clearing_last_overdue_restores_active(self, seeded_db):
         today = date.today()
         order = _order(seeded_db)
@@ -285,7 +298,7 @@ class TestMarkOverdue:
 
         with pytest.raises(Validation, match="逾期"):
             other_order = _order(seeded_db)
-            other_contract = _contract(seeded_db, other_order.id)
+            other_contract = _contract(seeded_db, other_order.id, down_payment="0", first_due_on=date.today() + timedelta(days=30))
             inst_settlement.mark_default(
                 seeded_db, other_contract.id, actor="risk", reason="未逾期"
             )

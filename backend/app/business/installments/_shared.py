@@ -63,6 +63,18 @@ def _restore_when_overdue_cleared(session: Session, installment: Installment) ->
         installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, action, entity="分期合约")
 
 
+def prepare_overdue_action(session: Session, installment: Installment) -> None:
+    """逾期处置时按未收期次确认状态，不依赖手工标记。"""
+    if installment.status not in {InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value}:
+        return
+    overdue = session.scalar(select(InstallmentSchedule.id).where(
+        InstallmentSchedule.installment_id == installment.id,
+        period_is_overdue(InstallmentSchedule, date.today()),
+    ).limit(1))
+    if overdue is not None:
+        installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "MARK_OVERDUE", entity="分期合约")
+
+
 def _merge_form_extra(
     session: Session,
     installment: Installment,

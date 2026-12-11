@@ -307,6 +307,23 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
     expect(screen.getAllByRole("button", { name: "编辑" })).toHaveLength(1);
   });
 
+  it("手机摘要的无可用操作不显示占位符", () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    render(<DataTable<{ id: number; note: string }>
+      columns={[
+        { title: "编号", dataIndex: "id" },
+        { title: "备注", dataIndex: "note" },
+        { title: "操作", render: () => null },
+      ]}
+      h5Summary={["id"]} rows={[{ id: 17, note: "补充信息" }]}
+      page={1} pageSize={10} total={1} onPageChange={() => {}} />);
+    const controls = screen.getByRole("button", { name: "更多字段" }).parentElement!;
+    expect(within(controls).queryByText("—")).toBeNull();
+  });
+
   it("loading 时渲染加载态，不渲染表格", () => {
     const { container } = render(
       <DataTable columns={tableColumns} rows={tableRows} loading page={1} pageSize={10} total={12} onPageChange={() => {}} />,

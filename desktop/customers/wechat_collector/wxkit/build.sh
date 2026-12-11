@@ -11,6 +11,8 @@ trap 'rm -rf "$TEMP_DIR"' EXIT HUP INT TERM
 git -C "$SOURCE" archive "$EXPECTED" | tar -x -C "$TEMP_DIR"
 git -C "$TEMP_DIR" apply --check "$HERE/stable-snapshot.patch"
 git -C "$TEMP_DIR" apply "$HERE/stable-snapshot.patch"
+git -C "$TEMP_DIR" apply --check "$HERE/official-account.patch"
+git -C "$TEMP_DIR" apply "$HERE/official-account.patch"
 (cd "$TEMP_DIR" && "${CARGO:-cargo}" test --locked && "${CARGO:-cargo}" build --release --locked)
 mkdir -p "$(dirname "$OUTPUT")"
 install -m 0755 "${CARGO_TARGET_DIR:-$TEMP_DIR/target}/release/wxkit" "$OUTPUT"

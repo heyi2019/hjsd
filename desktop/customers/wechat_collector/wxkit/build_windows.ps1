@@ -24,6 +24,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'wxkit 补丁检查失败' }
     & git -C $TempDir apply $Patch
     if ($LASTEXITCODE -ne 0) { throw 'wxkit 补丁应用失败' }
+    $OfficialPatch = Join-Path $PSScriptRoot 'official-account.patch'
+    & git -C $TempDir apply --check $OfficialPatch
+    if ($LASTEXITCODE -ne 0) { throw 'wxkit 公众号补丁检查失败' }
+    & git -C $TempDir apply $OfficialPatch
+    if ($LASTEXITCODE -ne 0) { throw 'wxkit 公众号补丁应用失败' }
     $env:CARGO_TARGET_DIR = Join-Path $TempDir 'target'
     Push-Location $TempDir
     $Pushed = $true

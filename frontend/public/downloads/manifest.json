@@ -1,5 +1,5 @@
 {
   "macos_arm64": true,
   "windows_x64": false,
-  "macos_arm64_version": "0.1.1"
+  "macos_arm64_version": "0.1.2"
 }

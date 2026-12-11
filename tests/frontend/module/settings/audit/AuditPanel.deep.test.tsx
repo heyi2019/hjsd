@@ -34,6 +34,8 @@ beforeEach(() => {
   vi.mocked(auditApi.list).mockResolvedValue(listResponse(rows));
   vi.mocked(auditApi.actions).mockResolvedValue(["ORDER_CREATE"]);
   vi.mocked(auditApi.entityTypes).mockResolvedValue([]);
+  vi.mocked(auditApi.actors).mockResolvedValue([]);
+  vi.mocked(auditApi.entityIds).mockResolvedValue([]);
 });
 
 async function pickSelect(selector: string, optionLabel: string) {
@@ -85,19 +87,19 @@ describe("AuditPanel.deep：筛选/重试/降级分支", () => {
     await waitFor(() => expect(lastListArgs().action).toBe("ORDER_CREATE"));
   });
 
-  it("填操作人并按 Enter 触发 load 且参数带 actor", async () => {
+  it("选择操作人触发 load 且参数带 actor", async () => {
+    vi.mocked(auditApi.actors).mockResolvedValue([{ username: "operator01", display_name: "操作员" }]);
     renderLight(<AuditPanel />, { user: "admin" });
     await screen.findByText("审计经办人");
-    await ui.type(screen.getByPlaceholderText("操作人"), "operator01");
-    await userEvent.keyboard("{Enter}");
+    await pickSelect(".audit-actor-select", "操作员 · operator01");
     await waitFor(() => expect(lastListArgs().actor).toBe("operator01"));
   });
 
   it("填开始/结束日期触发 load 且参数带 from/to", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
     await screen.findByText("审计经办人");
-    const fromDate = screen.getByLabelText("审计开始日期");
-    const toDate = screen.getByLabelText("审计结束日期");
+    const fromDate = screen.getByPlaceholderText("开始日期");
+    const toDate = screen.getByPlaceholderText("结束日期");
     await ui.clear(fromDate);
     await ui.type(fromDate, "2026-01-01");
     await userEvent.keyboard("{Enter}");

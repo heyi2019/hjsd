@@ -33,6 +33,17 @@ def _repo_root() -> Path:
 
 REPO = _repo_root()
 BE_TESTS = REPO / "tests" / "backend"
+
+
+@pytest.mark.parametrize(("body", "expected"), [
+    ("def test_value(self):\n    self.assertEqual(actual, 3)\n", "断言 self.assertEqual(actual, 3)"),
+    ("def test_bad(self):\n    with self.assertRaises(ValueError):\n        parse('bad')\n", "断言 self.assertRaises(ValueError)"),
+    ("def test_text(self):\n    text = 'self.assertEqual(a, b)'\n", "正常执行不抛异常（用例无显式断言）"),
+])
+def test_case_library_recognizes_unittest_assertions(body, expected):
+    from scripts.gen_test_case_library import extract_criteria
+
+    assert extract_criteria(None, body)[1] == expected
 MANIFEST_PATH = REPO / "tests" / "manifest.json"
 BACKEND = REPO / "backend"
 KINDS = ("unit", "integration")

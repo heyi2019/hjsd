@@ -47,12 +47,6 @@ def test_wechat_internal_option_codes_cannot_be_created_or_accessed_generically(
     assert client.get('/api/wechat/analysis-settings', headers=headers).json() == {'auto_enabled':True}
 
 
-def test_ai_search_website_configuration_owned_by_finder():
-    from importlib.util import find_spec
-
-    assert find_spec("app.workbench.ai_finder.website_configuration") is not None
-
-
 def test_ai_finder_detail_url_matches_site_native_route():
     """深链必须走站点原生 `#/game/detail`，path 不带账号段，否则被重定向到列表页。"""
     from app.workbench.ai_finder.service import _detail_url

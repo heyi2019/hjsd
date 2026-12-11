@@ -8,7 +8,7 @@ import { ToolbarSelect } from "../../../shared/ui/ToolbarSelect";
 import { ExportButton, StatRow } from "../../../shared/ui";
 import { ORDER_STATUS_LABEL } from "../../../shared/lib/labels";
 import type { EmployeeOption } from "../../../shared/api/types/org";
-import { BusinessDateRangeFilter } from "../../shared/BusinessDateRangeFilter";
+import { BusinessDateRangeFilter } from "../../../shared/ui/BusinessDateRangeFilter";
 import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";
 import { ALLOCATION_STATUS_LABEL } from "../helpers";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "../helpers";

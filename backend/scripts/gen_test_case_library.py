@@ -24,6 +24,7 @@ import json
 import os
 import re
 import sys
+import unittest
 from datetime import datetime, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # /Users/aries/黑金时代
@@ -421,6 +422,16 @@ def _criteria_from_body(body: str, *, frontend: bool) -> str:
         return f"抛出 {exc}" + (f"，消息匹配「{msg}」" if msg else "")
     for _expr, _message in _iter_asserts(body):
         return _clip("断言 " + _expr)
+    try:
+        tree = ast.parse(body)
+    except SyntaxError:
+        return ""
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == "self"
+                and node.func.attr.startswith("assert")
+                and callable(getattr(unittest.TestCase, node.func.attr, None))):
+            return _clip("断言 " + ast.unparse(node))
     return ""
 
 

@@ -3,35 +3,19 @@
   align-items: center;
 }
 
-.audit-filter-bar > .audit-filter-field {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 1 1 var(--col-w-220);
-  max-width: var(--control-inline-field-width);
-  white-space: nowrap;
-}
-
 .audit-filter-bar .audit-filter-select {
   flex: 0 0 var(--control-filter-select-width);
   width: var(--control-filter-select-width);
   max-width: var(--control-filter-select-width);
 }
 
-.audit-filter-bar .audit-filter-input {
-  flex: 1 1 var(--col-w-220);
-  width: var(--col-w-220);
-  max-width: var(--control-inline-field-width);
-}
-
 .audit-filter-bar .audit-filter-date {
-  flex: 0 1 var(--control-date-width);
-  width: var(--control-date-width);
-  max-width: var(--control-date-width);
+  flex: 0 1 var(--col-w-260);
+  width: var(--col-w-260);
+  max-width: 100%;
 }
 
-/* 审计表列较多：固定布局 + 列宽，让「处理」列紧挨「原因」且无需横向滚动即可见。
-   仅作用于审计表（audit-records），不影响其他 DataTable。 */
+/* 审计表固定列宽，较长的动作和对象类型使用单行省略。 */
 .audit-records .ant-table table {
   table-layout: fixed;
 }
@@ -40,4 +24,8 @@
 .audit-records .ant-table th {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.audit-records .ant-table :is(td, th).audit-nowrap {
+  white-space: nowrap;
 }

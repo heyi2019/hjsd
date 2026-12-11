@@ -4,7 +4,7 @@ import { aiConfigurationApi, type AiConfiguration } from "../../shared/api/aiCon
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
-import { ErrorBanner, PermissionButton, Select } from "../../shared/ui";
+import { ErrorBanner, HelpHint, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import "./AiConfigurationPanel.css";
 
@@ -70,7 +70,7 @@ export function AiConfigurationPanel() {
       {connectionMessage && <Alert type="success" showIcon message={connectionMessage} />}
       {saved && <>
         <Typography.Text>服务商：DeepSeek</Typography.Text>
-        <Alert type={saved.has_api_key ? "success" : "info"} showIcon message={saved.has_api_key ? "已配置 API Key" : "未配置 API Key"} description="密钥保存后不会显示；更换密钥时请重新输入。" />
+        <Alert type={saved.has_api_key ? "success" : "info"} showIcon message={<span>{saved.has_api_key ? "已配置 API Key" : "未配置 API Key"}<HelpHint label="API Key">密钥保存后不会显示；更换密钥时请重新输入。</HelpHint></span>} />
         {!MODEL_OPTIONS.includes(saved.model) && <Alert type="warning" showIcon message={`已保存的旧模型：${saved.model}，请选择可用模型后保存。`} />}
         <Form className="ai-configuration-panel__form" form={form} layout="horizontal" onFinish={save} disabled={!editing || loading || !!error || write.pending || connection.pending}>
           <Form.Item className="ai-configuration-panel__model" label="模型" name="model" rules={[{ required: true, message: "请选择模型" }, { validator: (_, value) => MODEL_OPTIONS.includes(value) ? Promise.resolve() : Promise.reject(new Error("请选择可用模型")) }]}>
@@ -84,8 +84,7 @@ export function AiConfigurationPanel() {
             <PermissionButton permission="option-set.manage" disabled={write.pending} onClick={() => { form.setFieldsValue({ model: saved.model, api_key: "" }); write.clearError(); setEditing(false); }}>取消</PermissionButton>
           </Space>}
         </Form>
-        <PermissionButton permission="option-set.manage" htmlType="button" disabled={write.pending || loading || !!error} loading={connection.pending} onClick={() => void testConnection()}>测试连接</PermissionButton>
-        <Typography.Text type="secondary">测试使用已保存的密钥和模型，发送少量内容，可能产生少量费用。</Typography.Text>
+        <span><PermissionButton permission="option-set.manage" htmlType="button" disabled={write.pending || loading || !!error} loading={connection.pending} onClick={() => void testConnection()}>测试连接</PermissionButton><HelpHint label="测试连接">测试使用已保存的密钥和模型，发送少量内容，可能产生少量费用。</HelpHint></span>
       </>}
     </Space>
   </Card>;

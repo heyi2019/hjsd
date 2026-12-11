@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import * as client from "@/shared/api/client";
 import { ACCESS_TOKEN_KEY, DEV_USER_KEY } from "@/shared/api/client";
-import { ALL_PERMISSIONS, ROLE_PERMISSIONS, type Permission, useSession } from "@/shared/state/session";
+import { ALL_PERMISSIONS, ROLE_PERMISSIONS, useSession } from "@/shared/state/session";
 import { MyPage } from "@h5/app/MyPage";
 import h5Version from "@h5/VERSION?raw";
 import { MemoryRouter } from "react-router-dom";
@@ -254,9 +254,12 @@ describe("useSession 边界", () => {
     }
   });
 
-  it("权限码类型收窄：不存在的权限调用不抛错，返回 false", () => {
-    renderLight(<Probe />, { user: "admin" });
-    const codes: Permission[] = ["order.create", "audit.read"];
-    expect(codes.every((c) => ALL_PERMISSIONS.includes(c))).toBe(true);
+  it("未知权限返回 false，已授权权限仍可用", () => {
+    function PermissionProbe() {
+      const { can } = useSession();
+      return <span>{`已知：${can("order.create")}，未知：${can("not.a.real.permission")}`}</span>;
+    }
+    renderLight(<PermissionProbe />, { user: "admin" });
+    expect(screen.getByText("已知：true，未知：false")).toBeInTheDocument();
   });
 });

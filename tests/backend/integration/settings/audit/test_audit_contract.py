@@ -48,6 +48,47 @@ def _audit(seeded_db, *, action, actor, entity_id, entity_type="order"):
 
 
 class TestAuditLogApi:
+    def test_entity_number_options_filter_by_type_and_keyword(self, seeded_client, seeded_db, headers):
+        for entity_type, entity_id in [("order", "HS0001"), ("order", "HS0001"), ("order", "HS0002"), ("customer", "HS0003"), ("Pool", "98765"), ("pool", "98766")]:
+            _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="option-auditor", entity_id=entity_id, entity_type=entity_type)
+        result = seeded_client.get("/api/audit-logs/entity-ids", params={"entity_type": "order", "q": "HS000"}, headers=headers)
+        assert result.status_code == 200, result.text
+        assert result.json()["items"] == ["HS0001", "HS0002"]
+        pools = seeded_client.get("/api/audit-logs/entity-ids", params={"entity_type": "pool", "q": "9876"}, headers=headers)
+        assert pools.json()["items"] == ["98765", "98766"]
+
+    def test_actor_options_include_historical_accounts_without_duplicates(self, seeded_client, seeded_db, headers):
+        _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="historical-operator", entity_id="1")
+        _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="historical-operator", entity_id="2")
+        response = seeded_client.get("/api/audit-logs/actors", headers=headers)
+        assert response.status_code == 200, response.text
+        actors = response.json()["items"]
+        assert [item for item in actors if item["username"] == "historical-operator"] == [
+            {"username": "historical-operator", "display_name": "historical-operator"}
+        ]
+        result = seeded_client.get("/api/audit-logs", headers=headers, params={"actor": "historical-operator"})
+        assert {row["entity_id"] for row in result.json()["items"]} == {"1", "2"}
+
+    def test_actor_options_respect_audit_and_payroll_permissions(self, seeded_client, seeded_db, headers, viewer_headers):
+        from app.core.security import CurrentUser
+        from app.core.tokens import build_access_token
+
+        _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="visible-actor", entity_id="1")
+        _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="payroll-only-actor", entity_id="2", entity_type="payroll_payment")
+        finance = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], owner_scope="ALL")
+        finance_headers = {"Authorization": f"Bearer {build_access_token(finance)}"}
+        response = seeded_client.get("/api/audit-logs/actors", headers=finance_headers)
+        assert response.status_code == 200, response.text
+        names = {item["username"] for item in response.json()["items"]}
+        assert "visible-actor" in names
+        assert "payroll-only-actor" not in names
+        admin_names = {item["username"] for item in seeded_client.get("/api/audit-logs/actors", headers=headers).json()["items"]}
+        assert "payroll-only-actor" in admin_names
+        assert seeded_client.get("/api/audit-logs/actors", headers=viewer_headers).status_code == 403
+        hidden = seeded_client.get("/api/audit-logs/entity-ids", headers=finance_headers, params={"entity_type": "payroll_payment"})
+        assert hidden.status_code == 200 and hidden.json()["items"] == []
+        assert seeded_client.get("/api/audit-logs/entity-ids", headers=viewer_headers, params={"entity_type": "order"}).status_code == 403
+
     def test_entity_types_include_observed_legacy_values_without_duplicates(self, seeded_client, seeded_db, headers):
         for entity_type in ("legacy_stock", "legacy_stock", "Pool"):
             _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="type-auditor", entity_id="1", entity_type=entity_type)

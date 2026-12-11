@@ -174,4 +174,35 @@ def list_entity_types(
     return schemas.AuditEntityTypeListOut(items=[value for value in observed if value])
 
 
+@router.get("/audit-logs/actors", response_model=schemas.AuditActorListOut)
+def list_actors(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = read_access,
+) -> schemas.AuditActorListOut:
+    observed = [value for value in db.scalars(
+        _visible_audit(select(AuditLog.actor).distinct().order_by(AuditLog.actor), user)
+    ).all() if value]
+    labels = actor_display_names(db, observed)
+    return schemas.AuditActorListOut(items=[
+        schemas.AuditActorOut(username=value, display_name=labels.get(value, value)) for value in observed
+    ])
+
+
+@router.get("/audit-logs/entity-ids", response_model=schemas.AuditEntityIdListOut)
+def list_entity_ids(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = read_access,
+    entity_type: str = Query(min_length=1, max_length=100),
+    q: str = Query(default="", max_length=100),
+) -> schemas.AuditEntityIdListOut:
+    types = ["pool", "Pool"] if entity_type == "pool" else [entity_type]
+    stmt = _visible_audit(select(AuditLog.entity_id).where(
+        AuditLog.entity_type.in_(types), AuditLog.entity_id != ""
+    ), user)
+    if q.strip():
+        stmt = stmt.where(AuditLog.entity_id.icontains(q.strip(), autoescape=True))
+    values = db.scalars(stmt.distinct().order_by(AuditLog.entity_id).limit(50)).all()
+    return schemas.AuditEntityIdListOut(items=list(values))
+
+
 __all__ = ["router"]

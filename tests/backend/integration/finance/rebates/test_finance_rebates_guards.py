@@ -15,6 +15,8 @@ from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.deposit_rebate import RebateRecord
+from app.domain.trade_models.order import OrderEvent
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.rebate.rebate_access import list_rebates
 from app.finance.rebate.rebate_create import create_rebate
@@ -170,6 +172,9 @@ class TestRebateApi:
             headers={**headers, "Idempotency-Key": "foreign-order-rebate"},
         )
         assert response.status_code == 404
+        assert seeded_db.scalar(select(RebateRecord.id).where(RebateRecord.source_order_id == other_order.id)) is None
+        assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == other_order.id)) is None
+        assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == other_order.id)) is None
 
     def test_rebate_service_respects_order_scope_when_user_is_supplied(
         self, seeded_db

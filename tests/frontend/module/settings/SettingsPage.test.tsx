@@ -202,6 +202,11 @@ it("测试连接使用已保存的配置并展示结果", async () => {
   renderLight(<SettingsPage />, { user: "admin" });
   await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
   await screen.findByText("已配置 API Key");
+  expect(screen.queryByText(/密钥保存后不会显示/)).not.toBeInTheDocument();
+  await ui.click(screen.getByRole("button", { name: "API Key说明" }));
+  expect(await screen.findByText(/密钥保存后不会显示/)).toBeVisible();
+  await ui.click(screen.getByRole("button", { name: "测试连接说明" }));
+  expect(await screen.findByText(/测试使用已保存的密钥和模型/)).toBeVisible();
   await ui.click(screen.getByRole("button", { name: "测试连接" }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith("/ai-configuration/test", undefined, expect.any(Object)));
   expect(await screen.findByText("连接成功")).toBeInTheDocument();

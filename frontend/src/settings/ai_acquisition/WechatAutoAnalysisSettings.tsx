@@ -6,6 +6,7 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useSession } from "../../shared/state/session";
 import { PermissionButton } from "../../shared/ui/PermissionButton";
+import { HelpHint } from "../../shared/ui/HelpHint";
 
 export function WechatAutoAnalysisSettings({ onChange }: { onChange?: (enabled: boolean) => void }) {
   const { can } = useSession();
@@ -28,7 +29,7 @@ export function WechatAutoAnalysisSettings({ onChange }: { onChange?: (enabled: 
   return <section aria-label="自动分析设置">
     {error && <Alert type="error" message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
     {action.error && <Alert type="error" message={action.error.message} />}
-    <Space wrap><Typography.Text>自动分析（采集助手运行并同步后执行，关闭后停止后续请求）</Typography.Text><Switch aria-label="自动分析" checked={draft} disabled={saved === null || !canConfigure || action.pending} onChange={setDraft} />
+    <Space wrap><span><Typography.Text>自动分析</Typography.Text><HelpHint label="自动分析">采集助手运行并同步后执行，关闭后停止后续请求。</HelpHint></span><Switch aria-label="自动分析" checked={draft} disabled={saved === null || !canConfigure || action.pending} onChange={setDraft} />
       <Typography.Text>{saved === null ? "未加载" : saved ? "已开启" : "已关闭"}</Typography.Text>
       <PermissionButton permission="option-set.manage" disabled={saved === null || !canConfigure} loading={action.pending} onClick={() => void save()}>保存自动分析设置</PermissionButton>
     </Space>

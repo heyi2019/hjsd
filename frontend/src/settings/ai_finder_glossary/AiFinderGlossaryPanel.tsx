@@ -1,4 +1,4 @@
-import { Alert, Card, Checkbox, Form, Input, Space, Typography } from "antd";
+import { Card, Checkbox, Form, Input, Space, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiFinderApi, type AiFinderGlossaryCandidate, type AiFinderGlossaryEntry } from "../../shared/api/aiFinder.api";
 import { getBackendVersion } from "../../shared/api/client";
@@ -7,7 +7,7 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
-import { ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select } from "../../shared/ui";
+import { ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import projectVersion from "../../../../VERSION?raw";
 import "./AiFinderGlossaryPanel.css";
@@ -254,7 +254,7 @@ export function AiFinderGlossaryPanel() {
     // Form 以 key 区分实例、initialValues 注入初值；useWatch 只读不写，无需手动 setFieldsValue。
   };
 
-  return <Card className="glass" title={<h3 className="ui-card-heading">找号模型训练</h3>} extra={
+  return <Card className="glass" title={<h3 className="ui-card-heading">找号模型训练<HelpHint label="找号模型训练">训练样本按「游戏 → 英雄/道具 → 皮肤」分级配置。皮肤归属到所属英雄；样本会在解析阶段指导 AI，并在匹配阶段自动展开为同义词。通用样本对所有游戏生效。</HelpHint></h3>} extra={
     <Space>
       <PermissionButton permission="option-set.manage" loading={supplement.pending}
         disabled={!canManage || !!draft || write.pending}
@@ -274,8 +274,6 @@ export function AiFinderGlossaryPanel() {
         {preview.entries.map((item) => <Checkbox key={item.alias} checked={selectedPreview.includes(item.alias)} disabled={write.pending || supplement.pending} onChange={(event) => setSelectedPreview((items) => event.target.checked ? [...items, item.alias] : items.filter((alias) => alias !== item.alias))}>{item.alias} → {item.canonical}{item.hero ? `（${item.hero}）` : ""}</Checkbox>)}
         <Space wrap><PermissionButton permission="option-set.manage" disabled={!selectedPreview.length || supplement.pending} loading={write.pending} onClick={() => void confirmPreview()}>确认加入选中词条</PermissionButton><PermissionButton permission="option-set.manage" disabled={write.pending || supplement.pending} onClick={() => { setPreview(null); setSelectedPreview([]); }}>取消预览</PermissionButton></Space>
       </div>}
-      <Alert type="info" showIcon message="训练样本按「游戏 → 英雄/道具 → 皮肤」分级配置"
-        description="皮肤归属到所属英雄；样本会在解析阶段指导 AI，并在匹配阶段自动展开为同义词。通用样本对所有游戏生效。" />
       {candidates.length > 0 && (
         <div className="ai-glossary__candidates">
           <Typography.Text strong>AI 学到的新样本（{candidates.length}）</Typography.Text>
@@ -353,6 +351,7 @@ export function AiFinderGlossaryPanel() {
           },
         ]}
         rowKey="key"
+        h5Summary={["alias", "canonical", "type", "actions"]}
         page={1}
         pageSize={10}
         total={visibleRows.length}

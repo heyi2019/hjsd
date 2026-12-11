@@ -7,7 +7,7 @@ import { HelpHint } from "../../../shared/ui/HelpHint";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
 import { ToolbarMultiSelect } from "../../../shared/ui/ToolbarMultiSelect";
 import { ToolbarSelect } from "../../../shared/ui/ToolbarSelect";
-import { BusinessDateRangeFilter } from "../../shared/BusinessDateRangeFilter";
+import { BusinessDateRangeFilter } from "../../../shared/ui/BusinessDateRangeFilter";
 import type { InventoryController } from "./useInventoryController";
 
 type InventoryToolbarList = Pick<InventoryController["list"],

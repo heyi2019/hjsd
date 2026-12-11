@@ -412,8 +412,12 @@ describe("AI 找号简称库", () => {
   it("AI 设置中提供简称库页签", async () => {
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const panel = screen.getByRole("tab", { name: "模型训练" });
-    await userEvent.setup({ pointerEventsCheck: 0 }).click(panel);
-    expect(await within(screen.getByRole("tabpanel")).findByText("训练样本按「游戏 → 英雄/道具 → 皮肤」分级配置")).toBeInTheDocument();
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(panel);
+    await ui.click(screen.getByRole("button", { name: "找号模型训练说明" }));
+    expect(await screen.findByText(/训练样本按「游戏 → 英雄\/道具 → 皮肤」分级配置/)).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "批量评测说明" }));
+    expect(await screen.findByText(/按组手动选择审核通过或历史沿用的样本/)).toBeVisible();
   });
 
   it("按分组筛选训练词，游戏/英雄/皮肤/道具四组可选", async () => {

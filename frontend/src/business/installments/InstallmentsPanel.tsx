@@ -6,7 +6,7 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
  * 收款必须选择首付或期次；未结清不可换绑交付。 */
 import { Button, Dropdown, Space, Typography } from "antd";
-import { BusinessDateRangeFilter } from "../shared/BusinessDateRangeFilter";
+import { BusinessDateRangeFilter } from "../../shared/ui/BusinessDateRangeFilter";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Dayjs } from "dayjs";

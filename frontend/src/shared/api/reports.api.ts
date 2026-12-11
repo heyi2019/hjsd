@@ -49,6 +49,8 @@ export const auditApi = {
     api.get<{ items: AuditLogRow[]; total: number }>("/audit-logs", { params }).then((r) => r.data),
   actions: () => api.get<{ items: string[] }>("/audit-logs/actions").then((r) => r.data.items),
   entityTypes: () => api.get<{ items: string[] }>("/audit-logs/entity-types").then((r) => r.data.items),
+  actors: () => api.get<{ items: Array<{ username: string; display_name: string }> }>("/audit-logs/actors").then((r) => r.data.items),
+  entityIds: (entityType: string, keyword: string) => api.get<{ items: string[] }>("/audit-logs/entity-ids", { params: { entity_type: entityType, q: keyword } }).then((r) => r.data.items),
 };
 
 

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { aiFinderApi, type AiFinderEvaluation, type AiFinderSample } from "../../shared/api/aiFinder.api";
-import { ConfirmButton, PermissionButton, Select } from "../../shared/ui";
+import { ConfirmButton, HelpHint, PermissionButton, Select } from "../../shared/ui";
 
 type Outcome = { version: number; result?: AiFinderEvaluation; error?: string; stale?: boolean };
 const fields = { game: "游戏", platform: "平台", region: "区服", price_min: "最低预算", price_max: "最高预算", keywords: "需要包含", exclude_keywords: "需要排除" } as const;
@@ -75,8 +75,7 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
     downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `AI找号评测_${group === "test" ? "测试集" : "验证集"}.csv`);
   };
   return <section aria-label="批量评测">
-    <h4>批量评测</h4>
-    <p>按组手动选择审核通过或历史沿用的样本，逐条将样本和相关词库发送给 DeepSeek；每条最多调用 3 次，会产生费用并可能耗时。评测不引用训练样本；结果仅保留在当前页面。</p>
+    <h4>批量评测<HelpHint label="批量评测">按组手动选择审核通过或历史沿用的样本，逐条将样本和相关词库发送给 DeepSeek；每条最多调用 3 次，会产生费用并可能耗时。评测不引用训练样本；结果仅保留在当前页面。</HelpHint></h4>
     <Space wrap>
       <span>评测分组</span><Select aria-label="评测分组" value={group} disabled={running} options={[{ value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} onChange={(value: "validation" | "test") => { setGroup(value); setSelected([]); }} />
       <PermissionButton permission="option-set.manage" disabled={running || !available.length || disabled} onClick={() => setSelected(available.map((sample) => sample.id))}>选择本组未完成</PermissionButton>

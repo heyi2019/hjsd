@@ -59,7 +59,7 @@ export function RolesPanel() {
   });
   return <Card className="glass" title={<h3 className="ui-card-heading">已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></h3>} extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)} onClick={() => begin()}>新增</PermissionButton>} loading={loading && !data}>
     <ErrorBanner error={error} onRetry={() => void reload()} />
-    <DataTable<ManagedRole> className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" page={1} pageSize={Math.max(data?.length ?? 0, 20)} total={data?.length ?? 0} onPageChange={() => undefined} pagination={false} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} columns={[
+    <DataTable<ManagedRole> className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" page={1} pageSize={Math.max(data?.length ?? 0, 20)} total={data?.length ?? 0} onPageChange={() => undefined} pagination={false} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} h5Summary={["name", "permissions", "status"]} columns={[
       { title: "名称", key: "name", render: (_: unknown, role: ManagedRole) => roleName(role) },
       { title: "权限", key: "permissions", render: (_: unknown, role: ManagedRole) => `${role.permissions.length} 项` },
       { title: "使用人数", key: "users", render: (_: unknown, role: ManagedRole) => role.user_count ?? 0 },

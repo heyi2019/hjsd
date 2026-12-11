@@ -140,6 +140,13 @@ DECLARED_DB_FILES = {
     "test_leads_contract.py",  # 客户合并和需求状态并发使用独立临时数据库
     "test_cashflow_totals.py",  # 导出快照并发验证使用独立连接
     "test_notifications_service.py",  # 已读并发测试使用独立连接观察接收人锁
+    # 微信同步、分析和跟进均经过数据库写路径；其中并发场景使用独立连接或事务。
+    "test_wechat_ai.py",
+    "test_wechat_batch_ai.py",
+    "test_wechat_collector_bridge.py",
+    "test_wechat_followups.py",
+    "test_wechat_ingestion.py",
+    "test_wechat_lead_rules.py",
     "test_order_duplicate_account.py",  # 建单并发测试使用独立临时数据库
     "test_order_import_history.py",  # 导入并发测试使用独立临时数据库
 }
@@ -638,6 +645,7 @@ def test_expired_e2e_cleanup_tolerates_other_process_dropping_database(tmp_path,
     from psycopg import errors, sql
 
     name = 'heijin_tmp_e2e_1234567890_abcdef123456'
+    dropped = []
     class Cursor:
         def __enter__(self): return self
         def __exit__(self, *_args): pass
@@ -647,8 +655,10 @@ def test_expired_e2e_cleanup_tolerates_other_process_dropping_database(tmp_path,
             if isinstance(query, sql.Composed):
                 if 'IF EXISTS' not in query.as_string():
                     raise errors.InvalidCatalogName('another process already removed the database')
+                dropped.append(query.as_string())
     class Connection:
         def cursor(self): return Cursor()
     monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
     monkeypatch.setattr(ephemeral_test_db.time, 'time', lambda: 2_000_000_000)
     ephemeral_test_db.cleanup_expired_e2e(Connection())
+    assert dropped == [f'DROP DATABASE IF EXISTS "{name}" ']

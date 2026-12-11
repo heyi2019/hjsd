@@ -115,8 +115,9 @@ def test_save_hides_column_and_reorders(seeded_client, headers, seeded_db):
 
 
 def test_actions_column_can_be_hidden(seeded_client, headers):
-    """操作列现在也可隐藏（无锁定约束），保存返回 200。"""
+    """操作列可隐藏，重新读取时仍保持隐藏。"""
     ledger = _scope(seeded_client, headers, "LEDGER")
+    assert next(column for column in ledger["columns"] if column["key"] == "actions")["is_visible"] is True
     items = [
         {
             "column_key": column["key"],
@@ -127,6 +128,8 @@ def test_actions_column_can_be_hidden(seeded_client, headers):
     ]
     response = _save(seeded_client, headers, "LEDGER", items)
     assert response.status_code == 200, response.text
+    reloaded = _scope(seeded_client, headers, "LEDGER")
+    assert next(column for column in reloaded["columns"] if column["key"] == "actions")["is_visible"] is False
 
 
 def test_unknown_column_rejected(seeded_client, headers):

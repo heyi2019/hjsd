@@ -1,6 +1,6 @@
 /** 审计查询：按对象、动作、操作人、时间追溯操作记录，数据范围由后端权限控制。 */
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
-import { Button, Input } from "antd";
+import { Button } from "antd";
 import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -101,7 +101,8 @@ function auditActionLabel(row: AuditLogRow): string {
   }
   return actionFilterLabel(action);
 }
-import { DataTable, DateField, ErrorBanner, Select } from "../../shared/ui";
+import { DataTable, ErrorBanner, Select } from "../../shared/ui";
+import { BusinessDateRangeFilter } from "../../shared/ui/BusinessDateRangeFilter";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import "./AuditPanel.css";
 
@@ -115,12 +116,20 @@ export function AuditPanel() {
   const [configItem, setConfigItem] = useState("");
   const [entityType, setEntityType] = useState("");
   const [entityId, setEntityId] = useState("");
+  const [entityKeyword, setEntityKeyword] = useState("");
+  const [entityIds, setEntityIds] = useState<string[]>([]);
+  const [entityIdsLoading, setEntityIdsLoading] = useState(false);
+  const [entityIdsError, setEntityIdsError] = useState<{ message: string; code?: string } | null>(null);
+  const [entityIdsAttempt, setEntityIdsAttempt] = useState(0);
   const [action, setAction] = useState("");
   const [actor, setActor] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [actionOptions, setActionOptions] = useState<string[]>(Object.keys(AUDIT_ACTION_LABEL));
   const [observedEntityTypes, setObservedEntityTypes] = useState<string[]>([]);
+  const [actorOptions, setActorOptions] = useState<Array<{ username: string; display_name: string }>>([]);
+  const [actorOptionsError, setActorOptionsError] = useState<{ message: string; code?: string } | null>(null);
+  const [actorOptionsAttempt, setActorOptionsAttempt] = useState(0);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
   const hasFilters = Boolean(configItem || entityType || entityId || action || actor || fromDate || toDate);
@@ -167,9 +176,43 @@ export function AuditPanel() {
     auditApi.entityTypes().then((types) => { if (active) setObservedEntityTypes(types); }).catch(() => undefined);
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    let active = true;
+    const loadActors = async () => {
+      try {
+        const values = await auditApi.actors();
+        if (!Array.isArray(values)) throw new Error("操作人列表数据不完整");
+        if (active) { setActorOptions(values); setActorOptionsError(null); }
+      } catch (cause) { if (active) setActorOptionsError(normalizeError(cause)); }
+    };
+    void loadActors();
+    return () => { active = false; };
+  }, [actorOptionsAttempt]);
+  useEffect(() => {
+    let active = true;
+    setEntityIds([]);
+    setEntityIdsError(null);
+    if (!entityType) { setEntityIdsLoading(false); return () => { active = false; }; }
+    setEntityIdsLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const values = await auditApi.entityIds(entityType, entityKeyword);
+        if (!Array.isArray(values)) throw new Error("对象编号列表数据不完整");
+        if (active) setEntityIds(values);
+      } catch (cause) { if (active) setEntityIdsError(normalizeError(cause)); }
+      finally { if (active) setEntityIdsLoading(false); }
+    }, entityKeyword ? 200 : 0);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [entityType, entityKeyword, entityIdsAttempt]);
   const entityTypeLabels = useOptionSetWithHistory("ENTITY_TYPE");
   const entityTypeLabel = (value: string) => CONFIG_ENTITY_TYPE_LABEL[value] ?? ENTITY_TYPE_LABEL[value]
     ?? entityTypeLabels?.find((item) => item.value === value)?.label ?? value;
+  const entityNumberPlaceholder = entityType === "order" ? "输入订单号"
+    : entityType === "customer" ? "输入客户编号"
+    : entityType === "cashflow" ? "输入流水号"
+    : entityType === "wechat_collector_authorization" ? "输入用户 ID"
+    : entityType === "wechat_conversation" ? "输入会话 ID"
+    : entityType ? `输入${entityTypeLabel(entityType)}编号` : "请先选择对象类型";
   const knownEntityTypes = new Set(ENTITY_TYPE_VALUES);
   const entityTypeOptions = [
     ...ENTITY_TYPE_VALUES,
@@ -181,8 +224,8 @@ export function AuditPanel() {
     { title: "时间", dataIndex: "occurred_at", width: 120, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "操作人", key: "actor", dataIndex: "actor_display_name", width: 84, render: operatorDisplayName },
     { title: "配置项", key: "config_item", width: 120, render: (_v, row) => configItemLabel(row.entity_type, row.entity_id, row.before, row.after) },
-    { title: "动作", dataIndex: "action", width: 120, render: (_value, row) => auditActionLabel(row) },
-    { title: "对象类型", dataIndex: "entity_type", width: 110, render: (v: string | null | undefined) => v ? entityTypeLabel(v) : "-" },
+    { title: "动作", dataIndex: "action", width: 180, className: "audit-nowrap", ellipsis: true, render: (_value, row) => auditActionLabel(row) },
+    { title: "对象类型", dataIndex: "entity_type", width: 180, className: "audit-nowrap", ellipsis: true, render: (v: string | null | undefined) => v ? entityTypeLabel(v) : "-" },
     { title: "对象编号", dataIndex: "entity_id", width: 128, ellipsis: true },
     {
       title: "原因",
@@ -206,6 +249,8 @@ export function AuditPanel() {
   return (
     <section className="ui-stack">
       <ErrorBanner error={error} onRetry={invalidDateRange ? undefined : () => void load()} retrying={loading} />
+      <ErrorBanner error={actorOptionsError} onRetry={() => setActorOptionsAttempt((value) => value + 1)} />
+      <ErrorBanner error={entityIdsError} onRetry={() => setEntityIdsAttempt((value) => value + 1)} />
       <ListPanelCard title="审计记录" filterLayout="flex" filterClassName="audit-filter-bar"
         activeFilterCount={[configItem, entityType, entityId, action, actor, fromDate, toDate].filter(Boolean).length}
         filters={<>
@@ -219,7 +264,7 @@ export function AuditPanel() {
             value={configItem || undefined}
             onChange={(value) => {
               setConfigItem(value ?? "");
-              if (value) setEntityType("");
+              if (value) { setEntityType(""); setEntityId(""); setEntityKeyword(""); }
             }}
             options={CONFIG_ITEM_OPTIONS}
           />
@@ -232,12 +277,16 @@ export function AuditPanel() {
             className="audit-filter-select audit-entity-type-select"
             value={entityType || undefined}
             onChange={(value) => {
+              if ((value ?? "") !== entityType) { setEntityId(""); setEntityKeyword(""); setEntityIds([]); }
               setEntityType(value ?? "");
               if (value) setConfigItem("");
             }}
             options={entityTypeOptions}
           />
-          <label className="audit-filter-field">对象编号<Input className="audit-filter-input" placeholder="对象编号" value={entityId} onChange={(event) => setEntityId(event.target.value)} onPressEnter={() => void load()} /></label>
+          <Select allowClear showSearch filterOption={false} aria-label="对象编号" className="audit-filter-select audit-entity-id-select"
+            placeholder={entityNumberPlaceholder} disabled={!entityType} loading={entityIdsLoading} value={entityId || undefined}
+            onSearch={setEntityKeyword} onChange={(value) => { setEntityId(value ?? ""); setEntityKeyword(""); }}
+            options={entityIds.map((value) => ({ value, label: value }))} notFoundContent={entityIdsLoading ? "加载中" : "没有匹配的编号"} />
           <Select
             allowClear
             showSearch
@@ -250,26 +299,20 @@ export function AuditPanel() {
             options={(actionOptions.length > 0 ? actionOptions : Object.keys(AUDIT_ACTION_LABEL))
               .map((value) => ({ value, label: actionFilterLabel(value) }))}
           />
-          <label className="audit-filter-field">操作人<Input className="audit-filter-input" placeholder="操作人" value={actor} onChange={(event) => setActor(event.target.value)} onPressEnter={() => void load()} /></label>
-          <DateField
+          <Select allowClear showSearch optionFilterProp="label" aria-label="操作人" placeholder="操作人"
+            className="audit-filter-select audit-actor-select" value={actor || undefined} onChange={(value) => setActor(value ?? "")}
+            options={actorOptions.map(({ username, display_name }) => ({ value: username, label: display_name === username ? username : `${display_name} · ${username}` }))} />
+          <BusinessDateRangeFilter
             className="audit-filter-date"
-            aria-label="审计开始日期"
-            placeholder="开始日期"
-            value={fromDate ? dayjs(fromDate) : null}
-            onChange={(value) => setFromDate(value?.format("YYYY-MM-DD") ?? "")}
-          />
-          <DateField
-            className="audit-filter-date"
-            aria-label="审计结束日期"
-            placeholder="结束日期"
-            value={toDate ? dayjs(toDate) : null}
-            onChange={(value) => setToDate(value?.format("YYYY-MM-DD") ?? "")}
+            label="审计日期范围"
+            value={fromDate && toDate ? [dayjs(fromDate), dayjs(toDate)] : null}
+            onChange={(value) => { setFromDate(value?.[0].format("YYYY-MM-DD") ?? ""); setToDate(value?.[1].format("YYYY-MM-DD") ?? ""); }}
           />
         </>}>
-        <DataTable<AuditLogRow> className="settings-summary-records audit-records" h5Summary={["action", "occurred_at", "actor"]} scroll={{ x: 900 }}
+        <DataTable<AuditLogRow> className="settings-summary-records audit-records" h5Summary={["action", "occurred_at", "actor"]} scroll={{ x: 1100 }}
           columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : hasFilters ? <div>
             <div>没有符合条件的审计记录，请调整筛选条件</div>
-            <Button type="link" onClick={() => { setConfigItem(""); setEntityType(""); setEntityId(""); setAction(""); setActor(""); setFromDate(""); setToDate(""); setPage(1); }}>清空审计筛选条件</Button>
+            <Button type="link" onClick={() => { setConfigItem(""); setEntityType(""); setEntityId(""); setEntityKeyword(""); setAction(""); setActor(""); setFromDate(""); setToDate(""); setPage(1); }}>清空审计筛选条件</Button>
           </div> : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
       </ListPanelCard>
     </section>

@@ -148,8 +148,6 @@ describe("StatusTag：文案承载语义，颜色只是辅助", () => {
       "DELIVERED",
       "IN_STOCK",
     ];
-    const { container, unmount } = render(<div />);
-    unmount();
     for (const status of coreStatuses) {
       const { container: box } = render(<StatusTag status={status} />);
       const text = box.textContent ?? "";
@@ -157,7 +155,6 @@ describe("StatusTag：文案承载语义，颜色只是辅助", () => {
       expect(text).not.toBe(status);
       expect(text.length).toBeGreaterThan(0);
     }
-    expect(container).toBeTruthy();
   });
 
   it("金额相关状态不影响渲染（组件不参与金额计算）", () => {

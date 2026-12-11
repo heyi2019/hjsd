@@ -312,7 +312,9 @@ describe("ListColumnsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "显示全部列" }));
     await waitFor(() => expect(listColumnsApi.save).toHaveBeenCalledTimes(2));
     const calls = vi.mocked(listColumnsApi.save).mock.calls;
-    expect(calls[calls.length - 1][1].every((item) => item.is_visible)).toBe(true);
+    const saved = calls[calls.length - 1][1];
+    expect(saved.map((item) => item.key)).toEqual(["order_no", "party", "actions"]);
+    expect(saved.every((item) => item.is_visible)).toBe(true);
   });
 
   it("恢复默认：二次确认后清空该列表配置并回填默认列", async () => {

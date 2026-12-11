@@ -48,13 +48,22 @@ class TestOrdersApi:
         user = CurrentUser.build(id=1, username="pytest", roles=["ADMIN"])
         assert _order_details_output(seeded_db, [order], user)[0].rebates[0].collected_at == datetime(2026, 10, 4, 14, 30)
 
-    def test_employee_cannot_post_sale_or_consignment_events(self, seeded_client):
+    def test_employee_cannot_post_sale_or_consignment_events(self, seeded_client, seeded_db):
+        order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", account_snapshot={"game_account": "permission-sale", "game_type": "王者荣耀"})
+        seeded_db.commit()
+        before_events = seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id)).all()
+        before_flows = seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)).all()
+        before_status = order.status
         headers = {"X-Dev-User": "employee"}
-        sale = seeded_client.post("/api/orders/1/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "100", "occurred_on": D.isoformat()})
-        listing = seeded_client.post("/api/orders/1/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        sale = seeded_client.post(f"/api/orders/{order.id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "100", "occurred_on": D.isoformat()})
+        listing = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "event_type": "OPERATE", "operation_type": "CONSIGNMENT", "occurred_on": D.isoformat(),
         })
         assert sale.status_code == listing.status_code == 403
+        seeded_db.expire_all()
+        assert order.status == before_status
+        assert seeded_db.scalars(select(OrderEvent.id).where(OrderEvent.order_id == order.id)).all() == before_events
+        assert seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)).all() == before_flows
 
     def test_event_pool_code_is_available_without_matching_cashflow_and_respects_scope(self, seeded_db):
         from app.domain.foundation import Pool

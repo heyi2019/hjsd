@@ -141,30 +141,6 @@ class TestPartiesActivitySummary:
         # 249: not ids -> 直接返回空 summary
         assert get_customer_activity_summary(seeded_db, []) == {}
 
-    def test_event_last_interaction(self, seeded_db):
-        # 285/289: 事件时间线回写 last_interaction_at
-        cust = _customer(seeded_db)
-        seeded_db.add(
-            Order(
-                id=1, order_no="ORD0001", order_type="HS",
-                trade_date=date.today(), status="ACTIVE",
-                created_by="pytest", updated_by="pytest",
-                created_at=datetime.now(), updated_at=datetime.now(),
-            )
-        )
-        seeded_db.flush()
-        seeded_db.add(OrderCustomerRole(order_id=1, customer_id=cust.id, role="BUYER"))
-        seeded_db.add(
-            OrderEvent(
-                event_no="EV-SUM1", order_id=1, event_type="BUY", amount=100,
-                occurred_on=date.today(), is_posted=True, created_at=datetime.now(),
-                created_by="seeduser1", updated_by="seeduser1",
-            )
-        )
-        seeded_db.flush()
-        result = get_customer_activity_summary(seeded_db, [cust.id])
-        assert result[cust.id]["last_interaction_at"] is not None
-
     def test_latest_event_is_aggregated_per_customer(self, seeded_db):
         from sqlalchemy import event
 

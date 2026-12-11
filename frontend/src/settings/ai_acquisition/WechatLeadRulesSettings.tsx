@@ -6,6 +6,7 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useSession } from "../../shared/state/session";
 import { PermissionButton } from "../../shared/ui/PermissionButton";
+import { HelpHint } from "../../shared/ui/HelpHint";
 
 type DraftRule = Omit<WechatBusinessRule, "keywords"> & { keywordText: string; persisted: boolean };
 const asDrafts = (rules: WechatBusinessRule[]): DraftRule[] => rules.map(({ keywords, ...rule }) => ({ ...rule, keywordText: keywords.join("，"), persisted: true }));
@@ -38,8 +39,7 @@ export function WechatLeadRulesSettings() {
     });
   };
   return <section aria-label="获客分类规则" className="ui-stack">
-    <Typography.Text strong>获客分类规则</Typography.Text>
-    <Typography.Text type="secondary">编码以大写英文字母开头，可包含数字和下划线，保存后不可修改。关键词用逗号分隔，仅辅助判断，不直接代表客户意向；修改仅影响之后新建的分析任务，重新分析可能产生费用。已有分类可停用，历史结果保留原名称。</Typography.Text>
+    <span><Typography.Text strong>获客分类规则</Typography.Text><HelpHint label="获客分类规则">编码以大写英文字母开头，可包含数字和下划线，保存后不可修改。关键词用逗号分隔，仅辅助判断，不直接代表客户意向；修改仅影响之后新建的分析任务，重新分析可能产生费用。已有分类可停用，历史结果保留原名称。</HelpHint></span>
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载规则</PermissionButton>} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     {rows.map((row, index) => <Space key={`${index}-${saved?.business_types[index]?.code ?? "new"}`} wrap align="start">

@@ -42,6 +42,25 @@ class AuditEntityTypeListOut(BaseModel):
     items: list[str]
 
 
+class AuditEntityIdListOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[str]
+
+
+class AuditActorOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str
+    display_name: str
+
+
+class AuditActorListOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AuditActorOut]
+
+
 class AuditEntityStatOut(BaseModel):
     """单个 entity_type 的聚合结果。
 
@@ -63,8 +82,11 @@ class AuditEntityStatsOut(BaseModel):
 
 
 __all__ = [
+    "AuditActorListOut",
+    "AuditActorOut",
     "AuditActionListOut",
     "AuditEntityStatOut",
+    "AuditEntityIdListOut",
     "AuditEntityStatsOut",
     "AuditEntityTypeListOut",
     "AuditLogListOut",

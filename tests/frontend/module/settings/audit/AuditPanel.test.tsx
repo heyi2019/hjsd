@@ -36,18 +36,96 @@ beforeEach(() => {
   vi.mocked(auditApi.list).mockResolvedValue(listResponse(rows));
   vi.mocked(auditApi.actions).mockResolvedValue(["ORDER_CREATE"]);
   vi.mocked(auditApi.entityTypes).mockResolvedValue([]);
+  vi.mocked(auditApi.actors).mockResolvedValue([{ username: "old-account", display_name: "离职员工" }, { username: "admin", display_name: "审计经办人" }]);
+  vi.mocked(auditApi.entityIds).mockImplementation(async (_type, keyword) => ["HS0067", "不存在", "1", "10"].filter((id) => id.includes(keyword)));
 });
 
+async function selectOrderType() {
+  await ui.click(document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement);
+  await ui.click(await screen.findByText("订单", { selector: ".ant-select-item-option-content" }));
+}
+
+async function selectEntityId(value: string) {
+  const input = screen.getByRole("combobox", { name: "对象编号" });
+  await ui.type(input, value);
+  await ui.click(await screen.findByText(value, { selector: ".ant-select-item-option-content" }));
+}
+
 describe("AuditPanel：审计记录", () => {
+  it("对象编号随类型联动并在切换类型时清空", async () => {
+    renderLight(<AuditPanel />, { user: "admin" });
+    const input = screen.getByRole("combobox", { name: "对象编号" });
+    expect(input).toBeDisabled();
+    await ui.click(document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("订单", { selector: ".ant-select-item-option-content" }));
+    expect(input).toBeEnabled();
+    expect(screen.getByText("输入订单号")).toBeVisible();
+    await selectEntityId("HS0067");
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order", entity_id: "HS0067" })));
+    await ui.click(document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("客户", { selector: ".ant-select-item-option-content" }));
+    expect(input).toHaveValue("");
+    expect(screen.getByText("输入客户编号")).toBeVisible();
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "customer", entity_id: undefined })));
+  });
+  it("切换对象类型后旧编号请求不能覆盖新选项", async () => {
+    let finishOrder!: (values: string[]) => void;
+    vi.mocked(auditApi.entityIds).mockImplementation((type) => type === "order"
+      ? new Promise((resolve) => { finishOrder = resolve; }) : Promise.resolve(["CUS0021"]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await selectOrderType();
+    await waitFor(() => expect(auditApi.entityIds).toHaveBeenCalledWith("order", ""));
+    await ui.click(document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("客户", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.entityIds).toHaveBeenCalledWith("customer", ""));
+    await act(async () => { finishOrder(["HS0067"]); });
+    await ui.click(screen.getByRole("combobox", { name: "对象编号" }));
+    expect(await screen.findByText("CUS0021", { selector: ".ant-select-item-option-content" })).toBeVisible();
+    expect(screen.queryByText("HS0067", { selector: ".ant-select-item-option-content" })).not.toBeInTheDocument();
+  });
+  it("微信采集相关动作和对象类型显示中文并可筛选", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{
+      ...rows[0], action: "WECHAT_AUTHORIZATION", entity_type: "wechat_collector_authorization", entity_id: "wx-auth-1",
+    }]));
+    vi.mocked(auditApi.actions).mockResolvedValue(["WECHAT_AUTHORIZATION"]);
+    vi.mocked(auditApi.entityTypes).mockResolvedValue(["wechat_collector_authorization"]);
+    renderLight(<AuditPanel />, { user: "admin" });
+    const row = (await screen.findByText("wx-auth-1")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("授权微信采集助手")).toBeVisible();
+    expect(within(row).getByText("微信采集助手授权")).toBeVisible();
+    await ui.click(document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("授权微信采集助手", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ action: "WECHAT_AUTHORIZATION" })));
+    await ui.click(document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("微信采集助手授权", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "wechat_collector_authorization" })));
+  });
+  it("操作人可搜索历史账号并按账号筛选", async () => {
+    renderLight(<AuditPanel />, { user: "admin" });
+    const actor = await screen.findByRole("combobox", { name: "操作人" });
+    await ui.type(actor, "离职员工");
+    await ui.click(await screen.findByText("离职员工 · old-account", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ actor: "old-account", offset: 0 })));
+    expect(screen.getByRole("combobox", { name: "对象编号" })).toBeInTheDocument();
+  });
+  it("操作人列表加载失败后可以重试", async () => {
+    vi.mocked(auditApi.actors).mockRejectedValueOnce(new Error("操作人列表加载失败"));
+    renderLight(<AuditPanel />, { user: "admin" });
+    expect(await screen.findByText("操作人列表加载失败")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(auditApi.actors).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("操作人列表加载失败")).not.toBeInTheDocument());
+  });
   it("筛选没有匹配记录时可清空条件并恢复审计列表", async () => {
     vi.mocked(auditApi.list).mockImplementation(async (params) => listResponse(params?.entity_id ? [] : rows));
     renderLight(<AuditPanel />, { user: "admin" });
     await screen.findByText("审计经办人");
-    await ui.type(screen.getByLabelText("对象编号"), "不存在");
+    await selectOrderType();
+    await selectEntityId("不存在");
     expect(await screen.findByText("没有符合条件的审计记录，请调整筛选条件")).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "清空审计筛选条件" }));
     expect(await screen.findByText("审计经办人")).toBeVisible();
-    expect(screen.getByLabelText("对象编号")).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "对象编号" })).toHaveValue("");
   });
   it("角色操作显示中文并可在动作筛选中查找", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: "role", entity_id: "CUSTOM_AUDIT", action: "ROLE_DELETE" }]));
@@ -95,13 +173,14 @@ describe("AuditPanel：审计记录", () => {
 
     const filterBar = document.querySelector(".audit-filter-bar");
     expect(filterBar).toBeInTheDocument();
-    expect(screen.getByText("对象编号", { selector: "label" })).toBeVisible();
-    expect(filterBar?.querySelectorAll(".audit-filter-select")).toHaveLength(3);
+    expect(filterBar?.querySelectorAll(".audit-filter-select")).toHaveLength(5);
     expect(document.querySelector(".audit-config-item-select")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("对象编号")).toHaveClass("audit-filter-input");
-    expect(screen.getByPlaceholderText("操作人")).toHaveClass("audit-filter-input");
-    expect(screen.getByLabelText("审计开始日期").closest(".ant-picker")).toHaveClass("audit-filter-date");
-    expect(screen.getByLabelText("审计结束日期").closest(".ant-picker")).toHaveClass("audit-filter-date");
+    expect(document.querySelector(".audit-entity-id-select")).toBeInTheDocument();
+    expect(document.querySelector(".audit-actor-select")).toBeInTheDocument();
+    const dateRange = document.querySelector(".audit-filter-date.ant-picker-range");
+    expect(dateRange).toBeInTheDocument();
+    expect(within(dateRange as HTMLElement).getByPlaceholderText("开始日期")).toBeInTheDocument();
+    expect(within(dateRange as HTMLElement).getByPlaceholderText("结束日期")).toBeInTheDocument();
     expect(await screen.findByText("审计经办人")).toBeInTheDocument();
     await waitFor(() => expect(vi.mocked(auditApi.actions)).toHaveBeenCalledTimes(1));
   });
@@ -135,22 +214,17 @@ describe("AuditPanel：审计记录", () => {
     expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 20, offset: 20 }));
   });
 
-  it("结束日期早于开始日期时提示错误，修正后恢复查询", async () => {
+  it("默认不限制日期，选择完整日期范围后筛选", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
     await screen.findByText("审计经办人");
-    const start = screen.getByLabelText("审计开始日期");
-    const end = screen.getByLabelText("审计结束日期");
-    await ui.type(start, "2026-12-31");
+    expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ from: undefined, to: undefined }));
+    const start = screen.getByPlaceholderText("开始日期");
+    const end = screen.getByPlaceholderText("结束日期");
+    await ui.type(start, "2026-01-01");
     await ui.keyboard("{Enter}");
-    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ from: "2026-12-31" })));
-    await ui.type(end, "2026-01-01");
+    await ui.type(end, "2026-12-31");
     await ui.keyboard("{Enter}");
-    expect(await screen.findByText("开始日期不能晚于结束日期")).toBeInTheDocument();
-    expect(auditApi.list).not.toHaveBeenCalledWith(expect.objectContaining({ from: "2026-12-31", to: "2026-01-01" }));
-    await ui.clear(end);
-    await ui.type(end, "2027-01-01");
-    await ui.keyboard("{Enter}");
-    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ from: "2026-12-31", to: "2027-01-01" })));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ from: "2026-01-01", to: "2026-12-31" })));
     expect(await screen.findByText("审计经办人")).toBeInTheDocument();
   });
 
@@ -357,8 +431,10 @@ describe("AuditPanel：审计记录", () => {
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("审计经办人")).toBeInTheDocument();
 
+    await selectOrderType();
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order" })));
     vi.mocked(auditApi.list).mockRejectedValueOnce(new Error("filter down"));
-    await ui.type(screen.getByPlaceholderText("对象编号"), "1");
+    await selectEntityId("1");
     expect(await screen.findByText(/filter down/)).toBeInTheDocument();
     expect(screen.queryByText("审计经办人")).toBeNull();
     expect(screen.getByText("审计记录加载失败，请重新加载")).toBeInTheDocument();
@@ -369,9 +445,9 @@ describe("AuditPanel：审计记录", () => {
   it("按对象编号筛选重新加载", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
     await screen.findByText("审计经办人");
+    await selectOrderType();
     const before = vi.mocked(auditApi.list).mock.calls.length;
-    await ui.type(screen.getByPlaceholderText("对象编号"), "10");
-    await userEvent.keyboard("{Enter}");
+    await selectEntityId("10");
     await waitFor(() => expect(vi.mocked(auditApi.list).mock.calls.length).toBeGreaterThan(before));
   });
 

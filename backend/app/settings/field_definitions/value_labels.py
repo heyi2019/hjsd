@@ -99,6 +99,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
     },
     # 审计动作（前端 labels.ts AUDIT_ACTION_LABEL，随枚举增补同步）
     "action": {
+        "WECHAT_AUTHORIZATION": "授权微信采集助手",
         "WECHAT_ATTACHMENT_UPLOAD": "上传微信附件",
         "WECHAT_ATTACHMENT_PURGE": "清理微信附件原文件",
         "WECHAT_IMAGE_UPLOAD": "上传微信图片",

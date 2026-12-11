@@ -126,7 +126,7 @@ describe("SettingsPage.deep", () => {
     await ui.click(screen.getByRole("tab", { name: "审计记录" }));
     expect((await screen.findAllByText("审计记录")).length).toBeGreaterThan(1);
     expect(document.querySelector(".audit-config-item-select")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("对象编号")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "对象编号" })).toBeDisabled();
   });
 
   it("查看人(viewer)屏蔽 user.manage 条件 Tab，配置中心仍可见", async () => {

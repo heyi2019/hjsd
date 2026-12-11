@@ -83,7 +83,8 @@ describe("AI 找号简称库", () => {
       { code: "BUY", label: "买号", enabled: true, keywords: [] },
       { code: "RENT", label: "租号", enabled: true, keywords: ["租赁", "短租"] },
     ]));
-    expect(screen.getByText(/仅影响之后新建的分析任务/)).toBeInTheDocument();
+    await ui.hover(screen.getByRole("button", { name: "获客分类规则说明" }));
+    expect(await screen.findByText(/仅影响之后新建的分析任务/)).toBeInTheDocument();
   });
 
   it("获客规则保存冲突时保留输入并显示原因", async () => {

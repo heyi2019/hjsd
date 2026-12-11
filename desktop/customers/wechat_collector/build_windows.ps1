@@ -1,5 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$WxkitBinary, [Parameter(Mandatory=$true)][string]$DecoderBinary, [switch]$StageWebDownload)
 $ErrorActionPreference = 'Stop'
+$env:PYTHONUTF8 = '1'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $WxkitBinary = (Resolve-Path $WxkitBinary).Path
 $DecoderBinary = (Resolve-Path $DecoderBinary).Path

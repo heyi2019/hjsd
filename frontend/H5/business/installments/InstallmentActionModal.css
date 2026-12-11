@@ -35,7 +35,7 @@
   column-gap: var(--space-2);
 }
 
-.h5-installment-action .business-registration-form:is([data-form-scope="INSTWAIVE"], [data-form-scope="INSTEXTEND"]):not(:has(.ant-form-item-label > label:not([title="减免金额"], [title="减免日期"], [title="减免原因"], [title="新到期日"], [title="展期原因"], [title="操作人"]))) .ant-form-item-row {
+.h5-installment-action .business-registration-form:is([data-form-scope="INSTWAIVE"], [data-form-scope="INSTEXTEND"], [data-form-scope="INSTRECOVER"], [data-form-scope="INSTDEFAULT"]):not(:has(.ant-form-item-label > label:not([title="减免金额"], [title="减免日期"], [title="减免原因"], [title="新到期日"], [title="展期原因"], [title="回收日期"], [title="回收成本"], [title="回收说明"], [title="违约原因"], [title="操作人"]))) .ant-form-item-row {
   grid-template-columns: minmax(0, min(72px, 45%)) minmax(0, 1fr);
 }
 

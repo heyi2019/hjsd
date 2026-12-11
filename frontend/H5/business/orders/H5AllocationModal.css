@@ -21,6 +21,10 @@
   align-items: center;
 }
 
+.h5-action-card.allocation-modal .business-registration-form:not(:has(.orders-allocation-row .ant-form-item-label > label:not([title="入库"], [title="售出"], [title="运营"], [title="比例"], [title="金额"]))) .orders-allocation-row.is-action .ant-form-item .ant-form-item-row {
+  grid-template-columns: minmax(0, min(56px, 45%)) minmax(0, 1fr);
+}
+
 .h5-action-card.allocation-modal .orders-allocation-row .ant-input-affix-wrapper {
   width: 100%;
   min-width: 0;

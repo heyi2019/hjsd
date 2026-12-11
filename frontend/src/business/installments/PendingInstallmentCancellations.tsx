@@ -45,7 +45,7 @@ function PendingCancellationRow({ row, pending, permission, pools, loading, onSa
       initialValues={{ refund_amount: pending.refund_amount ?? undefined, refund_pool_id: pending.refund_pool_id ?? undefined, form_extra: pending.form_extra ?? {} }}>
       <FieldConfigStatus scope={pending.scope} ready={fields.ready} error={fields.error} retry={fields.retry} />
       <Typography.Text>取消日期：{pending.cancelled_on}，已收款 ¥{row.paid_amount}</Typography.Text>
-      <Space wrap>
+      <Space className="installment-pending-cancellation__fields" wrap>
         <Form.Item name="refund_amount" label="实际退款金额" rules={[
           { required: true, message: "请填写实际退款金额" },
           { pattern: /^\d+(?:\.\d{1,2})?$/, message: "请输入非负金额，最多两位小数" },

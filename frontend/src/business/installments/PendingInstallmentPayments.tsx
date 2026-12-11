@@ -44,9 +44,9 @@ function PendingPaymentRow({ contractId, payment, permission, pools, loading, on
     <InlineError error={write.error} />
     <FieldConfigContext.Provider value={fields.config}><Form form={form} initialValues={{ form_extra: payment.form_extra ?? {} }} disabled={write.pending}>
     <FieldConfigStatus scope={scope} ready={fields.ready} error={fields.error} retry={fields.retry} />
-    <Space wrap>
-      <span>{scope === "INSTSETTLE" ? "提前结清" : payment.period_no === 0 ? "首付" : `第 ${payment.period_no} 期`} · {payment.paid_on} · ¥<MoneyText value={payment.amount} /></span>
-      <Form.Item name="pool_id" noStyle><Select aria-label={`待关联收款 ${payment.id} 的账户`} placeholder="选择收款账户" onChange={(value) => setPoolId(value)}
+    <Space className="installment-pending-payment__fields" wrap>
+      <span className="installment-pending-payment__summary">{scope === "INSTSETTLE" ? "提前结清" : payment.period_no === 0 ? "首付" : `第 ${payment.period_no} 期`} · {payment.paid_on} · ¥<MoneyText value={payment.amount} /></span>
+      <Form.Item name="pool_id" noStyle><Select className="installment-pending-payment__account" aria-label={`待关联收款 ${payment.id} 的账户`} placeholder="选择收款账户" onChange={(value) => setPoolId(value)}
         loading={loading} disabled={write.pending} options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} /></Form.Item>
       <PermissionButton permission={permission} size="small" loading={write.pending} disabled={poolId == null || !fields.ready} onClick={() => void run("link")}>关联并入账</PermissionButton>
       <Popconfirm title="取消待关联收款？" onConfirm={() => run("cancel")} disabled={write.pending}>

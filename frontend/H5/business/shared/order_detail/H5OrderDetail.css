@@ -63,6 +63,9 @@
 .h5-order-detail .order-detail--editing :is(.order-detail__editable, .order-detail__section) {
   grid-template-columns: minmax(0, 1fr);
 }
+.h5-order-detail .order-detail--editing .ant-descriptions-view > table > tbody {
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+}
 .h5-order-detail .order-detail--editing .ant-descriptions-item-label {
   align-self: center;
 }
@@ -126,6 +129,9 @@
 @media (orientation: landscape) {
   .h5-order-detail .order-detail {
     --detail-field-columns: repeat(2, minmax(0, 1fr) minmax(0, 2fr));
+  }
+  .h5-order-detail .order-detail--editing .ant-descriptions-view > table > tbody {
+    grid-template-columns: repeat(2, fit-content(20%) minmax(0, 1fr));
   }
 }
 

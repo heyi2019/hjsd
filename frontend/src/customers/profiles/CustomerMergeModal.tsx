@@ -121,7 +121,7 @@ export function CustomerMergeModal({
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} scope="CUSTOMER" form={mergeForm} colon={false} className="form-no-colon" onFinish={submit}>
           <BusinessRegistrationSection title="合并信息">
-          <Form.Item name="target_customer_id" label="目标客户（需为有效客户）" rules={[{ required: true }]}>
+          <Form.Item name="target_customer_id" label={mobile ? "目标客户" : "目标客户（需为有效客户）"} tooltip={mobile ? "需为有效客户" : undefined} rules={[{ required: true }]}>
             <Select
               showSearch
               loading={candidateLoading}

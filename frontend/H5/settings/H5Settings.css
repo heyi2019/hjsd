@@ -5,6 +5,16 @@
   gap: var(--space-3);
 }
 
+.h5-settings .dictionary-editor .ant-form-item-label {
+  flex: 0 0 72px !important;
+  padding-inline-end: var(--space-2) !important;
+  text-align: end !important;
+}
+
+.h5-settings .dictionary-editor .ant-form-item-label > label::after {
+  display: none;
+}
+
 .h5-settings .settings-editor .ant-form-item {
   min-width: 0;
   margin: 0;

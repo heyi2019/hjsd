@@ -3,7 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { PermissionButton } from "../../shared/ui/PermissionButton";
 
-type Platforms = { macos_arm64: boolean; windows_x64: boolean };
+type Platforms = { macos_arm64: boolean; windows_x64: boolean; macVersion: string; windowsVersion: string };
+
+function displayVersion(value: unknown): string {
+  return typeof value === "string" && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(value) ? ` v${value}` : "";
+}
 
 export function WechatCollectorDownloads() {
   const [open, setOpen] = useState(false);
@@ -22,7 +26,9 @@ export function WechatCollectorDownloads() {
       const data: unknown = await response.json();
       if (typeof data !== "object" || data === null || !("macos_arm64" in data) || !("windows_x64" in data)
           || typeof data.macos_arm64 !== "boolean" || typeof data.windows_x64 !== "boolean") throw new Error("下载列表无效，请联系管理员。");
-      if (version === generation.current) setPlatforms({ macos_arm64: data.macos_arm64, windows_x64: data.windows_x64 });
+      if (version === generation.current) setPlatforms({ macos_arm64: data.macos_arm64, windows_x64: data.windows_x64,
+        macVersion: displayVersion("macos_arm64_version" in data ? data.macos_arm64_version : undefined),
+        windowsVersion: displayVersion("windows_x64_version" in data ? data.windows_x64_version : undefined) });
     });
   };
   return <>
@@ -31,8 +37,8 @@ export function WechatCollectorDownloads() {
       <Typography.Text>请选择电脑系统：</Typography.Text>
       {action.error && <Alert type="error" message={action.error.message} />}
       {platforms && <Space wrap>
-        {platforms.macos_arm64 ? <a href="/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz" download>Mac（Apple 芯片）</a> : <Typography.Text type="secondary">Mac 版本尚未提供</Typography.Text>}
-        {platforms.windows_x64 ? <a href="/downloads/yiyouxuan-wechat-collector-windows-x64.zip" download>Windows（64 位）</a> : <Typography.Text type="secondary">Windows 版本尚未提供</Typography.Text>}
+        {platforms.macos_arm64 ? <a href="/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz" download>Mac（Apple 芯片）{platforms.macVersion}</a> : <Typography.Text type="secondary">Mac 版本尚未提供</Typography.Text>}
+        {platforms.windows_x64 ? <a href="/downloads/yiyouxuan-wechat-collector-windows-x64.zip" download>Windows（64 位）{platforms.windowsVersion}</a> : <Typography.Text type="secondary">Windows 版本尚未提供</Typography.Text>}
       </Space>}
     </div>}
   </>;

@@ -219,10 +219,11 @@ it("助手已运行时直接连接，不重复唤起应用", async () => {
 });
 
 it("Windows 安装包准备好后可在系统选择中下载", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ macos_arm64: true, windows_x64: true }) }));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ macos_arm64: true, windows_x64: true, macos_arm64_version: "0.1.0", windows_x64_version: "0.1.1" }) }));
   render(<WechatCollectorControls onComplete={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "下载采集助手" }));
-  expect(await screen.findByRole("link", { name: /Windows（64 位）/ })).toHaveAttribute("href", "/downloads/yiyouxuan-wechat-collector-windows-x64.zip");
+  expect(await screen.findByRole("link", { name: "Mac（Apple 芯片） v0.1.0" })).toHaveAttribute("href", "/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz");
+  expect(screen.getByRole("link", { name: "Windows（64 位） v0.1.1" })).toHaveAttribute("href", "/downloads/yiyouxuan-wechat-collector-windows-x64.zip");
   vi.unstubAllGlobals();
 });
 

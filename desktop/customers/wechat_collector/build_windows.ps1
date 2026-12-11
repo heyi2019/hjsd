@@ -45,7 +45,11 @@ try {
         $Downloads = Join-Path $Root 'frontend/public/downloads'
         New-Item -ItemType Directory -Path $Downloads -Force | Out-Null
         Copy-Item -LiteralPath $Archive -Destination (Join-Path $Downloads 'yiyouxuan-wechat-collector-windows-x64.zip') -Force
+        $ManifestPath = Join-Path $Downloads 'manifest.json'
+        $Existing = if (Test-Path -LiteralPath $ManifestPath) { Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
         $Manifest = [ordered]@{ macos_arm64 = (Test-Path -LiteralPath (Join-Path $Downloads 'yiyouxuan-wechat-collector-macos-arm64.tar.xz')); windows_x64 = $true }
+        if ($Existing -and $Existing.macos_arm64_version) { $Manifest.macos_arm64_version = $Existing.macos_arm64_version }
+        $Manifest.windows_x64_version = $CollectorVersion
         $ManifestJson = $Manifest | ConvertTo-Json
         [System.IO.File]::WriteAllText((Join-Path $Downloads 'manifest.json'), $ManifestJson, (New-Object System.Text.UTF8Encoding $false))
     }

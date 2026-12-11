@@ -65,7 +65,7 @@
 }
 
 .h5-settings :is(.master-data-records, .settings-summary-records) .ant-table-tbody > tr > td.ant-table-cell {
-  padding: 0 var(--space-2) !important;
+  padding: var(--space-1) !important;
 }
 
 .h5-settings :is(.master-data-records, .settings-summary-records) .h5-record {
@@ -158,6 +158,87 @@
   width: 36px;
   height: 52px;
   text-align: center;
+}
+
+.h5-settings .order-form-fields-panel .h5-record--secondary-actions > .h5-record__fields:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+.h5-settings .order-form-fields-panel .h5-record--secondary-actions > .h5-record__fields:first-child > :not([data-field-key="is_active"]) {
+  grid-column: 1;
+}
+.h5-settings .order-form-fields-panel .h5-record--secondary-actions [data-field-key="is_active"] {
+  grid-area: 1 / 2 / span 3 / 3;
+  align-self: center;
+  justify-self: end;
+  white-space: nowrap;
+}
+.h5-settings .order-form-fields-panel .h5-record--secondary-actions [data-field-key="section"] dt {
+  flex: none;
+  white-space: nowrap;
+}
+
+.h5-settings .list-columns-panel .h5-record--secondary-actions > .h5-record__fields:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+.h5-settings .list-columns-panel .ui-datatable--records .ant-table-row > .ant-table-selection-column {
+  vertical-align: middle;
+}
+.h5-settings .list-columns-panel .h5-record--secondary-actions > .h5-record__fields:first-child > :not([data-field-key="is_visible"]) {
+  grid-column: 1;
+}
+.h5-settings .list-columns-panel .h5-record--secondary-actions [data-field-key="is_visible"] {
+  grid-area: 1 / 2 / span 3 / 3;
+  align-self: center;
+  justify-self: end;
+  white-space: nowrap;
+}
+.h5-settings .list-columns-panel .h5-record > .h5-record__fields:not(:first-child) > div {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.h5-settings .ui-admin-table .h5-record--secondary-actions > .h5-record__fields:first-child:has(> [data-field-key="status"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+.h5-settings .ui-admin-table .h5-record--secondary-actions > .h5-record__fields:first-child:has(> [data-field-key="status"]) > :not([data-field-key="status"]) {
+  grid-column: 1;
+}
+.h5-settings .ui-admin-table .h5-record--secondary-actions > .h5-record__fields:first-child > [data-field-key="status"] {
+  grid-area: 1 / 2 / span 3 / 3;
+  align-self: center;
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records) .h5-record > .h5-record__fields:not(:first-child) > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  min-width: 0;
+}
+.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records) .h5-record > .h5-record__fields:not(:first-child) dt { flex: none; }
+.h5-settings .order-form-fields-panel .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="options"] { grid-column: 1 / -1; }
+.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records) .h5-record > .h5-record__fields:not(:first-child) dd {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: var(--fs-14);
+  overflow-wrap: anywhere;
+}
+.h5-settings .audit-records .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="entity_type"] {
+  grid-column: 1 / -1;
 }
 
 .h5-settings .order-form-fields__toolbar > .ant-typography:has(+ .ant-segmented),

@@ -13,7 +13,7 @@ import type { ContractTableController } from "../useContractTableController";
 
 export const Modal = BusinessActionModal;
 
-const contractActionScopes = new Set(["INSTPAY", "INSTSETTLE", "INSTRECOVER", "INSTDELIVER", "INSTCANCEL", "INSTDEFAULT"]);
+const contractActionScopes = new Set(["INSTPAY", "INSTSETTLE", "INSTWAIVE", "INSTEXTEND", "INSTRECOVER", "INSTDELIVER", "INSTCANCEL", "INSTDEFAULT"]);
 const actionFieldCounts: Record<string, number> = {
   INSTPAY: 5,
   INSTSETTLE: 4,

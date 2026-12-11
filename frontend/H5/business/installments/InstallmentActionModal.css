@@ -23,6 +23,16 @@
   display: none;
 }
 
+.h5-installment-action .business-registration-form:is([data-form-scope="INSTWAIVE"], [data-form-scope="INSTEXTEND"]) :is(.business-registration-section, .business-registration-group) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.h5-installment-action .business-registration-form:is([data-form-scope="INSTWAIVE"], [data-form-scope="INSTEXTEND"]) .ant-form-item-label > label::after {
+  display: none;
+}
+
 .h5-installment-action .business-registration-form .ant-form-item-row {
   display: grid;
   grid-template-columns: minmax(0, min(84px, 45%)) minmax(0, 1fr);

@@ -11,6 +11,7 @@ from app.core.security import CurrentUser, configured_role_name
 from app.core.settings import get_settings
 from app.core.tokens import build_access_token, decode_token, verify_password
 from app.domain.users import CustomRole, User
+from app.settings.auth.collector_settings import collector_hours
 from app.settings.auth.schemas import LoginOut, LoginRequest, PasswordChange, PasswordChangeOut, UsernameChange
 from app.settings.auth.session import current_for_account, get_current_user
 from app.settings.users import credentials
@@ -40,17 +41,17 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _login_result(user: User, db: Session) -> LoginOut:
+def _login_result(user: User, db: Session, *, collector: bool = False) -> LoginOut:
     current = current_for_account(user, db)
     public = _public(user)
     public["permissions"] = sorted(current.permissions)
     role = db.get(CustomRole, user.role)
     public["role_name"] = configured_role_name(user.role, role.name if role else user.role)
-    return {"access_token": build_access_token(current, password_hash=user.password_hash), "token_type": "bearer", "user": public}
+    return {"access_token": build_access_token(current, password_hash=user.password_hash, expires_minutes=collector_hours(db) * 60 if collector else None, client='wechat_collector' if collector else None), "token_type": "bearer", "user": public}
 
 
 @router.post("/login", response_model=LoginOut)
-def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)) -> LoginOut:
+def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db), client_type: str | None = Header(default=None, alias="X-ERP-Client")) -> LoginOut:
     # 登录限流：仅在生产生效（app_env=production），避免打断开发与 k6 压测。
     # PBKDF2 校验约 45ms/次，在 2 核服务器上暴力破解会显著挤占 CPU，故在 DB 查询前拦截。
     settings = get_settings()
@@ -62,7 +63,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     user = db.scalar(select(User).where(User.username == payload.username.strip()))
     if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
         raise AuthError("用户名或密码错误")
-    return _login_result(user, db)
+    return _login_result(user, db, collector=client_type == "wechat-collector")
 
 
 @router.get("/me", response_model=PublicUserOut)
@@ -110,6 +111,10 @@ def logout(authorization: str | None = Header(default=None, alias="Authorization
         scheme, _, token = authorization.partition(" ")
         if scheme.lower() == "bearer" and token:
             payload = decode_token(token)
+            if payload.get("dev_only") is True and not get_settings().is_development:
+                raise AuthError("开发环境凭证不能用于当前环境")
+            if payload.get("purpose") in ("wechat_collector_grant", "wechat_bridge_proof"):
+                raise AuthError("授权码不能用作登录凭证")
             jti = payload.get("jti")
             if jti is not None and (not isinstance(jti, str) or not jti.strip()):
                 raise AuthError("登录凭证内容无效")

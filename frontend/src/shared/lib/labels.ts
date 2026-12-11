@@ -49,6 +49,9 @@ export const USER_ROLE_LABEL: Record<string, string> = {
 
 /** 用户中心展示用权限名称：权限编码只保留在鉴权和接口层，不直接展示给用户。 */
 export const PERMISSION_LABEL: Record<string, string> = {
+  "wechat.read": "查看微信聊天",
+  "wechat.manage": "管理微信业务记录",
+  "wechat.export": "导出微信聊天",
   "customer.read": "查看客户",
   "customer.create": "新建客户",
   "customer.update": "编辑客户",
@@ -227,6 +230,18 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   LIST_COLUMNS_RESET: "列表列配置恢复默认",
   LIST_COLUMN_ADD: "列表新增自定义列",
   LIST_COLUMN_REMOVE: "列表删除自定义列",
+  WECHAT_ATTACHMENT_UPLOAD: "上传微信附件",
+  WECHAT_IMAGE_UPLOAD: "上传微信图片",
+  WECHAT_IMAGE_RECOGNIZE: "识别微信图片",
+  WECHAT_EXPORT: "导出微信资料",
+  WECHAT_SYNC: "同步微信会话",
+  WECHAT_READ: "查看微信聊天",
+  WECHAT_CUSTOMER_LINK: "关联微信客户",
+  WECHAT_FOLLOWUP_CREATE: "记录微信跟进",
+  WECHAT_ANALYZE: "分析微信会话",
+  WECHAT_ANALYSIS_CONFIRM: "确认微信分析",
+  WECHAT_VOICE_UPLOAD: "上传微信语音",
+  WECHAT_TRANSCRIBE: "转写微信语音",
   CUSTOMER_CREATE: "新建客户",
   CUSTOMER_UPDATE: "编辑客户",
   CONTACT_WRITE: "维护联系人",

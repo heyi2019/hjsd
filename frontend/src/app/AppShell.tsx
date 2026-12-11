@@ -8,6 +8,7 @@ import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
 import { loadOptionSets } from "../shared/lib/optionSets";
 import { startPageLoadTiming } from "../shared/lib/pageLoadTiming";
 import { WorkbenchPage } from "../workbench/WorkbenchPage";
+import { CollectorAuthorizePage } from "../settings/auth/CollectorAuthorizePage";
 import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
 import { INVENTORY_DETAIL_PATH, ORDER_LEDGER_DETAIL_PATH, type BusinessCenterEntryTab } from "../business/businessCenter";
@@ -32,6 +33,7 @@ export function AppShell() {
   }
   if (!authenticated) return <LoginPage />;
   if (mustChangePassword) return <ChangePasswordPage />;
+  if (pathname === "/collector/authorize") return <CollectorAuthorizePage />;
   return <SignedInShell />;
 }
 

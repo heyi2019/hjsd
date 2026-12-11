@@ -7,6 +7,46 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 
+def test_wechat_settings_do_not_break_public_option_list(client, headers, db):
+    from fastapi.testclient import TestClient
+    from app.domain.options import OptionSet
+    recognition = client.put('/api/wechat/recognition-settings', headers=headers,
+        json={'voice_enabled':True, 'image_enabled':False, 'expected':{'voice_enabled':False, 'image_enabled':False}})
+    batch = client.put('/api/wechat/analysis-settings', headers=headers,
+        json={'auto_enabled':True, 'expected_auto_enabled':False})
+    assert recognition.status_code == 200 and batch.status_code == 200
+    db.add(OptionSet(code='WECHAT_LEAD_RULES', label='规则', group='SYSTEM', editable=False,
+                     options=[{'keywords':['预算']}], created_by='pytest', updated_by='pytest'))
+    db.flush()
+    with TestClient(client.app, raise_server_exceptions=False) as tolerant:
+        result = tolerant.get('/api/option-sets', headers=headers)
+    assert result.status_code == 200, result.text
+    codes = {row['code'] for row in result.json()['items']}
+    assert 'WECHAT_RECOGNITION_SETTINGS' not in codes
+    assert 'WECHAT_BATCH_ANALYSIS_SETTINGS' not in codes
+    assert 'WECHAT_LEAD_RULES' not in codes
+
+
+def test_wechat_internal_option_codes_cannot_be_created_or_accessed_generically(client, headers):
+    codes = ['WECHAT_RECOGNITION_SETTINGS', 'WECHAT_BATCH_ANALYSIS_SETTINGS', 'WECHAT_LEAD_RULES']
+    for code in codes:
+        create = client.post('/api/option-sets', headers=headers, json={'code':code, 'label':'抢占内部配置'})
+        assert create.status_code == 422
+        assert client.get(f'/api/option-sets/{code}', headers=headers).status_code == 404
+    recognition = client.put('/api/wechat/recognition-settings', headers=headers,
+        json={'voice_enabled':True, 'image_enabled':False, 'expected':{'voice_enabled':False, 'image_enabled':False}})
+    batch = client.put('/api/wechat/analysis-settings', headers=headers,
+        json={'auto_enabled':True, 'expected_auto_enabled':False})
+    assert recognition.status_code == 200 and batch.status_code == 200
+    for code in codes:
+        assert client.get(f'/api/option-sets/{code}', headers=headers).status_code == 404
+        assert client.put(f'/api/option-sets/{code}', headers=headers, json={'label':'篡改'}).status_code == 422
+        assert client.post(f'/api/option-sets/{code}/items', headers=headers, json={'label':'篡改'}).status_code == 422
+        assert client.delete(f'/api/option-sets/{code}', headers=headers).status_code == 422
+    assert client.get('/api/wechat/recognition-settings', headers=headers).json() == {'voice_enabled':True, 'image_enabled':False}
+    assert client.get('/api/wechat/analysis-settings', headers=headers).json() == {'auto_enabled':True}
+
+
 def test_ai_search_website_configuration_owned_by_finder():
     from importlib.util import find_spec
 

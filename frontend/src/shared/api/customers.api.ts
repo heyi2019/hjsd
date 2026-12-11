@@ -22,6 +22,7 @@ export const customersApi = {
     const config: CacheAwareRequestConfig = { params: { keyword, ...(exact ? { exact: true } : {}) }, ...(exact ? { refreshCache: true } : {}) };
     return api.get<CustomerOption[]>("/customers/options", config).then((r) => r.data);
   },
+  optionsByIds: (ids: number[]) => api.get<CustomerOption[]>("/customers/options/by-ids", { params: { ids }, paramsSerializer: { indexes: null }, refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   summary: (params: CustomerFilterParams & { today_date: string }) =>
     api.get<CustomerSummary>("/customers/summary", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
   /** 返回一个后端分页窗口，默认只请求当前列表页。 */

@@ -6,12 +6,14 @@ import { renderLight } from "@fixtures/render";
 import { aiFinderApi, type AiFinderGlossaryEntry } from "@/shared/api/aiFinder.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { AiFinderGlossaryPanel } from "@/settings/ai_finder_glossary/AiFinderGlossaryPanel";
+import { wechatApi } from "@/shared/api/wechat.api";
 import { AiSettingsPanel } from "@/settings/ai_configuration/AiSettingsPanel";
 import { downloadBlob } from "@/shared/api/download";
 import * as clientApi from "@/shared/api/client";
 import projectVersion from "../../../../VERSION?raw";
 
 vi.mock("@/shared/api/aiFinder.api");
+vi.mock("@/shared/api/wechat.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/aiConfiguration.api");
 vi.mock("@/shared/api/aiSearchConfiguration.api");
@@ -27,6 +29,7 @@ const entries: AiFinderGlossaryEntry[] = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(wechatApi.leadRules).mockResolvedValue({ revision: 0, business_types: [] });
   vi.mocked(aiFinderApi.samples.list).mockResolvedValue([]);
   vi.mocked(gameTypesApi.list).mockResolvedValue([
     { id: 1, value: "game_001", name: "王者荣耀", sort_order: 0, is_active: true, is_default: true, channel_regions: [] },
@@ -41,6 +44,64 @@ beforeEach(() => {
 });
 
 describe("AI 找号简称库", () => {
+  it("AI 用量单独成页并显示调用明细", async () => {
+    vi.mocked(wechatApi.aiUsage).mockResolvedValue({ price_version: "test", by_operation: [], totals: { calls: 0, input_tokens: 0, output_tokens: 0, total_tokens: 0, cached_tokens: 0, voice_duration_ms: 0, estimated_yuan: "0", unknown_calls: 0, unpriced_calls: 0 }, recent: [] });
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 用量" }));
+    expect(await screen.findByText("暂无调用记录")).toBeInTheDocument();
+    expect(screen.getByText("调用明细")).toBeInTheDocument();
+  });
+  it("AI 工具中配置 AI 获客识别与自动分析", async () => {
+    vi.mocked(wechatApi.recognitionSettings).mockResolvedValue({ voice_enabled: false, image_enabled: false });
+    vi.mocked(wechatApi.autoSettings).mockResolvedValue({ auto_enabled: false });
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 获客" }));
+    expect(await screen.findByRole("switch", { name: "语音转写" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "图片识别" })).toBeInTheDocument();
+    expect(await screen.findByRole("switch", { name: "自动分析" })).toBeInTheDocument();
+  });
+
+  it("AI 获客支持新增业务分类与关键词并按版本保存", async () => {
+    vi.mocked(wechatApi.leadRules).mockResolvedValue({ revision: 3, business_types: [{ code: "BUY", label: "买号", enabled: true, keywords: [] }] });
+    const save = vi.mocked(wechatApi.saveLeadRules).mockResolvedValue({ revision: 4, business_types: [{ code: "BUY", label: "买号", enabled: true, keywords: [] }, { code: "RENT", label: "租号", enabled: true, keywords: ["租赁", "短租"] }] });
+    vi.mocked(wechatApi.recognitionSettings).mockResolvedValue({ voice_enabled: false, image_enabled: false });
+    vi.mocked(wechatApi.autoSettings).mockResolvedValue({ auto_enabled: false });
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 获客" }));
+    await ui.click(await screen.findByRole("button", { name: "新增业务分类" }));
+    await ui.type(screen.getByLabelText("分类编码 2"), "BUY");
+    expect(screen.getByLabelText("分类编码 2")).not.toBeDisabled();
+    await ui.clear(screen.getByLabelText("分类编码 2"));
+    await ui.type(screen.getByLabelText("分类编码 2"), "RENT");
+    await ui.type(screen.getByLabelText("分类名称 2"), "租号");
+    await ui.type(screen.getByLabelText("分类关键词 2"), "租赁，短租");
+    await ui.click(screen.getByRole("button", { name: "保存获客规则" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(3, [
+      { code: "BUY", label: "买号", enabled: true, keywords: [] },
+      { code: "RENT", label: "租号", enabled: true, keywords: ["租赁", "短租"] },
+    ]));
+    expect(screen.getByText(/仅影响之后新建的分析任务/)).toBeInTheDocument();
+  });
+
+  it("获客规则保存冲突时保留输入并显示原因", async () => {
+    vi.mocked(wechatApi.leadRules).mockResolvedValue({ revision: 3, business_types: [{ code: "BUY", label: "买号", enabled: true, keywords: [] }] });
+    vi.mocked(wechatApi.saveLeadRules).mockRejectedValue(new Error("获客规则已更改，请重新读取"));
+    vi.mocked(wechatApi.recognitionSettings).mockResolvedValue({ voice_enabled: false, image_enabled: false });
+    vi.mocked(wechatApi.autoSettings).mockResolvedValue({ auto_enabled: false });
+    renderLight(<AiSettingsPanel />, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 获客" }));
+    const label = await screen.findByLabelText("分类名称 1");
+    await ui.clear(label);
+    await ui.type(label, "买号新名称");
+    await ui.click(screen.getByRole("button", { name: "保存获客规则" }));
+    expect(await screen.findByText("获客规则已更改，请重新读取")).toBeInTheDocument();
+    expect(label).toHaveValue("买号新名称");
+  });
+
   it("删除话术样本前说明影响，取消不会删除", async () => {
     const expected = { game: null, platform: null, region: null, price_min: null, price_max: null, keywords: [], exclude_keywords: [] };
     vi.mocked(aiFinderApi.samples.list).mockResolvedValue([{ id: "one", requirement: "王者找号", purpose: "test", status: "approved", version: 1, expected }]);

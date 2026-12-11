@@ -12,8 +12,8 @@ import { useSettingsResource } from "../../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../../shared/hooks/useReferenceRefresh";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton, PermissionGate, StatusTag } from "../../../shared/ui";
 
-export function OptionDictionarySection({ code, title, description, linkedField, renameOnly = false, allowDisable = false, allowReorder = false, allowDefault = false }: {
-  code: string; title: string; description?: string; linkedField?: { field_id: number; order_type_code: string }; renameOnly?: boolean; allowDisable?: boolean; allowReorder?: boolean; allowDefault?: boolean;
+export function OptionDictionarySection({ code, title, description, linkedField, renameOnly = false, allowDisable = false, allowReorder = false, allowDefault = false, allowDelete = true }: {
+  code: string; title: string; description?: string; linkedField?: { field_id: number; order_type_code: string }; renameOnly?: boolean; allowDisable?: boolean; allowReorder?: boolean; allowDefault?: boolean; allowDelete?: boolean;
 }) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingValue, setEditingValue] = useState<string | null>(null);
@@ -132,7 +132,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
           title={`停用${title}「${row.label}」`} description={`停用后不能用于新选择；原有记录保留。${row.is_default ? "该选项的默认状态也会取消。" : ""}`}
           okText="确认停用" onConfirm={() => updateOptions(rows.map((item) => item.value === row.value
             ? { ...item, disabled: true, ...(item.is_default ? { is_default: false } : {}) } : item))}>停用</ConfirmButton>)}
-      {!renameOnly && <>
+      {!renameOnly && allowDelete && <>
         <ConfirmButton
           permission={permission}
           size="small"

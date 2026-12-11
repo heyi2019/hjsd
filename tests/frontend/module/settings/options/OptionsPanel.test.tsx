@@ -25,6 +25,14 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 describe("OptionDictionarySection", () => {
+  it("不可删除的业务状态仍可新增、停用和排序", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "OPEN", label: "待跟进" }] } as never);
+    renderLight(<OptionDictionarySection code="WECHAT_FOLLOWUP_STATUS" title="微信跟进状态" allowDisable allowReorder allowDelete={false} />, { user: "admin" });
+    const row = (await screen.findByText("待跟进")).closest("tr")!;
+    expect(within(row).queryByRole("button", { name: "删除" })).not.toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "停用" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "新增" })).toBeEnabled();
+  });
   it("新增合作方类型只需填写名称", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [], used_values: [] } as never);
     vi.mocked(optionSetsApi.addItem).mockResolvedValue({ options: [] } as never);

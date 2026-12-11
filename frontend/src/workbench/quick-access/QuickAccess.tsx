@@ -15,9 +15,10 @@ const StudioQuickRegister = lazy(() => import("../../finance/studio/StudioQuickR
 const CreateBusinessModal = lazy(() => import("../../business/shared/order-create/CreateBusinessModal")
   .then(({ CreateBusinessModal }) => ({ default: CreateBusinessModal })));
 
-export function QuickAccess({ onNavigate, onCreated }: {
+export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated }: {
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   onCreated?: () => void | Promise<void>;
+  onWorkbenchNavigate?: (path: string) => void;
 }) {
   const { can } = useSession();
   const viewInventoryOnly = !canSellInventory(can);
@@ -61,12 +62,10 @@ export function QuickAccess({ onNavigate, onCreated }: {
             <div className="workbench-entry-group__items"><EntryCard title="工作室收支" onClick={() => setStudioOpen(true)} /><EntryCard title="押金" onClick={() => setDepositOpen(true)} /></div>
           </section>
         </PermissionGate>
-        <PermissionGate permission="order.create">
-          <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--tools" aria-labelledby="workbench-tools-title">
+        {(can("order.create") || can("wechat.read")) && <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--tools" aria-labelledby="workbench-tools-title">
             <div className="workbench-entry-group__heading"><h3 id="workbench-tools-title">工具</h3></div>
-            <div className="workbench-entry-group__items"><EntryCard title="AI 找号" onClick={() => setAiSearchOpen(true)} /></div>
-          </section>
-        </PermissionGate>
+            <div className="workbench-entry-group__items"><PermissionGate permission="order.create"><EntryCard title="AI 找号" onClick={() => setAiSearchOpen(true)} /></PermissionGate><PermissionGate permission="wechat.read"><EntryCard title="AI 获客分析" onClick={() => onWorkbenchNavigate?.("/customers/wechat")} /></PermissionGate></div>
+          </section>}
       </EntryRow>
       {aiSearchOpen && <AiFinderModal open onClose={() => setAiSearchOpen(false)} />}
       {depositOpen && <Suspense fallback={<div role="status">正在打开登记表单…</div>}><DepositQuickRegister onClose={() => setDepositOpen(false)} onCreated={onCreated} /></Suspense>}

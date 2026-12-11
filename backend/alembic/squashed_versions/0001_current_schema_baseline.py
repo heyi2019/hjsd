@@ -14,12 +14,12 @@ from alembic import op
 from sqlalchemy.orm import Session
 
 from app.domain.base import Base
-from app.domain import attachments, foundation, lists, notifications, options, parties, trade_models, users  # noqa: F401
+from app.domain import attachments, foundation, lists, notifications, options, parties, trade_models, users, wechat, wechat_ai  # noqa: F401
 from app.settings.field_definitions.seeds import seed_foundation
 from app.settings.field_definitions.catalog_seed import seed_catalog
 
 # 导入模块会向 Base.metadata 注册全部当前模型；元组同时让该副作用显式可见。
-_DOMAIN_MODULES = (attachments, foundation, lists, notifications, options, parties, trade_models, users)
+_DOMAIN_MODULES = (attachments, foundation, lists, notifications, options, parties, trade_models, users, wechat, wechat_ai)
 
 revision = "0001"
 down_revision = None

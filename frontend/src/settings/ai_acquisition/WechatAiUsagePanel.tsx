@@ -1,0 +1,72 @@
+import { Alert, Space, Typography } from "antd";
+import { useCallback, useEffect, useState, type Key } from "react";
+import { normalizeError } from "../../shared/api/client";
+import { wechatApi, type WechatAiUsage } from "../../shared/api/wechat.api";
+import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { PermissionButton } from "../../shared/ui/PermissionButton";
+import { DataTable } from "../../shared/ui/DataTable";
+import { HelpHint } from "../../shared/ui/HelpHint";
+import "./WechatAiUsagePanel.css";
+
+const labels: Record<string, string> = { FINDER: "AI 找号", ANALYZE: "会话分析", SEGMENT: "分段分析", SYNTHESIS: "综合分析", VOICE: "语音转写", IMAGE: "图片识别" };
+const number = (value: number) => value.toLocaleString("zh-CN");
+const money = (value: string | null) => {
+  if (value == null || !/^\d+(?:\.\d+)?$/.test(value)) return "待核对";
+  const [whole, fraction = ""] = value.split(".");
+  const cents = BigInt(whole) * 100n + BigInt((fraction + "00").slice(0, 2)) + (Number(fraction[2] ?? "0") >= 5 ? 1n : 0n);
+  return `¥${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
+};
+
+export function WechatAiUsagePanel() {
+  const [data, setData] = useState<WechatAiUsage | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [expandedRows, setExpandedRows] = useState<Key[]>([]);
+  const request = useLatestRequest();
+  const load = useCallback(async (beforeId?: number) => {
+    const token = request.start(); setError(""); setLoading(true);
+    try { const result = await wechatApi.aiUsage(beforeId); if (request.isCurrent(token)) setData((previous) => beforeId && previous ? { ...result, recent: [...previous.recent, ...result.recent] } : result); }
+    catch (err) { if (request.isCurrent(token)) setError(normalizeError(err).message); }
+    finally { if (request.isCurrent(token)) setLoading(false); }
+  }, [request]);
+  useEffect(() => { void load(); }, [load]);
+  return <section aria-label="AI 用量与费用" className="ui-stack">
+    <Space wrap><Typography.Text strong>AI 用量与费用</Typography.Text><HelpHint label="费用">从本功能启用后开始记录。费用按 2026-12-11 的 DeepSeek 高峰及语音刊例估算，优惠、计费规则或价格变动以服务商账单为准；无法获取用量的调用不会按零费用计算。金额按元四舍五入保留两位，汇总先合计再取整。</HelpHint><PermissionButton permission="wechat.read" onClick={() => void load()} loading={loading}>刷新</PermissionButton></Space>
+    {error && <Alert type="error" showIcon message={error} />}
+    {data && <>
+      <Space wrap size="large">
+        <span>输入 {number(data.totals.input_tokens)} Token</span><span>输出 {number(data.totals.output_tokens)} Token</span>
+        <span>合计 {number(data.totals.total_tokens)} Token</span><span>缓存命中 {number(data.totals.cached_tokens)} Token</span>
+        <span>语音 {(data.totals.voice_duration_ms / 1000).toLocaleString("zh-CN")} 秒</span><span>已计量预估 {money(data.totals.estimated_yuan)}</span>
+      </Space>
+      {(data.totals.unknown_calls > 0 || data.totals.unpriced_calls > 0) && <Alert type="warning" showIcon message={`${data.totals.unknown_calls} 次调用待核对，${data.totals.unpriced_calls} 次未能估价；这些费用未计入预估`} />}
+      <Typography.Text strong>按用途统计</Typography.Text>
+      <DataTable ariaLabel="按用途统计" rowKey="operation" rows={data.by_operation} page={1} pageSize={20} total={data.by_operation.length} onPageChange={() => undefined} pagination={false} h5Summary={["operation", "usage", "cost"]} columns={[
+        { title: "用途", key: "operation", render: (_, item) => labels[item.operation] ?? item.operation },
+        { title: "调用次数", key: "calls", render: (_, item) => `${number(item.calls)} 次` },
+        { title: "用量", key: "usage", render: (_, item) => item.operation === "VOICE" ? `${item.voice_duration_ms / 1000} 秒` : `${number(item.total_tokens)} Token` },
+        { title: "预估费用", key: "cost", render: (_, item) => <>{money(item.estimated_yuan)}{item.incomplete_calls > 0 && <Typography.Text type="warning"> · {item.incomplete_calls} 次待核对</Typography.Text>}</> },
+      ]} />
+      <Typography.Text strong>调用明细</Typography.Text>
+      <DataTable ariaLabel="调用明细" rowKey={(item) => String(item.id)} rows={data.recent} page={1} pageSize={Math.max(50, data.recent.length)} total={data.recent.length} onPageChange={() => undefined} pagination={false} emptyText="暂无调用记录" h5Summary={["project", "actor", "time", "total", "cost", "actions"]} expandable={{
+        showExpandColumn: false,
+        expandedRowKeys: expandedRows,
+        expandedRowRender: (item) => <div className="wechat-ai-usage-details">{item.attempts?.map((attempt) => <div key={attempt.id}>{attempt.created_at.replace("T", " ")} · {labels[attempt.operation] ?? attempt.operation} · {attempt.model} · {attempt.tokens ? `${number(attempt.tokens.total)} Token` : "用量待核对"} · {attempt.estimated_yuan != null ? `预估 ${money(attempt.estimated_yuan)}` : "费用待核对"}</div>)}</div>,
+      }} columns={[
+        { title: "项目", key: "project", fixed: "left", render: (_, item) => item.project === "FINDER" ? "AI 找号" : "AI 获客分析" },
+        { title: "操作人", key: "actor", render: (_, item) => item.actor_name ?? "未知" },
+        { title: "操作时间", key: "time", render: (_, item) => item.created_at.replace("T", " ") },
+        { title: "任务", key: "task", render: (_, item) => item.batch_id != null ? `任务 ${item.batch_id}` : labels[item.operation] ?? item.operation },
+        { title: "模型", key: "model", dataIndex: "model" },
+        { title: "调用次数", key: "calls", render: (_, item) => `${item.attempt_count ?? 1} 次` },
+        { title: "输入 Token", key: "input", render: (_, item) => item.tokens ? number(item.tokens.input) : "—" },
+        { title: "输出 Token", key: "output", render: (_, item) => item.tokens ? number(item.tokens.output) : "—" },
+        { title: "合计 Token", key: "total", render: (_, item) => item.tokens ? number(item.tokens.total) : item.duration_ms != null ? `${item.duration_ms / 1000} 秒` : "待核对" },
+        { title: "缓存命中", key: "cached", render: (_, item) => item.tokens?.cached != null ? number(item.tokens.cached) : "—" },
+        { title: "预估费用", key: "cost", render: (_, item) => <>{money(item.estimated_yuan)}{(item.incomplete_calls ?? 0) > 0 && <Typography.Text type="warning"> · {item.incomplete_calls} 次待核对</Typography.Text>}</> },
+        { title: "操作", key: "actions", fixed: "right", width: 110, render: (_, item) => (item.attempts?.length ?? 0) > 1 ? <PermissionButton permission="wechat.read" type="link" aria-label={expandedRows.includes(String(item.id)) ? "收起模型调用明细" : "查看模型调用明细"} onClick={() => setExpandedRows((keys) => keys.includes(String(item.id)) ? keys.filter((key) => key !== String(item.id)) : [...keys, String(item.id)])}>{expandedRows.includes(String(item.id)) ? "收起" : "查看明细"}</PermissionButton> : null },
+      ]} />
+      {data.next_before_id != null && <PermissionButton permission="wechat.read" loading={loading} onClick={() => void load(data.next_before_id ?? undefined)}>加载更多</PermissionButton>}
+    </>}
+  </section>;
+}

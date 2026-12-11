@@ -92,7 +92,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   return (
     <section className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
       <PageHeader title={`${greeting}，${displayName?.trim() || username}`} />
-      <QuickAccess onNavigate={onNavigate} onCreated={() => void loadSummary()} />
+      <QuickAccess onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
 
       <div className="workbench-summary">
         {mobile && messages}

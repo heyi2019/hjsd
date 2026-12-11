@@ -36,6 +36,8 @@ from app.business.orders.importing.router import router as order_imports_router
 from app.business.shared.form_config.form_fields_router import router as order_form_fields_router
 from app.customers.router import router as parties_router
 from app.settings.auth.router import router as auth_router
+from app.settings.auth.collector_settings import router as collector_settings_router
+from app.settings.auth.collector_handoff import router as collector_handoff_router
 from app.settings.users.router import router as users_router
 from app.settings.users.roles_router import router as roles_router
 from app.settings.users.teams_router import router as teams_router
@@ -187,6 +189,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_router, prefix=settings.api_prefix)
     app.include_router(audit_router, prefix=settings.api_prefix)
     app.include_router(auth_router, prefix=settings.api_prefix)
+    app.include_router(collector_settings_router, prefix=settings.api_prefix)
+    app.include_router(collector_handoff_router, prefix=settings.api_prefix)
     app.include_router(users_router, prefix=settings.api_prefix)
     app.include_router(roles_router, prefix=settings.api_prefix)
     app.include_router(teams_router, prefix=settings.api_prefix)

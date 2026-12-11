@@ -1,0 +1,101 @@
+"""微信会话分析和人工确认。"""
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.core.time import now_second
+from app.core.errors import Conflict, NotFound, Validation
+from app.core.security import CurrentUser, PERM_WECHAT_READ, PERM_WECHAT_MANAGE, PERM_WECHAT_EXPORT
+from app.customers.wechat.ai_common import _owner, _settings
+from app.customers.wechat.ai_usage import record_usage
+from app.customers.wechat.analysis_input import annotate_senders, model_content
+from app.customers.wechat.deepseek import analyze_messages
+from app.customers.wechat.deepseek_client import AnalysisError
+from app.customers.wechat.lead_rules import snapshot_lead_rules
+from app.customers.wechat.service import get_conversation
+from app.domain.enums import AuditAction
+from app.domain.wechat import WechatMessage
+from app.domain.wechat_ai import WechatAnalysis, WechatVoice, WechatImage
+from app.settings.auth.session import require_permissions
+from app.shared.audit import record_audit
+
+router = APIRouter(tags=['微信分析'])
+
+class AnalysisRequest(BaseModel):
+    message_ids: list[int] = Field(min_length=1, max_length=5000)
+
+class Confirmation(BaseModel):
+    summary: str = Field(min_length=1, max_length=10000)
+    expected_manual_summary: str | None
+
+@router.post('/wechat/conversations/{conversation_id}/analyses', status_code=201)
+def analyze(conversation_id: int, payload: AnalysisRequest, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
+    conversation = get_conversation(db, conversation_id)
+    _owner(conversation, user)
+    if len(set(payload.message_ids)) != len(payload.message_ids): raise Validation('消息不可重复')
+    messages = db.scalars(select(WechatMessage).where(WechatMessage.conversation_id == conversation_id, WechatMessage.id.in_(payload.message_ids)).order_by(WechatMessage.sent_at, WechatMessage.id)).all()
+    if len(messages) != len(payload.message_ids): raise NotFound('消息不存在')
+    voices = {v.message_id: v for v in db.execute(select(WechatVoice.message_id, WechatVoice.status, WechatVoice.transcript).where(WechatVoice.message_id.in_(payload.message_ids)))}
+    images = {v.message_id: v for v in db.execute(select(WechatImage.message_id, WechatImage.status, WechatImage.recognition_text).where(WechatImage.message_id.in_(payload.message_ids)))}
+    rows = [{'id':m.id, 'sender':m.sender, 'sent_at':m.sent_at, 'content': model_content(m, voices.get(m.id), images.get(m.id))} for m in messages]
+    batches, batch, chars = [], [], 0
+    for row in rows:
+        size = len(str(row['content']))
+        if size > 50000: raise Validation('单条消息过长，无法分析')
+        if batch and (len(batch) >= 200 or chars + size > 50000):
+            batches.append(batch); batch, chars = [], 0
+        batch.append(row); chars += size
+    if batch: batches.append(batch)
+    try:
+        key, model = _settings(db)
+        rule_snapshot = snapshot_lead_rules(db)
+        with record_usage(db, actor_id=user.id, operation='ANALYZE', model=model, conversation_id=conversation_id):
+            results = [analyze_messages(key, model, annotate_senders(batch, conversation), rules=rule_snapshot) for batch in batches]
+    except (AnalysisError, Validation):
+        item = WechatAnalysis(conversation_id=conversation_id, summary='', evidence_ids=[], message_ids=[m.id for m in messages], status='FAILED', created_by=user.username, updated_by=user.username)
+        db.add(item); db.flush()
+        record_audit(db, action=AuditAction.WECHAT_ANALYZE, entity_type='wechat_conversation', entity_id=conversation_id, actor=user.username, after={'analysis_id':item.id, 'status':'FAILED'})
+        return JSONResponse(status_code=502, content={'code':'WECHAT_ANALYSIS_FAILED', 'message':'分析失败，请检查模型配置后重试', 'details':{'analysis_id':item.id}})
+    summary = '\n'.join(x['summary'] for x in results)
+    evidence = list(dict.fromkeys(i for x in results for i in x['evidence_ids']))
+    item = WechatAnalysis(conversation_id=conversation_id, summary=summary, evidence_ids=evidence, message_ids=[m.id for m in messages], lead_data=results[0].get('lead_data') if len(results) == 1 else None, created_by=user.username, updated_by=user.username)
+    db.add(item); db.flush()
+    record_audit(db, action=AuditAction.WECHAT_ANALYZE, entity_type='wechat_conversation', entity_id=conversation_id, actor=user.username, after={'analysis_id':item.id, 'message_count':len(rows)})
+    return {'id':item.id, 'summary':item.summary, 'evidence_ids':item.evidence_ids, 'message_ids':item.message_ids, 'manual_summary':item.manual_summary, 'lead_data':item.lead_data, 'status':item.status, 'kind':item.kind}
+
+@router.get('/wechat/conversations/{conversation_id}/analyses')
+def list_analyses(conversation_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
+    get_conversation(db, conversation_id)
+    rows = db.scalars(select(WechatAnalysis).where(WechatAnalysis.conversation_id == conversation_id).order_by(WechatAnalysis.id.desc()).limit(100)).all()
+    return [{'id':x.id, 'summary':x.summary, 'evidence_ids':x.evidence_ids, 'message_ids':x.message_ids, 'manual_summary':x.manual_summary, 'manual_confirmed_by':x.updated_by if x.manual_summary is not None else None, 'manual_confirmed_at':x.updated_at.isoformat() if x.manual_summary is not None else None, 'lead_data':x.lead_data, 'status':x.status, 'kind':x.kind} for x in rows]
+
+
+@router.get('/wechat/conversations/{conversation_id}/analyses/export')
+def export_analyses(conversation_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_EXPORT)):
+    conversation = get_conversation(db, conversation_id)
+    rows = db.scalars(select(WechatAnalysis).where(WechatAnalysis.conversation_id == conversation_id).order_by(WechatAnalysis.id)).all()
+    record_audit(db, action=AuditAction.WECHAT_EXPORT, entity_type='wechat_conversation', entity_id=conversation_id,
+                 actor=user.username, after={'export': 'analyses', 'count': len(rows)})
+    data = {'version': 1, 'conversation': {'id': conversation.id, 'name': conversation.name, 'kind': conversation.kind,
+                                           'account': conversation.account, 'source_id': conversation.source_id, 'owner_id': conversation.owner_id},
+            'analyses': [{'id': row.id, 'kind': row.kind, 'status': row.status, 'summary': row.summary,
+                          'manual_summary': row.manual_summary, 'lead_data': row.lead_data, 'evidence_ids': row.evidence_ids,
+                          'message_ids': row.message_ids, 'created_at': row.created_at.isoformat(),
+                          'updated_at': row.updated_at.isoformat(), 'created_by': row.created_by, 'updated_by': row.updated_by} for row in rows]}
+    return JSONResponse(content=data, headers={'Content-Disposition': f'attachment; filename=wechat-analysis-{conversation_id}.json', 'Cache-Control': 'no-store'})
+
+@router.post('/wechat/analyses/{analysis_id}/confirm')
+def confirm(analysis_id: int, payload: Confirmation, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
+    item = db.scalar(select(WechatAnalysis).where(WechatAnalysis.id == analysis_id).with_for_update())
+    if item is None: raise NotFound('分析不存在')
+    _owner(get_conversation(db, item.conversation_id), user)
+    if item.status != 'COMPLETE': raise Validation('仅已完成的分析可以确认')
+    if item.manual_summary != payload.expected_manual_summary: raise Conflict('分析内容已被修改，请重新读取')
+    item.manual_summary = payload.summary
+    item.updated_by = user.username
+    item.updated_at = now_second()
+    db.flush()
+    record_audit(db, action=AuditAction.WECHAT_ANALYSIS_CONFIRM, entity_type='wechat_conversation', entity_id=item.conversation_id, actor=user.username, after={'analysis_id':item.id})
+    return {'id':item.id, 'manual_summary':item.manual_summary, 'manual_confirmed_by':item.updated_by, 'manual_confirmed_at':item.updated_at.isoformat()}

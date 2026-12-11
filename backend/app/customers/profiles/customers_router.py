@@ -12,13 +12,13 @@ from sqlalchemy.orm import Session
 
 from app.customers.list_profit import list_profits
 from app.customers.profiles.customer_schemas import CustomerListOut
-from app.domain.parties import OrderCustomerRole
+from app.domain.parties import Customer, OrderCustomerRole
 from app.domain.trade_models.order import Order
 
 from app.core.actor import actor_name as _actor
 from app.shared.audit import record_audit
 from app.core.database import get_db
-from app.core.errors import RateLimited
+from app.core.errors import RateLimited, Validation
 from app.core.ratelimit import CustomerRateLimiter
 from app.core.schemas import PageOut
 from app.core.security import (
@@ -36,6 +36,7 @@ from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.customers.profiles.customer_schemas import CustomerCreate, CustomerDetailOut, CustomerOptionOut, CustomerOut, CustomerStatusUpdate, CustomerSummaryOut, CustomerUpdate, CustomerWithCandidates, MergeRequest
 from app.customers._common import to_customer_out
 from app.shared.user_identity import actor_display_names
+from app.shared.scope import owner_scope_filter
 from app.customers._filters import customer_filters
 from app.customers.profiles.customer_detail import get_customer_activity_summary
 from app.customers.profiles.customer_merge import (
@@ -120,6 +121,22 @@ def customer_options(
     name = keyword.strip()
     items = parties_list_customers(db, keyword=None if exact else name or None, exact_name=name if exact else None, status="ACTIVE", user=user, limit=20, sort_desc=True)
     return [CustomerOptionOut.model_validate(item) for item in items]
+
+
+@router.get("/customers/options/by-ids", response_model=list[CustomerOptionOut])
+def customer_options_by_ids(
+    ids: list[int] = Query(min_length=1, max_length=100),
+    db: Session = Depends(get_db),
+    user: CurrentUser = read_customers,
+) -> list[CustomerOptionOut]:
+    _limit_customer_access(user, "options", 120)
+    if any(customer_id <= 0 for customer_id in ids):
+        raise Validation("客户标识必须为正整数")
+    statement = select(Customer).where(Customer.id.in_(ids))
+    scope = owner_scope_filter(Customer.owner_id, user, db)
+    if scope is not None:
+        statement = statement.where(scope)
+    return [CustomerOptionOut.model_validate(item) for item in db.scalars(statement.order_by(Customer.id)).all()]
 
 
 @router.get("/customers/export.csv")

@@ -11,8 +11,10 @@ vi.mock("axios", async (importOriginal) => {
   const { AxiosHeaders } = original;
   const instances: any[] = [];
   let callCount = 0;
+  let wechatAccessRevoked = false;
   const transportRequest = async (config: any) => {
     callCount += 1;
+    if (wechatAccessRevoked && String(config.url).startsWith("/wechat/")) throw new Error("微信权限已撤销");
     return {
       data: `NET-${callCount}`,
       status: 200,
@@ -53,8 +55,10 @@ vi.mock("axios", async (importOriginal) => {
     AxiosHeaders,
     __instances: instances,
     __getCallCount: () => callCount,
+    __revokeWechatAccess: () => { wechatAccessRevoked = true; },
     __resetCalls: () => {
       callCount = 0;
+      wechatAccessRevoked = false;
     },
   };
   return { ...original, default: apiDefault, create, __getCallCount: apiDefault.__getCallCount, __resetCalls: apiDefault.__resetCalls };
@@ -67,6 +71,7 @@ import { reportsApi } from "@/shared/api/reports.api";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
 import { poolsApi } from "@/shared/api/pools.api";
+import { wechatApi } from "@/shared/api/wechat.api";
 import "@/shared/state/referenceDataEvents";
 
 function apiInstance() {
@@ -84,6 +89,21 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     await checkBackendHealth();
     await checkBackendHealth();
     expect((axios as any).__getCallCount()).toBe(2);
+  });
+
+  it("微信会话和分析每次读取最新数据，撤权后不能返回旧缓存", async () => {
+    const readList = () => wechatApi.list({ limit: 20, offset: 0 });
+    const readAnalyses = () => wechatApi.analyses(123);
+    for (const read of [readList, readAnalyses]) {
+      const first = await read();
+      expect(await read()).not.toEqual(first);
+      const [third, fourth] = await Promise.all([read(), read()]);
+      expect(third).not.toEqual(fourth);
+    }
+    expect((axios as any).__getCallCount()).toBe(8);
+    (axios as any).__revokeWechatAccess();
+    await expect(readList()).rejects.toThrow("微信权限已撤销");
+    await expect(readAnalyses()).rejects.toThrow("微信权限已撤销");
   });
 
   it("页面计时会等待缓存适配器背后的真实请求", async () => {

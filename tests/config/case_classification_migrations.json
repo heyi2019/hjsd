@@ -289,6 +289,36 @@
     "new_id": "IT-D02-177"
   },
   {
+    "nodeid": "tests/backend/unit/customers/wechat/test_login_session.py::test_application_fills_saved_account_when_token_expired",
+    "old_id": "UT-SYS12-097",
+    "new_id": "UT-C01-129"
+  },
+  {
+    "nodeid": "tests/backend/unit/customers/wechat/test_login_session.py::test_expired_session_is_removed_but_network_failure_preserves_it",
+    "old_id": "UT-SYS12-098",
+    "new_id": "UT-C01-130"
+  },
+  {
+    "nodeid": "tests/backend/unit/customers/wechat/test_login_session.py::test_macos_protocol_registration_preserves_existing_plist",
+    "old_id": "UT-SYS12-099",
+    "new_id": "UT-C01-131"
+  },
+  {
+    "nodeid": "tests/backend/unit/customers/wechat/test_login_session.py::test_mismatched_identity_is_not_restored",
+    "old_id": "UT-SYS12-100",
+    "new_id": "UT-C01-132"
+  },
+  {
+    "nodeid": "tests/backend/unit/customers/wechat/test_login_session.py::test_saved_session_restores_only_after_server_validates_identity",
+    "old_id": "UT-SYS12-101",
+    "new_id": "UT-C01-133"
+  },
+  {
+    "nodeid": "tests/backend/unit/customers/wechat/test_login_session.py::test_system_vault_roundtrips_and_clears_without_plaintext_files",
+    "old_id": "UT-SYS12-102",
+    "new_id": "UT-C01-134"
+  },
+  {
     "nodeid": "tests/e2e/cross/installment-lifecycle.spec.ts::业务规则：DG/代挂订单不允许建分期（仅全款）",
     "old_id": "E2E-SYS12-001",
     "new_id": "E2E-B08-001"

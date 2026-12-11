@@ -40,6 +40,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   // API 实时数据：直接放行，永不缓存。
   if (isApi(url)) return;
+  // 安装包必须每次从服务器获取最新版本，不进入离线缓存。
+  if (url.pathname.startsWith("/downloads/")) return;
 
   // 页面壳：network-first，断网回退缓存。
   if (isNavigation(request)) {

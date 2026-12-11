@@ -179,6 +179,21 @@ describe("UsersPanel：用户管理动作", () => {
     await ui.click(editor.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/roles", expect.objectContaining({ name: "跨板块角色", permissions: expect.arrayContaining(["order.create", "customer.read", "finance.read", "report.read", "field-definition.manage"]) })));
   });
+  it("角色权限可独立配置微信查看、管理和导出", async () => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [{ code: "CUSTOM_WX", name: "微信角色", permissions: ["wechat.read", "wechat.export"], system: false, is_active: true }] });
+    vi.mocked(client.api).put.mockResolvedValue({ data: {} });
+    renderLight(<RolesPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const group = within(within(screen.getByRole("region", { name: "编辑角色" })).getByRole("group", { name: "客户中心" }));
+    expect(group.getByRole("checkbox", { name: "查看微信聊天" })).toBeChecked();
+    expect(group.getByRole("checkbox", { name: "导出微信聊天" })).toBeChecked();
+    await ui.click(group.getByRole("checkbox", { name: "管理微信业务记录" }));
+    await ui.click(group.getByRole("checkbox", { name: "导出微信聊天" }));
+    await ui.click(within(screen.getByRole("region", { name: "编辑角色" })).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(vi.mocked(client.api).put).toHaveBeenCalledWith("/roles/CUSTOM_WX", { name: "微信角色", permissions: expect.arrayContaining(["wechat.read", "wechat.manage"]) }));
+    const payload = vi.mocked(client.api).put.mock.calls[0][1] as { permissions: string[] };
+    expect(payload.permissions).not.toContain("wechat.export");
+  });
   it("编辑角色时回显已有权限并保留其他板块的选择", async () => {
     vi.mocked(client.api).get.mockResolvedValue({ data: [{ code: "CUSTOM_EDIT", name: "现有角色", permissions: ["customer.read", "finance.read"], system: false, is_active: true }] });
     vi.mocked(client.api).put.mockResolvedValue({ data: {} });

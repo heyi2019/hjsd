@@ -12,7 +12,7 @@ import "./RolesPanel.css";
 const roleName = (role: ManagedRole) => role.system && role.name === role.code ? USER_ROLE_LABEL[role.code] ?? role.name : role.name;
 const PERMISSION_GROUPS: { name: string; codes: readonly string[] }[] = [
   { name: "业务中心", codes: ["order.create", "order.update", "order.event.post", "installment.export"] },
-  { name: "客户中心", codes: ["customer.read", "customer.export", "customer.create", "customer.update", "customer.contact.write", "customer.merge", "counterparty.read", "counterparty.manage"] },
+  { name: "客户中心", codes: ["wechat.read", "wechat.manage", "wechat.export", "customer.read", "customer.export", "customer.create", "customer.update", "customer.contact.write", "customer.merge", "counterparty.read", "counterparty.manage"] },
   { name: "资金中心", codes: ["finance.read", "cashflow.export", "deposit.post", "finance.transfer", "finance.order.event.post", "payroll.read", "payroll.manage", "payroll.pay"] },
   { name: "经营中心", codes: ["report.read", "report.export"] },
   { name: "设置", codes: ["policy.manage", "field-definition.manage", "audit.read", "pool.manage", "order-type.manage", "option-set.manage"] },
@@ -32,6 +32,7 @@ export function RolesPanel() {
   const warnings: string[] = [];
   if (permissions.some((permission) => ["customer.create", "customer.update", "customer.contact.write", "customer.merge"].includes(permission)) && !permissions.includes("customer.read")) warnings.push("在客户档案页面操作还需要查看客户权限。");
   if (permissions.includes("counterparty.manage") && !permissions.includes("counterparty.read")) warnings.push("在合作方页面操作还需要查看合作方权限。");
+  if ((permissions.includes("wechat.manage") || permissions.includes("wechat.export")) && !permissions.includes("wechat.read")) warnings.push("管理或导出微信聊天还需要查看微信聊天权限。");
   if (permissions.includes("customer.export") && !permissions.includes("customer.read")) warnings.push("导出客户还需要查看客户权限。");
   if (permissions.includes("report.export") && !permissions.includes("report.read")) warnings.push("导出经营报表还需要查看报表权限。");
   if ((permissions.includes("cashflow.export") || permissions.includes("installment.export")) && !permissions.includes("finance.read") && !permissions.includes("order.create")) warnings.push("导出分期或资金流水还需要查看对应业务数据的权限。");

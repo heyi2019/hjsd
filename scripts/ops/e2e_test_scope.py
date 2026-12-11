@@ -42,6 +42,7 @@ SHARED_PREFIXES = (
 ORDER_SPECS = ("tests/e2e/cross/business-write.spec.ts", "tests/e2e/cross/orders-lifecycle.spec.ts")
 FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/other-integration.spec.ts")
 AUTH_SPECS = ("tests/e2e/system/auth-login.spec.ts", "tests/e2e/system/role-switch.spec.ts")
+WECHAT_SPECS = ("tests/e2e/customers/wechat-association.spec.ts",)
 VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
 MOBILE_INVENTORY_SPECS = ("tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 MOBILE_ORDER_LEDGER_SPECS = (
@@ -50,6 +51,9 @@ MOBILE_ORDER_LEDGER_SPECS = (
 MOBILE_ORDER_DETAIL_SPECS = (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 SOURCE_PREFIXES = (
     ("backend/app/business/installments/", FINANCE_SPECS),
+    ("frontend/src/customers/wechat/", WECHAT_SPECS),
+    ("backend/app/customers/wechat/", WECHAT_SPECS),
+    ("frontend/src/workbench/quick-access/", WECHAT_SPECS),
     ("frontend/H5/business/inventory/InventoryPanel/", MOBILE_INVENTORY_SPECS),
     ("frontend/H5/business/orders/ledger/", MOBILE_ORDER_LEDGER_SPECS),
     ("frontend/src/business/orders/", ORDER_SPECS),
@@ -71,6 +75,8 @@ SOURCE_PREFIXES = (
     ("backend/app/settings/users/", AUTH_SPECS),
 )
 SOURCE_FILES = {
+    "frontend/src/customers/CustomersPage.tsx": WECHAT_SPECS,
+    "frontend/src/workbench/WorkbenchPage.tsx": WECHAT_SPECS,
     "frontend/src/business/shared/rebate/RebateDetails.tsx": ("tests/e2e/cross/inventory-rebate-nest.spec.ts",),
     "frontend/src/finance/cashflow/CashflowDetails.tsx": (
         *FINANCE_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", "tests/e2e/cross/inventory-rebate-nest.spec.ts",

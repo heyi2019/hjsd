@@ -13,6 +13,7 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_ORDER_CREATE
 from app.domain.options import OptionSet
 from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE as AI_SEARCH_CODE
+from app.shared.ai_usage import finder_usage
 from app.settings.auth.session import require_permissions
 from app.workbench.ai_finder import client, glossary, image_proxy, samples, service
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderSearchIn, FinderSearchOut
@@ -39,7 +40,8 @@ def ai_finder_sample_suggest(payload: samples.SampleSuggestionIn, db: Annotated[
     requirement = payload.requirement.strip()
     if not requirement or "\x00" in requirement:
         raise Validation("请输入有效的找号原话")
-    filters = service.parse_with_ai(db, requirement, glossary.load(db), include_training_examples=False)
+    with finder_usage(db, user.id):
+        filters = service.parse_with_ai(db, requirement, glossary.load(db), include_training_examples=False)
     if filters is None:
         raise Validation("AI 未配置或识别失败，请检查配置后重试")
     return {"filters": filters}
@@ -96,7 +98,8 @@ def ai_finder_glossary_supplement(
     hero = payload.hero.strip() if scope == "skin" else ""
     if scope == "skin" and not hero:
         raise Validation("请先选择一个英雄，再补充该英雄的皮肤")
-    generated = service.supplement_with_ai(db, game, payload.limit, scope, hero)
+    with finder_usage(db, user.id):
+        generated = service.supplement_with_ai(db, game, payload.limit, scope, hero)
     if generated is None:
         raise Validation("AI 未配置或生成失败，请先在 AI 设置中配置密钥")
     return glossary.merge_entries(db, generated, game, user.username, scope, hero, preview=True)
@@ -164,9 +167,10 @@ def ai_finder_search(
     row = db.scalar(select(OptionSet).where(OptionSet.code == AI_SEARCH_CODE))
     website_url = (row.description or "") if row else ""
     try:
-        filters, items, scanned, matched, ai_parsed, notice = service.search(
-            db, payload.requirement.strip(), website_url, payload.limit, payload.filters
-        )
+        with finder_usage(db, user.id):
+            filters, items, scanned, matched, ai_parsed, notice = service.search(
+                db, payload.requirement.strip(), website_url, payload.limit, payload.filters
+            )
     except client.FinderUpstreamError as error:
         # 上游故障归一化为友好提示，不暴露堆栈/内部细节。
         return FinderSearchOut(

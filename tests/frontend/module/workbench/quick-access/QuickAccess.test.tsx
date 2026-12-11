@@ -45,6 +45,14 @@ beforeEach(() => {
 });
 
 describe("QuickAccess 快捷入口", () => {
+  it("仅有微信查看权限也能从工具进入 AI 获客分析", async () => {
+    const onWorkbenchNavigate = vi.fn();
+    renderLight(<QuickAccess onWorkbenchNavigate={onWorkbenchNavigate} />, { user: "viewer" });
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "AI 获客分析" }));
+    expect(onWorkbenchNavigate).toHaveBeenCalledWith("/customers/wechat");
+    expect(screen.queryByRole("button", { name: "AI 找号" })).not.toBeInTheDocument();
+  });
+
   it.each(["押金", "工作室收支"] as const)("%s表单内容延迟挂载时不访问未连接的表单", async (kind) => {
     clearOptionSetsCache();
     seedOptionSets();

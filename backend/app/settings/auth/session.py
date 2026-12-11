@@ -61,6 +61,12 @@ def get_current_user(
         if scheme.lower() != "bearer" or not token:
             raise AuthError("登录凭证格式无效")
         payload = decode_token(token, settings=settings)
+        if payload.get("dev_only") is True and not settings.is_development:
+            raise AuthError("开发环境凭证不能用于当前环境")
+        if payload.get("purpose") in ("wechat_collector_grant", "wechat_bridge_proof"):
+            raise AuthError("授权码不能用作登录凭证")
+        if payload.get("client") == "wechat_collector" and not (request.url.path.startswith(f"{settings.api_prefix}/wechat/") or request.url.path == f"{settings.api_prefix}/auth/me"):
+            raise PermissionDenied("采集助手登录仅可访问微信采集相关功能")
         jti = payload.get("jti")
         if jti is not None and (not isinstance(jti, str) or not jti.strip()):
             raise AuthError("登录凭证内容无效")

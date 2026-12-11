@@ -5,6 +5,9 @@ import type { ReactNode } from "react";
 import { ACCESS_TOKEN_KEY, changePassword as changePasswordApi, changeUsername as changeUsernameApi, currentDevUser, currentUser as currentUserApi, login as loginApi, logout as logoutApi, setDevUser as persistDevUser } from "../api/client";
 
 export const ALL_PERMISSIONS = [
+  "wechat.read",
+  "wechat.manage",
+  "wechat.export",
   "customer.read",
   "customer.export",
   "customer.create",
@@ -42,6 +45,7 @@ export type Permission = (typeof ALL_PERMISSIONS)[number];
 export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   admin: [...ALL_PERMISSIONS],
   operator: [
+    "wechat.read", "wechat.manage", "wechat.export",
     "customer.read",
     "customer.export",
     "customer.create",
@@ -58,6 +62,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "report.export",
   ],
   finance: [
+    "wechat.read", "wechat.export",
     "finance.read",
     "cashflow.export",
     "installment.export",
@@ -72,6 +77,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "report.export",
   ],
   auditor: [
+    "wechat.read", "wechat.export",
     "finance.read",
     "cashflow.export",
     "installment.export",
@@ -83,9 +89,9 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "report.read",
     "report.export",
   ],
-  viewer: ["finance.read", "report.read", "cashflow.export", "installment.export"],
+  viewer: ["wechat.read", "wechat.export", "finance.read", "report.read", "cashflow.export", "installment.export"],
   // 普通员工保留业务录入及原有数据导出能力，不含资金、报表查看及管理权限。
-  employee: ["order.create", "customer.read", "counterparty.read", "cashflow.export", "installment.export"],
+  employee: ["wechat.read", "wechat.manage", "wechat.export", "order.create", "customer.read", "counterparty.read", "cashflow.export", "installment.export"],
 };
 
 export const DEV_ROLES: { value: string; label: string }[] = [

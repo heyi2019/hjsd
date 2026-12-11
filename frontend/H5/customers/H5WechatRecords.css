@@ -1,0 +1,42 @@
+/* 微信线索优先呈现会话、状态及操作，避免套用客户列表的四列布局。 */
+.h5-customers .wechat-conversation-records.ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell {
+  padding: var(--space-3) !important;
+}
+
+.h5-customers .wechat-conversation-records .h5-record > .h5-record__fields:first-child {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "select name name" ". customer intention" ". action action";
+  align-items: start;
+  gap: var(--space-2) var(--space-2);
+}
+
+.h5-customers .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="name"] { grid-area: name; min-width: 0; }
+.h5-customers .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="customers"] { grid-area: customer; }
+.h5-customers .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="intention"] { grid-area: intention; }
+.h5-customers .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="select"] { grid-area: select; }
+.h5-customers .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="action"] { grid-area: action; text-align: start; }
+.h5-customers .wechat-conversation-records .h5-record > .h5-record__fields:first-child > :is([data-field-key="name"], [data-field-key="select"], [data-field-key="action"]) > dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.h5-customers .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="name"] dd { font-weight: 600; line-height: 1.45; }
+.h5-customers .wechat-conversation-records .h5-record > .h5-record__fields:first-child > :is([data-field-key="customers"], [data-field-key="intention"]) :is(dt, dd) { display: inline; line-height: 1.5; }
+.h5-customers .wechat-conversation-records .h5-record > .h5-record__fields:first-child > :is([data-field-key="customers"], [data-field-key="intention"]) dt { margin-inline-end: var(--space-1); }
+.h5-customers .wechat-conversation-records .h5-record__toggle {
+  position: static;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: auto;
+  min-height: 36px;
+  font-size: var(--fs-14);
+}
+.wechat-chat-dialog .wechat-chat-messages.ui-datatable--records .ant-table-content {
+  max-height: 360px;
+  overflow-y: auto;
+}

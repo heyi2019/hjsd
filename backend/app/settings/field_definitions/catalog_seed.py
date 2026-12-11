@@ -14,6 +14,7 @@ from app.domain.form_scopes import RETIRED_FORM_SCOPES
 from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.value_labels import CASHFLOW_VALUE_LABELS, NESTED_VALUE_LABELS
+from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_STATUS_CODE
 
 SALE_PAYMENT_METHOD_OPTIONS = [
     {"value": "FULL", "label": "全款"},
@@ -279,7 +280,7 @@ _ORDER_EVENT_OPTIONS = [
 def builtin_option_set_policy() -> tuple[frozenset[str], frozenset[str]]:
     """系统词典不可删除；后端固定取值的词典不受历史 editable 标记影响。"""
     data = json.loads(zlib.decompress(base64.b64decode(_CATALOG_BLOB)))
-    builtins = frozenset(row["code"] for row in data["option_sets"]) | {"BUSINESS_PERIOD", "STUDIO_INCOME_ITEM", "GAME_REFERENCE_ARCHIVE", "OPTION_ITEM_ARCHIVE", CUSTOM_DICTIONARY_REGISTRY}
+    builtins = frozenset(row["code"] for row in data["option_sets"]) | {"BUSINESS_PERIOD", "STUDIO_INCOME_ITEM", "GAME_REFERENCE_ARCHIVE", "OPTION_ITEM_ARCHIVE", CUSTOM_DICTIONARY_REGISTRY, WECHAT_FOLLOWUP_STATUS_CODE}
     fixed = frozenset(row["code"] for row in data["option_sets"] if not row.get("editable")) | {
         "ALLOCATION_TYPE", "BUSINESS_PERIOD", "GAME_REFERENCE_ARCHIVE", "OPTION_ITEM_ARCHIVE", CUSTOM_DICTIONARY_REGISTRY,
     }
@@ -331,6 +332,11 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
     session.flush()
     existing_options = {row.code: row for row in session.scalars(select(OptionSet)).all()}
     existing_fields = {(row.order_type_code, row.field_key): row for row in session.scalars(select(OrderFormField)).all()}
+    if WECHAT_FOLLOWUP_STATUS_CODE not in existing_options:
+        followup = OptionSet(code=WECHAT_FOLLOWUP_STATUS_CODE, label="微信跟进状态", group="CUSTOMER", editable=True,
+                             options=[], created_by=actor, updated_by=actor)
+        session.add(followup)
+        existing_options[followup.code] = followup
     if "STUDIO_INCOME_ITEM" not in existing_options:
         income = OptionSet(code="STUDIO_INCOME_ITEM", label="收入科目", group="FUND", editable=True,
                            options=[], created_by=actor, updated_by=actor)

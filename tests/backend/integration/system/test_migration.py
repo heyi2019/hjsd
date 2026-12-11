@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0013"
+EXPECTED_HEAD = "0014"
 
 
 def test_merged_0013_preserves_profit_override_configuration(migration_db):
@@ -51,7 +51,7 @@ def test_merged_0013_preserves_profit_override_configuration(migration_db):
     result = _alembic(env, "upgrade", "head")
     assert result.returncode == 0, result.stderr
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0013"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == EXPECTED_HEAD
         assert "cancelled" in _column_names(engine, "pending_installment_payments")
         assert "pending_installment_cancellations" in inspect(engine).get_table_names()
         assert connection.execute(text("SELECT required FROM order_form_fields WHERE order_type_code = 'INSTCANCEL' AND field_key = 'refund_amount'")).scalar_one() is False
@@ -379,7 +379,7 @@ def test_active_migration_chain_is_single_current_baseline():
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py", "0013_consolidated_query_indexes.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py", "0013_consolidated_query_indexes.py", "0014_wechat_archive.py"]
 
 
 @pytest.mark.parametrize(("old_label", "expected_label"), [("未结算", "待跟进"), ("自定义待处理", "自定义待处理")])
@@ -629,3 +629,215 @@ def test_release_guard_detects_retired_scope_field_and_section_changes(migration
         session.commit()
     with pytest.raises(ValueError, match="配置"):
         verify_form_config(engine, current)
+
+
+def test_0014_creates_sync_task_tables_without_changing_existing_messages(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text('DROP TABLE wechat_sync_task_items'))
+        connection.execute(text('DROP TABLE wechat_sync_tasks'))
+        cid = connection.scalar(text("INSERT INTO wechat_conversations (owner_id,account,source_id,name,kind,created_by,updated_by) VALUES (1,'wx','history','历史','PRIVATE','test','test') RETURNING id"))
+        connection.execute(text("INSERT INTO wechat_messages (conversation_id,source_id,sent_at,sender,kind,content) VALUES (:cid,'1',123,'customer','text','原消息')"), {'cid': cid})
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    result = _alembic(env, 'upgrade', 'head')
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        assert {'wechat_sync_tasks', 'wechat_sync_task_items'} <= set(inspect(engine).get_table_names())
+        assert connection.scalar(text('SELECT content FROM wechat_messages WHERE conversation_id=:cid'), {'cid': cid}) == '原消息'
+        assert connection.scalar(text('SELECT version_num FROM alembic_version')) == '0014'
+
+
+def test_local_sync_task_repair_is_idempotent_and_preserves_data(migration_db, tmp_path, monkeypatch):
+    from scripts import ensure_wechat_sync_tasks as repair
+    engine, _target, _env = migration_db
+    monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _value: None)
+    backup = tmp_path / 'backup.dump'; backup.write_bytes(b'PGDMP-test-only')
+    with engine.begin() as connection:
+        connection.execute(text('DROP TABLE wechat_sync_task_items'))
+        connection.execute(text('DROP TABLE wechat_sync_tasks'))
+        cid = connection.scalar(text("INSERT INTO wechat_conversations (owner_id,account,source_id,name,kind,created_by,updated_by) VALUES (1,'wx','repair','保留','PRIVATE','test','test') RETURNING id"))
+    assert repair.ensure_schema(engine)['missing'] == ['wechat_sync_tasks', 'wechat_sync_task_items']
+    assert repair.ensure_schema(engine, apply=True, backup=backup)['missing'] == []
+    assert repair.ensure_schema(engine, apply=True, backup=backup)['missing'] == []
+    with engine.connect() as connection:
+        assert connection.scalar(text('SELECT name FROM wechat_conversations WHERE id=:cid'), {'cid': cid}) == '保留'
+
+
+def test_local_sync_task_repair_rejects_incompatible_table_without_changes(migration_db, tmp_path, monkeypatch):
+    from scripts import ensure_wechat_sync_tasks as repair
+    engine, _target, _env = migration_db
+    monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _value: None)
+    backup = tmp_path / 'backup.dump'; backup.write_bytes(b'PGDMP-test-only')
+    with engine.begin() as connection:
+        connection.execute(text('DROP TABLE wechat_sync_task_items'))
+        connection.execute(text('ALTER TABLE wechat_sync_tasks DROP COLUMN device_id'))
+    with pytest.raises(ValueError, match='字段'):
+        repair.ensure_schema(engine, apply=True, backup=backup)
+    assert 'wechat_sync_task_items' not in inspect(engine).get_table_names()
+
+
+def test_0014_initializes_existing_custom_role_wechat_permissions(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO custom_roles (code, name, permissions, is_active, is_deleted) VALUES ('CUSTOM_WX_MIG', '微信迁移角色', CAST('[\"customer.read\"]' AS json), true, false)"))
+        connection.execute(text('ALTER TABLE wechat_ai_usage DROP COLUMN operation_group'))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    result = _alembic(env, 'upgrade', 'head')
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        permissions = connection.scalar(text("SELECT permissions FROM custom_roles WHERE code='CUSTOM_WX_MIG'"))
+        assert set(permissions) == {'customer.read', 'wechat.read', 'wechat.export'}
+        assert connection.scalar(text('SELECT version_num FROM alembic_version')) == EXPECTED_HEAD
+        assert 'operation_group' in _column_names(engine, 'wechat_ai_usage')
+
+
+def test_0014_initializes_manage_for_employee_and_operator_only(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        for code in ('OPERATOR', 'EMPLOYEE', 'FINANCE'):
+            connection.execute(text("""
+                INSERT INTO custom_roles (code, name, permissions, is_active, is_deleted)
+                VALUES (:code, :code, CAST('["customer.read"]' AS json), true, false)
+                ON CONFLICT (code) DO UPDATE SET permissions = CAST('["customer.read"]' AS json)
+            """), {'code': code})
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    result = _alembic(env, 'upgrade', 'head')
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        roles = dict(connection.execute(text("SELECT code, permissions FROM custom_roles WHERE code IN ('OPERATOR', 'EMPLOYEE', 'FINANCE')")).all())
+        for code in ('OPERATOR', 'EMPLOYEE'):
+            assert set(roles[code]) == {'customer.read', 'wechat.read', 'wechat.export', 'wechat.manage'}
+        assert set(roles['FINANCE']) == {'customer.read', 'wechat.read', 'wechat.export'}
+
+
+def test_0014_followups_upgrade_preserves_existing_options_and_records(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text('DROP TABLE wechat_followups'))
+        connection.execute(text("UPDATE option_sets SET options=CAST('[{\"value\":\"custom_01\",\"label\":\"自定义状态\"}]' AS json) WHERE code='WECHAT_FOLLOWUP_STATUS'"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    first = _alembic(env, 'upgrade', 'head')
+    assert first.returncode == 0, first.stderr
+    with engine.begin() as connection:
+        cid = connection.scalar(text("INSERT INTO wechat_conversations (owner_id,account,source_id,name,kind,created_by,updated_by) VALUES (1,'wx','c','会话','PRIVATE','test','test') RETURNING id"))
+        rid = connection.scalar(text("INSERT INTO wechat_followups (conversation_id,status_code,status_label_snapshot,note,actor_user_id,created_by) VALUES (:cid,'custom_01','自定义状态','原记录',1,'test') RETURNING id"), {'cid':cid})
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    second = _alembic(env, 'upgrade', 'head')
+    assert second.returncode == 0, second.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text('SELECT note FROM wechat_followups WHERE id=:id'), {'id':rid}) == '原记录'
+        assert connection.scalar(text("SELECT options FROM option_sets WHERE code='WECHAT_FOLLOWUP_STATUS'")) == [{'value':'custom_01','label':'自定义状态'}]
+
+
+@pytest.mark.parametrize('reserved', ['__KEEP__', '__CLEAR__'])
+def test_0014_rejects_reserved_followup_codes_without_overwriting(migration_db, reserved):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE option_sets SET options=CAST(:options AS json) WHERE code='WECHAT_FOLLOWUP_STATUS'"),
+                           {'options': json.dumps([{'value':reserved,'label':'旧配置'}], ensure_ascii=False)})
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    result = _alembic(env, 'upgrade', 'head')
+    assert result.returncode != 0 and '保留编码' in result.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT options FROM option_sets WHERE code='WECHAT_FOLLOWUP_STATUS'")) == [{'value':reserved,'label':'旧配置'}]
+        assert connection.scalar(text('SELECT version_num FROM alembic_version')) == '0013'
+
+
+def test_0014_adds_lead_data_to_existing_archive_and_preserves_existing_values(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE wechat_analyses DROP COLUMN lead_data"))
+        conversation_id = connection.scalar(text("""
+            INSERT INTO wechat_conversations (owner_id, account, source_id, name, kind, created_by, updated_by)
+            VALUES (1, 'migrate', 'legacy', '旧群', 'GROUP', 'test', 'test') RETURNING id
+        """))
+        analysis_id = connection.scalar(text("""
+            INSERT INTO wechat_analyses (conversation_id, summary, evidence_ids, message_ids, manual_summary, status, kind, created_by, updated_by)
+            VALUES (:cid, '旧摘要', '[]', '[]', '人工确认', 'COMPLETE', 'BATCH_SUMMARY', 'test', 'test') RETURNING id
+        """), {'cid': conversation_id})
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    first = _alembic(env, 'upgrade', 'head')
+    assert first.returncode == 0, first.stderr
+    with engine.begin() as connection:
+        row = connection.execute(text('SELECT summary, manual_summary, lead_data FROM wechat_analyses WHERE id=:id'), {'id': analysis_id}).one()
+        assert row == ('旧摘要', '人工确认', None)
+        connection.execute(text("UPDATE wechat_analyses SET lead_data=CAST('{\"intention\":\"HIGH\"}' AS json) WHERE id=:id"), {'id': analysis_id})
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    second = _alembic(env, 'upgrade', 'head')
+    assert second.returncode == 0, second.stderr
+    with engine.connect() as connection:
+        row = connection.execute(text('SELECT summary, manual_summary, lead_data FROM wechat_analyses WHERE id=:id'), {'id': analysis_id}).one()
+        assert row == ('旧摘要', '人工确认', {'intention': 'HIGH'})
+
+
+def test_0014_adds_rule_snapshot_without_overwriting_existing_tasks(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        connection.execute(text('ALTER TABLE wechat_batch_analyses DROP COLUMN rule_snapshot'))
+        task_id = connection.scalar(text("INSERT INTO wechat_batch_analyses (owner_id, created_by, updated_by) VALUES (1, 'test', 'test') RETURNING id"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    first = _alembic(env, 'upgrade', 'head')
+    assert first.returncode == 0, first.stderr
+    with engine.begin() as connection:
+        assert connection.scalar(text('SELECT rule_snapshot FROM wechat_batch_analyses WHERE id=:id'), {'id': task_id}) is None
+        connection.execute(text('UPDATE wechat_batch_analyses SET rule_snapshot=CAST(:snapshot AS json) WHERE id=:id'), {'id': task_id, 'snapshot': '{"revision":1,"business_types":[]}'})
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    second = _alembic(env, 'upgrade', 'head')
+    assert second.returncode == 0, second.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text('SELECT rule_snapshot FROM wechat_batch_analyses WHERE id=:id'), {'id': task_id}) == {'revision': 1, 'business_types': []}
+
+
+def test_0014_adds_batch_input_snapshot_without_changing_existing_progress(migration_db):
+    engine, _target, env = migration_db
+    with engine.begin() as connection:
+        for column in ('input_snapshot', 'summary_analysis_id', 'analysis_model'):
+            connection.execute(text(f'ALTER TABLE wechat_batch_analysis_items DROP COLUMN {column}'))
+        cid = connection.scalar(text("INSERT INTO wechat_conversations (owner_id,account,source_id,name,kind,created_by,updated_by) VALUES (1,'wx','legacy','旧会话','PRIVATE','test','test') RETURNING id"))
+        bid = connection.scalar(text("INSERT INTO wechat_batch_analyses (owner_id,created_by,updated_by) VALUES (1,'test','test') RETURNING id"))
+        iid = connection.scalar(text("INSERT INTO wechat_batch_analysis_items (batch_id,conversation_id,max_message_id,cursor,part_ids,total,processed,status) VALUES (:bid,:cid,12,8,'[7]',12,8,'RUNNING') RETURNING id"), {'bid': bid, 'cid': cid})
+        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
+    result = _alembic(env, 'upgrade', 'head')
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        row = connection.execute(text('SELECT cursor,part_ids,processed,status,input_snapshot,summary_analysis_id,analysis_model FROM wechat_batch_analysis_items WHERE id=:id'), {'id': iid}).one()
+        assert row == (8, [7], 8, 'RUNNING', None, None, None)
+        fks = inspect(connection).get_foreign_keys('wechat_batch_analysis_items')
+        assert any(fk['constrained_columns'] == ['summary_analysis_id'] and fk['referred_table'] == 'wechat_analyses'
+                   and fk['options'].get('ondelete') == 'SET NULL' for fk in fks)
+
+
+def test_local_batch_snapshot_repair_checks_then_adds_columns_without_changing_tasks(migration_db, monkeypatch, tmp_path):
+    from scripts import ensure_wechat_batch_snapshot as repair
+    engine, _target, _env = migration_db
+    monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _url: None)
+    backup = tmp_path / 'test.dump'
+    backup.write_bytes(b'PGDMP-test-marker')  # 仅测试门禁，实际备份须单独验证恢复。
+    with engine.begin() as connection:
+        for column in ('input_snapshot', 'summary_analysis_id', 'analysis_model'):
+            connection.execute(text(f'ALTER TABLE wechat_batch_analysis_items DROP COLUMN {column}'))
+        cid = connection.scalar(text("INSERT INTO wechat_conversations (owner_id,account,source_id,name,kind,created_by,updated_by) VALUES (1,'wx','patch','旧会话','PRIVATE','test','test') RETURNING id"))
+        bid = connection.scalar(text("INSERT INTO wechat_batch_analyses (owner_id,created_by,updated_by) VALUES (1,'test','test') RETURNING id"))
+        iid = connection.scalar(text("INSERT INTO wechat_batch_analysis_items (batch_id,conversation_id,max_message_id,cursor,part_ids,total,processed,status) VALUES (:bid,:cid,12,8,'[7]',12,8,'RUNNING') RETURNING id"), {'bid': bid, 'cid': cid})
+    assert repair.ensure_schema(engine)['missing'] == ['input_snapshot', 'summary_analysis_id', 'analysis_model']
+    assert 'input_snapshot' not in _column_names(engine, 'wechat_batch_analysis_items')
+    assert repair.ensure_schema(engine, apply=True, backup=backup)['missing'] == []
+    assert repair.ensure_schema(engine, apply=True, backup=backup)['missing'] == []
+    with engine.connect() as connection:
+        assert connection.execute(text('SELECT cursor,part_ids,processed,status FROM wechat_batch_analysis_items WHERE id=:id'), {'id': iid}).one() == (8, [7], 8, 'RUNNING')
+        assert connection.scalar(text('SELECT version_num FROM alembic_version')) == '0014'
+
+
+def test_local_batch_snapshot_repair_rejects_incompatible_existing_column(migration_db, monkeypatch, tmp_path):
+    from scripts import ensure_wechat_batch_snapshot as repair
+    engine, _target, _env = migration_db
+    monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _url: None)
+    backup = tmp_path / 'test.dump'
+    backup.write_bytes(b'PGDMP-test-marker')
+    with engine.begin() as connection:
+        connection.execute(text('ALTER TABLE wechat_batch_analysis_items DROP COLUMN analysis_model'))
+        connection.execute(text('ALTER TABLE wechat_batch_analysis_items DROP COLUMN input_snapshot'))
+        connection.execute(text('ALTER TABLE wechat_batch_analysis_items ADD COLUMN input_snapshot TEXT'))
+    with pytest.raises(ValueError):
+        repair.ensure_schema(engine, apply=True, backup=backup)
+    assert 'analysis_model' not in _column_names(engine, 'wechat_batch_analysis_items')

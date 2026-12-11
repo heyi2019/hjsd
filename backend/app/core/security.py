@@ -39,6 +39,9 @@ def configured_role_name(code: str, name: str) -> str:
 OWNER_SCOPE_ORDER: tuple[str, ...] = ("SELF", "TEAM", "ALL")
 OWNER_SCOPES: frozenset[str] = frozenset(OWNER_SCOPE_ORDER)
 
+PERM_WECHAT_READ = "wechat.read"
+PERM_WECHAT_EXPORT = "wechat.export"
+PERM_WECHAT_MANAGE = "wechat.manage"
 PERM_CUSTOMER_READ = "customer.read"
 PERM_CUSTOMER_EXPORT = "customer.export"
 PERM_CUSTOMER_CREATE = "customer.create"
@@ -71,6 +74,9 @@ PERM_OPTION_SET_MANAGE = "option-set.manage"
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(
     {
+        PERM_WECHAT_READ,
+        PERM_WECHAT_EXPORT,
+        PERM_WECHAT_MANAGE,
         PERM_CUSTOMER_READ,
         PERM_CUSTOMER_EXPORT,
         PERM_CUSTOMER_CREATE,
@@ -165,6 +171,13 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         }
     ),
 }
+
+
+# 所有内置岗位默认可查看与导出微信资料；自定义岗位由配置决定。
+for _role in ROLE_PERMISSIONS:
+    ROLE_PERMISSIONS[_role] = ROLE_PERMISSIONS[_role] | frozenset({PERM_WECHAT_READ, PERM_WECHAT_EXPORT})
+for _role in (ROLE_OPERATOR, ROLE_EMPLOYEE):
+    ROLE_PERMISSIONS[_role] = ROLE_PERMISSIONS[_role] | frozenset({PERM_WECHAT_MANAGE})
 
 
 @dataclass(frozen=True)

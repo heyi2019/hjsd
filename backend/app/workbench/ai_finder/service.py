@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.options import OptionSet
+from app.shared.ai_usage import finder_event
 from app.settings.ai_configuration import CODE as AI_CONFIG_CODE, cipher
 from app.workbench.ai_finder import client, glossary, image_proxy, matching, samples
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderFilters, FinderItem, PropertyPair
@@ -105,9 +106,15 @@ def _call_llm_json(
             method="POST",
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         )
+        finder_event('start', model=model)
         try:
             with _LLM_OPENER.open(request, timeout=20) as response:
                 payload = json.loads(response.read(65536))
+        except Exception:
+            finder_event('unknown')
+            continue
+        finder_event('response', payload)
+        try:
             if payload['choices'][0].get('finish_reason') == 'length':
                 current_limit = payload_body['max_tokens']
                 payload_body['max_tokens'] = max(current_limit, min(current_limit * 2, 4000))

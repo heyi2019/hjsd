@@ -388,3 +388,114 @@ def test_create_user_invalid_owner_scope_rejected(client: TestClient):
     )
     assert response.status_code == 422
     assert response.json()["message"] == "无效数据范围"
+
+
+def test_collector_login_expiry_is_configurable_without_changing_web_session(seeded_client, seeded_db, headers, viewer_headers):
+    from app.core.tokens import decode_token, hash_password
+    from app.domain.users import User
+    seeded_db.add(User(username='collector-test', display_name='采集测试', password_hash=hash_password('password123'), role='ADMIN', owner_scope='ALL', is_active=True, must_change_password=False))
+    seeded_db.commit()
+    config = seeded_client.get('/api/auth/collector-settings', headers=headers)
+    assert config.status_code == 200 and config.json()['hours'] == 72
+    data = {'username': 'collector-test', 'password': 'password123'}
+    first = seeded_client.post('/api/auth/login', json=data, headers={'X-ERP-Client': 'wechat-collector'})
+    assert first.status_code == 200
+    first_token = first.json()['access_token']
+    first_payload = decode_token(first_token)
+    assert first_payload['exp'] - first_payload['iat'] == 72 * 3600
+    payload = {'hours': 48, 'expected_hours': 72}
+    assert seeded_client.put('/api/auth/collector-settings', json=payload, headers=viewer_headers).status_code == 403
+    assert seeded_client.put('/api/auth/collector-settings', json=payload, headers=headers).status_code == 200
+    assert seeded_client.put('/api/auth/collector-settings', json=payload, headers=headers).status_code == 409
+    assert seeded_client.put('/api/auth/collector-settings', json={'hours': 0, 'expected_hours': 48}, headers=headers).status_code == 422
+    assert seeded_client.get('/api/auth/me', headers={'Authorization': 'Bearer ' + first_token}).status_code == 200
+    web = seeded_client.post('/api/auth/login', json=data)
+    collector = seeded_client.post('/api/auth/login', json=data, headers={'X-ERP-Client': 'wechat-collector'})
+    assert web.status_code == collector.status_code == 200
+    web_payload, collector_payload = decode_token(web.json()['access_token']), decode_token(collector.json()['access_token'])
+    assert collector_payload['exp'] - collector_payload['iat'] == 48 * 3600
+    from app.core.settings import get_settings
+    assert web_payload['exp'] - web_payload['iat'] == get_settings().access_token_expire_minutes * 60
+    auth = {'Authorization': 'Bearer ' + collector.json()['access_token']}
+    assert seeded_client.get('/api/auth/me', headers=auth).status_code == 200
+    assert seeded_client.get('/api/wechat/conversations', headers=auth).status_code == 200
+    assert seeded_client.get('/api/orders', headers=auth).status_code == 403
+
+
+def test_collector_web_handoff_is_bound_to_verifier_and_single_use(seeded_client, seeded_db, headers, viewer_headers):
+    import base64
+    import hashlib
+    from app.core.tokens import decode_token, hash_password
+    from app.domain.users import User
+    seeded_db.add(User(username='handoff-test', display_name='授权测试', password_hash=hash_password('password123'), role='ADMIN', owner_scope='ALL', is_active=True, must_change_password=False))
+    seeded_db.commit()
+    login = seeded_client.post('/api/auth/login', json={'username':'handoff-test', 'password':'password123'})
+    assert login.status_code == 200
+    web = {'Authorization': 'Bearer ' + login.json()['access_token']}
+    verifier = 'a' * 64
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
+    assert seeded_client.post('/api/auth/collector-grants', json={'challenge':challenge}, headers=viewer_headers).status_code == 403
+    grant = seeded_client.post('/api/auth/collector-grants', json={'challenge':challenge}, headers=web)
+    assert grant.status_code == 200, grant.text
+    code = grant.json()['code']
+    assert seeded_client.get('/api/auth/me', headers={'Authorization':'Bearer ' + code}).status_code == 401
+    assert seeded_client.post('/api/auth/collector-exchange', json={'code':code, 'verifier':'b' * 64}).status_code == 401
+    exchange = seeded_client.post('/api/auth/collector-exchange', json={'code':code, 'verifier':verifier})
+    assert exchange.status_code == 200, exchange.text
+    token = exchange.json()['access_token']
+    payload = decode_token(token)
+    assert payload['client'] == 'wechat_collector' and payload['exp'] - payload['iat'] == 72 * 3600
+    assert seeded_client.get('/api/auth/me', headers={'Authorization':'Bearer ' + token}).json()['username'] == 'handoff-test'
+    assert seeded_client.get('/api/orders', headers={'Authorization':'Bearer ' + token}).status_code == 403
+    assert seeded_client.post('/api/auth/collector-exchange', json={'code':code, 'verifier':verifier}).status_code == 401
+
+
+def test_collector_grant_uses_the_real_development_account_without_elevating_its_permissions(seeded_client, seeded_db, headers):
+    import base64
+    import hashlib
+    from app.core.tokens import decode_token, encode_token, hash_password
+    from app.domain.users import User
+    account = seeded_db.get(User, 1)
+    if account is None:
+        account = User(id=1, username='development-actual-user', display_name='测试用户', password_hash=hash_password('password123'), role='ADMIN', owner_scope='ALL', is_active=True, must_change_password=False)
+        seeded_db.add(account)
+    else:
+        account.username = 'development-actual-user'; account.role = 'ADMIN'; account.is_active = True; account.must_change_password = False
+    seeded_db.commit()
+    verifier = 'x' * 64
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
+    grant = seeded_client.post('/api/auth/collector-grants', json={'challenge': challenge}, headers=headers)
+    assert grant.status_code == 200, grant.text
+    exchange = seeded_client.post('/api/auth/collector-exchange', json={'code': grant.json()['code'], 'verifier': verifier})
+    assert exchange.status_code == 200 and exchange.json()['username'] == 'development-actual-user'
+    assert decode_token(exchange.json()['access_token'])['dev_only'] is True
+    production = Settings(app_env='production', jwt_secret_key='test-production-secret-0123456789-abcdef')
+    production_token = encode_token({'sub': '1', 'username': 'development-actual-user', 'dev_only': True, 'client': 'wechat_collector'}, settings=production)
+    with pytest.raises(AuthError):
+        get_current_user(request=None, authorization=f'Bearer {production_token}', x_dev_user=None, settings=production, db=seeded_db)
+    account.role = 'VIEWER'; seeded_db.commit()
+    denied = seeded_client.post('/api/auth/collector-grants', json={'challenge': challenge}, headers=headers)
+    assert denied.status_code == 403
+
+
+def test_collector_bridge_proof_binds_the_current_account_and_challenge(seeded_client, seeded_db):
+    from app.core.tokens import hash_password
+    from app.domain.users import User
+    for name in ('bridge-alice', 'bridge-bob'):
+        seeded_db.add(User(username=name, display_name=name, password_hash=hash_password('password123'), role='ADMIN', owner_scope='ALL', is_active=True, must_change_password=False))
+    seeded_db.commit()
+    def login(name, collector=False):
+        response = seeded_client.post('/api/auth/login', json={'username': name, 'password': 'password123'}, headers={'X-ERP-Client': 'wechat-collector'} if collector else {})
+        assert response.status_code == 200
+        return {'Authorization': 'Bearer ' + response.json()['access_token']}
+    collector, alice, bob = login('bridge-alice', True), login('bridge-alice'), login('bridge-bob')
+    challenge = 'a' * 43
+    assert seeded_client.post('/api/wechat/bridge-proof', json={'challenge': challenge}, headers=alice).status_code == 403
+    proof = seeded_client.post('/api/wechat/bridge-proof', json={'challenge': challenge}, headers=collector)
+    assert proof.status_code == 200
+    token = proof.json()['proof']
+    assert seeded_client.get('/api/auth/me', headers={'Authorization': 'Bearer ' + token}).status_code == 401
+    assert seeded_client.post('/api/auth/logout', headers={'Authorization': 'Bearer ' + token}).status_code == 401
+    assert seeded_client.post('/api/wechat/bridge-verify', json={'proof': token, 'challenge': challenge}, headers=bob).status_code == 401
+    assert seeded_client.post('/api/wechat/bridge-verify', json={'proof': token, 'challenge': 'b' * 43}, headers=alice).status_code == 401
+    assert seeded_client.post('/api/wechat/bridge-verify', json={'proof': token, 'challenge': challenge}, headers=alice).status_code == 200

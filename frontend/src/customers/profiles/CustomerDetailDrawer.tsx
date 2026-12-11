@@ -2,6 +2,7 @@ import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
+import { useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
 import { customersApi } from "../../shared/api/customers.api";
@@ -12,7 +13,7 @@ import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
-import { DataTable, ErrorBanner, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
+import { DataTable, ErrorBanner, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import "@h5/customers/H5CustomerDetail.css";
 
@@ -38,6 +39,7 @@ export function CustomerDetailDrawer({
   onRequestEdit: (target: Customer) => void;
 }) {
   const mobile = useH5Viewport();
+  const navigate = useNavigate();
   const request = useLatestRequest();
   const [state, setState] = useState<{
     selection: CustomerDetailSelection;
@@ -91,6 +93,7 @@ export function CustomerDetailDrawer({
               <Descriptions.Item label="创建操作人">{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
               <Descriptions.Item label="备注" span={inline ? 2 : mobile ? 1 : 2}>{customer.note || "-"}</Descriptions.Item>
             </Descriptions>
+            <PermissionGate permission="customer.read"><PermissionButton permission="wechat.read" onClick={() => { request.invalidate(); setState(null); onClose(); navigate(`/customers/wechat?customer_id=${customer.id}`); }}>查看关联微信</PermissionButton></PermissionGate>
             <h3 className="ui-title-spaced customer-detail__section-title">
               扩展字段
             </h3>

@@ -1,0 +1,112 @@
+import { Alert, Input, Space, Typography } from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { normalizeError } from "../../shared/api/client";
+import type { CustomerOption } from "../../shared/api/customers.api";
+import type { OptionItem } from "../../shared/api/types/common";
+import { wechatApi, type WechatFollowup, type WechatFollowupPage } from "../../shared/api/wechat.api";
+import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
+import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { formatDateTimeMinute } from "../../shared/lib/format";
+import { DataTable } from "../../shared/ui/DataTable";
+import { PermissionButton } from "../../shared/ui/PermissionButton";
+import { Select } from "../../shared/ui/Select";
+import { HelpHint } from "../../shared/ui/HelpHint";
+
+const KEEP = "__KEEP__";
+const CLEAR = "__CLEAR__";
+const PAGE_SIZE = 50;
+
+export function WechatFollowupPanel({ conversationId, canManage, canReadCustomers, customerIds, customers, statuses, statusesError, onReloadStatuses, onPendingChange, onSaved, initialCustomerId }: {
+  conversationId: number; canManage: boolean; canReadCustomers: boolean; customerIds: number[]; initialCustomerId?: number;
+  customers: CustomerOption[]; statuses: OptionItem[] | null; statusesError: string; onReloadStatuses: () => void; onPendingChange: (pending: boolean) => void; onSaved: () => void;
+}) {
+  const [customerId, setCustomerId] = useState<number | null>(() => canReadCustomers && initialCustomerId !== undefined && customerIds.includes(initialCustomerId) ? initialCustomerId : null);
+  const [page, setPage] = useState(1);
+  const [history, setHistory] = useState<WechatFollowupPage | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [status, setStatus] = useState(KEEP);
+  const session = useRequestSession(`${conversationId}:${customerId ?? "conversation"}`);
+  const request = useLatestRequest();
+  const action = useAsyncAction();
+  const draft = useIdempotencyDraft();
+  const scope = customerIds.join(",");
+
+  useEffect(() => {
+    if (customerId !== null && (!canReadCustomers || !customerIds.includes(customerId))) setCustomerId(null);
+  }, [canReadCustomers, customerId, scope]);
+  const load = useCallback(async (targetPage: number) => {
+    const token = session.current(); const requestToken = request.start();
+    setLoading(true); setError("");
+    try {
+      const result = await wechatApi.followups(conversationId, { limit: PAGE_SIZE, offset: (targetPage - 1) * PAGE_SIZE, ...(customerId === null ? {} : { customer_id: customerId }) });
+      if (session.isCurrent(token) && request.isCurrent(requestToken)) setHistory(result);
+    } catch (err) {
+      if (session.isCurrent(token) && request.isCurrent(requestToken)) setError(normalizeError(err).message);
+    } finally {
+      if (session.isCurrent(token) && request.isCurrent(requestToken)) setLoading(false);
+    }
+  }, [conversationId, customerId, request, session]);
+  useEffect(() => {
+    setPage(1); setHistory(null); setNote(""); setStatus(KEEP); action.clearError(); draft.reset();
+    void load(1);
+  }, [conversationId, customerId, load, action.clearError]);
+
+  const updateScope = (value: string | number) => {
+    if (action.isPending()) return;
+    setCustomerId(value === "conversation" ? null : Number(value));
+  };
+  const save = async () => {
+    if (!history || !canManage || action.isPending()) return;
+    const trimmed = note.trim();
+    const changeStatus = status !== KEEP;
+    const nextStatus = status === CLEAR ? null : status;
+    if (!trimmed && (!changeStatus || nextStatus === history.current_status_code)) return;
+    const token = session.current();
+    onPendingChange(true);
+    try {
+      await action.run(async () => {
+        await wechatApi.createFollowup(conversationId, {
+          customer_id: customerId, expected_latest_id: history.latest_id, change_status: changeStatus,
+          ...(changeStatus ? { status_code: nextStatus } : {}), ...(trimmed ? { note: trimmed } : {}),
+        }, draft.get().key);
+        if (!session.isCurrent(token)) return;
+        draft.reset(); setNote(""); setStatus(KEEP); setPage(1);
+        await load(1);
+        if (session.isCurrent(token)) onSaved();
+      });
+    } finally { onPendingChange(false); }
+  };
+  const currentStatus = history?.current_status_label ?? history?.current_status_code ?? "未设置";
+  const changed = status !== KEEP && (status === CLEAR ? null : status) !== (history?.current_status_code ?? null);
+  return <section aria-label="人工跟进" className="ui-stack">
+    <Space><Typography.Text strong>人工跟进</Typography.Text><HelpHint label="人工跟进">人工记录与 AI 建议分开保存；群内各客户单独跟进。</HelpHint></Space>
+    {canReadCustomers && customerIds.length > 0 ? <Select aria-label="跟进对象" value={customerId ?? "conversation"} disabled={action.pending} onChange={updateScope} options={[
+      { value: "conversation", label: "会话整体 / 待关联" },
+      ...customerIds.map((id) => { const customer = customers.find((item) => item.id === id); return { value: id, label: customer ? `${customer.customer_no} ${customer.display_name}` : `客户 #${id}` }; }),
+    ]} /> : <Typography.Text>会话整体 / 待关联</Typography.Text>}
+    {!canReadCustomers && customerIds.length > 0 && <Typography.Text type="secondary">客户跟进需要客户查看权限。</Typography.Text>}
+    {statusesError && <Alert type="error" showIcon message={`跟进状态加载失败：${statusesError}`} action={<PermissionButton permission="wechat.read" onClick={onReloadStatuses}>重新加载状态</PermissionButton>} />}
+    {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => { draft.reset(); void load(page); }}>重新加载跟进记录</PermissionButton>} />}
+    {action.error && <Alert type="error" showIcon message={action.error.message} action={<PermissionButton permission="wechat.read" onClick={() => { draft.reset(); void load(page); }}>刷新记录</PermissionButton>} />}
+    <Typography.Text>当前人工状态：{history ? currentStatus : "加载中"}</Typography.Text>
+    {canManage && <div className="ui-stack">
+      <Select aria-label="更改跟进状态" value={status} disabled={!history || !statuses || loading || action.pending} onChange={(value) => { draft.reset(); setStatus(String(value)); }} options={[
+        { value: KEEP, label: "保持当前状态" }, { value: CLEAR, label: "清空状态" },
+        ...(statuses ?? []).filter((item) => !item.disabled).map((item) => ({ value: item.value, label: item.label })),
+      ]} />
+      <Input.TextArea aria-label="跟进内容" value={note} maxLength={2000} disabled={!history || loading || action.pending} onChange={(event) => { draft.reset(); setNote(event.target.value); }} placeholder="记录沟通结果或下一步" />
+      <PermissionButton permission="wechat.manage" type="primary" loading={action.pending} disabled={!history || loading || (!note.trim() && !changed)} onClick={() => void save()}>添加跟进</PermissionButton>
+    </div>}
+    <DataTable<WechatFollowup> rowKey="id" rows={history?.items ?? []} loading={loading} page={page} pageSize={PAGE_SIZE} total={history?.total ?? 0}
+      onPageChange={(value) => { setPage(value); void load(value); }} controlledPaging h5Summary={["created_at", "status", "note"]} columns={[
+        { title: "时间", dataIndex: "created_at", render: (value: string) => formatDateTimeMinute(value) },
+        { title: "操作人", dataIndex: "created_by" },
+        { title: "跟进状态", key: "status", render: (_, item) => item.status_label ?? item.status_code ?? "未设置" },
+        { title: "跟进内容", dataIndex: "note", render: (value: string | null) => value || "—" },
+        { title: "历史归属", key: "customer", render: (_, item) => item.customer_id !== null && item.customer_id !== customerId ? `客户 #${item.customer_id}（历史关联）` : "—" },
+      ]} />
+  </section>;
+}

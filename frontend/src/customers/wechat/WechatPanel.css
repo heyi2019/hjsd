@@ -1,0 +1,150 @@
+.wechat-conversation-records:not(.ui-datatable--records) .ant-table-tbody > tr > td:is(.wechat-conversation-records__name, .wechat-conversation-records__account, .wechat-conversation-records__text) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wechat-conversation-records:not(.ui-datatable--records) .ant-table-tbody > tr > td.wechat-conversation-records__name {
+  min-width: 120px;
+  max-width: 180px;
+}
+
+.wechat-conversation-records:not(.ui-datatable--records) .ant-table-tbody > tr > td.wechat-conversation-records__account {
+  min-width: 110px;
+  max-width: 150px;
+}
+
+.wechat-conversation-records:not(.ui-datatable--records) .ant-table-tbody > tr > td.wechat-conversation-records__text {
+  min-width: 140px;
+  max-width: 200px;
+}
+
+.wechat-conversation-records:not(.ui-datatable--records) .wechat-conversation-records__text-content {
+  max-height: 6em;
+  overflow-y: auto;
+}
+
+.wechat-chat-dialog {
+  top: var(--space-5);
+}
+
+.wechat-chat-dialog__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-inline-end: 80px;
+}
+
+.wechat-chat-dialog__title > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wechat-chat-dialog__fullscreen {
+  position: absolute;
+  top: 0;
+  right: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 56px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.wechat-chat-dialog__fullscreen:hover {
+  color: var(--color-primary);
+}
+
+.wechat-chat-dialog__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.wechat-chat-dialog__customers {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 1 360px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wechat-chat-dialog__customers > .ant-typography {
+  flex: none;
+}
+
+.wechat-chat-dialog__customers > .ant-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.wechat-chat-dialog .ant-modal-body {
+  max-height: calc(100dvh - 160px);
+  overflow-y: auto;
+}
+
+.wechat-chat-dialog--fullscreen {
+  top: 0;
+  max-width: 100vw;
+  margin: 0;
+  padding-bottom: 0;
+}
+
+.wechat-chat-dialog--fullscreen .ant-modal-content {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  border-radius: 0;
+}
+
+.wechat-chat-dialog--fullscreen .ant-modal-body {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
+.wechat-chat-dialog .wechat-chat-messages .ant-table-tbody > tr > td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wechat-chat-dialog .wechat-chat-messages .ant-table-tbody > tr > td.wechat-chat-messages__time {
+  white-space: nowrap;
+}
+
+.wechat-analysis-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.wechat-analysis-card__summary,
+.wechat-analysis-card__source p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wechat-analysis-card__evidence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wechat-analysis-card__source {
+  padding: var(--space-2);
+  border-inline-start: 2px solid var(--color-primary);
+}
+.wechat-conversation-records:not(.ui-datatable--records) .ant-table-tbody > tr > td {
+  vertical-align: top;
+}

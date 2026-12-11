@@ -146,6 +146,24 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_inventory_stats.py": "B05",
     "test_inventory_offsale_atomic.py": "B06",
     "test_inventory_offsale_concurrency.py": "B06",
+    "test_wechat_sync_scope.py": "C01",
+    "test_wechat_input_fingerprint.py": "C01",
+    "test_wechat_analysis_input.py": "C01",
+    "test_wechat_image_v2.py": "C01",
+    "test_sync_checkpoint.py": "C01",
+    "test_auto_sync.py": "C01",
+    "test_ensure_wechat_followups.py": "C01",
+    "test_wechat_deepseek.py": "C01",
+    "test_wechat_ai.py": "C01",
+    "test_wechat_batch_ai.py": "C01",
+    "test_wechat_lead_rules.py": "C01",
+    "test_wechat_followups.py": "C01",
+    "test_wechat_collector_bridge.py": "C01",
+    "test_collector.py": "C01",
+    "test_login_session.py": "C01",
+    "test_web_bridge.py": "C01",
+    "test_web_controller.py": "C01",
+    "test_wechat_ingestion.py": "C01",
     "test_leads_contract.py": "C01",
     "test_list_columns.py": "F03",
     "test_list_custom_columns.py": "F03",
@@ -262,6 +280,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
 # 未登记的文件落 SYS12，并在生成期可见（不会静默串号）。
 # ---------------------------------------------------------------------------
 E2E_FILE_TO_FUNC: dict[str, str] = {
+    "wechat-association.spec.ts": "C01",  # 微信会话关联客户及记录展示
     "profit-start-date.spec.ts": "F01",    # 分润起算日期的设置和保存
     "auth-login.spec.ts": "SYS01",            # 真后端账号密码登录、JWT、越权 401
     "role-switch.spec.ts": "SYS01",           # DEV 态角色切换与导航权限门
@@ -366,6 +385,19 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "ConfigurableField.rules.test.tsx": "B09",
     "ConfigurableField.display.test.tsx": "B09",
     "formSections.test.tsx":               "B09",
+    "WechatPanel.test.tsx": "C01",
+    "WechatCollectorControls.test.tsx": "C01",
+    "WechatCollectorBridge.test.ts": "C01",
+    "ServiceWorker.test.ts": "SYS07",
+    "WechatAutoAnalysisSettings.test.tsx": "C01",
+    "WechatBatchAnalysis.test.tsx": "C01",
+    "WechatSyncHistory.test.tsx": "C01",
+    "WechatAttachments.test.tsx": "C01",
+    "WechatMedia.test.tsx": "C01",
+    "WechatRecognitionSettings.test.tsx": "C01",
+    "WechatAiUsagePanel.test.tsx": "C01",
+    "WechatCollectorSessionSettings.test.tsx": "C01",
+    "WechatPermissions.test.ts": "C01",
     "CustomerLeadPanel.test.tsx":          "C01",
     "CustomersPage.test.tsx":              "C01",
     "CustomersPage.contacts.test.tsx": "C01",

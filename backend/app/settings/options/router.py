@@ -10,11 +10,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import AppError, Conflict, ErrorCode, Validation
+from app.core.errors import AppError, Conflict, ErrorCode, PermissionDenied, Validation
 from app.shared.business_period import PERIOD_CONFIG_CODE, schedule_payroll_period_change
 from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
 from app.core.security import (
     PERM_OPTION_SET_MANAGE,
+    PERM_WECHAT_READ,
+    PERM_WECHAT_MANAGE,
     CurrentUser,
 )
 from app.settings.auth.session import (
@@ -30,7 +32,7 @@ from app.settings.options import schemas
 from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
 from app.settings.ai_configuration import CODE as AI_CONFIGURATION_CODE
 from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE as AI_SEARCH_CONFIGURATION_CODE
-from app.shared.fixed_option_codes import AI_FINDER_INTERNAL_CODES
+from app.shared.fixed_option_codes import AI_FINDER_INTERNAL_CODES, WECHAT_INTERNAL_CODES, WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 from app.settings.options.output import option_set_output
 from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories
 from app.shared.reminder_config import INVENTORY_AGE_LEVEL_KEYS, REMINDER_SWITCH_KEYS, validate_reminder_options
@@ -47,6 +49,7 @@ MANAGED_OPTION_CODES = frozenset({
     "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM", "STUDIO_INCOME_ITEM", "COUNTERPARTY_TYPE",
 })
 OPTION_CAPABILITIES = {
+    WECHAT_FOLLOWUP_STATUS_CODE: frozenset({"disable"}),
     "LEAD_TYPE": frozenset({"disable", "default"}),
     "CUSTOMER_SOURCE": frozenset({"disable", "default"}),
     "COUNTERPARTY_TYPE": frozenset({"disable", "default"}),
@@ -58,6 +61,11 @@ OPTION_CAPABILITIES = {
     "STUDIO_EXPENSE_ITEM": frozenset({"disable", "default"}),
     "STUDIO_INCOME_ITEM": frozenset({"disable", "default"}),
 }
+
+
+def _check_wechat_followup_settings_access(code: str, user: CurrentUser) -> None:
+    if code == WECHAT_FOLLOWUP_STATUS_CODE and not (user.has(PERM_WECHAT_READ) and user.has(PERM_WECHAT_MANAGE)):
+        raise PermissionDenied("修改微信跟进状态需要微信查看和维护权限")
 
 
 def _validate_options(options: list[schemas.OptionItem], *, allow_duplicate_labels: bool = False) -> list[dict]:
@@ -83,7 +91,7 @@ def _audit_snapshot(row: OptionSet) -> dict:
 
 
 def _locked_option_set(db: Session, code: str) -> OptionSet:
-    if code in AI_FINDER_INTERNAL_CODES or code in {AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
+    if code in AI_FINDER_INTERNAL_CODES or code in WECHAT_INTERNAL_CODES or code in {AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
         raise Validation("AI 配置请通过专用接口维护")
     db.flush()
     row = db.scalar(select(OptionSet).where(OptionSet.code == code)
@@ -99,7 +107,8 @@ def create_option_set(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = _write_access,
 ) -> schemas.OptionSetOut:
-    if payload.code in AI_FINDER_INTERNAL_CODES or payload.code in {BUSINESS_DICTIONARY_TEXT, AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
+    _check_wechat_followup_settings_access(payload.code, user)
+    if payload.code in AI_FINDER_INTERNAL_CODES or payload.code in WECHAT_INTERNAL_CODES or payload.code in {BUSINESS_DICTIONARY_TEXT, AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
         raise Validation("业务字典说明请通过专用入口维护")
     if payload.code == COMPANY_PROFIT_CODE:
         raise Validation("请通过公司分润设置修改")
@@ -143,6 +152,7 @@ def update_option_set(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = _write_access,
 ) -> schemas.OptionSetOut:
+    _check_wechat_followup_settings_access(code, user)
     if code == BUSINESS_DICTIONARY_TEXT:
         raise Validation("业务字典说明请通过专用入口维护")
     if code == CUSTOM_DICTIONARY_REGISTRY:
@@ -188,6 +198,8 @@ def update_option_set(
         row.editable = payload.editable
     if payload.options is not None:
         incoming = _validate_options(payload.options, allow_duplicate_labels=code == REMINDER_CODE)
+        if code == WECHAT_FOLLOWUP_STATUS_CODE and any(item['value'] in WECHAT_FOLLOWUP_RESERVED_CODES for item in incoming):
+            raise Validation('跟进状态不能使用保留编码')
         if code == REMINDER_CODE:
             allowed = REMINDER_SWITCH_KEYS | INVENTORY_AGE_LEVEL_KEYS | {"inventory_aging_days", "profit_start_date"}
             if any(item["value"] not in allowed for item in incoming):
@@ -225,6 +237,8 @@ def update_option_set(
                 used = used_counterparty_types(db)
                 if any(item.get("value") in used for item in removed):
                     raise Validation("合作方类型已有档案使用，不能删除；可选择停用")
+            if removed and code == WECHAT_FOLLOWUP_STATUS_CODE:
+                raise Validation("跟进状态不能删除；可选择停用")
             archive_option_items(db, code, removed, actor=user.username)
         else:
             # 死枚举（editable=False）：值集合受 DB CHECK / domain/enums.py 约束，
@@ -269,6 +283,7 @@ def create_option_item(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = _write_access,
 ) -> schemas.OptionSetOut:
+    _check_wechat_followup_settings_access(code, user)
     if code == BUSINESS_DICTIONARY_TEXT:
         raise Validation("业务字典说明请通过专用入口维护")
     row = _locked_option_set(db, code)
@@ -318,6 +333,7 @@ def delete_option_set(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = _write_access,
 ) -> Response:
+    _check_wechat_followup_settings_access(code, user)
     if code == BUSINESS_DICTIONARY_TEXT:
         raise Validation("业务字典说明请通过专用入口维护")
     if code == COMPANY_PROFIT_CODE:

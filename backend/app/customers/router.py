@@ -6,11 +6,19 @@
 """
 from fastapi import APIRouter
 
+from .wechat.router import router as wechat_router
+from .wechat.ai_router import router as wechat_ai_router
+from .wechat.sync_task_router import router as wechat_sync_task_router
+from .wechat.bridge_router import router as wechat_bridge_router
 from .counterparty.counterparties_router import router as counterparties_router
 from .profiles.customers_router import router as customers_router
 from .leads.leads_router import router as leads_router
 
 router = APIRouter()
+router.include_router(wechat_router)
+router.include_router(wechat_ai_router)
+router.include_router(wechat_sync_task_router)
+router.include_router(wechat_bridge_router)
 router.include_router(customers_router)
 router.include_router(leads_router)
 router.include_router(counterparties_router)

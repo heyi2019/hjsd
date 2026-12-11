@@ -13,9 +13,9 @@ from app.settings.options import schemas
 from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
 from app.settings.ai_configuration import CODE as AI_CONFIGURATION_CODE
 from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE as AI_SEARCH_CONFIGURATION_CODE
-from app.shared.fixed_option_codes import AI_FINDER_INTERNAL_CODES
+from app.shared.fixed_option_codes import AI_FINDER_INTERNAL_CODES, WECHAT_INTERNAL_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 from app.settings.options.output import option_set_output
-from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories
+from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories, used_wechat_followup_statuses
 
 router = APIRouter(tags=["option-sets"])
 _read_access = Depends(get_current_user)
@@ -30,7 +30,7 @@ def list_option_sets(
 ) -> schemas.OptionSetListOut:
     """列出全部选项词典；可按分组 / 是否可编辑过滤。前端缓存后按 code 取用。"""
     del user
-    private_codes = AI_FINDER_INTERNAL_CODES | {BUSINESS_DICTIONARY_TEXT, AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}
+    private_codes = AI_FINDER_INTERNAL_CODES | WECHAT_INTERNAL_CODES | {BUSINESS_DICTIONARY_TEXT, AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}
     stmt = select(OptionSet).where(OptionSet.code.not_in(private_codes)).order_by(OptionSet.group, OptionSet.code)
     if group is not None:
         stmt = stmt.where(OptionSet.group == group)
@@ -53,13 +53,14 @@ def get_option_set(
     user: CurrentUser = _read_access,
 ) -> schemas.OptionSetOut:
     del user
-    if code in AI_FINDER_INTERNAL_CODES or code in {AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
+    if code in AI_FINDER_INTERNAL_CODES or code in WECHAT_INTERNAL_CODES or code in {AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
         raise HTTPException(status_code=404, detail="选项词典不存在")
     row = db.scalars(select(OptionSet).where(OptionSet.code == code)).first()
     if row is None:
         raise HTTPException(status_code=404, detail="选项词典不存在")
     result = option_set_output(row)
-    if code in STUDIO_CATEGORY_DIRECTIONS or code == "COUNTERPARTY_TYPE":
-        used = used_counterparty_types(db) if code == "COUNTERPARTY_TYPE" else used_studio_categories(db, code)
+    if code in STUDIO_CATEGORY_DIRECTIONS or code in {"COUNTERPARTY_TYPE", WECHAT_FOLLOWUP_STATUS_CODE}:
+        used = (used_counterparty_types(db) if code == "COUNTERPARTY_TYPE" else
+                used_wechat_followup_statuses(db) if code == WECHAT_FOLLOWUP_STATUS_CODE else used_studio_categories(db, code))
         return result.model_copy(update={"used_values": sorted(item.value for item in (result.options or []) if item.value in used)})
     return result

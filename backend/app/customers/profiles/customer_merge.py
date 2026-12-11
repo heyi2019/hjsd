@@ -14,6 +14,7 @@ from app.shared.scope import owner_scope_filter
 from app.domain.enums import AuditAction, CustomerStatus
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 from app.domain.trade_models.deposit_rebate import Deposit
+from app.domain.wechat import WechatConversation, WechatConversationCustomer
 
 
 from app.customers.profiles.customer_ops.queries import get_customer
@@ -145,6 +146,34 @@ def merge_customers(
         deposit.customer_id = target.id
         deposit.updated_by = actor
 
+    # 客户行已按编号加锁；关联写入按同一顺序先锁客户、再锁会话。
+    conversation_ids = sorted(session.scalars(select(WechatConversationCustomer.conversation_id).where(
+        WechatConversationCustomer.customer_id == source.id
+    )).all())
+    migrated_wechat = deduplicated_wechat = 0
+    if conversation_ids:
+        session.scalars(select(WechatConversation).where(WechatConversation.id.in_(conversation_ids))
+                        .order_by(WechatConversation.id).with_for_update()).all()
+        for conversation_id in conversation_ids:
+            links = session.scalars(select(WechatConversationCustomer).where(
+                WechatConversationCustomer.conversation_id == conversation_id
+            ).order_by(WechatConversationCustomer.customer_id)).all()
+            source_link = next((link for link in links if link.customer_id == source.id), None)
+            if source_link is None:
+                continue
+            before_ids = sorted(link.customer_id for link in links)
+            if target.id in before_ids:
+                session.delete(source_link)
+                deduplicated_wechat += 1
+            else:
+                source_link.customer_id = target.id
+            after_ids = sorted((set(before_ids) - {source.id}) | {target.id})
+            session.flush()
+            record_audit(session, action=AuditAction.WECHAT_CUSTOMER_LINK, entity_type="wechat_conversation",
+                         entity_id=conversation_id, actor=actor, before={"customer_ids": before_ids},
+                         after={"customer_ids": after_ids}, reason="客户合并")
+            migrated_wechat += 1
+
     # 扩展字段是客户资料的一部分：目标已有的键保留目标值，目标缺失的键复制一份；
     # 来源行不删除（仅置 MERGED），保证合并前的历史值仍可审计。
     source_extras = dict(source.form_extra or {})
@@ -179,6 +208,8 @@ def merge_customers(
             "migrated_extra_values": migrated_extras,
             "migrated_leads": len(leads),
             "migrated_deposits": len(deposits),
+            "migrated_wechat_conversations": migrated_wechat,
+            "deduplicated_wechat_conversations": deduplicated_wechat,
         },
         reason=normalized_reason,
     )

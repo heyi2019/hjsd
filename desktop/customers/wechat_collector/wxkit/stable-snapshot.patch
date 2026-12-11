@@ -1,0 +1,148 @@
+diff --git a/src/cli.rs b/src/cli.rs
+index 96ce3d1..cc6a56e 100644
+--- a/src/cli.rs
++++ b/src/cli.rs
+@@ -1198,7 +1198,7 @@ impl Cli {
+             } => (
+                 chat,
+                 range,
+-                (*limit).min(500),
++                (*limit).min(2000),
+                 *offset,
+                 *desc,
+                 kinds.as_slice(),
+diff --git a/src/core/cache.rs b/src/core/cache.rs
+index 3dd7415..89b9a5c 100644
+--- a/src/core/cache.rs
++++ b/src/core/cache.rs
+@@ -14,7 +14,7 @@ use std::{
+ };
+ 
+ #[derive(Serialize, Deserialize, PartialEq)]
+-struct Stamp {
++pub(super) struct Stamp {
+     source: PathBuf,
+     source_size: u64,
+     source_mtime: u128,
+@@ -24,7 +24,7 @@ struct Stamp {
+ }
+ 
+ impl Stamp {
+-    fn read(db: &Db) -> Result<Self> {
++    pub(super) fn read(db: &Db) -> Result<Self> {
+         let ns = |m: &Metadata| -> Result<u128> {
+             Ok(m.modified()?.duration_since(UNIX_EPOCH)?.as_nanos())
+         };
+@@ -44,6 +44,23 @@ impl Stamp {
+     }
+ }
+ 
++/// 只在源库和 WAL 均保持不变时交付同一时刻捕获的密文字节。
++pub(super) fn read_stable_inputs(db: &Db, before: &Stamp) -> Result<Option<(Vec<u8>, Vec<u8>)>> {
++    let result = (|| -> Result<(Vec<u8>, Vec<u8>)> {
++        let bytes = fs::read(&db.abs_path)?;
++        let wal = if before.wal_size.is_some() {
++            fs::read(suffixed(&db.abs_path, "-wal"))?
++        } else {
++            vec![]
++        };
++        Ok((bytes, wal))
++    })();
++    if Stamp::read(db)? != *before {
++        return Ok(None);
++    }
++    Ok(Some(result?))
++}
++
+ #[derive(Serialize, Deserialize)]
+ struct Sidecar {
+     stamp: Stamp,
+@@ -98,20 +115,10 @@ pub fn snapshot(
+                 continue;
+             }
+         }
+-        let build = || -> Result<Vec<u8>> {
+-            let bytes = fs::read(&db.abs_path)?;
+-            let wal = if before.wal_size.is_some() {
+-                fs::read(suffixed(&db.abs_path, "-wal"))?
+-            } else {
+-                vec![]
+-            };
+-            decrypt_db_bytes(&bytes, &wal, material.as_ref().map(|(k, m)| (k, *m)))
+-        };
+-        let result = build();
+-        if Stamp::read(db)? != before {
++        let Some((source_bytes, wal)) = read_stable_inputs(db, &before)? else {
+             continue;
+-        }
+-        let bytes = result?;
++        };
++        let bytes = decrypt_db_bytes(&source_bytes, &wal, material.as_ref().map(|(k, m)| (k, *m)))?;
+         // 先撤下旧标记，进程在两次替换之间退出时，下次会重建。
+         match fs::remove_file(&sidecar) {
+             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+diff --git a/src/core/tests.rs b/src/core/tests.rs
+index a43669f..15fb36f 100644
+--- a/src/core/tests.rs
++++ b/src/core/tests.rs
+@@ -328,6 +328,28 @@ fn keystore_keeps_other_entries_and_rechecks_current_page() -> Result<()> {
+     Ok(())
+ }
+ 
++#[test]
++fn snapshot_inputs_are_stable_before_decryption_and_detect_later_changes() -> Result<()> {
++    let tmp = tempfile::tempdir()?;
++    let root = tmp.path().join("xwechat_files");
++    let dir = root.join("account/db_storage");
++    fs::create_dir_all(&dir)?;
++    let source = dir.join("a.db");
++    let writer = Connection::open(&source)?;
++    writer.execute_batch("PRAGMA page_size=4096; CREATE TABLE t(x); INSERT INTO t VALUES(1);")?;
++    let dbs = accounts::discover(&root)?[0].scan()?;
++    let stamp = cache::Stamp::read(&dbs[0])?;
++    let (original, wal) = cache::read_stable_inputs(&dbs[0], &stamp)?.expect("stable source");
++    writer.execute_batch("INSERT INTO t VALUES(2);")?;
++    assert!(cache::read_stable_inputs(&dbs[0], &stamp)?.is_none());
++    let captured = super::sqlcipher::decrypt_db_bytes(&original, &wal, None)?;
++    let copy = tmp.path().join("captured.db");
++    fs::write(&copy, captured)?;
++    let conn = Connection::open_with_flags(copy, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
++    assert_eq!(conn.query_row("SELECT sum(x) FROM t", [], |r| r.get::<_, i64>(0))?, 1);
++    Ok(())
++}
++
+ #[test]
+ fn cache_reuses_snapshot_and_replays_real_sqlite_wal() -> Result<()> {
+     let tmp = tempfile::tempdir()?;
+diff --git a/tests/cli/phase2.rs b/tests/cli/phase2.rs
+index ded63a8..04ba4af 100644
+--- a/tests/cli/phase2.rs
++++ b/tests/cli/phase2.rs
+@@ -644,3 +644,27 @@ fn emoji_url_order_fallback_and_download_options() -> Result<()> {
+     }
+     Ok(())
+ }
++
++#[test]
++fn larger_message_list_pages_match_legacy_pages() -> Result<()> {
++    let mut f = Fixture::new()?;
++    f.db("message/message_0.db", true, |db| {
++        messages(db, 2)?;
++        let table = format!("Msg_{:x}", md5::compute(ROOM));
++        db.execute_batch(&format!("WITH RECURSIVE nums(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM nums WHERE i<1100)
++            INSERT INTO {table}(local_id,server_id,local_type,sort_seq,real_sender_id,create_time,message_content)
++            SELECT i+1000,i+1000,1,i,7,i+1000,'合成消息' FROM nums;"))?;
++        Ok(())
++    })?;
++    f.import()?;
++    let large = f.json(&["messages", "list", "--chat", ROOM, "--limit", "1000"])?;
++    let first = f.json(&["messages", "list", "--chat", ROOM, "--limit", "500"])?;
++    let second = f.json(&["messages", "list", "--chat", ROOM, "--limit", "500", "--offset", "500"])?;
++    let ids = |rows: &Value| -> std::collections::BTreeSet<i64> {
++        rows["messages"].as_array().unwrap().iter().map(|row| row["server_id"].as_i64().unwrap()).collect()
++    };
++    let combined: std::collections::BTreeSet<_> = ids(&first).union(&ids(&second)).copied().collect();
++    assert_eq!(large["messages"].as_array().unwrap().len(), 1000);
++    assert_eq!(ids(&large), combined);
++    f.assert_readonly()
++}

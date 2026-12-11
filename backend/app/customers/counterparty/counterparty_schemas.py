@@ -58,6 +58,7 @@ class CounterpartyOrderOut(BaseModel):
     trade_date: date
     roles: list[str]
     profit: Decimal
+    profit_recognized: bool = False
 
 
 class CounterpartyOut(BaseModel):

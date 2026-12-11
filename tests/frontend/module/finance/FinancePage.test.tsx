@@ -53,6 +53,20 @@ describe("FinancePage：资金总览", () => {
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     expect(within(panel).getByRole("heading", { level: 2, name: "总览" })).toBeInTheDocument();
   });
+  it("手机资金账户直接展示余额、押金和收支，无需展开", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<FinancePage />, { user: "admin" });
+    const panel = await screen.findByRole("tabpanel", { name: "总览" });
+    const name = await within(panel).findByText("经营主池");
+    const record = name.closest(".h5-record") as HTMLElement;
+    expect(record).not.toBeNull();
+    expect([...record.querySelectorAll("[data-field-key]")].map((field) => field.getAttribute("data-field-key")))
+      .toEqual(["pool_code", "status", "available", "deposit_held", "income", "expense"]);
+    expect(within(record).queryByRole("button", { name: "更多字段" })).toBeNull();
+  });
   it("资金总览不分页并完整显示超过十个资金账户", async () => {
     const items = Array.from({ length: 12 }, (_, index) => ({
       ...balance, pool_id: index + 1, pool_code: `POOL-${index + 1}`,

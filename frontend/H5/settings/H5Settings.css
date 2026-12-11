@@ -137,6 +137,10 @@
   padding: var(--space-1) 36px var(--space-1) 0;
 }
 
+.h5-settings :is(.master-data-records, .settings-summary-records) .h5-record.h5-record--secondary-actions > dl:first-child {
+  padding-inline-end: 0;
+}
+
 .h5-settings .settings-summary-records dl:first-child > div:first-child {
   flex-basis: 100%;
 }

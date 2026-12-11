@@ -11,6 +11,7 @@ import { useSession } from "@/shared/state/session";
 import { RecordFields, fieldsOf } from "@h5/shared/ui/H5TableRecord";
 import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
+import "./H5Contracts.css";
 
 export function H5Contracts({ rows, columns, contractActions: getContractActions, loading, error, page, pageSize, total, onPageChange, renderDetails, onReload }: {
   rows: Installment[]; columns: ColumnsType<Installment>; contractActions: (row: Installment) => ContractAction[]; loading: boolean; error: boolean;

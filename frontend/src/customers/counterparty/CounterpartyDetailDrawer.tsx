@@ -14,6 +14,8 @@ import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import { PARTY_ROLE_LABEL } from "@/business/shared/order_detail/OrderDetail.shared";
+import "@h5/customers/H5CustomerDetail.css";
 
 export type CounterpartyDetailSelection = { id: number; row?: Counterparty };
 
@@ -68,7 +70,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           <div role="status" aria-label="正在加载合作方详情"><Spin /></div>
         ) : detailData ? (
           <>
-          <Descriptions column={mobile ? 1 : 2} bordered size="small">
+          <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
             <Descriptions.Item label="合作方编号">{detailData.counterparty_no}</Descriptions.Item>
             <Descriptions.Item label="名称">{detailData.display_name}</Descriptions.Item>
             <Descriptions.Item label="类型">{configurableLabel("COUNTERPARTY_TYPE", detailData.type)}</Descriptions.Item>
@@ -78,12 +80,12 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             <Descriptions.Item label="微信">{detailData.wechat || "-"}</Descriptions.Item>
             <Descriptions.Item label="QQ">{detailData.qq || "-"}</Descriptions.Item>
             <Descriptions.Item label="状态"><StatusTag status={detailData.status} optionSet="COUNTERPARTY_STATUS" /></Descriptions.Item>
-            <Descriptions.Item label="创建操作人" span={mobile ? 1 : 2}>{operatorDisplayName(detailData.creator_display_name)}</Descriptions.Item>
-            <Descriptions.Item label="备注" span={mobile ? 1 : 2}>{detailData.note || "-"}</Descriptions.Item>
+            <Descriptions.Item label="创建操作人" span={inline ? 1 : mobile ? 1 : 2}>{operatorDisplayName(detailData.creator_display_name)}</Descriptions.Item>
+            <Descriptions.Item label="备注" span={inline ? 2 : mobile ? 1 : 2}>{detailData.note || "-"}</Descriptions.Item>
           </Descriptions>
           {detailData.overview ? (
             <StatRow
-              className="counterparty-detail-stats"
+              className={`counterparty-detail-stats${inline ? " h5-customer-detail__overview" : ""}`}
               items={[
                 { label: "订单数", kind: "count", amount: detailData.overview.order_count, testId: "counterparty-detail-order-count" },
                 { label: "累计利润", amount: detailData.overview.cumulative_profit, kind: "money", testId: "counterparty-detail-profit" },
@@ -92,14 +94,16 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           ) : null}
           <h3 className="ui-title-spaced customer-detail__section-title">成单明细</h3>
           <DataTable
+            className={inline ? "h5-customer-detail__orders" : undefined}
             rowKey="order_id"
-            h5Summary={["order_no", "status", "trade_date", "profit"]}
+            h5Summary={["order_no", "status", "roles", "profit", "trade_date"]}
             columns={[
               { title: "订单", dataIndex: "order_no" },
-              { title: "业务", render: (_value, row) => orderTypeLabel(row.order_type) },
+              ...(!inline ? [{ title: "业务", render: (_value: unknown, row: NonNullable<Counterparty["orders"]>[number]) => orderTypeLabel(row.order_type) }] : []),
+              ...(inline ? [{ title: "角色", dataIndex: "roles", render: (roles: string[]) => roles.map((role) => PARTY_ROLE_LABEL[role] ?? role).join("、") || "—" }] : []),
               { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
               { title: "日期", dataIndex: "trade_date" },
-              { title: "利润", dataIndex: "profit", align: "right", render: (_value, row) => money(row.profit) },
+              { title: "利润", dataIndex: "profit", align: "right", render: (_value, row) => inline && row.profit_recognized !== true ? "—" : money(row.profit) },
             ]}
             rows={detailData.orders ?? []}
             page={1}
@@ -120,7 +124,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
               );
             }
             return (
-              <Descriptions column={mobile ? 1 : 2} bordered size="small">
+              <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
                 {items.map((item) => (
                   <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>
                     {formatExtraDisplayValue(item.value, fieldDefs.find((field) => field.field_key === item.key)?.options) || "未填写"}
@@ -133,8 +137,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
         ) : null}
   </>);
   if (inline) return selection ? <section className="h5-customer-detail h5-drilldown-page">
-    <H5PageHeader title="合作方详情" parent={parent} parentLabel="合作方列表" />
-    {detailData && <div className="h5-customer-detail__actions">{renderActions?.(detailData)}</div>}
+    <H5PageHeader title="合作方详情" parent={parent} parentLabel="合作方列表" action={detailData && <div className="h5-customer-detail__profile-actions h5-counterparty-detail__actions">{renderActions?.(detailData)}</div>} />
     {content}
   </section> : null;
   return (

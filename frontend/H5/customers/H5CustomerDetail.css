@@ -21,6 +21,7 @@
 }
 
 .h5-customer-detail__profile-actions .h5-customer-detail__edit { color: var(--color-primary-text); }
+.h5-counterparty-detail__actions .ant-space-item:first-child .ant-btn:not(:disabled) { color: var(--color-primary-text); }
 .h5-customer-detail__profile-actions .ant-btn-dangerous { color: var(--color-error); }
 
 .h5-customers .h5-customer-detail__overview > .ui-stat {

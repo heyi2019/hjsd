@@ -111,6 +111,7 @@ function ContractTable({
         {Boolean(row.pending_cancellations?.length) && <PendingInstallmentCancellations row={row} permission={controller.paymentPermission} onSaved={load} />}
         <ErrorBanner error={operatorErrors[row.id]} />
         <DataTable<Schedule>
+          className="h5-contract-schedule"
           h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
           rows={row.schedules}
           page={1}

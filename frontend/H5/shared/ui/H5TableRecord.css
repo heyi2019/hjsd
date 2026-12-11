@@ -18,6 +18,7 @@
 
 .h5-record {
   display: grid;
+  position: relative;
   gap: var(--space-1);
   min-width: 0;
   padding-block: var(--space-1);
@@ -40,17 +41,58 @@
 .h5-record > .h5-record__fields:first-child > div:first-child dd { font-weight: 600; }
 .h5-record__fields :is(.ant-btn, .ant-tag, .ui-money) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .h5-record__actions .ant-btn { height: auto; min-height: 36px; }
+.h5-record__actions > dd { margin: 0; }
 .h5-record__fields .ant-space { max-width: 100%; flex-wrap: wrap; }
 .h5-record__fields .ant-space-item { min-width: 0; max-width: 100%; }
 .h5-record__toggle {
-  justify-self: start;
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 36px;
+  height: 36px;
+  min-width: 28px;
   min-height: 36px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--primary-ink);
-  font: inherit;
+  font-size: 0;
   cursor: pointer;
+}
+
+.h5-record:has(.h5-record__toggle):not(:where(
+  .h5-finance *, .h5-customers *,
+  .h5-reports .daily-records *, .h5-reports .monthly-records *, .h5-reports .order-profit-records *,
+  .h5-settings .master-data-records *, .h5-settings .settings-summary-records *,
+  .h5-contract-drawer .h5-contract-schedule *
+)) > .h5-record__fields:first-child {
+  padding-inline-end: 36px;
+}
+
+.h5-record.h5-record--secondary-actions {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.h5-record.h5-record--secondary-actions > .h5-record__fields:first-child {
+  grid-area: 1 / 1;
+  padding-inline-end: 0;
+}
+.h5-record.h5-record--secondary-actions > .h5-record__controls { grid-area: 1 / 2; }
+.h5-record.h5-record--secondary-actions > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
+.h5-record__controls {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: min(48vw, 180px);
+}
+.h5-record__controls > .h5-record__fields { display: block; min-width: 0; }
+.h5-record__controls .ant-space { flex-direction: column; align-items: stretch; }
+.h5-record.h5-record--secondary-actions .h5-record__controls > .h5-record__toggle {
+  position: static;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
 }
 
 .h5-row-expand {
@@ -66,11 +108,7 @@
 }
 /* 展开箭头共用形状；按钮尺寸和展开行为由各页面控制。 */
 .h5-row-expand::after,
-.h5-finance .h5-record__toggle::after,
-.h5-reports .daily-records .h5-record__toggle::after,
-.h5-reports .monthly-records .h5-record__toggle::after,
-.h5-reports .order-profit-records .h5-record__toggle::after,
-.h5-customers .h5-record__toggle::after {
+.h5-record__toggle::after {
   content: "";
   display: inline-block;
   width: 7px;
@@ -81,11 +119,7 @@
 }
 
 .h5-row-expand[aria-expanded="true"]::after,
-.h5-finance .h5-record__toggle[aria-expanded="true"]::after,
-.h5-reports .daily-records .h5-record__toggle[aria-expanded="true"]::after,
-.h5-reports .monthly-records .h5-record__toggle[aria-expanded="true"]::after,
-.h5-reports .order-profit-records .h5-record__toggle[aria-expanded="true"]::after,
-.h5-customers .h5-record__toggle[aria-expanded="true"]::after {
+.h5-record__toggle[aria-expanded="true"]::after {
   transform: rotate(225deg);
 }
 

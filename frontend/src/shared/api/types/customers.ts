@@ -139,6 +139,7 @@ export interface CounterpartyOrder {
   trade_date: string;
   roles: string[];
   profit: string;
+  profit_recognized?: boolean;
 }
 
 export interface Lead {

@@ -272,11 +272,39 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
     await ui.click(screen.getByRole("button", { name: "登记收款" }));
     expect(onCollect).toHaveBeenCalledWith(17);
     expect(screen.queryByText("第 1 期")).not.toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "更多字段" }));
+    const fieldsToggle = screen.getByRole("button", { name: "更多字段" });
+    expect(fieldsToggle).toBeEmptyDOMElement();
+    await ui.click(fieldsToggle);
     expect(screen.getByText("现场结算")).toBeVisible();
     expect(screen.queryByText("第 1 期")).not.toBeInTheDocument();
     await ui.click(screen.getByText("17"));
     expect(screen.getByText("第 1 期")).toBeVisible();
+  });
+
+  it("手机摘要将折叠字段中的操作放到展开箭头旁", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    const onEdit = vi.fn();
+    render(<DataTable<{ id: number; note: string }>
+      columns={[
+        { title: "编号", dataIndex: "id" },
+        { title: "备注", dataIndex: "note" },
+        { title: "操作", key: "actions", render: () => <button onClick={onEdit}>编辑</button> },
+      ]}
+      h5Summary={["id"]} rows={[{ id: 17, note: "补充信息" }]}
+      page={1} pageSize={10} total={1} onPageChange={() => {}} />);
+    const toggle = screen.getByRole("button", { name: "更多字段" });
+    const controls = toggle.parentElement!;
+    expect(within(controls).getByRole("button", { name: "编辑" })).toBeVisible();
+    expect(within(controls).queryByText("操作")).toBeNull();
+    await ui.click(within(controls).getByRole("button", { name: "编辑" }));
+    expect(onEdit).toHaveBeenCalledOnce();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await ui.click(toggle);
+    expect(screen.getByText("补充信息")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "编辑" })).toHaveLength(1);
   });
 
   it("loading 时渲染加载态，不渲染表格", () => {

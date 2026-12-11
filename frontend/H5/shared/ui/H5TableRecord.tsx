@@ -31,8 +31,9 @@ export function RecordFields<T>({ fields, row, index }: { fields: ColumnType<T>[
     const key = columnKey(column) || (typeof label === "string" ? label : position);
     const value = fieldValue(column, row, index);
     if (key === "actions" && value == null) return null;
-    return <div key={key} data-field-key={columnKey(column)} className={label === "操作" ? "h5-record__actions" : undefined}>
-      <dt>{label}</dt><dd>{value}</dd>
+    const isAction = key === "actions" || label === "操作";
+    return <div key={key} data-field-key={columnKey(column)} className={isAction ? "h5-record__actions" : undefined}>
+      {!isAction && <dt>{label}</dt>}<dd>{value}</dd>
     </div>;
   })}</dl>;
 }
@@ -41,17 +42,16 @@ function H5TableRecord<T>({ primary, secondary, row, index }: {
   primary: ColumnType<T>[]; secondary: ColumnType<T>[]; row: T; index: number;
 }) {
   const [open, setOpen] = useState(false);
-  return <div className="h5-record" onClick={(event) => {
+  const actions = secondary.filter((column) => columnKey(column) === "actions" || column.title === "操作");
+  const details = secondary.filter((column) => !actions.includes(column));
+  const toggle = details.length > 0 && <button type="button" className="h5-record__toggle" aria-label={open ? "收起字段" : "更多字段"} aria-expanded={open} onClick={() => setOpen(!open)} />;
+  return <div className={`h5-record${actions.length ? " h5-record--secondary-actions" : ""}`} onClick={(event) => {
     // 行点击可能展开合约或分润明细。卡片内控件只执行自身的操作。
     if (event.target instanceof Element && event.target.closest("button, a, input, label, select, [role=button], [role=switch]")) event.stopPropagation();
   }}>
     <RecordFields fields={primary} row={row} index={index} />
-    {secondary.length > 0 && <>
-      <button type="button" className="h5-record__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "收起字段" : "更多字段"}
-      </button>
-      {open && <RecordFields fields={secondary} row={row} index={index} />}
-    </>}
+    {actions.length > 0 ? <div className="h5-record__controls"><RecordFields fields={actions} row={row} index={index} />{toggle}</div> : toggle}
+    {open && details.length > 0 && <RecordFields fields={details} row={row} index={index} />}
   </div>;
 }
 

@@ -62,6 +62,7 @@ def get_counterparty_detail(session: Session, counterparty_id: int, user: Curren
     profits = order_cashflow_profit_by_order(session, order_ids=sold_ids)
     for item in orders:
         item["profit"] = profits.get(item["order_id"], 0)
+        item["profit_recognized"] = item["order_id"] in sold_ids
 
     return {
         "overview": {

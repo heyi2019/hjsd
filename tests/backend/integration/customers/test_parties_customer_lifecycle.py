@@ -452,6 +452,8 @@ class TestListAndGetCustomers:
         assert body["orders"][1]["order_no"] == older_order.order_no
         assert body["orders"][0]["roles"] == ["PEER"]
         assert body["orders"][0]["profit"] == "350.00"
+        assert body["orders"][0]["profit_recognized"] is True
+        assert body["orders"][1]["profit_recognized"] is False
         scoped = seeded_client.get(f"{COUNTERPARTIES}/{counterparty['id']}", headers={"X-Dev-User": "employee"})
         assert scoped.status_code == 200, scoped.text
         assert scoped.json()["overview"]["order_count"] == 1

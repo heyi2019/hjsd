@@ -33,8 +33,11 @@ function Probe() {
       <span data-testid="username">{username}</span>
       <span data-testid="owner-scope">{ownerScope}</span>
       <span data-testid="perm-count">{permissions.size}</span>
+      <span data-testid="perm-list">{JSON.stringify([...permissions].sort())}</span>
       <span data-testid="can-create">{String(can("order.create"))}</span>
       <span data-testid="can-update">{String(can("order.update"))}</span>
+      <span data-testid="can-read-finance">{String(can("finance.read"))}</span>
+      <span data-testid="can-update-customer">{String(can("customer.update"))}</span>
       <span data-testid="authenticated">{String(authenticated)}</span>
       <span data-testid="must-change-password">{String(mustChangePassword)}</span>
       <span data-testid="session-error">{sessionError}</span>
@@ -63,27 +66,37 @@ describe("SessionProvider：角色 → 权限", () => {
     await waitFor(() => expect(screen.getByTestId("can-create")).toHaveTextContent("true"));
     expect(screen.getByTestId("can-update")).toHaveTextContent("false");
   });
-  it("admin 拥有全部权限点", () => {
+  it("无服务端权限时 admin 使用默认全部权限", () => {
     renderLight(<Probe />, { user: "admin" });
-    expect(screen.getByTestId("perm-count").textContent).toBe(String(ALL_PERMISSIONS.length));
+    expect(JSON.parse(screen.getByTestId("perm-list").textContent!)).toEqual([...ALL_PERMISSIONS].sort());
     expect(screen.getByTestId("can-create").textContent).toBe("true");
   });
 
-  it("operator 能建单且能处理异常（operator 有 order.update）", () => {
+  it("无服务端权限时 operator 使用默认订单权限", () => {
     renderLight(<Probe />, { user: "operator" });
     expect(screen.getByTestId("can-create").textContent).toBe("true");
     expect(screen.getByTestId("can-update").textContent).toBe("true");
   });
 
-  it("viewer 不能建单（只读角色）", () => {
+  it("无服务端权限时 viewer 默认不能建单", () => {
     renderLight(<Probe />, { user: "viewer" });
     expect(screen.getByTestId("can-create").textContent).toBe("false");
   });
 
-  it("finance 可读财务但不可改客户", () => {
+  it("finance 使用默认权限，并以服务端配置为准", async () => {
     renderLight(<Probe />, { user: "finance" });
-    const probe = screen.getByTestId("role");
-    expect(probe.textContent).toBe("finance");
+    expect(screen.getByTestId("can-read-finance")).toHaveTextContent("true");
+    expect(screen.getByTestId("can-update-customer")).toHaveTextContent("false");
+
+    vi.mocked(client.login).mockResolvedValueOnce({ id: 8, username: "xiaoxuan", role: "FINANCE", display_name: "测试", permissions: ["customer.update"] } as never);
+    await ui.click(screen.getByRole("button", { name: "真实登录" }));
+    await waitFor(() => expect(screen.getByTestId("can-update-customer")).toHaveTextContent("true"));
+    expect(screen.getByTestId("can-read-finance")).toHaveTextContent("false");
+
+    vi.mocked(client.login).mockResolvedValueOnce({ id: 8, username: "xiaoxuan", role: "FINANCE", display_name: "测试", permissions: [] } as never);
+    await ui.click(screen.getByRole("button", { name: "真实登录" }));
+    await waitFor(() => expect(screen.getByTestId("can-update-customer")).toHaveTextContent("false"));
+    expect(screen.getByTestId("can-read-finance")).toHaveTextContent("false");
   });
 
   it("未知角色回落为空权限，不崩且 can 恒 false", () => {

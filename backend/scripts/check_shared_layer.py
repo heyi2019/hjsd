@@ -25,6 +25,7 @@ APP = BACKEND / "app"
 
 # 归位理由简表：新增模块必须在此登记，否则门禁红。
 REGISTRY: dict[str, str] = {
+    "ai_usage": "AI 用量观察与费用口径，customers 微信获客和 workbench 找号共用",
     "amount_search": "金额区间检索纯函数，business(订单/库存)与 finance(资金中心)共用",
     "audit": "写路径审计留痕，被全部写域共用",
     "business_numbering": "业务编号发放，business/finance 共用",

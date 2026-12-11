@@ -8,10 +8,10 @@
 
 .inventory-h5-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 45%) auto;
-  grid-template-areas: "identity age arrow" "ids cost arrow";
+  grid-template-columns: minmax(0, 1fr) minmax(0, 38%) auto;
+  grid-template-areas: "identity age arrow" "ids ids arrow" "customer cost arrow";
   align-items: baseline;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-1-half) var(--space-2);
   width: 100%;
   min-height: var(--sz-48);
   padding: var(--space-3) 0;
@@ -24,22 +24,21 @@
   cursor: pointer;
 }
 
-.inventory-h5-row:has(.inventory-h5-row__customer) { grid-template-areas: "identity age arrow" "ids cost arrow" "customer customer arrow"; }
-.inventory-h5-row__customer { grid-area: customer; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; font: var(--font-caption); color: var(--color-text-secondary); }
+.inventory-h5-row__customer { grid-area: customer; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
 
 .inventory-h5-row:active { background: var(--brand-soft); }
 .inventory-h5-row__identity { grid-area: identity; font-weight: 650; }
-.inventory-h5-row__ids { grid-area: ids; font: var(--font-caption); color: var(--color-text-secondary); }
+.inventory-h5-row__ids { grid-area: ids; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
 .inventory-h5-row__identity, .inventory-h5-row__ids {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .inventory-h5-row__age, .inventory-h5-row__cost {
   min-width: 0;
   text-align: end;
-  font: var(--font-caption);
+  font-size: var(--fs-14);
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -62,7 +61,13 @@
     padding: var(--space-half) var(--space-2);
   }
   .inventory-h5-ledger .ui-stat__value { font: var(--font-body-s); font-weight: 650; }
-  .inventory-h5-row { padding-block: var(--space-1-half); }
+  .inventory-h5-row {
+    grid-template-areas: "identity age arrow" "ids cost arrow";
+    padding-block: var(--space-1-half);
+  }
+  .inventory-h5-row:has(.inventory-h5-row__customer) {
+    grid-template-areas: "identity age arrow" "ids cost arrow" "customer customer arrow";
+  }
 }
 
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 340px),

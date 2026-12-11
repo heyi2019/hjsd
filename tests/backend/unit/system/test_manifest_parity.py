@@ -220,6 +220,8 @@ def test_case_library_regenerates_only_automated_section(tmp_path, monkeypatch):
     assert updated.startswith(manual)
     assert updated.count("UT-A01-001") == 1
     assert "旧自动化用例" not in updated
+    assert "用例定义数" in updated
+    assert "实际运行数量以测试运行器收集结果为准" in updated
 
 
 def test_case_library_refuses_to_overwrite_markdown_without_markers(tmp_path, monkeypatch):

@@ -282,7 +282,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ("docs/研发流程.md", "false", "none", ""),
     (
         "backend/app/business/installments/repayments/cancel.py", "false", "selected",
-        "tests/e2e/cross/installment-lifecycle.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts",
+        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts",
     ),
     (
         "frontend/H5/business/inventory/InventoryPanel/MobileInventoryLedger.css", "false", "selected",

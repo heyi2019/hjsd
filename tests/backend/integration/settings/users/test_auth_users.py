@@ -42,6 +42,34 @@ def _login(client: TestClient, username: str, password: str) -> str:
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
 
+
+def test_pool_scope_update_applies_to_existing_session(client: TestClient):
+    admin = {"X-Dev-User": "admin"}
+    pools = [client.post("/api/pools", headers=admin, json={"name": name})
+             for name in ("已授权账户", "未授权账户")]
+    assert all(pool.status_code == 201 for pool in pools), [pool.text for pool in pools]
+    pool_id = pools[0].json()["id"]
+    user = _create_user(client, username="pool-scope-user", role="OPERATOR")
+    token = _login(client, "pool-scope-user", "password123")
+    changed = client.post(
+        "/api/auth/change-password", headers={"Authorization": f"Bearer {token}"},
+        json={"old_password": "password123", "new_password": "password456"},
+    )
+    assert changed.status_code == 200, changed.text
+    auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    before = client.get("/api/pools", headers=auth)
+    assert before.status_code == 200 and before.json() == []
+    updated = client.patch(
+        f"/api/users/{user['id']}", headers=admin,
+        json={"owner_scope": "TEAM", "pool_ids": [pool_id], "team_ids": []},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["pool_ids"] == [pool_id]
+    after = client.get("/api/pools", headers=auth)
+    assert after.status_code == 200, after.text
+    assert [pool["id"] for pool in after.json()] == [pool_id]
+
+
 def test_default_role_name_matches_role_management_after_login(client: TestClient):
     roles = client.get('/api/roles', headers={'X-Dev-User': 'admin'}).json()
     viewer_name = next(role['name'] for role in roles if role['code'] == 'VIEWER')

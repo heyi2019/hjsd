@@ -210,6 +210,7 @@ def test_malformed_bearer_jti_claim_is_auth_error(client: TestClient):
 
 def test_me_requires_authentication(client: TestClient):
     assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/users").status_code == 401
 
 def test_change_password_wrong_old_password(client: TestClient):
     _create_user(client)

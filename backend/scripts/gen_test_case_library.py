@@ -681,7 +681,7 @@ def main() -> None:
     for c in cases:
         by_type[c["测试层级"]] = by_type.get(c["测试层级"], 0) + 1
         by_module[c["所属模块"]] = by_module.get(c["所属模块"], 0) + 1
-    print(f"[gen] 用例总数={len(cases)}  UT={by_type.get('UT',0)}  IT={by_type.get('IT',0)}  "
+    print(f"[gen] 用例定义数={len(cases)}  UT={by_type.get('UT',0)}  IT={by_type.get('IT',0)}  "
           f"E2E={by_type.get('E2E',0)}")
     print(f"[gen] 模块分布={by_module}")
     print(f"[gen] 输出: {OUT_CSV}")
@@ -755,8 +755,9 @@ def _write_md(cases: list[dict], reg: dict) -> None:
     by_type: dict[str, int] = {}
     for c in cases:
         by_type[c["测试层级"]] = by_type.get(c["测试层级"], 0) + 1
-    lines.append(f"- 用例总数：**{len(cases)}**（UT={by_type.get('UT',0)} / "
+    lines.append(f"- 用例定义数：**{len(cases)}**（UT={by_type.get('UT',0)} / "
                  f"IT={by_type.get('IT',0)} / E2E={by_type.get('E2E',0)}）")
+    lines.append("- 参数化及循环用例按定义统计，实际运行数量以测试运行器收集结果为准。")
     lines.append(f"- 覆盖功能：**{len(groups)}** 个（A/B/C/D/E/F/SYS）")
     lines.append("")
     for func in sorted(groups):

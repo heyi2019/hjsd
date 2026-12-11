@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { NAV_LABELS, navItem } from "../support/api-stub";
 
 /**
- * 导航冒烟：验证 AppShell 在 DEV 态零登录即可挂载，6 个主导航入口逐个可达，
- * 点击后顶栏页面标题更新、主内容区可见、无未捕获页面错误（不白屏）。
+ * 导航冒烟：验证 AppShell 在 DEV 态零登录即可挂载，主导航完整且工作台可达。
+ * 其余中心的导航、页面挂载和错误检查由 navigation-leaves.spec.ts 覆盖。
  *
  * 不拦截后端 API（与 fallback 一致）：后端不可达时前端走 ErrorBanner 降级、
  * 不抛错，恰好验证「生产态后端抖动也不白屏」。各页面的数据渲染逻辑已由
@@ -22,7 +22,7 @@ test("AppShell 渲染且 6 个导航入口齐全", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-for (const label of NAV_LABELS) {
+for (const label of NAV_LABELS.filter((item) => item === "工作台")) {
   test(`导航可达：${label}`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));

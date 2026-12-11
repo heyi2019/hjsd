@@ -154,7 +154,7 @@ def test_cancel_rejects_closed_contract(seeded_db):
             refund_amount=Decimal("0"), refund_pool_id=None,
         )  # 661-672
 
-def test_cancel_rejects_settled_contract(seeded_db):
+def test_cancel_rejects_settled_contract(seeded_db, seeded_client, headers):
     """已结清合约不得再走退款/终止分期，避免反向冲销已完成交易。"""
     order = _order(seeded_db, order_type="TH")
     contract = _contract(seeded_db, order.id)
@@ -165,6 +165,12 @@ def test_cancel_rejects_settled_contract(seeded_db):
             seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="客户取消",
             refund_amount=Decimal("0"), refund_pool_id=None,
         )
+    response = seeded_client.post(
+        f"/api/installments/{contract.id}/cancel",
+        headers={**headers, "Idempotency-Key": "settled-cancel"},
+        json={"cancelled_on": TODAY.isoformat(), "reason": "已结清", "refund_amount": "0"},
+    )
+    assert response.status_code == 409, response.text
 
 def test_cancel_rejects_non_active_order(seeded_db):
     order = _order(seeded_db, order_type="TH")
@@ -199,6 +205,36 @@ def test_cancel_refunds_direct_installment_cashflows(seeded_db):
             Cashflow.direction == "OUT",
         )
     ) is not None
+
+
+def test_cancel_paid_hs_installment_refunds_and_restores_order(seeded_client, seeded_db, headers):
+    from uuid import uuid4
+
+    account = _account(seeded_db, "cancel-paid-hs")
+    order = _order(seeded_db, order_type="HS", account_id=account.id)
+    _buy(seeded_db, order.id, amount="1200")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="1200",
+                         down_payment="0", periods=3, per_period="400")
+    payment = seeded_client.post(
+        f"/api/installments/{contract.id}/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"pool_id": 1, "operator_user_ids": [1], "amount": "400", "paid_on": TODAY.isoformat(), "period_no": 1},
+    )
+    assert payment.status_code == 200, payment.text
+    cancelled = seeded_client.post(
+        f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"operator_user_ids": [1], "cancelled_on": TODAY.isoformat(), "reason": "客户取消",
+              "refund_amount": "400", "refund_pool_id": 1},
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    result = cancelled.json()
+    assert Decimal(result["refund_amount"]) == Decimal("400")
+    assert result["order_status"] == "ACTIVE"
+    assert result["installment"]["status"] == "CANCELLED"
+    assert "reversed_amount" not in result
+    refunds = seeded_db.scalars(select(Cashflow).where(
+        Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == contract.inst_no, Cashflow.category == "REFUND",
+    )).all()
+    assert [(row.pool_id, row.direction, row.amount) for row in refunds] == [(1, "OUT", Decimal("400"))]
 
 
 def test_cancel_partial_refund_uses_selected_account(seeded_client, seeded_db, headers):

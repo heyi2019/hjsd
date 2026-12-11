@@ -49,7 +49,7 @@ MOBILE_ORDER_LEDGER_SPECS = (
 )
 MOBILE_ORDER_DETAIL_SPECS = (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 SOURCE_PREFIXES = (
-    ("backend/app/business/installments/", ("tests/e2e/cross/installment-lifecycle.spec.ts", *FINANCE_SPECS)),
+    ("backend/app/business/installments/", FINANCE_SPECS),
     ("frontend/H5/business/inventory/InventoryPanel/", MOBILE_INVENTORY_SPECS),
     ("frontend/H5/business/orders/ledger/", MOBILE_ORDER_LEDGER_SPECS),
     ("frontend/src/business/orders/", ORDER_SPECS),

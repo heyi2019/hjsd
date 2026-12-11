@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
 /**
- * 全叶子走查：smoke.spec.ts 只覆盖「6 个一级导航可达（外壳）」，本 spec 补齐
- * **二级 Tab 叶子**——每个中心的内层 Tab 逐个点入，断言：
+ * 全叶子走查：覆盖业务、客户、资金、经营和设置的一级导航及二级 Tab，
+ * 每个中心的内层 Tab 逐个点入，断言：
  *   1) 该 Tab 获得 aria-selected="true"（真的切过去了，不是点到外壳）；
  *   2) 激活面板可见且非空（挂载出内容，不是白屏/空 pane）；
  *   3) 全程无未捕获 pageerror（前端崩了会在这里现形）。

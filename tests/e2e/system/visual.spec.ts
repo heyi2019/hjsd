@@ -938,6 +938,7 @@ test.describe("UI visual baseline", () => {
 
     test("手机审计可筛选未知历史对象类型", async ({ page }) => {
       await page.route("**/api/audit-logs/entity-types", (route) => route.fulfill({ json: { items: ["Pool", "legacy_stock"] } }));
+      await page.route("**/api/audit-logs/actions", (route) => route.fulfill({ json: { items: ["ORDER_CREATE", "ROUTE_UPDATE"] } }));
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await page.goto("/#/settings/audit");
@@ -948,18 +949,14 @@ test.describe("UI visual baseline", () => {
           && new URL(item.url()).searchParams.get("entity_type") === "legacy_stock");
         await page.getByText("legacy_stock", { exact: true }).tap();
         expect((await response).status()).toBe(200);
+        if (viewport.width === 390) {
+          await page.locator(".audit-action-select .ant-select-selector").tap();
+          const actionResponse = page.waitForResponse((item) => item.url().includes("/api/audit-logs?")
+            && new URL(item.url()).searchParams.get("action") === "ROUTE_UPDATE");
+          await page.locator(".ant-select-item-option-content").getByText("更新资金路由", { exact: true }).tap();
+          expect((await actionResponse).status()).toBe(200);
+        }
       }
-    });
-
-    test("手机审计可选择历史动作筛选", async ({ page }) => {
-      await page.route("**/api/audit-logs/actions", (route) => route.fulfill({ json: { items: ["ORDER_CREATE", "ROUTE_UPDATE"] } }));
-      await page.goto("/#/settings/audit");
-      await page.getByRole("button", { name: "筛选", exact: true }).tap();
-      await page.locator(".audit-action-select .ant-select-selector").tap();
-      const response = page.waitForResponse((item) => item.url().includes("/api/audit-logs?")
-        && new URL(item.url()).searchParams.get("action") === "ROUTE_UPDATE");
-      await page.locator(".ant-select-item-option-content").getByText("更新资金路由", { exact: true }).tap();
-      expect((await response).status()).toBe(200);
     });
 
     test("手机审计按实际状态显示资金账户启用记录", async ({ page }) => {

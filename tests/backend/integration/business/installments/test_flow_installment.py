@@ -93,7 +93,7 @@ def test_flow_d_installment_full_lifecycle(seeded_db):
     assert sum(f.amount for f in payment_flows) == Decimal("1200.00")
 
 
-def test_flow_d_dg_not_allowed_installment(seeded_db):
+def test_flow_d_dg_not_allowed_installment(seeded_db, seeded_client, headers):
     """BIZ-FLOW-INSTALLMENT-002：DG/代挂不允许分期（仅全款），建合约即拒。"""
     dg = create_order(
         seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
@@ -105,6 +105,13 @@ def test_flow_d_dg_not_allowed_installment(seeded_db):
             principal=Decimal("1000"), periods=2, per_period=Decimal("600"),
             down_payment=Decimal("0"), first_due_on=TODAY, actor="pytest",
         )
+    response = seeded_client.post(
+        "/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"order_id": dg.id, "contract_type": "STOCK_SALE", "principal": "1200.00",
+              "down_payment": "0.00", "periods": 3, "per_period": "400.00",
+              "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat()},
+    )
+    assert 400 <= response.status_code < 500, response.text
 
 
 def test_api_installment_cross_month_stock_balance_and_reports(seeded_client, headers):

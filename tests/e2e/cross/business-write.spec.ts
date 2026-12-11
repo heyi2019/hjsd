@@ -171,61 +171,6 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
   }
 });
 
-test("资金闭环：停用流水冲销入口、资金账户划转与日对账", async ({ request }) => {
-  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
-  const headers = { "X-Dev-User": "admin" };
-  const poolsResponse = await request.get(`${apiBase}/pools`, { headers });
-  expect(poolsResponse.ok()).toBe(true);
-  const pools = await poolsResponse.json();
-  expect(pools.length).toBeGreaterThanOrEqual(2);
-  const source = pools[0].id as number;
-  const targetPool = await request.post(`${apiBase}/pools`, { headers, data: { name: `资金闭环-${crypto.randomUUID()}` } });
-  expect(targetPool.status()).toBe(201);
-  const target = (await targetPool.json()).id as number;
-
-  const flow = await request.post(`${apiBase}/cashflows`, {
-    headers: { ...headers, "Idempotency-Key": `cashflow-${Date.now()}` },
-    data: {
-      pool_id: source,
-      occurred_on: "2026-10-17",
-      direction: "IN",
-      category: "E2E_TEST",
-      amount: "10.00",
-      note: "E2E 独立收款摘要",
-    },
-  });
-  expect(flow.status()).toBe(201);
-  const flowBody = await flow.json();
-  expect(flowBody.direction).toBe("IN");
-  expect(Number(flowBody.amount)).toBe(10);
-
-  const reversal = await request.post(`${apiBase}/cashflows/${flowBody.id}/reverse`, {
-    headers,
-    data: { reversed_on: "2026-10-17", reason: "E2E 冲销" },
-  });
-  expect(reversal.status()).toBe(404);
-
-  const transfer = await request.post(`${apiBase}/transfers`, {
-    headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
-    data: { source_pool_id: source, target_pool_id: target, amount: "1.00", occurred_on: "2026-10-17" },
-  });
-  expect(transfer.status()).toBe(201);
-  expect((await transfer.json()).cashflows).toHaveLength(2);
-
-  const reconciliation = await request.post(`${apiBase}/reconciliations`, {
-    headers,
-    data: { pool_id: target, reconciled_on: "2026-10-17", statement_balance: "0.00", reason: "E2E 差异说明" },
-  });
-  expect(reconciliation.status()).toBe(201);
-  const reconciliationBody = await reconciliation.json();
-  const resolved = await request.post(`${apiBase}/reconciliations/${reconciliationBody.id}/resolve`, {
-    headers,
-    data: { reason: "E2E 核对完成" },
-  });
-  expect(resolved.status()).toBe(200);
-  expect((await resolved.json()).status).toBe("RESOLVED");
-});
-
 test("客户需求页面关闭和转单与后端状态一致", async ({ page, request }) => {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
   const headers = { "X-Dev-User": "admin" };
@@ -279,21 +224,6 @@ test("客户需求页面关闭和转单与后端状态一致", async ({ page, re
   const converted = await (await request.get(`${apiBase}/leads/${leads[1].id}`, { headers })).json();
   expect(converted.status).toBe("CONVERTED");
   expect(converted.converted_order_id).toBe(order.id);
-});
-
-test("治理权限：viewer 拒绝报表导出，审计可追溯业务操作", async ({ request }) => {
-  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
-  const viewerExport = await request.get(`${apiBase}/reports/order-profit/export.csv`, { headers: { "X-Dev-User": "viewer" } });
-  expect(viewerExport.status()).toBe(403);
-  const adminHeaders = { "X-Dev-User": "admin" };
-  const created = await request.post(`${apiBase}/orders`, { headers: { ...adminHeaders, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", ...orderParticipant("DG"), trade_date: "2026-10-17", account_snapshot: { game_account: `e2e-${crypto.randomUUID()}`, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" }, form_extra: { business_responsible_ids: [1] } } });
-  expect(created.status(), await created.text()).toBe(201);
-  const order = await created.json();
-  const adminAudit = await request.get(`${apiBase}/audit-logs`, { headers: adminHeaders, params: { entity_type: "order", entity_id: order.order_no, action: "ORDER_CREATE" } });
-  expect(adminAudit.status()).toBe(200);
-  expect((await adminAudit.json()).items).toEqual(expect.arrayContaining([
-    expect.objectContaining({ entity_type: "order", entity_id: order.order_no, action: "ORDER_CREATE" }),
-  ]));
 });
 
 test("数据范围：非管理员只能看到授权资金账户", async ({ request }) => {

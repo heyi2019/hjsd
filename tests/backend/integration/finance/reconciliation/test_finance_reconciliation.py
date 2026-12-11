@@ -51,6 +51,36 @@ def _active_order(seeded_db) -> int:
     return order.id
 
 
+def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_db, headers):
+    source, target = _pool(seeded_db, "pool_01"), _pool(seeded_db, "pool_02")
+    receipt = seeded_client.post(
+        "/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"pool_id": source.id, "occurred_on": TODAY.isoformat(), "direction": "IN",
+              "category": "OTHER", "amount": "10.00"},
+    )
+    assert receipt.status_code == 201, receipt.text
+    transfer = seeded_client.post(
+        "/api/transfers", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"source_pool_id": source.id, "target_pool_id": target.id,
+              "amount": "1.00", "occurred_on": TODAY.isoformat()},
+    )
+    assert transfer.status_code == 201, transfer.text
+    assert {row["direction"] for row in transfer.json()["cashflows"]} == {"IN", "OUT"}
+    created = seeded_client.post(
+        "/api/reconciliations", headers=headers,
+        json={"pool_id": target.id, "reconciled_on": TODAY.isoformat(),
+              "statement_balance": "0.00", "reason": "核对划转"},
+    )
+    assert created.status_code == 201, created.text
+    item = created.json()
+    assert (item["system_balance"], item["difference"], item["status"]) == ("1.00", "-1.00", "OPEN")
+    resolved = seeded_client.post(
+        f"/api/reconciliations/{item['id']}/resolve", headers=headers, json={"reason": "已核对"},
+    )
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["status"] == "RESOLVED"
+
+
 class TestReconciliation:
     @pytest.mark.parametrize("raw_ids", [[[1]], [0], [True], ["1"], [1.0], [2147483648]])
     def test_reconciliation_rejects_invalid_unmatched_flow_ids(

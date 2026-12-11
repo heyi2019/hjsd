@@ -46,6 +46,16 @@ def test_order_types_create_account_and_cancel(seeded_client, headers, order_typ
     order = created.json()
     assert order["order_type"] == order_type
     assert order["account_id"]
+    audit = seeded_client.get(
+        "/api/audit-logs", headers=headers,
+        params={"entity_type": "order", "entity_id": order["order_no"], "action": "ORDER_CREATE"},
+    )
+    assert audit.status_code == 200, audit.text
+    assert any(
+        row["entity_type"] == "order" and row["entity_id"] == order["order_no"]
+        and row["action"] == "ORDER_CREATE"
+        for row in audit.json()["items"]
+    )
     cancelled = seeded_client.post(
         f"/api/orders/{order['id']}/cancel", json={"reason": "测试取消"}, headers=headers,
     )

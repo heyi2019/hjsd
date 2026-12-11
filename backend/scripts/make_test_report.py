@@ -172,8 +172,9 @@ def main() -> None:
         if not in_last:
             in_last = recs
         st = worst([x.get("status", "—") for x in in_last])
-        # 代表记录：优先取失败记录以便展示原因，否则取末条
-        rep = next((x for x in in_last if x.get("status") in ("FAIL", "ERROR")), in_last[-1])
+        # 代表记录与聚合状态一致，避免通过的变体遮住失败或跳过原因。
+        representative = ("FAIL", "ERROR") if st == "FAIL" else (st,)
+        rep = next((x for x in in_last if x.get("status") in representative), in_last[-1])
         rep = dict(rep)
         rep["status"] = st
         latest[no] = rep
@@ -281,6 +282,10 @@ def main() -> None:
     if skips:
         L.append(f"- 最近执行 SKIP：**{len(skips)}** 条（SKIP 不计入 PASS）："
                  + "、".join(skips[:10]) + " …")
+        for no in skips[:10]:
+            reason = (latest[no].get("reason") or "").replace("\n", " ").replace("|", "\\|")
+            if reason:
+                L.append(f"  - {no}：{reason}")
     # 已退役编号（用例被删/改号，结果库里仍有历史记录）不计入任何状态统计，
     # 否则会出现「矩阵全绿但汇总说 SKIP=1」的自相矛盾。
     retired = sorted(no for no in latest if no not in cases)

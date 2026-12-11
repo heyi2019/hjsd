@@ -468,6 +468,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "ui.containers.test.tsx":              "SYS07",
     "fixtures.test.ts":                    "SYS10",
     "vite.config.test.ts":                 "SYS10",
+    "playwright.config.test.ts":           "SYS10",
     "release-workflow.test.ts":           "SYS11",
     "manifest-parity.test.ts":             "SYS12",
     "test-changed.test.ts":                "SYS12",

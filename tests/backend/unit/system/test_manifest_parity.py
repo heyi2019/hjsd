@@ -142,6 +142,27 @@ def test_report_archive_preserves_same_date_files(tmp_path, monkeypatch):
     assert sorted(path.name for path in current.iterdir()) == ["测试报告_20261103.md"]
 
 
+def test_report_shows_reason_when_skipped_variant_precedes_pass(tmp_path, monkeypatch):
+    from scripts import make_test_report as generator
+
+    monkeypatch.setattr(generator, "REPORT_DIR", str(tmp_path))
+    monkeypatch.setattr(generator, "REPORT_ARCHIVE", str(tmp_path / "archive"))
+    monkeypatch.setattr(generator, "load_cases", lambda: {
+        "E2E-001": {"测试编号": "E2E-001", "所属模块": "客户", "测试层级": "E2E"},
+    })
+    monkeypatch.setattr(generator, "load_results", lambda: [
+        {"run_id": "same", "case_no": "E2E-001", "status": "SKIP", "reason": "需要 Mac 图形会话"},
+        {"run_id": "same", "case_no": "E2E-001", "status": "PASS"},
+    ])
+    monkeypatch.setattr(generator, "load_node_index", dict)
+    report = tmp_path / "report.md"
+    monkeypatch.setattr(generator, "report_paths", lambda _stamp: (str(report), str(tmp_path / "report.json")))
+
+    generator.main()
+
+    assert "E2E-001：需要 Mac 图形会话" in report.read_text(encoding="utf-8")
+
+
 def test_failed_report_generation_leaves_previous_report(tmp_path, monkeypatch):
     """新报告 JSON 写入失败时，上一次报告仍可从现行路径读取。"""
     from scripts import make_test_report as generator

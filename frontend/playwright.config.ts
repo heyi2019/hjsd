@@ -62,7 +62,7 @@ export default defineConfig({
   workers: 1,
   // 控制台看过程，JSON 供 `backend/scripts/record_e2e_results.py` 翻译进
   // 《测试结果库/results.jsonl》——否则 E2E 跑完只在终端留痕，报告里永远显示 0 条。
-  reporter: [
+  reporter: process.argv.includes("--list") ? [["list"]] : [
     ["list"],
     ["json", { outputFile: "test-results/playwright-report.json" }],
   ],

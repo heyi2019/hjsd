@@ -176,10 +176,10 @@ def main() -> int:
         key = f"tests/e2e/{file}::{title}"
 
         duration = 0.0
-        reason = ""
         flaky = False
         for t in sp.get("tests") or []:
             st = _STATUS.get(t.get("status") or "", "FAIL")
+            reason = ""
             if st == "PASS" and t.get("status") == "flaky":
                 flaky = True
             results = t.get("results") or []
@@ -190,6 +190,13 @@ def main() -> int:
                 errs = (results[-1].get("errors") or []) if results else []
                 msg = errs[0].get("message") if errs and isinstance(errs[0], dict) else ""
                 reason = re.sub(r"\s+", " ", (msg or ""))[:400]
+            elif st == "SKIP":
+                annotations = (t.get("annotations") or []) + [
+                    annotation for result in results for annotation in (result.get("annotations") or [])
+                ]
+                reason = next((re.sub(r"\s+", " ", str(a["description"]))[:400]
+                               for a in annotations if a.get("type") in ("skip", "fixme")
+                               and a.get("description")), "")
             cur = raw.get(key)
             if cur is None or _RANK[st] > _RANK[cur["status"]]:
                 raw[key] = {"status": st, "duration": duration,

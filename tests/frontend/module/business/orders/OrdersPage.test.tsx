@@ -841,7 +841,7 @@ describe("OrdersPage：四类订单台账", () => {
     await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenCalledWith(
       expect.objectContaining({ status: "COMPLETED", trade_date_from: "2026-11-01", trade_date_to: "2026-11-16" }),
     ));
-    expect(screen.getByText("订单状态：已完成")).toBeInTheDocument();
+    expect(await screen.findByText("订单状态：已完成")).toBeInTheDocument();
     await ui.click(screen.getByLabelText("清除订单状态筛选"));
     await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ status: "COMPLETED" }),

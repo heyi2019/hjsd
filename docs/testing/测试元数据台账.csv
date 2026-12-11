@@ -39,7 +39,7 @@ FEATURE,SYS06,SYS,基础数据/种子/池,backend/app/settings/field_definitions
 FEATURE,SYS07,SYS,请求/API 契约,backend/app/main.py; backend/app/core; frontend/src/app; tests/frontend/unit/shared/ServiceWorker.test.ts,路由、Schema、统一接口契约与全站版本更新提示,高,,,,,,,,,,
 FEATURE,SYS08,SYS,通知/订单详情附件,backend/app/workbench/notifications; backend/app/settings/attachments,消息通知与订单详情附件,中,,,,,,,,,,
 FEATURE,SYS09,SYS,部署脚本/备份,deploy; backend/scripts,备份、恢复与部署,中,,,,,,,,,,
-FEATURE,SYS10,SYS,测试基础设施与夹具,tests/backend/conftest.py; tests/fixtures,测试数据库隔离与夹具,中,,,,,,,,,,
+FEATURE,SYS10,SYS,测试基础设施与夹具,tests/backend/conftest.py; tests/fixtures; tests/frontend/unit/system/playwright.config.test.ts,测试数据库隔离与夹具,中,,,,,,,,,,
 FEATURE,SYS11,SYS,CI 质量门禁(lint/前后端测试),.github/workflows; backend/run_regression.py; scripts/ops/e2e_test_scope.py,CI 门禁与回归入口,高,,,,,,,,,,
 FEATURE,SYS12,SYS,测试用例库与执行记录,backend/scripts/gen_test_case_library.py; backend/scripts/record_frontend_results.py; tests/backend/_report,测试用例库与执行记录,中,,,,,,,,,,
 FEATURE,SYS13,SYS,测试种子与迁移基线,backend/alembic/squashed_versions; backend/app/settings/field_definitions,迁移基线与种子,中,,,,,,,,,,

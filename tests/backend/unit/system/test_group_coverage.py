@@ -231,6 +231,40 @@ def test_frontend_result_recorder_uses_published_index_on_clean_checkout(tmp_pat
     assert row["evidence"] == ""
 
 
+def test_e2e_result_recorder_preserves_skipped_reason(tmp_path):
+    import json
+    import shutil
+
+    repo = tmp_path / "repo"
+    scripts = repo / "backend/scripts"
+    scripts.mkdir(parents=True)
+    for name in ("record_e2e_results.py", "_git.py", "_result_rank.py"):
+        shutil.copy2(BACKEND / "scripts" / name, scripts / name)
+    library = repo / "docs/testing/测试用例库.csv"
+    library.parent.mkdir(parents=True)
+    library.write_text(
+        "测试编号,自动化测试文件及函数,测试函数标识\n"
+        "E2E-001,tests/e2e/customers/wechat.spec.ts,图形会话\n",
+        encoding="utf-8-sig",
+    )
+    report = repo / "frontend/report.json"
+    report.parent.mkdir(parents=True)
+    report.write_text(json.dumps({"suites": [{"specs": [{
+        "file": "customers/wechat.spec.ts", "title": "图形会话", "tests": [
+            {"status": "expected", "results": [{"status": "passed", "duration": 5}]},
+            {"status": "skipped", "results": [{"status": "skipped", "duration": 0,
+                "annotations": [{"type": "skip", "description": "需要显式启用本机 Mac 图形会话"}]}]},
+        ],
+    }]}]}), encoding="utf-8")
+
+    result = subprocess.run([sys.executable, str(scripts / "record_e2e_results.py"), "--json", str(report)],
+                            cwd=repo, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    row = json.loads((repo / "docs/testing/测试结果库/results.jsonl").read_text(encoding="utf-8"))
+    assert row["status"] == "SKIP"
+    assert row["reason"] == "需要显式启用本机 Mac 图形会话"
+
+
 def test_e2e_list_shows_real_browser_specs_without_launch(monkeypatch, tmp_path, capsys):
     repo = tmp_path / "repo"
     spec = repo / "tests/e2e/finance/finance.spec.ts"

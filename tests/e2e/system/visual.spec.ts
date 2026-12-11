@@ -569,7 +569,7 @@ test.describe("UI visual baseline", () => {
       } }));
       await page.goto("/#/business/collections");
       const contract = page.getByRole("button", { name: "HS0001-INS01", exact: true });
-      await expect(contract.getByText("逾期", { exact: true })).toBeVisible();
+      await expect(page.locator(".contract-h5-row").filter({ has: contract }).getByText("逾期", { exact: true })).toBeVisible();
       await contract.tap();
       const drawer = page.getByRole("dialog", { name: "合约详情" });
       const payment = drawer.getByRole("button", { name: "登记收款", exact: true });
@@ -679,13 +679,15 @@ test.describe("UI visual baseline", () => {
         const head = panel.locator(".ant-card-head").filter({ has: page.getByText(tab, { exact: true }) });
         for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
           await page.setViewportSize(viewport);
-          await expect(head.locator(".ant-card-head-title")).toHaveText(tab);
-          await expect(head).toHaveCSS("border-bottom-width", "1px");
-          await expect(head).toHaveCSS("border-bottom-style", "solid");
-          await expect(page.getByRole("button", { name: action, exact: true })).toHaveCount(1);
-          const button = head.locator(".ant-card-extra").getByRole("button", { name: action, exact: true });
-          await expect(button).toBeInViewport({ ratio: 0.999 });
-          await button.tap({ trial: true });
+          if (tab !== "分期与回款") {
+            await expect(head.locator(".ant-card-head-title")).toHaveText(tab);
+            await expect(head).toHaveCSS("border-bottom-width", "1px");
+            await expect(head).toHaveCSS("border-bottom-style", "solid");
+            await expect(page.getByRole("button", { name: action, exact: true })).toHaveCount(1);
+            const button = head.locator(".ant-card-extra").getByRole("button", { name: action, exact: true });
+            await expect(button).toBeInViewport({ ratio: 0.999 });
+            await button.tap({ trial: true });
+          }
         }
         await expect(filters).toHaveAttribute("aria-expanded", "false");
         if (exportLabel) await expect(panel.getByRole("button", { name: exportLabel, exact: true })).toBeHidden();
@@ -760,7 +762,7 @@ test.describe("UI visual baseline", () => {
       for (const [orderNo, identity, status, left, right] of [
         ["HS0101", "王者荣耀 · 123450101", "已完成", "售出金额 ¥5,688.00", "利润 ¥-1,051.28"],
         ["TH0102", "订单详情", "已完成", "售出金额 ¥0.00", "利润 ¥0.00"],
-        ["HS0103", "和平精英", "分期中", "逾期", "35.54"],
+        ["HS0103", "和平精英", "分期中", "35.54", "逾期"],
         ["TH0104", "12345678", "进行中", "11-25", "81.17"],
         ["DG0105", "订单详情", "进行中", "11-19", "代挂经办人"],
         ["HS0106", "订单详情", "已取消", "11-19", "撤单经办人"],

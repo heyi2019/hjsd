@@ -37,6 +37,7 @@ from sqlalchemy.engine import make_url
 from scripts.ephemeral_test_db import MARKER, ROOT, validate_owned_database
 sys.path.insert(0, str(ROOT))
 from desktop.customers.wechat_collector import app
+from desktop.customers.wechat_collector import media_collector
 original_bridge = app.WebBridge
 app.WebBridge = lambda identity, dispatch: original_bridge(identity, dispatch, port=int(os.environ.get('ERP_E2E_FRONTEND_PORT', '5181')) + 10000)
 from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
@@ -60,7 +61,7 @@ message = {'server_id': '42', 'chat_username': 'synthetic-gui', 'create_time': 1
 app.run_wxkit = lambda args: {'messages': [message], 'skipped_shards': []}
 image = bytes.fromhex('89504e470d0a1a0a') + b'synthetic image data'
 def missing(*args): raise CollectorError('本地资源索引缺失', code='resource_missing')
-app.image_original = missing
+media_collector.image_original = missing
 with tempfile.TemporaryDirectory(prefix='wechat-gui-e2e-') as folder, ExitStack() as stack:
     vault = SecureVault(service='com.yiyouxuan.wechat-e2e.' + uuid4().hex)
     stack.callback(vault.clear)
@@ -89,9 +90,9 @@ with tempfile.TemporaryDirectory(prefix='wechat-gui-e2e-') as folder, ExitStack(
         [{'username': 'synthetic-gui', 'display_name': '合成窗口客户'}], '2026-12-01', True, collector)
     assert result['errors'], '应先产生附件失败记录'
     entry = ledger.list_entries()[0]
-    assert entry['status'] == 'FAILED' and entry['error_code'] == 'resource_missing'
-    app.image_original = lambda *args: ('synthetic.png', image)
-    app.decode_image = lambda data, account: data
+    assert entry['status'] == 'FAILED' and entry['error_code'] == 'resource_missing', entry
+    media_collector.image_original = lambda *args: ('synthetic.png', image)
+    media_collector.decode_image = lambda data, account: data
     window.show_attachments(); window.update()
     dialog = next(w for w in window.winfo_children() if isinstance(w, Toplevel))
     tree = next(w for w in dialog.winfo_children() if isinstance(w, ttk.Treeview))
@@ -632,7 +633,7 @@ test("采集助手有效期在 AI 获客设置中保存且网页提供启动入�
 });
 
 
-test("网页确认后采集助手自动绑定当前 ERP 账号", async ({ page }) => {
+test("网页确认后采集助手自动绑定当前 ERP 账号", async ({ page, baseURL }) => {
   const script = `
 import os, sys
 from sqlalchemy import create_engine, text
@@ -648,7 +649,7 @@ engine = create_engine(url)
 with engine.connect() as connection:
     assert connection.scalar(text("SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=current_database()")) == MARKER
 engine.dispose()
-client = ErpClient('http://127.0.0.1:' + os.environ['ERP_E2E_FRONTEND_PORT'])
+client = ErpClient(os.environ['ERP_E2E_FRONTEND_URL'])
 def open_page(url):
     print('AUTH_URL:' + url, flush=True)
     return True
@@ -656,7 +657,7 @@ username = login_via_browser(client, open_browser=open_page, timeout=30)
 assert client.get('/auth/me')['username'] == username
 print('LOGIN_OK:' + username, flush=True)
 `;
-  const child = spawn(process.env.ERP_E2E_PYTHON ?? "python3", ["-u", "-c", script], { env: process.env });
+  const child = spawn(process.env.ERP_E2E_PYTHON ?? "python3", ["-u", "-c", script], { env: { ...process.env, ERP_E2E_FRONTEND_URL: baseURL } });
   let stdout = ""; let stderr = "";
   child.stderr.setEncoding("utf8"); child.stderr.on("data", (chunk: string) => { stderr += chunk; });
   const exited = new Promise<number | null>((resolve, reject) => { child.once("error", reject); child.once("exit", resolve); });
@@ -705,7 +706,7 @@ client.login('admin', '12345678')
 sent = int(time.time())
 def runner(args):
     if args[0] == 'accounts': return [{'wxid': 'synthetic-web-account'}]
-    if args[0] == 'sessions': return [{'username': 'synthetic-web-chat', 'display_name': '网页合成客户', 'is_group': False}]
+    if args[0] == 'sessions': return [{'username': 'synthetic-web-chat', 'display_name': '网页合成客户', 'is_group': False, 'last_timestamp': sent}]
     if args[0] == 'contacts': return []
     if args[0] == 'keys': return []
     if args[0] == 'messages': return {'messages': [{'server_id': '1', 'chat_username': 'synthetic-web-chat', 'create_time': sent, 'sender_username': 'synthetic-customer', 'msg_type': 'text', 'content': '网页同步合成消息'}], 'skipped_shards': []}

@@ -4,7 +4,14 @@ import { navItem } from "../support/api-stub";
 
 test("资金中心页面划转后生成一收一支的内部资金流水", async ({ page }) => {
   await page.goto("/");
+  const initialOverview = page.waitForResponse(r => r.url().includes("/api/finance/overview") && r.request().method() === "GET");
   await navItem(page, "资金中心").click();
+  const overview = await initialOverview;
+  expect(overview.status()).toBe(200);
+  const overviewBody = await overview.json();
+  expect(Array.isArray(overviewBody.items)).toBe(true);
+  expect(overviewBody.items.some((pool: { pool_name?: string }) => pool.pool_name === "投资款荷包")).toBe(true);
+  await expect(page.getByText("投资款荷包")).toBeVisible();
   await expect(page.getByRole("button", { name: "划转" })).toBeEnabled();
   const total = page.locator(".ui-stat").filter({ hasText: "资金总额" });
   await expect(total).not.toContainText("—");

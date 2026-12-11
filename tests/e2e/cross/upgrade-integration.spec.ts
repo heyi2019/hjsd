@@ -961,7 +961,7 @@ test.describe("手机提号分期链路", () => {
     for (const amount of ["50.00", "100.00", "150.00"]) await expect(finance.getByText(amount, { exact: true })).toBeVisible();
     await page.goto("/#/operations");
     await page.getByRole("button", { name: "查看订单利润" }).tap();
-    const report = page.locator(".h5-record").filter({ hasText: order.order_no });
+    const report = page.locator(".order-profit-records .h5-record").filter({ hasText: order.order_no });
     await expect(report).toContainText("100.00");
     await report.getByRole("button", { name: "更多字段" }).tap();
     await expect(report).toContainText("200.00");
@@ -1057,7 +1057,7 @@ test.describe("手机代挂退款链路", () => {
     for (const amount of ["80.00", "100.00", "200.00", "300.00"]) await expect(finance.getByText(amount, { exact: true })).toBeVisible();
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "订单利润" }).tap();
-    const report = page.locator(".h5-record").filter({ hasText: order.order_no });
+    const report = page.locator(".order-profit-records .h5-record").filter({ hasText: order.order_no });
     await expect(report).toContainText("520.00");
     await report.getByRole("button", { name: "更多字段" }).tap();
     for (const amount of ["600.00", "80.00", "100.00"]) await expect(report.getByText(amount, { exact: true })).toBeVisible();
@@ -1167,7 +1167,7 @@ test.describe("手机回收分期退款链路", () => {
     await expect(flows.getByText("250.00", { exact: true })).toBeVisible();
     await page.goto("/#/operations");
     await page.getByRole("tab", { name: "订单利润" }).tap();
-    const report = page.locator(".h5-record").filter({ hasText: order.order_no });
+    const report = page.locator(".order-profit-records .h5-record").filter({ hasText: order.order_no });
     await expect(report).toContainText("200.00");
     await report.getByRole("button", { name: "更多字段" }).tap();
     for (const amount of ["350.00", "150.00"]) await expect(report.getByText(amount, { exact: true })).toBeVisible();

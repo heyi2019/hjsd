@@ -22,18 +22,7 @@ test("后端不可达时页面仍渲染外壳、不白屏", async ({ page }) => 
   await expect.poll(() => failed.some((url) => new URL(url).pathname.startsWith("/api/")), { timeout: 3000 }).toBe(true);
   await expect(page.getByRole("alert").filter({ hasText: "当期配置读取失败" })).toBeVisible();
 
-  // 允许出现业务层错误提示（.ant-alert），但不允许 React 未捕获崩溃。
-  expect(errors).toEqual([]);
-});
-
-test("后端不可达：进入资金中心不白屏（列表接口失败降级）", async ({ page }) => {
-  const errors: string[] = [];
-  const failed: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("requestfailed", (request) => failed.push(request.url()));
-  await page.route("**/api/**", (route) => route.abort("failed"));
-
-  await page.goto("/");
+  // 同一断网会话继续检查资金中心的接口降级。
   await navItem(page, "资金中心").click();
   await expect(navItem(page, "资金中心")).toHaveAttribute("aria-current", "page");
   // 资金中心已改调 /api/finance/overview 读取账户与余额；盯接口降级不能停留在旧的 /pools。

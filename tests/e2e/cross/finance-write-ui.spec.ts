@@ -864,7 +864,8 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
 
   await page.goto("/#/business/collections");
   const row = page.getByRole("row").filter({ hasText: installment.inst_no });
-  await expect(row.getByRole("button", { name: "登记回收" })).toBeDisabled();
+  // 合约按到期日实时展示逾期，手动标记前即可登记回收。
+  await expect(row.getByRole("button", { name: "登记回收" })).toBeEnabled();
   const overdue = page.waitForResponse(r => r.url().includes("/installments/mark-overdue") && r.request().method() === "POST");
   await page.getByRole("button", { name: "标记逾期" }).click();
   expect((await overdue).status()).toBe(200);

@@ -60,7 +60,7 @@ export function OrderImportPanel() {
             { title: "位置", key: "position", render: (_, row) => `${row.sheet} 第 ${row.row} 行` },
             { title: "订单号", dataIndex: "order_no" },
             { title: "处理", key: "action", render: (_, row) => ACTION_LABEL[row.action] },
-            { title: "问题与提示", key: "issues", render: (_, row) => <Space direction="vertical" size={0}>{row.errors.map((item, i) => <Typography.Text type="danger" key={`e${i}`}>{item}</Typography.Text>)}{row.warnings.map((item, i) => <Typography.Text type="secondary" key={`w${i}`}>{item}</Typography.Text>)}</Space> },
+            { title: "问题与提示", key: "issues", render: (_, row) => <Space direction="vertical" size={4}>{row.errors.map((item, i) => <Typography.Text type="danger" key={`e${i}`}>{item}</Typography.Text>)}{row.warnings.map((item, i) => <Typography.Text type="secondary" key={`w${i}`}>{item}</Typography.Text>)}</Space> },
           ]} />
         </>}
         {result && <Alert type="success" showIcon message={`导入完成：新建 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`} description={<span>库存新增 {result.inventories_created}；操作新增 {result.events_created}、匹配 {result.events_matched}；资金新增 {result.cashflows_created}、匹配 {result.cashflows_matched}；返点新增 {result.rebates_created}、更新 {result.rebates_updated}。{result.cashflows_renumbered.length > 0 && <> 流水编号对应：{result.cashflows_renumbered.map((item) => `${item.source} → ${item.current}`).join("、")}。</>}</span>} />}

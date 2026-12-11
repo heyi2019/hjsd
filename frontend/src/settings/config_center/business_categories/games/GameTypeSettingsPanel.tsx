@@ -205,7 +205,7 @@ export function GameTypeSettingsPanel() {
             </PermissionButton>
           </PermissionGate>}>
         <DataTable<GameTypeOption>
-          className="master-data-records"
+          className="master-data-records game-settings-records"
           h5Summary={["name", "sort_order"]}
           size="small"
           rowKey="id"

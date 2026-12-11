@@ -117,6 +117,18 @@ describe("BusinessReminderSettingsPanel", () => {
     })));
   });
 
+  it("分润起算日期的说明通过问号展示", async () => {
+    vi.mocked(profitAllocationApi.rules).mockResolvedValue([]);
+    vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
+    renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
+    const help = await screen.findByRole("button", { name: "分润起算日期说明" });
+    const explanation = "按订单售出日期判断；此前订单无需配置分润，留空表示不限。";
+    expect(screen.queryByText(explanation)).not.toBeInTheDocument();
+    fireEvent.click(help);
+    expect(await screen.findByText(explanation)).toBeVisible();
+    expect(profitAllocationApi.updateStartDate).not.toHaveBeenCalled();
+  });
+
   it("保存分润起算日期时保留已有提醒配置", async () => {
     vi.mocked(profitAllocationApi.rules).mockResolvedValue([]);
     vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });

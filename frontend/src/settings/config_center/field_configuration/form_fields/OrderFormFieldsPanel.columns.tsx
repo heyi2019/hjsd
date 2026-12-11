@@ -63,7 +63,7 @@ export function buildOrderFormFieldColumns(params: {
       title: "必填",
       dataIndex: "required",
       render: (value: boolean, row: OrderFormField) => (
-        <Space direction="vertical" size={0}>
+        <Space direction="vertical" size={4}>
           <PermissionGate
             permission="field-definition.manage"
             fallback={<Typography.Text type="secondary">{value ? "必填" : row.required_when ? "条件必填" : "选填"}</Typography.Text>}

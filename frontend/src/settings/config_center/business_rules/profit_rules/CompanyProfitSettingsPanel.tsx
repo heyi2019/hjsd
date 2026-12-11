@@ -64,7 +64,7 @@ export function CompanyProfitSettingsPanel() {
     } catch (cause) { const normalized = normalizeError(cause); setMutationError(normalized); if (normalized.code === "VERSION_CONFLICT") setEditorStale(true); }
     finally { inFlight.current = false; setSaving(false); }
   };
-  return <Card className="glass" title={<h3 className="ui-card-heading">已配置分润规则<HelpHint label="分润规则">订单按售出日期自动匹配规则。有效期不能重叠；开始或结束日期留空表示不限。</HelpHint></h3>} extra={<PermissionButton permission="policy.manage" type="primary" aria-label="新增有效期" onClick={() => startEditing()} disabled={loading || Boolean(loadError) || saving || needsReload}>新增</PermissionButton>}>
+  return <Card className="glass company-profit-settings" title={<h3 className="ui-card-heading">已配置分润规则<HelpHint label="分润规则">订单按售出日期自动匹配规则。有效期不能重叠；开始或结束日期留空表示不限。</HelpHint></h3>} extra={<PermissionButton permission="policy.manage" type="primary" aria-label="新增有效期" onClick={() => startEditing()} disabled={loading || Boolean(loadError) || saving || needsReload}>新增</PermissionButton>}>
     <ErrorBanner error={mutationError ?? loadError} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
     <PermissionGate permission="policy.manage">
       <ProfitStartDateSettings />

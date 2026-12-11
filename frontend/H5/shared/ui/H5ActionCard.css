@@ -109,6 +109,20 @@
     padding: var(--space-2) 0 0;
   }
 
+  .adaptive-business-modal:not(.compact-form-modal) .business-registration-form .ant-form-item-label > label::after {
+    display: none;
+  }
+
+  /* 字段名称可配置：出现未知名称时沿用宽标签列，避免新名称被窄列挤压。 */
+  :is(.business-form-layout-1x5, .business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .business-registration-form:is([data-form-scope="CONSIGN"], [data-form-scope="REFUND"], [data-form-scope="FUNDRELEASE"], [data-form-scope="FUNDLOSS"], [data-form-scope="FUNDRECON"], [data-form-scope="FUNDCLEAR"]):not(:has(.ant-form-item-label > label:not([title="寄售平台"], [title="寄售价格"], [title="上架时间"], [title="操作人"], [title="资金流向"], [title="金额"], [title="资金账户"], [title="收支备注"], [title="释放金额"], [title="释放日期"], [title="损失金额"], [title="损失日期"], [title="费用分类"], [title="损失原因"], [title="对账日期"], [title="系统余额"], [title="账面余额"], [title="差异原因"], [title="说明"], [title="处理说明"]))) .ant-form-item .ant-form-item-row {
+    grid-template-columns: minmax(0, min(72px, 45%)) minmax(0, 1fr);
+  }
+
+  .adaptive-business-modal.business-registration-modal .inventory-rebate-form:not(:has(.ant-form-item-label > label:not([title="返点类型"], [title="返点金额"], [title="返点日期"], [title="操作人"]))) .business-registration-section__fields > .ant-form-item:first-child .ant-form-item-row,
+  .adaptive-business-modal.business-registration-modal .inventory-rebate-form:not(:has(.ant-form-item-label > label:not([title="返点类型"], [title="返点金额"], [title="返点日期"], [title="操作人"]))) .rebate-core-fields > .ant-form-item .ant-form-item-row {
+    grid-template-columns: minmax(0, min(72px, 45%)) minmax(0, 1fr);
+  }
+
   .adaptive-business-modal:not(.compact-form-modal) .resizable-modal__resize-handle {
     display: none;
   }

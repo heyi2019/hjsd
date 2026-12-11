@@ -14,6 +14,7 @@ import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
 import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import "./profile-modal.css";
+import "@h5/business/shared/operations/H5ProfileModal.css";
 import "@h5/business/shared/operations/H5ProfileImages.css";
 
 export type OrderProfileTarget = {

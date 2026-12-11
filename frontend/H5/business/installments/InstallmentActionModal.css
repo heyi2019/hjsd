@@ -29,14 +29,14 @@
   background: transparent;
 }
 
-.h5-installment-action .business-registration-form:is([data-form-scope="INSTWAIVE"], [data-form-scope="INSTEXTEND"]) .ant-form-item-label > label::after {
-  display: none;
-}
-
 .h5-installment-action .business-registration-form .ant-form-item-row {
   display: grid;
   grid-template-columns: minmax(0, min(84px, 45%)) minmax(0, 1fr);
   column-gap: var(--space-2);
+}
+
+.h5-installment-action .business-registration-form:is([data-form-scope="INSTWAIVE"], [data-form-scope="INSTEXTEND"]):not(:has(.ant-form-item-label > label:not([title="减免金额"], [title="减免日期"], [title="减免原因"], [title="新到期日"], [title="展期原因"], [title="操作人"]))) .ant-form-item-row {
+  grid-template-columns: minmax(0, min(72px, 45%)) minmax(0, 1fr);
 }
 
 .h5-installment-action .business-registration-form .ant-form-item .ant-form-item-label {

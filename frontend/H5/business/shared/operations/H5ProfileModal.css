@@ -1,0 +1,10 @@
+@media (max-width: 640px) {
+  .order-profile-description-field {
+    grid-template-columns: minmax(0, 72px) minmax(0, 1fr);
+    padding-bottom: var(--space-4);
+  }
+
+  .business-form-layout-1x5 .business-registration-form:has(.order-profile-description-field) .responsible-employee-select .ant-form-item-row {
+    grid-template-columns: minmax(0, 72px) minmax(0, 1fr);
+  }
+}

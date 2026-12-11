@@ -767,12 +767,15 @@ window.stop_web_bridge(); window.destroy(); folder.cleanup()
   } finally { child.kill(); }
 });
 
-test("网页提供可下载的 Mac 采集助手安装包", async ({ page, request }) => {
+test("网页提供可下载的 Mac 和 Windows 采集助手安装包", async ({ page, request }) => {
   await page.goto("/#/customers/wechat");
   await page.getByRole("button", { name: "下载采集助手" }).click();
   await expect(page.getByRole("link", { name: "Mac（Apple 芯片）" })).toBeVisible();
-  await expect(page.getByText("Windows 版本尚未提供")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Windows（64 位）" })).toBeVisible();
   const response = await request.get(`/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz`, { headers: { Range: "bytes=0-3" } });
   expect(response.status()).toBe(206);
   expect((await response.body()).subarray(0, 4)).toEqual(Buffer.from([0xfd, 0x37, 0x7a, 0x58]));
+  const windows = await request.get(`/downloads/yiyouxuan-wechat-collector-windows-x64.zip`, { headers: { Range: "bytes=0-3" } });
+  expect(windows.status()).toBe(206);
+  expect((await windows.body()).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
 });

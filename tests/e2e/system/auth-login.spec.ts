@@ -39,9 +39,7 @@ test("首次改密与管理员重置后旧会话失效", async ({ request }) => 
 });
 
 test.describe("real-backend account login", () => {
-  test("正确密码登录 admin/12345678 返回有效 JWT 且角色为 ADMIN", async ({
-    request,
-  }) => {
+  test("正确密码登录 admin/12345678 返回有效 JWT 且角色为 ADMIN", async ({ request }) => {
     const res = await request.post(`${API_BASE}/auth/login`, {
       data: { username: ADMIN_USER, password: ADMIN_PASS },
     });
@@ -53,40 +51,19 @@ test.describe("real-backend account login", () => {
     expect(body.user.role).toBe("ADMIN");
     expect(body.user.owner_scope).toBe("ALL");
     expect(body.user.is_active).toBe(true);
-  });
 
-  test("带 token 访问 /auth/me 返回管理员资料", async ({ request }) => {
-    const login = await request.post(`${API_BASE}/auth/login`, {
-      data: { username: ADMIN_USER, password: ADMIN_PASS },
-    });
-    const { access_token: token } = await login.json();
-
-    const me = await request.get(`${API_BASE}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const headers = { Authorization: `Bearer ${body.access_token}` };
+    const me = await request.get(`${API_BASE}/auth/me`, { headers });
     expect(me.status()).toBe(200);
     const meBody = await me.json();
     expect(meBody.username).toBe(ADMIN_USER);
     expect(meBody.role).toBe("ADMIN");
-  });
 
-  test("带 token 访问管理员专用接口 /users 返回 200", async ({
-    request,
-  }) => {
-    const login = await request.post(`${API_BASE}/auth/login`, {
-      data: { username: ADMIN_USER, password: ADMIN_PASS },
-    });
-    const { access_token: token } = await login.json();
-
-    const users = await request.get(`${API_BASE}/users`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const users = await request.get(`${API_BASE}/users`, { headers });
     expect(users.status()).toBe(200);
     const list = await users.json();
     expect(Array.isArray(list)).toBe(true);
-    expect(list.some((u: { username: string }) => u.username === ADMIN_USER)).toBe(
-      true,
-    );
+    expect(list.some((u: { username: string }) => u.username === ADMIN_USER)).toBe(true);
   });
 
   test("错误密码登录返回 401", async ({ request }) => {

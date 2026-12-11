@@ -266,6 +266,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "auth-login.spec.ts": "SYS01",            # 真后端账号密码登录、JWT、越权 401
     "role-switch.spec.ts": "SYS01",           # DEV 态角色切换与导航权限门
     "business-write.spec.ts": "B01",          # 五类业务写入主路径（跨模块，见下）
+    "installment-lifecycle.spec.ts": "B08", # 分期退款、状态及 HTTP 契约
     "upgrade-integration.spec.ts": "B06",     # 页面售出/退款/分润比例
     "finance-write-ui.spec.ts": "D02",        # 资金流水/划转/返点/分期 UI 写路径
     "inventory-rebate-nest.spec.ts": "D02",   # 返点弹窗内层编辑弹窗（Modal 嵌套 / Esc 路由）
@@ -283,6 +284,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
 E2E_CROSS_MODULE: dict[str, set[str]] = {
     # 五类业务写入 + 资金闭环 + 需求池 + 通知 + 报表导出 + 审计 + 数据范围
     "business-write.spec.ts": {"B", "C", "D", "E", "SYS"},
+    "installment-lifecycle.spec.ts": {"B", "D"},
     "finance-write-ui.spec.ts": {"B", "D"},   # 分期收款同时动订单与资金
     "upgrade-integration.spec.ts": {"B", "D"},
     "inventory-rebate-nest.spec.ts": {"B", "D"},  # 库存页上的返点登记

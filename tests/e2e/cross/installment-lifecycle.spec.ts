@@ -6,9 +6,10 @@ import { test, expect } from "@playwright/test";
  *
  * C 档「以功能为纲」第二步：按真实代码包建功能流，验证业务行为与状态机，
  * 而非逐字段断言。本文件覆盖 business-write.spec.ts 未触及的分期合约特有规则：
- *   1) 分期金额口径（total_receivable / remaining_receivable 唯一来源）与状态机；
- *   2) 业务规则：DG/代挂不允许分期（仅全款）；
- *   3) 提前结清与取消分期退款两个分期独有动作。
+ *   1) DG/代挂不能分期的 HTTP 契约；
+ *   2) 未结清合约取消退款及已结清合约拒绝取消。
+ * 金额与状态机由后端 test_flow_installment.py 覆盖，提前结清由
+ * finance/other-integration.spec.ts 的真实页面流程及后端测试覆盖。
  *
  * 约定与 orders-lifecycle.spec.ts 一致：直连 /api，X-Dev-User 模拟用户，
  * 默认 8123，由 ERP_E2E_API_BASE 覆盖（Playwright 跑时指向独立 e2e 库 8124）。
@@ -50,76 +51,6 @@ async function createBoughtHsOrder(request: any): Promise<number> {
   return orderId;
 }
 
-test("分期合约：金额口径 + 状态机 PENDING→ACTIVE→SETTLED→DELIVERED", async ({ request }) => {
-  const base = apiBase();
-  const orderId = await createBoughtHsOrder(request);
-
-  // 建分期：首付 0 + 每期 400 × 3 期 = 总应收 1200
-  const instRes = await request.post(`${base}/installments/stock-sale`, {
-    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: {
-      order_id: orderId,
-      contract_type: "STOCK_SALE",
-      principal: "1200.00",
-      down_payment: "0.00",
-      periods: 3,
-      per_period: "400.00",
-      first_due_on: TRADE_DATE,
-      paid_on: TRADE_DATE,
-    },
-  });
-  expect(instRes.status(), "建分期失败").toBe(201);
-  const inst = await instRes.json();
-  expect(inst.status).toBe("PENDING");
-
-  // 金额口径：唯一来源由后端 computed 计算，不应由前端自算
-  expect(money(inst.total_receivable), "总应收口径错误").toBe(1200);
-  expect(money(inst.remaining_receivable), "初始剩余应收应为全额").toBe(1200);
-
-  // 还款计划：验证金额闭环（各期 due_amount 合计 == 总应收）。
-  // 真实规则：periods=3 会生成 1 个初期占位期(period_no=0, due_amount=0) + 3 个业务期，
-  // 故不硬编码期数，改验「期款合计 == 总应收」这一业务不变量。
-  const schedRes = await request.get(`${base}/installments/${inst.id}/schedules`, { headers: ADMIN });
-  expect(schedRes.status()).toBe(200);
-  const schedBody: any = await schedRes.json();
-  const schedules: any[] = Array.isArray(schedBody) ? schedBody : schedBody.items ?? [];
-  expect(schedules.length, "应生成还款计划").toBeGreaterThanOrEqual(3);
-  const sumDue = schedules.reduce((s: number, x: any) => s + money(x.due_amount), 0);
-  expect(sumDue, "还款计划各期应还合计应等于总应收").toBe(money(inst.total_receivable));
-
-  // 第 1 期收款 → ACTIVE，剩余应收递减
-  const p1 = await request.post(`${base}/installments/${inst.id}/payments`, {
-    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { pool_id: await receiptPoolId(request), operator_user_ids: [1], amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
-  });
-  expect(p1.status(), await p1.text()).toBe(200);
-  const afterP1 = (await p1.json()).installment;
-  expect(afterP1.status).toBe("ACTIVE");
-  expect(money(afterP1.remaining_receivable), "第 1 期后剩余应收应递减").toBe(800);
-
-  // 第 2、3 期收款 → SETTLED，剩余应收归零（PaymentResult.installment 携带最新状态）
-  let settledInst: any;
-  for (const period_no of [2, 3]) {
-    const p = await request.post(`${base}/installments/${inst.id}/payments`, {
-      headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-      data: { pool_id: await receiptPoolId(request), operator_user_ids: [1], amount: "400.00", paid_on: TRADE_DATE, period_no },
-    });
-    expect(p.status(), `第 ${period_no} 期收款失败`).toBe(200);
-    settledInst = (await p.json()).installment;
-  }
-  expect(settledInst.status).toBe("SETTLED");
-  expect(money(settledInst.remaining_receivable), "结清后剩余应收应归零").toBe(0);
-
-  // 交付 → DELIVERED，订单进入完成态
-  const deliver = await request.post(`${base}/installments/${inst.id}/deliver`, {
-    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { delivered_on: TRADE_DATE, note: "E2E 换绑交付凭证" },
-  });
-  expect(deliver.status()).toBe(200);
-  expect((await deliver.json()).status).toBe("DELIVERED");
-
-});
-
 test("业务规则：DG/代挂订单不允许建分期（仅全款）", async ({ request }) => {
   const base = apiBase();
   const orderRes = await request.post(`${base}/orders`, {
@@ -149,44 +80,6 @@ test("业务规则：DG/代挂订单不允许建分期（仅全款）", async ({
   // 代挂仅全款，建分期应被拒（4xx）
   expect(instRes.status(), "DG 建分期应被拒").toBeGreaterThanOrEqual(400);
   expect(instRes.status()).toBeLessThan(500);
-
-});
-
-test("分期独有动作：提前结清（剩余应收归零）", async ({ request }) => {
-  const base = apiBase();
-  const orderId = await createBoughtHsOrder(request);
-
-  const instRes = await request.post(`${base}/installments/stock-sale`, {
-    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: {
-      order_id: orderId,
-      contract_type: "STOCK_SALE",
-      principal: "1200.00",
-      down_payment: "0.00",
-      periods: 3,
-      per_period: "400.00",
-      first_due_on: TRADE_DATE,
-      paid_on: TRADE_DATE,
-    },
-  });
-  expect(instRes.status()).toBe(201);
-  const instId = (await instRes.json()).id as number;
-
-  // 先收 1 期
-  const p1 = await request.post(`${base}/installments/${instId}/payments`, {
-    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { pool_id: await receiptPoolId(request), operator_user_ids: [1], amount: "400.00", paid_on: TRADE_DATE, period_no: 1 },
-  });
-  expect(p1.status()).toBe(200);
-
-  // 提前结清：剩余应收应归零
-  const settle = await request.post(`${base}/installments/${instId}/settle-early`, {
-    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: { pool_id: await receiptPoolId(request), operator_user_ids: [1], paid_on: TRADE_DATE },
-  });
-  expect(settle.status(), "提前结清失败").toBe(200);
-  const settledInst = await settle.json();
-  expect(money(settledInst.remaining_receivable), "提前结清后剩余应收应归零").toBe(0);
 
 });
 

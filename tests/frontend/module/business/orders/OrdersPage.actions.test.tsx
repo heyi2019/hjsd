@@ -328,10 +328,10 @@ describe("OrdersPage：操作与筛选分支", () => {
     fireEvent.click(seller);
     expect(onOpen).not.toHaveBeenCalled();
   });
-  it("手机订单列表提示缺失的建单客户", async () => {
+  it("手机订单列表不显示客户待关联提示", async () => {
     renderLight(<H5OrdersList rows={[{ ...order1, customers: [] }]} columns={[{ dataIndex: "order_no" }, { key: "customers" }]}
       loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={() => {}} />);
-    expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).toHaveTextContent("客户待关联");
+    expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).not.toHaveTextContent("客户待关联");
   });
 
   it("手机提号订单提示缺失的供货方", async () => {
@@ -373,6 +373,19 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(row).not.toHaveTextContent("合约状态");
     expect(screen.getByLabelText("合约状态：逾期")).toBeVisible();
     expect(row).toHaveTextContent("售出金额 ¥12,000.00");
+    expect(row).toHaveTextContent("分期已收 ¥3,000.00");
+  });
+  it.each(["ACTIVE", "SETTLED", "CLOSED"] as const)("手机分期订单号与售出金额同行，不显示 %s 状态文字", async (status) => {
+    renderLight(<H5OrdersList
+      rows={[{ ...order3, status: "INSTALLMENT", installment_display_status: status }]}
+      columns={[{ dataIndex: "order_no" }, { dataIndex: "sale_amount" }]} loading={false} error={false} page={1} pageSize={10} total={1}
+      onPageChange={() => {}} onOpen={() => {}} />);
+    const row = await screen.findByRole("button", { name: /售出金额/ });
+    const group = row.querySelector(".orders-h5-row__group:has(span)");
+    expect(group).toHaveTextContent(`${order3.order_no}售出金额`);
+    expect(row).not.toHaveTextContent("还款中");
+    expect(row).not.toHaveTextContent("已结清");
+    expect(row).not.toHaveTextContent("已关闭");
     expect(row).toHaveTextContent("分期已收 ¥3,000.00");
   });
   it("手机订单列表只显示已核算的代挂售出和系统下架利润", async () => {

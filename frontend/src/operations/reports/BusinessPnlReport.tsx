@@ -60,7 +60,8 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         ]}
       />
       <DataTable<BusinessPnlRow>
-        h5Summary={["order_type", "main_profit", "order_count", "business_mode", "main_income", "cost"]}
+        className="business-pnl-records"
+        h5Summary={["business_mode", "order_type", "main_profit", "order_count", "main_income", "cost"]}
         columns={arrangeBusinessPnl(columns)}
         rows={data?.items ?? []}
         loading={loading}

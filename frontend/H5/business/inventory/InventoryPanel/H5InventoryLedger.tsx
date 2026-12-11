@@ -1,17 +1,16 @@
-import { RightOutlined } from "@ant-design/icons";
 import { Card, Pagination } from "antd";
 import type { ReactNode } from "react";
 import { useMatch } from "react-router-dom";
 import { INVENTORY_DETAIL_PATH } from "@/business/businessCenter";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { columnKey } from "@/shared/lib/listColumns";
-import { inventoryAgeLevel, parseInventoryAgeLevels } from "@/shared/lib/inventoryAgeLevels";
+import { parseInventoryAgeLevels } from "@/shared/lib/inventoryAgeLevels";
 import { useOptionSet } from "@/shared/lib/optionSets";
-import { ErrorBanner, MoneyText } from "@/shared/ui";
+import { ErrorBanner } from "@/shared/ui";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
-import { OrderPartyLinks } from "@/business/shared/order_detail/OrderPartyLinks";
+import { H5InventoryListRow } from "./H5InventoryListRow";
 import { H5InventoryDetail, type H5InventoryDetailList, type H5InventoryDetailState } from "./H5InventoryDetail";
 import { inventoryRowKey, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
 import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
@@ -45,25 +44,9 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, cre
       {stats}
       <H5PullToRefresh onRefresh={list.load} disabled={listLoading}>
         <div className="inventory-h5-list" aria-busy={listLoading} aria-label="库存列表">
-          {rows.map((row) => {
-            const game = visible.has("account_game_type") && row.account_game_type ? gameLabel(row.account_game_type) : "";
-            const account = visible.has("account_game_account") && row.account_game_account;
-            const age = visible.has("inventory_age") ? row.account.inventory_age_days : null;
-            const identifiers = [
-              visible.has("stock_no") && row.stock_no,
-              visible.has("order_no") && row.order_no,
-            ].filter(Boolean).join(" · ");
-            return <div key={inventoryRowKey(row.id, row.account.id)} className="inventory-h5-row">
-              <button className="inventory-h5-row__main" type="button" onClick={() => open(`/business/inventory/${row.id}/${row.account.id}`)} disabled={listLoading}>
-              <span className="inventory-h5-row__identity">{[game, account].filter(Boolean).join(" · ") || "库存详情"}</span>
-              <span className="inventory-h5-row__age" data-age-level={inventoryAgeLevel(age, ageLevels) ?? undefined}>{age != null && `在手 ${age} 天`}</span>
-              <span className="inventory-h5-row__ids">{identifiers}</span>
-              {visible.has("cost_amount") && <span className="inventory-h5-row__cost"><span className="inventory-h5-row__cost-label">成本 </span><MoneyText value={row.cost_amount} /></span>}
-              <RightOutlined className="inventory-h5-row__arrow" aria-hidden />
-              </button>
-              {visible.has("customers") && (row.customers?.length || row.counterparties?.length) ? <span className="inventory-h5-row__customer"><OrderPartyLinks customers={row.customers} counterparties={row.counterparties} mobile /></span> : null}
-            </div>;
-          })}
+          {rows.map((row) => <H5InventoryListRow key={inventoryRowKey(row.id, row.account.id)}
+            row={row} visible={visible} gameLabel={gameLabel} ageLevels={ageLevels} loading={listLoading}
+            onOpen={() => open(`/business/inventory/${row.id}/${row.account.id}`)} />)}
           {listLoading && <H5ListSkeleton rows={Math.min(pageSize, 5)} />}
           {!rows.length && !listLoading && <div className="inventory-h5-list__notice">{emptyText}</div>}
         </div>

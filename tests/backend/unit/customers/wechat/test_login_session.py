@@ -18,6 +18,27 @@ class Client:
         return {'username': 'alice'}
 
 
+def test_windows_protocol_registration_uses_current_user_and_quotes_executable():
+    from desktop.customers.wechat_collector.windows_protocol import register_protocol
+
+    class Registry:
+        HKEY_CURRENT_USER = 'current-user'
+        REG_SZ = 'string'
+        def __init__(self): self.values = {}
+        def CreateKey(self, root, path):
+            assert root == self.HKEY_CURRENT_USER
+            return path
+        def SetValueEx(self, key, name, reserved, kind, value):
+            self.values[(key, name)] = value
+        def CloseKey(self, key): pass
+
+    registry = Registry()
+    register_protocol(r'C:\Program Files\宜游轩\助手.exe', registry)
+    key = r'Software\Classes\yiyouxuan-wechat'
+    assert registry.values[(key, 'URL Protocol')] == ''
+    assert registry.values[(key + r'\shell\open\command', '')] == r'"C:\Program Files\宜游轩\助手.exe" "%1"'
+
+
 def test_saved_session_restores_only_after_server_validates_identity():
     vault = MemoryVault()
     client = Client('https://erp.example.com'); client.token = 'synthetic-token'

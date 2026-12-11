@@ -24,6 +24,7 @@ from desktop.customers.wechat_collector.sync_task_workflow import sync_selected
 from desktop.customers.wechat_collector.web_bridge import BridgeIdentity, WebBridge
 from desktop.customers.wechat_collector.web_controller import WebController
 from desktop.customers.wechat_collector.version import COLLECTOR_VERSION
+from desktop.customers.wechat_collector.windows_protocol import register_protocol as register_windows_protocol
 
 
 def _selected_sessions(application):
@@ -56,6 +57,11 @@ class Application(tk.Tk):
         self.launch_server = server_from_launch(sys.argv[1:])
         self.pending_launch_server = None
         self.build()
+        if sys.platform == 'win32' and getattr(sys, 'frozen', False):
+            try:
+                register_windows_protocol(sys.executable)
+            except OSError:
+                self.after(0, lambda: messagebox.showwarning('网页连接未注册', '请联系管理员运行安装包内的“注册网页打开助手.ps1”，然后重试。', parent=self))
         if sys.platform == 'darwin':
             self.createcommand('::tk::mac::LaunchURL', self.handle_open_url)
         self.after(100, self.drain)

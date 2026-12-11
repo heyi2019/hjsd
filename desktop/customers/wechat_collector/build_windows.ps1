@@ -7,6 +7,8 @@ if ([System.IO.Path]::GetFileName($DecoderBinary) -ne 'decoder.exe') { throw '�
 if ([System.IO.Path]::GetFileName($WxkitBinary) -ne 'wxkit.exe') { throw 'wxkit 文件名必须为 wxkit.exe' }
 python -c "import platform, struct, sys; sys.exit(0 if platform.system() == 'Windows' and platform.machine().lower() in ('amd64', 'x86_64') and struct.calcsize('P') == 8 else 1)"
 if ($LASTEXITCODE -ne 0) { throw '需要 Windows x64 和 64 位 Python 才能生成此版本' }
+python (Join-Path $PSScriptRoot 'check_windows_binaries.py') $WxkitBinary $DecoderBinary
+if ($LASTEXITCODE -ne 0) { throw 'Windows 组件架构检查失败' }
 python (Join-Path $PSScriptRoot 'check_build_dependencies.py')
 if ($LASTEXITCODE -ne 0) { throw '构建依赖检查失败' }
 $DistDir = Join-Path $Root 'outputs/wechat_collector/windows'

@@ -1306,3 +1306,39 @@ def test_sync_does_not_confirm_batch_with_incomplete_erp_receipt():
         collector.sync('acct', {'username': 'chat'}, '2026-12-01')
     assert error.value.code == 'upload_failed'
     assert error.value.submitted_count == 500
+
+
+def test_windows_silk_build_rejects_non_windows_host(tmp_path):
+    import os
+    import subprocess
+    from pathlib import Path
+
+    if os.name == 'nt':
+        pytest.skip('此用例验证非 Windows 主机的保护')
+    script = Path(__file__).resolve().parents[5] / 'desktop/customers/wechat_collector/silk/build_windows.sh'
+    result = subprocess.run(['sh', str(script), str(tmp_path), str(tmp_path / 'decoder.exe')], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert 'Windows' in result.stderr
+    assert not (tmp_path / 'decoder.exe').exists()
+
+
+def test_windows_package_rejects_wrong_or_invalid_binary_architecture(tmp_path):
+    import struct
+    from desktop.customers.wechat_collector.check_windows_binaries import is_x64_executable
+
+    binary = tmp_path / 'component.exe'
+    def pe(machine=0x8664, magic=0x20b, characteristics=0x0002):
+        data = bytearray(0x80 + 24 + 0xf0)
+        data[:2] = b'MZ'
+        struct.pack_into('<I', data, 0x3c, 0x80)
+        data[0x80:0x84] = b'PE\0\0'
+        struct.pack_into('<H', data, 0x84, machine)
+        struct.pack_into('<H', data, 0x94, 0xf0)
+        struct.pack_into('<H', data, 0x96, characteristics)
+        struct.pack_into('<H', data, 0x98, magic)
+        return data
+    binary.write_bytes(pe())
+    assert is_x64_executable(binary)
+    for content in (b'not a PE file', pe(machine=0x14c), pe(machine=0xaa64), pe(magic=0x10b), pe(characteristics=0x2002), pe()[:100]):
+        binary.write_bytes(content)
+        assert not is_x64_executable(binary)

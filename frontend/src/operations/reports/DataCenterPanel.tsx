@@ -86,7 +86,9 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
         ]} />
       </section>
 
-      {mobile ? <StatRow
+      {mobile ? <section className="ui-stack data-center-profit" aria-label="利润构成">
+        <h3>利润构成<HelpHint label="利润构成">订单利润 + 工作室其他收入 − 工作室成本 = 经营利润。净利润包含符合条件的其他独立收支，并排除押金和内部划转；与经营利润的统计范围不同。</HelpHint></h3>
+        <StatRow
         items={[
           { label: "售出成本", amount: summary?.sold_cost ?? "—" },
           { label: "工作室成本", amount: summary?.studio_cost ?? "—" },
@@ -94,7 +96,8 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
           { label: "工作室其他收入", amount: summary?.studio_other_income ?? "—", tone: "auto" },
           { label: "利润", amount: summary?.profit ?? "—", tone: "auto" },
         ]}
-      /> : <>
+        />
+      </section> : <>
         <h3>利润构成<HelpHint label="利润构成">订单利润 + 工作室其他收入 − 工作室成本 = 经营利润。净利润包含符合条件的其他独立收支，并排除押金和内部划转；与经营利润的统计范围不同。</HelpHint></h3>
         <StatRow items={[
           { label: "订单利润", amount: summary?.account_sale_profit ?? "—", tone: "auto" },

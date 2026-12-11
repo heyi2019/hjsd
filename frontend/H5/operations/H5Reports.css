@@ -29,16 +29,45 @@
   font-variant-numeric: tabular-nums;
 }
 
-.h5-reports .report-data-center .ui-stat:last-child {
+.h5-reports .report-data-center .ui-stat:last-child:nth-child(odd) {
   grid-column: 1 / -1;
-  padding-top: var(--space-1);
-  border-top: 1px solid var(--color-border);
+}
+
+.h5-reports .report-data-center section[aria-label] {
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container));
+}
+.h5-reports .report-data-center section[aria-label] > h3 { margin: 0; font: var(--font-card-title); }
+.h5-reports .report-data-center section[aria-label] .ui-stat-row {
+  padding: 0;
+  border: 0;
+}
+.h5-reports .report-data-center section[aria-label] .ui-stat {
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-antd-bg-container);
+}
+.h5-reports .report-data-center section[aria-label="期间经营"] > .ant-space { gap: var(--space-1) !important; }
+.h5-reports .report-data-center section[aria-label="期间经营"] > .ant-space .ant-btn {
+  padding-inline: var(--space-2);
+  font-size: var(--fs-caption-2);
 }
 
 /* 每日明细：日期作为入口，四项核心数据紧凑排列，其余字段按需展开。 */
 .h5-reports .daily-report .daily-trend {
-  margin: var(--space-3) 0 var(--space-5);
+  margin: var(--space-3) 0;
 }
+.h5-reports .daily-report :is(.daily-trend, .daily-report__details) {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container));
+}
+.h5-reports .daily-report__details > h3 { margin: 0 0 var(--space-2); font: var(--font-card-title); }
 .h5-reports .daily-report .daily-trend__header {
   gap: var(--space-2);
 }
@@ -67,6 +96,9 @@
 }
 .h5-reports :is(.daily-records, .monthly-records) .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
   padding: var(--space-2) 0 !important;
+}
+.h5-reports :is(.daily-records, .monthly-records) .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+  padding-inline: var(--space-1) !important;
 }
 .h5-reports :is(.daily-records, .monthly-records) .h5-record {
   position: relative;
@@ -110,6 +142,20 @@
   min-height: 0;
   font-size: 0;
 }
+.h5-reports :is(.daily-records, .monthly-records) .h5-record:has(.h5-record__toggle) {
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+}
+.h5-reports :is(.daily-records, .monthly-records) .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child {
+  grid-area: 1 / 1;
+  padding-inline-end: 0;
+}
+.h5-reports :is(.daily-records, .monthly-records) .h5-record__toggle {
+  position: static;
+  grid-area: 1 / 2;
+  align-self: center;
+}
+.h5-reports :is(.daily-records, .monthly-records) .h5-record > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
 
 /* 人员与金额同行，条形图独占一行，长姓名和负数仍有足够空间。 */
 .h5-reports .commission-ranking-panel .commission-ranking-chart {
@@ -139,7 +185,7 @@
 }
 
 .h5-reports .order-profit-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
-  padding: 5px 2px !important;
+  padding: 5px var(--space-1) !important;
 }
 
 .h5-reports .order-profit-records .h5-record {
@@ -149,8 +195,11 @@
 }
 
 .h5-reports .order-profit-records .h5-record:has(.h5-record__toggle) {
-  padding-inline-end: 34px;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
 }
+.h5-reports .order-profit-records .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child { grid-area: 1 / 1; }
+.h5-reports .order-profit-records .h5-record > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
 
 .h5-reports .order-profit-records .h5-record > dl:first-child {
   grid-template-columns: auto minmax(0, 1fr);
@@ -188,8 +237,9 @@
 }
 
 .h5-reports .order-profit-records .h5-record__toggle {
-  position: absolute;
-  inset: 0 0 auto auto;
+  position: static;
+  grid-area: 1 / 2;
+  align-self: center;
   width: 32px;
   height: 48px;
   font-size: 0;
@@ -242,8 +292,9 @@
 .h5-reports .commission-records [data-field-key="inventory_date"] dt::after { content: "入库"; font: var(--font-caption-2); }
 .h5-reports .commission-records [data-field-key="outbound_date"] dt::after { content: "出库"; font: var(--font-caption-2); }
 .h5-reports .commission-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
-  padding: var(--space-1) 2px !important;
+  padding: var(--space-1) !important;
 }
+.h5-reports .commission-records .ant-table-row-expand-icon-cell { vertical-align: middle; }
 .h5-reports .commission-records .h5-record { padding-block: 0; }
 .h5-reports .commission-detail-container {
   inset-inline-start: 0;

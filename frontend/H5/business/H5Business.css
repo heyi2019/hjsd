@@ -67,6 +67,7 @@
   .contract-h5-summary [data-field-key="remaining"] dt { position: static; clip-path: none; display: inline; margin-inline-end: var(--space-1); }
   .contract-h5-summary [data-field-key="remaining"] dd { display: inline; }
   .contract-h5-summary dd { font-size: var(--fs-caption-2); overflow-wrap: anywhere; }
+  .contract-h5-summary :is([data-field-key="party"], [data-field-key="remaining"]) dd { font-size: var(--fs-14); }
   .contract-h5-summary [data-field-key="inst_no"] { font-weight: 650; }
   .contract-h5-summary [data-field-key="inst_no"] dd { font-size: var(--fs-14); }
   .contract-h5-summary .ant-tag { margin-inline-end: 0; }

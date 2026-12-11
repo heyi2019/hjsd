@@ -33,10 +33,12 @@ export function DailyPnl({ range, teamId, teamFilter, onSelectDay }: { range: Re
   return <ListPanelCard className="daily-report" title="每日经营" primaryControl={range.picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
     <DailyTrendChart teamId={teamId} />
-    <h3>每日经营明细<HelpHint label="每日经营明细">入库资金占用为当日入库且目前仍在库订单的累计支出减收入；出库利润按订单利润核算，未结束的分期暂不计入。新增客户和需求按创建日期统计。净利润还包含符合条件的独立收支，且排除押金和内部划转。点击日期查看当天分润排行榜。{teamId != null ? "按订单负责人当前所属团队统计；未关联订单的独立收支不计入。" : ""}</HelpHint></h3>
-    <DataTable<DailyPnlRow> className="daily-records" columns={columns} rows={rows} loading={loading} rowKey="date"
-      h5Summary={["date", "inbound_order_count", "inbound_occupied", "outbound_order_count", "outbound_profit"]}
-      page={1} pageSize={10} total={rows.length} resetKey={JSON.stringify([range.params, teamId])} onPageChange={() => undefined}
-      emptyText={error ? "每日经营数据不可用，请重新加载" : <ReportEmpty message="所选区间无经营数据" range={range} />} />
+    <section className="daily-report__details" aria-label="每日经营明细">
+      <h3>每日经营明细<HelpHint label="每日经营明细">入库资金占用为当日入库且目前仍在库订单的累计支出减收入；出库利润按订单利润核算，未结束的分期暂不计入。新增客户和需求按创建日期统计。净利润还包含符合条件的独立收支，且排除押金和内部划转。点击日期查看当天分润排行榜。{teamId != null ? "按订单负责人当前所属团队统计；未关联订单的独立收支不计入。" : ""}</HelpHint></h3>
+      <DataTable<DailyPnlRow> className="daily-records" columns={columns} rows={rows} loading={loading} rowKey="date"
+        h5Summary={["date", "inbound_order_count", "inbound_occupied", "outbound_order_count", "outbound_profit"]}
+        page={1} pageSize={10} total={rows.length} resetKey={JSON.stringify([range.params, teamId])} onPageChange={() => undefined}
+        emptyText={error ? "每日经营数据不可用，请重新加载" : <ReportEmpty message="所选区间无经营数据" range={range} />} />
+    </section>
   </ListPanelCard>;
 }

@@ -32,6 +32,7 @@
   (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
   (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
   .contract-h5-row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -46,17 +47,30 @@
     font: var(--font-body-s);
     cursor: pointer;
   }
-  .contract-h5-summary { min-width: 0; flex: 1; }
+  .contract-h5-row__open {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .contract-h5-row__open:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+  .contract-h5-summary { position: relative; min-width: 0; flex: 1; pointer-events: none; }
+  .contract-h5-summary a { pointer-events: auto; }
   .contract-h5-summary dl { align-items: baseline; gap: var(--space-1-half); }
   .contract-h5-summary :is([data-field-key="status"], [data-field-key="remaining"]) { grid-column: 2; text-align: end; }
   .contract-h5-summary [data-field-key="party"] { grid-column: 1; }
   .contract-h5-summary dt { position: absolute; clip-path: inset(50%); }
   .contract-h5-summary [data-field-key="remaining"] dt { position: static; clip-path: none; display: inline; margin-inline-end: var(--space-1); }
   .contract-h5-summary [data-field-key="remaining"] dd { display: inline; }
-  .contract-h5-summary dd { overflow-wrap: anywhere; }
+  .contract-h5-summary dd { font-size: var(--fs-caption-2); overflow-wrap: anywhere; }
   .contract-h5-summary [data-field-key="inst_no"] { font-weight: 650; }
+  .contract-h5-summary [data-field-key="inst_no"] dd { font-size: var(--fs-14); }
   .contract-h5-summary .ant-tag { margin-inline-end: 0; }
-  .contract-h5-row > .anticon { color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
+  .contract-h5-row > .anticon { position: relative; pointer-events: none; color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
   .h5-contract-drawer .ant-drawer-header {
     background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 18%, var(--color-antd-bg-container)), var(--color-antd-bg-container)) !important;
   }

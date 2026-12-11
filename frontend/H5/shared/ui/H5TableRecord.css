@@ -53,8 +53,22 @@
   cursor: pointer;
 }
 
-/* 资金、订单利润和客户列表共用折叠箭头；点击范围由各页面控制。 */
+.h5-row-expand {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-ink);
+  cursor: pointer;
+}
+/* 展开箭头共用形状；按钮尺寸和展开行为由各页面控制。 */
+.h5-row-expand::after,
 .h5-finance .h5-record__toggle::after,
+.h5-reports .daily-records .h5-record__toggle::after,
+.h5-reports .monthly-records .h5-record__toggle::after,
 .h5-reports .order-profit-records .h5-record__toggle::after,
 .h5-customers .h5-record__toggle::after {
   content: "";
@@ -66,7 +80,10 @@
   transform: rotate(45deg);
 }
 
+.h5-row-expand[aria-expanded="true"]::after,
 .h5-finance .h5-record__toggle[aria-expanded="true"]::after,
+.h5-reports .daily-records .h5-record__toggle[aria-expanded="true"]::after,
+.h5-reports .monthly-records .h5-record__toggle[aria-expanded="true"]::after,
 .h5-reports .order-profit-records .h5-record__toggle[aria-expanded="true"]::after,
 .h5-customers .h5-record__toggle[aria-expanded="true"]::after {
   transform: rotate(225deg);

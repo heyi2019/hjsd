@@ -57,7 +57,9 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     ...Array.from(employeeOptions, ([id, employee]) => ({ value: id, label: `${employee.name}${employee.isActive ? "" : "（已停用）"}` })),
   ];
   const personName = (row: CommissionRow) => row.user_id == null ? row.user_name || "公司" : row.user_name || employeeOptions.get(row.user_id)?.name || `人员${row.user_id}`;
-  const peopleText = (row: CommissionOrderGroup) => Array.from(new Set(row.orders.map(personName))).join("、");
+  const peopleText = (row: CommissionOrderGroup) => Array.from(new Set(row.orders
+    .filter((item) => item.user_id != null || personName(item) !== "公司")
+    .map(personName))).join("、");
   const dateText = (value?: string | null) => value || "—";
   const { arrange: arrangeCommission } = useListViewColumns("RPT_COMMISSION");
   const columns: ColumnsType<CommissionOrderGroup> = [
@@ -108,6 +110,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
       <DataTable<CommissionOrderGroup>
          h5Summary={["order_no", "profit_base", "user_name", "inventory_date", "outbound_date"]}
+         h5ExpandRight
          className="ui-datatable--expandable commission-records"
          columns={arrangeCommission(columns)}
          rows={data?.order_groups ?? []}

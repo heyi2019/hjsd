@@ -93,6 +93,8 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
         orders: [
           { user_id: 1, user_name: "张三", order_id: 10, order_no: "HS-2026-0010", profit_base: "100.00", rate: "0.10" },
           { user_id: 2, user_name: "李四", order_id: 10, order_no: "HS-2026-0010", profit_base: "100.00", rate: "0.10" },
+          { user_id: null, user_name: "公司", order_id: 10, order_no: "HS-2026-0010", profit_base: "10.00", rate: "0.10" },
+          { user_id: null, user_name: "未配置人员", order_id: 10, order_no: "HS-2026-0010", profit_base: null, rate: "0.10" },
         ],
       }], { order_count: 1, profit_base: "200.00" }), people: [
         { user_id: 1, user_name: "张三", is_active: true },
@@ -105,6 +107,7 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     expect(screen.getByText(/待调整 2 单/)).toBeInTheDocument();
     expect(screen.getByText(/未配置 1 单/)).toBeInTheDocument();
     await screen.findAllByText("HS-2026-0010");
+    expect(screen.getByText("张三、李四、未配置人员")).toBeVisible();
     expect(screen.getAllByText("HS-2026-0010")).toHaveLength(1);
     expect(screen.getByText("入库日期")).toBeInTheDocument();
     expect(screen.getByText("出库日期")).toBeInTheDocument();
@@ -117,7 +120,8 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     expect(document.querySelector(".commission-detail-container")).toBeInTheDocument();
     expect(screen.getByText("张三")).toBeInTheDocument();
     expect(screen.getByText("李四")).toBeInTheDocument();
-    expect(screen.getAllByText("0.10%")).toHaveLength(2); // 展开明细的比例列
+    expect(screen.getByText("公司")).toBeInTheDocument();
+    expect(screen.getAllByText("0.10%")).toHaveLength(4); // 展开明细的比例列
     expect(screen.getAllByText("分润合计")).toHaveLength(2); // StatRow label + table header
     expect(screen.queryByText("应付合计")).toBeNull();
     expect(screen.queryByText("已付合计")).toBeNull();

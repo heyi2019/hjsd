@@ -4,7 +4,9 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 /** 资金明细 Tab：资金流水列表与筛选。 */
 import { Typography } from "antd";
+import { Link, useLocation } from "react-router-dom";
 import type { ColumnsType } from "antd/es/table";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, StatRow } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { formatDateTimeMinute } from "../../shared/lib/format";
@@ -59,7 +61,15 @@ type CashflowTabResources = Pick<ReturnType<typeof useCashflowResources>,
   "submitCashflowSearch"
 > & { pools: Pool[]; fundsReady: boolean };
 
+function CashflowOrderLink({ orderId, orderNo }: { orderId: number; orderNo: string }) {
+  const location = useLocation();
+  const parentQuery = new URLSearchParams(location.search);
+  parentQuery.set("tab", "cashflows");
+  return <Link to={`/business/ledger/${orderId}`} state={{ h5Parent: `${location.pathname}?${parentQuery}` }}>{orderNo}</Link>;
+}
+
 export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources; periodState: PeriodState }) {
+  const mobile = useH5Viewport();
   const {
     cashflowSortDesc, setCashflowSortDesc,
     cashflows, cashflowKeyword, setCashflowKeyword, pools, cashflowPoolId, setCashflowPoolId,
@@ -94,7 +104,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   const cashflowColumns: ColumnsType<Cashflow> = [
     { title: "账簿", dataIndex: "ledger_type", render: (v: string) => LEDGER_TYPE_LABEL[v] ?? v },
     { title: "资金账户", key: "pool_name", render: (_v, row) => (fundsReady ? pools.find((pool) => pool.id === row.pool_id)?.name : undefined) ?? `账户 ${row.pool_id}` },
-    { title: "订单号", dataIndex: "order_no", render: (v: string | null) => v || "—" },
+    { title: "订单号", dataIndex: "order_no", render: (v: string | null, row) => v && mobile && row.order_id ? <CashflowOrderLink orderId={row.order_id} orderNo={v} /> : v || "—" },
     { title: "流水号", dataIndex: "flow_no" },
     { title: "日期", dataIndex: "occurred_on" },
     { title: "建立时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
@@ -116,7 +126,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
 
   ];
   return (
-    <ListPanelCard title="资金明细" showH5Title filterClassName="finance-cashflow-filters" filterLayout="flex"
+    <ListPanelCard title="资金明细" className="finance-cashflow" showH5Title filterClassName="finance-cashflow-filters" filterLayout="flex"
       activeFilterCount={[periodState.period, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory].filter(Boolean).length}
       primaryControl={
         <SearchInput className="ui-filter-search" aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={(_value, _event, info) => { if (info?.source !== "clear") ctrl.submitCashflowSearch(); }} allowClear value={cashflowKeyword} placeholder="搜索订单号 / 流水号 / 类别 / 备注 / 金额" onChange={(event) => setCashflowKeyword(event.target.value)} />
@@ -166,7 +176,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
       }
     >
       <DataTable<Cashflow>
-        h5Summary={["flow_no", "amount", "direction", "occurred_on"]}
+        h5Summary={["flow_no", "amount", "order_no", "direction", "occurred_on"]}
         columns={arrangeCashflowColumns(cashflowColumns)}
         rows={cashflowUnavailable ? [] : cashflows}
         page={cashflowPage}

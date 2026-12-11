@@ -1,5 +1,6 @@
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { cashflowPage } from "@fixtures/api-responses";
 import { cashflows, PeriodReadyProbe, ui } from "@fixtures/financePageSetup";
@@ -66,12 +67,14 @@ describe("FinancePage：资金流水", () => {
       ...media, media: query, matches: query.includes("max-width: 640px"),
     }));
     vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([
-      { ...cashflows[0], note: "平台核账凭证" },
+      { ...cashflows[0], order_id: 42, order_no: "HS0042", note: "平台核账凭证" },
     ]));
-    renderLight(<FinancePage />, { user: "admin" });
+    renderLight(<MemoryRouter initialEntries={["/funds?tab=cashflows"]}><FinancePage /></MemoryRouter>, { user: "admin" });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     const panel = screen.getByRole("tabpanel", { name: "资金明细" });
-    await within(panel).findByText("ZC00001");
+    expect(await within(panel).findByText("ZC00001")).toBeVisible();
+    const orderLink = await within(panel).findByRole("link", { name: "HS0042" });
+    expect(orderLink).toHaveAttribute("href", "/business/ledger/42");
     expect(within(panel).getByText("支出", { exact: true })).toBeVisible();
     expect(within(panel).getByText("500.00", { exact: true })).toBeVisible();
     await ui.click(within(panel).getByRole("button", { name: /更多字段/ }));

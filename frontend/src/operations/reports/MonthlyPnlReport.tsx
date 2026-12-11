@@ -54,6 +54,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
       />
       {data ? <ProfitTrendChart rows={data.items} /> : null}
       <DataTable<MonthlyPnlRow>
+        className="monthly-records"
         h5Summary={["month", "net_profit", "sales_income", "cost"]}
         columns={arrangeMonthlyPnl(columns)}
         rows={sortedRows}

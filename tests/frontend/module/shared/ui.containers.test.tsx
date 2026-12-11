@@ -233,6 +233,25 @@ const tableColumns = [
 const tableRows: TableRow[] = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `第${i + 1}行` }));
 
 describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
+  it("手机业务明细可从右侧箭头展开和收起", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    render(<DataTable columns={[{ title: "订单号", dataIndex: "name" }]}
+      h5Summary={["name"]} h5ExpandRight rows={[{ id: 1, name: "HS0001" }]}
+      expandable={{ expandRowByClick: true, expandedRowRender: () => <span>分润明细内容</span> }}
+      page={1} pageSize={10} total={1} onPageChange={() => {}} />);
+    const row = screen.getByText("HS0001").closest("tr")!;
+    const arrow = within(row).getByRole("button", { name: "展开详情" });
+    expect(arrow.closest("td")).toBe(row.lastElementChild);
+    await ui.click(arrow);
+    expect(screen.getByText("分润明细内容")).toBeVisible();
+    expect(within(row).getByRole("button", { name: "收起详情" })).toHaveAttribute("aria-expanded", "true");
+    await ui.click(within(row).getByRole("button", { name: "收起详情" }));
+    expect(within(row).getByRole("button", { name: "展开详情" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("手机摘要保留行操作，次要字段与业务详情可以独立展开", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

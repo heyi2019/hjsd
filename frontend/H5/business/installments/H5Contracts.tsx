@@ -39,15 +39,15 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
   return <>
     <H5PullToRefresh onRefresh={onReload ?? (() => undefined)} disabled={loading || !onReload}>
       <section aria-label="分期合约列表" aria-busy={loading}>
-        {!error && rows.map((row, index) => <button className="contract-h5-row" type="button" key={row.id}
-          disabled={loading} aria-label={summary.some(field => columnKey(field) === "inst_no") ? row.inst_no : "合约详情"}
-          aria-describedby={summary.length ? `${summaryId}-${row.id}` : undefined}
-          onClick={() => open(row.id)}>
+        {!error && rows.map((row, index) => <div className="contract-h5-row" key={row.id}>
+          <button className="contract-h5-row__open" type="button" disabled={loading}
+            aria-label={summary.some(field => columnKey(field) === "inst_no") ? row.inst_no : "合约详情"}
+            aria-describedby={summary.length ? `${summaryId}-${row.id}` : undefined} onClick={() => open(row.id)} />
           <span className="contract-h5-summary" id={`${summaryId}-${row.id}`}>
             {summary.length ? <RecordFields fields={summary} row={row} index={index} /> : "合约详情"}
           </span>
           <RightOutlined aria-hidden />
-        </button>)}
+        </div>)}
         {loading && <H5ListSkeleton rows={Math.min(pageSize, 5)} />}
         {!loading && error && <div className="inventory-h5-list__notice">
           分期合约数据不可用

@@ -144,6 +144,20 @@ beforeEach(() => {
 });
 
 describe("InstallmentsPanel：分期合约", () => {
+  it("手机分期客户独立进入客户详情，合约行仍可打开合约", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    installmentListFixture.mockResolvedValue(withBackendActions([{ ...installments[0], order: { ...installments[0].order, party_customers: [{ id: 21, name: "还款客户甲" }] } }]));
+    renderLight(<MemoryRouter initialEntries={["/business/collections"]}><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    const customer = await screen.findByRole("link", { name: "还款客户甲" });
+    expect(customer).toHaveAttribute("href", "/customers/profiles/21");
+    expect(customer.closest("button")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "HS0001-INS01" }));
+    expect(await screen.findByRole("button", { name: "返回分期与回款" })).toBeVisible();
+  });
+
   it("还款客户可打开对应客户详情", async () => {
     installmentListFixture.mockResolvedValue(withBackendActions([{ ...installments[0], order: { ...installments[0].order, party_name: "还款客户甲", party_customers: [{ id: 21, name: "还款客户甲" }] } }]));
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });

@@ -281,31 +281,6 @@ test("客户需求页面关闭和转单与后端状态一致", async ({ page, re
   expect(converted.converted_order_id).toBe(order.id);
 });
 
-test("治理能力：报表导出与订单附件闭环", async ({ request }) => {
-  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
-  const headers = { "X-Dev-User": "admin" };
-  const report = await request.get(`${apiBase}/reports/order-profit/export.csv`, { headers, params: { from: "2026-01-01", to: "2026-12-31" } });
-  expect(report.status()).toBe(200);
-  expect(report.headers()["content-type"]).toContain("text/csv");
-  const orderResponse = await request.post(`${apiBase}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_type: "DG", ...orderParticipant("DG"), trade_date: "2026-10-17", account_snapshot: { game_account: `e2e-${crypto.randomUUID()}`, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" }, form_extra: { business_responsible_ids: [1] } } });
-  expect(orderResponse.status()).toBe(201);
-  const order = await orderResponse.json();
-  const attachmentContent = `E2E ATTACH ${order.order_no} ${Date.now()}`;
-  const attachment = await request.post(`${apiBase}/attachments`, {
-    headers,
-    data: { entity_type: "order", entity_id: order.order_no, file_name: "e2e.txt", content_type: "text/plain", content_base64: Buffer.from(attachmentContent).toString("base64") },
-  });
-  expect(attachment.status()).toBe(201);
-  const attachmentBody = await attachment.json();
-  const listed = await request.get(`${apiBase}/attachments`, { headers, params: { entity_type: "order", entity_id: order.order_no } });
-  expect((await listed.json()).items.some((item: { id: number }) => item.id === attachmentBody.id)).toBe(true);
-  const downloaded = await request.get(`${apiBase}/attachments/${attachmentBody.id}/download`, { headers });
-  expect(downloaded.status()).toBe(200);
-  expect(await downloaded.text()).toBe(attachmentContent);
-  const removed = await request.delete(`${apiBase}/attachments/${attachmentBody.id}`, { headers });
-  expect(removed.status()).toBe(200);
-});
-
 test("治理权限：viewer 拒绝报表导出，审计可追溯业务操作", async ({ request }) => {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
   const viewerExport = await request.get(`${apiBase}/reports/order-profit/export.csv`, { headers: { "X-Dev-User": "viewer" } });

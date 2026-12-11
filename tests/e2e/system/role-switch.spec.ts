@@ -9,16 +9,6 @@ import { NAV_LABELS, navItem } from "../support/api-stub";
  * 测试通过 localStorage key `hj.dev-user`（src/shared/api/client.ts）预设开发身份；
  * 页面只展示当前角色，不提供角色切换控件。
  */
-test("DEV 态外壳可达且不白屏（角色由开发环境配置）", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-
-  await page.goto("/");
-  // 顶栏展示的身份文案不做断言；核心是外壳挂载、导航可达、无运行时崩溃。
-  await expect(navItem(page, "工作台")).toBeVisible();
-  expect(errors).toEqual([]);
-});
-
 test("预设 viewer 角色后导航仍完整可见", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));

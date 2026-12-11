@@ -119,16 +119,17 @@
   & .finance-overview-records .h5-record__fields dt { font: var(--font-caption-2) !important; }
   & .finance-overview-records .h5-record__fields dd,
   & .finance-overview-records .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
+  & .finance-overview-records .h5-record > .h5-record__fields:first-child > div { column-gap: 2px; }
   & .finance-overview-records .h5-record > .h5-record__fields:first-child {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  & .finance-overview-records .h5-record__fields [data-field-key="pool_code"] { grid-area: 1 / 1 / 2 / 3; }
+  & .finance-overview-records .h5-record__fields [data-field-key="pool_code"] { grid-area: 1 / 1; }
   & .finance-overview-records .h5-record__fields [data-field-key="available"] { grid-area: 2 / 1; }
   & .finance-overview-records .h5-record__fields [data-field-key="deposit_held"] { grid-area: 2 / 2; }
   & .finance-overview-records .h5-record__fields [data-field-key="income"] { grid-area: 3 / 1; }
   & .finance-overview-records .h5-record__fields [data-field-key="expense"] { grid-area: 3 / 2; }
   & .finance-overview-records .h5-record__fields [data-field-key="status"] {
-    grid-area: 1 / 3 / 4 / 4;
+    grid-area: 1 / 2;
     align-self: center;
     justify-content: flex-end;
   }

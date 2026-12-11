@@ -296,7 +296,7 @@ describe("CompanyProfitSettingsPanel", () => {
     vi.mocked(profitAllocationApi.updateRule).mockResolvedValue({ ...rules[1], ends_on: "2026-12-31" });
     vi.mocked(profitAllocationApi.createRule).mockResolvedValue({ id: 3, rule_type: "profit_allocation_rule_02", starts_on: "2027-01-01", ends_on: null, profit_rate: "25.00", loss_rate: "50.00" });
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
-    expect(await screen.findByText(/规则一.*2026-09-30/)).toBeInTheDocument();
+    expect((await screen.findByText("2026-09-30")).closest("div")).toHaveTextContent("规则一 · 不限开始 至 2026-09-30");
     fireEvent.click(screen.getByRole("button", { name: "编辑规则二" }));
     const profit = await screen.findByRole("spinbutton", { name: "盈利时公司比例" });
     const loss = screen.getByRole("spinbutton", { name: "亏损时公司比例" });

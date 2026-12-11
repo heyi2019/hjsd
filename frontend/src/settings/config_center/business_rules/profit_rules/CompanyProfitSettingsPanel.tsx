@@ -75,7 +75,7 @@ export function CompanyProfitSettingsPanel() {
         renderItem={(rule) => {
           const name = rule.rule_type === "profit_allocation_rule_01" ? "规则一" : "规则二";
           return <List.Item actions={[<PermissionButton permission="policy.manage" key="edit" aria-label={`编辑${name}`} disabled={loading || Boolean(loadError) || saving || needsReload} onClick={() => startEditing(rule)}>编辑</PermissionButton>]}>
-            <div><div>{name} · {rule.starts_on ?? "不限开始"} 至 {rule.ends_on ?? "不限结束"}</div>
+            <div><div>{name} · {rule.starts_on ? <time dateTime={rule.starts_on}>{rule.starts_on}</time> : "不限开始"} 至 {rule.ends_on ? <time dateTime={rule.ends_on}>{rule.ends_on}</time> : "不限结束"}</div>
               <div className="muted">{rule.rule_type === "profit_allocation_rule_01" ? "公司比例由每笔订单填写" : `盈利公司 ${rule.profit_rate}% · 亏损公司 ${rule.loss_rate}%`}</div></div>
           </List.Item>;
         }}

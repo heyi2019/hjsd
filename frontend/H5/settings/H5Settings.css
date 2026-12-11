@@ -67,6 +67,7 @@
   padding-inline: var(--space-1);
 }
 .h5-settings .company-profit-settings .ant-list-item > div:first-child { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-14); }
+.h5-settings .company-profit-settings .ant-list-item time { white-space: nowrap; }
 .h5-settings .company-profit-settings .ant-list-item .muted { font-size: var(--fs-caption-2); }
 .h5-settings .company-profit-settings .ant-list-item-action { flex: none; margin-inline-start: 0; }
 

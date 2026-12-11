@@ -34,6 +34,25 @@ from app.business.orders.router_outputs.list_payload import order_list_payload
 D = date(2026, 10, 4)
 
 
+@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
+def test_order_types_create_account_and_cancel(seeded_client, headers, order_type):
+    created = seeded_client.post(
+        "/api/orders",
+        json={"order_type": order_type, "trade_date": D.isoformat(),
+              "account_snapshot": {"game_account": f"cancel-{order_type}"}},
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+    )
+    assert created.status_code == 201, created.text
+    order = created.json()
+    assert order["order_type"] == order_type
+    assert order["account_id"]
+    cancelled = seeded_client.post(
+        f"/api/orders/{order['id']}/cancel", json={"reason": "测试取消"}, headers=headers,
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "CANCELLED"
+
+
 @pytest.mark.parametrize(("order_type", "key", "role"), [("HS", "customer_source", "SELLER"), ("DG", "dg_customer_source", "CONSIGNOR"), ("TH", "supplier_source", "PEER")])
 def test_party_source_required_follows_configuration(seeded_client, seeded_db, headers, order_type, key, role):
     field = OrderFormField(order_type_code=order_type, field_key=key, label="来源", field_type="SELECT", required=True,

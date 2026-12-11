@@ -44,35 +44,6 @@ test("设置中下载订单模板并预检导入，重复订单可跳过", async
   await expect(page.getByText(/导入完成：新建 0，更新 0，跳过 1/)).toBeVisible();
 });
 
-/** 严格业务契约的真实写入联调：不使用旧 account 兼容字段。 */
-test("三类业务建单并按业务规则取消", async ({ request }) => {
-  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api";
-  const headers = { "X-Dev-User": "admin" };
-  const created: number[] = [];
-  for (const orderType of ["HS", "TH", "DG"]) {
-    const response = await request.post(`${apiBase}/orders`, {
-      headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
-      data: { order_type: orderType, trade_date: "2026-10-17",
-        ...orderParticipant(orderType as "HS" | "TH" | "DG"),
-        account_snapshot: { game_account: `e2e-${orderType}-${Date.now()}`, game_password: "E2E-pass", game_type: "王者荣耀", channel_region: "测试区" },
-        form_extra: { business_responsible_ids: [1] } },
-    });
-    expect(response.status(), await response.text()).toBe(201);
-    const body = await response.json();
-    expect(body.order_type).toBe(orderType);
-    expect(body.account_id).toBeTruthy();
-    created.push(body.id);
-  }
-  for (const orderId of created) {
-    const cancelled = await request.post(`${apiBase}/orders/${orderId}/cancel`, {
-      headers,
-      data: { reason: "E2E 测试清理" },
-    });
-    expect(cancelled.status()).toBe(200);
-    expect((await cancelled.json()).status).toBe("CANCELLED");
-  }
-});
-
 test("未售出回收和提号取消入库按实际退款保留资金明细", async ({ page, request }) => {
   test.setTimeout(90_000);
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";

@@ -1,4 +1,4 @@
-"""采集助手与 ERP 归档接口的合成数据联调。"""
+"""WECHAT-01 采集助手与 ERP 归档接口的合成数据联调。"""
 from wechat_test_support import post_wechat_import
 import pytest
 from desktop.customers.wechat_collector.collector import Collector, CollectorError, PartialSyncError

@@ -1,4 +1,4 @@
-"""纯内存验证自动分析输入的分段快照，不依赖数据库或第三方库。"""
+"""WECHAT-01 纯内存验证自动分析输入的分段快照，不依赖数据库或第三方库。"""
 import importlib
 import json
 import unittest

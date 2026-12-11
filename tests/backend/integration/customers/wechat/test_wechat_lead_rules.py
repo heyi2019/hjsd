@@ -1,4 +1,4 @@
-"""微信业务分类规则及批次快照的持久化契约。"""
+"""WECHAT-01 微信业务分类规则及批次快照的持久化契约。"""
 from wechat_test_support import post_wechat_import
 import copy
 import json

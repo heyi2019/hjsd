@@ -1,4 +1,5 @@
 """微信会话及关联客户的人工跟进记录。"""
+from app.customers.wechat.response_schemas import FollowupCreated, FollowupList
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
@@ -94,7 +95,7 @@ def _status_options(db: Session, *, lock: bool = False) -> list[dict]:
     return row.options if row and isinstance(row.options, list) else []
 
 
-@router.get('/wechat/conversations/{conversation_id}/followups')
+@router.get('/wechat/conversations/{conversation_id}/followups', response_model=FollowupList, response_model_exclude_unset=True)
 def list_followups(conversation_id: int, customer_id: int | None = Query(default=None, gt=0),
                    limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0),
                    db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
@@ -117,7 +118,7 @@ def list_followups(conversation_id: int, customer_id: int | None = Query(default
             'limit':limit, 'offset':offset}
 
 
-@router.post('/wechat/conversations/{conversation_id}/followups', status_code=201)
+@router.post('/wechat/conversations/{conversation_id}/followups', status_code=201, response_model=FollowupCreated, response_model_exclude_unset=True)
 def create_followup(conversation_id: int, payload: FollowupInput, db: Session = Depends(get_db),
                     user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE),
                     idempotency_key: str = Header(alias='Idempotency-Key')):

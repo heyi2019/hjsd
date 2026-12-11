@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from _installment_service_data import _account, _order, _buy, _contract
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 import pytest
 from sqlalchemy import select
@@ -744,7 +744,7 @@ def test_list_endpoint_emits_available_actions(seeded_client, seeded_db, headers
         seeded_db, order.id,
         contract_type=InstallmentContractType.STOCK_SALE.value,
         principal="1000", down_payment="100", periods=1,
-        per_period="900", first_due_on=TODAY,
+        per_period="900", first_due_on=date.today() + timedelta(days=1),
     )
     response = seeded_client.get("/api/installments", headers=headers)
     assert response.status_code == 200, response.text
@@ -808,7 +808,7 @@ def test_list_actions_match_default_and_recovery_status_guards(seeded_client, se
     account = _account(seeded_db, "contract-action-status")
     order = _order(seeded_db, order_type="HS", account_id=account.id)
     _buy(seeded_db, order.id, "100")
-    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="0", periods=1, per_period="200")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="0", periods=1, per_period="200", first_due_on=date.today() + timedelta(days=1))
     def actions(status):
         contract.status = status
         seeded_db.flush()

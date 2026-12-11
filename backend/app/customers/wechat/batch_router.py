@@ -1,4 +1,5 @@
 """微信会话批量分析、进度与恢复。"""
+from app.customers.wechat.response_schemas import BatchCompact, BatchList, BatchOutput, BatchSettings
 from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -43,11 +44,11 @@ def _batch_enabled(db):
     row = db.scalar(select(OptionSet).where(OptionSet.code == BATCH_CONFIG))
     return bool(row and row.options and isinstance(row.options[0], dict) and row.options[0].get('auto_enabled') is True)
 
-@router.get('/wechat/analysis-settings')
+@router.get('/wechat/analysis-settings', response_model=BatchSettings, response_model_exclude_unset=True)
 def get_batch_settings(db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
     return {'auto_enabled':_batch_enabled(db)}
 
-@router.put('/wechat/analysis-settings')
+@router.put('/wechat/analysis-settings', response_model=BatchSettings, response_model_exclude_unset=True)
 def put_batch_settings(payload: BatchSettingsUpdate, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
     db.execute(insert(OptionSet).values(code=BATCH_CONFIG, label='微信自动分析设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing(index_elements=['code']))
     row=db.scalar(select(OptionSet).where(OptionSet.code==BATCH_CONFIG).with_for_update().execution_options(populate_existing=True))
@@ -107,7 +108,7 @@ def _accept_batch_model(item, model):
         item.analysis_model = model
     return item.analysis_model == model
 
-@router.post('/wechat/batch-analyses', status_code=201)
+@router.post('/wechat/batch-analyses', status_code=201, response_model=BatchOutput, response_model_exclude_unset=True)
 def create_batch(payload: BatchCreate, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE), idempotency_key: str = Header(alias="Idempotency-Key"), automatic: bool = Header(default=False, alias="X-Wechat-Automatic")):
     automatic = automatic is True
     if automatic is True and not _batch_enabled(db): raise Validation('自动分析已关闭')
@@ -168,7 +169,7 @@ def create_batch(payload: BatchCreate, db: Session = Depends(get_db), user: Curr
     record.response = {'id':task.id}
     return _batch_output(db,task)
 
-@router.get('/wechat/batch-analyses')
+@router.get('/wechat/batch-analyses', response_model=BatchList, response_model_exclude_unset=True)
 def list_batches(unfinished: bool = False, limit: int = Query(default=100, ge=1, le=100),
                  before_id: int | None = Query(default=None, gt=0), db: Session = Depends(get_db),
                  user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
@@ -189,11 +190,11 @@ def list_batches(unfinished: bool = False, limit: int = Query(default=100, ge=1,
     return {'items': [_batch_output(db, task, grouped[task.id]) for task in tasks],
             'next_before_id': tasks[-1].id if len(tasks) == limit else None}
 
-@router.get('/wechat/batch-analyses/{batch_id}')
+@router.get('/wechat/batch-analyses/{batch_id}', response_model=BatchOutput, response_model_exclude_unset=True)
 def get_batch(batch_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
     return _batch_output(db,_get_batch(db,batch_id,user))
 
-@router.post('/wechat/batch-analyses/{batch_id}/process')
+@router.post('/wechat/batch-analyses/{batch_id}/process', response_model=BatchOutput | BatchCompact, response_model_exclude_unset=True)
 def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE), automatic: bool = Header(default=False, alias="X-Wechat-Automatic")):
     task=_get_batch(db,batch_id,user)
     if automatic is True and not _batch_enabled(db): raise Validation('自动分析已关闭')

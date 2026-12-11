@@ -1,4 +1,4 @@
-"""微信 V2 图片解密的合成样本，不使用真实账号或图片。"""
+"""WECHAT-01 微信 V2 图片解密的合成样本，不使用真实账号或图片。"""
 import hashlib
 import io
 import struct

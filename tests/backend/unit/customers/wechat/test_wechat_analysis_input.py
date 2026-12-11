@@ -1,4 +1,4 @@
-"""模型输入只采用已完成的媒体识别结果。"""
+"""WECHAT-01 模型输入只采用已完成的媒体识别结果。"""
 import importlib
 import unittest
 from types import SimpleNamespace

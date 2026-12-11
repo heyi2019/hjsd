@@ -1,4 +1,4 @@
-"""业务会话增量进度只在完整入库后推进，跨重启按账号隔离。"""
+"""WECHAT-01 业务会话增量进度只在完整入库后推进，跨重启按账号隔离。"""
 import importlib
 import importlib.util
 from datetime import datetime, timedelta, timezone

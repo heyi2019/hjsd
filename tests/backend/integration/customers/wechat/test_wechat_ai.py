@@ -1,4 +1,4 @@
-"""微信分析的证据、人工确认与语音持久化。"""
+"""WECHAT-01 微信分析的证据、人工确认与语音持久化。"""
 from wechat_test_support import post_wechat_import
 import io
 import wave

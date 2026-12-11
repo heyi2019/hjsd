@@ -30,12 +30,16 @@ def collector_hours(db):
     return value
 
 
-@router.get('/collector-settings')
+class CollectorSettingsOutput(BaseModel):
+    hours: int
+
+
+@router.get('/collector-settings', response_model=CollectorSettingsOutput)
 def get_collector_settings(db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
     return {'hours': collector_hours(db)}
 
 
-@router.put('/collector-settings')
+@router.put('/collector-settings', response_model=CollectorSettingsOutput)
 def update_collector_settings(payload: CollectorSettingsUpdate, db: Session = Depends(get_db),
                               user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
     db.execute(insert(OptionSet).values(code=WECHAT_COLLECTOR_SESSION_CODE, label='微信采集助手登录设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing(index_elements=['code']))

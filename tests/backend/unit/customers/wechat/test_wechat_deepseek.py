@@ -1,4 +1,4 @@
-"""微信聊天分析和语音识别请求的安全契约。"""
+"""WECHAT-01 微信聊天分析和语音识别请求的安全契约。"""
 import io
 import json
 import wave

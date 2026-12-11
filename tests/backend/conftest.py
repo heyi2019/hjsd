@@ -245,6 +245,10 @@ if str(BACKEND_DIR) not in sys.path:
     if not _mutant_env:
         sys.path.insert(0, str(BACKEND_DIR))
 
+# 桌面采集助手与后端集成测试共享仓库根目录下的 desktop 包。
+if str(BACKEND_DIR.parent) not in sys.path:
+    sys.path.append(str(BACKEND_DIR.parent))
+
 os.environ.setdefault("APP_ENV", "development")
 
 from app.api import create_app  # noqa: E402

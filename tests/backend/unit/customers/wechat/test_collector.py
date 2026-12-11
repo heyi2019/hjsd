@@ -1,4 +1,4 @@
-"""微信采集助手只上传用户选定会话并保留失败状态。"""
+"""WECHAT-01 微信采集助手只上传用户选定会话并保留失败状态。"""
 import pytest
 from desktop.customers.wechat_collector.collector import Collector, CollectorError, validate_server_url
 

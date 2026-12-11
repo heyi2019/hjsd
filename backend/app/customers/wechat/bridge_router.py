@@ -2,6 +2,7 @@
 import hmac
 from typing import Annotated
 
+from app.customers.wechat.response_schemas import BridgeProof, BridgeVerification
 from fastapi import APIRouter, Header, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -24,7 +25,7 @@ class VerifyRequest(ProofRequest):
     proof: str = Field(min_length=1, max_length=4096)
 
 
-@router.post('/wechat/bridge-proof')
+@router.post('/wechat/bridge-proof', response_model=BridgeProof, response_model_exclude_unset=True)
 def make_proof(payload: ProofRequest, response: Response, user: CurrentUser = manage,
                authorization: str = Header(default='', alias='Authorization')):
     scheme, _, token = authorization.partition(' ')
@@ -35,7 +36,7 @@ def make_proof(payload: ProofRequest, response: Response, user: CurrentUser = ma
     return {'proof': proof}
 
 
-@router.post('/wechat/bridge-verify')
+@router.post('/wechat/bridge-verify', response_model=BridgeVerification, response_model_exclude_unset=True)
 def verify_proof(payload: VerifyRequest, response: Response, user: CurrentUser = manage):
     data = decode_token(payload.proof)
     challenge = data.get('challenge')

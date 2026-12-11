@@ -1,4 +1,4 @@
-"""微信人工跟进：状态配置、客户范围和并发写入。"""
+"""WECHAT-01 微信人工跟进：状态配置、客户范围和并发写入。"""
 from wechat_test_support import post_wechat_import
 import pytest
 from sqlalchemy import select

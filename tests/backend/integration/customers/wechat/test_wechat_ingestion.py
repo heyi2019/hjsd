@@ -1,4 +1,4 @@
-"""微信业务会话同步及待关联流程。"""
+"""WECHAT-01 微信业务会话同步及待关联流程。"""
 from wechat_test_support import post_wechat_import
 import pytest
 from sqlalchemy import func, select

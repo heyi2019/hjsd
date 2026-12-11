@@ -177,8 +177,9 @@ def test_settle_early_rejects_when_nothing_outstanding(seeded_db):
 
 # ----------------------------------------------------------- 账号回收：处置守卫
 def test_recover_rejects_contract_not_overdue(seeded_db):
+    from datetime import date, timedelta
     order = _order(seeded_db, order_type="TH")
-    contract = _contract(seeded_db, order.id)
+    contract = _contract(seeded_db, order.id, first_due_on=date.today() + timedelta(days=1))
     assert contract.status in {
         InstallmentStatus.PENDING.value,
         InstallmentStatus.ACTIVE.value,

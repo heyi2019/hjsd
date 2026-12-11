@@ -1,4 +1,5 @@
 """微信会话分析和人工确认。"""
+from app.customers.wechat.response_schemas import Analysis, AnalysisConfirmation, AnalysisExport
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -30,7 +31,7 @@ class Confirmation(BaseModel):
     summary: str = Field(min_length=1, max_length=10000)
     expected_manual_summary: str | None
 
-@router.post('/wechat/conversations/{conversation_id}/analyses', status_code=201)
+@router.post('/wechat/conversations/{conversation_id}/analyses', status_code=201, response_model=Analysis, response_model_exclude_unset=True)
 def analyze(conversation_id: int, payload: AnalysisRequest, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
     conversation = get_conversation(db, conversation_id)
     _owner(conversation, user)
@@ -65,14 +66,14 @@ def analyze(conversation_id: int, payload: AnalysisRequest, db: Session = Depend
     record_audit(db, action=AuditAction.WECHAT_ANALYZE, entity_type='wechat_conversation', entity_id=conversation_id, actor=user.username, after={'analysis_id':item.id, 'message_count':len(rows)})
     return {'id':item.id, 'summary':item.summary, 'evidence_ids':item.evidence_ids, 'message_ids':item.message_ids, 'manual_summary':item.manual_summary, 'lead_data':item.lead_data, 'status':item.status, 'kind':item.kind}
 
-@router.get('/wechat/conversations/{conversation_id}/analyses')
+@router.get('/wechat/conversations/{conversation_id}/analyses', response_model=list[Analysis], response_model_exclude_unset=True)
 def list_analyses(conversation_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
     get_conversation(db, conversation_id)
     rows = db.scalars(select(WechatAnalysis).where(WechatAnalysis.conversation_id == conversation_id).order_by(WechatAnalysis.id.desc()).limit(100)).all()
     return [{'id':x.id, 'summary':x.summary, 'evidence_ids':x.evidence_ids, 'message_ids':x.message_ids, 'manual_summary':x.manual_summary, 'manual_confirmed_by':x.updated_by if x.manual_summary is not None else None, 'manual_confirmed_at':x.updated_at.isoformat() if x.manual_summary is not None else None, 'lead_data':x.lead_data, 'status':x.status, 'kind':x.kind} for x in rows]
 
 
-@router.get('/wechat/conversations/{conversation_id}/analyses/export')
+@router.get('/wechat/conversations/{conversation_id}/analyses/export', response_model=AnalysisExport, response_model_exclude_unset=True)
 def export_analyses(conversation_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_EXPORT)):
     conversation = get_conversation(db, conversation_id)
     rows = db.scalars(select(WechatAnalysis).where(WechatAnalysis.conversation_id == conversation_id).order_by(WechatAnalysis.id)).all()
@@ -86,7 +87,7 @@ def export_analyses(conversation_id: int, db: Session = Depends(get_db), user: C
                           'updated_at': row.updated_at.isoformat(), 'created_by': row.created_by, 'updated_by': row.updated_by} for row in rows]}
     return JSONResponse(content=data, headers={'Content-Disposition': f'attachment; filename=wechat-analysis-{conversation_id}.json', 'Cache-Control': 'no-store'})
 
-@router.post('/wechat/analyses/{analysis_id}/confirm')
+@router.post('/wechat/analyses/{analysis_id}/confirm', response_model=AnalysisConfirmation, response_model_exclude_unset=True)
 def confirm(analysis_id: int, payload: Confirmation, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
     item = db.scalar(select(WechatAnalysis).where(WechatAnalysis.id == analysis_id).with_for_update())
     if item is None: raise NotFound('分析不存在')

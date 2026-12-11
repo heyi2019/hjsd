@@ -1,4 +1,4 @@
-"""本机微信跟进补丁的纯单元测试，不连接数据库。"""
+"""WECHAT-01 本机微信跟进补丁的纯单元测试，不连接数据库。"""
 import unittest
 from unittest.mock import MagicMock, patch
 

@@ -29,11 +29,11 @@ def _recognition_settings(db):
     value = row.options[0] if row and row.options and isinstance(row.options[0], dict) else {}
     return {'voice_enabled': value.get('voice_enabled') is True, 'image_enabled': value.get('image_enabled') is True}
 
-@router.get('/wechat/recognition-settings')
+@router.get('/wechat/recognition-settings', response_model=RecognitionState, response_model_exclude_unset=True)
 def get_recognition_settings(db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
     return _recognition_settings(db)
 
-@router.put('/wechat/recognition-settings')
+@router.put('/wechat/recognition-settings', response_model=RecognitionState, response_model_exclude_unset=True)
 def save_recognition_settings(payload: RecognitionUpdate, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
     db.execute(insert(OptionSet).values(code=RECOGNITION_CONFIG, label='微信识别设置', group='SYSTEM', editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing(index_elements=['code']))
     row = db.scalar(select(OptionSet).where(OptionSet.code == RECOGNITION_CONFIG).with_for_update().execution_options(populate_existing=True))

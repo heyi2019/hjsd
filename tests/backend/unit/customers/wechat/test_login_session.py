@@ -1,4 +1,4 @@
-"""采集助手安全保存及恢复登录会话。"""
+"""WECHAT-01 采集助手安全保存及恢复登录会话。"""
 import pytest
 from desktop.customers.wechat_collector.collector import CollectorError
 from desktop.customers.wechat_collector.login_session import remember_login, restore_login

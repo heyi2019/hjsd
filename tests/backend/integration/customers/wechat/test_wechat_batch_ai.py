@@ -1,4 +1,4 @@
-"""批量分析记录范围、进度和失败重试。"""
+"""WECHAT-01 批量分析记录范围、进度和失败重试。"""
 from wechat_test_support import post_wechat_import
 import pytest
 from sqlalchemy import select

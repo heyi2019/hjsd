@@ -1,4 +1,4 @@
-"""网页采集范围、任务与确认。"""
+"""WECHAT-01 网页采集范围、任务与确认。"""
 import pytest
 from desktop.customers.wechat_collector.collector import CollectorError
 

@@ -36,7 +36,16 @@ class ExchangeRequest(BaseModel):
     verifier: Verifier
 
 
-@router.post('/collector-grants')
+class GrantOutput(BaseModel):
+    code: str
+
+
+class ExchangeOutput(BaseModel):
+    access_token: str
+    username: str
+
+
+@router.post('/collector-grants', response_model=GrantOutput)
 def issue_grant(payload: GrantRequest, response: Response, request: Request, db: Session = Depends(get_db),
                 settings: Settings = Depends(get_settings),
                 user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
@@ -60,7 +69,7 @@ def issue_grant(payload: GrantRequest, response: Response, request: Request, db:
     return {'code': code}
 
 
-@router.post('/collector-exchange')
+@router.post('/collector-exchange', response_model=ExchangeOutput)
 def exchange_grant(payload: ExchangeRequest, response: Response, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     data = decode_token(payload.code, settings=settings)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(payload.verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')

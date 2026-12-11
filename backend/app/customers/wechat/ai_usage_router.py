@@ -1,6 +1,7 @@
 """AI 获客用量汇总，只展示已记录调用和明确的未知项。"""
 from decimal import Decimal
 
+from app.customers.wechat.response_schemas import AiUsage
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.orm import Session
@@ -15,7 +16,7 @@ from app.settings.auth.session import require_permissions
 router = APIRouter(tags=['微信 AI 用量'])
 
 
-@router.get('/wechat/ai-usage')
+@router.get('/wechat/ai-usage', response_model=AiUsage, response_model_exclude_unset=True)
 def usage_summary(before_id: int | None = Query(None, gt=0), limit: int = Query(50, ge=1, le=100), db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ)):
     row = db.execute(select(
         func.count(WechatAiUsage.id),

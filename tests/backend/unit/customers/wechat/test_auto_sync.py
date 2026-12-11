@@ -1,4 +1,4 @@
-"""自动同步只执行员工本次明确启用的业务范围。"""
+"""WECHAT-01 自动同步只执行员工本次明确启用的业务范围。"""
 import importlib
 import importlib.util
 import pytest

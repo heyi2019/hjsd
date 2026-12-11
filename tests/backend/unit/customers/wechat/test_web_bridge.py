@@ -1,4 +1,4 @@
-"""本机网页连接的授权边界。"""
+"""WECHAT-01 本机网页连接的授权边界。"""
 import pytest
 from desktop.customers.wechat_collector.collector import CollectorError
 

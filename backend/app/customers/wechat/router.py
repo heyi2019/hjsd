@@ -1,6 +1,7 @@
 """微信业务会话接口。"""
 from typing import Literal
 
+from app.customers.wechat.response_schemas import ConversationExport
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, case, func, literal, or_, select
@@ -192,7 +193,7 @@ def get_message(conversation_id: int, message_id: int, db: Session = Depends(get
     return {"id": row.id, "source_id": row.source_id, "sent_at": row.sent_at, "sender": row.sender, "kind": row.kind, "content": row.content}
 
 
-@router.get("/wechat/conversations/{conversation_id}/export")
+@router.get("/wechat/conversations/{conversation_id}/export", response_model=ConversationExport, response_model_exclude_unset=True)
 def export_messages(conversation_id: int, db: Session = Depends(get_db), user: CurrentUser = export_wechat) -> JSONResponse:
     item = get_conversation(db, conversation_id)
     rows = db.scalars(select(WechatMessage).where(WechatMessage.conversation_id == item.id).order_by(WechatMessage.sent_at, WechatMessage.id)).all()

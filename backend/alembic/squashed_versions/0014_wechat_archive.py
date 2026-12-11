@@ -3,7 +3,6 @@ from alembic import op
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
-from app.domain.users import CustomRole
 from app.domain.wechat import WechatConversation, WechatConversationCustomer, WechatMessage, WechatFollowup, WechatSyncTask, WechatSyncTaskItem
 from app.domain.options import OptionSet
 from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
@@ -29,7 +28,6 @@ def upgrade():
     op.execute('ALTER TABLE wechat_batch_analysis_items ADD COLUMN IF NOT EXISTS input_snapshot JSON')
     op.execute('ALTER TABLE wechat_batch_analysis_items ADD COLUMN IF NOT EXISTS summary_analysis_id INTEGER REFERENCES wechat_analyses(id) ON DELETE SET NULL')
     op.execute('ALTER TABLE wechat_batch_analysis_items ADD COLUMN IF NOT EXISTS analysis_model TEXT')
-    # 既有岗位默认开放查看和导出，之后由管理员在角色配置中调整。
     with Session(bind=bind) as session:
         session.execute(insert(OptionSet).values(code=WECHAT_FOLLOWUP_STATUS_CODE, label='微信跟进状态', group='CUSTOMER',
             editable=True, options=[], created_by='system', updated_by='system').on_conflict_do_nothing(index_elements=['code']))
@@ -38,14 +36,6 @@ def upgrade():
             raise RuntimeError('微信跟进状态字典格式异常，请先核对')
         if any(item.get('value') in WECHAT_FOLLOWUP_RESERVED_CODES for item in followup_options):
             raise RuntimeError('微信跟进状态包含保留编码，请先核对')
-        for role in session.scalars(select(CustomRole)).all():
-            permissions = list(role.permissions or [])
-            for code in ("wechat.read", "wechat.export"):
-                if code not in permissions:
-                    permissions.append(code)
-            if role.code in ("OPERATOR", "EMPLOYEE") and "wechat.manage" not in permissions:
-                permissions.append("wechat.manage")
-            role.permissions = permissions
         session.flush()
 
 

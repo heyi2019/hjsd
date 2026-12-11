@@ -2,6 +2,7 @@
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
+from app.customers.wechat.response_schemas import ConversationBatchOutput, SyncCompact, SyncList, SyncTask
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
@@ -99,7 +100,7 @@ def _output(db, task, items=None):
             'items': [_item_output(item) for item in items]}
 
 
-@router.post('/wechat/sync-tasks', status_code=201)
+@router.post('/wechat/sync-tasks', status_code=201, response_model=SyncTask, response_model_exclude_unset=True)
 def create_task(payload: TaskCreate, db: Session = Depends(get_db), user: CurrentUser = manage,
                 key: str = Header(alias='Idempotency-Key', min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_.:-]+$')):
     if len({item.source_id for item in payload.items}) != len(payload.items):
@@ -122,7 +123,7 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db), user: Curren
     return _output(db, task)
 
 
-@router.get('/wechat/sync-tasks')
+@router.get('/wechat/sync-tasks', response_model=SyncList, response_model_exclude_unset=True)
 def list_tasks(limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0), db: Session = Depends(get_db), user: CurrentUser = read):
     tasks = db.scalars(select(WechatSyncTask).order_by(WechatSyncTask.id.desc()).limit(limit).offset(offset)).all()
     grouped = {task.id: [] for task in tasks}
@@ -134,14 +135,14 @@ def list_tasks(limit: int = Query(default=50, ge=1, le=100), offset: int = Query
     return {'items': [_output(db, task, grouped[task.id]) for task in tasks], 'limit': limit, 'offset': offset}
 
 
-@router.get('/wechat/sync-tasks/{task_id}')
+@router.get('/wechat/sync-tasks/{task_id}', response_model=SyncTask, response_model_exclude_unset=True)
 def get_task(task_id: int, db: Session = Depends(get_db), user: CurrentUser = read):
     task = _task(db, task_id)
     record_audit(db, action=AuditAction.WECHAT_READ, entity_type='wechat_sync_task', entity_id=task.id, actor=user.username)
     return _output(db, task)
 
 
-@router.put('/wechat/sync-tasks/{task_id}/items/{item_id}')
+@router.put('/wechat/sync-tasks/{task_id}/items/{item_id}', response_model=SyncTask | SyncCompact, response_model_exclude_unset=True)
 def update_item(task_id: int, item_id: int, payload: ItemResult, compact: bool = False, db: Session = Depends(get_db), user: CurrentUser = manage):
     task = _task(db, task_id)
     _owner(task, user)
@@ -160,7 +161,7 @@ def update_item(task_id: int, item_id: int, payload: ItemResult, compact: bool =
     return {'id': task.id, 'item': _item_output(item)} if compact else _output(db, task)
 
 
-@router.post('/wechat/sync-tasks/{task_id}/items/{item_id}/batches', status_code=201)
+@router.post('/wechat/sync-tasks/{task_id}/items/{item_id}/batches', status_code=201, response_model=ConversationBatchOutput, response_model_exclude_unset=True)
 def upload_batch(task_id: int, item_id: int, payload: ImportIn, db: Session = Depends(get_db), user: CurrentUser = manage):
     task = _task(db, task_id)
     if task.owner_id != user.id:

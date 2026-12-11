@@ -188,6 +188,16 @@ class TestOrdersApi:
         )
         assert updated.status_code == 405, updated.text
 
+        edited = seeded_client.patch(
+            f"/api/orders/{order_id}/execution-edit",
+            json={"events": [], "orders": [{"order_id": order_id, "note": "接口补充备注", "expected": {"note": created.json()["note"]}}]},
+            headers=headers,
+        )
+        assert edited.status_code == 200, edited.text
+        detail = seeded_client.get(f"/api/orders/{order_id}", headers=headers)
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["note"] == "接口补充备注"
+
         invalid = seeded_client.post(
             f"/api/orders/{order_id}/cancel",
             json={"reason": "接口撤单", "form_extra_scope": "ORDERCANC", "form_extra": {"receipt": "凭据"}},
@@ -206,6 +216,12 @@ class TestOrdersApi:
         assert cancelled.status_code == 200, cancelled.text
         assert cancelled.json()["status"] == "CANCELLED"
         assert cancelled.json()["form_extra"]["receipt"] == "凭据"
+        deleted = seeded_client.delete(f"/api/orders/{order_id}", headers=headers)
+        assert deleted.status_code == 405, deleted.text
+        retained = seeded_client.get(f"/api/orders/{order_id}", headers=headers)
+        assert retained.status_code == 200, retained.text
+        assert retained.json()["status"] == "CANCELLED"
+        assert retained.json()["form_extra"]["receipt"] == "凭据"
 
     def test_scoped_user_cannot_assign_created_order_to_other_owner(
         self, seeded_client, seeded_db

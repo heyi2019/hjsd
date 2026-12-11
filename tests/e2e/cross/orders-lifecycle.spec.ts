@@ -114,53 +114,6 @@ test("订单台账下架弹窗使用后端当前上架记录", async ({ page, re
   await expect(page.getByRole("dialog", { name: "下架" }).getByText("千寻")).toBeVisible();
 });
 
-test("订单完整生命周期：建单→详情可见→编辑→取消并保留凭证", async ({ request }) => {
-  const base = apiBase();
-
-  // 建单
-  const created = await request.post(`${base}/orders`, {
-    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-    data: {
-      order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
-      account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-order-${Date.now()}`, game_type: "王者荣耀" },
-      form_extra: { business_responsible_ids: [1] },
-    },
-  });
-  expect(created.status(), "建单失败").toBe(201);
-  const order = await created.json();
-  expect(order.order_type).toBe("HS");
-
-  // 详情可见
-  const detail = await request.get(`${base}/orders/${order.id}`, { headers: ADMIN });
-  expect(detail.status()).toBe(200);
-  expect((await detail.json()).id).toBe(order.id);
-
-  // 编辑备注
-  const updated = await request.patch(`${base}/orders/${order.id}/execution-edit`, {
-    headers: ADMIN,
-    data: { events: [], orders: [{ order_id: order.id, note: "E2E 生命周期备注", expected: { note: order.note } }] },
-  });
-  expect(updated.status(), await updated.text()).toBe(200);
-  const refreshed = await request.get(`${base}/orders/${order.id}`, { headers: ADMIN });
-  expect((await refreshed.json()).note).toBe("E2E 生命周期备注");
-
-  // 取消
-  const cancelled = await request.post(`${base}/orders/${order.id}/cancel`, {
-    headers: ADMIN,
-    data: { reason: "E2E 生命周期清理" },
-  });
-  expect(cancelled.status()).toBe(200);
-  expect((await cancelled.json()).status).toBe("CANCELLED");
-
-  // 取消后原凭证仍可查询，历史物理删除接口不可清除它。
-  expect(
-    (await request.delete(`${base}/orders/${order.id}`, { headers: ADMIN, data: { reason: "E2E 生命周期清理" } })).status(),
-  ).toBe(405);
-  const retained = await request.get(`${base}/orders/${order.id}`, { headers: ADMIN });
-  expect(retained.status()).toBe(200);
-  expect((await retained.json()).status).toBe("CANCELLED");
-});
-
 test("库存页面可选择导出可见列或完整明细", async ({ page, request }) => {
   const base = apiBase();
   const gameAccount = `e2e-export-${Date.now()}`;

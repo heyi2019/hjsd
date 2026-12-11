@@ -1,3 +1,8 @@
+@media (max-width: 640px) {
+  .inventory-consignment-records-table:has(.ant-table-placeholder) .ant-table-thead { display: none; }
+  .inventory-consignment-records-table:has(.ant-table-placeholder) .ant-table-content > table { width: 100% !important; }
+}
+
 .h5-business .ui-center-tabs > .ant-tabs-nav {
   margin-bottom: var(--space-3);
   background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 20%, var(--color-antd-bg-container)), var(--color-antd-bg-container));

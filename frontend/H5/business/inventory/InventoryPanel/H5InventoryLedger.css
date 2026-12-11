@@ -88,10 +88,22 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
   padding: var(--space-3);
+  padding-block-end: var(--space-5);
   gap: var(--space-2) var(--space-3);
   background: var(--glass);
   border-radius: var(--radius-md);
 }
-.inventory-h5-detail__summary dt { font: var(--font-caption); color: var(--color-text-secondary); }
-.inventory-h5-detail__summary dd { margin: 0; font: var(--font-body-s); overflow-wrap: anywhere; }
+.inventory-h5-detail__summary > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+}
+.inventory-h5-detail__summary dt { font: var(--font-body-s); color: var(--color-text-secondary); }
+.inventory-h5-detail__summary dd { min-width: 0; margin: 0; font: var(--font-body-s); overflow-wrap: anywhere; text-align: start; }
+@media (max-width: 360px) {
+  .inventory-h5-detail__summary { column-gap: var(--space-2); }
+  .inventory-h5-detail__summary > div { gap: var(--space-1); }
+  .inventory-h5-detail__summary :is(dt, dd) { font: var(--font-caption); }
+}
 .orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .inventory-h5-detail) > .ant-tabs-nav { display: none; }

@@ -329,6 +329,7 @@ class TestListAndGetCustomers:
             dg_order.order_no, th.order_no,
         }
         assert detail["business"][0]["roles"]
+        assert next(item for item in detail["business"] if item["order_id"] == th.id)["profit"] is None
         assert detail["installments"][0]["inst_no"] == installment.inst_no
         assert detail["installments"][0]["remaining_amount"] == 500
         assert any(item["action"] == AuditAction.CUSTOMER_CREATE.value for item in detail["audit"])
@@ -363,12 +364,21 @@ class TestListAndGetCustomers:
         post_event(seeded_db, profitable.id, event_type="BUY", amount=100, occurred_on=date(2026, 10, 10), actor="pytest", pool_id=1)
         post_event(seeded_db, profitable.id, event_type="SELL", amount=400, occurred_on=date(2026, 10, 10), actor="pytest", pool_id=1)
         post_event(seeded_db, loss.id, event_type="BUY", amount=200, occurred_on=date(2026, 10, 11), actor="pytest", pool_id=1)
-        assert get_customer_detail(seeded_db, customer.id)["overview"]["cumulative_profit"] == 300
+        before_sale = get_customer_detail(seeded_db, customer.id)
+        assert before_sale["overview"]["cumulative_profit"] == 300
+        before_orders = {item["order_id"]: item for item in before_sale["business"]}
+        assert before_orders[profitable.id]["profit"] == 300
+        assert before_orders[loss.id]["profit"] is None
         post_event(seeded_db, loss.id, event_type="SELL", amount=150, occurred_on=date(2026, 10, 11), actor="pytest", pool_id=1)
 
         detail = get_customer_detail(seeded_db, customer.id)
 
         assert detail["overview"]["cumulative_profit"] == 250
+        order_profits = {item["order_id"]: item["profit"] for item in detail["business"]}
+        assert order_profits == {profitable.id: 300, loss.id: -50}
+        detail_response = seeded_client.get(f"{CUSTOMERS}/{customer.id}/detail", headers={"X-Dev-User": "admin"})
+        assert detail_response.status_code == 200
+        assert {item["order_id"]: Decimal(item["profit"]) for item in detail_response.json()["business"]} == order_profits
         page = seeded_client.get(CUSTOMERS, headers={"X-Dev-User": "admin"}).json()
         row = next(row for row in page["items"] if row["id"] == customer.id)
         assert Decimal(row["cumulative_profit"]) == detail["overview"]["cumulative_profit"]

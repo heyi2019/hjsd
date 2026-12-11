@@ -67,6 +67,7 @@ export interface CustomerBusiness {
   trade_date: string;
   owner_id?: number | null;
   roles: string[];
+  profit?: string | null;
 }
 
 export interface CustomerInstallment {

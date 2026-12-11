@@ -14,6 +14,7 @@ import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import "@h5/customers/H5CustomerDetail.css";
 
 export type CustomerDetailSelection = { id: number; row?: Customer };
 
@@ -77,7 +78,7 @@ export function CustomerDetailDrawer({
           <div role="status" aria-label="正在加载客户详情"><Spin /></div>
         ) : customer ? (
           <>
-            <Descriptions column={mobile ? 1 : 2} bordered size="small">
+            <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
               <Descriptions.Item label="客户编号">{customer.customer_no}</Descriptions.Item>
               <Descriptions.Item label="名字">{customer.display_name}</Descriptions.Item>
               <Descriptions.Item label="联系人">{customer.contact_name || "-"}</Descriptions.Item>
@@ -88,7 +89,7 @@ export function CustomerDetailDrawer({
                 <StatusTag status={customer.status} optionSet="CUSTOMER_STATUS" />
               </Descriptions.Item>
               <Descriptions.Item label="创建操作人">{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
-              <Descriptions.Item label="备注" span={mobile ? 1 : 2}>{customer.note || "-"}</Descriptions.Item>
+              <Descriptions.Item label="备注" span={inline ? 2 : mobile ? 1 : 2}>{customer.note || "-"}</Descriptions.Item>
             </Descriptions>
             <h3 className="ui-title-spaced customer-detail__section-title">
               扩展字段
@@ -105,7 +106,7 @@ export function CustomerDetailDrawer({
                 );
               }
               return (
-                <Descriptions column={mobile ? 1 : 2} bordered size="small">
+                <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
                   {items.map((it) => (
                     <Descriptions.Item
                       key={it.key}
@@ -121,6 +122,7 @@ export function CustomerDetailDrawer({
               <>
                 <h3 className="ui-title-spaced customer-detail__section-title">经营概览</h3>
                 <StatRow
+                  className={inline ? "h5-customer-detail__overview" : undefined}
                   items={[
                     { label: "关联订单", amount: detailData.overview.order_count, kind: "count" },
                     { label: "进行中订单", amount: detailData.overview.active_order_count, kind: "count" },
@@ -134,11 +136,12 @@ export function CustomerDetailDrawer({
                 />
                 <h3 className="ui-title-spaced customer-detail__section-title">关联订单</h3>
                 <DataTable<CustomerBusiness>
+                  className="h5-customer-detail__orders"
                   rowKey="order_id"
-                  h5Summary={["order_no", "status", "roles", "trade_date"]}
+                  h5Summary={["order_no", "status", "roles", "profit", "trade_date"]}
                   columns={[
                     { title: "订单", dataIndex: "order_no" },
-                    { title: "业务", render: (_value, row) => orderTypeLabel(row.order_type) },
+                    ...(!inline ? [{ title: "业务", render: (_value: unknown, row: CustomerBusiness) => orderTypeLabel(row.order_type) }] : []),
                     {
                       title: "角色",
                       dataIndex: "roles",
@@ -148,6 +151,7 @@ export function CustomerDetailDrawer({
                           .join("、") || "-",
                     },
                     { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
+                    ...(inline ? [{ title: "利润", dataIndex: "profit", render: (value: string | null | undefined) => value == null ? "—" : money(value) }] : []),
                     { title: "日期", dataIndex: "trade_date" },
                   ]}
                   rows={detailData.business}
@@ -183,8 +187,10 @@ export function CustomerDetailDrawer({
         ) : null}
   </>);
   if (inline) return selection ? <section className="h5-customer-detail h5-drilldown-page">
-    <H5PageHeader title="客户详情" parent={parent} parentLabel="客户列表" action={customer?.status === "ACTIVE" && <PermissionButton permission="customer.update" size="small" onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}>编辑</PermissionButton>} />
-    {customer && <div className="h5-customer-detail__actions">{renderActions?.(customer)}</div>}
+    <H5PageHeader title="客户详情" parent={parent} parentLabel="客户列表" action={customer && <div className="h5-customer-detail__profile-actions">
+      {customer.status === "ACTIVE" && <PermissionButton className="h5-customer-detail__edit" permission="customer.update" size="small" onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}>编辑</PermissionButton>}
+      {renderActions?.(customer)}
+    </div>} />
     {content}
   </section> : null;
   return (

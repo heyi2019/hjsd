@@ -119,6 +119,7 @@ class CustomerBusinessOut(BaseModel):
     trade_date: date
     owner_id: int | None = None
     roles: list[str]
+    profit: Decimal | None = None
 
 
 class CustomerInstallmentOut(BaseModel):

@@ -210,10 +210,10 @@ def get_customer_detail(
     last_trade_date = max(
         (item["trade_date"] for item in orders), default=None
     )
-    cumulative_profit = sum(
-        order_cashflow_profit_by_order(session, order_ids=sold_ids).values(),
-        Decimal("0.00"),
-    )
+    profits = order_cashflow_profit_by_order(session, order_ids=sold_ids)
+    for item in orders:
+        item["profit"] = to_money(profits.get(item["order_id"], Decimal("0.00"))) if item["order_id"] in sold_ids else None
+    cumulative_profit = sum(profits.values(), Decimal("0.00"))
     return {
         "overview": {
             "order_count": len(orders),

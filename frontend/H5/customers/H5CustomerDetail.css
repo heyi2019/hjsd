@@ -1,0 +1,91 @@
+.h5-customer-detail__profile-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+
+.h5-customer-detail__profile-actions .ant-space {
+  gap: 0 !important;
+}
+
+.h5-customer-detail__profile-actions .ant-btn {
+  min-height: var(--ui-control-height);
+  min-width: 40px;
+  padding-inline: var(--space-1);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--fs-14);
+}
+
+.h5-customer-detail__profile-actions .h5-customer-detail__edit { color: var(--color-primary-text); }
+.h5-customer-detail__profile-actions .ant-btn-dangerous { color: var(--color-error); }
+
+.h5-customers .h5-customer-detail__overview > .ui-stat {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1);
+}
+
+.h5-customers .h5-customer-detail__overview .ui-stat__label { font: var(--font-caption-2); }
+.h5-customers .h5-customer-detail__overview .ui-stat__value { font-size: var(--fs-14); }
+
+.h5-customer-detail__basic .ant-descriptions-view table {
+  table-layout: auto;
+}
+
+.h5-customer-detail__basic .ant-descriptions-item-label,
+.h5-customer-detail__basic .ant-descriptions-item-content {
+  padding: var(--space-2) var(--space-1) !important;
+}
+
+.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child {
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr) auto;
+  gap: var(--space-1) var(--space-2);
+}
+
+.h5-customers .h5-customer-detail__orders .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child {
+  padding-inline-end: 32px;
+}
+
+.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  grid-column: auto;
+  grid-row: auto;
+  font-size: var(--fs-14);
+}
+
+.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="status"] {
+  grid-area: 1 / 3 / 3 / 4;
+  align-self: center;
+  justify-content: flex-end;
+}
+
+.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="order_no"] { grid-area: 1 / 1; }
+.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="roles"] { grid-area: 1 / 2; }
+.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="profit"] { grid-area: 2 / 1; }
+.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="trade_date"] { grid-area: 2 / 2; }
+
+.h5-customers .h5-customer-detail__orders .h5-record__toggle {
+  inset: 0 0 auto auto;
+  min-height: 36px;
+}
+
+.h5-customer-detail__basic .ant-descriptions-item-label {
+  font-size: var(--fs-caption-2);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.h5-customer-detail__basic .ant-descriptions-item-content {
+  font-size: var(--fs-14);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

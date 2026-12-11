@@ -241,6 +241,33 @@
   grid-column: 1 / -1;
 }
 
+.h5-settings .sequences-panel .h5-record:has(.h5-record__toggle) {
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+}
+.h5-settings .sequences-panel .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child {
+  grid-area: 1 / 1;
+  padding-inline-end: 0;
+}
+.h5-settings .sequences-panel .h5-record__toggle {
+  position: static;
+  grid-area: 1 / 2;
+  align-self: center;
+}
+.h5-settings .sequences-panel .h5-record > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
+.h5-settings .sequences-panel .h5-record > .h5-record__fields:not(:first-child) > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.h5-settings .sequences-panel .h5-record > .h5-record__fields:not(:first-child) dt { flex: none; }
+.h5-settings .sequences-panel .h5-record > .h5-record__fields:not(:first-child) dd {
+  min-width: 0;
+  font-size: var(--fs-14);
+  overflow-wrap: anywhere;
+}
+
 .h5-settings .order-form-fields__toolbar > .ant-typography:has(+ .ant-segmented),
 .h5-settings .order-form-fields__toolbar > .ant-segmented {
   grid-column: 1 / -1;

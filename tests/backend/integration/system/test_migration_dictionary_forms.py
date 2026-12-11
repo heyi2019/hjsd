@@ -68,18 +68,6 @@ def test_custom_roles_migration_preserves_existing_role_when_adding_status(migra
         assert tuple(row) == ("既有角色", ["customer.read"], True, False)
 
 
-def test_wechat_migration_preserves_configured_role_permissions(migration_db):
-    engine, _target, env = migration_db
-    with engine.begin() as connection:
-        connection.execute(text("INSERT INTO custom_roles (code, name, permissions) VALUES ('CUSTOM_WECHAT_TEST', '自定义角色', '[\"customer.read\"]'), ('OPERATOR', '运营', '[]')"))
-        connection.execute(text("UPDATE alembic_version SET version_num = '0013'"))
-    result = _alembic(env, "upgrade", "head")
-    assert result.returncode == 0, result.stdout + result.stderr
-    with engine.connect() as connection:
-        roles = dict(connection.execute(text("SELECT code, permissions FROM custom_roles WHERE code IN ('CUSTOM_WECHAT_TEST', 'OPERATOR')")).all())
-    assert roles == {"CUSTOM_WECHAT_TEST": ["customer.read"], "OPERATOR": []}
-
-
 def test_custom_column_source_migration_preserves_ambiguous_history(migration_db):
     from sqlalchemy.orm import Session
     from app.domain.lists import ListCustomColumn

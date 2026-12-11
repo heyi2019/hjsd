@@ -691,7 +691,7 @@ def test_local_sync_task_repair_rejects_incompatible_table_without_changes(migra
     assert 'wechat_sync_task_items' not in inspect(engine).get_table_names()
 
 
-def test_0014_initializes_existing_custom_role_wechat_permissions(migration_db):
+def test_0014_preserves_existing_custom_role_permissions(migration_db):
     engine, _target, env = migration_db
     with engine.begin() as connection:
         connection.execute(text("INSERT INTO custom_roles (code, name, permissions, is_active, is_deleted) VALUES ('CUSTOM_WX_MIG', '微信迁移角色', CAST('[\"customer.read\"]' AS json), true, false)"))
@@ -701,12 +701,12 @@ def test_0014_initializes_existing_custom_role_wechat_permissions(migration_db):
     assert result.returncode == 0, result.stderr
     with engine.connect() as connection:
         permissions = connection.scalar(text("SELECT permissions FROM custom_roles WHERE code='CUSTOM_WX_MIG'"))
-        assert set(permissions) == {'customer.read', 'wechat.read', 'wechat.export'}
+        assert permissions == ['customer.read']
         assert connection.scalar(text('SELECT version_num FROM alembic_version')) == EXPECTED_HEAD
         assert 'operation_group' in _column_names(engine, 'wechat_ai_usage')
 
 
-def test_0014_initializes_manage_for_employee_and_operator_only(migration_db):
+def test_0014_preserves_configured_builtin_role_permissions(migration_db):
     engine, _target, env = migration_db
     with engine.begin() as connection:
         for code in ('OPERATOR', 'EMPLOYEE', 'FINANCE'):
@@ -720,9 +720,8 @@ def test_0014_initializes_manage_for_employee_and_operator_only(migration_db):
     assert result.returncode == 0, result.stderr
     with engine.connect() as connection:
         roles = dict(connection.execute(text("SELECT code, permissions FROM custom_roles WHERE code IN ('OPERATOR', 'EMPLOYEE', 'FINANCE')")).all())
-        for code in ('OPERATOR', 'EMPLOYEE'):
-            assert set(roles[code]) == {'customer.read', 'wechat.read', 'wechat.export', 'wechat.manage'}
-        assert set(roles['FINANCE']) == {'customer.read', 'wechat.read', 'wechat.export'}
+        for code in ('OPERATOR', 'EMPLOYEE', 'FINANCE'):
+            assert roles[code] == ['customer.read']
 
 
 def test_0014_followups_upgrade_preserves_existing_options_and_records(migration_db):

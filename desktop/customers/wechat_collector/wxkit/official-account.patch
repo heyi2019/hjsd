@@ -22,7 +22,7 @@
 +        assert_eq!(book.get("room@chatroom").unwrap().kind, "group");
          Ok(())
      }
- 
+
 @@ -300,6 +316,11 @@
                  continue;
              }

@@ -18,6 +18,8 @@ import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import type { ActionExecution } from "./useExecutionCache";
 import { inventoryRowKey } from "./types";
 import { useInventoryCancellation } from "./useInventoryCancellation";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { partyDetailPath } from "@/shared/lib/partyNavigation";
 
 export function useInventoryActions(params: {
   // list 域注入
@@ -40,6 +42,7 @@ export function useInventoryActions(params: {
   // 上层回调
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
 }) {
+  const mobile = useH5Viewport();
   const {
     load, setError,
     loadExecution, loadOrderExecution, loadActionExecution, loadEditorExecution, removeFromInventory,
@@ -213,8 +216,7 @@ export function useInventoryActions(params: {
     if (expanded) await loadOrderExecution(row.id, row.account.id);
   }
   function openPartyCard(party: OrderPartyLink) {
-    const param = party.entityType === "customer" ? `customer_id=${party.id}` : `counterparty_id=${party.id}`;
-    onNavigate?.(`customers?${param}`);
+    onNavigate?.(partyDetailPath(party.entityType, party.id, mobile).slice(1));
   }
 
   return {

@@ -43,8 +43,8 @@
 .h5-customers .h5-record > dl:first-child > [data-field-key="list_profit"] { grid-column: 3; text-align: end; }
 .h5-customers .h5-record > dl:first-child > [data-field-key="list_profit"] { grid-row: 2; }
 .h5-customers .h5-record > dl:first-child > :is([data-field-key="created_at"],[data-field-key="budget"],[data-field-key="type"]) { grid-column: 2; grid-row: 2; }
-.h5-customers .h5-record > dl:first-child > :is([data-field-key="created_at"],[data-field-key="budget"],[data-field-key="type"],[data-field-key="list_profit"]) :is(dt,dd) { display: inline; font: var(--font-caption-2); margin-inline-end: 2px; }
-.h5-customers .h5-record > dl:first-child > :is([data-field-key="customer_no"],[data-field-key="counterparty_no"],[data-field-key="lead_no"]) { grid-column: 1; grid-row: 2; font: var(--font-caption-2); }
+.h5-customers .h5-record > dl:first-child > :is([data-field-key="created_at"],[data-field-key="budget"],[data-field-key="type"],[data-field-key="list_profit"]) :is(dt,dd) { display: inline; font-size: var(--fs-14); line-height: 1.5; margin-inline-end: 2px; }
+.h5-customers .h5-record > dl:first-child > :is([data-field-key="customer_no"],[data-field-key="counterparty_no"],[data-field-key="lead_no"]) { grid-column: 1; grid-row: 2; font-size: var(--fs-14); line-height: 1.5; }
 .h5-customers .h5-record > dl:first-child > .h5-record__actions { grid-column: 4; grid-row: 1; font: var(--font-caption-2); text-align: end; }
 .h5-customers .h5-record > dl:first-child > .h5-record__actions:has(details[open]) { grid-column: 1 / -1; grid-row: 3; text-align: start; }
 .h5-customers .h5-record .ant-tag { margin-inline-end: 0; }

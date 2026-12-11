@@ -8,6 +8,7 @@ import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { currentDevUser, type NormalizedError } from "../../../shared/api/client";
 import { useOptionSetResource } from "../../../shared/lib/optionSets";
 import { ErrorBanner } from "../../../shared/ui";
+import { useSession } from "../../../shared/state/session";
 import { OrderDetailView } from "./OrderDetailView";
 import { ImageOriginalContext } from "./imageOriginalContext";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -25,11 +26,13 @@ import type { PartyAddition } from "./editing/editor-types";
 function renderOrderParties(
   parties: OrderPartyLink[],
   onPartyClick?: (party: OrderPartyLink) => void,
+  canReadCustomer = false,
+  canReadCounterparty = false,
 ): React.ReactNode {
   if (!parties.length) return "-";
   return <span>{parties.map((party, index) => (
     <span key={`${party.entityType}:${party.id}:${party.role}`}>
-      {onPartyClick ? <Typography.Link
+      {onPartyClick && (party.entityType === "customer" ? canReadCustomer : canReadCounterparty) ? <Typography.Link
         href="#"
         onClick={(event) => {
           event.preventDefault();
@@ -116,6 +119,9 @@ export function OrderDetail({
   saving?: boolean;
   h5EditFooter?: boolean;
 }) {
+  const { can } = useSession();
+  const canReadCustomer = can("customer.read");
+  const canReadCounterparty = can("counterparty.read");
   const optionSets = useOptionSetResource("INTERMEDIARY_PLATFORM", Boolean(editing));
   const selectedOrderId = contextOrderId ?? row.source_order_id;
   // 展开详情是订单级：即便调用方误传了账号聚合快照，这里也再次按订单主键收口，
@@ -171,9 +177,9 @@ export function OrderDetail({
     imagesAt: formatDateTimeMinute(operationRow("images")?.occurred_at),
     imagesOperator: operationRow("images")?.operator ?? "-",
     accountDescription: accountSnapshot.account_description || "-",
-    orderParties: renderOrderParties((detailView?.parties ?? []).map((party) => ({ ...party, entityType: party.entity_type === "customer" ? "customer" as const : "counterparty" as const })), onPartyClick),
+    orderParties: renderOrderParties((detailView?.parties ?? []).map((party) => ({ ...party, entityType: party.entity_type === "customer" ? "customer" as const : "counterparty" as const })), onPartyClick, canReadCustomer, canReadCounterparty),
     orderExtras: detailView?.extras ?? [],
-  }), [accountSnapshot, detailView, contextOrder, sourceOrderNo, onPartyClick]);
+  }), [accountSnapshot, detailView, contextOrder, sourceOrderNo, onPartyClick, canReadCustomer, canReadCounterparty]);
 
   if (loading && !detail) return <Spin size="small" />;
 

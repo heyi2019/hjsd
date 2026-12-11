@@ -29,6 +29,7 @@ LATEST_DEFAULTS = {
     "overdue_latest_visible": True, "overdue_latest_pinned": False,
 }
 REMINDER_SWITCH_KEYS = frozenset((*PROFIT_SWITCH_KEYS, *LATEST_DEFAULTS, "profit_notifications_enabled", "overdue_installments_enabled"))
+INVENTORY_AGE_LEVEL_KEYS = frozenset({"inventory_age_green_max", "inventory_age_yellow_max"})
 
 
 def _inventory_aging_days(value: object) -> int | None:
@@ -51,6 +52,15 @@ def _enabled(key: str, value: str | None) -> bool:
 
 def validate_reminder_options(options: list[dict[str, str]], session: Session | None = None) -> None:
     """拒绝保存无效的提醒开关和库存提醒天数。"""
+    levels = {item["value"]: item["label"] for item in options if item["value"] in INVENTORY_AGE_LEVEL_KEYS}
+    if levels:
+        if set(levels) != INVENTORY_AGE_LEVEL_KEYS or any(
+            not value.isascii() or not value.isdecimal() or len(value) > 5 for value in levels.values()
+        ):
+            raise Validation("库存预警天数须为有效整数，且两项均需填写")
+        green, yellow = int(levels["inventory_age_green_max"]), int(levels["inventory_age_yellow_max"])
+        if not 0 <= green < yellow <= 36500:
+            raise Validation("库存预警天数须满足绿色上限小于黄色上限，且不超过 36500 天")
     for option in options:
         if option["value"] == "profit_start_date":
             try:

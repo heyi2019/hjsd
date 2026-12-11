@@ -45,7 +45,7 @@ function InventoryDaysInput() {
   const config = useFieldConfig();
   const values = useConditionValues(config, "inventoryAgingDays");
   return <Form.Item name="inventoryAgingDays" noStyle rules={resolveRules(config, "inventoryAgingDays", [{ required: true, message: "请输入提醒天数" }], values)}>
-    <InputNumber min={1} max={365} precision={0} suffix="天" />
+    <InputNumber aria-label="库存提醒天数" min={1} max={365} precision={0} suffix="天" />
   </Form.Item>;
 }
 
@@ -117,6 +117,22 @@ export function BusinessReminderSettingsPanel() {
             <ReminderRow group="inventory" label="库存提醒" field="inventoryAgingDays">
               <InventoryDaysInput />
             </ReminderRow>
+            <Form.Item label="库存预警" tooltip="按当前在库天数显示绿色、黄色或红色；与库存提醒天数分别设置。">
+              <Space wrap>
+                <span>绿色至</span>
+                <Form.Item name="inventoryAgeGreenMax" noStyle rules={[{ required: true, type: "number", min: 0, max: 36499, message: "请输入 0 至 36499 的整数" }]}>
+                  <InputNumber aria-label="绿色上限天数" min={0} max={36499} precision={0} suffix="天" />
+                </Form.Item>
+                <span>黄色至</span>
+                <Form.Item name="inventoryAgeYellowMax" dependencies={["inventoryAgeGreenMax"]} noStyle rules={[
+                  { required: true, type: "number", min: 1, max: 36500, message: "请输入 1 至 36500 的整数" },
+                  ({ getFieldValue }) => ({ validator: (_, value) => value > getFieldValue("inventoryAgeGreenMax") ? Promise.resolve() : Promise.reject(new Error("黄色上限须大于绿色上限")) }),
+                ]}>
+                  <InputNumber aria-label="黄色上限天数" min={1} max={36500} precision={0} suffix="天" />
+                </Form.Item>
+                <span>超过黄色上限显示红色</span>
+              </Space>
+            </Form.Item>
             <ReminderRow group="overdue" label="逾期提醒" field="overdueInstallmentsEnabled">
               <Form.Item name="overdueInstallmentsEnabled" noStyle valuePropName="checked">
                 <Switch checkedChildren="开启" unCheckedChildren="关闭" />

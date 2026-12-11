@@ -3,6 +3,7 @@ import { MemoryRouter, useInRouterContext, useLocation, useMatch, useNavigate } 
 import { H5PartyList } from "@h5/customers/H5PartyList";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { columnKey } from "../../shared/lib/listColumns";
+import { partyDetailPath } from "../../shared/lib/partyNavigation";
 import { h5CustomerColumns } from "@h5/customers/h5CustomerColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -167,7 +168,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           loading={loading || (rows === null && !error)} emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
           onReload={() => void load()}
-          onOpen={(row) => openH5(`/customers/counterparties/${row.id}`)} /> : (
+          onOpen={(row) => openH5(partyDetailPath("counterparty", row.id, true))} /> : (
         <DataTable<Counterparty>
           h5Summary={["display_name", "status", "counterparty_no", "type", "list_profit", "actions"]}
           columns={mobile ? h5CustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}

@@ -2,18 +2,18 @@
 .h5-party-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 45%) 20px;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-1-half) var(--space-2);
   align-items: center;
   text-align: left;
   width: 100%;
-  padding: var(--space-2) var(--space-1);
+  padding: var(--space-3) var(--space-1);
   background: transparent;
   color: var(--color-text-primary);
   border: 0;
   border-bottom: var(--border-w) solid var(--color-border);
   cursor: pointer;
 }
-.h5-party-row strong { overflow-wrap: anywhere; }
+.h5-party-row strong { font-size: var(--fs-subheadline); line-height: 1.5; overflow-wrap: anywhere; }
 .h5-party-row > .ant-tag { justify-self: end; margin: 0; }
 .h5-party-row__number { grid-column: 1; grid-row: 2; min-width: 0; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .h5-party-row__profit { grid-column: 2; grid-row: 2; min-width: 0; text-align: end; overflow-wrap: anywhere; }

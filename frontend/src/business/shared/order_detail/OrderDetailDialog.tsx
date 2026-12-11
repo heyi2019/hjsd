@@ -1,6 +1,7 @@
 import { Modal, Spin } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { OrderDetail } from "./OrderDetail";
+import { partyDetailPath } from "@/shared/lib/partyNavigation";
 import "./OrderDetailDialog.css";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
@@ -63,7 +64,7 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
       ) : <OrderDetail onCashflowChanged={() => {
         if (currentView.current.orderId === orderId && currentView.current.detail === detail) setAttempt((n) => n + 1);
         onChanged?.();
-      }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(`/customers?${party.entityType === "customer" ? "customer_id" : "counterparty_id"}=${party.id}`) : undefined} />}
+      }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(partyDetailPath(party.entityType, party.id, false)) : undefined} />}
     </Modal>
   );
 }

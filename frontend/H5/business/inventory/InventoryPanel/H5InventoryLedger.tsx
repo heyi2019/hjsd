@@ -1,4 +1,3 @@
-import { formatOrderCustomers } from "@/business/shared/order_detail/OrderDetail.shared";
 import { RightOutlined } from "@ant-design/icons";
 import { Card, Pagination } from "antd";
 import type { ReactNode } from "react";
@@ -6,10 +5,13 @@ import { useMatch } from "react-router-dom";
 import { INVENTORY_DETAIL_PATH } from "@/business/businessCenter";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { columnKey } from "@/shared/lib/listColumns";
+import { inventoryAgeLevel, parseInventoryAgeLevels } from "@/shared/lib/inventoryAgeLevels";
+import { useOptionSet } from "@/shared/lib/optionSets";
 import { ErrorBanner, MoneyText } from "@/shared/ui";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
+import { OrderPartyLinks } from "@/business/shared/order_detail/OrderPartyLinks";
 import { H5InventoryDetail, type H5InventoryDetailList, type H5InventoryDetailState } from "./H5InventoryDetail";
 import { inventoryRowKey, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
 import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
@@ -28,6 +30,7 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, cre
   const match = useMatch(INVENTORY_DETAIL_PATH);
   const open = useH5ListNavigation(match?.pathname);
   const { gameLabel } = useGameReferences();
+  const ageLevels = parseInventoryAgeLevels(useOptionSet("BUSINESS_OVERVIEW_REMINDERS"));
   const visible = new Set(list.displayColumns.map(columnKey));
   const { page, pageSize, rows, totalCount, listLoading } = list;
 
@@ -47,18 +50,19 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, cre
             const account = visible.has("account_game_account") && row.account_game_account;
             const age = visible.has("inventory_age") ? row.account.inventory_age_days : null;
             const identifiers = [
-              visible.has("stock_no") && row.stock_no && `库存 ${row.stock_no}`,
-              visible.has("order_no") && row.order_no && `订单 ${row.order_no}`,
+              visible.has("stock_no") && row.stock_no,
+              visible.has("order_no") && row.order_no,
             ].filter(Boolean).join(" · ");
-            return <button key={inventoryRowKey(row.id, row.account.id)} className="inventory-h5-row"
-              type="button" onClick={() => open(`/business/inventory/${row.id}/${row.account.id}`)} disabled={listLoading}>
+            return <div key={inventoryRowKey(row.id, row.account.id)} className="inventory-h5-row">
+              <button className="inventory-h5-row__main" type="button" onClick={() => open(`/business/inventory/${row.id}/${row.account.id}`)} disabled={listLoading}>
               <span className="inventory-h5-row__identity">{[game, account].filter(Boolean).join(" · ") || "库存详情"}</span>
-              <span className="inventory-h5-row__age">{age != null && `在手 ${age} 天`}</span>
+              <span className="inventory-h5-row__age" data-age-level={inventoryAgeLevel(age, ageLevels) ?? undefined}>{age != null && `在手 ${age} 天`}</span>
               <span className="inventory-h5-row__ids">{identifiers}</span>
-              {visible.has("customers") && row.customers?.length ? <span className="inventory-h5-row__customer">{formatOrderCustomers(row.customers)}</span> : null}
-              {visible.has("cost_amount") && <span className="inventory-h5-row__cost">成本 <MoneyText value={row.cost_amount} /></span>}
+              {visible.has("cost_amount") && <span className="inventory-h5-row__cost"><span className="inventory-h5-row__cost-label">成本 </span><MoneyText value={row.cost_amount} /></span>}
               <RightOutlined className="inventory-h5-row__arrow" aria-hidden />
-            </button>;
+              </button>
+              {visible.has("customers") && (row.customers?.length || row.counterparties?.length) ? <span className="inventory-h5-row__customer"><OrderPartyLinks customers={row.customers} counterparties={row.counterparties} mobile /></span> : null}
+            </div>;
           })}
           {listLoading && <H5ListSkeleton rows={Math.min(pageSize, 5)} />}
           {!rows.length && !listLoading && <div className="inventory-h5-list__notice">{emptyText}</div>}

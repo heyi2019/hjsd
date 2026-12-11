@@ -33,7 +33,7 @@ from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE as AI_SEARCH_CO
 from app.shared.fixed_option_codes import AI_FINDER_INTERNAL_CODES
 from app.settings.options.output import option_set_output
 from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories
-from app.shared.reminder_config import REMINDER_SWITCH_KEYS, validate_reminder_options
+from app.shared.reminder_config import INVENTORY_AGE_LEVEL_KEYS, REMINDER_SWITCH_KEYS, validate_reminder_options
 
 router = APIRouter(tags=["option-sets"])
 
@@ -189,7 +189,7 @@ def update_option_set(
     if payload.options is not None:
         incoming = _validate_options(payload.options, allow_duplicate_labels=code == REMINDER_CODE)
         if code == REMINDER_CODE:
-            allowed = REMINDER_SWITCH_KEYS | {"inventory_aging_days", "profit_start_date"}
+            allowed = REMINDER_SWITCH_KEYS | INVENTORY_AGE_LEVEL_KEYS | {"inventory_aging_days", "profit_start_date"}
             if any(item["value"] not in allowed for item in incoming):
                 raise Validation("业务提醒配置项无效")
         capabilities = OPTION_CAPABILITIES.get(code, frozenset())

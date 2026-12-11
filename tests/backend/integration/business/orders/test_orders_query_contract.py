@@ -35,6 +35,23 @@ D = date(2026, 10, 4)
 
 
 class TestGetAndListOrders:
+    def test_order_and_inventory_lists_include_linkable_counterparties(self, seeded_client, seeded_db, headers):
+        from app.domain.parties import Counterparty, OrderCounterpartyRole
+
+        order = _order(seeded_db)
+        party = Counterparty(counterparty_no="CP_LINK_01", display_name="测试合作方", type="PEER", status="ACTIVE", created_by="pytest", updated_by="pytest")
+        seeded_db.add(party)
+        seeded_db.flush()
+        seeded_db.add(OrderCounterpartyRole(order_id=order.id, counterparty_id=party.id, role="PEER"))
+        seeded_db.commit()
+        expected = {"id": party.id, "name": "测试合作方", "role": "PEER"}
+        orders = seeded_client.get("/api/orders", headers=headers).json()["items"]
+        order_row = next(row for row in orders if row["id"] == order.id)
+        assert expected in order_row["counterparties"]
+        inventory = seeded_client.get("/api/stocks/inventory/ledger", headers=headers).json()["items"]
+        inventory_row = next(row["order"] for row in inventory if row["order"]["id"] == order.id)
+        assert expected in inventory_row["counterparties"]
+
     def test_outbound_uses_last_sale_and_valid_historical_time(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
         order.status = "COMPLETED"

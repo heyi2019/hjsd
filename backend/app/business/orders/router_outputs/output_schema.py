@@ -51,6 +51,7 @@ class OrderListOut(OrderBaseOut):
     account_platform: str | None = None
     account_status: str | None = None
     customers: list[OrderListCustomer] = Field(default_factory=list)
+    counterparties: list[OrderListCustomer] = Field(default_factory=list)
     supplier_linked: bool | None = None
     supplier_name: str | None = None
     party_name: str | None = None

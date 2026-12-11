@@ -84,8 +84,9 @@ function SignedInShell() {
       navigate("/business/inventory");
       return;
     }
-    navigate(`/${key}${tab ? `/${tab}` : ""}`);
-  }, [navigate]);
+    const h5PartyDetail = mobile && /^customers\/(?:profiles|counterparties)\/\d+$/.test(key);
+    navigate(`/${key}${tab ? `/${tab}` : ""}`, h5PartyDetail ? { state: { h5Parent: location.pathname + location.search } } : undefined);
+  }, [navigate, mobile, location.pathname, location.search]);
   const returnToWorkbench = useCallback(() => navigate(-1), [navigate]);
   const navigateToWorkbenchPath = useCallback((path: string) => navigate(path, { state: { h5Parent: "/workbench" } }), [navigate]);
   const clearCustomerOrderFilter = useCallback(() => navigate("/customers", { replace: true }), [navigate]);

@@ -7,26 +7,31 @@
 }
 
 .inventory-h5-row {
+  width: 100%;
+  padding: var(--space-3) 0;
+  border-bottom: var(--border-w) solid var(--color-border);
+}
+
+.inventory-h5-row__main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 38%) auto;
-  grid-template-areas: "identity age arrow" "ids ids arrow" "customer cost arrow";
+  grid-template-areas: "identity age arrow" "ids cost arrow";
   align-items: baseline;
   gap: var(--space-1-half) var(--space-2);
   width: 100%;
   min-height: var(--sz-48);
-  padding: var(--space-3) 0;
+  padding: 0;
   color: var(--color-text-primary);
   background: transparent;
   border: 0;
-  border-bottom: var(--border-w) solid var(--color-border);
   text-align: start;
   font: var(--font-body-s);
   cursor: pointer;
 }
 
-.inventory-h5-row__customer { grid-area: customer; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
+.inventory-h5-row__customer { display: block; margin-top: var(--space-1-half); min-width: 0; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
 
-.inventory-h5-row:active { background: var(--brand-soft); }
+.inventory-h5-row__main:active { background: var(--brand-soft); }
 .inventory-h5-row__identity { grid-area: identity; font-weight: 650; }
 .inventory-h5-row__ids { grid-area: ids; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
 .inventory-h5-row__identity, .inventory-h5-row__ids {
@@ -42,8 +47,14 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.inventory-h5-row__age { grid-area: age; color: var(--color-text-secondary); }
+.inventory-h5-row__age { grid-area: age; justify-self: end; color: var(--color-text-secondary); }
+.inventory-h5-row__age:not(:empty) { padding: var(--space-half) var(--space-2); border-radius: var(--radius-pill); background: var(--brand-soft); }
+.inventory-h5-row__age[data-age-level="green"] { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 14%, transparent); }
+.inventory-h5-row__age[data-age-level="yellow"] { color: var(--color-warning); background: color-mix(in srgb, var(--color-warning) 14%, transparent); }
+.inventory-h5-row__age[data-age-level="red"] { color: var(--color-error); background: color-mix(in srgb, var(--color-error) 14%, transparent); }
 .inventory-h5-row__cost { grid-area: cost; }
+.inventory-h5-row__cost-label { color: var(--color-text-secondary); }
+.inventory-h5-row__cost .ui-money { font-weight: 600; }
 .inventory-h5-row__cost .ui-money { white-space: normal; overflow-wrap: anywhere; }
 .inventory-h5-row__arrow { grid-area: arrow; align-self: center; color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
 .inventory-h5-list__notice { padding: var(--space-4); color: var(--color-text-secondary); text-align: center; }
@@ -62,11 +73,10 @@
   }
   .inventory-h5-ledger .ui-stat__value { font: var(--font-body-s); font-weight: 650; }
   .inventory-h5-row {
-    grid-template-areas: "identity age arrow" "ids cost arrow";
     padding-block: var(--space-1-half);
   }
-  .inventory-h5-row:has(.inventory-h5-row__customer) {
-    grid-template-areas: "identity age arrow" "ids cost arrow" "customer customer arrow";
+  .inventory-h5-row__main {
+    grid-template-areas: "identity age arrow" "ids cost arrow";
   }
 }
 
@@ -74,7 +84,7 @@
   (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 340px) {
   .inventory-h5-ledger > .ant-card-head { min-height: var(--ui-control-height) !important; }
   .inventory-h5-ledger :is(.ui-h5-list-query, .ui-stat-row) { margin-block-end: 0; }
-  .inventory-h5-row:not(:has(.inventory-h5-row__customer)) {
+  .inventory-h5-row:not(:has(.inventory-h5-row__customer)) .inventory-h5-row__main {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, auto) minmax(0, 35%) auto;
     grid-template-areas: "identity ids age cost arrow";
     align-items: center;

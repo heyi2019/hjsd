@@ -1,6 +1,7 @@
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import { useState } from "react";
+import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
@@ -314,6 +315,19 @@ async function clickModalOk(modal: HTMLElement) {
 }
 
 describe("OrdersPage：操作与筛选分支", () => {
+  it("手机订单列表中的买家和卖家分别进入客户详情，不触发订单详情", async () => {
+    const onOpen = vi.fn();
+    renderLight(<MemoryRouter initialEntries={["/business/ledger"]}><H5OrdersList
+      rows={[{ ...order1, customers: [{ id: 11, name: "卖家甲", role: "SELLER" }, { id: 12, name: "买家乙", role: "BUYER" }], counterparties: [{ id: 13, name: "同行丙", role: "PEER" }] }]}
+      columns={[{ dataIndex: "order_no" }, { key: "customers" }]} loading={false} error={false} page={1} pageSize={10} total={1}
+      onPageChange={() => {}} onOpen={onOpen} /> </MemoryRouter>, { user: "admin" });
+    const seller = await screen.findByRole("link", { name: "卖家甲" });
+    expect(seller).toHaveAttribute("href", "/customers/profiles/11");
+    expect(screen.getByRole("link", { name: "买家乙" })).toHaveAttribute("href", "/customers/profiles/12");
+    expect(screen.getByRole("link", { name: "同行丙" })).toHaveAttribute("href", "/customers/counterparties/13");
+    fireEvent.click(seller);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
   it("手机订单列表提示缺失的建单客户", async () => {
     renderLight(<H5OrdersList rows={[{ ...order1, customers: [] }]} columns={[{ dataIndex: "order_no" }, { key: "customers" }]}
       loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={() => {}} />);
@@ -351,10 +365,15 @@ describe("OrdersPage：操作与筛选分支", () => {
   it("手机订单列表显示实时合约状态，保留尚未手工标记的逾期", async () => {
     renderLight(<H5OrdersList
       rows={[{ ...order3, status: "INSTALLMENT", installment_status: "PENDING", installment_display_status: "OVERDUE" }]}
-      columns={[{ dataIndex: "order_no" }]} loading={false} error={false} page={1} pageSize={10} total={1}
+      columns={[{ dataIndex: "order_no" }, { dataIndex: "sale_amount" }]} loading={false} error={false} page={1} pageSize={10} total={1}
       onPageChange={() => {}} onOpen={() => {}}
     />);
-    expect(await screen.findByRole("button", { name: /HS-2026-0003/ })).toHaveTextContent("合约状态 逾期");
+    const row = await screen.findByRole("button", { name: /HS-2026-0003/ });
+    expect(row).toHaveTextContent("逾期");
+    expect(row).not.toHaveTextContent("合约状态");
+    expect(screen.getByLabelText("合约状态：逾期")).toBeVisible();
+    expect(row).toHaveTextContent("售出金额 ¥12,000.00");
+    expect(row).toHaveTextContent("分期已收 ¥3,000.00");
   });
   it("手机订单列表只显示已核算的代挂售出和系统下架利润", async () => {
     const rows: Order[] = [

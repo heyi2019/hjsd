@@ -9,7 +9,7 @@ import { orderTypeLabel, BUSINESS_MODE_LABEL, ORDER_TYPE_LABEL, SCHEDULE_STATUS_
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 import type { Permission } from "../../shared/state/session";
-import { CustomerLinks } from "../shared/order_detail/OrderDetail.shared";
+import { OrderPartyLinks } from "../shared/order_detail/OrderPartyLinks";
 
 // 可用动作 key 由后端 action_availability 下发（InstallmentOut/ScheduleOut.available_actions）。
 // 前端只回显，不再按 status/dispositions 拼白名单——口径收敛到后端唯一来源。
@@ -149,7 +149,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
     {
       title: "还款客户",
       key: "party",
-      render: (_v, row) => row.order.party_customers?.length ? <CustomerLinks customers={row.order.party_customers} showRole={false} separator="、" /> : row.order.party_name || "-",
+      render: (_v, row) => row.order.party_customers?.length ? <OrderPartyLinks customers={row.order.party_customers} showRole={false} separator="、" /> : row.order.party_name || "-",
     },
     {
       title: "总应收",

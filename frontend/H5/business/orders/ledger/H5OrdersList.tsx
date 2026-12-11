@@ -1,4 +1,4 @@
-import { formatOrderCustomers, missingOrderCustomerRole } from "@/business/shared/order_detail/OrderDetail.shared";
+import { missingOrderCustomerRole } from "@/business/shared/order_detail/OrderDetail.shared";
 import { RightOutlined } from "@ant-design/icons";
 import { Pagination } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -12,6 +12,7 @@ import { StatusTag } from "@/shared/ui";
 import { ALLOCATION_STATUS_LABEL, getLedgerProfit } from "@/business/orders/helpers";
 import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
+import { OrderPartyLinks } from "@/business/shared/order_detail/OrderPartyLinks";
 import "./H5OrdersList.css";
 
 type Props = {
@@ -48,7 +49,8 @@ export function H5OrdersList({ rows, columns, loading, error, page, pageSize, to
         const status = order.installment_display_status ?? "";
         const label = contractStatuses?.find((option) => option.value === status)?.label;
         return <>
-          <span>合约状态 {label ?? INSTALLMENT_STATUS_LABEL[status] ?? (status || "—")}</span>
+          <span aria-label={`合约状态：${label ?? INSTALLMENT_STATUS_LABEL[status] ?? (status || "—")}`}>{label ?? INSTALLMENT_STATUS_LABEL[status] ?? (status || "—")}</span>
+          {visible.has("sale_amount") && <span>售出金额 {amount(order.sale_amount)}</span>}
           <span>分期已收 {amount(order.installment_paid)}</span>
         </>;
       }
@@ -80,19 +82,25 @@ export function H5OrdersList({ rows, columns, loading, error, page, pageSize, to
             visible.has("account_game_type") && game,
             visible.has("account_game_account") && order.account_game_account,
           ].filter(Boolean).join(" · ");
-          return <button className="orders-h5-row" key={order.id} type="button" disabled={loading} onClick={() => onOpen(order)}>
+          return <div className="orders-h5-row" key={order.id}>
+            <button className="orders-h5-row__main" type="button" disabled={loading} onClick={() => onOpen(order)}>
             <span className="orders-h5-row__identity">{identity || "订单详情"}</span>
             {visible.has("status") && <span className="orders-h5-row__status"><StatusTag status={order.status} optionSet="ORDER_STATUS" /></span>}
             <span className="orders-h5-row__fields">
-              {visible.has("order_no") && <span>{order.order_no}</span>}
-              {visible.has("customers") && order.customers?.length ? <span className="orders-h5-row__customers">{formatOrderCustomers(order.customers)}</span> : null}
-              {visible.has("customers") && missingOrderCustomerRole(order) && <span>客户待关联</span>}
-              {visible.has("customers") && order.order_type === "TH" && (order.supplier_linked === false ? <span>供货方待关联</span> : order.supplier_name ? <span>{order.supplier_name}</span> : null)}
-              {summary(order)}
-              {visible.has("allocation_status") && <span>分润状态 {order.allocation_status ? <StatusTag status={order.allocation_status} label={ALLOCATION_STATUS_LABEL[order.allocation_status]} color={order.allocation_status === "allocated" ? "green" : "red"} /> : "—"}</span>}
+              <span className="orders-h5-row__group">
+                {visible.has("order_no") && <span>{order.order_no}</span>}
+                {visible.has("customers") && missingOrderCustomerRole(order) && <span>客户待关联</span>}
+                {visible.has("customers") && order.order_type === "TH" && (order.supplier_linked === false ? <span>供货方待关联</span> : !order.counterparties?.length && order.supplier_name ? <span>{order.supplier_name}</span> : null)}
+              </span>
+              <span className="orders-h5-row__group">
+                {summary(order)}
+                {visible.has("allocation_status") && order.allocation_status && <span className="orders-h5-row__allocation" aria-label={`分润状态：${ALLOCATION_STATUS_LABEL[order.allocation_status]}`}><StatusTag status={order.allocation_status} label={ALLOCATION_STATUS_LABEL[order.allocation_status]} color={order.allocation_status === "allocated" ? "green" : "red"} /></span>}
+              </span>
             </span>
             <RightOutlined className="orders-h5-row__arrow" aria-hidden />
-          </button>;
+            </button>
+            {visible.has("customers") && (order.customers?.length || order.counterparties?.length) ? <span className="orders-h5-row__customers"><OrderPartyLinks customers={order.customers} counterparties={order.counterparties} mobile /></span> : null}
+          </div>;
         })}
         {loading && <H5ListSkeleton rows={Math.min(pageSize, 5)} />}
         {!loading && error && <div className="orders-h5-list__notice">

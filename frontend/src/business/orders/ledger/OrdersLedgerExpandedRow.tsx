@@ -3,6 +3,7 @@ import type { Order } from "../../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../businessCenter";
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import type { OrderPartyLink } from "../../shared/order_detail/OrderDetail.shared";
+import { partyDetailPath } from "@/shared/lib/partyNavigation";
 import { ReferenceDataErrors } from "../../shared/order_detail/editing/ReferenceDataErrors";
 import { UnboundOrderDetail } from "../UnboundOrderDetail";
 import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
@@ -41,7 +42,7 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
       contextOrderId={order.id}
       loading={Boolean(editor.ledgerOrderDetailLoading[order.id])}
       onCashflowChanged={async () => { await Promise.all([load(), editor.refreshCachedLedgerDetail(order.id, detail.account.id)]); }}
-      onPartyClick={(party: OrderPartyLink) => onNavigate?.(party.entityType === "customer" ? `customers?customer_id=${party.id}` : `customers?counterparty_id=${party.id}`)}
+      onPartyClick={(party: OrderPartyLink) => onNavigate?.(partyDetailPath(party.entityType, party.id, Boolean(h5EditFooter)).slice(1))}
       editing={editor.inlineEditId === detail.account.id ? editor.editingAccount : undefined}
       eventDrafts={editor.eventDrafts}
       operationDrafts={editor.operationDrafts}

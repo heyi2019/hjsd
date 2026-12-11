@@ -29,6 +29,36 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.clearAllMocks();
   });
 
+  it("库存预警可编辑并保存绿色和黄色天数上限", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
+    vi.mocked(optionSetsApi.update).mockResolvedValue({} as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "绿色上限天数" }), { target: { value: "10" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "黄色上限天数" }), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", expect.objectContaining({
+      options: expect.arrayContaining([{ value: "inventory_age_green_max", label: "10" }, { value: "inventory_age_yellow_max", label: "20" }]),
+    })));
+  });
+
+  it("库存预警黄色上限不大于绿色上限时禁止保存", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "绿色上限天数" }), { target: { value: "30" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "黄色上限天数" }), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    expect(await screen.findByText("黄色上限须大于绿色上限")).toBeVisible();
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
+  });
+
   it("库存提醒天数设为选填时可以清空并保存", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "inventory_aging_days", label: "7" }] } as never);
     vi.mocked(optionSetsApi.update).mockResolvedValue({} as never);
@@ -37,7 +67,7 @@ describe("BusinessReminderSettingsPanel", () => {
     const edit = await screen.findByRole("button", { name: "编辑" });
     await waitFor(() => expect(edit).toBeEnabled());
     fireEvent.click(edit);
-    const input = await screen.findByRole("spinbutton");
+    const input = await screen.findByRole("spinbutton", { name: "库存提醒天数" });
     fireEvent.change(input, { target: { value: "" } });
     fireEvent.blur(input);
     fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
@@ -52,7 +82,7 @@ describe("BusinessReminderSettingsPanel", () => {
     renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
     const edit = await screen.findByRole("button", { name: "编辑" });
     await waitFor(() => expect(edit).toBeEnabled());
-    const input = await screen.findByRole("spinbutton");
+    const input = await screen.findByRole("spinbutton", { name: "库存提醒天数" });
     expect(input).toBeDisabled();
     fireEvent.click(edit);
     fireEvent.change(input, { target: { value: "12" } });

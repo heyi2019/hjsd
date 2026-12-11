@@ -1,4 +1,4 @@
-import { CustomerLinks } from "../../shared/order_detail/OrderDetail.shared";
+import { OrderPartyLinks } from "../../shared/order_detail/OrderPartyLinks";
 import type { ColumnsType } from "antd/es/table";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -27,7 +27,8 @@ export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () 
     { title: "订单号", dataIndex: "order_no", width: "var(--col-w-80)", ellipsis: true },
     { title: "客户", key: "customers", width: 180, ellipsis: true, render: (_value, row) => {
       const hasCustomers = Boolean(row.customers?.length);
-      return <><CustomerLinks customers={row.customers} />{hasCustomers && row.supplier_name && " · "}{row.supplier_name || (!hasCustomers && row.order_type === "TH" && row.supplier_linked !== false ? "-" : "")}<OrderPartyLink order={row} onSaved={reloadOrders} /></>;
+      const hasCounterparties = Boolean(row.counterparties?.length);
+      return <><OrderPartyLinks customers={row.customers} counterparties={row.counterparties} />{hasCustomers && !hasCounterparties && row.supplier_name && " · "}{!hasCounterparties && (row.supplier_name || (!hasCustomers && row.order_type === "TH" && row.supplier_linked !== false ? "-" : ""))}<OrderPartyLink order={row} onSaved={reloadOrders} /></>;
     } },
     { title: "入库时间", dataIndex: "inventory_entry_at", width: 132, ellipsis: true, render: (v: string | null) => formatDateTimeMinute(v) },
     { title: "入库操作人", dataIndex: "inventory_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null, order) => v || (!order.account_id ? order.business_operator : null) || "待关联" },

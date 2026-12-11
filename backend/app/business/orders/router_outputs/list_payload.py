@@ -100,6 +100,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
 
     parties: dict[int, tuple[str, str, str | None, str, datetime, str, int]] = {}
     customers_by_order: dict[int, list[dict[str, str | int]]] = {}
+    counterparties_by_order: dict[int, list[dict[str, str | int]]] = {}
     supplier_names: dict[int, str] = {}
     if order_ids:
         for order_id, role, name, source, created_by, created_at, participant_id in db.execute(
@@ -119,6 +120,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             .order_by(OrderCounterpartyRole.id)
         ).all():
             parties.setdefault(order_id, (name, role, source, created_by, created_at, "counterparty", participant_id))
+            counterparties_by_order.setdefault(order_id, []).append({"id": participant_id, "name": name, "role": role})
             if role == "PEER":
                 supplier_names.setdefault(order_id, name)
     source_labels = option_label_maps(db, {"CUSTOMER_SOURCE", "SUPPLIER_SOURCE"}) if parties else {}
@@ -205,6 +207,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             "account_business_mode": account.business_mode if account else None,
             "account_status": account.status if account else None,
             "customers": customers_by_order.get(order.id, []),
+            "counterparties": counterparties_by_order.get(order.id, []),
             "supplier_linked": order.id in supplier_names if order.order_type == "TH" else None,
             "supplier_name": supplier_names.get(order.id) if order.order_type == "TH" else None,
             "party_name": party[0] if party else None,

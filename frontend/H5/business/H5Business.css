@@ -37,7 +37,7 @@
     gap: var(--space-2);
     width: 100%;
     min-height: var(--sz-48);
-    padding: var(--space-2) 0;
+    padding: var(--space-3) 0;
     border: 0;
     border-bottom: var(--border-w) solid var(--color-border);
     background: transparent;
@@ -47,7 +47,7 @@
     cursor: pointer;
   }
   .contract-h5-summary { min-width: 0; flex: 1; }
-  .contract-h5-summary dl { align-items: baseline; gap: var(--space-1); }
+  .contract-h5-summary dl { align-items: baseline; gap: var(--space-1-half); }
   .contract-h5-summary :is([data-field-key="status"], [data-field-key="remaining"]) { grid-column: 2; text-align: end; }
   .contract-h5-summary [data-field-key="party"] { grid-column: 1; }
   .contract-h5-summary dt { position: absolute; clip-path: inset(50%); }
@@ -72,7 +72,7 @@
   .h5-contract-card .h5-record__actions .ant-btn { width: 100%; }
 
   .h5-contract-remaining { display: grid; gap: var(--space-1); margin-block: var(--space-3); }
-  .h5-contract-remaining span { color: var(--color-text-secondary); font: var(--font-caption); }
+  .h5-contract-remaining span { color: var(--color-text-secondary); font-size: var(--fs-14); line-height: 1.5; }
   .h5-contract-remaining strong { min-width: 0; font-size: 1.75rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .h5-contract-card h3 { margin: 0 0 var(--space-2); font-size: 1rem; }
   .h5-contract-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }

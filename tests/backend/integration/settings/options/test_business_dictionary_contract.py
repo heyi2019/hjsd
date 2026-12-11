@@ -348,6 +348,23 @@ def test_business_reminder_rejects_invalid_inventory_aging_days(client, headers)
     assert response.status_code == 200, response.text
 
 
+def test_inventory_age_levels_require_valid_ascending_thresholds(client, headers):
+    url = f"{OPTION_SETS}/BUSINESS_OVERVIEW_REMINDERS"
+    valid = [{"value": "inventory_age_green_max", "label": "7"}, {"value": "inventory_age_yellow_max", "label": "30"}]
+    created = client.post(OPTION_SETS, json={"code": "BUSINESS_OVERVIEW_REMINDERS", "label": "业务提醒", "options": []}, headers=headers)
+    assert created.status_code == 201, created.text
+    saved = _put_options(client, url, json={"options": valid}, headers=headers)
+    assert saved.status_code == 200, saved.text
+    for invalid in (
+        [{"value": "inventory_age_green_max", "label": "7"}],
+        [{"value": "inventory_age_green_max", "label": "30"}, {"value": "inventory_age_yellow_max", "label": "7"}],
+        [{"value": "inventory_age_green_max", "label": "-1"}, {"value": "inventory_age_yellow_max", "label": "30"}],
+        [{"value": "inventory_age_green_max", "label": "7"}, {"value": "inventory_age_yellow_max", "label": "1.5"}],
+    ):
+        assert _put_options(client, url, json={"options": invalid}, headers=headers).status_code == 422
+        assert client.get(url, headers=headers).json()["options"] == valid
+
+
 def test_optional_inventory_reminder_can_be_cleared_and_restored(seeded_client, seeded_db, headers):
     from app.domain.trade_models.form_config import OrderFormField
     from app.shared.reminder_config import read_reminder_config

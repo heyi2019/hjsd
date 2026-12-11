@@ -84,8 +84,7 @@ def test_skipped_order_details_do_not_block_another_orders_rebate(seeded_client,
     ("cashflows", "资金明细", "时间", ["来源类型"], ["MANUAL"]),
     ("rebates", "返点明细", "收到日期", [], []),
 ])
-@pytest.mark.parametrize("date_value", ["", "2026-10-17 14:30:00"])
-def test_preview_rejects_time_in_date_only_financial_fields(seeded_client, headers, section, sheet, date_column, extra_columns, extra_values, date_value):
+def test_preview_rejects_time_in_date_only_financial_fields(seeded_client, headers, section, sheet, date_column, extra_columns, extra_values):
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
@@ -93,22 +92,24 @@ def test_preview_rejects_time_in_date_only_financial_fields(seeded_client, heade
     main.append(["DG0987", "代挂"])
     detail = book.create_sheet(sheet)
     detail.append(["订单号", date_column, *extra_columns])
-    detail.append(["DG0987", date_value, *extra_values])
+    for date_value in ("", "2026-10-17 14:30:00"):
+        detail.append(["DG0987", date_value, *extra_values])
     output = BytesIO()
     book.save(output)
     response = seeded_client.post("/api/order-imports/preview", headers=headers,
                                   data={"existing": "skip", "sections": section},
                                   files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert response.status_code == 200
-    assert any(date_column in item["message"] for item in response.json()["detail_errors"])
+    errors = response.json()["detail_errors"]
+    for row in (2, 3):
+        assert any(item.get("row") == row and date_column in item["message"] for item in errors), (row, errors)
 
 
 @pytest.mark.parametrize(("section", "sheet", "date_column", "time_column", "extra_columns", "extra_values"), [
     ("cashflows", "资金明细", "时间", "创建时间", ["来源类型"], ["MANUAL"]),
     ("rebates", "返点明细", "收到日期", "返点时间", [], []),
 ])
-@pytest.mark.parametrize("timestamp", ["2026-10-18 09:00:00", "2026-10-17T09:00:00+08:00"])
-def test_preview_rejects_mismatched_or_zoned_timestamps(seeded_client, headers, section, sheet, date_column, time_column, extra_columns, extra_values, timestamp):
+def test_preview_rejects_mismatched_or_zoned_timestamps(seeded_client, headers, section, sheet, date_column, time_column, extra_columns, extra_values):
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
@@ -116,43 +117,48 @@ def test_preview_rejects_mismatched_or_zoned_timestamps(seeded_client, headers, 
     main.append(["DG0987", "代挂"])
     detail = book.create_sheet(sheet)
     detail.append(["订单号", date_column, time_column, *extra_columns])
-    detail.append(["DG0987", "2026-10-17", timestamp, *extra_values])
+    for timestamp in ("2026-10-18 09:00:00", "2026-10-17T09:00:00+08:00"):
+        detail.append(["DG0987", "2026-10-17", timestamp, *extra_values])
     output = BytesIO()
     book.save(output)
     response = seeded_client.post("/api/order-imports/preview", headers=headers,
                                   data={"existing": "skip", "sections": section},
                                   files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert response.status_code == 200
-    assert any(time_column in item["message"] for item in response.json()["detail_errors"])
+    errors = response.json()["detail_errors"]
+    for row in (2, 3):
+        assert any(item.get("row") == row and time_column in item["message"] for item in errors), (row, errors)
 
 
-@pytest.mark.parametrize(("section", "sheet", "columns", "values", "legacy", "current"), [
-    ("events", "操作明细", ["订单号", "事件号", "动作", "发生日期"], ["DG0987", "DG0987-EV-OPERATE-01", "运营", "2026-10-17"], "发生日期", "动作时间"),
-    ("cashflows", "资金明细", ["订单号", "流水号", "来源类型", "发生日期"], ["DG0987", "SR09870", "MANUAL", "2026-10-17"], "发生日期", "时间"),
-    ("rebates", "返点明细", ["订单号", "返点单号", "返点类型", "金额"], ["DG0987", "DG0987-RB01", "卖号返点", "12.50"], "金额", "返点金额"),
-])
-def test_xlsx_import_preview_rejects_legacy_financial_columns(seeded_client, seeded_db, headers, section, sheet, columns, values, legacy, current):
+def test_xlsx_import_preview_rejects_legacy_financial_columns(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.trade_models.order import Order
 
+    cases = [
+        ("events", "操作明细", ["订单号", "事件号", "动作", "发生日期"], ["DG0987", "DG0987-EV-OPERATE-01", "运营", "2026-10-17"], "发生日期", "动作时间"),
+        ("cashflows", "资金明细", ["订单号", "流水号", "来源类型", "发生日期"], ["DG0987", "SR09870", "MANUAL", "2026-10-17"], "发生日期", "时间"),
+        ("rebates", "返点明细", ["订单号", "返点单号", "返点类型", "金额"], ["DG0987", "DG0987-RB01", "卖号返点", "12.50"], "金额", "返点金额"),
+    ]
     book = Workbook()
     main = book.active
     main.title = "主订单信息"
     main.append(["订单号", "入库时间", "业务类型"])
     main.append(["DG0987", "2026-10-17", "代挂"])
-    detail = book.create_sheet(sheet)
-    detail.append(columns)
-    detail.append(values)
+    for _section, sheet, columns, values, _legacy, _current in cases:
+        detail = book.create_sheet(sheet)
+        detail.append(columns)
+        detail.append(values)
     output = BytesIO()
     book.save(output)
-    data = {"existing": "skip", "sections": section}
     upload = ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files={"file": upload})
-    assert preview.status_code == 200, preview.text
-    assert any(legacy in item["message"] and current in item["message"] for item in preview.json()["detail_errors"])
-    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files={"file": upload})
-    assert result.status_code == 422, result.text
-    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0987")) is None
+    for section, sheet, _columns, _values, legacy, current in cases:
+        data = {"existing": "skip", "sections": section}
+        preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files={"file": upload})
+        assert preview.status_code == 200, preview.text
+        assert any(item["sheet"] == sheet and legacy in item["message"] and current in item["message"] for item in preview.json()["detail_errors"])
+        result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files={"file": upload})
+        assert result.status_code == 422, result.text
+        assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0987")) is None
 
 def test_import_update_keeps_existing_order_date_and_cashflow_dates(seeded_client, seeded_db, headers):
     from datetime import date
@@ -893,75 +899,80 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
     assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()) == 2
 
 
-@pytest.mark.parametrize(("direction", "number"), [
-    ("收入", "SR9223372036854775808"),
-    ("支出", "SR00001"),
-    ("IN", "SR00000"),
-])
-def test_cashflow_preview_rejects_invalid_number_before_writes(seeded_client, headers, direction, number):
+def test_cashflow_preview_rejects_invalid_number_before_writes(seeded_client, headers):
+    cases = [("收入", "SR9223372036854775808"), ("支出", "SR00001"), ("IN", "SR00000")]
     book = Workbook()
     book.active.title = "主订单信息"
     book.active.append(["订单号", "业务类型"])
     book.active.append(["DG0987", "代挂"])
     detail = book.create_sheet("资金明细")
     detail.append(["订单号", "方向", "流水号", "时间", "来源类型"])
-    detail.append(["DG0987", direction, number, "2026-10-17", "MANUAL"])
+    for direction, number in cases:
+        detail.append(["DG0987", direction, number, "2026-10-17", "MANUAL"])
     output = BytesIO()
     book.save(output)
     response = seeded_client.post("/api/order-imports/preview", headers=headers,
         data={"existing": "skip", "sections": "cashflows"},
         files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert response.status_code == 200, response.text
-    assert any("流水号" in error["message"] for error in response.json()["detail_errors"])
+    errors = response.json()["detail_errors"]
+    for row in range(2, len(cases) + 2):
+        assert any(error.get("row") == row and "流水号" in error["message"] for error in errors), (row, errors)
 
 
-@pytest.mark.parametrize(("source", "source_id", "entry_source", "message"), [
-    ("MANUAL", "HS0001-EV-BUY-01", "", "来源凭证"),
-    ("ORDER_EVENT", "", "", "来源凭证"),
-    ("REVERSAL", "SR00001", "ORDER_CASHFLOW", "登记入口"),
-    ("MANUAL", "", "UNKNOWN", "登记入口"),
-])
-def test_cashflow_preview_rejects_invalid_source_and_entry(seeded_client, headers, source, source_id, entry_source, message):
+def test_cashflow_preview_rejects_invalid_source_and_entry(seeded_client, headers):
+    cases = [
+        ("MANUAL", "HS0001-EV-BUY-01", "", "来源凭证"),
+        ("ORDER_EVENT", "", "", "来源凭证"),
+        ("REVERSAL", "SR00001", "ORDER_CASHFLOW", "登记入口"),
+        ("MANUAL", "", "UNKNOWN", "登记入口"),
+    ]
     book = Workbook()
     book.active.title = "主订单信息"
     book.active.append(["订单号", "业务类型"])
     book.active.append(["DG0987", "代挂"])
     detail = book.create_sheet("资金明细")
     detail.append(["订单号", "方向", "流水号", "时间", "来源类型", "来源编号", "登记入口"])
-    detail.append(["DG0987", "IN", "SR00001", "2026-10-17", source, source_id, entry_source])
+    for index, (source, source_id, entry_source, _message) in enumerate(cases, start=1):
+        detail.append(["DG0987", "IN", f"SR{index:05d}", "2026-10-17", source, source_id, entry_source])
     output = BytesIO()
     book.save(output)
     response = seeded_client.post("/api/order-imports/preview", headers=headers,
         data={"existing": "skip", "sections": "cashflows"},
         files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert response.status_code == 200, response.text
-    assert any(message in error["message"] for error in response.json()["detail_errors"])
+    errors = response.json()["detail_errors"]
+    for row, (_source, _source_id, _entry_source, message) in enumerate(cases, start=2):
+        assert any(error.get("row") == row and message in error["message"] for error in errors), (row, errors)
 
 
-@pytest.mark.parametrize(("category", "attribute", "amount", "message"), [
-    ("BAD-KEY", "OTHER_INCOME", "1", "业务类别"),
-    ("OTHER", "NO_SUCH_ATTRIBUTE", "1", "核算属性"),
-    ("OTHER", "EXTERNAL_FUNDING", "1", "核算属性"),
-    ("OTHER", "OTHER_INCOME", "not-money", "金额"),
-    ("OTHER", "OTHER_INCOME", "-1", "金额"),
-    ("OTHER", "OTHER_INCOME", "0", "金额"),
-    ("OTHER", "OTHER_INCOME", "10000000000000000", "金额"),
-])
-def test_cashflow_preview_reports_invalid_financial_values(seeded_client, headers, category, attribute, amount, message):
+def test_cashflow_preview_reports_invalid_financial_values(seeded_client, headers):
+    cases = [
+        ("BAD-KEY", "OTHER_INCOME", "1", "业务类别"),
+        ("OTHER", "NO_SUCH_ATTRIBUTE", "1", "核算属性"),
+        ("OTHER", "EXTERNAL_FUNDING", "1", "核算属性"),
+        ("OTHER", "OTHER_INCOME", "not-money", "金额"),
+        ("OTHER", "OTHER_INCOME", "-1", "金额"),
+        ("OTHER", "OTHER_INCOME", "0", "金额"),
+        ("OTHER", "OTHER_INCOME", "10000000000000000", "金额"),
+    ]
     book = Workbook()
     book.active.title = "主订单信息"
     book.active.append(["订单号", "业务类型"])
     book.active.append(["DG0987", "代挂"])
     detail = book.create_sheet("资金明细")
     detail.append(["订单号", "方向", "流水号", "时间", "来源类型", "业务类别编码", "核算属性", "金额"])
-    detail.append(["DG0987", "IN", "SR00001", "2026-10-17", "MANUAL", category, attribute, amount])
+    for index, (category, attribute, amount, _message) in enumerate(cases, start=1):
+        detail.append(["DG0987", "IN", f"SR{index:05d}", "2026-10-17", "MANUAL", category, attribute, amount])
     output = BytesIO()
     book.save(output)
     response = seeded_client.post("/api/order-imports/preview", headers=headers,
         data={"existing": "skip", "sections": "cashflows"},
         files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert response.status_code == 200, response.text
-    assert any(message in error["message"] for error in response.json()["detail_errors"])
+    errors = response.json()["detail_errors"]
+    for row, (_category, _attribute, _amount, message) in enumerate(cases, start=2):
+        assert any(error.get("row") == row and message in error["message"] for error in errors), (row, errors)
 
 
 def test_order_event_cashflow_allows_zero_and_large_amount_with_cent_precision():

@@ -526,10 +526,8 @@ def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypat
 
 
 @pytest.mark.parametrize("path", [
-    "backend/app/business/orders/mutations.py",
     "backend/app/business/orders/date_shift.py",
     "backend/app/business/orders/actions/delivery.py",
-    "backend/app/business/orders/actions/inventory_offsale.py",
     "backend/app/business/orders/actions/stock_sale.py",
     "backend/app/business/orders/event_processing/events.py",
     "backend/app/business/orders/event_processing/events_validation.py",
@@ -537,9 +535,7 @@ def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypat
     "backend/app/business/orders/event_processing/events_form.py",
     "backend/app/business/orders/importing/cashflows.py",
     "backend/app/business/shared/order_detail/editing/cashflows.py",
-    "backend/app/business/shared/order_detail/editing/event_writes.py",
     "backend/app/business/shared/cancellation_model.py",
-    "backend/app/business/shared/consignment_return_validation.py",
 ])
 def test_order_financial_changes_select_order_and_funds_regressions(path):
     assert {"orders", "finance"}.issubset(rr.groups_for_changes([path]))

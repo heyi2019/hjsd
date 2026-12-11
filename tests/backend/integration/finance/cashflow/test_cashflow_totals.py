@@ -198,16 +198,10 @@ def test_totals_cover_all_rows_while_items_respect_limit(seeded_client, headers)
     assert total_in - base_in == Decimal("350.50")
     assert total_out - base_out == Decimal("30.00")
 
-
-def test_totals_follow_direction_filter(seeded_client, headers):
-    _create(seeded_client, headers, direction="IN", amount="88.00", note="方向-入")
-    _create(seeded_client, headers, direction="OUT", amount="12.00", note="方向-出")
-
-    total_in, total_out, body = _totals(seeded_client, headers, direction="IN")
-
-    assert body["total"] >= 1
-    assert total_out == Decimal("0")
-    assert total_in >= Decimal("88.00")
+    filtered_in, filtered_out, filtered = _totals(seeded_client, headers, direction="IN")
+    assert filtered["total"] >= 2
+    assert filtered_out == Decimal("0")
+    assert filtered_in == total_in
 
 
 def test_keyword_matches_note_and_flow_no_and_totals_follow(seeded_client, headers):
@@ -329,19 +323,10 @@ def test_cashflow_export_translates_studio_dictionary_code(committed_finance_cli
     assert "studio_expense_item_01" not in exported.text
 
 
-def test_cashflow_export_includes_fund_account_name(committed_finance_client, headers):
+def test_cashflow_export_displays_chinese_labels_like_list(committed_finance_client, headers):
     seeded_client, engine = committed_finance_client
-    created = _create(seeded_client, headers, direction="OUT", amount="20", note="资金账户导出")
     with Session(engine) as session:
         pool_name = session.scalar(select(Pool.name).where(Pool.id == 1))
-    response = seeded_client.get("/api/cashflows/export.csv", headers=headers, params={"keyword": created["flow_no"]})
-    assert response.status_code == 200, response.text
-    rows = list(csv.reader(io.StringIO(response.text.lstrip("\ufeff"))))
-    assert rows[1][rows[0].index("资金账户")] == pool_name
-
-
-def test_cashflow_export_displays_chinese_labels_like_list(committed_finance_client, headers):
-    seeded_client, _engine = committed_finance_client
     payload = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "ledger_type": "STUDIO",
                "direction": "OUT", "accounting_attribute": "OPERATING_EXPENSE",
                "category": "房租", "amount": "100"}
@@ -357,6 +342,7 @@ def test_cashflow_export_displays_chinese_labels_like_list(committed_finance_cli
     assert rows[0]["核算属性"] == "工作室运营支出"
     assert rows[0]["来源"] == "手工登记"
     assert rows[0]["类别"] == "房租"
+    assert rows[0]["资金账户"] == pool_name
     business = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         **payload, "ledger_type": "BUSINESS", "accounting_attribute": "SELF_DIRECT_COST", "category": "BUY",
     })
@@ -365,6 +351,7 @@ def test_cashflow_export_displays_chinese_labels_like_list(committed_finance_cli
                                  params={"keyword": business.json()["flow_no"]})
     rows = list(csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))))
     assert rows[0]["账簿"] == "业务资金"
+    assert rows[0]["资金账户"] == pool_name
     assert rows[0]["类别"] == "买入"
     assert rows[0]["核算属性"] == "回收成本"
 

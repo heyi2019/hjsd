@@ -406,24 +406,6 @@ def test_business_reversal_not_in_studio_scope(seeded_client, seeded_db, headers
     assert Decimal(payload["net"]) == Decimal("0.00")
 
 
-def test_summary_ignores_item_limit(seeded_client, seeded_db, headers):
-    for index in range(3):
-        _flow(
-            seeded_db,
-            direction="OUT",
-            attribute="OPERATING_EXPENSE",
-            amount="100",
-            note=f"第{index}笔",
-        )
-
-    payload = _summary(seeded_client, headers, limit=1)
-
-    assert len(payload["items"]) == 1
-    # 汇总走 SQL SUM/COUNT，不吃 limit：三条 100 仍是 300，笔数仍是 3（不是当页 1 条）。
-    assert Decimal(payload["expense"]) == Decimal("300.00")
-    assert payload["count"] == 3
-
-
 def test_studio_deletion_removes_amount_from_original_period(seeded_client, seeded_db, headers):
     removed = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="1000")
     kept = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="2000")
@@ -491,7 +473,11 @@ def test_replaying_creation_of_deleted_studio_flow_does_not_return_a_live_entry(
 def test_summary_paginates_items_without_changing_totals(seeded_client, seeded_db, headers):
     first = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="100")
     second = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="200")
-    _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="300")
+    third = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="300")
+    first_page = _summary(seeded_client, headers, limit=1)
+    assert [item["flow_no"] for item in first_page["items"]] == [third.flow_no]
+    assert first_page["count"] == 3
+    assert Decimal(first_page["expense"]) == Decimal("600.00")
     page = _summary(seeded_client, headers, limit=1, offset=1)
     assert [item["flow_no"] for item in page["items"]] == [second.flow_no]
     assert page["count"] == 3

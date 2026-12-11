@@ -142,6 +142,10 @@ def test_finance_overview_uses_server_side_totals(seeded_client, seeded_db, head
     body = response.json()
     assert Decimal(body["available"]) == Decimal("1200.10")
     assert Decimal(body["total_funds"]) == sum((Decimal(body[key]) for key in ("available", "deposit_held", "in_transit_cost")), Decimal("0"))
+    row = next(item for item in body["items"] if item["pool_id"] == pool.id)
+    assert row["available"] == "1200.10"
+    assert body["available"] == "1200.10"
+    assert body["total_funds"] == "1200.10"
 
 
 def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seeded_db, headers, viewer_headers):
@@ -164,19 +168,6 @@ def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seede
     admin = seeded_client.get("/api/finance/overview", headers=headers)
     assert Decimal(admin.json()["in_transit_cost"]) == Decimal("141.00")
     assert seeded_client.get("/api/finance/overview", headers={"X-Dev-User": "employee"}).status_code == 403
-
-
-def test_finance_overview_includes_account_rows_from_same_aggregation(seeded_client, seeded_db, headers):
-    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_02"))
-    _flow(seeded_db, pool.id, direction="IN", amount="1200.10", note="总览账户")
-    seeded_db.commit()
-    response = seeded_client.get("/api/finance/overview", headers=headers)
-    assert response.status_code == 200, response.text
-    body = response.json()
-    row = next(item for item in body["items"] if item["pool_id"] == pool.id)
-    assert row["available"] == "1200.10"
-    assert body["available"] == "1200.10"
-    assert body["total_funds"] == "1200.10"
 
 
 def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, seeded_db, headers):

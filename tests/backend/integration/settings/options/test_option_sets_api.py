@@ -338,6 +338,9 @@ def test_create_and_list_editable_set(client, headers):
     listed = client.get(OPTION_SETS, headers=headers).json()
     codes = {item["code"] for item in listed["items"]}
     assert "GAME_TAG" in codes
+    deleted = client.delete(f"{OPTION_SETS}/GAME_TAG", headers=headers)
+    assert deleted.status_code == 204
+    assert client.get(f"{OPTION_SETS}/GAME_TAG", headers=headers).status_code == 404
 
 
 def test_filter_by_group_and_editable(client, headers):
@@ -559,13 +562,6 @@ def test_dead_enum_rejects_blank_label(client, headers):
 
 def test_get_missing_returns_404(client, headers):
     assert client.get(f"{OPTION_SETS}/NOPE", headers=headers).status_code == 404
-
-
-def test_delete_set(client, headers):
-    client.post(OPTION_SETS, json={"code": "TMP", "label": "临时"}, headers=headers)
-    deleted = client.delete(f"{OPTION_SETS}/TMP", headers=headers)
-    assert deleted.status_code == 204
-    assert client.get(f"{OPTION_SETS}/TMP", headers=headers).status_code == 404
 
 
 def test_viewer_cannot_create(client, viewer_headers):

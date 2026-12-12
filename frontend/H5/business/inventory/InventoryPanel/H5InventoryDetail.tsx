@@ -56,10 +56,13 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
   useEffect(() => {
     if (listedRow) hadListedRow.current = true;
     else if (hadListedRow.current && !list.listError && !list.listLoading) {
+      hadListedRow.current = false;
+      // HashRouter 尚未渲染新页面时，旧库存刷新不能覆盖已发生的跳转。
+      if (window.location.hash !== `#${location.pathname}${location.search}${location.hash}`) return;
       if (location.state?.h5Parent) navigate(-1);
       else navigate(parent, { replace: true });
     }
-  }, [listedRow, list.listLoading, list.listError, location.state, navigate, parent]);
+  }, [listedRow, list.listLoading, list.listError, location, navigate, parent]);
 
   const columns: ColumnType<InventoryOrderRow>[] = list.displayColumns;
   const actionColumn = columns.find((column) => columnKey(column) === "actions");

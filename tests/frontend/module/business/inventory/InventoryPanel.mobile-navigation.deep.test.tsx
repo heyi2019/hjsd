@@ -1,6 +1,7 @@
 import { ui, inStockRow, activeStockDetail, renderInventory, openPanel as openPanelBase, mockH5Viewport } from "@fixtures/inventoryPanelDeepSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { H5InventoryDetail } from "@h5/business/inventory/InventoryPanel/H5InventoryDetail";
+import { HashRouter, MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
@@ -131,6 +132,36 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(screen.getByRole("searchbox", { name: "搜索库存账号" })).toHaveValue("acc");
     expect(screen.getByRole("button", { name: "筛选 · 1" })).toBeVisible();
     expect(ledger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, keyword: "acc", offset: 10 }));
+  });
+
+  it("手机库存移出列表时仅在原详情页自动返回，保留已切换的地址", () => {
+    const { href } = window.location;
+    const state = history.state;
+    const row = {
+      id: 21, order_no: "HS0021", order_type: "HS", trade_date: "2026-10-01",
+      status: "ACTIVE", account: inStockRow, inventory_type: "RECOVERY",
+    };
+    const view = (listed: boolean) => (
+      <HashRouter>
+        <H5InventoryDetail orderId={21} accountId={1} renderDetail={() => null} onLeave={vi.fn()}
+          list={{ rows: listed ? [row] : [], listError: false, listLoading: false, displayColumns: [],
+            setError: vi.fn(), load: vi.fn(), error: null }}
+          detail={{ orderExecutionDetails: {}, orderExecutionLoading: {}, loadOrderExecution: vi.fn() }} />
+      </HashRouter>
+    );
+    try {
+      for (const switched of [false, true]) {
+        history.replaceState(null, "", "#/business/inventory/21/1");
+        const panel = renderLight(view(true));
+        // 模拟地址已变化，路由尚未完成渲染时库存刷新返回。
+        if (switched) history.replaceState(null, "", "#/business/orders");
+        panel.rerender(view(false));
+        expect(window.location.hash).toBe(switched ? "#/business/orders" : "#/business/inventory");
+        panel.unmount();
+      }
+    } finally {
+      history.replaceState(state, "", href);
+    }
   });
 
   it("手机直达库存详情时能加载当前列表页之外的账号并返回列表", async () => {

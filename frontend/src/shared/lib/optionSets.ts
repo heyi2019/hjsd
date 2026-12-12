@@ -4,6 +4,7 @@
  * 一次性拉全量后在内存缓存，组件按 code 取用，避免每个筛选器各自请求。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { retryReferenceOnReconnect } from "../state/referenceDataEvents";
 import type { OptionItem } from "../api/types/common";
 import { clearOptionSetsCache, getOptionSetsCache, loadOptionSets, subscribeOptionSets } from "./optionSetsStore";
 
@@ -18,7 +19,9 @@ function useOptionSets(enabled: boolean) {
     if (!enabled) return;
     let active = true;
     let sequence = 0;
+    let cancelRetry: (() => void) | undefined;
     const reload = () => {
+      cancelRetry?.();
       const current = ++sequence;
       setMap(getOptionSetsCache());
       setLoading(!getOptionSetsCache());
@@ -27,13 +30,18 @@ function useOptionSets(enabled: boolean) {
         .then((m) => {
           if (active && current === sequence) { setMap(m); setLoading(false); }
         })
-        .catch(() => {
-          if (active && current === sequence) { setMap(null); setLoading(false); setError({ message: "选项词典加载失败，请重新加载" }); }
+        .catch((cause) => {
+          if (!active || current !== sequence) return;
+          cancelRetry = retryReferenceOnReconnect(cause, reload);
+          setMap(null);
+          setLoading(false);
+          setError({ message: "选项词典加载失败，请重新加载" });
         });
     };
     const unsubscribe = subscribeOptionSets(reload);
     reload();
     return () => {
+      cancelRetry?.();
       active = false;
       unsubscribe();
     };

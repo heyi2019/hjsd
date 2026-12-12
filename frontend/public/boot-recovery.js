@@ -1,5 +1,31 @@
 // 在入口模块执行前监听加载错误。仅在应用尚未挂载时允许整页恢复。
 (() => {
+  // Vite 只给首次插入的样式链接绑定加载回调。保留原节点和层叠顺序，
+  // 首次失败时延后通知，重试仍失败则让原错误处理流程接管。
+  const retriedStyles = new WeakSet();
+  function retryStyle(event) {
+    const link = event.target;
+    if (!(link instanceof HTMLLinkElement) || link.rel !== "stylesheet" || !link.href || retriedStyles.has(link)) return;
+    const url = new URL(link.href);
+    if (url.origin !== location.origin || !url.pathname.startsWith("/assets/") || !url.pathname.endsWith(".css")) return;
+    retriedStyles.add(link);
+    event.stopImmediatePropagation();
+    const retry = () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", retry);
+      if (!link.isConnected || link.href !== url.href) {
+        link.dispatchEvent(new Event("error"));
+        return;
+      }
+      const href = link.getAttribute("href");
+      link.removeAttribute("href");
+      link.setAttribute("href", href);
+    };
+    const timer = setTimeout(retry, navigator.onLine ? 800 : 10000);
+    window.addEventListener("online", retry);
+  }
+  window.addEventListener("error", retryStyle, true);
+
   const key = "erp.bootRetryAt";
   function onError(event) {
     const script = event.target;

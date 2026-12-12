@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { subscribeReferenceDataChanged, type ReferenceData } from "../state/referenceDataEvents";
+import { retryReferenceOnReconnect, subscribeReferenceDataChanged, type ReferenceData } from "../state/referenceDataEvents";
 
 type ReferenceSource<T> = { resource: ReferenceData; list: () => Promise<T[]> };
 type ReferenceListState<T> = ReferenceSource<T> & { items: T[]; error: unknown; settled: boolean; loading: boolean };
@@ -11,6 +11,7 @@ function sameSource<T>(left: ReferenceSource<T> | null, right: ReferenceSource<T
 /** 仅在资料被读取过时跟随变更刷新，并忽略变更前发出的旧请求。 */
 export function useReferenceList<T>(resource: ReferenceData, list: () => Promise<T[]>, autoLoad = true) {
   const [state, setState] = useState<ReferenceListState<T>>(() => ({ resource, list, items: [], error: null, settled: false, loading: autoLoad }));
+  const cancelRetry = useRef<(() => void) | undefined>(undefined);
   const sequence = useRef(0);
   const mounted = useRef(false);
   const requested = useRef<ReferenceSource<T> | null>(null);
@@ -26,6 +27,7 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
 
   const reload = useCallback(async (load: () => Promise<T[]> = list) => {
     if (!mounted.current || !sameSource(currentSource.current, { resource, list })) return [];
+    cancelRetry.current?.();
     requested.current = { resource, list };
     const request = ++sequence.current;
     const isCurrent = () => mounted.current && request === sequence.current
@@ -41,6 +43,7 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
       return next;
     } catch (cause) {
       if (!isCurrent()) return [];
+      cancelRetry.current = retryReferenceOnReconnect(cause, () => { void reload(load).catch(() => undefined); });
       setState((previous) => ({ ...previous, error: cause, settled: true, loading: false }));
       throw cause;
     }
@@ -56,6 +59,7 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
       ? { ...previous, loading: false }
       : previous);
     return () => {
+      cancelRetry.current?.();
       mounted.current = false;
       sequence.current += 1;
       unsubscribe();

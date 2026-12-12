@@ -1,3 +1,4 @@
+import { lazyForm } from "@/shared/ui/LazyForm";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isModuleLoadError, loadPageModule } from "@/shared/lib/moduleLoading";
@@ -390,4 +391,19 @@ it("切页断网后联网重试一次，普通请求失败不重试", async () =
   const api = vi.fn().mockRejectedValue(new Error("Failed to fetch"));
   await expect(loadPageModule(api)).rejects.toThrow("Failed to fetch");
   expect(api).toHaveBeenCalledOnce();
+});
+
+it("表单模块连续下载失败时局部重试，保留页面草稿", async () => {
+  const error = new Error("Failed to fetch dynamically imported module");
+  const load = vi.fn().mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+    .mockResolvedValueOnce(() => <span>表单已打开</span>);
+  const Form = lazyForm(load);
+  render(<ErrorBoundary><input aria-label="草稿" /><Form onClose={vi.fn()} /></ErrorBoundary>);
+  fireEvent.change(screen.getByLabelText("草稿"), { target: { value: "未保存" } });
+  await waitFor(() => expect(load).toHaveBeenCalledOnce());
+  fireEvent(window, new Event("online"));
+  fireEvent.click(await screen.findByRole("button", { name: "重试加载" }));
+  expect(await screen.findByText("表单已打开")).toBeVisible();
+  expect(screen.getByLabelText("草稿")).toHaveValue("未保存");
+  expect(load).toHaveBeenCalledTimes(3);
 });

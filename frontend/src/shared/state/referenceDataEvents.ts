@@ -49,3 +49,11 @@ function onStorage(event: StorageEvent): void {
 
 window.addEventListener("storage", onStorage);
 if (import.meta.hot) import.meta.hot.dispose(() => window.removeEventListener("storage", onStorage));
+
+/** 仅补读断网或超时的资料，恢复通知消费一次，切换来源或手动刷新时取消。 */
+export function retryReferenceOnReconnect(error: unknown, retry: () => void) {
+  const code = (error as { code?: string } | null)?.code;
+  if (!code || !["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT"].includes(code)) return;
+  window.addEventListener("erp:connection-restored", retry, { once: true });
+  return () => window.removeEventListener("erp:connection-restored", retry);
+}

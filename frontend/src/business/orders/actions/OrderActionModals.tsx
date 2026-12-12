@@ -1,10 +1,10 @@
-import { lazy, Suspense } from "react";
+import { lazyForm } from "../../../shared/ui/LazyForm";
 import { OrderConsignmentModal } from "../../shared/operations/OrderConsignmentModal";
 import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../../shared/sale/SaleModal";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
 
-const CreateBusinessModal = lazy(() => import("../../shared/order-create/CreateBusinessModal")
-  .then(({ CreateBusinessModal }) => ({ default: CreateBusinessModal })));
+const CreateBusinessModal = lazyForm(() => import("../../shared/order-create/CreateBusinessModal")
+  .then(({ CreateBusinessModal }) => CreateBusinessModal));
 
 type CreateBusinessModalWrapperController = Pick<OrdersPageModalsController,
   "activeTab"
@@ -24,18 +24,16 @@ export function CreateBusinessModalWrapper({ controller }: { controller: CreateB
   } = controller;
   if (!createType) return null;
   return (
-    <Suspense fallback={<div role="status">正在打开建单表单…</div>}>
-      <CreateBusinessModal
-        open
-        onClose={() => setCreateType(undefined)}
-        onCreated={async () => {
-          setInventoryRefreshKey((key) => key + 1);
-          if (activeTab !== "ledger") return;
-          await load();
-        }}
-        initialOrderType={createType}
-      />
-    </Suspense>
+    <CreateBusinessModal
+      open
+      onClose={() => setCreateType(undefined)}
+      onCreated={async () => {
+        setInventoryRefreshKey((key) => key + 1);
+        if (activeTab !== "ledger") return;
+        await load();
+      }}
+      initialOrderType={createType}
+    />
   );
 }
 

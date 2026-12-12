@@ -6,7 +6,7 @@ import { orderFormFieldsApi } from "../../api/orders-api/order-form-fields";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { ErrorBanner } from "../../ui/ErrorBanner";
 import type { OrderFormField } from "../../api/types/forms";
-import { subscribeReferenceDataChanged } from "../../state/referenceDataEvents";
+import { retryReferenceOnReconnect, subscribeReferenceDataChanged } from "../../state/referenceDataEvents";
 
 export type FieldConfigMap = Record<string, OrderFormField>;
 
@@ -33,6 +33,7 @@ export function useOrderFormConfig(orderType: string | undefined): {
   useEffect(() => {
     if (!orderType) return undefined;
     let cancelled = false;
+    let cancelRetry: (() => void) | undefined;
     setLoading(true);
     setFailure(null);
     Promise.resolve(orderFormFieldsApi.list(orderType, true))
@@ -46,6 +47,7 @@ export function useOrderFormConfig(orderType: string | undefined): {
       .catch((cause) => {
         if (!cancelled) {
           setLoaded(null);
+          cancelRetry = retryReferenceOnReconnect(cause, () => setRetryCount((value) => value + 1));
           setFailure({ scope: orderType, error: normalizeError(cause) });
         }
       })
@@ -54,6 +56,7 @@ export function useOrderFormConfig(orderType: string | undefined): {
       });
     return () => {
       cancelled = true;
+      cancelRetry?.();
     };
   }, [orderType, retryCount]);
   const error = failure && failure.scope === orderType ? failure.error : null;
@@ -94,20 +97,24 @@ export function useOrderFormSectionLabels(orderType: string | undefined): {
       return undefined;
     }
     let cancelled = false;
+    let cancelRetry: (() => void) | undefined;
     setLoading(true);
     Promise.resolve(orderFormFieldsApi.listSectionLabels(orderType))
       .then((rows) => {
         if (cancelled) return;
         setLoaded({ scope: orderType, labels: rows ?? {} });
       })
-      .catch(() => {
-        if (!cancelled) setLoaded(null);
+      .catch((cause) => {
+        if (cancelled) return;
+        setLoaded(null);
+        cancelRetry = retryReferenceOnReconnect(cause, () => setRevision((value) => value + 1));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
+      cancelRetry?.();
     };
   }, [orderType, revision]);
   return { labels: loaded && loaded.scope === orderType ? loaded.labels : EMPTY_SECTION_LABELS, loading };

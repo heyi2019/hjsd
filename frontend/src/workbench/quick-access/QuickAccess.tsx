@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from "react";
+import { lazyForm } from "../../shared/ui/LazyForm";
+import { useState } from "react";
 import type { BusinessOrderType } from "../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
 import { canSellInventory } from "../../business/shared/inventory/inventory-logic";
@@ -6,14 +7,14 @@ import { useSession } from "../../shared/state/session";
 import { EntryCard, EntryRow, PermissionGate } from "../../shared/ui";
 import { AiFinderModal } from "./AiFinderModal";
 
-const DepositQuickRegister = lazy(() => import("../../finance/deposits/DepositQuickRegister")
-  .then(({ DepositQuickRegister }) => ({ default: DepositQuickRegister })));
+const DepositQuickRegister = lazyForm(() => import("../../finance/deposits/DepositQuickRegister")
+  .then(({ DepositQuickRegister }) => DepositQuickRegister));
 
-const StudioQuickRegister = lazy(() => import("../../finance/studio/StudioQuickRegister")
-  .then(({ StudioQuickRegister }) => ({ default: StudioQuickRegister })));
+const StudioQuickRegister = lazyForm(() => import("../../finance/studio/StudioQuickRegister")
+  .then(({ StudioQuickRegister }) => StudioQuickRegister));
 
-const CreateBusinessModal = lazy(() => import("../../business/shared/order-create/CreateBusinessModal")
-  .then(({ CreateBusinessModal }) => ({ default: CreateBusinessModal })));
+const CreateBusinessModal = lazyForm(() => import("../../business/shared/order-create/CreateBusinessModal")
+  .then(({ CreateBusinessModal }) => CreateBusinessModal));
 
 export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated }: {
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
@@ -68,17 +69,15 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated }: {
           </section>}
       </EntryRow>
       {aiSearchOpen && <AiFinderModal open onClose={() => setAiSearchOpen(false)} />}
-      {depositOpen && <Suspense fallback={<div role="status">正在打开登记表单…</div>}><DepositQuickRegister onClose={() => setDepositOpen(false)} onCreated={onCreated} /></Suspense>}
-      {studioOpen && <Suspense fallback={<div role="status">正在打开登记表单…</div>}><StudioQuickRegister onClose={() => setStudioOpen(false)} onCreated={onCreated} /></Suspense>}
+      {depositOpen && <DepositQuickRegister onClose={() => setDepositOpen(false)} onCreated={onCreated} />}
+      {studioOpen && <StudioQuickRegister onClose={() => setStudioOpen(false)} onCreated={onCreated} />}
       {createOpen ? (
-        <Suspense fallback={<div role="status">正在打开建单表单…</div>}>
-          <CreateBusinessModal
-            open
-            onClose={() => setCreateOpen(false)}
-            onCreated={() => onCreated?.()}
-            initialOrderType={createType}
-          />
-        </Suspense>
+        <CreateBusinessModal
+          open
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => onCreated?.()}
+          initialOrderType={createType}
+        />
       ) : null}
     </>
   );

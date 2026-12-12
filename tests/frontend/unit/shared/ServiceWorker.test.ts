@@ -56,7 +56,7 @@ it("未接管的页面在入口脚本恢复后才自动重载", async () => {
     runInNewContext(readFileSync(resolve(process.cwd(), "public/boot-recovery.js"), "utf8"), {
       window: events, document: page, location: { reload, href: "https://erp.example.com/" },
       navigator: { onLine: true }, sessionStorage: { getItem: () => null, setItem: vi.fn() }, HTMLScriptElement,
-      fetch, AbortController, setTimeout, clearTimeout,
+      fetch, AbortController, setTimeout, clearTimeout, HTMLLinkElement, URL,
     });
     const error = new Event("error");
     Object.defineProperty(error, "target", { value: script });
@@ -69,4 +69,32 @@ it("未接管的页面在入口脚本恢复后才自动重载", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("同源构建样式断网后在原节点重试一次，第二次失败交回页面处理", () => {
+  const page = document.implementation.createHTMLDocument();
+  const events = new EventTarget();
+  const link = page.createElement("link");
+  link.rel = "stylesheet";
+  link.href = "https://erp.example.com/assets/page.css";
+  page.head.append(link);
+  const setAttribute = vi.spyOn(link, "setAttribute");
+  runInNewContext(readFileSync(resolve(process.cwd(), "public/boot-recovery.js"), "utf8"), {
+    window: events, document: page, location: new URL("https://erp.example.com/"),
+    navigator: { onLine: false }, HTMLLinkElement, HTMLScriptElement, URL, Event, setTimeout, clearTimeout,
+  });
+  const failed = vi.fn();
+  events.addEventListener("error", failed);
+  function fail() {
+    const error = new Event("error");
+    Object.defineProperty(error, "target", { value: link });
+    events.dispatchEvent(error);
+  }
+  fail();
+  expect(failed).not.toHaveBeenCalled();
+  events.dispatchEvent(new Event("online"));
+  expect(setAttribute).toHaveBeenCalledWith("href", "https://erp.example.com/assets/page.css");
+  fail();
+  expect(failed).toHaveBeenCalledOnce();
+  expect(setAttribute).toHaveBeenCalledOnce();
 });

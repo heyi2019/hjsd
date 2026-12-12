@@ -115,6 +115,29 @@ describe("基础资料变更后的选项", () => {
     expect(result.current.labels.EXTRA).toBe("代挂标题");
   });
 
+  it("游戏资料断连保留已有名称，联网后更新游戏和渠道且卸载后不再补读", async () => {
+    const game = { id: 1, value: "game_01", name: "旧游戏", sort_order: 1, is_active: false, is_default: false,
+      channel_regions: [{ value: "channel_01", label: "旧渠道" }] };
+    const offline = Object.assign(new Error("offline"), { code: "ERR_NETWORK" });
+    const list = vi.mocked(gameTypesApi.list).mockResolvedValueOnce([game]).mockRejectedValueOnce(offline)
+      .mockResolvedValueOnce([{ ...game, name: "新游戏", channel_regions: [{ value: "channel_01", label: "新渠道" }] }])
+      .mockRejectedValueOnce(offline);
+    const { result, unmount } = renderHook(() => useGameReferences());
+    await waitFor(() => expect(result.current.gameLabel("game_01")).toBe("旧游戏"));
+    await act(async () => { await result.current.reload(); });
+    expect(result.current.channelLabel("channel_01")).toBe("旧渠道");
+    expect(result.current.error).not.toBeNull();
+    act(() => { window.dispatchEvent(new Event("erp:connection-restored")); });
+    await waitFor(() => expect(result.current.gameLabel("game_01")).toBe("新游戏"));
+    expect(result.current.channelLabel("channel_01")).toBe("新渠道");
+    expect(result.current.error).toBeNull();
+    expect(list).toHaveBeenLastCalledWith({ include_inactive: true });
+    await act(async () => { await result.current.reload(); });
+    unmount();
+    window.dispatchEvent(new Event("erp:connection-restored"));
+    expect(list).toHaveBeenCalledTimes(4);
+  });
+
   it("游戏资料刷新响应异常时保留已有名称，重试可接受空列表", async () => {
     vi.mocked(gameTypesApi.list)
       .mockResolvedValueOnce([{ id: 1, value: "game_01", name: "原游戏", sort_order: 1, is_active: true, is_default: false }])
@@ -139,6 +162,22 @@ describe("基础资料变更后的选项", () => {
     await act(async () => { await result.current.retryLookups(); });
     expect(result.current.loadError).toBeNull();
     expect(result.current.canRetryLookups).toBe(false);
+  });
+
+  it("建单联网后只补读失败的游戏与渠道，保留账户和员工资料并清除旧提示", async () => {
+    vi.mocked(gameTypesApi.list)
+      .mockRejectedValueOnce(Object.assign(new Error("offline"), { code: "ERR_NETWORK" }))
+      .mockResolvedValueOnce([{ id: 1, value: "game_01", name: "游戏", sort_order: 1, is_active: true,
+        is_default: false, channel_regions: [{ value: "channel_01", label: "渠道" }] }]);
+    const { result } = renderHook(() => useCreateBusinessLookups(true));
+    await waitFor(() => expect(result.current.canRetryLookups).toBe(true));
+    act(() => { window.dispatchEvent(new Event("erp:connection-restored")); });
+    await waitFor(() => expect(result.current.loadError).toBeNull());
+    expect(result.current.gameTypes[0].channel_regions?.[0].label).toBe("渠道");
+    expect(gameTypesApi.list).toHaveBeenCalledTimes(2);
+    expect(gameTypesApi.list).toHaveBeenLastCalledWith({ include_inactive: false }, { fresh: true });
+    expect(poolsApi.list).toHaveBeenCalledOnce();
+    expect(employeesApi.list).toHaveBeenCalledOnce();
   });
 
   it("打开建单时更新其他设备修改的资金账户和游戏类型", async () => {
@@ -265,6 +304,29 @@ describe("基础资料变更后的选项", () => {
       }));
     });
     expect(await screen.findByText("新团队")).toBeInTheDocument();
+  });
+
+  it("恢复连接只补读网络失败的基础资料，重复通知不重复请求", async () => {
+    clearOptionSetsCache();
+    const offline = Object.assign(new Error("offline"), { code: "ERR_NETWORK" });
+    const list = vi.fn().mockRejectedValueOnce(offline).mockResolvedValue([added]);
+    const invalid = vi.fn().mockRejectedValue(new Error("资料格式错误"));
+    const sets = vi.spyOn(optionSetsApi, "list").mockRejectedValueOnce(offline)
+      .mockResolvedValue({ items: [{ code: "PAYMENT_PLATFORM", options: [] }] } as never);
+    const { result } = renderHook(() => ({
+      staff: useReferenceList("employees", list),
+      teams: useReferenceList("teams", invalid),
+      platforms: useOptionSetResource("PAYMENT_PLATFORM"),
+    }));
+    await waitFor(() => expect(result.current.platforms.error).not.toBeNull());
+    const restore = () => window.dispatchEvent(new Event("erp:connection-restored"));
+    await act(async () => { restore(); restore(); });
+    expect(result.current.staff.items).toEqual([added]);
+    expect(result.current.platforms.options).toEqual([]);
+    act(() => { restore(); });
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(sets).toHaveBeenCalledTimes(2);
+    expect(invalid).toHaveBeenCalledOnce();
   });
 
   it("员工名单响应缺失时显示加载错误，重试可接受空名单", async () => {
@@ -445,6 +507,31 @@ describe("基础资料变更后的选项", () => {
     await waitFor(() => expect(screen.getByTestId("建单账户")).toHaveTextContent("新增账户"));
     await act(async () => { rejectOld(new Error("旧请求失败")); });
     expect(screen.getByTestId("资料错误")).not.toHaveTextContent("旧请求失败");
+  });
+
+  it("联网后补加载当前表单的字段与板块标题，切换类型后取消旧表单补读", async () => {
+    const timeout = Object.assign(new Error("timeout"), { code: "ETIMEDOUT" });
+    const fields = vi.spyOn(orderFormFieldsApi, "list")
+      .mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout)
+      .mockResolvedValue([{ field_key: "note", label: "代挂备注" }] as never);
+    const sections = vi.spyOn(orderFormFieldsApi, "listSectionLabels")
+      .mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout)
+      .mockResolvedValue({ EXTRA: "代挂补充" });
+    const { result, rerender } = renderHook(({ scope }) => ({
+      fields: useOrderFormConfig(scope), sections: useOrderFormSectionLabels(scope),
+      draft: useState(""),
+    }), { initialProps: { scope: "HS" } });
+    await waitFor(() => expect(result.current.fields.error).not.toBeNull());
+    rerender({ scope: "DG" });
+    await waitFor(() => expect(result.current.fields.error).not.toBeNull());
+    act(() => { result.current.draft[1]("未保存备注"); });
+    act(() => { window.dispatchEvent(new Event("erp:connection-restored")); });
+    await waitFor(() => expect(result.current.fields.ready).toBe(true));
+    expect(result.current.fields.config.note.label).toBe("代挂备注");
+    expect(result.current.sections.labels.EXTRA).toBe("代挂补充");
+    expect(result.current.draft[0]).toBe("未保存备注");
+    expect(fields.mock.calls.map(([scope]) => scope)).toEqual(["HS", "DG", "DG"]);
+    expect(sections.mock.calls.map(([scope]) => scope)).toEqual(["HS", "DG", "DG"]);
   });
 
   it("字段和板块标题在设置中修改后，预加载的表单无需刷新即可更新", async () => {

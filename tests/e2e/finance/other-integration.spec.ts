@@ -1,3 +1,4 @@
+import { fillOrderAccount } from "../support/order-account";
 import { submitWithoutReceipt } from "../support/write-confirmation";
 import { selectParty } from "../support/party-selection";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -46,11 +47,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   await page.goto("/");
   await page.getByText("自营·回收").first().click();
   const createModal = page.getByRole("dialog");
-  await createModal.locator(".ant-select:has(#game_type) .ant-select-selector").click();
-  await createModal.locator("#game_type").fill(game);
-  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await createModal.getByRole("textbox", { name: /游戏账号/ }).fill(gameAccount);
-  await createModal.getByLabel("账号密码").fill("E2E-pass");
+  await fillOrderAccount(page, createModal, game, gameAccount);
   await createModal.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
   await createModal.getByLabel("有无二次").click();

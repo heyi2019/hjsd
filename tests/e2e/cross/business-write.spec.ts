@@ -1,18 +1,7 @@
+import { fillOrderAccount } from "../support/order-account";
 import { orderParticipant } from "../support/order-participant";
-import { test, expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
-
-async function fillOrderAccount(page: Page, dialog: Locator, game: string, account: string) {
-  await dialog.locator(".ant-select:has(#game_type) .ant-select-selector").click();
-  await dialog.locator("#game_type").fill(game);
-  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await expect(dialog.locator("#game_type")).toHaveAttribute("aria-expanded", "false");
-  const input = dialog.getByRole("textbox", { name: /游戏账号/ });
-  await input.click();
-  await input.fill(account);
-  await dialog.getByLabel("账号密码").fill("E2E-pass");
-  await expect(input).toHaveValue(account);
-}
 
 test("设置中下载订单模板并预检导入，重复订单可跳过", async ({ page, request }) => {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";

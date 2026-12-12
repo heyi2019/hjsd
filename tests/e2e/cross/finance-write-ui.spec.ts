@@ -1,3 +1,4 @@
+import { fillOrderAccount } from "../support/order-account";
 import { submitWithoutReceipt } from "../support/write-confirmation";
 import { orderParticipant } from "../support/order-participant";
 import { test, expect, type Locator } from "@playwright/test";
@@ -532,11 +533,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await page.goto("/");
   await page.getByText("自营·回收").first().click();
   const create = page.getByRole("dialog");
-  await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
-  await create.locator("#game_type").fill(game);
-  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByRole("textbox", { name: /游戏账号/ }).fill(gameAccount);
-  await create.getByLabel("账号密码").fill("E2E-pass");
+  await fillOrderAccount(page, create, game, gameAccount);
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
   await create.getByLabel("有无二次").click();
@@ -709,11 +706,7 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await page.goto("/");
   await page.getByText("自营·回收").first().click();
   const create = page.getByRole("dialog");
-  await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
-  await create.locator("#game_type").fill(game);
-  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByRole("textbox", { name: /游戏账号/ }).fill(account);
-  await create.getByLabel("账号密码").fill("E2E-pass");
+  await fillOrderAccount(page, create, game, account);
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
   await create.getByLabel("有无二次").click();
@@ -792,11 +785,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await page.goto("/");
   await page.getByRole("button", { name: /^提号/ }).click();
   const create = page.getByRole("dialog");
-  await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
-  await create.locator("#game_type").fill(game);
-  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByRole("textbox", { name: /游戏账号/ }).fill(account);
-  await create.getByLabel("账号密码").fill("E2E-pass");
+  await fillOrderAccount(page, create, game, account);
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
   await create.locator("#th_purchase_amount").fill("100");
@@ -946,11 +935,7 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   await page.goto("/");
   await page.getByRole("button", { name: /^提号/ }).click();
   const create = page.getByRole("dialog");
-  await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
-  await create.locator("#game_type").fill(game);
-  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByRole("textbox", { name: /游戏账号/ }).fill(account);
-  await create.getByLabel("账号密码").fill("E2E-pass");
+  await fillOrderAccount(page, create, game, account);
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
   await create.locator("#th_purchase_amount").fill("100");

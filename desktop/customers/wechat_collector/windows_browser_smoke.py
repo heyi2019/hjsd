@@ -40,7 +40,7 @@ def main(executable):
     # inherits this browser command. Use forward slashes for webbrowser/shlex.
     chrome = Path(os.environ['PROGRAMFILES']) / 'Google/Chrome/Application/chrome.exe'
     profile = Path(os.environ['RUNNER_TEMP']) / 'collector-browser'
-    browser = f'"{chrome.resolve(strict=True).as_posix()}" --headless=new --no-first-run --user-data-dir="{profile.as_posix()}" "%s"'
+    browser = f'"{chrome.resolve(strict=True).as_posix()}" --headless=new --no-first-run --user-data-dir="{profile.as_posix()}" "%s" &'
     environment = dict(os.environ, BROWSER=browser)
 
     class Handler(BaseHTTPRequestHandler):

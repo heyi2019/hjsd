@@ -281,7 +281,7 @@ test("建单流程：关闭未保存表单时可继续编辑或确认放弃", as
   expect(errors).toEqual([]);
 });
 
-async function verifyPickupRefundAndResale(page: Page, request: APIRequestContext, refundAmount: "60" | "160") {
+async function verifyPickupRefundAndResale(page: Page, request: APIRequestContext, refundAmount: "0" | "60" | "160") {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
@@ -323,6 +323,8 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   expect((await loadedParty).status()).toBe(200);
 
   const keys: Array<string | null> = [];
+  // 同时中断核单响应，验证手动重试沿用原草稿。
+  await page.route("**/api/orders/confirmation", route => route.abort("timedout"), { times: 1 });
   let order: { id: number; order_no: string } | undefined;
   await page.route((url) => url.pathname === "/api/orders", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();

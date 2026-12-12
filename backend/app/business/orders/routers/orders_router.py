@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
-from app.shared.idempotency import reserve_idempotency
+from app.shared.idempotency import confirmed_response, reserve_idempotency
 
 from app.core.database import get_db
 from app.core.schemas import PageOut
@@ -65,6 +65,22 @@ def order_ledger_summary_endpoint(
 ) -> OrderLedgerSummaryOut:
     counts = order_ledger_summary(db, **filters, user=user)
     return OrderLedgerSummaryOut(**counts)
+
+@router.post("/orders/confirmation", response_model=OrderOut | None)
+def confirm_create_order(
+    payload: OrderCreate,
+    db: Session = Depends(get_db),
+    user: CurrentUser = create_orders,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+) -> OrderOut | None:
+    saved = confirmed_response(
+        db, user_id=user.id, scope="order.create", key=idempotency_key, payload=payload,
+    )
+    if saved is None:
+        return None
+    return _order_output(orders_get_order(db, saved["id"], user))
+
+
 @router.post("/orders", response_model=OrderOut, status_code=201)
 def create_order(
     payload: OrderCreate,

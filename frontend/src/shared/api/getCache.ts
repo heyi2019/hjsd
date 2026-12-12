@@ -1,6 +1,9 @@
 import axios, { type AxiosAdapter, type AxiosInstance, type AxiosRequestConfig, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
+import { startConnectionTrace } from "./connectionDiagnostics";
 
 export type CacheAwareRequestConfig = AxiosRequestConfig & {
+  /** 核单操作由调用方在确认结束后上报最终结果。 */
+  traceAfterConfirmation?: boolean;
   refreshCache?: boolean;
   /** 接口要求有响应正文时，避免重试再次命中空响应。 */
   skipEmptyCache?: boolean;
@@ -68,16 +71,24 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
 
   // 网络切换或服务重启可能短暂断开连接。重试放在并发去重内部，避免每个调用方各发一轮。
   async function sendReadWithRetry<T>(config: InternalAxiosRequestConfig, send: (timeout?: number) => Promise<T>): Promise<T> {
+    const trace = startConnectionTrace(config);
     const generation = cacheGeneration;
     const identity = currentIdentity();
     const delays = [500, 1500];
+    let firstFailure: unknown;
     for (let attempt = 0; ; attempt++) {
       try {
-        return await send(attempt ? Math.min(config.timeout || 3000, 3000) : config.timeout);
+        const result = await send(attempt ? Math.min(config.timeout || 3000, 3000) : config.timeout);
+        if (attempt) trace?.(firstFailure, attempt, true);
+        return result;
       } catch (error) {
-        if (!axios.isAxiosError(error) || error.response || attempt >= delays.length) throw error;
+        if (!axios.isAxiosError(error) || axios.isCancel(error)) throw error;
+        firstFailure ??= error;
         const timeout = error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
-        if (error.code !== "ERR_NETWORK" && !(timeout && attempt === 0)) throw error;
+        if (error.response || attempt >= delays.length || (error.code !== "ERR_NETWORK" && !(timeout && attempt === 0))) {
+          trace?.(firstFailure, attempt, false);
+          throw error;
+        }
         await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
         if (config.signal?.aborted || generation !== cacheGeneration || identity !== currentIdentity()) throw error;
       }
@@ -155,7 +166,22 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
       return config;
     }
     if (method !== "GET" || config.responseType === "blob" || config.responseType === "arraybuffer"
-      || (config as InternalAxiosRequestConfig & CacheAwareRequestConfig).bypassCache) return config;
+      || (config as InternalAxiosRequestConfig & CacheAwareRequestConfig).bypassCache) {
+      if ((config as CacheAwareRequestConfig).traceAfterConfirmation) return config;
+      const trace = startConnectionTrace(config);
+      if (trace) {
+        const adapter = axios.getAdapter(config.adapter ?? api.defaults.adapter);
+        config.adapter = async (request) => {
+          try {
+            return await adapter(request);
+          } catch (error) {
+            trace(error, 0, false);
+            throw error;
+          }
+        };
+      }
+      return config;
+    }
     const key = buildCacheKey(config);
     if ((config as InternalAxiosRequestConfig & CacheAwareRequestConfig).refreshCache) {
       let request = refreshPending.get(key);

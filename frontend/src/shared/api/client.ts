@@ -56,6 +56,14 @@ export { clearApiCache };
 export type SessionUser = { id: number; username: string; role: string; role_name?: string | null; display_name: string; permissions?: string[] | null; team_ids?: number[]; owner_scope?: "SELF" | "TEAM" | "ALL"; must_change_password?: boolean };
 let authGeneration = 0;
 
+/** 防止断网等待期间退出或切换账号后，继续核对上一会话的提交。 */
+export function captureApiSession() {
+  const generation = authGeneration;
+  const identity = () => import.meta.env.DEV ? currentDevUser() : localStorage.getItem(ACCESS_TOKEN_KEY);
+  const owner = identity();
+  return () => generation === authGeneration && owner === identity();
+}
+
 export async function login(username: string, password: string) {
   const generation = ++authGeneration;
   const response = await api.post<{ access_token: string; user: SessionUser }>("/auth/login", { username, password });
@@ -74,7 +82,13 @@ export async function checkBackendHealth(): Promise<void> {
   await api.get("/health", { timeout: 3_000, bypassCache: true } as CacheAwareRequestConfig);
 }
 
-export async function getBackendVersion(): Promise<string> {
+// 版本提醒和断线恢复可能同时收到前台事件，只共享进行中的健康检查。
+let versionCheck: Promise<string> | undefined;
+export function getBackendVersion(): Promise<string> {
+  return versionCheck ??= fetchBackendVersion().finally(() => { versionCheck = undefined; });
+}
+
+async function fetchBackendVersion(): Promise<string> {
   const { data } = await api.get<{ app_version: string }>("/health", { timeout: 3_000, bypassCache: true } as CacheAwareRequestConfig);
   if (typeof data?.app_version !== "string" || !data.app_version.trim()) {
     throw new Error("无法确认系统版本，请稍后重试");
@@ -121,6 +135,15 @@ export async function logout(): Promise<void> {
  *  典型场景：后端未启动 / 端口错 / CORS 预检被拒 —— 三者都表现为 response 为空。 */
 let lastNetworkFailure: { url: string; reason: string } | null = null;
 
+// 连接中断或网关丢失响应时，服务端事务可能已经提交。
+function uncertainWrite(error: unknown) {
+  if (!axios.isAxiosError(error) || axios.isCancel(error) || !error.config) return false;
+  const { method, url } = error.config;
+  if (!/^(post|put|patch|delete)$/i.test(method ?? "") || url?.startsWith("/auth/")) return false;
+  if (error.response) return [502, 503, 504].includes(error.response.status) && !error.response.data?.code;
+  return ["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT"].includes(error.code ?? "");
+}
+
 api.interceptors.response.use(
   (response: AxiosResponse) => {
     lastNetworkFailure = null;
@@ -146,6 +169,8 @@ api.interceptors.response.use(
         // 非法错误响应保留原始异常，由统一错误处理兜底。
       }
     }
+    // 核对结果必须走网络，失效提交前的缓存及仍在途的旧查询。
+    if (uncertainWrite(error)) clearApiCache();
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       const payload = error.response.data as { code?: string; message?: string } | undefined;
       const token = localStorage.getItem(ACCESS_TOKEN_KEY);
@@ -160,12 +185,15 @@ api.interceptors.response.use(
         window.dispatchEvent(new CustomEvent("erp:session-expired", { detail: { message: payload?.message || "登录已失效，请重新登录" } }));
       }
     }
-    if (axios.isAxiosError(error) && !error.response) {
+    if (axios.isAxiosError(error) && !error.response && !axios.isCancel(error)) {
       const url = String(error.config?.url ?? "");
       lastNetworkFailure = {
         url,
-        reason: error.code === "ECONNABORTED" ? "请求超时" : "无法连接后端",
+        reason: error.code === "ECONNABORTED" || error.code === "ETIMEDOUT" ? "请求超时" : "无法连接后端",
       };
+      if (["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT"].includes(error.code ?? "")) {
+        window.dispatchEvent(new Event("erp:connection-failed"));
+      }
       // 便于在浏览器控制台直接定位，不必翻 Network 面板。
       console.error(
         `[API] 后端不可达：${lastNetworkFailure.reason} ${API_BASE}${url}` +
@@ -195,6 +223,16 @@ export function normalizeError(error: unknown): NormalizedError {
     const data = error.response?.data as
       | { code?: string; message?: string; details?: Record<string, unknown> }
       | undefined;
+
+    if (uncertainWrite(error)) {
+      const protectedDraft = new axios.AxiosHeaders(error.config?.headers).get("Idempotency-Key");
+      return {
+        code: "WRITE_RESULT_UNKNOWN",
+        message: protectedDraft
+          ? "提交结果待确认。请先核对记录，勿新建重复单据。如需重试，请在原表单中保持内容不变。"
+          : "提交结果待确认。请勿重复提交，连接恢复后请先核对最新记录。",
+      };
+    }
 
     // 已知的服务依赖错误有明确业务提示；未知 5xx 仍用兜底，避免暴露堆栈。
     if (error.response?.status === 503 && data?.code === "RATE_LIMIT_STORE_UNAVAILABLE" && data.message) {

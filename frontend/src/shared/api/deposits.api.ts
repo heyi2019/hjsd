@@ -1,4 +1,4 @@
-import { idempotencyConfig } from "./idempotency";
+import { idempotencyConfig, postWithConfirmation } from "./idempotency";
 import { api } from "./client";
 import type { Cashflow, Deposit } from "./types/finance";
 import type { ParticipantResolution } from "./types/customers";
@@ -31,13 +31,13 @@ export const depositsApi = {
   page: (params: { limit: number; offset: number }) =>
     api.get<{ items: Deposit[]; total: number; limit: number; offset: number }>("/deposits/page", { params }).then((r) => r.data),
   create: (payload: DepositWrite, key: string) =>
-    api.post<Deposit>("/deposits", payload, idempotencyConfig(key)).then((r) => r.data),
+    postWithConfirmation<Deposit>("/deposits", payload, key),
   update: (id: number, payload: DepositWrite, key?: string) =>
     api.put<Deposit>(`/deposits/${id}`, payload, key ? idempotencyConfig(key) : undefined).then((r) => r.data),
   release: (id: number, payload: { amount: string; released_on: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
-    api.post<Deposit>(`/deposits/${id}/returns`, payload, idempotencyConfig(key)).then((r) => r.data),
+    postWithConfirmation<Deposit>(`/deposits/${id}/returns`, payload, key),
   loss: (id: number, payload: { amount: string; lost_on: string; category: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
-    api.post<Cashflow>(`/deposits/${id}/losses`, payload, idempotencyConfig(key)).then((r) => r.data),
+    postWithConfirmation<Cashflow>(`/deposits/${id}/losses`, payload, key),
   /** 取消押金：仅未发生退还/损失的 PAID 押金；服务端全额写 DEPOSIT_CANCEL 冲正流水。 */
   cancel: (id: number, payload: { cancelled_on: string; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
     api.post<Deposit>(`/deposits/${id}/cancel`, payload).then((r) => r.data),

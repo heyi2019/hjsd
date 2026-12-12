@@ -3,6 +3,7 @@ import { AppFeedbackBridge } from "./shared/ui/appFeedback";
 import zhCN from "antd/locale/zh_CN";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
+import { ConnectionNotice } from "./app/ConnectionNotice";
 import { AppShell } from "./app/AppShell";
 import { GlassProvider } from "./shared/state/glass";
 import { SessionProvider } from "./shared/state/session";
@@ -43,6 +44,7 @@ function ThemedApp() {
     >
       <App>
         <AppFeedbackBridge />
+        <ConnectionNotice />
         <SessionProvider>
           <AppShell />
         </SessionProvider>

@@ -319,6 +319,40 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     }
   });
 
+  it("生产读取重试恢复后仅上报脱敏诊断，离线期间等待重连", async () => {
+    vi.stubEnv("PROD", true);
+    vi.stubEnv("DEV", false);
+    vi.useFakeTimers();
+    const fetchLog = vi.fn().mockResolvedValue({ status: 204 });
+    vi.stubGlobal("fetch", fetchLog);
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const oldHash = location.hash;
+    location.hash = "#/business/secret?name=private";
+    const transport = (axios as any).__instances[1].request;
+    transport.mockRejectedValueOnce(new axios.AxiosError("secret", "ERR_NETWORK"));
+    try {
+      const pending = apiInstance().get("/order-form-fields?token=secret", { params: { customer: "private" } });
+      await vi.advanceTimersByTimeAsync(3000);
+      await pending;
+      expect(fetchLog).not.toHaveBeenCalled();
+      online.mockReturnValue(true);
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(fetchLog).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchLog.mock.calls[0];
+      expect(url).toBe("/_connection-log");
+      expect(init).toMatchObject({ method: "POST", credentials: "omit", referrerPolicy: "no-referrer" });
+      expect(init.headers["X-ERP-Diagnostic"]).toContain("business GET order-form-fields network 1 recovered");
+      expect(JSON.stringify(init)).not.toMatch(/secret|private|Authorization/);
+    } finally {
+      location.hash = oldHash;
+      online.mockRestore();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+    }
+  });
+
   it("TTL 内再次 GET 前台命中缓存（不阻塞网络）", async () => {
     const api = apiInstance();
     const first = await api.request({ method: "get", url: "/orders" });
@@ -522,4 +556,27 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
       nowSpy.mockRestore();
     }
   });
+});
+
+it("诊断日志区分划转提交和核单，不记录业务编号", async () => {
+  const { startConnectionTrace } = await import("@/shared/api/connectionDiagnostics");
+  vi.stubEnv("PROD", true);
+  vi.useFakeTimers();
+  const fetchLog = vi.fn().mockResolvedValue({ status: 204 });
+  vi.stubGlobal("fetch", fetchLog);
+  try {
+    for (const url of ["/transfers", "/transfers/confirmation", "/orders/12345678/cashflows/confirmation"]) {
+      startConnectionTrace({ url, method: "post" })?.(new axios.AxiosError("offline", "ERR_NETWORK"), 0, false);
+      await vi.advanceTimersByTimeAsync(1500);
+    }
+    const lines = fetchLog.mock.calls.map(([, init]) => init.headers["X-ERP-Diagnostic"]);
+    expect(lines[0]).toContain("POST transfers network");
+    expect(lines[1]).toContain("POST transfers-confirmation network");
+    expect(lines[2]).toContain("POST order-cashflows-confirmation network");
+    expect(lines[2]).not.toContain("/12345678/");
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  }
 });

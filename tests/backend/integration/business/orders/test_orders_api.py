@@ -447,6 +447,12 @@ def test_order_cashflow_idempotency_is_per_order(seeded_client, seeded_db, heade
     request_headers = {**headers, "Idempotency-Key": "order-cashflow"}
     path = f"/api/orders/{first_order.id}/cashflows"
     first = seeded_client.post(path, json=payload, headers=request_headers)
+    assert first.is_success, first.text
+    seeded_db.flush()
+    confirmed = seeded_client.post(path + "/confirmation", json=payload, headers=request_headers)
+    assert confirmed.status_code == 200 and confirmed.json() == first.json()
+    changed = seeded_client.post(path + "/confirmation", json={**payload, "amount": "99"}, headers=request_headers)
+    assert changed.status_code == 200 and changed.json() is None
     replay = seeded_client.post(path, json=payload, headers=request_headers)
     conflict = seeded_client.post(path, json={**payload, "amount": "101"}, headers=request_headers)
     another = seeded_client.post(f"/api/orders/{second_order.id}/cashflows", json=payload, headers=request_headers)
@@ -515,3 +521,18 @@ def test_stock_sale_retry_rechecks_pool_access(seeded_db, seeded_client, headers
     revoked = CurrentUser(id=admin.id, username=admin.username, roles=(), permissions=admin.permissions, owner_scope="SELF")
     with pytest.raises(NotFound, match="资金"):
         stock_sale(order.id, StockSaleIn(**payload), seeded_db, revoked, idempotency_key=key)
+
+
+def test_order_confirmation_is_read_only_and_matches_original_snapshot(seeded_client, seeded_db, headers):
+    keyed = {**headers, "Idempotency-Key": uuid4().hex}
+    payload = {"order_type": "TH", "trade_date": D.isoformat(), "account_snapshot": {"game_account": "confirm-order"}}
+    check = "/api/orders/confirmation"
+    before = seeded_client.post(check, headers=keyed, json=payload)
+    assert before.status_code == 200 and before.json() is None
+    created = seeded_client.post("/api/orders", headers=keyed, json=payload)
+    assert created.status_code == 201, created.text
+    seeded_db.flush()
+    confirmed = seeded_client.post(check, headers=keyed, json=payload)
+    assert confirmed.status_code == 200 and confirmed.json()["id"] == created.json()["id"]
+    changed = seeded_client.post(check, headers=keyed, json={**payload, "account_snapshot": {"game_account": "different"}})
+    assert changed.status_code == 200 and changed.json() is None

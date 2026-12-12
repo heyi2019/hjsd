@@ -608,6 +608,8 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await ledgerRow.getByRole("button", { name: "返点", exact: true }).click();
     const rebate = page.getByRole("dialog", { name: "登记返点" });
     await rebate.getByLabel("返点金额").fill("100");
+    // 同时中断核单响应，验证手动重试沿用原草稿。
+    await page.route("**/api/rebates/confirmation", route => route.abort("timedout"), { times: 1 });
     const rebateKeys: Array<string | null> = [];
     let savedRebate: { source_order_id: number; rebate_type: string; amount: string } | undefined;
     await page.route(url => url.pathname === "/api/rebates", async route => {

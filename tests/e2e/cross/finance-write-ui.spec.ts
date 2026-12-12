@@ -1,3 +1,4 @@
+import { submitWithoutReceipt } from "../support/write-confirmation";
 import { orderParticipant } from "../support/order-participant";
 import { test, expect, type Locator } from "@playwright/test";
 import { navItem } from "../support/api-stub";
@@ -8,7 +9,7 @@ import { selectParty } from "../support/party-selection";
  *
  * 与 business-write.spec.ts（request fixture 直连 API）互补：本文件验证
  * 「用户在前端页面真实点击 → 填表 → 提交 → 页面反馈」这条 UI 主干，提升联调保真度。
- * 不拦截后端，走真实 E2E 库（8124 独立库，启动时按需补充测试数据）。
+ * 写入走真实 E2E 库，断连场景在提交后丢弃浏览器回执（8124 独立库，启动时按需补充测试数据）。
  *
  * antd Select 交互范式（本仓库实测可靠，区别于 getByRole('option')）：
  *  - antd 把下拉渲染在 body 下的 portal（.ant-select-dropdown），选项 class 为
@@ -100,32 +101,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await dialog.getByLabel("金额").fill("10.00");
     const note = `E2E 工作室收入 ${Date.now()}`;
     await dialog.getByLabel("备注").fill(note);
-    let firstSubmission: { status: number; key: string | null; flowNo: string } | undefined;
-    await page.route((url) => url.pathname === "/api/cashflows", async (route) => {
-      if (firstSubmission || route.request().method() !== "POST") {
-        await route.fallback();
-        return;
-      }
-      const upstream = await route.fetch();
-      firstSubmission = {
-        status: upstream.status(),
-        key: await route.request().headerValue("idempotency-key"),
-        flowNo: (await upstream.json()).flow_no,
-      };
-      await route.abort("timedout");
-    });
-    await dialog.getByRole("button", { name: "登记入账" }).click();
-    await expect(dialog.getByRole("alert")).toBeVisible();
-    expect(firstSubmission?.status).toBe(201);
-    expect(firstSubmission?.key).toMatch(/^[0-9a-f]{32}$/);
-
-    const posted = page.waitForResponse((r) => r.url().endsWith("/cashflows") && r.request().method() === "POST");
-    await dialog.getByRole("button", { name: "登记入账" }).click();
-    const response = await posted;
-    expect(response.status()).toBe(201);
-    expect(await response.request().headerValue("idempotency-key")).toBe(firstSubmission?.key);
-    const flow = await response.json();
-    expect(flow.flow_no).toBe(firstSubmission?.flowNo);
+    const flow = await submitWithoutReceipt(page, "/api/cashflows", dialog.getByRole("button", { name: "登记入账" }));
     expect(flow.ledger_type).toBe("STUDIO");
     expect(flow.direction).toBe("IN");
 
@@ -214,11 +190,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await customerSearch.fill(customer.customer_no);
     await page.getByTitle(`${customer.customer_no} · ${customer.display_name}`, { exact: true }).click();
     await expect(depositDialog.getByLabel("来源订单编号")).toHaveCount(0);
-    const created = page.waitForResponse((r) => r.url().endsWith("/deposits") && r.request().method() === "POST");
-    await depositDialog.getByRole("button", { name: "提交" }).click();
-    const createResponse = await created;
-    expect(createResponse.status()).toBe(201);
-    const deposit = await createResponse.json();
+    const deposit = await submitWithoutReceipt(page, "/api/deposits", depositDialog.getByRole("button", { name: "提交" }));
     expect(deposit).toMatchObject({ ledger_type: "STUDIO", counterparty_id: party.id, customer_id: customer.id, source_order_id: null });
     const hold = deposit.action_history.find((action: { action: string }) => action.action === "HOLD");
     expect(hold.operator_user_ids.length).toBeGreaterThan(0);
@@ -229,6 +201,8 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const releaseDialog = page.getByRole("dialog", { name: "押金释放" });
     await releaseDialog.getByLabel("释放金额").fill("12.00");
     const releasePath = `/api/deposits/${deposit.id}/returns`;
+    // 核单也不可达时保留原草稿，人工重试必须沿用原键。
+    await page.route("**" + releasePath + "/confirmation", route => route.abort("timedout"), { times: 1 });
     let lostResponse: { key: string | null; flowNo: string } | undefined;
     await page.route((url) => url.pathname === releasePath, async (route) => {
       if (lostResponse || route.request().method() !== "POST") return route.fallback();
@@ -374,14 +348,14 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await firstRow.getByRole("button", { name: "释放" }).click();
     const release = page.getByRole("dialog", { name: "押金释放" });
     await release.getByLabel("释放金额").fill("800.00");
-    await release.getByRole("button", { name: "确认释放" }).click();
+    await submitWithoutReceipt(page, `/api/deposits/${first.id}/returns`, release.getByRole("button", { name: "确认释放" }), 200, headers);
     await expect(firstRow).toContainText(/部分退[还回]/);
     await firstRow.getByRole("button", { name: "登记损失" }).click();
     const loss = page.getByRole("dialog", { name: "登记押金损失" });
     await loss.getByLabel("损失金额").fill("200.00");
     await loss.getByLabel("费用分类").fill("平台违约金");
     await loss.getByLabel("损失原因").fill("平台扣留剩余保证金");
-    await loss.getByRole("button", { name: "确认损失" }).click();
+    await submitWithoutReceipt(page, `/api/deposits/${first.id}/losses`, loss.getByRole("button", { name: "确认损失" }), 200, headers);
     await expect(firstRow).toContainText("已损失");
     await expect(firstRow.getByRole("button", { name: "释放" })).toBeDisabled();
     const ledger = await request.get(`${API_BASE}/deposits/page`, { headers });
@@ -746,11 +720,8 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await create.locator("#recovery_price").fill("100");
   await create.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
   await page.locator("#payment_pool_id_list [role=option]").first().click();
-  const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/orders" && r.request().method() === "POST");
-  await create.getByRole("button", { name: "创建订单" }).click();
-  const createdResponse = await created;
-  expect(createdResponse.status()).toBe(201);
-  const order = await createdResponse.json();
+  const order = await submitWithoutReceipt(page, "/api/orders", create.getByRole("button", { name: "创建订单" }));
+  await expect(create).toBeHidden();
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
   const row = page.getByRole("row").filter({ has: page.getByText(account, { exact: true }) });
@@ -766,11 +737,8 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   const before = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
   expect(before.items).toHaveLength(1);
   await rebate.getByLabel("返点金额").fill("20");
-  const registered = page.waitForResponse(r => r.url().endsWith("/rebates") && r.request().method() === "POST");
-  await rebate.getByRole("button", { name: "确认登记" }).click();
-  const rebateResponse = await registered;
-  expect(rebateResponse.status()).toBe(201);
-  expect((await rebateResponse.json()).rebate_type).toBe("BUY");
+  const registered = await submitWithoutReceipt(page, "/api/rebates", rebate.getByRole("button", { name: "确认登记" }));
+  expect(registered.rebate_type).toBe("BUY");
   await expect(rebate).toBeHidden();
   await expect(transit).toContainText("80.00");
   await row.getByRole("button", { name: "资金收支", exact: true }).click();
@@ -779,9 +747,7 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await expense.getByPlaceholder("请输入收支备注").fill("账号作图支出");
   await expense.locator('.ant-form-item:has(.ant-form-item-label:has-text("资金账户")) .ant-select-selector').click();
   await page.getByTitle("投资款荷包", { exact: true }).last().click();
-  const recorded = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/cashflows`) && r.request().method() === "POST");
-  await expense.getByRole("button", { name: "保存", exact: true }).click();
-  expect((await recorded).status()).toBe(201);
+  await submitWithoutReceipt(page, `/api/orders/${order.id}/cashflows`, expense.getByRole("button", { name: "保存", exact: true }));
   await expect(expense).toBeHidden();
   await expect(transit).toContainText("110.00");
   await row.getByRole("button", { name: "售出" }).click();

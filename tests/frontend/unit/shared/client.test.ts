@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import axios, { type AxiosAdapter } from "axios";
+import { depositsApi } from "@/shared/api/deposits.api";
+import { rebatesApi } from "@/shared/api/rebates.api";
+import { transfersApi } from "@/shared/api/transfers.api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
@@ -121,6 +124,34 @@ function axiosError(opts: {
   if (opts.code) err.code = opts.code;
   return err;
 }
+
+it("写入超时只发送一次，提示核对原记录并区分草稿幂等保护", async () => {
+  const adapter = vi.fn<AxiosAdapter>(async config => {
+    throw new axios.AxiosError("timeout", "ECONNABORTED", config);
+  });
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    const err = await api.post("/transfers", {}, { adapter, headers: { "Idempotency-Key": "draft" } }).catch(e => e);
+    expect(adapter).toHaveBeenCalledOnce();
+    expect(normalizeError(err)).toMatchObject({ code: "WRITE_RESULT_UNKNOWN", message: expect.stringContaining("原表单") });
+    const ordinary = await api.delete("/orders/1", { adapter }).catch(e => e);
+    expect(normalizeError(ordinary).message).toContain("请勿重复提交");
+    expect(normalizeError(ordinary).message).not.toContain("原表单");
+    const login = await api.post("/auth/login", {}, { adapter }).catch(e => e);
+    expect(normalizeError(login).code).not.toBe("WRITE_RESULT_UNKNOWN");
+  } finally {
+    log.mockRestore();
+    await api.get("/health", { bypassCache: true, adapter: async () => ({ data: {}, status: 200, headers: {}, config: {} }) } as never);
+  }
+});
+
+it("网关超时需核对写入结果，明确的业务拒绝仍展示原原因", () => {
+  const config = { method: "post", url: "/orders" };
+  const gateway = { ...axiosError({ status: 504 }) as object, config };
+  expect(normalizeError(gateway).code).toBe("WRITE_RESULT_UNKNOWN");
+  const invalid = { ...axiosError({ status: 422, responseData: { message: "金额不能为负" } }) as object, config };
+  expect(normalizeError(invalid).message).toBe("金额不能为负");
+});
 
 describe("normalizeError：只认 v1 统一错误结构", () => {
   it("统一结构 { code, message }", () => {
@@ -312,4 +343,113 @@ describe("API 客户端：仅走本地后端", () => {
     const clientModule = await import("@/shared/api/client");
     expect("CLOUD_MODE" in clientModule).toBe(false);
   });
+});
+
+it("划转响应丢失只核单，不重发划转，查无结果仍待确认", async () => {
+  const data = { amount: "10", source_pool_id: 1, target_pool_id: 2 };
+  const error = { ...axiosError({ hasResponse: false, code: "ERR_NETWORK" }) as object, config: { method: "post", url: "/transfers" } };
+  const post = vi.spyOn(api, "post").mockRejectedValueOnce(error)
+    .mockResolvedValueOnce({ data: { transfer_id: "confirmed" } });
+  try {
+    await expect(transfersApi.create(data, "draft")).resolves.toEqual({ transfer_id: "confirmed" });
+    expect(post.mock.calls.map(call => call[0])).toEqual(["/transfers", "/transfers/confirmation"]);
+    expect(post.mock.calls[1][1]).toEqual(data);
+    expect(post.mock.calls[1][2]?.headers?.["Idempotency-Key"]).toBe("draft");
+    post.mockRejectedValueOnce(error).mockResolvedValueOnce({ data: null });
+    await expect(transfersApi.create(data, "draft")).rejects.toBe(error);
+    post.mockRejectedValueOnce({ ...error, response: { status: 422 } });
+    await expect(transfersApi.create(data, "draft")).rejects.toBeDefined();
+    expect(post).toHaveBeenCalledTimes(5);
+  } finally {
+    post.mockRestore();
+  }
+});
+
+it("划转断网等待期间切换用户不会带着原草稿核单", async () => {
+  const error = { ...axiosError({ hasResponse: false, code: "ERR_NETWORK" }) as object, config: { method: "post", url: "/transfers" } };
+  const post = vi.spyOn(api, "post").mockRejectedValueOnce(error);
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const owner = currentDevUser();
+  vi.useFakeTimers();
+  try {
+    const result = transfersApi.create({ amount: "10" }, "draft").catch(cause => cause);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(online).toHaveBeenCalled();
+    setDevUser("changed-owner");
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    expect(await result).toBe(error);
+    expect(post).toHaveBeenCalledOnce();
+  } finally {
+    setDevUser(owner);
+    online.mockRestore();
+    post.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it("订单、押金、收支和返点断连后仅向对应核单接口查询原草稿", async () => {
+  const day = "2026-12-12";
+  const cases: [string, () => Promise<unknown>][] = [
+    ["/orders", () => ordersApi.create({ order_type: "TH", trade_date: day }, "key")],
+    ["/cashflows", () => cashflowsApi.create({ amount: "10" }, "key")],
+    ["/orders/5/cashflows", () => orderCashflowsApi.create(5, { amount: "10" }, "key")],
+    ["/deposits", () => depositsApi.create({ pool_id: 1, amount: "10", paid_on: day }, "key")],
+    ["/deposits/3/returns", () => depositsApi.release(3, { amount: "10", released_on: day }, "key")],
+    ["/deposits/3/losses", () => depositsApi.loss(3, { amount: "10", lost_on: day, category: "其他", reason: "损失" }, "key")],
+    ["/rebates", () => rebatesApi.create({ source_order_id: 5, amount: "10", collected_on: day, rebate_type: "SELL" }, "key")],
+  ];
+  const post = vi.spyOn(api, "post");
+  try {
+    for (const [url, submit] of cases) {
+      post.mockClear().mockRejectedValueOnce({ isAxiosError: true, code: "ERR_NETWORK", config: { method: "post", url } })
+        .mockResolvedValueOnce({ data: { id: 19 } });
+      await expect(submit()).resolves.toEqual({ id: 19 });
+      expect(post.mock.calls.map(call => call[0])).toEqual([url, url + "/confirmation"]);
+      expect(post.mock.calls[1][1]).toEqual(post.mock.calls[0][1]);
+      expect(post.mock.calls[1][2]?.headers?.["Idempotency-Key"]).toBe("key");
+    }
+  } finally {
+    post.mockRestore();
+  }
+});
+
+it("核单仅使用已发送的请求快照，等待期间修改表单不会改变核对内容", async () => {
+  const data = { amount: "10", form_extra: { memo: "原内容" } };
+  const sent = JSON.stringify(data);
+  const post = vi.spyOn(api, "post").mockRejectedValueOnce({
+    isAxiosError: true, code: "ERR_NETWORK", config: { method: "post", url: "/cashflows", data: sent },
+  }).mockResolvedValueOnce({ data: { id: 3 } });
+  try {
+    const pending = cashflowsApi.create(data, "original");
+    data.amount = "20";
+    data.form_extra.memo = "新内容";
+    await pending;
+    expect(post.mock.calls[1][1]).toEqual(JSON.parse(sent));
+  } finally {
+    post.mockRestore();
+  }
+});
+
+it("生产划转响应中断后记录最终核单结果，不把已入账记成失败", async () => {
+  vi.stubEnv("PROD", true);
+  const fetchLog = vi.fn().mockResolvedValue({ status: 204 });
+  vi.stubGlobal("fetch", fetchLog);
+  const adapter = api.defaults.adapter;
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  api.defaults.adapter = async config => {
+    if (config.url === "/transfers") throw new axios.AxiosError("offline", "ERR_NETWORK", config);
+    return { status: 200, statusText: "OK", config, data: { transfer_id: "confirmed" }, headers: {} };
+  };
+  try {
+    await transfersApi.create({ amount: "10" }, "draft");
+    await Promise.resolve();
+    expect(fetchLog).toHaveBeenCalledTimes(1);
+    expect(fetchLog.mock.calls[0][1].headers["X-ERP-Diagnostic"]).toContain("POST transfers network 0 confirmed");
+  } finally {
+    api.defaults.adapter = adapter;
+    log.mockRestore();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
 });

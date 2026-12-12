@@ -1,9 +1,9 @@
 import { api } from "./client";
-import { idempotencyConfig } from "./idempotency";
+import { postWithConfirmation } from "./idempotency";
 import type { Cashflow } from "./types/finance";
 
 export const cashflowsApi = {
-  create: (data: Record<string, unknown>, key: string) => api.post<Cashflow>("/cashflows", data, idempotencyConfig(key)).then(r => r.data),
+  create: (data: Record<string, unknown>, key: string) => postWithConfirmation<Cashflow>("/cashflows", data, key),
   update: (id: number, data: Record<string, unknown>) => api.put<Cashflow>(`/cashflows/${id}`, data).then(r => r.data),
   remove: (id: number, data: { expected: Pick<Cashflow, "pool_id" | "occurred_on" | "direction" | "amount"> }) =>
     api.delete<void>(`/cashflows/${id}`, { data }).then(() => undefined),

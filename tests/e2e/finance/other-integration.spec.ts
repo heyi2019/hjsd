@@ -1,3 +1,4 @@
+import { submitWithoutReceipt } from "../support/write-confirmation";
 import { selectParty } from "../support/party-selection";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
@@ -23,14 +24,11 @@ test("资金中心页面划转后生成一收一支的内部资金流水", async
   await dialog.getByRole("combobox", { name: /转入资金账户/ }).click();
   await page.getByTitle("投资款荷包", { exact: true }).last().click();
   await dialog.getByLabel("划转金额").fill("1.00");
-  const response = page.waitForResponse(r => r.url().endsWith("/transfers") && r.request().method() === "POST");
   const refreshed = page.waitForResponse(r => r.url().endsWith("/finance/overview") && r.request().method() === "GET");
-  await dialog.getByRole("button", { name: "确认划转" }).click();
-  const result = await response;
-  expect(result.status()).toBe(201);
-  const body = await result.json();
+  const body = await submitWithoutReceipt(page, "/api/transfers", dialog.getByRole("button", { name: "确认划转" }));
   expect(body.cashflows).toHaveLength(2);
   expect(body.cashflows.map((f: { direction: string; amount: string }) => [f.direction, Number(f.amount)]).sort()).toEqual([["IN", 1], ["OUT", 1]]);
+  await expect(page.getByText("资金账户划转已登记", { exact: true })).toBeVisible();
   await expect(dialog).toBeHidden();
   expect((await refreshed).status()).toBe(200);
   await expect(total).toHaveText(before!);

@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
-from app.shared.idempotency import reserve_idempotency, complete_idempotency
+from app.shared.idempotency import reserve_idempotency, complete_idempotency, confirmed_response
 from app.core.database import get_db
 from app.core.schemas import MAX_DATABASE_ID, PageOut
 from app.core.errors import NotFound
@@ -123,6 +123,19 @@ def resolve_reconciliation(
         user=user,
     )
     return _reconciliation_out(item, db)
+
+
+@router.post("/transfers/confirmation", response_model=TransferOut | None)
+def confirm_transfer(
+    payload: TransferCreate,
+    db: Session = Depends(get_db),
+    user: CurrentUser = post_transfer,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+) -> TransferOut | None:
+    if not user.can_see_pool(payload.source_pool_id) or not user.can_see_pool(payload.target_pool_id):
+        raise NotFound("资金账户不存在", details={"pool_id": payload.source_pool_id})
+    saved = confirmed_response(db, user_id=user.id, scope="transfers", key=idempotency_key, payload=payload)
+    return TransferOut.model_validate(saved) if saved is not None else None
 
 
 @router.post("/transfers", response_model=TransferOut, status_code=201)

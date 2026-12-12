@@ -1,6 +1,6 @@
 import { api } from "../client";
 import type { CacheAwareRequestConfig } from "../getCache";
-import { idempotencyConfig } from "../idempotency";
+import { idempotencyConfig, postWithConfirmation } from "../idempotency";
 import type { PageResponse } from "../types/common";
 import type { ParticipantResolution } from "../types/customers";
 import type { EventPostResult } from "../types/order-events";
@@ -191,7 +191,7 @@ export const ordersApi = {
       flow_category?: string;
       note?: string;
     }[];
-  }, key: string) => api.post<Order>("/orders", payload, idempotencyConfig(key)).then((r) => r.data),
+  }, key: string) => postWithConfirmation<Order>("/orders", payload, key),
   postEvent: (
     orderId: number,
     payload: {

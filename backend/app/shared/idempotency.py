@@ -14,15 +14,31 @@ from app.core.errors import Conflict, ErrorCode, Validation
 from app.domain.foundation import IdempotencyRecord
 
 
-def reserve_idempotency(
-    db: Session, *, user_id: int, scope: str, key: str, payload: BaseModel,
-) -> tuple[IdempotencyRecord | None, dict | None]:
+def _payload_digest(key: str, payload: BaseModel) -> str:
     if not re.fullmatch(r"[!-~]{1,128}", key):
         raise Validation("Idempotency-Key 必须为 1 至 128 个可见 ASCII 字符")
     body = json.dumps(
         payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False,
     )
-    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def confirmed_response(
+    db: Session, *, user_id: int, scope: str, key: str, payload: BaseModel,
+) -> dict | None:
+    """只查已提交的同一份草稿，不占用请求键，也不执行原操作。"""
+    return db.scalar(select(IdempotencyRecord.response).where(
+        IdempotencyRecord.user_id == user_id,
+        IdempotencyRecord.scope == scope,
+        IdempotencyRecord.key == key,
+        IdempotencyRecord.payload_hash == _payload_digest(key, payload),
+    ))
+
+
+def reserve_idempotency(
+    db: Session, *, user_id: int, scope: str, key: str, payload: BaseModel,
+) -> tuple[IdempotencyRecord | None, dict | None]:
+    digest = _payload_digest(key, payload)
     inserted = db.execute(
         insert(IdempotencyRecord).values(user_id=user_id, scope=scope, key=key, payload_hash=digest)
         .on_conflict_do_nothing(index_elements=["user_id", "scope", "key"])

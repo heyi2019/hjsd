@@ -110,6 +110,10 @@ class TestDepositQueries:
         current_user = CurrentUser.build(id=1, username="finance", roles=["FINANCE"], owner_scope="SELF", pool_ids=frozenset({1}))
         replay = request()
         assert replay.status_code == original.status_code, replay.text
+        if operation in {"create", "return"}:
+            check = seeded_client.post(original.request.url.path + "/confirmation", headers=key,
+                                       content=original.request.content)
+            assert check.status_code == 200 and check.json() == replay.json()
         assert replay.json()["customer_no"] is None
         assert replay.json()["customer_name"] is None
         assert replay.json()["id"] == original.json()["id"]

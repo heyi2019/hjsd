@@ -573,6 +573,12 @@ def test_retry_funding_draft_books_once(seeded_client, seeded_db, headers, endpo
     keyed = {**headers, "Idempotency-Key": uuid4().hex}
     first = seeded_client.post(url, headers=keyed, json=payload)
     assert first.is_success, first.text
+    seeded_db.flush()
+    confirmed = seeded_client.post(url + "/confirmation", json=payload, headers=keyed)
+    assert confirmed.status_code == 200 and confirmed.json() == first.json()
+    changed = seeded_client.post(url + "/confirmation", json={**payload, "amount": "99"}, headers=keyed)
+    assert changed.status_code == 200 and changed.json() is None
+    assert first.is_success, first.text
     flows = seeded_db.scalars(select(Cashflow.id).order_by(Cashflow.id)).all()
     retry = seeded_client.post(url, headers=keyed, json=payload)
     assert retry.status_code == first.status_code and retry.json() == first.json()
@@ -594,3 +600,32 @@ def test_current_pool_and_reconciliation_share_cutoff(seeded_client, seeded_db, 
     for day, expected in [(today, 20), (tomorrow, 520)]:
         preview = seeded_client.get("/api/reconciliations/preview", params={"pool_id": 1, "reconciled_on": day}, headers=headers)
         assert Decimal(preview.json()["system_balance"]) == expected
+
+
+def test_transfer_confirmation_matches_committed_draft_without_writing(seeded_client, seeded_db, headers):
+    from app.domain.foundation import IdempotencyRecord
+
+    key = uuid4().hex
+    keyed = {**headers, "Idempotency-Key": key}
+    payload = {"source_pool_id": 1, "target_pool_id": 2, "amount": "10", "occurred_on": TODAY.isoformat()}
+    check = "/api/transfers/confirmation"
+    before = seeded_db.scalars(select(Cashflow.id).order_by(Cashflow.id)).all()
+    missing = seeded_client.post(check, headers=keyed, json=payload)
+    assert missing.status_code == 200 and missing.json() is None
+    assert seeded_db.scalar(select(IdempotencyRecord.id).where(IdempotencyRecord.key == key)) is None
+    assert seeded_db.scalars(select(Cashflow.id).order_by(Cashflow.id)).all() == before
+    created = seeded_client.post("/api/transfers", headers=keyed, json=payload)
+    assert created.status_code == 201
+    # seeded_client 共用禁用 autoflush 的测试会话，模拟生产请求结束时的落库。
+    seeded_db.flush()
+    seeded_db.expire_all()
+    denied = seeded_client.post(check, headers={**keyed, "X-Dev-User": "viewer"}, json=payload)
+    assert denied.status_code == 403
+    other = seeded_client.post(check, headers={**keyed, "X-Dev-User": "finance"}, json=payload)
+    assert other.status_code == 404  # 财务角色无权查看这对资金账户
+    for _ in range(2):
+        confirmed = seeded_client.post(check, headers=keyed, json=payload)
+        assert confirmed.status_code == 200 and confirmed.json() == created.json()
+    changed = seeded_client.post(check, headers=keyed, json={**payload, "amount": "11"})
+    assert changed.status_code == 200 and changed.json() is None
+    assert len(seeded_db.scalars(select(Cashflow.id)).all()) == len(before) + 2

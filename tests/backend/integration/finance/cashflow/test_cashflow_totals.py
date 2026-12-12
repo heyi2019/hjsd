@@ -438,6 +438,12 @@ def test_manual_cashflow_same_idempotency_key_replays_without_second_write(seede
                "category": "OPERATING", "amount": "17.25", "note": "幂等重试"}
     request_headers = {**headers, "Idempotency-Key": "cashflow-retry-1"}
     first = seeded_client.post("/api/cashflows", json=payload, headers=request_headers)
+    assert first.is_success, first.text
+    seeded_db.flush()
+    confirmed = seeded_client.post("/api/cashflows" + "/confirmation", json=payload, headers=request_headers)
+    assert confirmed.status_code == 200 and confirmed.json() == first.json()
+    changed = seeded_client.post("/api/cashflows" + "/confirmation", json={**payload, "amount": "99"}, headers=request_headers)
+    assert changed.status_code == 200 and changed.json() is None
     second = seeded_client.post("/api/cashflows", json=payload, headers=request_headers)
     assert first.status_code == second.status_code == 201
     assert first.json() == second.json()
@@ -454,6 +460,8 @@ def test_cashflow_idempotency_conflict_distinct_keys_and_missing_key(committed_f
                "category": "OPERATING", "amount": "17.25", "note": "独立提交"}
     one = {**headers, "Idempotency-Key": "submission-one"}
     first = client.post("/api/cashflows", json=payload, headers=one)
+    confirmed = client.post("/api/cashflows/confirmation", json=payload, headers=one)
+    assert confirmed.status_code == 200 and confirmed.json() == first.json()
     conflict = client.post("/api/cashflows", json={**payload, "amount": "18"}, headers=one)
     other = client.post("/api/cashflows", json=payload, headers={**headers, "Idempotency-Key": "submission-two"})
     missing = client.post("/api/cashflows", json=payload, headers=headers)
@@ -472,6 +480,8 @@ def test_cashflow_failed_request_does_not_consume_key(committed_finance_client, 
                "category": "OPERATING", "amount": "0", "note": "失败重试"}
     request_headers = {**headers, "Idempotency-Key": "failed-submission"}
     assert client.post("/api/cashflows", json=payload, headers=request_headers).status_code == 422
+    unconfirmed = client.post("/api/cashflows/confirmation", json=payload, headers=request_headers)
+    assert unconfirmed.status_code == 200 and unconfirmed.json() is None
     success = client.post("/api/cashflows", json={**payload, "amount": "12"}, headers=request_headers)
     assert success.status_code == 201, success.text
     with Session(engine) as session:
@@ -519,6 +529,11 @@ def test_cashflow_idempotency_scopes_user_and_rechecks_current_pool_access(seede
     payload = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "IN",
                "category": "OPERATING", "amount": "17", "note": "用户隔离"}
     first = seeded_client.post("/api/cashflows", json=payload, headers=token(101, [1]))
+    seeded_db.flush()
+    check = "/api/cashflows/confirmation"
+    foreign = seeded_client.post(check, json=payload, headers=token(102, [1]))
+    assert foreign.status_code == 200 and foreign.json() is None
+    assert seeded_client.post(check, json=payload, headers=token(101, [])).status_code == 404
     other = seeded_client.post("/api/cashflows", json={**payload, "amount": "18"}, headers=token(102, [1]))
     revoked = seeded_client.post("/api/cashflows", json=payload, headers=token(101, []))
     assert first.status_code == other.status_code == 201

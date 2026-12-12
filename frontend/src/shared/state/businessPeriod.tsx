@@ -62,8 +62,15 @@ function usePeriodState(): PeriodState {
     load();
     window.addEventListener(PERIOD_CHANGED, changed);
     window.addEventListener("focus", onFocus);
+    window.addEventListener("erp:connection-restored", onFocus);
     const timer = window.setInterval(() => setToday(dayjs().format("YYYY-MM-DD")), 60_000);
-    return () => { cancelled = true; window.removeEventListener(PERIOD_CHANGED, changed); window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
+    return () => {
+      cancelled = true;
+      window.removeEventListener(PERIOD_CHANGED, changed);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("erp:connection-restored", onFocus);
+      window.clearInterval(timer);
+    };
   }, [retryCount]);
   // 稳定 state 对象与 action 引用：Provider value 在无关渲染时保持同一引用，
   // 避免 4 个页面级消费者（含 keep-alive 隐藏页）连同子树整棵重渲染。

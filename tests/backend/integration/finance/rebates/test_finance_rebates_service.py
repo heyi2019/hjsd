@@ -703,6 +703,12 @@ def test_rebate_retry_with_same_key_returns_original_record(seeded_db, seeded_cl
     payload = {"source_order_id": order_id, "rebate_type": "SELL", "amount": "30", "collected_on": TODAY.isoformat()}
     request_headers = {**headers, "Idempotency-Key": "rebate-retry-test"}
     first = seeded_client.post("/api/rebates", json=payload, headers=request_headers)
+    assert first.is_success, first.text
+    seeded_db.flush()
+    confirmed = seeded_client.post("/api/rebates" + "/confirmation", json=payload, headers=request_headers)
+    assert confirmed.status_code == 200 and confirmed.json() == first.json()
+    changed = seeded_client.post("/api/rebates" + "/confirmation", json={**payload, "amount": "99"}, headers=request_headers)
+    assert changed.status_code == 200 and changed.json() is None
     second = seeded_client.post("/api/rebates", json=payload, headers=request_headers)
     assert first.status_code == second.status_code == 201
     assert first.json()["id"] == second.json()["id"]

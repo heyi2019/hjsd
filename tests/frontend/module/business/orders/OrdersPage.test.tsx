@@ -245,7 +245,8 @@ describe("OrdersPage：四类订单台账", () => {
       await waitFor(() => expect(api).toHaveBeenLastCalledWith(expect.objectContaining({
         mine: true, trade_date_from: "2026-11-16", trade_date_to: "2026-12-15",
       })));
-      const query = vi.mocked(api).mock.calls.at(-1)?.[0];
+      const calls = vi.mocked(api).mock.calls;
+      const query = calls[calls.length - 1]?.[0];
       expect(query).not.toHaveProperty("keyword");
       expect(query).not.toHaveProperty("game_type");
     }

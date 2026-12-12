@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
-from app.shared.idempotency import reserve_idempotency, complete_idempotency
+from app.shared.idempotency import confirmed_response, reserve_idempotency, complete_idempotency
 from app.core.database import get_db
 from app.core.schemas import MAX_DATABASE_ID, PageOut
 from app.core.errors import NotFound, Validation
@@ -64,6 +64,27 @@ def page_deposits(
         for item in items
     ]
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
+
+
+
+@router.post("/deposits/confirmation", response_model=DepositOut | None)
+def confirm_create_deposit(
+    payload: DepositCreate,
+    db: Session = Depends(get_db),
+    user: CurrentUser = post_deposit,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+) -> DepositOut | None:
+    if not user.can_see_pool(payload.pool_id):
+        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
+    saved = confirmed_response(
+        db, user_id=user.id, scope="deposits", key=idempotency_key, payload=payload,
+    )
+    if saved is None:
+        return None
+    current = db.get(Deposit, saved["id"])
+    if current is None or not user.can_see_pool(current.pool_id):
+        raise NotFound("押金不存在")
+    return _deposit_replay_out(saved, db, user)
 
 
 @router.post("/deposits", response_model=DepositOut, status_code=201)
@@ -167,6 +188,26 @@ def delete_deposit(
     finance_delete_deposit(db, deposit_id, actor=_actor(user), user=user)
 
 
+
+@router.post("/deposits/{deposit_id}/returns/confirmation", response_model=DepositOut | None)
+def confirm_return_deposit(
+    deposit_id: int,
+    payload: DepositReturn,
+    db: Session = Depends(get_db),
+    user: CurrentUser = post_deposit,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+) -> DepositOut | None:
+    deposit = db.get(Deposit, deposit_id)
+    if deposit is None or not user.can_see_pool(deposit.pool_id):
+        raise NotFound("押金不存在", details={"deposit_id": deposit_id})
+    saved = confirmed_response(
+        db, user_id=user.id, scope=f"deposits/{deposit_id}/returns", key=idempotency_key, payload=payload,
+    )
+    if saved is None:
+        return None
+    return _deposit_replay_out(saved, db, user)
+
+
 @router.post("/deposits/{deposit_id}/returns", response_model=DepositOut)
 def return_deposit(
     deposit_id: int,
@@ -217,6 +258,26 @@ def cancel_deposit(
         user=user,
     )
     return _deposit_out(item, db, user=user)
+
+
+
+@router.post("/deposits/{deposit_id}/losses/confirmation", response_model=CashflowOut | None)
+def confirm_lose_deposit(
+    deposit_id: int,
+    payload: DepositLoss,
+    db: Session = Depends(get_db),
+    user: CurrentUser = post_deposit,
+    *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+) -> CashflowOut | None:
+    deposit = db.get(Deposit, deposit_id)
+    if deposit is None or not user.can_see_pool(deposit.pool_id):
+        raise NotFound("押金不存在", details={"deposit_id": deposit_id})
+    saved = confirmed_response(
+        db, user_id=user.id, scope=f"deposits/{deposit_id}/losses", key=idempotency_key, payload=payload,
+    )
+    if saved is None:
+        return None
+    return CashflowOut.model_validate(saved)
 
 
 @router.post("/deposits/{deposit_id}/losses", response_model=CashflowOut)

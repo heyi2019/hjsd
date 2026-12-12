@@ -1,5 +1,6 @@
 import { Form } from "antd";
 import { useEffect, useState } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ordersApi } from "../../shared/api/orders-api/orders";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
@@ -30,6 +31,7 @@ async function findSourceOrders(keyword: string, isCurrent: () => boolean) {
 }
 
 export function DepositSourceOrderField() {
+  const mobile = useH5Viewport();
   const form = Form.useFormInstance();
   const value = Form.useWatch<number | undefined>("source_order_id", form);
   const [open, setOpen] = useState(false);
@@ -56,6 +58,7 @@ export function DepositSourceOrderField() {
     <CfgItem name="source_order_id" fixedLabel="来源订单编号"
       extra={options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
       <Select showSearch allowClear filterOption={false} placeholder="输入订单编号搜索"
+        placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
         onOpenChange={setOpen} onSearch={options.search} loading={options.loading}
         notFoundContent={options.loading ? "正在搜索…" : options.error ? "订单搜索失败" : "未找到匹配的订单"}
         options={options.rows.map((row) => ({ value: row.id, label: row.order_no }))}

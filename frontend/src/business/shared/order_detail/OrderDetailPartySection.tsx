@@ -1,6 +1,7 @@
 import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { Descriptions, Input, Space } from "antd";
 import { useMemo } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { OrderDraft } from "./editing/editor-types";
 import type { PartyAddition } from "./editing/editor-types";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
@@ -30,6 +31,7 @@ export function OrderDetailPartySection({
   onOrderExtraChange?: (key: string, value: unknown) => void;
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
 }) {
+  const mobile = useH5Viewport();
   const {
     order, customerRoles, counterpartyRole, customers, counterparties,
     customersReady, customersError, retryCustomers, searchCustomers,
@@ -86,6 +88,7 @@ export function OrderDetailPartySection({
                 <span className="order-detail__party-label">{label}</span>
                 <Select
                   mode="multiple"
+                  placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
                   virtual={customers.length > 100}
                   popupMatchSelectWidth={customers.length > 100}
                   showSearch
@@ -128,6 +131,7 @@ export function OrderDetailPartySection({
                 <span className="order-detail__party-label">合作方</span>
                 <Select
                   mode="multiple"
+                  placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
                   virtual={counterparties.length > 100}
                   popupMatchSelectWidth={counterparties.length > 100}
                   showSearch

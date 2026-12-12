@@ -78,6 +78,18 @@ async function changeAndFlushPartySearch(input: HTMLElement, value: string, clea
 }
 
 describe("OrderDetail", () => {
+  it.each([["HS", "选择卖家", "新建卖家"], ["TH", "选择合作方", "新建合作方"]])("手机编辑 %s 参与方时向上显示搜索入口", async (orderType, selectName, createName) => {
+    const originalMatchMedia = vi.mocked(window.matchMedia).getMockImplementation()!;
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...originalMatchMedia(query), matches: query.includes("max-width: 640px") }));
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
+    const select = await screen.findByRole("combobox", { name: selectName });
+    await waitFor(() => expect(select).toBeEnabled());
+    await userEvent.type(select, "测试名称");
+    const create = await screen.findByRole("button", { name: `${createName}：测试名称` });
+    expect(create.closest(".ant-select-dropdown")).toHaveClass("ant-select-dropdown-placement-topLeft");
+  });
+
   it("未显式传订单 ID 时使用库存来源订单编辑参与方", async () => {
     const sourceAccount = { ...account, source_order_id: 22, source_order_no: "HS0022" } as Account;
     const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;

@@ -8,6 +8,7 @@ import { Form } from "antd";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useDepositSettlementActions } from "@/finance/deposits/useDepositSettlementActions";
 import { useDepositActions } from "@/finance/deposits/useDepositActions";
+import { DepositSourceOrderField } from "@/finance/deposits/DepositSourceOrderField";
 import { usePartyOptionSearch } from "@/shared/forms/party-input/usePartyOptionSearch";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { depositsApi } from "@/shared/api/deposits.api";
@@ -61,6 +62,24 @@ async function changeAndFlushPartySearch(input: HTMLElement, value: string) {
 }
 
 describe("FinancePage：押金占用", () => {
+  it("手机搜索来源订单时向上显示结果并能选择", async () => {
+    const originalMatchMedia = vi.mocked(window.matchMedia).getMockImplementation()!;
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...originalMatchMedia(query), matches: query.includes("max-width: 640px") }));
+    vi.mocked(ordersApi.listPage).mockResolvedValue({ items: [{ id: 782, order_no: "HS1042" }], total: 1, limit: 20, offset: 0 } as never);
+    try {
+      renderLight(<Form><DepositSourceOrderField /></Form>, { user: "admin" });
+      const select = screen.getByRole("combobox", { name: "来源订单编号" });
+      await ui.click(select);
+      await changeAndFlushPartySearch(select, "HS1042");
+      const option = await screen.findByRole("option", { name: "HS1042" });
+      expect(option.closest(".ant-select-dropdown")).toHaveClass("ant-select-dropdown-placement-topLeft");
+      await ui.click(option);
+      expect(select.closest(".ant-select")).toHaveTextContent("HS1042");
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   it("已结清工作室押金可补关联合作方", async () => {
     vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], ledger_type: "STUDIO", counterparty_id: null, counterparty_no: null, status: "RETURNED", available_actions: [] }] as never);
     vi.mocked(counterpartiesApi.options).mockResolvedValue([{ id: 23, counterparty_no: "CP0023", display_name: "合作方甲" }]);

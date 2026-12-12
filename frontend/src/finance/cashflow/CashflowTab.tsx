@@ -1,3 +1,4 @@
+import { studioCategories } from "../shared/studioCategories";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
@@ -88,18 +89,14 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   // value 用 category 原文，与后端精确匹配（Cashflow.category == category）对齐。
   const studioExpenseItems = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
   const studioIncomeItems = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET);
+  const studio = studioCategories(studioExpenseItems ?? [], studioIncomeItems ?? []);
+  const businessCodes = new Set(ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(item => item.value));
   const cashflowCategoryOptions = [
-    {
-      label: "业务类别",
-      options: ACTIVE_CASHFLOW_CATEGORY_OPTIONS,
-    },
-    {
-      label: "工作室类别",
-      options: [
-        ...(studioExpenseItems ?? []).map((item) => ({ value: item.value, label: item.label })),
-        ...(studioIncomeItems ?? []).map((item) => ({ value: item.value, label: item.label })),
-      ],
-    },
+    { label: "业务类别", options: ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(item => {
+      const other = studio.options.find(option => option.value === item.value);
+      return other && other.label !== item.label ? { ...item, label: item.label + " / " + other.label } : item;
+    }) },
+    { label: "工作室类别", options: studio.options.filter(item => !businessCodes.has(item.value)) },
   ];
   const cashflowColumns: ColumnsType<Cashflow> = [
     { title: "账簿", dataIndex: "ledger_type", render: (v: string) => LEDGER_TYPE_LABEL[v] ?? v },
@@ -108,7 +105,12 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
     { title: "流水号", dataIndex: "flow_no" },
     { title: "日期", dataIndex: "occurred_on" },
     { title: "建立时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
-    { title: "类别", dataIndex: "category", render: (v: string) => CASHFLOW_CATEGORY_LABEL[v] ?? studioExpenseItems?.find((item) => item.value === v)?.label ?? studioIncomeItems?.find((item) => item.value === v)?.label ?? v },
+    { title: "类别", dataIndex: "category", render: (v: string, row) => {
+      if (row.ledger_type === "STUDIO" && row.source_type === "MANUAL" && row.entry_source !== "PAYROLL") {
+        return studio.label(v, row.direction) ?? CASHFLOW_CATEGORY_LABEL[v] ?? v;
+      }
+      return CASHFLOW_CATEGORY_LABEL[v] ?? v;
+    } },
     {
       title: "核算属性",
       dataIndex: "accounting_attribute",

@@ -8,6 +8,9 @@ import { FinancePage } from "@/finance/FinancePage";
 import { useFinanceResources } from "@/finance/controller/useFinanceResources";
 import { useCashflowResources } from "@/finance/cashflow/useCashflowResources";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
+import { optionSetsApi } from "@/shared/api/options.api";
+import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { OPTION_SET_SEED } from "@fixtures/optionSetsSeed";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";
 
 vi.mock("@/shared/api/cashflows.api");
@@ -50,6 +53,27 @@ describe("FinancePage：资金流水", () => {
     await act(async () => { await reload(); });
     expect(cashflowsApi.list).not.toHaveBeenCalled();
   });
+  it("资金明细按收支方向展示工作室科目并按共用编码筛选", async () => {
+    clearOptionSetsCache();
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
+      ...OPTION_SET_SEED.filter(set => !["STUDIO_EXPENSE_ITEM", "STUDIO_INCOME_ITEM"].includes(set.code)),
+      { code: "STUDIO_EXPENSE_ITEM", options: [{ value: "rent", label: "房租支出" }] },
+      { code: "STUDIO_INCOME_ITEM", options: [{ value: "rent", label: "转租收入" }] },
+    ] } as never);
+    vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([
+      { ...cashflows[0], ledger_type: "STUDIO", source_type: "MANUAL", flow_no: "ZC00801", category: "rent", direction: "OUT" },
+      { ...cashflows[1], ledger_type: "STUDIO", source_type: "MANUAL", flow_no: "SR00802", category: "rent", direction: "IN" },
+    ]));
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    const expenseRow = (await screen.findByText("ZC00801")).closest("tr");
+    await waitFor(() => expect(expenseRow).toHaveTextContent("房租支出"));
+    expect(screen.getByText("SR00802").closest("tr")).toHaveTextContent("转租收入");
+    await ui.click(screen.getByRole("combobox", { name: "流水中类别筛选" }));
+    await ui.click(await screen.findByText("房租支出 / 转租收入"));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ category: "rent" })));
+  });
+
   it("分期取消退款显示退款类别及来源", async () => {
     vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([
       { ...cashflows[0], flow_no: "ZC-REFUND", category: "REFUND", accounting_attribute: "REFUND", source: "INSTALLMENT", source_type: "INSTALLMENT", direction: "OUT" },

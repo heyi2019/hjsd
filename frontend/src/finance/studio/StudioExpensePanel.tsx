@@ -14,6 +14,7 @@ import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { formatDateTimeMinute } from "../../shared/lib/format";
+import { studioCategories } from "../shared/studioCategories";
 import { FUND_FLOW_SOURCE_LABEL, STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEM_SET } from "../../shared/lib/labels";
 import { useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import { DataTable,
@@ -49,9 +50,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const netTotal = summary?.net ?? "0.00";
   const flowCount = summary?.count ?? 0;
   const summaryUnavailable = loading || Boolean(error) || !summary;
-  const categoryOptions = Array.from(
-    new Map([...(expenseHistory ?? expenseItems), ...(incomeHistory ?? incomeItems)].map((item) => [item.value, { value: item.value, label: item.label }])).values(),
-  );
+  const categories = studioCategories(expenseHistory ?? expenseItems, incomeHistory ?? incomeItems);
 
   const { can } = useSession();
   const columns: ColumnsType<Cashflow> = [
@@ -70,7 +69,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     },
     { title: "科目", dataIndex: "category", render: (value: string, row) => {
       if (row.source === "REVERSAL" && value === "REVERSAL") return "冲销";
-      return [...(expenseHistory ?? expenseItems), ...(incomeHistory ?? incomeItems)].find((item) => item.value === value)?.label ?? value;
+      return categories.label(value, row.direction) ?? value;
     } },
     {
       title: "金额",
@@ -132,7 +131,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
               allowClear
               value={category}
               placeholder="全部科目"
-              options={categoryOptions}
+              options={categories.options}
               onChange={setCategory}
             />
             <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />

@@ -282,15 +282,20 @@ describe("StudioExpensePanel：工作室支出", () => {
   });
   it("历史支出科目删除后仍显示归档名称", async () => {
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
-      ...OPTION_SET_SEED.map((set) => set.code === "STUDIO_EXPENSE_ITEM" ? { ...set, options: [] } : set),
+      ...OPTION_SET_SEED.filter(set => !["STUDIO_EXPENSE_ITEM", "STUDIO_INCOME_ITEM"].includes(set.code)),
+      { code: "STUDIO_EXPENSE_ITEM", options: [] },
+      { code: "STUDIO_INCOME_ITEM", options: [{ value: "expense_01", label: "转租收入" }] },
       { code: "OPTION_ITEM_ARCHIVE", options: [{ value: "STUDIO_EXPENSE_ITEM:expense_01", label: "原房租" }] },
     ] } as never);
     vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([
       { ...expenseFlows[0], category: "expense_01" },
+      { ...expenseFlows[1], category: "expense_01", direction: "IN" },
     ] as never));
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     const row = (await screen.findByText("CF-001")).closest("tr")!;
     expect(within(row).getByText("原房租")).toBeInTheDocument();
+    const income = screen.getByText("CF-002").closest("tr")!;
+    expect(within(income).getByText("转租收入")).toBeInTheDocument();
   });
   it("翻页时加载后端对应页的流水", async () => {
     vi.mocked(studioExpensesApi.summary).mockImplementation(async (params) =>

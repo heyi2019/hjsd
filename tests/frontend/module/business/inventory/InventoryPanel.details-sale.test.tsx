@@ -64,6 +64,42 @@ async function createBuyer(user: ReturnType<typeof userEvent.setup>, name: strin
 
 // 原 InventoryConsignmentModal.test.tsx：只读 executionDetail，「已上架记录」的平台名来源（L234）
 
+it.each(["modern", "unavailable", "rejected", "failed"] as const)("账号复制在 %s 环境下正确反馈", async (mode) => {
+  const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  const execDescriptor = Object.getOwnPropertyDescriptor(document, "execCommand");
+  const writeText = vi.fn().mockImplementation(() => mode === "rejected" ? Promise.reject(new Error("denied")) : Promise.resolve());
+  const copy = vi.fn(() => {
+    expect((document.activeElement as HTMLTextAreaElement).value).toBe("测试账号");
+    return mode !== "failed";
+  });
+  const success = vi.spyOn(appMessage, "success").mockImplementation(() => undefined as never);
+  const error = vi.spyOn(appMessage, "error").mockImplementation(() => undefined as never);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: mode === "modern" || mode === "rejected" ? { writeText } : undefined });
+  Object.defineProperty(document, "execCommand", { configurable: true, value: copy });
+  try {
+    renderLight(<OrderDetailProfileSection meta={{ sourceOrderNo: "HS-2026-0001" } as never}
+      detail={{ orders: [{ order_no: "HS-2026-0001", order_type: "HS" }] } as never}
+      account={{ ...accounts[0], game_account: "测试账号" } as Account} />);
+    fireEvent.click(await screen.findByRole("button", { name: "复制游戏账号 / 产品" }));
+    if (mode === "failed") {
+      await waitFor(() => expect(error).toHaveBeenCalledWith("复制游戏账号 / 产品失败，请长按内容手动复制"));
+      expect(success).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(success).toHaveBeenCalledWith("游戏账号 / 产品已复制"));
+      expect(copy).toHaveBeenCalledTimes(mode === "modern" ? 0 : 1);
+      if (mode === "modern" || mode === "rejected") expect(writeText).toHaveBeenCalledWith("测试账号");
+    }
+    expect(document.querySelector("textarea[readonly]")).toBeNull();
+  } finally {
+    if (clipboardDescriptor) Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
+    else delete (navigator as { clipboard?: Clipboard }).clipboard;
+    if (execDescriptor) Object.defineProperty(document, "execCommand", execDescriptor);
+    else delete (document as { execCommand?: typeof document.execCommand }).execCommand;
+    success.mockRestore();
+    error.mockRestore();
+  }
+});
+
 
 it("订单账号信息按草稿顺序展示业务操作人并标识未知员工", async () => {
   renderLight(<OrderDetailProfileSection meta={{ sourceOrderNo: "HS-2026-0001" } as never}

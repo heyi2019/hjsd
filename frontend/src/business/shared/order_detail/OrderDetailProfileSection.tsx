@@ -52,19 +52,40 @@ const BUSINESS_OPERATOR_LABELS: Record<string, string> = {
   DG: "代挂操作人",
 };
 
+function copyWithSelection(value: string): boolean {
+  const input = document.createElement("textarea");
+  input.value = value;
+  input.readOnly = true;
+  input.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  document.body.appendChild(input);
+  try {
+    input.focus();
+    input.select();
+    input.setSelectionRange(0, input.value.length);
+    return document.execCommand("copy");
+  } finally {
+    input.remove();
+  }
+}
+
 function CopyableProfileValue({ label, value }: { label: string; value: string }) {
   const canCopy = value !== "-" && value.trim().length > 0;
 
   const copy = async () => {
-    if (!canCopy || !navigator.clipboard?.writeText) {
-      appMessage.error("当前环境不支持复制");
-      return;
-    }
+    if (!canCopy) return;
     try {
-      await navigator.clipboard.writeText(value);
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(value);
+        } catch {
+          if (!copyWithSelection(value)) throw new Error("copy failed");
+        }
+      } else if (!copyWithSelection(value)) {
+        throw new Error("copy failed");
+      }
       appMessage.success(`${label}已复制`);
     } catch {
-      appMessage.error(`复制${label}失败`);
+      appMessage.error(`复制${label}失败，请长按内容手动复制`);
     }
   };
 

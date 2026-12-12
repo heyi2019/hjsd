@@ -1,11 +1,10 @@
-import { PermissionButton } from "../../shared/ui/PermissionButton";
+import { HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Input, Space, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { wechatApi, type WechatAnalysis, type WechatMessage } from "../../shared/api/wechat.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { HelpHint } from "../../shared/ui/HelpHint";
 
 type Props = { conversationId: number; selectedIds: number[]; canManage: boolean; onConfirmed: () => void; displaySender: (sender: string) => string };
 export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, onConfirmed, displaySender }: Props) {

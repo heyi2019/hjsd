@@ -1,4 +1,4 @@
-import { PermissionButton } from "../../shared/ui/PermissionButton";
+import { HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -6,7 +6,6 @@ import { wechatApi, type WechatBatch } from "../../shared/api/wechat.api";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
-import { HelpHint } from "../../shared/ui/HelpHint";
 
 export function WechatBatchAnalysis({ conversationIds, enabled, onComplete }: { conversationIds: number[]; enabled: boolean; onComplete?: () => void }) {
   const [tasks, setTasks] = useState<WechatBatch[]>([]); const [error, setError] = useState("");

@@ -1,10 +1,10 @@
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
+import { HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Checkbox, Input, Space, Typography } from "antd";
 import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { collectorBridge, type CollectorJob, type CollectorSession } from "../../shared/api/wechatCollector.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { PermissionButton } from "../../shared/ui/PermissionButton";
-import { HelpHint } from "../../shared/ui/HelpHint";
 import "./WechatCollectorControls.css";
 import { WechatCollectorDownloads } from "./WechatCollectorDownloads";
 
@@ -41,7 +41,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
   const [availability, setAvailability] = useState<"checking" | "available" | "unavailable">("checking");
   const [waiting, setWaiting] = useState(false);
   const action = useAsyncAction();
-  const generation = useRef(0);
+  const generation = useLatestRequest();
   const launchWait = useRef<AbortController | null>(null);
   const notified = useRef(false);
   const onCompleteRef = useRef(onComplete); onCompleteRef.current = onComplete;
@@ -57,12 +57,12 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
     onSenderNamesChange({ account: currentAccount, names });
   }, [session, account, accounts, sessions, senderLookup, resolvedNames, onSenderNamesChange]);
   const command = useCallback(async <T,>(token: string, name: string, data?: object): Promise<T> => {
-    const version = generation.current;
+    const version = generation.current();
     try {
       return data === undefined ? await collectorBridge.command<T>(token, name) : await collectorBridge.command<T>(token, name, data);
     } catch (error) {
-      if (collectorBridge.isUnavailable(error) && version === generation.current) {
-        generation.current += 1;
+      if (collectorBridge.isUnavailable(error) && generation.isCurrent(version)) {
+        generation.invalidate();
         launchWait.current?.abort(); launchWait.current = null;
         setSession(""); setCollectorVersion(""); setAccounts([]); setAccount(""); setSessions([]); setSelected([]); setUnsupportedGroups(0);
         setAutoEnabled(false); setJob(null); setWaiting(false);
@@ -85,11 +85,11 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
     void collectorBridge.probe(controller.signal).then((available) => {
       if (!controller.signal.aborted) setAvailability(available ? "available" : "unavailable");
     }).catch(() => { if (!controller.signal.aborted) setAvailability("unavailable"); });
-    return () => { generation.current += 1; controller.abort(); launchWait.current?.abort(); };
+    return () => { generation.invalidate(); controller.abort(); launchWait.current?.abort(); };
   }, []);
   const connect = async () => {
     if (action.isPending() || availability === "checking") return;
-    const version = ++generation.current;
+    const version = generation.start();
     setConnectionFailed(false);
     const controller = new AbortController();
     launchWait.current = controller;
@@ -118,25 +118,25 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         } catch (error) {
           if (!(error instanceof Error && error.message === "不支持的操作")) throw error;
         }
-        if (version !== generation.current || controller.signal.aborted) return;
+        if (!generation.isCurrent(version) || controller.signal.aborted) return;
         setAvailability("available"); setSession(token); setCanUpdate(supportsUpdate); setCollectorVersion(collectorVersion); setAccounts(result.accounts); setAccount(result.accounts.length === 1 ? result.accounts[0].wxid : "");
         setSessions([]); setSelected([]); setUnsupportedGroups(0); setScopeMessage(""); setJob(current.status === "IDLE" && !auto.enabled ? null : current); setAutoEnabled(auto.enabled); setAutoMinutes(auto.minutes ?? 15); setPollError("");
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (version === generation.current) setConnectionFailed(true);
+        if (generation.isCurrent(version)) setConnectionFailed(true);
         if (collectorBridge.isUnavailable(error) || error instanceof TypeError || (error instanceof DOMException && error.name === "AbortError")) {
-          if (version === generation.current) setAvailability("unavailable");
+          if (generation.isCurrent(version)) setAvailability("unavailable");
           throw new Error("助手连接中断，请重新点击“连接微信”。");
         }
         throw error;
       } finally {
-        if (version === generation.current) { setWaiting(false); launchWait.current = null; }
+        if (generation.isCurrent(version)) { setWaiting(false); launchWait.current = null; }
       }
     });
   };
   const cancelConnect = () => { launchWait.current?.abort(); setWaiting(false); };
   const read = async () => {
-    const version = generation.current;
+    const version = generation.current();
     await action.run(async () => {
       let result: { sessions: CollectorSession[]; unsupported_count?: number };
       try {
@@ -145,7 +145,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         if (sessionLimit !== "all" && error instanceof Error && error.message === "不支持的操作") throw new Error("当前助手版本不支持按数量读取，请更新采集助手后重试。");
         throw error;
       }
-      if (version !== generation.current) return;
+      if (!generation.isCurrent(version)) return;
       setSessions(result.sessions.filter((item) => {
         const id = item.username.toLowerCase();
         return !id.startsWith("gh_") && !["brandsessionholder", "brandservicesessionholder", "@placeholder_foldgroup", "filehelper", "weixin", "fmessage", "newsapp", "medianote", "floatbottle", "qmessage", "tmessage", "qqmail", "mphelper", "cmb4008205555"].includes(id);
@@ -153,55 +153,55 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
     });
   };
   const restoreScope = async () => {
-    const version = generation.current;
+    const version = generation.current();
     await action.run(async () => {
       const result = await command<{ chats: string[]; remaining: number }>(session, "restore_scope");
-      if (version !== generation.current) return;
+      if (!generation.isCurrent(version)) return;
       const chats = result.chats.filter((chat) => !chat.startsWith("gh_"));
       setSelected(chats); setScopeMessage(chats.length === result.chats.length ? `已恢复 ${chats.length} 个会话，其中 ${result.remaining} 个未完成；请核对后同步。` : `已恢复 ${chats.length} 个业务会话，公众号已排除；请核对后同步。`);
     });
   };
   const initialize = async () => {
-    const version = generation.current;
+    const version = generation.current();
     await action.run(async () => {
       await command(session, "init_keys", { account });
-      if (version === generation.current) { notified.current = false; setPollError(""); setJob({ status: "RUNNING", message: "正在初始化微信连接" }); }
+      if (generation.isCurrent(version)) { notified.current = false; setPollError(""); setJob({ status: "RUNNING", message: "正在初始化微信连接" }); }
     });
   };
   const start = async () => {
-    const version = generation.current;
+    const version = generation.current();
     await action.run(async () => {
       await command(session, "sync", { account, chats: selected, since, incremental });
-      if (version === generation.current) { notified.current = false; setPollError(""); setJob({ status: "RUNNING", message: "正在同步" }); }
+      if (generation.isCurrent(version)) { notified.current = false; setPollError(""); setJob({ status: "RUNNING", message: "正在同步" }); }
     });
   };
   const toggleAuto = async () => {
-    const version = generation.current;
+    const version = generation.current();
     await action.run(async () => {
       if (autoEnabled) {
         await command(session, "auto_stop");
-        if (version === generation.current) setAutoEnabled(false);
+        if (generation.isCurrent(version)) setAutoEnabled(false);
       } else {
         await command(session, "auto_start", { account, chats: selected, since, incremental, minutes: autoMinutes });
-        if (version === generation.current) { setAutoEnabled(true); setJob({ status: "IDLE", message: "自动同步已开启，首次同步将在一个间隔后执行" }); }
+        if (generation.isCurrent(version)) { setAutoEnabled(true); setJob({ status: "IDLE", message: "自动同步已开启，首次同步将在一个间隔后执行" }); }
       }
     });
   };
   const respond = async (confirmed: boolean) => {
     const confirmation = job?.confirmation;
     if (!confirmation) return;
-    const version = generation.current;
-    await action.run(async () => { await command(session, "confirm_attachment", { id: confirmation.id, confirmed }); if (version === generation.current) setJob({ status: "RUNNING", message: "正在同步" }); });
+    const version = generation.current();
+    await action.run(async () => { await command(session, "confirm_attachment", { id: confirmation.id, confirmed }); if (generation.isCurrent(version)) setJob({ status: "RUNNING", message: "正在同步" }); });
   };
   const poll = useCallback(async () => {
-    const version = generation.current;
+    const version = generation.current();
     try {
       const current = await command<CollectorJob>(session, "job");
-      if (version !== generation.current) return;
+      if (!generation.isCurrent(version)) return;
       setJob(current); setPollError("");
       if (["RUNNING", "WAITING_CONFIRMATION"].includes(current.status)) notified.current = false;
       if (["COMPLETE", "PARTIAL", "FAILED"].includes(current.status) && !notified.current) { notified.current = true; onCompleteRef.current(); }
-    } catch { if (version === generation.current) setPollError("无法获取同步进度，请检查本机助手连接。") }
+    } catch { if (generation.isCurrent(version)) setPollError("无法获取同步进度，请检查本机助手连接。") }
   }, [session, command]);
   useEffect(() => {
     if (!session || !job || (!autoEnabled && !["RUNNING", "WAITING_CONFIRMATION"].includes(job.status))) return;

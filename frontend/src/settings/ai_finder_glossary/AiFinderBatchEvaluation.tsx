@@ -1,3 +1,4 @@
+import { useMountedRef } from "@/shared/hooks/useMountedRef";
 import { Alert, Checkbox, Popconfirm, Space } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -22,8 +23,8 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
   const [progress, setProgress] = useState({ completed: 0, total: 0, stopped: false });
   const busy = useRef(false);
   const stopped = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; stopped.current = true; }; }, []);
+  const mounted = useMountedRef();
+  useEffect(() => () => { stopped.current = true; }, []);
   const eligible = samples.filter((sample) => (sample.purpose === group || (group === "test" && sample.purpose === "eval")) && (sample.status === "approved" || sample.status === "legacy" || !sample.status));
   const available = eligible.filter((sample) => !(outcomes[sample.id]?.version === sample.version && outcomes[sample.id]?.result?.status === "success"));
   const chosen = available.filter((sample) => selected.includes(sample.id));

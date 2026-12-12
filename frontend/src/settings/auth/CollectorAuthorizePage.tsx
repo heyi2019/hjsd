@@ -1,9 +1,9 @@
+import { PermissionButton } from "@/shared/ui";
 import { Alert, Card, Typography } from "antd";
 import { useLocation } from "react-router-dom";
 import { wechatApi } from "../../shared/api/wechat.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useSession } from "../../shared/state/session";
-import { PermissionButton } from "../../shared/ui/PermissionButton";
 
 export function CollectorAuthorizePage({ onRedirect = (url) => window.location.assign(url) }: { onRedirect?: (url: string) => void }) {
   const { search } = useLocation();

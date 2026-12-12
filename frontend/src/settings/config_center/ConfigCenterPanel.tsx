@@ -1,5 +1,5 @@
+import { StatusTag } from "@/shared/ui";
 import { useState } from "react";
-import { StatusTag } from "../../shared/ui/index";
 import { PANEL_REGISTRY } from "../panels/panelRegistry";
 import { useConfigGroups } from "./useConfigGroups";
 import "./ConfigCenterPanel.css";

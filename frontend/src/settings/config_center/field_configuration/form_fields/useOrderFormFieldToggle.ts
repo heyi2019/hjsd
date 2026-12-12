@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useMountedRef } from "@/shared/hooks/useMountedRef";
+import { useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { orderFormFieldsApi } from "../../../../shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "../../../../shared/api/types/forms";
@@ -14,12 +15,8 @@ export function useOrderFormFieldToggle(
 ) {
   const session = useRequestSession(scope);
   const inFlight = useRef(new Set<number>());
-  const mounted = useRef(true);
+  const mounted = useMountedRef();
   const [pendingIds, setPendingIds] = useState<Set<number>>(() => new Set());
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
 
   const toggleRequired = async (row: OrderFormField, checked: boolean) => {
     if (inFlight.current.has(row.id)) return;

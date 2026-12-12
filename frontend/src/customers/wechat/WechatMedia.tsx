@@ -1,3 +1,4 @@
+import { PermissionButton } from "@/shared/ui";
 import { Alert, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -5,7 +6,6 @@ import { downloadBlob } from "../../shared/api/download";
 import { wechatApi, type RecognitionSettings, type WechatMessage } from "../../shared/api/wechat.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { PermissionButton } from "../../shared/ui/PermissionButton";
 import "./WechatMedia.css";
 
 type Item = { status: string; text: string | null };

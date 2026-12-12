@@ -1,7 +1,8 @@
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
+import { PermissionButton } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { PermissionButton } from "../../shared/ui/PermissionButton";
 
 type Platforms = { macos_arm64: boolean; windows_x64: boolean; macVersion: string; windowsVersion: string; macSigned: boolean; windowsSigned: boolean };
 
@@ -34,13 +35,13 @@ export function WechatCollectorDownloads({ currentVersion, onUpdate, blocked }: 
   const action = useAsyncAction();
   const install = useAsyncAction();
   const [queued, setQueued] = useState(false);
-  const generation = useRef(0);
-  useEffect(() => () => { generation.current += 1; }, []);
+  const generation = useLatestRequest();
+  useEffect(() => () => { generation.invalidate(); }, []);
   useEffect(() => {
     if (!currentVersion) return;
-    const request = ++generation.current;
+    const request = generation.start();
     void loadPlatforms().then(result => {
-      if (request === generation.current) setPlatforms(result);
+      if (generation.isCurrent(request)) setPlatforms(result);
     }).catch(() => { /* 自动检查失败时仍可手动重试 */ });
   }, [currentVersion]);
   const windows = /^Win/.test(navigator.platform);
@@ -51,20 +52,20 @@ export function WechatCollectorDownloads({ currentVersion, onUpdate, blocked }: 
   const automatic = onUpdate && (windows ? platforms?.windowsSigned : platforms?.macSigned);
   const startUpdate = async () => {
     if (!automatic || !onUpdate || blocked || queued || install.isPending()) return;
-    const request = generation.current;
+    const request = generation.current();
     await install.run(async () => {
       await onUpdate(latest);
-      if (request === generation.current) setQueued(true);
+      if (generation.isCurrent(request)) setQueued(true);
     });
   };
   const toggle = async () => {
     if (action.isPending()) return;
-    if (open) { generation.current += 1; setOpen(false); return; }
-    const version = ++generation.current;
+    if (open) { generation.invalidate(); setOpen(false); return; }
+    const version = generation.start();
     setOpen(true); setPlatforms(null);
     await action.run(async () => {
       const result = await loadPlatforms();
-      if (version === generation.current) setPlatforms(result);
+      if (generation.isCurrent(version)) setPlatforms(result);
     });
   };
   return <>

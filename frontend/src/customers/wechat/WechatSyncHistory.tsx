@@ -1,9 +1,9 @@
+import { PermissionButton } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { wechatApi, type WechatSyncTask } from "../../shared/api/wechat.api";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
-import { PermissionButton } from "../../shared/ui/PermissionButton";
 
 const PAGE_SIZE = 10;
 const STATUS: Record<string, string> = { RUNNING: "处理中", PENDING: "待同步", COMPLETE: "已完成", PARTIAL: "部分未完成", FAILED: "失败" };

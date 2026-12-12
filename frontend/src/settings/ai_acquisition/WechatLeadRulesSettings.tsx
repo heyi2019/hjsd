@@ -1,3 +1,4 @@
+import { HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Input, Space, Switch, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -5,8 +6,6 @@ import { wechatApi, type WechatBusinessRule, type WechatLeadRules } from "../../
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useSession } from "../../shared/state/session";
-import { PermissionButton } from "../../shared/ui/PermissionButton";
-import { HelpHint } from "../../shared/ui/HelpHint";
 
 type DraftRule = Omit<WechatBusinessRule, "keywords"> & { keywordText: string; persisted: boolean };
 const asDrafts = (rules: WechatBusinessRule[]): DraftRule[] => rules.map(({ keywords, ...rule }) => ({ ...rule, keywordText: keywords.join("，"), persisted: true }));

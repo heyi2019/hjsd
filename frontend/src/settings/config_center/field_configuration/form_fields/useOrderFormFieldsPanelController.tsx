@@ -1,3 +1,5 @@
+import { useMountedRef } from "@/shared/hooks/useMountedRef";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { Form } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { orderFormFieldsApi } from "../../../../shared/api/orders-api/order-form-fields";
@@ -48,11 +50,7 @@ export function useOrderFormFieldsPanelController({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [sectionFilter, setSectionFilter] = useState<string>("ALL");
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; };
-  }, []);
+  const mountedRef = useMountedRef();
   const activeTypeRef = useRef(activeType);
   activeTypeRef.current = activeType;
   const editingField = rows.find((row) => row.id === editingId) ?? null;
@@ -135,29 +133,29 @@ export function useOrderFormFieldsPanelController({
 
   // 切换业务类型会重新触发 load / loadSectionLabels；各自用独立请求序号丢弃过期
   // 响应，避免旧类型的数据后到覆盖新类型的字段与板块标题。
-  const loadSeqRef = useRef(0);
+  const loadSeqRef = useLatestRequest();
   const load = useCallback(async (code: string) => {
     if (!mountedRef.current || activeTypeRef.current !== code) return;
-    const seq = ++loadSeqRef.current;
+    const seq = loadSeqRef.start();
     rowsReadyRef.current = false;
     setRowsLoading(true);
     try {
       const rows = await orderFormFieldsApi.list(code, true);
-      if (seq !== loadSeqRef.current || activeTypeRef.current !== code) return;
+      if (!loadSeqRef.isCurrent(seq) || activeTypeRef.current !== code) return;
       if (!Array.isArray(rows)) throw new Error("字段配置数据不完整，请重新加载");
       setRows(rows);
       setRowsError(null);
       setError(null);
       rowsReadyRef.current = true;
     } catch (err) {
-      if (seq === loadSeqRef.current && activeTypeRef.current === code) setRowsError(normalizeError(err));
+      if (loadSeqRef.isCurrent(seq) && activeTypeRef.current === code) setRowsError(normalizeError(err));
     } finally {
-      if (mountedRef.current && seq === loadSeqRef.current && activeTypeRef.current === code) setRowsLoading(false);
+      if (mountedRef.current && loadSeqRef.isCurrent(seq) && activeTypeRef.current === code) setRowsLoading(false);
     }
   }, []);
 
   useEffect(() => () => {
-    loadSeqRef.current += 1;
+    loadSeqRef.invalidate();
   }, []);
 
   useEffect(() => {

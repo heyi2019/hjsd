@@ -6,8 +6,7 @@ import type { Customer } from "../../shared/api/types/customers";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
-import { ConfirmButton, PermissionButton, StatusTag } from "../../shared/ui";
-import { MoneyText } from "../../shared/ui/MoneyText";
+import { MoneyText, ConfirmButton, PermissionButton, StatusTag } from "../../shared/ui";
 
 type FieldConfigResource = ReturnType<typeof useOrderFormConfig>;
 

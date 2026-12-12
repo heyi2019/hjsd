@@ -1,5 +1,5 @@
+import { StatusTag } from "@/shared/ui";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import { StatusTag } from "@/shared/ui/index";
 import { H5NavLink, H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { SETTINGS_ITEMS } from "@/settings/configCatalog";
 import { PANEL_REGISTRY } from "@/settings/panels/panelRegistry";

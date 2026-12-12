@@ -1,6 +1,6 @@
+import { MoneyText } from "@/shared/ui";
 import { isValidElement } from "react";
 import type { ColumnsType } from "antd/es/table";
-import { MoneyText } from "@/shared/ui/MoneyText";
 
 /** 手机摘要使用原列的权限按钮和确认流程，利润来自当前列表页的服务端汇总。 */
 export function h5CustomerColumns<T>(

@@ -4,7 +4,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { orderFormFieldsApi } from "../../../../shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "../../../../shared/api/types/forms";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
-import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
+import { useLatestRequest, useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { DEFAULT_SECTION_ORDER, FIELD_SECTION_OPTIONS } from "./OrderFormFieldsPanel.fragments";
 
@@ -130,29 +130,29 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
   };
 
   // 板块标题（覆盖映射）以业务类型为单位从后端读取，与建单表单共享同一份配置。
-  const sectionLabelsSeqRef = useRef(0);
+  const sectionLabelsSeqRef = useLatestRequest();
   const loadSectionLabels = useCallback(async (code: string) => {
     if (activeTypeRef.current !== code) return;
-    const seq = ++sectionLabelsSeqRef.current;
+    const seq = sectionLabelsSeqRef.start();
     setSectionLoading(true);
     setSectionError(null);
     try {
       const labels = await orderFormFieldsApi.listSectionLabels(code);
-      if (seq !== sectionLabelsSeqRef.current || activeTypeRef.current !== code) return;
+      if (!sectionLabelsSeqRef.isCurrent(seq) || activeTypeRef.current !== code) return;
       if (!isSectionLabels(labels)) {
         throw new Error("板块标题数据不完整，请重新加载");
       }
       setSectionConfig({ scope: code, labels });
     } catch (err) {
-      if (seq === sectionLabelsSeqRef.current && activeTypeRef.current === code) {
+      if (sectionLabelsSeqRef.isCurrent(seq) && activeTypeRef.current === code) {
         setSectionConfig(null);
         setSectionError(normalizeError(err));
       }
     } finally {
-      if (seq === sectionLabelsSeqRef.current && activeTypeRef.current === code) setSectionLoading(false);
+      if (sectionLabelsSeqRef.isCurrent(seq) && activeTypeRef.current === code) setSectionLoading(false);
     }
   }, []);
-  useEffect(() => () => { sectionLabelsSeqRef.current += 1; }, []);
+  useEffect(() => () => { sectionLabelsSeqRef.invalidate(); }, []);
   useEffect(() => { void loadSectionLabels(activeType); }, [activeType, loadSectionLabels]);
 
   const resetSection = () => {

@@ -1,7 +1,7 @@
+import { HelpHint } from "@/shared/ui";
 import { Tabs } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { OptionDictionarySection } from "../../shared/OptionDictionarySection";
-import { HelpHint } from "../../../../shared/ui/HelpHint";
 
 const dictionaries = [
   { code: "INTERMEDIARY_PLATFORM", title: "经手平台" },

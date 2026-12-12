@@ -1,4 +1,5 @@
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
+import { HelpHint, DataTable, PermissionButton, Select } from "@/shared/ui";
 import { Alert, Checkbox, DatePicker, Input, Modal, Space, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
@@ -14,10 +15,6 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { useSession } from "../../shared/state/session";
-import { Select } from "../../shared/ui/Select";
-import { PermissionButton } from "../../shared/ui/PermissionButton";
-import { DataTable } from "../../shared/ui/DataTable";
-import { HelpHint } from "../../shared/ui/HelpHint";
 import { WechatAnalysisPanel } from "./WechatAnalysisPanel";
 import { WechatMedia } from "./WechatMedia";
 import { WechatBatchAnalysis } from "./WechatBatchAnalysis";

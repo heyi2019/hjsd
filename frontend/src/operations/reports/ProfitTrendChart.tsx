@@ -1,6 +1,6 @@
+import { HelpHint } from "@/shared/ui";
 /** 月度净利润趋势，金额只用于绘图定位，显示值仍使用报表原值。 */
 import type { MonthlyPnlRow } from "../../shared/api/types/reporting";
-import { HelpHint } from "../../shared/ui/HelpHint";
 import "./ProfitTrendChart.css";
 
 export function ProfitTrendChart({ rows }: { rows: MonthlyPnlRow[] }) {

@@ -1,3 +1,4 @@
+import { formatDateTimeMinute } from "@/shared/lib/format";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Alert, Card, Checkbox, Radio, Space, Typography } from "antd";
 import type { ImportHistory, ImportRow, ImportSection } from "../../shared/api/orderImport.api";
@@ -82,7 +83,7 @@ export function OrderImportPanel() {
         <DataTable<ImportHistory> className="settings-summary-records" h5Summary={["file_name", "imported_at", "status"]}
           size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
           page={1} pageSize={10} total={history.length} onPageChange={() => undefined} emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : "暂无导入记录"} scroll={{ x: 820 }} columns={[
-            { title: "导入时间", dataIndex: "imported_at", render: (value: string) => value.replace("T", " ").slice(0, 16) },
+            { title: "导入时间", dataIndex: "imported_at", render: (value: string) => formatDateTimeMinute(value) },
             { title: "文件", dataIndex: "file_name" },
             { title: "操作人", key: "actor", dataIndex: "actor_display_name", render: operatorDisplayName },
             { title: "处理结果", key: "result", render: (_, row) => `新建 ${row.created} · 更新 ${row.updated} · 跳过 ${row.skipped}` },

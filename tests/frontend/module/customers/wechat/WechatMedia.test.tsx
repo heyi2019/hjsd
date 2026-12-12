@@ -17,7 +17,7 @@ it("关闭识别且尚无转换版本时不显示原始附件下载", async () =
 
 it("关闭语音转写时提示关闭且不能发送识别请求", async () => {
   render(<WechatMedia message={{ id: 3, sent_at: 1, sender: "客户", kind: "voice", content: "[语音]" }} settings={{ voice_enabled: false, image_enabled: true }} canManage />);
-  expect(screen.getByText("语音转写已关闭")).toBeInTheDocument();
+  expect(await screen.findByText("语音转写已关闭")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "转写语音" })).not.toBeInTheDocument();
   expect(screen.queryByText("原始附件")).not.toBeInTheDocument();
   expect(wechatApi.transcribe).not.toHaveBeenCalled();

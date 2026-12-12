@@ -1,4 +1,4 @@
-import { installmentListFixture, ui, order1, order2, order3, orders, types, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
+import { installmentListFixture, ui, order1, order2, order3, orders, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import { MemoryRouter } from "react-router-dom";
@@ -22,7 +22,6 @@ import { profitAllocationApi } from "@/shared/api/profitAllocation.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { allFormFields } from "@fixtures/orderFormFieldsSeed";
 import { pageResponse } from "@fixtures/api-responses";
-import { today } from "@/shared/lib/format";
 import * as format from "@/shared/lib/format";
 import * as client from "@/shared/api/client";
 import type { Order } from "@/shared/api/types/orders";

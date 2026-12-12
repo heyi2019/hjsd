@@ -1,5 +1,5 @@
 /** OrderFormFieldsPanel 交互测试：挂载拉取、新增、行内必填开关、停用、删除、预置字段禁用。 */
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
@@ -7,10 +7,11 @@ import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "@/shared/api/types/forms";
-import { optionSet, optionSetList } from "@fixtures/api-responses";
+import { optionSet } from "@fixtures/api-responses";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
-import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { renderLight } from "@fixtures/render";
+import { OrderFormFieldsPanel } from "@/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -26,8 +27,6 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
-import { renderLight } from "@fixtures/render";
-import { OrderFormFieldsPanel } from "@/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),

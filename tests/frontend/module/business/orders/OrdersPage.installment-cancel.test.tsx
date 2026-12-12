@@ -1,16 +1,13 @@
-import { installmentListFixture, ui, order3 as sharedOrder3, orders, types, installment, openLedger, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
+import { installmentListFixture, ui, order3 as sharedOrder3, installment, openLedger, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
-import { OrdersPage } from "@/business/OrdersPage";
 
 import { installmentsApi } from "@/shared/api/installments.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { allFormFields } from "@fixtures/orderFormFieldsSeed";
 import { pageResponse } from "@fixtures/api-responses";
-import * as format from "@/shared/lib/format";
-import * as client from "@/shared/api/client";
 
 
 vi.mock("@/shared/api/cashflows.api");

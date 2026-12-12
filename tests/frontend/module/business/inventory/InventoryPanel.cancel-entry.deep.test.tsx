@@ -2,7 +2,6 @@ import { ui, inStockRow, openPanel, rowOf, clickOperation } from "@fixtures/inve
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
-import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { poolsApi } from "@/shared/api/pools.api";

@@ -4,10 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
 import { UnboundOrderDetail } from "@/business/orders/UnboundOrderDetail";
-import { useLedgerList } from "@/business/orders/ledger/useLedgerList";
 
 import { installmentsApi } from "@/shared/api/installments.api";
-const installmentListFixture = vi.fn<(params?: import("@/shared/api/installments.api").InstallmentListParams) => Promise<import("@/shared/api/types/installments").Installment[]>>();
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { ordersApi } from "@/shared/api/orders-api/orders";
@@ -16,10 +14,10 @@ import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { employeesApi } from "@/shared/api/org.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { stocksApi } from "@/shared/api/stocks.api";
-import { poolsApi } from "@/shared/api/pools.api";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse } from "@fixtures/api-responses";
+import { inventoryLedgerResponse, orderLedgerSummary, pageResponse } from "@fixtures/api-responses";
+const installmentListFixture = vi.fn<(params?: import("@/shared/api/installments.api").InstallmentListParams) => Promise<import("@/shared/api/types/installments").Installment[]>>();
 let ui: ReturnType<typeof userEvent.setup>;
 
 beforeEach(() => {

@@ -1,4 +1,4 @@
-import { installmentListFixture, installments, withBackendActions } from "@fixtures/installmentsPanelSetup";
+import { installmentListFixture, withBackendActions } from "@fixtures/installmentsPanelSetup";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
 import * as contractColumns from "@/business/installments/contractColumns";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";

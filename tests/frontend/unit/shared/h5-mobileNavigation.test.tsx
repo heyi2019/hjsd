@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { H5BackButton, H5NavLink, H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { H5NavLink, H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 
 /** 探针：显示当前 pathname 与父页 state，验证钻取导航与返回语义。 */

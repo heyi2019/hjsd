@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { onTestFinished, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { depositRows, deposits, pickSelect, ui } from "@fixtures/financePageSetup";
@@ -166,7 +166,7 @@ describe("FinancePage：押金占用", () => {
       const write = useAsyncAction();
       return { write, settlement: useDepositSettlementActions({ write, load: async () => { throw new Error("刷新失败"); } }) };
     });
-    renderLight(<><Form form={result.current.settlement.returnForm} /><Form form={result.current.settlement.lossForm} /></>);
+    render(<><Form form={result.current.settlement.returnForm} /><Form form={result.current.settlement.lossForm} /></>);
     act(() => action === "释放" ? result.current.settlement.openReturn(deposits[0] as never) : result.current.settlement.openLoss(deposits[0] as never));
     await act(async () => action === "释放"
       ? result.current.settlement.submitReturn({ amount: "10", released_on: "2026-12-01" })

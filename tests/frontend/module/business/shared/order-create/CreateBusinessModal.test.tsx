@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import * as client from "@/shared/api/client";
 import { CreateBusinessModal } from "@/business/shared/order-create/CreateBusinessModal";
-import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
 import { DgOrderSection } from "@/business/shared/order-create/dg/DgOrderSection";
 import { RecoveryAccountSection } from "@/business/shared/order-create/recovery/RecoveryAccountSection";
 import { DeliveryInfoSection } from "@/business/shared/forms/DeliveryInfoSection";
@@ -22,8 +21,7 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
-import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
-import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
+import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { useH5ModalSwipe } from "@h5/shared/hooks/useH5ModalSwipe";
 
 let ui: ReturnType<typeof userEvent.setup>;

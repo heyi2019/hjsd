@@ -3,21 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
-import { groupOperationEvents, OrderDetail } from "@/business/shared/order_detail/OrderDetail";
-import { buildOperationPlatformUsage, buildUnlistingOptions, createOperationPlatformOptions, OrderDetailOperationSection, resolveOperationEventContent } from "@/business/shared/order_detail/OrderDetailOperationSection";
-import { OrderDetailExecutionSection } from "@/business/shared/order_detail/OrderDetailExecutionSection";
-import { OrderDetailMoneyInput } from "@/business/shared/order_detail/OrderDetailMoneyInput";
-import { findCurrentSaleEvent } from "@/business/shared/order_detail/OrderDetailDeliverySection";
-import { buildCustomerOptions, getPartySelectionDelta, groupCustomerIdsByRole, mergePartySearch } from "@/business/shared/order_detail/party-selection";
-import type { OrderDetailMeta } from "@/business/shared/order_detail/OrderDetail.shared";
+import { OrderDetail } from "@/business/shared/order_detail/OrderDetail";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { ordersApi } from "@/shared/api/orders-api/orders";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { optionSetList } from "@fixtures/api-responses";
-import { renderApp, renderLight } from "@fixtures/render";
+import { renderApp } from "@fixtures/render";
 
 const account = {
   id: 1,
@@ -31,13 +24,6 @@ const account = {
   has_secondary: false,
   cost_amount: "100.00",
 } as unknown as Account;
-
-const emptyMeta: OrderDetailMeta = {
-  listedPlatform: "-", listedAt: "-", listedOperator: "-",
-  unlistedPlatform: "-", unlistedAt: "-", unlistedOperator: "-",
-  descriptionAt: "-", descriptionOperator: "-", imagesAt: "-", imagesOperator: "-",
-  accountDescription: "-", orderParties: null, orderExtras: [],
-};
 
 afterEach(async () => {
   await act(async () => {

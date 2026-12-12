@@ -14,10 +14,9 @@ import { Select } from "@/shared/ui";
 import { renderLight } from "@fixtures/render";
 import { splitFormExtra } from "@/business/shared/order-create/create/submit-helpers";
 import { CfgItem, CfgNestedItem, injectOptionsIfMissing } from "@/shared/forms/configurable-field/items";
-import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider, CustomFormField, resolveOptionItems } from "@/shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, SectionLabelsContext, sectionLabel, type FieldConfigMap } from "@/shared/forms/configurable-field/context";
-import { fieldLabel, isConditionActive, useConditionFieldValue, resolveRules } from "@/shared/forms/configurable-field/rules";
-import { buildFormExtraDisplay } from "@/shared/forms/configurable-field/display";
+import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider, CustomFormField } from "@/shared/forms/configurable-field/custom-fields";
+import { FieldConfigContext, type FieldConfigMap } from "@/shared/forms/configurable-field/context";
+import { fieldLabel, useConditionFieldValue } from "@/shared/forms/configurable-field/rules";
 
 it("嵌套表单的必填字段标签显示星号", () => {
   renderLight(

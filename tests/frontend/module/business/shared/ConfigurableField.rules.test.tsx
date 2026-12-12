@@ -3,21 +3,11 @@
  *  - CustomFormField 按类型渲染并把值归集到 form_extra.<field_key>；
  *  - CfgItem 在 FieldConfigContext 驱动下：停用字段不渲染、启用字段读配置标签。
  */
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactElement } from "react";
-import { useState } from "react";
-import { Form, Input, Radio } from "antd";
 import type { OrderFormField } from "@/shared/api/types/forms";
-import { Select } from "@/shared/ui";
-import { renderLight } from "@fixtures/render";
-import { splitFormExtra } from "@/business/shared/order-create/create/submit-helpers";
-import { CfgItem, CfgNestedItem, injectOptionsIfMissing } from "@/shared/forms/configurable-field/items";
-import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider, CustomFormField, resolveOptionItems } from "@/shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, SectionLabelsContext, sectionLabel, type FieldConfigMap } from "@/shared/forms/configurable-field/context";
-import { fieldLabel, isConditionActive, useConditionFieldValue, resolveRules } from "@/shared/forms/configurable-field/rules";
-import { buildFormExtraDisplay } from "@/shared/forms/configurable-field/display";
+import { resolveOptionItems } from "@/shared/forms/configurable-field/custom-fields";
+import { type FieldConfigMap } from "@/shared/forms/configurable-field/context";
+import { isConditionActive, resolveRules } from "@/shared/forms/configurable-field/rules";
 
 
 const makeField = (over: Partial<OrderFormField> = {}): OrderFormField => ({
@@ -36,10 +26,7 @@ const makeField = (over: Partial<OrderFormField> = {}): OrderFormField => ({
   ...over,
 });
 
-let ui: ReturnType<typeof userEvent.setup>;
-
 beforeEach(() => {
-  ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.clearAllMocks();
 });
 

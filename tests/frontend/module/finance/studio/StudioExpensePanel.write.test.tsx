@@ -1,11 +1,10 @@
 /** StudioExpensePanel：工作室支出登记。 */
-import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Form } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { resolveMockOnce } from "@fixtures/mock-api";
-import * as apiClient from "@/shared/api/client";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -13,11 +12,9 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
 import { useStudioActions } from "@/finance/studio/useStudioActions";
-import { useStudioLedger } from "@/finance/studio/useStudioLedger";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
-import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { studioExpenseSummary } from "@fixtures/api-responses";
 import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
 

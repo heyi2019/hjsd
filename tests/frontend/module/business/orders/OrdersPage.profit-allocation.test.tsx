@@ -1,4 +1,4 @@
-import { ui, order1, order2, order3, orders, types, actionAllocationRows, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
+import { ui, order1, order2, order3, actionAllocationRows, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
@@ -11,8 +11,6 @@ import { profitAllocationApi } from "@/shared/api/profitAllocation.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
 import { allFormFields } from "@fixtures/orderFormFieldsSeed";
 import { orderLedgerSummary, pageResponse, profitAllocationResponse } from "@fixtures/api-responses";
-import * as format from "@/shared/lib/format";
-import * as client from "@/shared/api/client";
 import type { Order } from "@/shared/api/types/orders";
 
 

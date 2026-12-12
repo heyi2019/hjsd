@@ -5,10 +5,7 @@ import { renderLight } from "@fixtures/render";
 import * as client from "@/shared/api/client";
 import { CreateBusinessModal } from "@/business/shared/order-create/CreateBusinessModal";
 import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
-import { DgOrderSection } from "@/business/shared/order-create/dg/DgOrderSection";
 import { RecoveryAccountSection } from "@/business/shared/order-create/recovery/RecoveryAccountSection";
-import { DeliveryInfoSection } from "@/business/shared/forms/DeliveryInfoSection";
-import { FieldConfigContext } from "@/shared/forms/configurable-field/context";
 import { Form } from "antd";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -25,13 +22,6 @@ import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 
 let ui: ReturnType<typeof userEvent.setup>;
-
-function GameSelectionValues() {
-  const form = Form.useFormInstance();
-  const game = Form.useWatch("game_type", form);
-  const channel = Form.useWatch("channel_region", form);
-  return <span data-testid="game-selection-values">{game}|{channel}</span>;
-}
 
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });

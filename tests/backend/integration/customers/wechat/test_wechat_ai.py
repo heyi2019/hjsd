@@ -4,7 +4,6 @@ import io
 import wave
 import pytest
 from sqlalchemy import select
-from app.customers.wechat.ai_router import router
 from app.domain.wechat import WechatMessage
 from app.domain.wechat_ai import WechatAnalysis, WechatVoice
 
@@ -205,7 +204,6 @@ def test_media_recognition_concurrent_requests_replay_completed_result(v1_engine
 def test_analysis_history_confirmation_and_voice(seeded_client, seeded_db, headers, monkeypatch):
     import app.customers.wechat.analysis_router as ai
     import app.customers.wechat.media_router as media
-    seeded_client.app.include_router(router, prefix='/api')
     monkeypatch.setattr(ai, '_settings', lambda db: ('secret', 'test'))
     monkeypatch.setattr(media, '_settings', lambda db: ('secret', 'test'))
     monkeypatch.setattr(ai, 'analyze_messages', lambda key, model, rows, **_kwargs: {'summary': rows[0]['content'], 'evidence_ids':[rows[0]['id']]})
@@ -252,7 +250,6 @@ def test_analysis_history_confirmation_and_voice(seeded_client, seeded_db, heade
 def test_long_analysis_covers_each_selected_message(seeded_client, seeded_db, headers, monkeypatch):
     import app.customers.wechat.analysis_router as ai
     import app.customers.wechat.media_router as media
-    seeded_client.app.include_router(router, prefix='/api')
     monkeypatch.setattr(ai, '_settings', lambda db: ('secret', 'test'))
     monkeypatch.setattr(media, '_settings', lambda db: ('secret', 'test'))
     sizes = []
@@ -278,7 +275,6 @@ def test_model_failure_persists_failed_analysis(seeded_client, seeded_db, header
     import app.customers.wechat.analysis_router as ai
     import app.customers.wechat.media_router as media
     from app.customers.wechat.deepseek_client import AnalysisError
-    seeded_client.app.include_router(router, prefix='/api')
     monkeypatch.setattr(ai, '_settings', lambda db: ('secret', 'test'))
     monkeypatch.setattr(media, '_settings', lambda db: ('secret', 'test'))
     def fail(*args, **_kwargs): raise AnalysisError('调用失败')
@@ -297,7 +293,6 @@ def test_model_failure_persists_failed_analysis(seeded_client, seeded_db, header
 def test_recognition_switches_and_image_processing(seeded_client, seeded_db, headers, monkeypatch):
     import base64
     import app.customers.wechat.media_router as media
-    seeded_client.app.include_router(router, prefix='/api')
     monkeypatch.setattr(media, '_settings', lambda db: ('secret', 'deepseek-flash'))
     called=[]
     monkeypatch.setattr(media, 'transcribe_wav', lambda *args: called.append('voice'))
@@ -334,7 +329,6 @@ def test_recognition_switches_and_image_processing(seeded_client, seeded_db, hea
 
 def test_legacy_attachment_upload_is_discarded_without_persisting_original(seeded_client, seeded_db, headers):
     from sqlalchemy import inspect
-    seeded_client.app.include_router(router, prefix='/api')
     body={'account':'wx-attachment','conversation':'c','name':'测试','kind':'PRIVATE','messages':[
         {'server_id':str(i),'sent_at':123+i,'sender':'a','kind':kind,'content':'[媒体]'}
         for i, kind in enumerate(('file', 'video', 'image', 'voice'), 1)]}
@@ -350,7 +344,6 @@ def test_custom_role_revoked_read_cannot_access_recognition(seeded_client, seede
     from app.core.security import CurrentUser
     from app.core.tokens import build_access_token
     from app.domain.users import CustomRole, User
-    seeded_client.app.include_router(router, prefix='/api')
     body={'account':'wx-role','conversation':'c','name':'测试','kind':'PRIVATE','messages':[{'server_id':'1','sent_at':123,'sender':'a','kind':'file','content':'[文件]'}]}
     cid=post_wechat_import(seeded_client,json=body,headers=headers).json()['id']
     seeded_db.expire_all(); mid=seeded_db.scalar(select(WechatMessage.id).where(WechatMessage.conversation_id==cid))
@@ -370,7 +363,6 @@ def test_owner_without_read_cannot_use_analysis_or_transcription_to_bypass_read_
     from app.domain.users import CustomRole, User
     import app.customers.wechat.analysis_router as analysis
     import app.customers.wechat.media_router as media
-    seeded_client.app.include_router(router, prefix='/api')
     called=[]
     monkeypatch.setattr(analysis, 'analyze_messages', lambda *a: called.append('analysis'))
     monkeypatch.setattr(media, 'transcribe_wav', lambda *a: called.append('voice'))

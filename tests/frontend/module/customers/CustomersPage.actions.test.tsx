@@ -1,4 +1,4 @@
-import { customerRows, customers, counterparties } from "@fixtures/customersPageSetup";
+import { customerRows } from "@fixtures/customersPageSetup";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

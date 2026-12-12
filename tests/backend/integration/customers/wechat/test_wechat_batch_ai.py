@@ -2,7 +2,6 @@
 from wechat_test_support import post_wechat_import
 import pytest
 from sqlalchemy import select
-from app.customers.wechat.ai_router import router
 from app.domain.wechat import WechatMessage
 
 pytestmark = pytest.mark.db
@@ -277,7 +276,6 @@ def test_analysis_marks_uncovered_messages_without_hiding_previous_intention(see
 def test_batch_analyses_snapshots_and_resumes_after_failure(seeded_client, seeded_db, headers, monkeypatch):
     import app.customers.wechat.batch_router as ai
     from app.customers.wechat.deepseek_client import AnalysisError
-    seeded_client.app.include_router(router, prefix='/api')
     monkeypatch.setattr(ai, '_settings', lambda db: ('secret','test'))
     calls=[]
     def model(key, model_name, rows, **_kwargs):
@@ -324,7 +322,6 @@ def test_batch_analyses_snapshots_and_resumes_after_failure(seeded_client, seede
 
 def test_batch_analyses_disabled_cannot_call_model(seeded_client, headers, monkeypatch):
     import app.customers.wechat.batch_router as ai
-    seeded_client.app.include_router(router, prefix='/api')
     called=[]
     monkeypatch.setattr(ai, 'analyze_messages', lambda *a: called.append(True))
     body={'account':'wx-batchoff','conversation':'c','name':'测试','kind':'PRIVATE','messages':[{'server_id':'1','sent_at':123,'sender':'a','kind':'text','content':'x'}]}

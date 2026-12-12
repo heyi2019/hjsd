@@ -1,11 +1,10 @@
-import { ui, orders, types, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
+import { ui, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/render";
-import { OrdersPage } from "@/business/OrdersPage";
 import { CashflowModal } from "@/finance/cashflow/CashflowModal";
 import type { CashflowTarget } from "@/finance/cashflow/types";
 
@@ -14,8 +13,6 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { allFormFields } from "@fixtures/orderFormFieldsSeed";
 import { today } from "@/shared/lib/format";
-import * as format from "@/shared/lib/format";
-import * as client from "@/shared/api/client";
 import type { Pool } from "@/shared/api/types/finance";
 
 it("资金收支备注为单行并可通过右上角关闭", async () => {

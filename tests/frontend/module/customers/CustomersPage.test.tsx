@@ -1,7 +1,4 @@
-import { CustomerEditModal } from "@/customers/profiles/CustomerEditModal";
-import { CustomerCreateModal } from "@/customers/profiles/CustomerCreateModal";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { Form } from "antd";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,12 +9,10 @@ import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { resolveMockOnce } from "@fixtures/mock-api";
 import { customerDetail, customerSummary, pageResponse } from "@fixtures/api-responses";
 import { currentReportPeriod } from "@/shared/lib/reportPeriod";
-import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -427,7 +422,8 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
     view.rerender(<CustomersPage active={false} />);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    view.rerender(<CustomersPage />);
+    await act(async () => { view.rerender(<CustomersPage />); });
+    expect(await screen.findByRole("link", { name: "CUS-0001" })).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();
     view.rerender(<CustomersPage focusCustomerId={1} />);
     expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
@@ -439,7 +435,8 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
     view.rerender(<CustomersPage active={false} />);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    view.rerender(<CustomersPage />);
+    await act(async () => { view.rerender(<CustomersPage />); });
+    expect(await screen.findByRole("link", { name: "CUS-0001" })).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

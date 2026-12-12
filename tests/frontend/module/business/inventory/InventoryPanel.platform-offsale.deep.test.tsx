@@ -3,7 +3,6 @@ import { selectDifferentDay } from "@fixtures/selectDifferentDay";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
-import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { consignmentListings } from "@/business/shared/operations/consignment-logic";
 import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
 import * as sharedUi from "@/shared/ui";

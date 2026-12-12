@@ -1,21 +1,15 @@
 /** StudioExpensePanel：工作室支出登记。 */
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Form } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
-import { resolveMockOnce } from "@fixtures/mock-api";
-import * as apiClient from "@/shared/api/client";
-import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
-import { useStudioActions } from "@/finance/studio/useStudioActions";
 import { useStudioLedger } from "@/finance/studio/useStudioLedger";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
-import { appMessage } from "@/shared/ui/appFeedback";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { studioExpenseSummary } from "@fixtures/api-responses";
@@ -89,22 +83,6 @@ beforeEach(() => {
     { id: 1, username: "admin", display_name: "管理员", is_active: true },
   ]);
 });
-
-async function pickSelect(modal: HTMLElement, index: number, title: RegExp) {
-  await ui.click(modal.querySelectorAll(".ant-select-selector")[index] as Element);
-  const dropdowns = document.querySelectorAll(".ant-select-dropdown");
-  const current = dropdowns[dropdowns.length - 1] as HTMLElement;
-  await ui.click(await within(current).findByTitle(title));
-}
-
-/** 收支是分段控件（不是下拉），选项直接可点，不再有下拉弹层。 */
-async function pickDirection(modal: HTMLElement, label: "支出" | "收入") {
-  const item = Array.from(modal.querySelectorAll(".ant-segmented-item")).find((el) =>
-    el.textContent?.trim().startsWith(label),
-  );
-  if (!item) throw new Error(`未找到收支分段项：${label}`);
-  await ui.click(item);
-}
 
 describe("StudioExpensePanel：工作室支出", () => {
   it("筛选无工作室流水时可清空筛选恢复列表", async () => {

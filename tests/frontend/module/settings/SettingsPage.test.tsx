@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { message } from "antd";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { renderLight } from "@fixtures/render";
 import { SettingsPage } from "@/settings/SettingsPage";
@@ -14,6 +15,10 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),
   api: { get: vi.fn(), put: vi.fn(), post: vi.fn() },
 }));
+
+afterEach(async () => {
+  await act(async () => { message.destroy(); });
+});
 
 function setUpTextareaLayout() {
   // jsdom 不加载 Ant Design 的布局样式，为自动高度计算提供可测量的边框和内边距。

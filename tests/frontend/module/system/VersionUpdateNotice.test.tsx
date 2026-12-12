@@ -120,7 +120,7 @@ describe("系统版本更新提示", () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
       expect(getBackendVersion).toHaveBeenCalledTimes(count);
       visibility.mockReturnValue("visible");
-      fireEvent(document, new Event("visibilitychange"));
+      await act(async () => { fireEvent(document, new Event("visibilitychange")); });
       expect(getBackendVersion).toHaveBeenCalledTimes(count + 1);
     } finally {
       visibility.mockRestore();

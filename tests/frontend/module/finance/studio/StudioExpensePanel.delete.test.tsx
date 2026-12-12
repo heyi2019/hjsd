@@ -151,7 +151,7 @@ describe("StudioExpensePanel：工作室支出", () => {
 
   it("确认删除后卸载工作室页面，旧流水完成时不向新页面提示成功", async () => {
     let finish!: () => void;
-    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const pending = new Promise<undefined>((resolve) => { finish = () => resolve(undefined); });
     vi.mocked(cashflowsApi.remove).mockReturnValueOnce(pending);
     const success = vi.spyOn(appMessage, "success");
     try {

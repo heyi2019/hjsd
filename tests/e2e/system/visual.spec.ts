@@ -154,7 +154,8 @@ test.describe("UI visual baseline", () => {
   });
 
   test.describe("手机导航", () => {
-    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    // 该组依赖 page.route 注入数据，避免 Service Worker 绕过浏览器请求拦截。
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
 
     async function expectOrderRecovery(page: Page, missing: boolean) {
       let staleResource = true;

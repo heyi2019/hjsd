@@ -78,6 +78,10 @@ def main(executable):
             except FileNotFoundError: pass
             time.sleep(.5)
         else: raise RuntimeError('助手未注册网页唤起协议')
+        lock = Path(os.environ['LOCALAPPDATA']) / 'YiyouxuanWechat' / 'launch' / 'instance.lock'
+        while not lock.exists():
+            if time.monotonic() >= deadline: raise RuntimeError('首个助手未启动')
+            time.sleep(.2)
         origin = f'http://127.0.0.1:{server.server_port}'
         os.startfile('yiyouxuan-wechat://open?server=' + quote(origin, safe=''))
         if not visited.wait(90): raise RuntimeError('网页唤起助手后，未检测到有效的 ERP 授权页')
@@ -93,6 +97,11 @@ def main(executable):
         req = Request('http://127.0.0.1:28761/bind', data=b'{"code":"synthetic-code"}', headers={'Origin': origin, 'Content-Type': 'application/json'})
         with urlopen(req, timeout=5) as response: bound = json.load(response)
         if not bound.get('session'): raise RuntimeError('网页未能绑定已登录的助手')
+        owner = subprocess.check_output([
+            'pwsh', '-NoProfile', '-Command',
+            '(Get-NetTCPConnection -State Listen -LocalPort 28761).OwningProcess'
+        ], text=True).strip()
+        if owner != str(process.pid): raise RuntimeError('连接未由原助手窗口接管')
         subprocess.run(['taskkill', '/F', '/T', '/IM', app.name], capture_output=True, check=False)
         process.wait(timeout=10)
         deadline = time.monotonic() + 10

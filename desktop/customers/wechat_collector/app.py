@@ -165,7 +165,7 @@ class Application(tk.Tk):
         root.pack(fill='both', expand=True)
         ttk.Label(root, text='微信采集助手', font=('TkDefaultFont', 16, 'bold')).pack(anchor='w')
         ttk.Label(root, text='请在宜游轩 ERP 网页选择微信会话并操作同步。').pack(anchor='w', pady=(6, 2))
-        self.status = tk.StringVar(value='先登录 ERP 并连接本机微信。')
+        self.status = tk.StringVar(value='请在 ERP 网页的「微信线索」点击「连接微信」。')
         ttk.Label(root, textvariable=self.status, wraplength=760).pack(anchor='w', pady=4)
         self.advanced_button = ttk.Button(root, text='高级设置', command=self.toggle_advanced)
         self.advanced_button.pack(anchor='w')
@@ -178,7 +178,6 @@ class Application(tk.Tk):
         self.incremental = tk.BooleanVar(value=True)
         self.connection_entries = []
         self.connection_form = ttk.Frame(frame)
-        if not self.launch_server: self.connection_form.pack(fill='x')
         for label, value, show in [('ERP 地址', self.url, ''), ('用户名', self.user, ''), ('密码', self.password, '*')]:
             row = ttk.Frame(self.connection_form); row.pack(fill='x', pady=3)
             ttk.Label(row, text=label, width=12).pack(side='left')
@@ -355,14 +354,14 @@ class Application(tk.Tk):
             elif error:
                 self.status.set(error)
             elif saved:
-                self.status.set('请使用 ERP 网页登录或重新输入密码。')
+                self.status.set('请点击「使用 ERP 网页登录」重新授权。')
         self.start(action, done)
 
     def web_login(self):
         if self.busy or self.web_job_active(): return
         server = self.url.get().strip()
         if not server:
-            self.set_manual_visible(True); self.status.set('请从 ERP 网页打开助手，或先填写 ERP 地址。'); return
+            self.status.set('请在 ERP 网页的「微信线索」点击「连接微信」。'); return
         self.auto_controller.stop('ERP 登录已更改，自动同步已停止。')
         self.stop_web_bridge()
         self.login_generation += 1
@@ -794,7 +793,18 @@ class Application(tk.Tk):
 
 
 def main():
-    Application().mainloop()
+    inbox = None
+    if sys.platform == 'win32':
+        import os
+        from pathlib import Path
+        from desktop.customers.wechat_collector.windows_protocol import WindowsLaunchInbox
+        inbox = WindowsLaunchInbox(Path(os.environ['LOCALAPPDATA']) / 'YiyouxuanWechat' / 'launch')
+        if not inbox.acquire(sys.argv[1:]):
+            return
+    window = Application()
+    if inbox:
+        window.after(250, inbox.poll, window)
+    window.mainloop()
 
 
 if __name__ == '__main__':

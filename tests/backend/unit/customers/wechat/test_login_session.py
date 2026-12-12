@@ -18,7 +18,7 @@ class Client:
         return {'username': 'alice'}
 
 
-def test_windows_protocol_registration_uses_current_user_and_quotes_executable():
+def test_windows_protocol_registration_uses_current_user_and_quotes_executable(tmp_path, monkeypatch):
     from desktop.customers.wechat_collector.windows_protocol import register_protocol
 
     class Registry:
@@ -37,6 +37,25 @@ def test_windows_protocol_registration_uses_current_user_and_quotes_executable()
     key = r'Software\Classes\yiyouxuan-wechat'
     assert registry.values[(key, 'URL Protocol')] == ''
     assert registry.values[(key + r'\shell\open\command', '')] == r'"C:\Program Files\宜游轩\助手.exe" "%1"'
+
+    import sys
+    from types import SimpleNamespace
+    from desktop.customers.wechat_collector.windows_protocol import WindowsLaunchInbox
+
+    def locked(*args):
+        raise PermissionError(13, 'busy')
+
+    monkeypatch.setitem(sys.modules, 'msvcrt', SimpleNamespace(locking=locked, LK_NBLCK=2))
+    inbox = WindowsLaunchInbox(tmp_path)
+    assert not inbox.acquire(['yiyouxuan-wechat://open?server=https://erp.example.com&token=invalid'])
+    assert not inbox.pending.exists()
+    url = 'yiyouxuan-wechat://open?server=https://erp.example.com'
+    assert not inbox.acquire([url])
+    requests = []
+    window = SimpleNamespace(handle_open_url=requests.append, after=lambda *args: None)
+    inbox.poll(window)
+    inbox.poll(window)
+    assert requests == [url]
 
 
 def test_saved_session_restores_only_after_server_validates_identity():
@@ -110,6 +129,11 @@ def test_application_fills_saved_account_when_token_expired(monkeypatch):
     assert fake.url.value == 'https://erp.example.com' and fake.user.value == 'alice'
     assert fake.client is None and '过期' in fake.status.value
     assert vault.value['token'] == ''
+    fake.url.get = lambda: ''
+    fake.web_job_active = lambda: False
+    fake.set_manual_visible = lambda visible: pytest.fail('不应自动展开手填表单')
+    app.Application.web_login(fake)
+    assert '连接微信' in fake.status.value
 
 
 def test_macos_protocol_registration_preserves_existing_plist(tmp_path):

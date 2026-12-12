@@ -17,3 +17,52 @@ def register_protocol(executable, registry=None):
             registry.SetValueEx(key, name, 0, registry.REG_SZ, value)
         finally:
             registry.CloseKey(key)
+
+
+class WindowsLaunchInbox:
+    """同一 Windows 用户仅运行一个助手，后续唤起只传递网页协议地址。"""
+
+    def __init__(self, directory):
+        self.directory = directory
+        self.pending = directory / 'pending.url'
+        self.lock = None
+
+    def acquire(self, arguments):
+        import errno
+        import msvcrt
+        from tempfile import NamedTemporaryFile
+        from pathlib import Path
+        from desktop.customers.wechat_collector.login_session import server_from_launch
+
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.lock = (self.directory / 'instance.lock').open('a+b')
+        self.lock.seek(0)
+        try:
+            msvcrt.locking(self.lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            self.lock.close()
+            if exc.errno != errno.EACCES:
+                raise
+            if server_from_launch(arguments):
+                url = next(arg for arg in arguments if arg.startswith('yiyouxuan-wechat:'))
+                with NamedTemporaryFile(dir=self.directory, delete=False) as message:
+                    message.write(url.encode('utf-8'))
+                Path(message.name).replace(self.pending)
+            return False
+        self.pending.unlink(missing_ok=True)
+        return True
+
+    def poll(self, window):
+        try:
+            self.pending.replace(self.directory / 'active.url')
+        except FileNotFoundError:
+            pass
+        except PermissionError:
+            pass
+        else:
+            active = self.directory / 'active.url'
+            with active.open('rb') as stream:
+                url = stream.read(2049).decode('utf-8', errors='replace')
+            active.unlink()
+            window.handle_open_url(url)
+        window.after(250, self.poll, window)

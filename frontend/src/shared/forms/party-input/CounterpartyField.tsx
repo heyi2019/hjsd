@@ -8,11 +8,13 @@ import { CfgItem } from "../configurable-field/items";
 import { useOptionSetResource } from "../../lib/optionSets";
 import { ErrorBanner, PermissionButton, Select } from "../../ui";
 import { usePartyPicker } from "./usePartyPicker";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 
 type CounterpartyRow = Awaited<ReturnType<typeof counterpartiesApi.options>>[number];
 const counterpartyLabel = (row: CounterpartyRow) => `${row.counterparty_no} · ${row.display_name}`;
 
 export function CounterpartyField({ required, selectedId, selectedLabel, permission, requiredMessage, fixedType, onInteraction, sourceFieldKey = "__supplier_source" }: { required: boolean; selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; requiredMessage?: string; fixedType?: string; onInteraction?: () => void; sourceFieldKey?: string }) {
+  const mobile = useH5Viewport();
   const findCounterparties = useCallback((keyword: string) => counterpartiesApi.options(undefined, keyword), []);
   const { form, creating, options, searchText, open, setOpen, selected, picker, search, select, editName, create } =
     usePartyPicker("counterparty", findCounterparties, counterpartyLabel, false);
@@ -74,6 +76,7 @@ export function CounterpartyField({ required, selectedId, selectedLabel, permiss
       rules={required ? [{ required: true, message: requiredMessage ?? "请选择合作方" }] : []}
       extra={options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
       <Select ref={picker} showSearch allowClear filterOption={false}
+        placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
         loading={options.loading}
         searchValue={searchText} open={open} onOpenChange={setOpen}
         onSearch={(value) => { form.setFieldValue("counterparty_search", value); onInteraction?.(); search(value); }}

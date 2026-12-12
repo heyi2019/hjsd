@@ -7,8 +7,9 @@ import { Button, Form, type FormInstance } from "antd";
 import { renderLight } from "@fixtures/render";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { CustomerField } from "@/shared/forms/party-input/CustomerField";
+import { CounterpartyField } from "@/shared/forms/party-input/CounterpartyField";
 import { CustomerSection } from "@/business/shared/forms/CustomerSection";
-import { customersApi } from "@/shared/api/customers.api";
+import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { FinanceExpenseItems } from "@/business/shared/order-create/finance/FinanceExpenseItems";
 import { InstallmentScheduleFields } from "@/business/shared/forms/InstallmentScheduleFields";
@@ -92,6 +93,24 @@ it("手机客户搜索向上展示结果并可直接新建", async () => {
     expect(create.closest(".ant-select-dropdown")).toHaveClass("ant-select-dropdown-placement-topLeft");
     await user.click(create);
     expect(screen.getByLabelText("客户名称")).toHaveValue("新客户");
+  } finally {
+    media.mockRestore();
+  }
+});
+
+it("手机合作方搜索向上展示结果并可直接新建", async () => {
+  const originalMatchMedia = vi.mocked(window.matchMedia).getMockImplementation()!;
+  const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...originalMatchMedia(query), matches: query.includes("max-width: 640px") }));
+  vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
+  try {
+    renderLight(<Form><CounterpartyField required={false} permission="order.create" /></Form>, { user: "admin" });
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("合作方"));
+    await user.type(screen.getByLabelText("合作方"), "新合作方");
+    const create = await screen.findByRole("button", { name: "新建合作方：新合作方" });
+    expect(create.closest(".ant-select-dropdown")).toHaveClass("ant-select-dropdown-placement-topLeft");
+    await user.click(create);
+    expect(screen.getByLabelText("合作方名称")).toHaveValue("新合作方");
   } finally {
     media.mockRestore();
   }

@@ -16,6 +16,7 @@ const SESSION_LIMITS = ["100", "200", "500", "1000", "all"];
 
 export function WechatCollectorControls({ onComplete, onSenderNamesChange, senderLookup }: { onComplete: () => void; onSenderNamesChange?: (value: CollectorSenderNames | null) => void; senderLookup?: CollectorSenderLookup | null }) {
   const [session, setSession] = useState("");
+  const [canUpdate, setCanUpdate] = useState(false);
   const [collectorVersion, setCollectorVersion] = useState("");
   const [accounts, setAccounts] = useState<CollectorAccount[]>([]);
   const [account, setAccount] = useState("");
@@ -109,14 +110,16 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         const auto = await command<{ enabled: boolean; minutes: number | null }>(token, "auto_state");
         const current = await command<CollectorJob>(token, "job");
         let collectorVersion = "";
+        let supportsUpdate = false;
         try {
-          const info = await command<{ version?: unknown }>(token, "version");
+          const info = await command<{ version?: unknown; can_update?: boolean }>(token, "version");
+          supportsUpdate = info?.can_update === true;
           if (typeof info?.version === "string" && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(info.version)) collectorVersion = info.version;
         } catch (error) {
           if (!(error instanceof Error && error.message === "不支持的操作")) throw error;
         }
         if (version !== generation.current || controller.signal.aborted) return;
-        setAvailability("available"); setSession(token); setCollectorVersion(collectorVersion); setAccounts(result.accounts); setAccount(result.accounts.length === 1 ? result.accounts[0].wxid : "");
+        setAvailability("available"); setSession(token); setCanUpdate(supportsUpdate); setCollectorVersion(collectorVersion); setAccounts(result.accounts); setAccount(result.accounts.length === 1 ? result.accounts[0].wxid : "");
         setSessions([]); setSelected([]); setUnsupportedGroups(0); setScopeMessage(""); setJob(current.status === "IDLE" && !auto.enabled ? null : current); setAutoEnabled(auto.enabled); setAutoMinutes(auto.minutes ?? 15); setPollError("");
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -213,7 +216,11 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
   const running = job?.status === "RUNNING" || job?.status === "WAITING_CONFIRMATION";
   const visible = sessions.filter((item) => (sessionType === "all" || item.is_group === (sessionType === "group")) && `${item.display_name} ${item.username} ${item.labels.join(" ")}`.toLowerCase().includes(keyword.toLowerCase()));
   return <section aria-label="本机微信采集" className="ui-stack">
-    <Space wrap><PermissionButton permission="wechat.manage" onClick={() => void connect()} loading={action.pending} disabled={running || availability === "checking"}>连接微信</PermissionButton><WechatCollectorDownloads key={session} currentVersion={collectorVersion} /><Typography.Text>{session ? "助手已连接" : availability === "checking" ? "正在检测助手" : "助手未连接"}</Typography.Text>{session && <Typography.Text type="secondary">{collectorVersion ? `助手版本 ${collectorVersion}` : "助手版本未知"}</Typography.Text>}<HelpHint label="连接微信">点击连接微信，首次使用按提示授权。</HelpHint></Space>
+    <Space wrap><PermissionButton permission="wechat.manage" onClick={() => void connect()} loading={action.pending} disabled={running || availability === "checking"}>连接微信</PermissionButton><WechatCollectorDownloads key={session} currentVersion={collectorVersion}
+      blocked={running || autoEnabled || action.pending} onUpdate={canUpdate && session ? async (target) => {
+        const result = await command<{ queued: boolean }>(session, "update", { version: target });
+        if (!result?.queued) throw new Error("助手未接受更新，请手动下载。");
+      } : undefined} /><Typography.Text>{session ? "助手已连接" : availability === "checking" ? "正在检测助手" : "助手未连接"}</Typography.Text>{session && <Typography.Text type="secondary">{collectorVersion ? `助手版本 ${collectorVersion}` : "助手版本未知"}</Typography.Text>}<HelpHint label="连接微信">点击连接微信，首次使用按提示授权。</HelpHint></Space>
     {waiting && <Alert type="info" showIcon message="正在打开助手并等待授权；首次使用请在弹出的网页确认。若尚未安装，请选择下载采集助手。" action={<PermissionButton permission="wechat.manage" onClick={cancelConnect}>取消等待</PermissionButton>} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     {connectionFailed && <Alert type="info" showIcon message="无法连接本机助手。若尚未安装，请下载并打开后重试；若已安装，请检查助手是否运行及 ERP 账号是否一致。" />}

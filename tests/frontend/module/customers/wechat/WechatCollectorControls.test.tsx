@@ -35,11 +35,12 @@ it("连接后不展示附件失败记录入口", async () => {
 it("连接后显示采集助手的版本号", async () => {
   const platform = vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({
-    macos_arm64: true, windows_x64: true, macos_arm64_version: "0.2.0", windows_x64_version: "0.1.10",
+    macos_arm64: true, windows_x64: true, macos_arm64_version: "0.2.0", windows_x64_version: "0.1.10", windows_x64_signature: "a".repeat(128),
   }) }));
   vi.mocked(collectorBridge.connect).mockResolvedValue("session");
   vi.mocked(collectorBridge.command).mockImplementation(async (_session, command) => {
-    if (command === "version") return { version: "0.1.0" } as never;
+    if (command === "version") return { version: "0.1.0", can_update: true } as never;
+    if (command === "update") return { queued: true } as never;
     if (command === "accounts") return { accounts: [{ wxid: "wx-a" }] } as never;
     if (command === "auto_state") return { enabled: false, minutes: null } as never;
     return { status: "IDLE", message: "" } as never;
@@ -49,6 +50,12 @@ it("连接后显示采集助手的版本号", async () => {
   expect(await screen.findByText("助手版本 0.1.0")).toBeInTheDocument();
   expect(await screen.findByRole("link", { name: "下载更新 v0.1.10" })).toHaveAttribute("href", "/downloads/yiyouxuan-wechat-collector-windows-x64.zip");
   expect(screen.getByLabelText("微信账号")).toHaveValue("wx-a");
+  const update = screen.getByRole("button", { name: "立即更新 v0.1.10" });
+  fireEvent.click(update);
+  fireEvent.click(update);
+  await screen.findByText(/请在助手查看更新进度/);
+  expect(vi.mocked(collectorBridge.command).mock.calls.filter(call => call[1] === "update"))
+    .toEqual([["session", "update", { version: "0.1.10" }]]);
   platform.mockReturnValue("MacIntel");
   fireEvent.click(screen.getByRole("button", { name: "下载采集助手" }));
   await screen.findByText(/Apple 芯片.*0.2.0/);

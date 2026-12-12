@@ -23,6 +23,7 @@ from desktop.customers.wechat_collector.sync_task_drafts import MAX_SYNC_ITEMS, 
 from desktop.customers.wechat_collector.sync_task_workflow import sync_selected
 from desktop.customers.wechat_collector.web_bridge import BridgeIdentity, WebBridge
 from desktop.customers.wechat_collector.web_controller import WebController
+from desktop.customers.wechat_collector.update_install import acknowledge_startup, launch_update
 from desktop.customers.wechat_collector.version import COLLECTOR_VERSION
 from desktop.customers.wechat_collector.windows_protocol import register_protocol as register_windows_protocol
 
@@ -143,7 +144,24 @@ class Application(tk.Tk):
         controller = WebController(run_wxkit, lambda account, chosen, since, incremental, progress: self.web_sync(client, account, chosen, since, incremental, progress),
                                    on_busy=lambda value: self.events.put(('web-busy', value, None)), is_busy=lambda: self.busy, pending_scope=pending_scope,
                                    attachments=lambda: AttachmentLedger.for_client(client).list_entries(), retry_attachment=retry_attachment)
+        updating = threading.Event()
+        dispatch_lock = threading.Lock()
+
         def dispatch(command, data):
+            with dispatch_lock:
+                if updating.is_set():
+                    raise CollectorError('助手正在更新，请稍后重新连接')
+                if command == 'version' and not data:
+                    return {'version': COLLECTOR_VERSION, 'can_update': bool(getattr(sys, 'frozen', False))}
+                if command == 'update' and set(data) == {'version'}:
+                    if self.busy or self.auto_controller.enabled or self.web_job_active() or controller.dispatch('auto_state', {})['enabled']:
+                        raise CollectorError('请先完成任务并停止自动同步')
+                    updating.set()
+                    self.events.put(('update', (client, data['version'], updating), None))
+                    return {'queued': True}
+                return dispatch_normal(command, data)
+
+        def dispatch_normal(command, data):
             if command == 'accounts' and not data and self.busy:
                 return controller.dispatch('cached_accounts', {})
             if command not in ('job', 'confirm_attachment', 'auto_state', 'auto_stop') and self.busy:
@@ -283,10 +301,29 @@ class Application(tk.Tk):
             except Exception as exc: self.events.put((done, None, str(exc)))
         threading.Thread(target=work, daemon=True).start()
 
+    def finish_update(self, _result):
+        self.stop_web_bridge()
+        self.destroy()
+
     def drain(self):
         try:
             while True:
                 done, value, error = self.events.get_nowait()
+                if done == 'update':
+                    client, version, updating = value
+                    if client is not self.client or self.busy or self.auto_controller.enabled or self.web_job_active():
+                        updating.clear()
+                        self.status.set('当前任务或账号已变化，请重新发起更新。')
+                        continue
+                    self.status.set('正在下载并校验更新，完成后助手将自动重启。')
+                    def prepare(client=client, version=version, updating=updating):
+                        try:
+                            launch_update(client.server, version)
+                        except Exception as exc:
+                            updating.clear()
+                            raise CollectorError('更新失败，已保留旧版。请重试或手动下载安装。') from exc
+                    self.start(prepare, self.finish_update)
+                    continue
                 if done == 'status':
                     self.status.set(value)
                     continue
@@ -295,8 +332,13 @@ class Application(tk.Tk):
                     if not value: self.process_pending_launch()
                     continue
                 self.set_busy(False)
-                if error: self.status.set(error)
-                else: done(value)
+                if error:
+                    self.status.set(error)
+                elif getattr(done, '__func__', None) is Application.finish_update:
+                    done(value)
+                    return
+                else:
+                    done(value)
                 self.process_pending_launch()
         except queue.Empty:
             pass
@@ -761,6 +803,7 @@ def main():
     window = Application()
     if inbox:
         window.after(250, inbox.poll, window)
+    window.after(500, acknowledge_startup, sys.argv[1:])
     window.mainloop()
 
 

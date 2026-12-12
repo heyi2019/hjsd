@@ -1,6 +1,8 @@
 {
   "macos_arm64": true,
   "windows_x64": true,
-  "macos_arm64_version": "0.1.2",
-  "windows_x64_version": "0.1.3"
+  "macos_arm64_version": "0.1.4",
+  "windows_x64_version": "0.1.3",
+  "macos_arm64_sha256": "d17398497d805621fcf516e368d37afa7c99210013b8bc0c54f72628bfee0984",
+  "macos_arm64_signature": "903c2b55e340ec2a89c374076e87e5c18f9a91ee3e6eff7e199db1ee5854ae7cbbe00920fe6d760160ad4bba4c19adf568043c8b663224cf0c26ad2be1578c01"
 }

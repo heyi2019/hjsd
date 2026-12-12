@@ -13,6 +13,7 @@ Section
   SetOutPath "$INSTDIR"
   File /r "${SOURCE}\*"
   WriteUninstaller "$INSTDIR\卸载微信采集助手.exe"
+  StrCmp $INSTDIR "$LOCALAPPDATA\宜游轩\微信采集助手" 0 done
   CreateDirectory "$SMPROGRAMS\宜游轩"
   CreateShortcut "$SMPROGRAMS\宜游轩\微信采集助手.lnk" "$INSTDIR\宜游轩微信采集助手.exe"
   IfSilent done

@@ -3,10 +3,25 @@ import pytest
 from desktop.customers.wechat_collector.collector import CollectorError
 
 
-def test_collector_exposes_its_own_version():
+def test_collector_exposes_its_own_version(monkeypatch):
     from desktop.customers.wechat_collector.version import COLLECTOR_VERSION
     from desktop.customers.wechat_collector.web_controller import WebController
     assert WebController(lambda _: [], lambda *_: None).dispatch('version', {}) == {'version': COLLECTOR_VERSION}
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from desktop.customers.wechat_collector import update_package as updates
+    key = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(updates, 'PUBLIC_KEY', key.public_key().public_bytes_raw())
+    digest = 'a' * 64
+    signature = key.sign(updates.signed_payload('windows_x64', '20.0.1', digest))
+    manifest = {'windows_x64': True, 'windows_x64_version': '20.0.1',
+                'windows_x64_sha256': digest, 'windows_x64_signature': signature.hex()}
+    assert updates.verify_release(manifest, 'windows_x64', '20.0.1') == digest
+    for version in (COLLECTOR_VERSION, '0.0.1', '20.0.2', '../'):
+        with pytest.raises(CollectorError):
+            updates.verify_release(manifest, 'windows_x64', version)
+    with pytest.raises(CollectorError):
+        updates.verify_release(dict(manifest, windows_x64_sha256='b' * 64), 'windows_x64', '20.0.1')
 
 
 def test_recent_session_limit_uses_message_time_and_excludes_public_accounts():

@@ -76,6 +76,11 @@ jobs:
           $app = Join-Path $env:RUNNER_TEMP 'wechat-collector-smoke/宜游轩微信采集助手.exe'
           python desktop/customers/wechat_collector/windows_browser_smoke.py $app
           if ($LASTEXITCODE -ne 0) { throw '网页唤起或授权页检查失败' }
+      - name: Verify Windows update and rollback
+        shell: pwsh
+        run: |
+          python -m desktop.customers.wechat_collector.windows_update_smoke (Join-Path $env:RUNNER_TEMP 'wechat-collector-smoke')
+          if ($LASTEXITCODE -ne 0) { throw '更新或回退验证失败' }
       - name: Upload test package
         uses: actions/upload-artifact@v4
         with:

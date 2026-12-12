@@ -30,6 +30,11 @@ it("助手启动后自动继续连接，取消等待时立即停止", async () =
   await vi.advanceTimersByTimeAsync(1100);
   await expect(connected).resolves.toBeUndefined();
   expect(fetcher).toHaveBeenCalledTimes(2);
+  fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ error: "离线" }), { status: 503 }));
+  await expect(collectorBridge.command("session", "sync")).rejects.toThrow("ERP 暂时不可用");
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ error: "助手授权已过期" }), { status: 401 }));
+  await expect(collectorBridge.command("session", "job")).rejects.toThrow("重新授权");
   fetcher.mockRejectedValue(new TypeError("离线"));
   const cancelled = collectorBridge.waitUntilAvailable(controller.signal);
   const assertion = expect(cancelled).rejects.toMatchObject({ name: "AbortError" });

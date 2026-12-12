@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { WechatCollectorControls } from "@/customers/wechat/WechatCollectorControls";
 import { collectorBridge } from "@/shared/api/wechatCollector.api";
 
-vi.mock("@/shared/api/wechatCollector.api", () => ({ collectorBridge: { probe: vi.fn(), waitUntilAvailable: vi.fn(), launch: vi.fn(), connect: vi.fn(), command: vi.fn(), isUnavailable: (error: unknown) => error instanceof TypeError } }));
+vi.mock("@/shared/api/wechatCollector.api", () => ({ collectorBridge: { probe: vi.fn(), waitUntilAvailable: vi.fn(), launch: vi.fn(), connect: vi.fn(), command: vi.fn(), isOffline: (error: unknown) => error instanceof Error && error.message === "ERP offline", isExpired: () => false, isUnavailable: (error: unknown) => error instanceof TypeError } }));
 vi.mock("@/shared/ui/PermissionButton", () => ({ PermissionButton: ({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) => <button disabled={disabled} onClick={onClick}>{children}</button> }));
 
 beforeEach(() => {
@@ -20,7 +20,7 @@ async function connect() {
 }
 
 it("连接后不展示附件失败记录入口", async () => {
-  vi.mocked(collectorBridge.connect).mockResolvedValue("session");
+  vi.mocked(collectorBridge.connect).mockRejectedValueOnce(new Error("ERP offline")).mockResolvedValue("session");
   vi.mocked(collectorBridge.command).mockImplementation(async (_session, command) => {
     if (command === "accounts") return { accounts: [] } as never;
     if (command === "auto_state") return { enabled: false, minutes: null } as never;
@@ -29,6 +29,9 @@ it("连接后不展示附件失败记录入口", async () => {
   render(<WechatCollectorControls onComplete={() => {}} />);
   await connect();
   expect(await screen.findByText("助手已连接")).toBeInTheDocument();
+  expect(collectorBridge.waitUntilAvailable).toHaveBeenCalledTimes(1);
+  expect(collectorBridge.connect).toHaveBeenCalledTimes(2);
+  expect(collectorBridge.launch).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: /附件失败记录/ })).not.toBeInTheDocument();
 });
 

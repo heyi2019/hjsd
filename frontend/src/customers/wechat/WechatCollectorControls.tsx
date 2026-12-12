@@ -35,6 +35,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
   const [job, setJob] = useState<CollectorJob | null>(null);
   const [autoEnabled, setAutoEnabled] = useState(false);
   const [autoMinutes, setAutoMinutes] = useState(15);
+  const [recovering, setRecovering] = useState(false);
   const [pollError, setPollError] = useState("");
   const [scopeMessage, setScopeMessage] = useState("");
   const [connectionFailed, setConnectionFailed] = useState(false);
@@ -56,17 +57,25 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
     if (resolvedNames?.account === currentAccount) for (const [sender, name] of resolvedNames.names) names.set(sender, name);
     onSenderNamesChange({ account: currentAccount, names });
   }, [session, account, accounts, sessions, senderLookup, resolvedNames, onSenderNamesChange]);
+  const activeSession = useRef("");
+  activeSession.current = session;
   const command = useCallback(async <T,>(token: string, name: string, data?: object): Promise<T> => {
     const version = generation.current();
     try {
       return data === undefined ? await collectorBridge.command<T>(token, name) : await collectorBridge.command<T>(token, name, data);
     } catch (error) {
+      if (token === activeSession.current && generation.isCurrent(version) && (collectorBridge.isOffline?.(error) || (name === "job" && collectorBridge.isUnavailable(error) && !collectorBridge.isExpired?.(error)))) {
+        setRecovering(true);
+        throw error;
+      }
       if (collectorBridge.isUnavailable(error) && generation.isCurrent(version)) {
+        setRecovering(false);
         generation.invalidate();
         launchWait.current?.abort(); launchWait.current = null;
         setSession(""); setCollectorVersion(""); setAccounts([]); setAccount(""); setSessions([]); setSelected([]); setUnsupportedGroups(0);
         setAutoEnabled(false); setJob(null); setWaiting(false);
-        setAvailability("unavailable"); setConnectionFailed(true); setPollError("");
+        setAvailability("unavailable"); setConnectionFailed(!collectorBridge.isExpired?.(error)); setPollError("");
+        if (collectorBridge.isExpired?.(error)) { setPollError((error as Error).message); throw error; }
         throw new Error("助手连接已断开，请重新点击“连接微信”。");
       }
       throw error;
@@ -84,7 +93,9 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
     const controller = new AbortController();
     void collectorBridge.probe(controller.signal).then((available) => {
       if (!controller.signal.aborted) setAvailability(available ? "available" : "unavailable");
-    }).catch(() => { if (!controller.signal.aborted) setAvailability("unavailable"); });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setAvailability(collectorBridge.isOffline?.(error) ? "available" : "unavailable");
+    });
     return () => { generation.invalidate(); controller.abort(); launchWait.current?.abort(); };
   }, []);
   const connect = async () => {
@@ -105,7 +116,20 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         if (launchError) throw launchError;
         if (mustLaunch) await collectorBridge.waitUntilAvailable(controller.signal);
         if (controller.signal.aborted) return;
-        token = await collectorBridge.connect();
+        try {
+          token = await collectorBridge.connect();
+        } catch (error) {
+          if (!collectorBridge.isOffline?.(error) || !generation.isCurrent(version)) throw error;
+          setWaiting(true);
+          setPollError("ERP 暂时不可用，正在等待服务恢复。");
+          try {
+            await collectorBridge.waitUntilAvailable(controller.signal);
+            if (controller.signal.aborted || !generation.isCurrent(version)) return;
+            token = await collectorBridge.connect();
+          } finally {
+            if (generation.isCurrent(version)) setPollError("");
+          }
+        }
         const result = await command<{ accounts: CollectorAccount[] }>(token, "accounts");
         const auto = await command<{ enabled: boolean; minutes: number | null }>(token, "auto_state");
         const current = await command<CollectorJob>(token, "job");
@@ -119,10 +143,14 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
           if (!(error instanceof Error && error.message === "不支持的操作")) throw error;
         }
         if (!generation.isCurrent(version) || controller.signal.aborted) return;
-        setAvailability("available"); setSession(token); setCanUpdate(supportsUpdate); setCollectorVersion(collectorVersion); setAccounts(result.accounts); setAccount(result.accounts.length === 1 ? result.accounts[0].wxid : "");
+        setRecovering(false); setAvailability("available"); setSession(token); setCanUpdate(supportsUpdate); setCollectorVersion(collectorVersion); setAccounts(result.accounts); setAccount(result.accounts.length === 1 ? result.accounts[0].wxid : "");
         setSessions([]); setSelected([]); setUnsupportedGroups(0); setScopeMessage(""); setJob(current.status === "IDLE" && !auto.enabled ? null : current); setAutoEnabled(auto.enabled); setAutoMinutes(auto.minutes ?? 15); setPollError("");
       } catch (error) {
         if (controller.signal.aborted) return;
+        if (collectorBridge.isExpired?.(error) || collectorBridge.isOffline?.(error)) {
+          if (generation.isCurrent(version) && collectorBridge.isExpired(error)) setAvailability("unavailable");
+          throw error;
+        }
         if (generation.isCurrent(version)) setConnectionFailed(true);
         if (collectorBridge.isUnavailable(error) || error instanceof TypeError || (error instanceof DOMException && error.name === "AbortError")) {
           if (generation.isCurrent(version)) setAvailability("unavailable");
@@ -198,33 +226,52 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
     try {
       const current = await command<CollectorJob>(session, "job");
       if (!generation.isCurrent(version)) return;
-      setJob(current); setPollError("");
+      setRecovering(false); setJob(current); setPollError("");
       if (["RUNNING", "WAITING_CONFIRMATION"].includes(current.status)) notified.current = false;
       if (["COMPLETE", "PARTIAL", "FAILED"].includes(current.status) && !notified.current) { notified.current = true; onCompleteRef.current(); }
-    } catch { if (generation.isCurrent(version)) setPollError("无法获取同步进度，请检查本机助手连接。") }
+    } catch (error) {
+      if (generation.isCurrent(version)) setPollError(collectorBridge.isOffline?.(error)
+        ? "ERP 暂时不可用，正在自动重连。" : "无法获取同步进度，请检查本机助手连接。");
+    }
   }, [session, command]);
   useEffect(() => {
-    if (!session || !job || (!autoEnabled && !["RUNNING", "WAITING_CONFIRMATION"].includes(job.status))) return;
+    if (!session || recovering || waiting) return;
+    if (!job || (!autoEnabled && !["RUNNING", "WAITING_CONFIRMATION"].includes(job.status))) return;
     const timer = window.setTimeout(() => void poll(), 1500);
     return () => window.clearTimeout(timer);
-  }, [session, job, poll, autoEnabled]);
+  }, [session, job, poll, autoEnabled, recovering, waiting]);
   useEffect(() => {
-    if (!session || autoEnabled || (job && ["RUNNING", "WAITING_CONFIRMATION"].includes(job.status))) return;
+    if (!session || recovering || waiting || autoEnabled || (job && ["RUNNING", "WAITING_CONFIRMATION"].includes(job.status))) return;
     const timer = window.setTimeout(() => void poll(), 10_000);
     return () => window.clearTimeout(timer);
-  }, [session, job, poll, autoEnabled]);
+  }, [session, job, poll, autoEnabled, recovering, waiting]);
+  useEffect(() => {
+    if (!session || !recovering || action.pending) return;
+    let stopped = false;
+    let timer: number;
+    let delay = 1500;
+    const retry = async () => {
+      await poll();
+      if (!stopped) {
+        delay = Math.min(delay * 2, 15000);
+        timer = window.setTimeout(retry, delay);
+      }
+    };
+    timer = window.setTimeout(retry, delay);
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [session, recovering, poll, action.pending]);
   const running = job?.status === "RUNNING" || job?.status === "WAITING_CONFIRMATION";
   const visible = sessions.filter((item) => (sessionType === "all" || item.is_group === (sessionType === "group")) && `${item.display_name} ${item.username} ${item.labels.join(" ")}`.toLowerCase().includes(keyword.toLowerCase()));
   return <section aria-label="本机微信采集" className="ui-stack">
-    <Space wrap><PermissionButton permission="wechat.manage" onClick={() => void connect()} loading={action.pending} disabled={running || availability === "checking"}>连接微信</PermissionButton><WechatCollectorDownloads key={session} currentVersion={collectorVersion}
+    <Space wrap><PermissionButton permission="wechat.manage" onClick={() => void connect()} loading={action.pending} disabled={(running && !recovering) || availability === "checking"}>连接微信</PermissionButton><WechatCollectorDownloads key={session} currentVersion={collectorVersion}
       blocked={running || autoEnabled || action.pending} onUpdate={canUpdate && session ? async (target) => {
         const result = await command<{ queued: boolean }>(session, "update", { version: target });
         if (!result?.queued) throw new Error("助手未接受更新，请手动下载。");
-      } : undefined} /><Typography.Text>{session ? "助手已连接" : availability === "checking" ? "正在检测助手" : "助手未连接"}</Typography.Text>{session && <Typography.Text type="secondary">{collectorVersion ? `助手版本 ${collectorVersion}` : "助手版本未知"}</Typography.Text>}<HelpHint label="连接微信">点击连接微信，首次使用按提示授权。</HelpHint></Space>
-    {waiting && <Alert type="info" showIcon message="正在打开助手并等待授权；首次使用请在弹出的网页确认。若尚未安装，请选择下载采集助手。" action={<PermissionButton permission="wechat.manage" onClick={cancelConnect}>取消等待</PermissionButton>} />}
+      } : undefined} /><Typography.Text>{recovering ? "正在自动重连" : session ? "助手已连接" : availability === "checking" ? "正在检测助手" : "助手未连接"}</Typography.Text>{session && <Typography.Text type="secondary">{collectorVersion ? `助手版本 ${collectorVersion}` : "助手版本未知"}</Typography.Text>}<HelpHint label="连接微信">点击连接微信，首次使用按提示授权。</HelpHint></Space>
+    {waiting && !pollError && <Alert type="info" showIcon message="正在打开助手并等待授权；首次使用请在弹出的网页确认。若尚未安装，请选择下载采集助手。" action={<PermissionButton permission="wechat.manage" onClick={cancelConnect}>取消等待</PermissionButton>} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     {connectionFailed && <Alert type="info" showIcon message="无法连接本机助手。若尚未安装，请下载并打开后重试；若已安装，请检查助手是否运行及 ERP 账号是否一致。" />}
-    {pollError && <Alert type="error" showIcon message={pollError} action={<PermissionButton permission="wechat.manage" onClick={() => void poll()}>重试</PermissionButton>} />}
+    {pollError && <Alert type="error" showIcon message={pollError} action={waiting ? <PermissionButton permission="wechat.manage" onClick={cancelConnect}>取消等待</PermissionButton> : session && <PermissionButton permission="wechat.manage" onClick={() => void poll()}>重试</PermissionButton>} />}
     {session && <>
       <label>微信账号 <select aria-label="微信账号" value={account} disabled={running || autoEnabled || action.pending} onChange={(event) => { setAccount(event.target.value); setSessions([]); setSelected([]); setUnsupportedGroups(0); }}><option value="">请选择</option>{accounts.map((item) => <option key={item.wxid} value={item.wxid}>{item.display_name ? `${item.display_name}（${item.wxid}）` : item.wxid}</option>)}</select></label>
       <Space wrap><PermissionButton permission="wechat.manage" disabled={!account || running || autoEnabled} loading={action.pending} onClick={() => void initialize()}>初始化微信连接</PermissionButton><HelpHint label="初始化微信">首次连接或读取失败时可初始化；Mac 请先完全退出微信，再按提示登录；Windows 请保持微信登录。</HelpHint><label>读取会话数量 <select aria-label="读取会话数量" value={sessionLimit} disabled={running || autoEnabled || action.pending} onChange={(event) => { const value = event.target.value; setSessionLimit(value); try { localStorage.setItem(SESSION_LIMIT_KEY, value); } catch { /* 浏览器禁用存储时仍可使用当次选择 */ } }}><option value="100">最近 100 个</option><option value="200">最近 200 个</option><option value="500">最近 500 个</option><option value="1000">最近 1000 个</option><option value="all">全部联系人和会话</option></select></label><HelpHint label="读取会话数量">按最后聊天时间筛选；选择全部可查看没有当前会话的联系人并按微信标签筛选。修改后需重新读取，不影响已同步记录。</HelpHint><PermissionButton permission="wechat.manage" disabled={!account || running || autoEnabled} loading={action.pending} onClick={() => void read()}>读取微信会话</PermissionButton><Input aria-label="筛选本机会话" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={sessionLimit === "all" ? "搜索名称或标签" : "搜索名称"} /><label>会话类型 <select aria-label="会话类型" value={sessionType} onChange={(event) => setSessionType(event.target.value as "all" | "private" | "group")}><option value="all">全部</option><option value="private">私聊</option><option value="group">群聊</option></select></label></Space>

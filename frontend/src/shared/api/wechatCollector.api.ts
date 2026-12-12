@@ -8,6 +8,8 @@ export type CollectorSession = { username: string; display_name: string; is_grou
 export type CollectorJob = { status: "IDLE" | "RUNNING" | "WAITING_CONFIRMATION" | "COMPLETE" | "PARTIAL" | "FAILED"; message: string; count?: number; confirmation?: { id: string; chat: string; source: string; filename: string } };
 
 class CollectorUnavailableError extends Error {}
+export class CollectorOfflineError extends Error {}
+export class CollectorExpiredError extends CollectorUnavailableError {}
 
 async function local<T>(path: string, body?: object, session?: string, options?: { signal?: AbortSignal; timeout?: number }): Promise<T> {
   const controller = new AbortController();
@@ -27,13 +29,19 @@ async function local<T>(path: string, body?: object, session?: string, options?:
       throw new CollectorUnavailableError("助手连接已断开，请重新点击“连接微信”。");
     }
     const data: unknown = await response.json();
-    if (path === "/command" && response.status === 401) throw new CollectorUnavailableError("助手连接已断开，请重新点击“连接微信”。");
+    if (response.status === 503) throw new CollectorOfflineError("ERP 暂时不可用，请检查网络。");
+    if (response.status === 401 && path !== "/bind") {
+      const expired = typeof data === "object" && data !== null && "error" in data && String(data.error).includes("授权已过期");
+      throw new CollectorExpiredError(expired ? "助手授权已过期，请点击「连接微信」重新授权。" : "网页连接已失效，请重新连接微信。");
+    }
     if (!response.ok) throw new Error(typeof data === "object" && data !== null && "error" in data && typeof data.error === "string" ? data.error : "本机助手连接失败");
     return data as T;
   } finally { window.clearTimeout(timeout); options?.signal?.removeEventListener("abort", cancel); }
 }
 
 export const collectorBridge = {
+  isExpired(error: unknown): boolean { return error instanceof CollectorExpiredError; },
+  isOffline(error: unknown): boolean { return error instanceof CollectorOfflineError; },
   isUnavailable(error: unknown): boolean { return error instanceof CollectorUnavailableError; },
   async probe(signal?: AbortSignal): Promise<boolean> {
     try {
@@ -41,6 +49,7 @@ export const collectorBridge = {
       return typeof status.challenge === "string" && /^[A-Za-z0-9_-]{43}$/.test(status.challenge) && typeof status.proof === "string" && Boolean(status.proof);
     } catch (error) {
       if (signal?.aborted) throw error;
+      if (error instanceof CollectorOfflineError) throw error;
       return false;
     }
   },
@@ -48,7 +57,12 @@ export const collectorBridge = {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
       if (signal.aborted) throw new DOMException("已取消", "AbortError");
-      if (await this.probe(signal)) return;
+      try {
+        if (await this.probe(signal)) return;
+      } catch (error) {
+        if (!(error instanceof CollectorOfflineError)) throw error;
+        if (deadline - Date.now() <= 1000) throw error;
+      }
       await new Promise<void>((resolve, reject) => {
         const cancel = () => { window.clearTimeout(timer); reject(new DOMException("已取消", "AbortError")); };
         const timer = window.setTimeout(() => { signal.removeEventListener("abort", cancel); resolve(); }, 1000);
@@ -66,7 +80,7 @@ export const collectorBridge = {
     try { link.click(); } finally { link.remove(); }
   },
   async connect(): Promise<string> {
-    const status = await local<{ challenge: string; proof: string }>("/status", undefined, undefined, { timeout: 5000 });
+    const status = await local<{ challenge: string; proof: string }>("/status", undefined, undefined, { timeout: 9500 });
     if (!/^[A-Za-z0-9_-]{43}$/.test(status.challenge) || typeof status.proof !== "string" || !status.proof || status.proof.length > 4096) throw new Error("助手连接证明无效");
     await wechatApi.verifyCollectorBridge(status.proof, status.challenge);
     const grant = await wechatApi.issueCollectorGrant(status.challenge);

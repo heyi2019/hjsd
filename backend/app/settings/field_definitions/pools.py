@@ -145,12 +145,17 @@ def update_pool(
     """V18：`code` 永久不可修改，只有显示名/备注/用途可更新。"""
     _validate_pool_id(pool_id)
     session.execute(select(func.pg_advisory_xact_lock(1212831572, 1)))
+    if is_default:
+        # 与启停操作串行，等待后再读取账户的最新状态。
+        session.execute(select(func.pg_advisory_xact_lock(1212831573, pool_id)))
     session.flush()
     pool = session.get(Pool, pool_id, populate_existing=True)
     if pool is None:
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     if expected != _snapshot(pool, ("name", "pool_type", "note", "is_default")):
         raise Conflict("资金账户已被其他人修改，请重新加载后再编辑", code=ErrorCode.VERSION_CONFLICT)
+    if is_default and not pool.is_default and pool.status != PoolStatus.ACTIVE.value:
+        raise Validation("停用的资金账户不能设为默认，请先启用", details={"field": "is_default"})
     next_name = _required_name(name, field="name") if name is not None else pool.name
     next_pool_type = (
         _required_pool_type(pool_type) if pool_type is not None else pool.pool_type

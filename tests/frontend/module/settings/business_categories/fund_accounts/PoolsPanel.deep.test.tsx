@@ -110,6 +110,16 @@ describe("PoolsPanel.deep", () => {
     await waitFor(() => expect(screen.queryByPlaceholderText("显示名")).not.toBeInTheDocument());
   });
 
+  it("停用账户可以编辑名称，但不能设为默认账户", async () => {
+    renderLight(<PoolsPanel />, { user: "admin" });
+    const row = (await screen.findByText("利润池")).closest("tr") as HTMLElement;
+    expect(within(row).getByRole("checkbox")).toBeDisabled();
+    await ui.click(within(row).getByRole("button", { name: /编辑/ }));
+    const modal = (await screen.findByText(/编辑资金账户 · 利润池/)).closest(".ant-modal-content") as HTMLElement;
+    expect(within(modal).getByDisplayValue("利润池")).toBeEnabled();
+    expect(within(modal).getByRole("checkbox")).toBeDisabled();
+  });
+
   it("编辑保存成功：调用 update", async () => {
     renderLight(<PoolsPanel />, { user: "admin" });
     const row = (await screen.findByText("托管池")).closest("tr") as HTMLElement;

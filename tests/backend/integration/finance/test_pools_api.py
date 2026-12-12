@@ -17,6 +17,22 @@ from app.domain.foundation import Pool
 POOLS = "/api/pools"
 
 
+def test_disabled_pool_keeps_active_default_and_allows_note_edit(client, headers):
+    active = client.post(POOLS, json={"name": "默认经营账户", "is_default": True}, headers=headers).json()
+    other = client.post(POOLS, json={"name": "备用账户"}, headers=headers).json()
+    url = f"{POOLS}/{other['id']}"
+    expected = {key: other[key] for key in ("name", "pool_type", "note", "is_default")}
+    assert client.patch(f"{url}/status", json={"status": "DISABLED"}, headers=headers).status_code == 200
+    result = client.patch(url, json={"expected": expected, "is_default": True}, headers=headers)
+    assert result.status_code == 422, result.text
+    current = {row["id"]: row for row in client.get(POOLS, headers=headers).json()}
+    assert current[active["id"]]["is_default"] is True
+    assert current[other["id"]]["is_default"] is False
+    edited = client.patch(url, json={"expected": expected, "note": "保留历史流水"}, headers=headers)
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["note"] == "保留历史流水"
+
+
 def test_pool_update_distinguishes_omitted_note_from_explicit_null(client, headers):
     created = client.post(POOLS, json={"name": "备注测试", "note": "原备注"}, headers=headers).json()
     keys = ("name", "pool_type", "note", "is_default")

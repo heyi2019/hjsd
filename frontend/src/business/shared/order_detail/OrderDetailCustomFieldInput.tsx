@@ -1,9 +1,9 @@
-import { DatePicker, Input, InputNumber, Switch } from "antd";
+import { Input, InputNumber, Switch } from "antd";
 import dayjs from "dayjs";
 import type { OrderFormField } from "../../../shared/api/types/forms";
 import { formatExtraDisplayValue } from "../../../shared/forms/configurable-field/display";
 import { resolveOptionItems } from "../../../shared/forms/configurable-field/custom-fields";
-import { Select } from "../../../shared/ui";
+import { DateField, Select } from "../../../shared/ui";
 
 /** 订单详情中的自定义字段按配置类型编辑，保留提交值的类型。 */
 export function OrderDetailCustomFieldInput({ label, definition, value, onChange }: {
@@ -19,7 +19,7 @@ export function OrderDetailCustomFieldInput({ label, definition, value, onChange
     case "BOOLEAN":
       return <Switch aria-label={ariaLabel} checked={value === true} onChange={onChange} />;
     case "DATE":
-      return <DatePicker aria-label={ariaLabel} value={typeof value === "string" && dayjs(value).isValid() ? dayjs(value) : null}
+      return <DateField aria-label={ariaLabel} value={typeof value === "string" && dayjs(value).isValid() ? dayjs(value) : null}
         onChange={(date) => onChange(date ? date.format("YYYY-MM-DD") : null)} />;
     case "SELECT":
       return <Select aria-label={ariaLabel} value={typeof value === "string" ? value : undefined}

@@ -1,3 +1,4 @@
+import { activePoolList } from "@/shared/lib/referenceOptions";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { Card, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,7 +12,7 @@ import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
 import { useKeyedLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import "./UsersPanel.css";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select, StatusTag } from "../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationForm, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, PermissionButton, Select, StatusTag } from "../../shared/ui";
 import { OWNER_SCOPE_LABEL, USER_ROLE_LABEL } from "../../shared/lib/labels";
 import { useOptionSet } from "../../shared/lib/optionSets";
 
@@ -158,48 +159,60 @@ export function UsersPanel() {
       <Form.Item name="role" initialValue="VIEWER" rules={[{ validator: (_rule, value: string | undefined) => roleOptions.some((option) => option.value === value && !option.disabled) ? Promise.resolve() : Promise.reject(new Error("请选择可用角色")) }]}><Select options={roleOptions} aria-label="角色" placeholder="请选择角色" className="ui-control-width-140" onOpenChange={(open) => { if (open) void refreshOptions("roles"); }} /></Form.Item>
       <Form.Item name="owner_scope" initialValue="SELF"><Select options={scopeOptions} aria-label="数据范围" className="ui-control-width-100" /></Form.Item>
       <Form.Item name="team_ids"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} placeholder="所属团队" className="ui-control-min-180" /></Form.Item>
-      <Form.Item name="pool_ids"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
+      <Form.Item name="pool_ids"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={activePoolList(pools).map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || !loaded || Boolean(loadError) || creating}>保存</PermissionButton>
       <PermissionButton permission="user.manage" disabled={creating} onClick={() => { setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton>
     </BusinessRegistrationForm></div>
-    <BusinessActionModal title={`编辑用户：${editing?.display_name ?? ""}`} wrapClassName="user-edit-modal" fieldCount={6} open={Boolean(editing)} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden>
-      <ErrorBanner error={editAction.error} />
-      <BusinessRegistrationForm
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} name="editUser" form={editForm} onFinish={updateUser} disabled={editAction.pending}>
-        <BusinessRegistrationSection title="用户信息">
-        <Form.Item name="display_name" label="姓名" rules={[{ required: true }]}><Input /></Form.Item>
-        <Form.Item name="phone" label="手机号" rules={PHONE_RULES} extra="留空表示不启用免密登录">
-          <Input placeholder="11 位手机号" autoComplete="tel" />
-        </Form.Item>
-        <Form.Item name="role" label="角色" rules={[{ required: true }]}><Select options={roleOptions} aria-label="角色" onOpenChange={(open) => { if (open) void refreshOptions("roles"); }} /></Form.Item>
-        <Form.Item name="owner_scope" label="数据范围" rules={[{ required: true }]}><Select options={scopeOptions} aria-label="数据范围" /></Form.Item>
-        <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队"
-          labelRender={({ value, label }) => {
-            const team = teams.find(row => row.id === value);
-            return team && !team.is_active ? team.name + "（已停用）" : label ?? String(value);
-          }}
-          options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} /></Form.Item>
-        <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户"
-          labelRender={({ value, label }) => {
-            const pool = pools.find(row => row.id === value);
-            return pool && pool.status === "DISABLED" ? pool.name + "（已停用）" : label ?? String(value);
-          }}
-          options={pools.filter((pool) => pool.status === "ACTIVE").map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} /></Form.Item>
-        </BusinessRegistrationSection>
-      </BusinessRegistrationForm>
-    </BusinessActionModal>
-    <BusinessActionModal size="compact" title={`重置密码：${resetting?.display_name ?? ""}`} open={Boolean(resetting)} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden>
-      <ErrorBanner error={resetAction.error} />
-      <BusinessRegistrationForm
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} name="resetUser" form={resetForm} onFinish={resetPassword} disabled={resetAction.pending}>
-        <Form.Item name="password" label="新密码" rules={[{ required: true, min: 8, message: "密码至少 8 位" }]}><Input.Password placeholder="新密码（至少 8 位）" autoComplete="new-password" /></Form.Item>
-      </BusinessRegistrationForm>
-    </BusinessActionModal>
+    <BusinessRegistrationModal title={`编辑用户：${editing?.display_name ?? ""}`} wrapClassName="user-edit-modal" fieldCount={6} open={Boolean(editing)} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden
+      formProps={{
+        name: "editUser",
+        form: editForm,
+        onFinish: updateUser,
+        disabled: editAction.pending,
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <ErrorBanner error={editAction.error} />
+          {registrationForm}
+        </>
+      )}
+    >
+      <BusinessRegistrationSection title="用户信息">
+      <Form.Item name="display_name" label="姓名" rules={[{ required: true }]}><Input /></Form.Item>
+      <Form.Item name="phone" label="手机号" rules={PHONE_RULES} extra="留空表示不启用免密登录">
+        <Input placeholder="11 位手机号" autoComplete="tel" />
+      </Form.Item>
+      <Form.Item name="role" label="角色" rules={[{ required: true }]}><Select options={roleOptions} aria-label="角色" onOpenChange={(open) => { if (open) void refreshOptions("roles"); }} /></Form.Item>
+      <Form.Item name="owner_scope" label="数据范围" rules={[{ required: true }]}><Select options={scopeOptions} aria-label="数据范围" /></Form.Item>
+      <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队"
+        labelRender={({ value, label }) => {
+          const team = teams.find(row => row.id === value);
+          return team && !team.is_active ? team.name + "（已停用）" : label ?? String(value);
+        }}
+        options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} /></Form.Item>
+      <Form.Item name="pool_ids" label="可见资金账户"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户"
+        labelRender={({ value, label }) => {
+          const pool = pools.find(row => row.id === value);
+          return pool && pool.status === "DISABLED" ? pool.name + "（已停用）" : label ?? String(value);
+        }}
+        options={activePoolList(pools).map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} /></Form.Item>
+      </BusinessRegistrationSection>
+    </BusinessRegistrationModal>
+    <BusinessRegistrationModal size="compact" title={`重置密码：${resetting?.display_name ?? ""}`} open={Boolean(resetting)} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden
+      formProps={{
+        name: "resetUser",
+        form: resetForm,
+        onFinish: resetPassword,
+        disabled: resetAction.pending,
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <ErrorBanner error={resetAction.error} />
+          {registrationForm}
+        </>
+      )}
+    >
+      <Form.Item name="password" label="新密码" rules={[{ required: true, min: 8, message: "密码至少 8 位" }]}><Input.Password placeholder="新密码（至少 8 位）" autoComplete="new-password" /></Form.Item>
+    </BusinessRegistrationModal>
   </Card>;
 }

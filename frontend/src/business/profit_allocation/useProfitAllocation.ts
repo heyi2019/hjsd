@@ -1,3 +1,4 @@
+import { activeEmployeeList } from "@/shared/lib/referenceOptions";
 import { Form } from "antd";
 import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -56,7 +57,7 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
         allocations: result.form_rows,
       });
       setActionOrder(order);
-      setUsers(userResult.filter((item) => item.is_active));
+      setUsers(activeEmployeeList(userResult));
       setAllocationCandidates(candidates);
       setAllocationOverrideFlags(result.override_flags ?? { BUY: true, SELL: true, OPERATION: false });
       setAllocationProfit(result.allocatable_profit ?? "0");

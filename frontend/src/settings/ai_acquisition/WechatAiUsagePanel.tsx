@@ -1,20 +1,19 @@
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
+import { decimalCents, formatHundredths } from "@/shared/lib/money";
+import { HelpHint, DataTable, PermissionButton } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
 import { useCallback, useEffect, useState, type Key } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { wechatApi, type WechatAiUsage } from "../../shared/api/wechat.api";
-import { PermissionButton } from "../../shared/ui/PermissionButton";
-import { DataTable } from "../../shared/ui/DataTable";
-import { HelpHint } from "../../shared/ui/HelpHint";
 import "./WechatAiUsagePanel.css";
 
 const labels: Record<string, string> = { FINDER: "AI 找号", ANALYZE: "会话分析", SEGMENT: "分段分析", SYNTHESIS: "综合分析", VOICE: "语音转写", IMAGE: "图片识别" };
 const number = (value: number) => value.toLocaleString("zh-CN");
 const money = (value: string | null) => {
   if (value == null || !/^\d+(?:\.\d+)?$/.test(value)) return "待核对";
-  const [whole, fraction = ""] = value.split(".");
-  const cents = BigInt(whole) * 100n + BigInt((fraction + "00").slice(0, 2)) + (Number(fraction[2] ?? "0") >= 5 ? 1n : 0n);
-  return `¥${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
+  const parsed = decimalCents(value);
+  if (!parsed) return "待核对";
+  return `¥${formatHundredths(parsed.cents)}`;
 };
 
 export function WechatAiUsagePanel() {

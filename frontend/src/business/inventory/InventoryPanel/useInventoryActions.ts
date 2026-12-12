@@ -1,3 +1,4 @@
+import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { useRef, useState, type Key, type Dispatch, type SetStateAction } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
@@ -156,8 +157,8 @@ export function useInventoryActions(params: {
           appMessage.warning("当前账号没有可关联的业务订单");
           return;
         }
-        setCashflowPools(poolList.filter((pool) => pool.status === "ACTIVE"));
-        setCashflowUsers(employeeList.filter((employee) => employee.is_active));
+        setCashflowPools(activePoolList(poolList));
+        setCashflowUsers(activeEmployeeList(employeeList));
         setCashflowTarget({
           account,
           orderId: sourceOrder.order_id,

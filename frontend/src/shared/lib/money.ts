@@ -30,23 +30,43 @@ export function toCents(value: unknown): number {
   return numeric < 0 && absoluteCents !== 0 ? -absoluteCents : absoluteCents;
 }
 
+/** 十进制字符串按分四舍五入，单独保留符号以兼容负数舍入成零时的展示。 */
+export function decimalCents(value: string) {
+  const match = value.trim().match(/^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))$/);
+  if (!match) return null;
+  const fraction = match[3] ?? match[4] ?? "";
+  let cents = BigInt(match[2] ?? "0") * 100n + BigInt((fraction + "00").slice(0, 2));
+  const roundUp = fraction[2] >= "5";
+  if (roundUp) cents += 1n;
+  return { negative: match[1] === "-", cents };
+}
+
 /** 多笔金额（元）求和，返回 2 位小数字符串；字符串金额不经过浮点数。 */
 export function sumMoney(values: Array<unknown>): string {
   const total = values.reduce<bigint>((sum, value) => {
     if (typeof value !== "string" && typeof value !== "number") return sum;
-    const match = String(value).trim().match(/^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))$/);
-    if (!match) {
+    const parsed = decimalCents(String(value));
+    if (!parsed) {
       const cents = toCents(value);
       return Number.isSafeInteger(cents) ? sum + BigInt(cents) : sum;
     }
-    const fraction = match[3] ?? match[4] ?? "";
-    let cents = BigInt(match[2] ?? "0") * 100n + BigInt((fraction + "00").slice(0, 2));
-    const roundUp = fraction[2] >= "5";
-    if (roundUp) cents += 1n;
-    return sum + (match[1] === "-" ? -cents : cents);
+    return sum + (parsed.negative ? -parsed.cents : parsed.cents);
   }, 0n);
-  const absolute = total < 0n ? -total : total;
-  return `${total < 0n ? "-" : ""}${absolute / 100n}.${String(absolute % 100n).padStart(2, "0")}`;
+  return formatHundredths(total);
+}
+
+/** 金额或比例输入最多两位小数，超精度时拒绝换算。 */
+export function hundredths(value: string): bigint | null {
+  const text = value.trim();
+  if (!isMoneyString(text)) return null;
+  const parsed = decimalCents(text);
+  if (!parsed) return null;
+  return parsed.negative ? -parsed.cents : parsed.cents;
+}
+
+export function formatHundredths(value: bigint): string {
+  const absolute = value < 0n ? -value : value;
+  return `${value < 0n ? "-" : ""}${absolute / 100n}.${String(absolute % 100n).padStart(2, "0")}`;
 }
 
 /** 比较非负十进制金额；格式无效时返回 null。 */

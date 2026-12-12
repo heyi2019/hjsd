@@ -1,5 +1,5 @@
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { Alert, DatePicker, Form, Input, InputNumber, Space, Typography } from "antd";
+import { Alert, Form, Input, InputNumber, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -10,8 +10,9 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { hundredths, sumMoney } from "../../shared/lib/money";
 import { requiredMoneyRules } from "../../shared/lib/validators";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { validatePayrollResources } from "./payrollResources";
 
@@ -21,18 +22,8 @@ type Values = { user_id: number; project_id: number; amount: string; note?: stri
   pool_id: number; occurred_on: Dayjs;
   name: string; kind: string; payday: number };
 const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAID: "待发放", PARTIAL: "部分发放", PAID: "已发放", SETTLED: "无需发放" };
-function cents(value: string): bigint | null {
-  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
-  if (!match) return null;
-  const result = BigInt(match[2]) * 100n + BigInt(((match[3] ?? "") + "00").slice(0, 2));
-  return match[1] ? -result : result;
-}
 function total(rows: PayrollRow[], key: "payable" | "paid" | "remaining"): string {
-  const cents = rows.reduce((sum, row) => {
-    const [yuan, fen = ""] = row[key].split(".");
-    return sum + BigInt(yuan) * 100n + BigInt((fen + "00").slice(0, 2));
-  }, 0n);
-  return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
+  return sumMoney(rows.map((row) => row[key]));
 }
 
 export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: { pools: Pool[]; balances?: Record<number, PoolBalance>; fundsReady: boolean; reloadFunds: () => Promise<unknown> }) {
@@ -184,8 +175,8 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   }
   const poolName = (id: number) => pools.find(pool => pool.id === id)?.name ?? `账户 ${id}`;
   const isHistorical = Boolean(periodEnd && periodEnd <= "2026-10-15");
-  const paymentAmount = cents(enteredAmount ?? "");
-  const available = selectedPool && balances[selectedPool] ? cents(balances[selectedPool].available) : null;
+  const paymentAmount = hundredths(enteredAmount ?? "");
+  const available = selectedPool && balances[selectedPool] ? hundredths(balances[selectedPool].available) : null;
   const actionsBlocked = periodChanging || loading || Boolean(error) || write.pending;
   const periodLocked = Boolean(action) || write.pending;
   const columns: ColumnsType<PayrollDisplayRow> = [
@@ -205,7 +196,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   return <section className="payroll-panel">
     <h2 className="ui-page-header__title payroll-panel__title" aria-label="工资发放">工资发放<HelpHint label="工资发放">{payday ? `每月 ${payday} 日发放上期工资；当月没有该日期时按月末提醒。` : "尚未设置发薪日。"} 按系统业务期次核算；发放金额填写员工实得金额，系统不会自动转账。</HelpHint></h2>
     <Space wrap className="ui-filter-bar payroll-toolbar">
-      <DatePicker value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
+      <DateField value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
       <span className="payroll-period">{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
       <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
       <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
@@ -240,26 +231,35 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
       <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
     </section>
-    <BusinessActionModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
-      wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} okButtonProps={{ disabled: action === "payment" && !fundsReady }} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden>
-      <InlineError error={write.error} />
-      {action === "payment" && !fundsReady && <Alert type="warning" showIcon message="资金账户或余额未就绪，请重新加载后再登记发放。" />}
-      {choosingEmployee && employeeNotice}
-      <BusinessRegistrationForm form={form} onFinish={values => void submit(values)} disabled={write.pending}>
-        {target && <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>}
-        <BusinessRegistrationSection title="工资信息">
-        {action === "item" && <>
-          {!target && <Form.Item name="user_id" label="员工" rules={[{ required: true }]}><Select showSearch loading={employeesLoading} disabled={employeesLoading || Boolean(employeeError) || write.pending} optionFilterProp="label" options={employees.map(item => ({ value: item.id, label: item.display_name || item.username }))} /></Form.Item>}
-          <Form.Item name="project_id" label="工资项目" rules={[{ required: true }]}><Select options={projects.filter(item => item.active).map(item => ({ value: item.id, label: `${item.name}（${item.kind === "BONUS" ? "奖金" : "扣款"}）` }))} /></Form.Item>
-        </>}
-        {action === "payment" && <><Form.Item name="pool_id" label="付款账户" rules={[{ required: true }]}><Select options={pools.map(pool => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))} /></Form.Item><Form.Item name="occurred_on" label="发放日期" rules={[{ required: true }]}><DatePicker /></Form.Item></>}
-        {action === "payment" && paymentAmount !== null && available !== null && paymentAmount > available ? <Alert type="warning" showIcon message="该账户可用余额不足，登记后余额可能为负。" /> : null}
-        {["item", "payment"].includes(action ?? "") && <Form.Item name="amount" label={action === "payment" ? "员工实发金额" : "金额"} rules={requiredMoneyRules("金额", { maxIntegerDigits: 16 })}><MoneyInput /></Form.Item>}
-        {(action === "item" || action === "payment") && <Form.Item name="note" label="备注"><Input.TextArea /></Form.Item>}
-        {action === "project" && <><Form.Item name="name" label="项目名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="kind" label="类型" rules={[{ required: true }]}><Select disabled={Boolean(projectEdit)} options={[{ value: "BONUS", label: "奖金" }, { value: "DEDUCTION", label: "扣款" }]} /></Form.Item></>}
-        {action === "settings" && <Form.Item name="payday" label="每月发薪日" rules={[{ required: true }]}><InputNumber min={1} max={31} precision={0} /></Form.Item>}
-        </BusinessRegistrationSection>
-      </BusinessRegistrationForm>
-    </BusinessActionModal>
+    <BusinessRegistrationModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
+      wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} okButtonProps={{ disabled: action === "payment" && !fundsReady }} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden
+      formProps={{
+        form,
+        onFinish: values => void submit(values),
+        disabled: write.pending,
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <InlineError error={write.error} />
+          {action === "payment" && !fundsReady && <Alert type="warning" showIcon message="资金账户或余额未就绪，请重新加载后再登记发放。" />}
+          {choosingEmployee && employeeNotice}
+          {registrationForm}
+        </>
+      )}
+    >
+      {target && <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>}
+      <BusinessRegistrationSection title="工资信息">
+      {action === "item" && <>
+        {!target && <Form.Item name="user_id" label="员工" rules={[{ required: true }]}><Select showSearch loading={employeesLoading} disabled={employeesLoading || Boolean(employeeError) || write.pending} optionFilterProp="label" options={employees.map(item => ({ value: item.id, label: item.display_name || item.username }))} /></Form.Item>}
+        <Form.Item name="project_id" label="工资项目" rules={[{ required: true }]}><Select options={projects.filter(item => item.active).map(item => ({ value: item.id, label: `${item.name}（${item.kind === "BONUS" ? "奖金" : "扣款"}）` }))} /></Form.Item>
+      </>}
+      {action === "payment" && <><Form.Item name="pool_id" label="付款账户" rules={[{ required: true }]}><Select options={pools.map(pool => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))} /></Form.Item><Form.Item name="occurred_on" label="发放日期" rules={[{ required: true }]}><DateField /></Form.Item></>}
+      {action === "payment" && paymentAmount !== null && available !== null && paymentAmount > available ? <Alert type="warning" showIcon message="该账户可用余额不足，登记后余额可能为负。" /> : null}
+      {["item", "payment"].includes(action ?? "") && <Form.Item name="amount" label={action === "payment" ? "员工实发金额" : "金额"} rules={requiredMoneyRules("金额", { maxIntegerDigits: 16 })}><MoneyInput /></Form.Item>}
+      {(action === "item" || action === "payment") && <Form.Item name="note" label="备注"><Input.TextArea /></Form.Item>}
+      {action === "project" && <><Form.Item name="name" label="项目名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="kind" label="类型" rules={[{ required: true }]}><Select disabled={Boolean(projectEdit)} options={[{ value: "BONUS", label: "奖金" }, { value: "DEDUCTION", label: "扣款" }]} /></Form.Item></>}
+      {action === "settings" && <Form.Item name="payday" label="每月发薪日" rules={[{ required: true }]}><InputNumber min={1} max={31} precision={0} /></Form.Item>}
+      </BusinessRegistrationSection>
+    </BusinessRegistrationModal>
   </section>;
 }

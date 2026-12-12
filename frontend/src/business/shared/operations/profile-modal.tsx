@@ -6,7 +6,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
 import type { Account } from "../../../shared/api/types/accounts";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError } from "../../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
@@ -147,7 +147,7 @@ export function OrderProfileModal({
   if (!target) return null;
 
   return (
-    <BusinessActionModal
+    <BusinessRegistrationModal
       fieldCount={target.mode === "images" ? 1 : 2}
       width={900}
       h5Card
@@ -162,11 +162,19 @@ export function OrderProfileModal({
       okButtonProps={{ disabled: saving || (editing && !employeesReady) }}
       onCancel={close}
       onOk={() => { if (hasExisting && !editing) setEditing(true); else void save(); }}
+      formProps={{
+        form,
+        disabled: saving || !editing,
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <InlineError error={validationError} />
+          {employeeError ? <ErrorBanner error={{ ...normalizeError(employeeError), message: `员工目录加载失败：${normalizeError(employeeError).message}` }} retrying={employeesLoading} onRetry={() => { void reloadFresh().catch(() => undefined); }} /> : null}
+          <InventoryAccountSummary account={target.account} />
+          {registrationForm}
+        </>
+      )}
     >
-      <InlineError error={validationError} />
-      {employeeError ? <ErrorBanner error={{ ...normalizeError(employeeError), message: `员工目录加载失败：${normalizeError(employeeError).message}` }} retrying={employeesLoading} onRetry={() => { void reloadFresh().catch(() => undefined); }} /> : null}
-      <InventoryAccountSummary account={target.account} />
-      <BusinessRegistrationForm layout="horizontal" labelAlign="left" labelCol={{ flex: "108px" }} wrapperCol={{ flex: "auto" }} form={form} disabled={saving || !editing}>
         <BusinessRegistrationSection title={target.mode === "images" ? "作图信息" : "描述信息"}>
       {target.mode === "images" ? (
         <Space className="order-profile-description-editor" direction="vertical" size="middle">
@@ -202,7 +210,6 @@ export function OrderProfileModal({
       )}
         <ResponsibleEmployeeSelect key={targetKey} name="operator_user_ids" label="操作人" employees={employees} />
         </BusinessRegistrationSection>
-      </BusinessRegistrationForm>
-    </BusinessActionModal>
+    </BusinessRegistrationModal>
   );
 }

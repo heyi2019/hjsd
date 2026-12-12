@@ -1,3 +1,4 @@
+import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { Form } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
@@ -102,8 +103,8 @@ export function useOrderCancellation(params: {
         const first = reversible.find(({ event }) => event.event_type === (nextScope === "INVREFUND" ? "BUY" : "SELL"));
         const [poolList, employeeList] = await Promise.all([poolsApi.list(), employeesApi.list()]);
         if (!actionRequest.isCurrent(request)) return;
-        const activeEmployees = employeeList.filter((employee) => employee.is_active);
-        setCancelPools(poolList.filter((pool) => pool.status === "ACTIVE"));
+        const activeEmployees = activeEmployeeList(employeeList);
+        setCancelPools(activePoolList(poolList));
         setCancelEmployees(activeEmployees);
         // 先在打开弹窗的加载阶段写入默认操作人，避免依赖 ResponsibleEmployeeSelect
         // 内部的 /auth/me 异步回填；提交动作必须始终携带显式员工 ID。

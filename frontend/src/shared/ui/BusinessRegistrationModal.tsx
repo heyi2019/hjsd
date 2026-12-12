@@ -5,6 +5,8 @@ import { BusinessRegistrationForm, type BusinessRegistrationFormProps } from "./
 export type BusinessRegistrationModalProps<Values = Record<string, unknown>> = BusinessActionModalProps & {
   /** 注册表属性集中放在 formProps，业务页面无需再拼接两个公共组件。 */
   formProps?: Omit<BusinessRegistrationFormProps<Values>, "children">;
+  /** 在原有字段配置上下文中放置表单，保留表单外的提示和明细。 */
+  renderContent?: (form: ReactNode) => ReactNode;
   children?: ReactNode;
 };
 
@@ -15,14 +17,14 @@ export type BusinessRegistrationModalProps<Values = Record<string, unknown>> = B
  */
 export function BusinessRegistrationModal<Values = Record<string, unknown>>({
   formProps,
+  renderContent,
   children,
   ...modalProps
 }: BusinessRegistrationModalProps<Values>) {
+  const form = <BusinessRegistrationForm {...formProps}>{children}</BusinessRegistrationForm>;
   return (
     <BusinessActionModal {...modalProps}>
-      <BusinessRegistrationForm {...formProps}>
-        {children}
-      </BusinessRegistrationForm>
+      {renderContent ? renderContent(form) : form}
     </BusinessActionModal>
   );
 }

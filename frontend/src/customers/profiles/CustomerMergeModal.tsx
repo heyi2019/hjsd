@@ -7,7 +7,7 @@ import type { Customer } from "../../shared/api/types/customers";
 import type { CustomerOption } from "../../shared/api/customers.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, CompactActions, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 
 export function CustomerMergeModal({
@@ -98,7 +98,7 @@ export function CustomerMergeModal({
     </CompactActions>
   );
   return (
-      <BusinessActionModal
+      <BusinessRegistrationModal
         h5Card
         wrapClassName="customer-form-modal customer-merge-modal"
         title={mergeTarget ? `合并客户 · ${mergeTarget.customer_no}` : "合并客户"}
@@ -108,38 +108,44 @@ export function CustomerMergeModal({
         onCancel={() => { if (!write.isPending()) cancel(); }}
         footer={null}
         h5FooterAction={mergeActions}
+        formProps={{
+          id: formId,
+          disabled: write.pending,
+          scope: "CUSTOMER",
+          form: mergeForm,
+          colon: false,
+          className: "form-no-colon",
+          onFinish: submit,
+        }}
+        renderContent={(registrationForm) => (
+          <>
+            <InlineError error={write.error} />
+            <ErrorBanner error={candidateError} retrying={candidateLoading} onRetry={() => {
+              if (searchTimer.current) clearTimeout(searchTimer.current);
+              void searchCandidates(lastSearch.current);
+            }} />
+            {registrationForm}
+          </>
+        )}
       >
-        <InlineError error={write.error} />
-        <ErrorBanner error={candidateError} retrying={candidateLoading} onRetry={() => {
-          if (searchTimer.current) clearTimeout(searchTimer.current);
-          void searchCandidates(lastSearch.current);
-        }} />
-        <BusinessRegistrationForm
-          id={formId}
-          disabled={write.pending}
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope="CUSTOMER" form={mergeForm} colon={false} className="form-no-colon" onFinish={submit}>
-          <BusinessRegistrationSection title="合并信息">
-          <Form.Item name="target_customer_id" label={mobile ? "目标客户" : "目标客户（需为有效客户）"} tooltip={mobile ? "需为有效客户" : undefined} rules={[{ required: true }]}>
-            <Select
-              showSearch
-              loading={candidateLoading}
-              placeholder="输入客户编号、姓名或联系方式搜索"
-              filterOption={false}
-              onSearch={scheduleSearch}
-              options={(candidates ?? [])
-                .filter((row) => row.id !== mergeTarget?.id)
-                .map((row) => ({ value: row.id, label: `${row.customer_no} ${row.display_name}` }))}
-            />
-          </Form.Item>
-          <Form.Item name="reason" label="合并原因" rules={[{ required: true }]}>
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          </BusinessRegistrationSection>
-          {!mobile && mergeActions}
-        </BusinessRegistrationForm>
-      </BusinessActionModal>
+        <BusinessRegistrationSection title="合并信息">
+        <Form.Item name="target_customer_id" label={mobile ? "目标客户" : "目标客户（需为有效客户）"} tooltip={mobile ? "需为有效客户" : undefined} rules={[{ required: true }]}>
+          <Select
+            showSearch
+            loading={candidateLoading}
+            placeholder="输入客户编号、姓名或联系方式搜索"
+            filterOption={false}
+            onSearch={scheduleSearch}
+            options={(candidates ?? [])
+              .filter((row) => row.id !== mergeTarget?.id)
+              .map((row) => ({ value: row.id, label: `${row.customer_no} ${row.display_name}` }))}
+          />
+        </Form.Item>
+        <Form.Item name="reason" label="合并原因" rules={[{ required: true }]}>
+          <Input.TextArea rows={2} />
+        </Form.Item>
+        </BusinessRegistrationSection>
+        {!mobile && mergeActions}
+      </BusinessRegistrationModal>
   );
 }

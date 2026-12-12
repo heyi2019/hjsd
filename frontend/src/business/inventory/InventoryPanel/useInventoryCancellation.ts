@@ -1,3 +1,4 @@
+import { activePoolList } from "@/shared/lib/referenceOptions";
 import { Form } from "antd";
 import dayjs from "dayjs";
 import { useState, type Dispatch, type SetStateAction } from "react";
@@ -59,7 +60,7 @@ export function useInventoryCancellation({
     try {
       await withActionDetail(account, request, poolsApi.list(), (detail, poolList) => {
         setVoidError(null);
-        setVoidPools(poolList.filter((pool) => pool.status === "ACTIVE"));
+        setVoidPools(activePoolList(poolList));
         const buy = findCancelableBuy(detail);
         setVoidTarget({ account, ...(buy ?? { orderId, amount: "0.00", portion: "PRINCIPAL" }) });
         voidForm.resetFields();

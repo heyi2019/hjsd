@@ -1,3 +1,5 @@
+import { activeEmployeeList, currentActiveEmployeeId } from "@/shared/lib/referenceOptions";
+import { useLatestRequest } from "../hooks/useLatestRequest";
 import { Form } from "antd";
 import type { SelectProps } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,37 +27,37 @@ export function EmployeeSelectControl({ employees, options, onOpenChange, ...pro
   const signature = useMemo(() => employees ? JSON.stringify(employees) : "", [employees]);
   const signatureRef = useRef(signature);
   signatureRef.current = signature;
-  const sequence = useRef(0);
+  const sequence = useLatestRequest();
   const [fresh, setFresh] = useState<{ signature: string; employees: EmployeeOption[] } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => {
     const unsubscribe = subscribeReferenceDataChanged("employees", (origin) => {
       if (origin === "refresh") return;
-      sequence.current += 1;
+      sequence.invalidate();
       setFresh(null);
       setRefreshing(false);
     });
-    return () => { sequence.current += 1; unsubscribe(); };
+    return () => { sequence.invalidate(); unsubscribe(); };
   }, []);
   const currentEmployees = fresh?.signature === signature ? fresh.employees : employees;
-  const employeeOptions = useMemo(() => options ?? currentEmployees?.filter((employee) => employee.is_active).map((employee) => ({
+  const employeeOptions = useMemo(() => options ?? activeEmployeeList(currentEmployees ?? []).map((employee) => ({
     value: employee.id,
     label: employee.display_name,
-  })) ?? [], [options, currentEmployees]);
+  })), [options, currentEmployees]);
   const handleOpen = (open: boolean) => {
     onOpenChange?.(open);
     if (!open || !employees || options) return;
-    const request = ++sequence.current;
+    const request = sequence.start();
     setRefreshing(true);
     void employeesApi.list({ fresh: true }).then((items) => {
-      if (request !== sequence.current || signature !== signatureRef.current) return;
+      if (!sequence.isCurrent(request) || signature !== signatureRef.current) return;
       if (!Array.isArray(items)) throw new Error("员工列表数据不可用");
       setFresh({ signature, employees: items });
       notifyReferenceDataRefreshed("employees");
     }).catch(() => {
-      if (request === sequence.current) appMessage.warning("员工列表刷新失败，请稍后重试");
+      if (sequence.isCurrent(request)) appMessage.warning("员工列表刷新失败，请稍后重试");
     }).finally(() => {
-      if (request === sequence.current) setRefreshing(false);
+      if (sequence.isCurrent(request)) setRefreshing(false);
     });
   };
   return (
@@ -78,11 +80,7 @@ export function ResponsibleEmployeeSelect(props: { name: string; label: string; 
   // 拿角色去比 username 在生产环境恒不命中，默认值只能靠 /auth/me 那一路兜。
   const { username } = useSession();
   const defaultEmployeeId = useMemo(() => {
-    const sessionEmployee = props.employees.find((employee) => employee.is_active && employee.username === username);
-    if (sessionEmployee) return sessionEmployee.id;
-    if (!import.meta.env.DEV) return undefined;
-    const devUsername = currentDevUser();
-    return props.employees.find((employee) => employee.is_active && employee.username === devUsername)?.id;
+    return currentActiveEmployeeId(props.employees, username, import.meta.env.DEV ? currentDevUser() : undefined);
   }, [props.employees, username]);
   useEffect(() => {
     if (!active) return;

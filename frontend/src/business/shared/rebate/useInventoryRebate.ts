@@ -11,7 +11,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { Rebate } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
-import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
+import { countCustomFields, formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
@@ -64,7 +64,7 @@ export function useInventoryRebate(props: {
   const idempotency = useIdempotencyDraft();
   const open = Boolean(props.account);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(open ? "INVREBATE" : undefined);
-  const customFieldCount = Object.values(config).filter((field) => field.is_custom && field.is_active).length;
+  const customFieldCount = countCustomFields(config);
   const { labels } = useOrderFormSectionLabels(open ? "INVREBATE" : undefined);
 
   useEffect(() => {

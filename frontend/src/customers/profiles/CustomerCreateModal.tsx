@@ -6,7 +6,7 @@ import { CustomFormField } from "../../shared/forms/configurable-field/custom-fi
 import { FieldConfigContext, type useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 
 const CUSTOMER_CREATE_FORM_ID = "customer-create-form";
 
@@ -49,7 +49,7 @@ export function CustomerCreateModal({
     </PermissionButton>
   );
   return (
-      <BusinessActionModal
+      <BusinessRegistrationModal
         h5Card
         title="新建客户"
         open={createOpen}
@@ -60,57 +60,57 @@ export function CustomerCreateModal({
         fieldCount={6 + activeDefs.length}
         footer={createAction}
         h5FooterAction={createAction}
+        formProps={{
+          disabled: pending,
+          id: CUSTOMER_CREATE_FORM_ID,
+          scope: "CUSTOMER",
+          form,
+          colon: false,
+          className: "form-no-colon customer-create-form",
+          onFinish: onSubmit,
+        }}
+        renderContent={(registrationForm) => (
+          <>
+            <InlineError error={error} />
+            <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
+            <FieldConfigContext.Provider value={fieldConfigResource.config}>
+              {registrationForm}
+            </FieldConfigContext.Provider>
+          </>
+        )}
       >
-        <InlineError error={error} />
-        <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
-        <FieldConfigContext.Provider value={fieldConfigResource.config}>
-          <BusinessRegistrationForm
-            disabled={pending}
-            id={CUSTOMER_CREATE_FORM_ID}
-            layout="horizontal"
-            labelAlign="left"
-            labelCol={{ flex: "108px" }}
-            wrapperCol={{ flex: "auto" }}
-            scope="CUSTOMER"
-            form={form}
-            colon={false}
-            className="form-no-colon customer-create-form"
-            onFinish={onSubmit}
-          >
-            <BusinessRegistrationSection className="customer-create-section" title="客户信息" description="联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。">
-              <CfgItem name="display_name" label="名字" rules={[{ required: true }] }>
-                <Input />
-              </CfgItem>
-              <CfgItem name="source" label="客户来源" extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
-                <Select
-                  placeholder="请选择客户来源"
-                  allowClear
-                  loading={sources.loading}
-                  disabled={sources.options === null}
-                  options={sources.options ?? []}
-                />
-              </CfgItem>
-              <CfgItem name="contact_name" label="联系人姓名">
-                <Input />
-              </CfgItem>
-              <CfgItem name="phone" label="手机号">
-                <Input />
-              </CfgItem>
-              <CfgItem name="wechat" label="微信号">
-                <Input />
-              </CfgItem>
-              <CfgItem name="qq" label="QQ">
-                <Input />
-              </CfgItem>
-              {activeDefs.map((def) => (
-                <CustomFormField key={def.field_key} def={def} flat />
-              ))}
-              <CfgItem className="business-registration-section__field--full" name="note" fixedLabel="客户备注">
-                <Input placeholder="可选填" />
-              </CfgItem>
-            </BusinessRegistrationSection>
-          </BusinessRegistrationForm>
-        </FieldConfigContext.Provider>
-      </BusinessActionModal>
+        <BusinessRegistrationSection className="customer-create-section" title="客户信息" description="联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。">
+          <CfgItem name="display_name" label="名字" rules={[{ required: true }] }>
+            <Input />
+          </CfgItem>
+          <CfgItem name="source" label="客户来源" extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
+            <Select
+              placeholder="请选择客户来源"
+              allowClear
+              loading={sources.loading}
+              disabled={sources.options === null}
+              options={sources.options ?? []}
+            />
+          </CfgItem>
+          <CfgItem name="contact_name" label="联系人姓名">
+            <Input />
+          </CfgItem>
+          <CfgItem name="phone" label="手机号">
+            <Input />
+          </CfgItem>
+          <CfgItem name="wechat" label="微信号">
+            <Input />
+          </CfgItem>
+          <CfgItem name="qq" label="QQ">
+            <Input />
+          </CfgItem>
+          {activeDefs.map((def) => (
+            <CustomFormField key={def.field_key} def={def} flat />
+          ))}
+          <CfgItem className="business-registration-section__field--full" name="note" fixedLabel="客户备注">
+            <Input placeholder="可选填" />
+          </CfgItem>
+        </BusinessRegistrationSection>
+      </BusinessRegistrationModal>
   );
 }

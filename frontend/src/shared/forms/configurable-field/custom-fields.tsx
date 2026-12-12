@@ -1,9 +1,9 @@
 /** 自定义字段渲染与选项解析；拆分自 ConfigurableField.tsx。 */
-import { DatePicker, Form, Input, InputNumber, Switch, Typography } from "antd";
+import { Form, Input, InputNumber, Switch, Typography } from "antd";
 import type { InputProps, InputRef } from "antd";
 import { createContext, forwardRef, useContext, useMemo } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { dateValueFromEvent, dateValueProps, Select } from "../../ui";
+import { DateField, dateValueFromEvent, dateValueProps, Select } from "../../ui";
 import type { OrderFormField } from "../../api/types/forms";
 import { useFieldConfig, useSectionLabels, type FieldConfigMap } from "./context";
 import { isConditionActive, useConditionFieldValue, type NestedFormRecord } from "./rules";
@@ -122,7 +122,7 @@ export function CustomFormField({ def, flat = false, nested, showValueTitle = fa
           getValueFromEvent={dateValueFromEvent}
           getValueProps={dateValueProps}
         >
-          <DatePicker className="ui-control-full" />
+          <DateField />
         </Form.Item>
       );
     case "BOOLEAN":

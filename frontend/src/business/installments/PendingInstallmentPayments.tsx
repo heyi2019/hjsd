@@ -1,3 +1,4 @@
+import { activePoolList } from "@/shared/lib/referenceOptions";
 import { Form, Popconfirm, Space, Typography } from "antd";
 import { useState } from "react";
 import { installmentsApi } from "../../shared/api/installments.api";
@@ -65,6 +66,6 @@ export function PendingInstallmentPayments({ row, permission, onSaved }: { row: 
     <Typography.Text strong>待关联收款账户</Typography.Text>
     <ErrorBanner error={error ? normalizeError(error) : null} onRetry={() => void reload().catch(() => undefined)} retrying={loading} />
     {pending.map((payment) => <PendingPaymentRow key={`${row.id}:${payment.id}`} contractId={row.id} payment={payment} permission={permission}
-      pools={items.filter((pool) => pool.status === "ACTIVE")} loading={loading} onSaved={onSaved} />)}
+      pools={activePoolList(items)} loading={loading} onSaved={onSaved} />)}
   </div>;
 }

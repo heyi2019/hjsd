@@ -298,6 +298,8 @@ for (const file of cssFiles) {
     fail("css-media", `${relative(process.cwd(), file)} → 自定义媒体查询未配置转换，请使用标准媒体查询`);
   }
 }
+const viewportHook = readFileSync(join(process.cwd(), "H5/shared/hooks/useH5ModalViewport.ts"), "utf8");
+const viewportDefaults = new Map([["--h5-modal-height", "100dvh"], ["--h5-modal-top", "0px"]]);
 const definedVars = new Set();
 for (const file of cssFiles) {
   for (const m of readFileSync(file, "utf8").matchAll(/(--[\w-]+)\s*:/g)) definedVars.add(m[1]);
@@ -307,6 +309,10 @@ for (const file of cssFiles) {
   lines.forEach((line, i) => {
     const code = line;
     for (const m of code.matchAll(/var\(\s*(--[\w-]+)/g)) {
+      // useH5ModalViewport 动态写入视口尺寸，CSS 必须保留无 visualViewport 时的回退值。
+      const fallback = viewportDefaults.get(m[1]);
+      if (fallback && viewportHook.includes(`setProperty("${m[1]}",`)
+        && code.slice(m.index + m[0].length).replace(/\s/g, "").startsWith(`,${fallback})`)) continue;
       if (!definedVars.has(m[1])) {
         fail(
           "css-token",
@@ -456,7 +462,7 @@ for (const file of ALL_FILES.filter((f) => f.endsWith(".tsx") && !f.includes(joi
   const text = readFileSync(file, "utf8");
   // 业务表单统一使用共享 BusinessRegistrationForm；保留对原生 antd Form 的识别以覆盖
   // 登录、查询等非业务表单和 Form.List/Form.Item 的宿主文件。
-  if (!(/<(?:Form|BusinessRegistrationForm)[\s>]/.test(text) && /onFinish=/.test(text))) continue;
+  if (!(/<(?:Form|BusinessRegistrationForm|BusinessRegistrationModal)[\s>]/.test(text) && /onFinish\s*[=:]/.test(text))) continue;
   if (WIRED_RE.test(text) && CONFIG_MODULE_RE.test(text)) {
     wiredCount++;
     continue;
@@ -475,12 +481,27 @@ if (wiredCount === 0) {
 // 规则 14：业务代码统一使用共享 Select，禁止重新直接引入 Ant Design Select。
 // 共享组件本体是唯一允许接触底层 antd Select 的位置；测试夹具可按测试自身需要使用原生组件。
 const sharedSelectFile = join(SRC, "shared", "ui", "Select.tsx");
-const rawAntdSelectRe = /import\s*\{[\s\S]*?\bSelect(?:\s+as\s+\w+)?\s*[,}][\s\S]*?\}\s*from\s+"antd"/;
+const rawAntdSelectRe = /import\s*\{[^{}]*?\bSelect(?:\s+as\s+\w+)?\s*(?=,|\})[^{}]*\}\s*from\s*["']antd["']/;
 for (const file of ALL_FILES.filter((f) => f.endsWith(".tsx") && !f.includes(join("src", "test")) && !/\.test\.tsx$/.test(f))) {
   if (file === sharedSelectFile) continue;
   const text = readFileSync(file, "utf8");
   if (rawAntdSelectRe.test(text)) {
     fail("no-raw-select", `${relative(process.cwd(), file)} → 请从 shared/ui 引用 Select，不要直接引用 antd Select`);
+  }
+}
+
+// 只检查可明确识别的重复写法。区间选择器和历史停用记录仍由调用方处理。
+for (const file of ALL_FILES.filter((path) => /\.tsx?$/.test(path))) {
+  const rel = relative(process.cwd(), file);
+  const code = readFileSync(file, "utf8");
+  if (rel !== "src/shared/lib/referenceOptions.ts" && /\.filter\(\(pool\) => pool\.status === "ACTIVE"\)/.test(code)) {
+    fail("shared-pool", `${rel} → 使用 shared/lib/referenceOptions 的 activePoolList`);
+  }
+  if (rel !== "src/shared/ui/DateField.tsx" && /<DatePicker[\s/>]/.test(code)) {
+    fail("shared-date", `${rel} → 单日期输入使用 DateField`);
+  }
+  if (rel !== "src/shared/ui/BusinessRegistrationModal.tsx" && /<BusinessActionModal\b[^]*?<BusinessRegistrationForm\b[^]*?<\/BusinessActionModal>/.test(code)) {
+    fail("shared-registration", `${rel} → 登记表弹窗使用 BusinessRegistrationModal`);
   }
 }
 

@@ -1,3 +1,4 @@
+import { activeEmployeeList } from "@/shared/lib/referenceOptions";
 import { Form, Input, type FormInstance } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
@@ -7,7 +8,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationGroup, BusinessRegistrationSection, DataTable, DateField, ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationGroup, BusinessRegistrationSection, DataTable, DateField, ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
@@ -15,7 +16,7 @@ import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmpl
 import type { ConsignmentListing } from "./consignment-logic";
 import type { SystemOffsaleInput } from "./system-offsale";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
-import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
+import { countCustomFields, formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
@@ -83,7 +84,7 @@ export function OrderPlatformOffsaleModal(props: {
   const displayRecords: DisplayConsignment[] = systemRecord ? [...props.records, systemRecord] : props.records;
   const [selectedMode, setSelectedMode] = useState<"PLATFORM" | "SYSTEM">("PLATFORM");
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(open ? "INVOID" : undefined);
-  const customFieldCount = Object.values(config).filter((field) => field.is_custom && field.is_active).length;
+  const customFieldCount = countCustomFields(config);
   const { labels } = useOrderFormSectionLabels(open ? "INVOID" : undefined);
   const loadEmployees = useCallback(() => {
     const request = employeesRequest.start();
@@ -91,7 +92,7 @@ export function OrderPlatformOffsaleModal(props: {
     setEmployeesLoading(true);
     void employeesApi.list().then((items) => {
       if (session.isCurrent(token) && employeesRequest.isCurrent(request)) {
-        setEmployeeData({ key: accountKey, items: items.filter((item) => item.is_active) });
+        setEmployeeData({ key: accountKey, items: activeEmployeeList(items) });
         setEmployeeError(null);
       }
     }).catch((cause) => {
@@ -181,7 +182,7 @@ export function OrderPlatformOffsaleModal(props: {
   };
 
   return (
-    <BusinessActionModal fieldCount={4 + customFieldCount} width={customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
+    <BusinessRegistrationModal fieldCount={4 + customFieldCount} width={customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
       title={selectedMode === "SYSTEM" ? "出库" : "下架"}
       open={open}
       destroyOnHidden
@@ -191,60 +192,65 @@ export function OrderPlatformOffsaleModal(props: {
             {selectedMode === "SYSTEM" ? "确认出库" : "确认下架"}
           </PermissionButton>
       }
+      formProps={{
+        className: "offsale-form",
+        scope: "INVOID",
+        form,
+        onFinish: submit,
+        disabled: submitting,
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <ErrorBanner error={error} />
+          <ErrorBanner error={employeeError} onRetry={loadEmployees} retrying={employeesLoading} />
+          {props.account ? <InventoryAccountSummary account={props.account} /> : null}
+          <p className="muted">寄售平台下架只关闭所选平台，不结算利润；本系统下架使账号退出库存，并按本系统下架日期核算订单利润。</p>
+          <FieldConfigContext.Provider value={config}>
+            {registrationForm}
+          </FieldConfigContext.Provider>
+          <DataTable
+            size="small"
+            pagination={false}
+            scroll={{ x: "max-content" }}
+            rowKey="id"
+            rows={displayRecords}
+            page={1}
+            pageSize={10}
+            total={displayRecords.length}
+            onPageChange={() => undefined}
+            emptyText="暂无可下架的平台"
+            columns={[
+              { title: "上架平台", dataIndex: "platform", render: (value: string, row: DisplayConsignment) => row.platformLabel ?? value },
+              { title: "上架时间", dataIndex: "listedAt" },
+              { title: "操作人", dataIndex: "operator", render: (value?: string) => value || "-" },
+              { title: "操作", key: "actions", render: (_: unknown, row: DisplayConsignment) => <PermissionButton permission="order.update" type="link" onClick={() => { form.setFieldValue("listing_id", row.id); setSelectedMode(row.id === "SYSTEM" ? "SYSTEM" : "PLATFORM"); }}>{row.id === "SYSTEM" ? "选择出库" : "选择下架"}</PermissionButton> },
+            ]}
+          />
+        </>
+      )}
     >
-      <ErrorBanner error={error} />
-      <ErrorBanner error={employeeError} onRetry={loadEmployees} retrying={employeesLoading} />
-      {props.account ? <InventoryAccountSummary account={props.account} /> : null}
-      <p className="muted">寄售平台下架只关闭所选平台，不结算利润；本系统下架使账号退出库存，并按本系统下架日期核算订单利润。</p>
-      <FieldConfigContext.Provider value={config}>
-        <BusinessRegistrationForm
-          className="offsale-form"
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope="INVOID" form={form} onFinish={submit} disabled={submitting}>
-          <OffsaleFormInitializer form={form} open={open} accountKey={accountKey} initialListingId={props.initialListingId} />
-          <FieldConfigStatus scope="INVOID" ready={configReady} error={configError} retry={retryConfig} />
-          <BusinessRegistrationSection title="下架信息">
-            <BusinessRegistrationGroup className="offsale-fields">
-              <CfgItem name="listing_id" label="下架平台" rules={[{ required: true, message: "请选择下架平台" }]}>
-                <Select
-                  aria-label="下架平台"
-                  placeholder="请选择要下架的平台"
-                  onChange={(value) => setSelectedMode(value === "SYSTEM" ? "SYSTEM" : "PLATFORM")}
-                  options={displayRecords.map((record) => ({ value: record.id, label: `${record.platformLabel ?? record.platform}（上架于 ${record.listedAt}）` }))}
-                />
-              </CfgItem>
-              <CfgItem name="unlisted_at" label="下架时间" rules={[{ required: true, message: "请选择下架时间" }]}>
-                <DateField aria-label="下架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
-              </CfgItem>
-              <CfgItem name="reason" label="下架原因" rules={[{ required: true, whitespace: true, message: "请填写下架原因" }]}>
-                <Input aria-label="下架原因" placeholder="请输入平台下架原因" />
-              </CfgItem>
-              <ResponsibleEmployeeSelect key={accountKey} name="operator_user_ids" label="操作人" employees={employees} />
-            </BusinessRegistrationGroup>
-          </BusinessRegistrationSection>
-          <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inv-platform-offsale" /></SectionLabelsContext.Provider>
-        </BusinessRegistrationForm>
-      </FieldConfigContext.Provider>
-      <DataTable
-        size="small"
-        pagination={false}
-        scroll={{ x: "max-content" }}
-        rowKey="id"
-        rows={displayRecords}
-        page={1}
-        pageSize={10}
-        total={displayRecords.length}
-        onPageChange={() => undefined}
-        emptyText="暂无可下架的平台"
-        columns={[
-          { title: "上架平台", dataIndex: "platform", render: (value: string, row: DisplayConsignment) => row.platformLabel ?? value },
-          { title: "上架时间", dataIndex: "listedAt" },
-          { title: "操作人", dataIndex: "operator", render: (value?: string) => value || "-" },
-          { title: "操作", key: "actions", render: (_: unknown, row: DisplayConsignment) => <PermissionButton permission="order.update" type="link" onClick={() => { form.setFieldValue("listing_id", row.id); setSelectedMode(row.id === "SYSTEM" ? "SYSTEM" : "PLATFORM"); }}>{row.id === "SYSTEM" ? "选择出库" : "选择下架"}</PermissionButton> },
-        ]}
-      />
-    </BusinessActionModal>
+      <OffsaleFormInitializer form={form} open={open} accountKey={accountKey} initialListingId={props.initialListingId} />
+      <FieldConfigStatus scope="INVOID" ready={configReady} error={configError} retry={retryConfig} />
+      <BusinessRegistrationSection title="下架信息">
+        <BusinessRegistrationGroup className="offsale-fields">
+          <CfgItem name="listing_id" label="下架平台" rules={[{ required: true, message: "请选择下架平台" }]}>
+            <Select
+              aria-label="下架平台"
+              placeholder="请选择要下架的平台"
+              onChange={(value) => setSelectedMode(value === "SYSTEM" ? "SYSTEM" : "PLATFORM")}
+              options={displayRecords.map((record) => ({ value: record.id, label: `${record.platformLabel ?? record.platform}（上架于 ${record.listedAt}）` }))}
+            />
+          </CfgItem>
+          <CfgItem name="unlisted_at" label="下架时间" rules={[{ required: true, message: "请选择下架时间" }]}>
+            <DateField aria-label="下架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} />
+          </CfgItem>
+          <CfgItem name="reason" label="下架原因" rules={[{ required: true, whitespace: true, message: "请填写下架原因" }]}>
+            <Input aria-label="下架原因" placeholder="请输入平台下架原因" />
+          </CfgItem>
+          <ResponsibleEmployeeSelect key={accountKey} name="operator_user_ids" label="操作人" employees={employees} />
+        </BusinessRegistrationGroup>
+      </BusinessRegistrationSection>
+      <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inv-platform-offsale" /></SectionLabelsContext.Provider>
+    </BusinessRegistrationModal>
   );
 }

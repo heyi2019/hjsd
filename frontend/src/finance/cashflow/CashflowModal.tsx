@@ -1,3 +1,4 @@
+import { countCustomFields } from "@/shared/lib/formExtra";
 import { Form, Input } from "antd";
 import { useState } from "react";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -6,7 +7,7 @@ import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFo
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { normalizeError } from "../../shared/api/client";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, MoneyInput, Select as UiSelect } from "../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, MoneyInput, Select as UiSelect } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
@@ -38,7 +39,7 @@ export function CashflowModal({
   const open = Boolean(target);
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
-  const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
+  const customFieldCount = countCustomFields(fieldConfig.config, "EXTRA");
   const fieldCount = 4 + Number(showOperator) + customFieldCount;
   const modalWidth = fieldCount <= 10 ? (summary ? 900 : 760) : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
   useCashflowDefaults({ form, target, pools, users, setError });
@@ -76,7 +77,7 @@ export function CashflowModal({
   };
 
   return (
-    <BusinessActionModal
+    <BusinessRegistrationModal
       h5Card
       title={target ? `资金收支 · ${target.orderNo}` : "资金收支"}
       wrapClassName="cashflow-modal"
@@ -89,50 +90,51 @@ export function CashflowModal({
       okText="保存"
       onCancel={close}
       onOk={() => void form.submit()}
+      formProps={{
+        labelCol: { flex: "84px" },
+        scope,
+        form,
+        disabled: submitting,
+        onFinish: submit,
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <ErrorBanner error={error} />
+          {summary}
+          {registrationForm}
+          {showDetails && target ? <CashflowDetails orderId={target.orderId} scope="manual" users={users} onChanged={() => onCreated(target)} /> : null}
+        </>
+      )}
     >
-      <ErrorBanner error={error} />
-      {summary}
-      <BusinessRegistrationForm
-        layout="horizontal"
-        labelAlign="left"
-        labelCol={{ flex: "84px" }}
-        wrapperCol={{ flex: "auto" }}
-        scope={scope}
-        form={form}
-        disabled={submitting}
-        onFinish={submit}
-      >
-        <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
-          <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
-          <BusinessRegistrationSection title="收支信息">
-          <div className="cashflow-form-grid">
-          <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
-            <UiSelect
-              aria-label="资金流向"
-              options={[{ value: "IN", label: "收入" }, { value: "OUT", label: "支出" }]}
-            />
-          </CfgItem>
-          {showOperator ? <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={users} /> : null}
-          <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}>
-            <MoneyInput placeholder="请输入资金金额" />
-          </CfgItem>
-          <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
-            <UiSelect
-              aria-label="资金账户"
-              placeholder="请选择这笔收支的资金账户"
-              options={pools.map((pool) => ({ value: pool.id, label: pool.name }))}
-              notFoundContent="暂无可用资金账户"
-            />
-          </CfgItem>
-          <CfgItem className="cashflow-form-note" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
-            <Input placeholder="请输入收支备注" />
-          </CfgItem>
-          </div>
-          </BusinessRegistrationSection>
-          <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />
-        </SectionLabelsContext.Provider></FieldConfigContext.Provider>
-      </BusinessRegistrationForm>
-      {showDetails && target ? <CashflowDetails orderId={target.orderId} scope="manual" users={users} onChanged={() => onCreated(target)} /> : null}
-    </BusinessActionModal>
+      <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
+        <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+        <BusinessRegistrationSection title="收支信息">
+        <div className="cashflow-form-grid">
+        <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
+          <UiSelect
+            aria-label="资金流向"
+            options={[{ value: "IN", label: "收入" }, { value: "OUT", label: "支出" }]}
+          />
+        </CfgItem>
+        {showOperator ? <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={users} /> : null}
+        <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}>
+          <MoneyInput placeholder="请输入资金金额" />
+        </CfgItem>
+        <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
+          <UiSelect
+            aria-label="资金账户"
+            placeholder="请选择这笔收支的资金账户"
+            options={pools.map((pool) => ({ value: pool.id, label: pool.name }))}
+            notFoundContent="暂无可用资金账户"
+          />
+        </CfgItem>
+        <CfgItem className="cashflow-form-note" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
+          <Input placeholder="请输入收支备注" />
+        </CfgItem>
+        </div>
+        </BusinessRegistrationSection>
+        <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />
+      </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+    </BusinessRegistrationModal>
   );
 }

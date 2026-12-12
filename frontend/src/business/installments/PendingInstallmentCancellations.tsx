@@ -1,3 +1,4 @@
+import { activePoolList } from "@/shared/lib/referenceOptions";
 import { Form, Popconfirm, Space, Typography } from "antd";
 import { installmentsApi } from "../../shared/api/installments.api";
 import { poolsApi } from "../../shared/api/pools.api";
@@ -73,6 +74,6 @@ export function PendingInstallmentCancellations({ row, permission, onSaved }: { 
     <Typography.Text strong>待补退款资料</Typography.Text>
     <ErrorBanner error={error ? normalizeError(error) : null} onRetry={() => void reload().catch(() => undefined)} retrying={loading} />
     {pending.map((item) => <PendingCancellationRow key={`${row.id}:${item.id}`} row={row} pending={item} permission={permission}
-      pools={items.filter((pool) => pool.status === "ACTIVE")} loading={loading} onSaved={onSaved} />)}
+      pools={activePoolList(items)} loading={loading} onSaved={onSaved} />)}
   </div>;
 }

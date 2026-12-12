@@ -1,3 +1,4 @@
+import { activePoolList } from "@/shared/lib/referenceOptions";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useEffect, useMemo } from "react";
 import { poolsApi } from "../../../shared/api/pools.api";
@@ -12,7 +13,7 @@ import { InstallmentActionModal } from "./_shared";
 function PaymentPoolField({ previous, configurable = false }: { previous?: number | null; configurable?: boolean }) {
   const form = Form.useFormInstance();
   const { items, settled, loading, error, reload } = useReferenceList("pools", poolsApi.list);
-  const active = useMemo(() => items.filter((pool) => pool.status === "ACTIVE"), [items]);
+  const active = useMemo(() => activePoolList(items), [items]);
   const ready = settled && !loading && !error;
   useEffect(() => {
     if (!ready) return;

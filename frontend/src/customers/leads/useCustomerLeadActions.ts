@@ -1,3 +1,4 @@
+import { countCustomFields } from "@/shared/lib/formExtra";
 import { Form } from "antd";
 import { useId, useState } from "react";
 import { leadsApi } from "../../shared/api/customers.api";
@@ -23,14 +24,14 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const [editTarget, setEditTarget] = useState<Lead | null>(null);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(createOpen ? "LEAD" : undefined);
   const leadTypesUsable = leadTypesReady || Boolean(configReady && config.request_type && (!config.request_type.is_active || !config.request_type.required));
-  const activeExtraCount = Object.values(config).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
+  const activeExtraCount = countCustomFields(config, "EXTRA");
   const [closeTarget, setCloseTarget] = useState<Lead | null>(null);
   const [convertTarget, setConvertTarget] = useState<Lead | null>(null);
   const closeConfig = useOrderFormConfig(closeTarget ? "LEADCLOSE" : undefined);
   const convertConfig = useOrderFormConfig(convertTarget ? "LEADCONVERT" : undefined);
   const { labels: closeLabels } = useOrderFormSectionLabels(closeTarget ? "LEADCLOSE" : undefined);
   const { labels: convertLabels } = useOrderFormSectionLabels(convertTarget ? "LEADCONVERT" : undefined);
-  const countExtra = (fields: typeof config) => Object.values(fields).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
+  const countExtra = (fields: typeof config) => countCustomFields(fields, "EXTRA");
   const write = useAsyncAction();
   const convertSession = useRequestSession(convertTarget?.id);
   const conflict = write.error?.details;

@@ -11,7 +11,7 @@ import type { OrderType } from "../../../../shared/api/types/orders";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../../../shared/ui";
 
 export function OrderTypesPanel() {
   const { can } = useSession();
@@ -117,20 +117,25 @@ export function OrderTypesPanel() {
      />
       {!can("order-type.manage") && <Typography.Paragraph type="secondary">当前角色无主数据维护权限，仅可查看。</Typography.Paragraph>}
       </Card>
-      <BusinessActionModal title={editTarget ? `编辑业务类型 · ${editTarget.name}` : "编辑业务类型"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editTarget)} onCancel={() => { if (!editAction.isPending()) { setEditTarget(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} okText="保存">
-        <ErrorBanner error={editAction.error} />
-        <FieldConfigScope scope="SYSORDER" active={true}><BusinessRegistrationForm
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} form={editForm} onFinish={update} disabled={editAction.pending}>
-          <BusinessRegistrationSection title="业务类型信息">
-          <CfgItem name="name" label="名称" rules={[{ required: true }]}><Input /></CfgItem>
-          <CfgItem name="is_zero_principal" label="零本金" valuePropName="checked"><Switch checkedChildren="是" unCheckedChildren="否" /></CfgItem>
-          <CfgItem name="description" label="说明"><Input.TextArea rows={3} /></CfgItem>
-          </BusinessRegistrationSection>
-        </BusinessRegistrationForm></FieldConfigScope>
-      </BusinessActionModal>
+      <BusinessRegistrationModal title={editTarget ? `编辑业务类型 · ${editTarget.name}` : "编辑业务类型"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editTarget)} onCancel={() => { if (!editAction.isPending()) { setEditTarget(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} okText="保存"
+        formProps={{
+          form: editForm,
+          onFinish: update,
+          disabled: editAction.pending,
+        }}
+        renderContent={(registrationForm) => (
+          <>
+            <ErrorBanner error={editAction.error} />
+            <FieldConfigScope scope="SYSORDER" active={true}>{registrationForm}</FieldConfigScope>
+          </>
+        )}
+      >
+        <BusinessRegistrationSection title="业务类型信息">
+        <CfgItem name="name" label="名称" rules={[{ required: true }]}><Input /></CfgItem>
+        <CfgItem name="is_zero_principal" label="零本金" valuePropName="checked"><Switch checkedChildren="是" unCheckedChildren="否" /></CfgItem>
+        <CfgItem name="description" label="说明"><Input.TextArea rows={3} /></CfgItem>
+        </BusinessRegistrationSection>
+      </BusinessRegistrationModal>
     </section>
   );
 }

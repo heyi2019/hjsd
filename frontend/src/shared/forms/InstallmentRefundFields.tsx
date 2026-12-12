@@ -1,3 +1,4 @@
+import { activePoolList } from "@/shared/lib/referenceOptions";
 import { Typography } from "antd";
 import { poolsApi } from "../api/pools.api";
 import { useReferenceList } from "../hooks/useReferenceList";
@@ -8,7 +9,7 @@ import { CfgItem } from "./configurable-field/items";
 /** 分期终止的实际退款，两个入口共用同一组金额和账户校验。 */
 export function InstallmentRefundFields({ paidAmount }: { paidAmount: string }) {
   const { items, loading, error, settled, reload } = useReferenceList("pools", poolsApi.list);
-  const active = items.filter((pool) => pool.status === "ACTIVE");
+  const active = activePoolList(items);
   return <>
     <CfgItem name="refund_amount" label="实际退款金额" rules={[
       { required: true, message: "请填写实际退款金额" },

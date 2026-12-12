@@ -6,9 +6,10 @@ import type { Counterparty } from "../../shared/api/types/customers";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useOptionSet, useOptionSetResource, useOptionSetWithHistory } from "../../shared/lib/optionSets";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { collectExtras } from "../shared/customer-form-extra";
 
@@ -38,6 +39,7 @@ export function CounterpartyFormModals({
   const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
   const activeExtraCount = fieldDefs.filter((field) => field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
   const write = useAsyncAction();
+  const session = useRequestSession(open ? "create" : editTarget?.id);
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
   const createInitialized = useRef(false);
@@ -63,6 +65,7 @@ export function CounterpartyFormModals({
 
   const submit = async (values: Record<string, unknown>) => {
     if (!fieldConfigReady) return;
+    const token = session.current();
     await write.run(async () => {
       await counterpartiesApi.create({
         display_name: values.display_name as string,
@@ -75,6 +78,7 @@ export function CounterpartyFormModals({
         note: (values.note as string) || null,
         extra_values: collectCounterpartyExtras(values),
       });
+      if (!session.isCurrent(token)) return;
       appMessage.success("合作方已建档");
       onCloseCreate();
       form.resetFields();
@@ -84,6 +88,7 @@ export function CounterpartyFormModals({
 
   const submitEdit = async (values: Record<string, unknown>) => {
     if (!editTarget || !fieldConfigReady) return;
+    const token = session.current();
     await write.run(async () => {
       await counterpartiesApi.patch(editTarget.id, {
         display_name: values.display_name as string,
@@ -95,6 +100,7 @@ export function CounterpartyFormModals({
         note: (values.note as string) || null,
         extra_values: collectCounterpartyExtras(values, true),
       });
+      if (!session.isCurrent(token)) return;
       appMessage.success("合作方已更新");
       onCloseEdit();
       editForm.resetFields();
@@ -115,47 +121,54 @@ export function CounterpartyFormModals({
   );
   return (
     <>
-      <BusinessActionModal
+      <BusinessRegistrationModal
         h5Card
         wrapClassName="customer-form-modal"
-        title="新建合作方" fieldCount={6 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={null} h5FooterAction={createAction}>
-        <InlineError error={write.error} />
-        <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
-        <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
-        <BusinessRegistrationForm
-          id={createFormId}
-          disabled={write.pending}
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope="COUNTERPARTY" form={form} colon={false} className="form-no-colon" onFinish={submit}>
-          <BusinessRegistrationSection title="合作方信息">
-          <CfgItem name="display_name" label="名称" rules={[{ required: true }]}>
-            <Input />
-          </CfgItem>
-          <CfgItem name="type" label="类型" rules={[{ required: true }]}>
-            <Select options={counterpartyTypeOptions ?? []} />
-          </CfgItem>
-          <CfgItem name="source" fixedLabel="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
-            <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []} />
-          </CfgItem>
-          <CfgItem name="contact_name" label="联系人">
-            <Input />
-          </CfgItem>
-          <CfgItem name="phone" label="手机号">
-            <Input />
-          </CfgItem>
-          <CfgItem name="wechat" label="微信号">
-            <Input />
-          </CfgItem>
-          </BusinessRegistrationSection>
-          <CustomFieldSection testIdSuffix="counterparty-create" />
-          {!mobile && createAction}
-        </BusinessRegistrationForm>
-        </SectionLabelsContext.Provider></FieldConfigContext.Provider>
-      </BusinessActionModal>
+        title="新建合作方" fieldCount={6 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={null} h5FooterAction={createAction}
+        formProps={{
+          id: createFormId,
+          disabled: write.pending,
+          scope: "COUNTERPARTY",
+          form,
+          colon: false,
+          className: "form-no-colon",
+          onFinish: submit,
+        }}
+        renderContent={(registrationForm) => (
+          <>
+            <InlineError error={write.error} />
+            <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
+            <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
+            {registrationForm}
+            </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+          </>
+        )}
+      >
+        <BusinessRegistrationSection title="合作方信息">
+        <CfgItem name="display_name" label="名称" rules={[{ required: true }]}>
+          <Input />
+        </CfgItem>
+        <CfgItem name="type" label="类型" rules={[{ required: true }]}>
+          <Select options={counterpartyTypeOptions ?? []} />
+        </CfgItem>
+        <CfgItem name="source" fixedLabel="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
+          <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []} />
+        </CfgItem>
+        <CfgItem name="contact_name" label="联系人">
+          <Input />
+        </CfgItem>
+        <CfgItem name="phone" label="手机号">
+          <Input />
+        </CfgItem>
+        <CfgItem name="wechat" label="微信号">
+          <Input />
+        </CfgItem>
+        </BusinessRegistrationSection>
+        <CustomFieldSection testIdSuffix="counterparty-create" />
+        {!mobile && createAction}
+      </BusinessRegistrationModal>
 
-      <BusinessActionModal
+      <BusinessRegistrationModal
         h5Card
         wrapClassName="customer-form-modal"
         title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
@@ -172,24 +185,15 @@ export function CounterpartyFormModals({
         footer={null}
         h5FooterAction={saveAction}
         destroyOnHidden
-      >
-        <InlineError error={write.error} />
-        <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
-        <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
-        <BusinessRegistrationForm
-          id={editFormId}
-          disabled={write.pending}
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }}
-          scope="COUNTERPARTY"
-          form={editForm}
-          colon={false}
-          className="form-no-colon"
-          onFinish={submitEdit}
-          initialValues={
-            editTarget
+        formProps={{
+          id: editFormId,
+          disabled: write.pending,
+          scope: "COUNTERPARTY",
+          form: editForm,
+          colon: false,
+          className: "form-no-colon",
+          onFinish: submitEdit,
+          initialValues: editTarget
               ? {
                   display_name: editTarget.display_name,
                   contact_name: editTarget.contact_name ?? "",
@@ -200,37 +204,44 @@ export function CounterpartyFormModals({
                   note: editTarget.note ?? "",
                   form_extra: editTarget.extra_values ?? {},
                 }
-              : undefined
-          }
-        >
-          <BusinessRegistrationSection title="合作方信息">
-          <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="source" label="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
-            <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={editSourceOptions ?? []} />
-          </Form.Item>
-          <Form.Item name="contact_name" label="联系人">
-            <Input />
-          </Form.Item>
-          <Form.Item name="phone" label="手机号">
-            <Input />
-          </Form.Item>
-          <Form.Item name="wechat" label="微信号">
-            <Input />
-          </Form.Item>
-          <Form.Item name="qq" label="QQ">
-            <Input />
-          </Form.Item>
-          <Form.Item name="note" label="备注">
-            <Input placeholder="可选填" />
-          </Form.Item>
-          </BusinessRegistrationSection>
-          <CustomFieldSection testIdSuffix="counterparty-edit" />
-          {!mobile && saveAction}
-        </BusinessRegistrationForm>
-        </SectionLabelsContext.Provider></FieldConfigContext.Provider>
-      </BusinessActionModal>
+              : undefined,
+        }}
+        renderContent={(registrationForm) => (
+          <>
+            <InlineError error={write.error} />
+            <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
+            <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
+            {registrationForm}
+            </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+          </>
+        )}
+      >
+        <BusinessRegistrationSection title="合作方信息">
+        <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>
+          <Input />
+        </Form.Item>
+        <Form.Item name="source" label="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
+          <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={editSourceOptions ?? []} />
+        </Form.Item>
+        <Form.Item name="contact_name" label="联系人">
+          <Input />
+        </Form.Item>
+        <Form.Item name="phone" label="手机号">
+          <Input />
+        </Form.Item>
+        <Form.Item name="wechat" label="微信号">
+          <Input />
+        </Form.Item>
+        <Form.Item name="qq" label="QQ">
+          <Input />
+        </Form.Item>
+        <Form.Item name="note" label="备注">
+          <Input placeholder="可选填" />
+        </Form.Item>
+        </BusinessRegistrationSection>
+        <CustomFieldSection testIdSuffix="counterparty-edit" />
+        {!mobile && saveAction}
+      </BusinessRegistrationModal>
     </>
   );
 }

@@ -7,7 +7,7 @@ import type { OrderFormField } from "../../shared/api/types/forms";
 import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 
 export function CustomerEditModal({
   editTarget,
@@ -37,7 +37,7 @@ export function CustomerEditModal({
     </PermissionButton>
   );
   return (
-      <BusinessActionModal
+      <BusinessRegistrationModal
         h5Card
         wrapClassName="customer-form-modal"
         title={editTarget ? `编辑客户 · ${editTarget.customer_no}` : "编辑客户"}
@@ -49,23 +49,15 @@ export function CustomerEditModal({
         footer={null}
         h5FooterAction={saveAction}
         destroyOnHidden
-      >
-        <InlineError error={error} />
-        <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
-        <BusinessRegistrationForm
-          id={formId}
-          disabled={pending}
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }}
-          scope="CUSTOMER"
-          form={editForm}
-          colon={false}
-          className="form-no-colon"
-          onFinish={onSubmit}
-          initialValues={
-            editTarget
+        formProps={{
+          id: formId,
+          disabled: pending,
+          scope: "CUSTOMER",
+          form: editForm,
+          colon: false,
+          className: "form-no-colon",
+          onFinish: onSubmit,
+          initialValues: editTarget
               ? {
                   ...editTarget.extra_values,
                   display_name: editTarget.display_name,
@@ -76,43 +68,49 @@ export function CustomerEditModal({
                   source: editTarget.source ?? undefined,
                   note: editTarget.note ?? "",
                 }
-              : undefined
-          }
-        >
-          <BusinessRegistrationSection className="customer-create-section" title="客户信息">
-          <Form.Item name="display_name" label="名字" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="source" label="客户来源" extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
-            <Select
-              placeholder="请选择客户来源"
-              allowClear
-              loading={sources.loading}
-              disabled={sources.options === null}
-              options={sources.options ?? []}
-            />
-          </Form.Item>
-          <Form.Item name="contact_name" label="联系人姓名">
-            <Input />
-          </Form.Item>
-          <Form.Item name="phone" label="手机号">
-            <Input />
-          </Form.Item>
-          <Form.Item name="wechat" label="微信号">
-            <Input />
-          </Form.Item>
-          <Form.Item name="qq" label="QQ">
-            <Input />
-          </Form.Item>
-          {activeDefs.map((def) => (
-            <CustomFormField key={def.field_key} def={def} flat showValueTitle />
-          ))}
-          <Form.Item className="business-registration-section__field--full" name="note" label="客户备注">
-            <Input placeholder="可选填" />
-          </Form.Item>
-          </BusinessRegistrationSection>
-          {!mobile && saveAction}
-        </BusinessRegistrationForm>
-      </BusinessActionModal>
+              : undefined,
+        }}
+        renderContent={(registrationForm) => (
+          <>
+            <InlineError error={error} />
+            <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
+            {registrationForm}
+          </>
+        )}
+      >
+        <BusinessRegistrationSection className="customer-create-section" title="客户信息">
+        <Form.Item name="display_name" label="名字" rules={[{ required: true }]}>
+          <Input />
+        </Form.Item>
+        <Form.Item name="source" label="客户来源" extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
+          <Select
+            placeholder="请选择客户来源"
+            allowClear
+            loading={sources.loading}
+            disabled={sources.options === null}
+            options={sources.options ?? []}
+          />
+        </Form.Item>
+        <Form.Item name="contact_name" label="联系人姓名">
+          <Input />
+        </Form.Item>
+        <Form.Item name="phone" label="手机号">
+          <Input />
+        </Form.Item>
+        <Form.Item name="wechat" label="微信号">
+          <Input />
+        </Form.Item>
+        <Form.Item name="qq" label="QQ">
+          <Input />
+        </Form.Item>
+        {activeDefs.map((def) => (
+          <CustomFormField key={def.field_key} def={def} flat showValueTitle />
+        ))}
+        <Form.Item className="business-registration-section__field--full" name="note" label="客户备注">
+          <Input placeholder="可选填" />
+        </Form.Item>
+        </BusinessRegistrationSection>
+        {!mobile && saveAction}
+      </BusinessRegistrationModal>
   );
 }

@@ -10,7 +10,7 @@ import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider } 
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
 import type { BusinessOrderType } from "../../../shared/api/types/orders";
-import { BusinessActionModal, BusinessRegistrationForm, ConfirmDialog, ErrorBanner, PermissionButton } from "../../../shared/ui";
+import { BusinessRegistrationModal, ConfirmDialog, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { RecoveryAccountSection } from "./recovery/RecoveryAccountSection";
 import { CustomerSection } from "../forms/CustomerSection";
 import { RecoveryFeeSection } from "./recovery/RecoveryFeeSection";
@@ -199,7 +199,7 @@ export function CreateBusinessModal(props: {
 
   return (
     <>
-    <BusinessActionModal
+    <BusinessRegistrationModal
       h5Card
       title={<span className="resizable-modal__drag-handle">{modalTitle}</span>}
       wrapClassName="order-create-modal"
@@ -220,25 +220,17 @@ export function CreateBusinessModal(props: {
         </PermissionButton>
       )}
       width={1200}
-    >
-      <ErrorBanner error={loadError} onRetry={canRetryLookups ? () => void retryLookups() : undefined} retrying={lookupLoading} />
-      <ParticipantChoice choice={choice} disabled={submitting} />
-      <BusinessRegistrationForm
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }}
-        scope={orderType}
-        form={form}
-        id={formId}
-        disabled={submitting}
-        scrollToFirstError
-        onFinish={submit}
-        onFinishFailed={() => {
+      formProps={{
+        scope: orderType,
+        form,
+        id: formId,
+        disabled: submitting,
+        onFinish: submit,
+        onFinishFailed: () => {
           submitErrorVisible.current = true;
           setLoadError({ code: "FORM_VALIDATION", message: "请补齐必填项后再创建订单" });
-        }}
-        onValuesChange={(changed) => {
+        },
+        onValuesChange: (changed) => {
           if (Object.keys(changed).some((key) => /^(dg_customer_|customer_|counterparty_|supplier_)/.test(key))) choice.clear();
           if ("game_account" in changed || "game_type" in changed) repurchaseSession.current = null;
           baseline.markChanged();
@@ -251,31 +243,38 @@ export function CreateBusinessModal(props: {
             clear.compensation_type = undefined;
           }
           if (Object.keys(clear).length) form.setFieldsValue(clear);
-        }}
-        initialValues={{
+        },
+        initialValues: {
           order_type: props.initialOrderType,
           ...(isRecovery
             ? { customer_role: "SELLER", counterparty_role: "PEER" }
             : {}),
-        }}
-      >
-        <FieldConfigStatus scope={orderType} ready={configReady} error={configError} retry={retryConfig} />
-        <FieldConfigContext.Provider value={config}>
-          <CustomFieldSectionsProvider>
-            <SectionLabelsContext.Provider value={labels}>
-              {isRecovery ? <RecoveryAccountSection gameTypes={gameTypes} employees={employees} businessResponsibleLabel="回收操作人" showIntermediaryDelivery active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} accountExtras={<CustomFieldSection section="ACCOUNT_PRODUCT" testIdSuffix="account" />}>
-                <RecoveryFeeSection pools={pools} financeExtras={<CustomFieldSection section="FINANCE" testIdSuffix="finance" />} />
-              </RecoveryAccountSection> : isTh ? <ThOrderSection pools={pools} gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} /> : <DgOrderSection gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} />}
-              {isRecovery ? <CustomerSection createPermission="order.create" onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
-              <CustomFieldSection section="EXTRA" testIdSuffix="extra" />
-              <CustomFieldSections testIdSuffix="remaining" excludeSections={isDg
-                ? ["ACCOUNT_PRODUCT", "BUSINESS", "DELIVER", "PARTICIPANT", "EXTRA"]
-                : ["ACCOUNT_PRODUCT", "FINANCE", "PARTICIPANT", "EXTRA"]} />
-            </SectionLabelsContext.Provider>
-          </CustomFieldSectionsProvider>
-        </FieldConfigContext.Provider>
-      </BusinessRegistrationForm>
-    </BusinessActionModal>
+        },
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <ErrorBanner error={loadError} onRetry={canRetryLookups ? () => void retryLookups() : undefined} retrying={lookupLoading} />
+          <ParticipantChoice choice={choice} disabled={submitting} />
+          {registrationForm}
+        </>
+      )}
+    >
+      <FieldConfigStatus scope={orderType} ready={configReady} error={configError} retry={retryConfig} />
+      <FieldConfigContext.Provider value={config}>
+        <CustomFieldSectionsProvider>
+          <SectionLabelsContext.Provider value={labels}>
+            {isRecovery ? <RecoveryAccountSection gameTypes={gameTypes} employees={employees} businessResponsibleLabel="回收操作人" showIntermediaryDelivery active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} accountExtras={<CustomFieldSection section="ACCOUNT_PRODUCT" testIdSuffix="account" />}>
+              <RecoveryFeeSection pools={pools} financeExtras={<CustomFieldSection section="FINANCE" testIdSuffix="finance" />} />
+            </RecoveryAccountSection> : isTh ? <ThOrderSection pools={pools} gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} /> : <DgOrderSection gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} />}
+            {isRecovery ? <CustomerSection createPermission="order.create" onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
+            <CustomFieldSection section="EXTRA" testIdSuffix="extra" />
+            <CustomFieldSections testIdSuffix="remaining" excludeSections={isDg
+              ? ["ACCOUNT_PRODUCT", "BUSINESS", "DELIVER", "PARTICIPANT", "EXTRA"]
+              : ["ACCOUNT_PRODUCT", "FINANCE", "PARTICIPANT", "EXTRA"]} />
+          </SectionLabelsContext.Provider>
+        </CustomFieldSectionsProvider>
+      </FieldConfigContext.Provider>
+    </BusinessRegistrationModal>
     {/* 确认框必须渲染在业务弹窗「外侧」（与它同级），不能作为其 children。
         嵌在 children 里时，主弹窗一旦 open=false，嵌套 Modal 的关闭渲染会被跳过：
         DOM 卡在可见状态，而 state 已是 false —— 之后点 X / 取消 都是幂等 setState，

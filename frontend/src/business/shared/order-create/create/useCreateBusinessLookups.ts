@@ -1,3 +1,4 @@
+import { activePoolList } from "@/shared/lib/referenceOptions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeError } from "../../../../shared/api/client";
 import { gameTypesApi } from "../../../../shared/api/misc.api";
@@ -17,7 +18,7 @@ export function useCreateBusinessLookups(open: boolean) {
   const employees = useEmployeeOptions();
   const [loadError, setLoadError] = useState<{ message: string; code?: string } | null>(null);
   const { run, pending } = useAsyncAction();
-  const pools = useMemo(() => poolList.items.filter((pool) => pool.status === "ACTIVE"), [poolList.items]);
+  const pools = useMemo(() => activePoolList(poolList.items), [poolList.items]);
   const { reload: reloadPools } = poolList;
   const { reload: reloadGames } = games;
   const { reload: reloadEmployees } = employees;

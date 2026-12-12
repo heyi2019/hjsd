@@ -1,3 +1,4 @@
+import { activeEmployeeList } from "../lib/referenceOptions";
 import { useCallback, useMemo } from "react";
 import { employeesApi } from "../api/org.api";
 import { useReferenceList } from "./useReferenceList";
@@ -6,6 +7,6 @@ import { useReferenceList } from "./useReferenceList";
 export function useEmployeeOptions(autoLoad = true) {
   const { items: employees, error, settled, loading, reload } = useReferenceList("employees", employeesApi.list, autoLoad);
   const reloadFresh = useCallback(() => reload(() => employeesApi.list({ fresh: true })), [reload]);
-  const activeEmployees = useMemo(() => employees.filter((employee) => employee.is_active), [employees]);
+  const activeEmployees = useMemo(() => activeEmployeeList(employees), [employees]);
   return { employees, activeEmployees, error, settled, loading, reload, reloadFresh };
 }

@@ -1,3 +1,5 @@
+import { decimalCents } from "./money";
+
 /** 金额与日期展示：后端以字符串传金额（DECIMAL），前端不做浮点运算。 */
 
 export function money(value: string | number | null | undefined): string {
@@ -5,13 +7,11 @@ export function money(value: string | number | null | undefined): string {
   const text = String(value);
   // 小数字符串以整数分处理，避免大额 DECIMAL 转为 Number 时丢失精度。
   if (typeof value === "string") {
-    const match = text.trim().match(/^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))$/);
-    if (match) {
-      const fraction = match[3] ?? match[4] ?? "";
-      let cents = BigInt(match[2] ?? "0") * 100n + BigInt((fraction + "00").slice(0, 2));
-      if (fraction.length > 2 && fraction[2] >= "5") cents += 1n;
+    const parsed = decimalCents(text);
+    if (parsed) {
+      const { cents, negative } = parsed;
       const integer = (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-      return `${match[1] === "-" ? "-" : ""}${integer}.${(cents % 100n).toString().padStart(2, "0")}`;
+      return `${negative ? "-" : ""}${integer}.${(cents % 100n).toString().padStart(2, "0")}`;
     }
   }
   const num = Number(text);

@@ -9,7 +9,7 @@ import { EmployeeSelectControl } from "../../shared/forms/ResponsibleEmployeeSel
 import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
-import { isMoneyString } from "../../shared/lib/money";
+import { isMoneyString, sumMoney } from "../../shared/lib/money";
 import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useSession } from "../../shared/state/session";
@@ -157,11 +157,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
 function CashflowSummary({ rows, unavailable }: { rows: OrderCashflowDetail[]; unavailable: boolean }) {
   const totals = (direction: string) => {
     const matching = rows.filter((row) => row.direction === direction);
-    const cents = matching.reduce((sum, row) => {
-      const [whole, fraction = ""] = row.amount.split(".");
-      return sum + BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0").slice(0, 2));
-    }, 0n);
-    return { count: matching.length, amount: `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}` };
+    return { count: matching.length, amount: sumMoney(matching.map((row) => row.amount)) };
   };
   const income = totals("IN");
   const expense = totals("OUT");

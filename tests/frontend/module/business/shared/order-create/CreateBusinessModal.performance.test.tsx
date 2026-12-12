@@ -45,8 +45,9 @@ vi.mock("@/shared/ui", async () => {
   const actual = await vi.importActual<typeof import("@/shared/ui")>("@/shared/ui");
   return {
     ...actual,
-    BusinessActionModal: ({ children }: { children?: ReactNode }) => <div data-testid="business-action-modal">{children}</div>,
-    BusinessRegistrationForm: ({ children }: { children?: ReactNode }) => <div data-testid="business-order-form">{children}</div>,
+    BusinessRegistrationModal: ({ children, renderContent }: { children?: ReactNode; renderContent: (form: ReactNode) => ReactNode }) => (
+      <div data-testid="business-action-modal">{renderContent(<div data-testid="business-order-form">{children}</div>)}</div>
+    ),
     ConfirmDialog: () => null,
     ErrorBanner: () => null,
     PermissionButton: ({ children }: { children?: ReactNode }) => <button>{children}</button>,

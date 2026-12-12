@@ -1,3 +1,4 @@
+import { activePoolList, currentActiveEmployeeId } from "@/shared/lib/referenceOptions";
 import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号售出：回收 / 提号 / 代挂账号从库存中心售出，按货源类型映射订单类型与买家角色。 */
 import { Form } from "antd";
@@ -10,7 +11,7 @@ import type { Pool } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { currentDevUser, normalizeError } from "../../../shared/api/client";
 import { useSession } from "../../../shared/state/session";
-import { BusinessActionModal, BusinessRegistrationForm, ErrorBanner, PermissionButton } from "../../../shared/ui";
+import { BusinessRegistrationModal, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
 import { buildCustomerDraft } from "../forms/customerDraft";
@@ -89,7 +90,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
     try {
       const [poolList, employeeList] = await Promise.all([poolsApi.list(), employeesApi.list()]);
       if (!session.isCurrent(token) || !lookupRequest.isCurrent(request)) return;
-      setPools(poolList.filter((pool) => pool.status === "ACTIVE"));
+      setPools(activePoolList(poolList));
       const defaultPool = poolList.find((pool) => pool.status === "ACTIVE" && pool.is_default);
       if (defaultPool && form.getFieldValue("pool_id") == null && !form.isFieldTouched("pool_id")) form.setFieldValue("pool_id", defaultPool.id);
       setEmployees(employeeList);
@@ -142,13 +143,11 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           ? (values.operator_user_ids as unknown[]).filter((id): id is number => typeof id === "number")
           : [];
         const devUsername = import.meta.env.DEV ? currentDevUser() : undefined;
-        let currentEmployeeId = employees.find((employee) => employee.is_active && employee.username === username)?.id
-          ?? (devUsername ? employees.find((employee) => employee.is_active && employee.username === devUsername)?.id : undefined);
+        let currentEmployeeId = currentActiveEmployeeId(employees, username, devUsername);
         // 未选操作人时重新读取人员，避免弹窗刚打开时丢失默认当前人。
         if (selectedOperatorIds.length === 0 && currentEmployeeId === undefined) {
           const latestEmployees = await employeesApi.list();
-          currentEmployeeId = latestEmployees.find((employee) => employee.is_active && employee.username === username)?.id
-            ?? (devUsername ? latestEmployees.find((employee) => employee.is_active && employee.username === devUsername)?.id : undefined);
+          currentEmployeeId = currentActiveEmployeeId(latestEmployees, username, devUsername);
         }
         const operatorUserIds = selectedOperatorIds.length > 0
           ? selectedOperatorIds
@@ -205,7 +204,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   };
 
   return (
-    <BusinessActionModal
+    <BusinessRegistrationModal
       h5Card
       title={title}
       fieldCount={21}
@@ -218,34 +217,39 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
           确认售出
         </PermissionButton>
       }
+      formProps={{
+        name: formName,
+        scope: saleScope ?? "",
+        form,
+        onFinish: submit,
+        disabled: submitting,
+        onValuesChange: (changed) => { if (Object.keys(changed).some((key) => key.startsWith("customer_"))) choice.clear(); },
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <ErrorBanner error={error} />
+          <ErrorBanner error={lookupError} onRetry={() => void loadLookups()} retrying={lookupLoading} />
+          <ParticipantChoice choice={choice} disabled={submitting} />
+          <InventoryAccountSummary account={props.account} />
+          <FieldConfigScope scope={saleScope ?? ""} active={open && Boolean(saleScope)}>
+            {registrationForm}
+          </FieldConfigScope>
+        </>
+      )}
     >
-      <ErrorBanner error={error} />
-      <ErrorBanner error={lookupError} onRetry={() => void loadLookups()} retrying={lookupLoading} />
-      <ParticipantChoice choice={choice} disabled={submitting} />
-      <InventoryAccountSummary account={props.account} />
-      <FieldConfigScope scope={saleScope ?? ""} active={open && Boolean(saleScope)}>
-        <BusinessRegistrationForm
-          name={formName}
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} scope={saleScope ?? ""} form={form} onFinish={submit} disabled={submitting}
-          onValuesChange={(changed) => { if (Object.keys(changed).some((key) => key.startsWith("customer_"))) choice.clear(); }}>
-          <CustomerSection key={accountKey} createPermission="customer.create" title={buyerInfoTitle} customerOptional onPartyInteraction={choice.clear} />
-          <DeliveryInfoSection showIntermediary employees={employees} showSaleOperator active={open} />
-          <SaleFinanceCard
-            isConsignment={isConsignment}
-            paymentMethod={paymentMethod}
-            saleAmount={saleAmount}
-            downPayment={downPayment}
-            perPeriod={perPeriod}
-            plan={plan}
-            pools={pools}
-          />
-          <CustomFieldSections testIdSuffix="inventory-sale" />
-        </BusinessRegistrationForm>
-      </FieldConfigScope>
-    </BusinessActionModal>
+      <CustomerSection key={accountKey} createPermission="customer.create" title={buyerInfoTitle} customerOptional onPartyInteraction={choice.clear} />
+      <DeliveryInfoSection showIntermediary employees={employees} showSaleOperator active={open} />
+      <SaleFinanceCard
+        isConsignment={isConsignment}
+        paymentMethod={paymentMethod}
+        saleAmount={saleAmount}
+        downPayment={downPayment}
+        perPeriod={perPeriod}
+        plan={plan}
+        pools={pools}
+      />
+      <CustomFieldSections testIdSuffix="inventory-sale" />
+    </BusinessRegistrationModal>
   );
 }
 

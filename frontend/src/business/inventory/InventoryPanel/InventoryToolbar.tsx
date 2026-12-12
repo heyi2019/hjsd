@@ -1,9 +1,9 @@
+import { HelpHint } from "@/shared/ui";
 import { ListFilterBar } from "../../../shared/ui/ListPanelCard";
 import { Segmented } from "antd";
 import type { ReactNode } from "react";
 import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";
 import { SearchInput } from "../../../shared/ui/SearchInput";
-import { HelpHint } from "../../../shared/ui/HelpHint";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
 import { ToolbarMultiSelect } from "../../../shared/ui/ToolbarMultiSelect";
 import { ToolbarSelect } from "../../../shared/ui/ToolbarSelect";

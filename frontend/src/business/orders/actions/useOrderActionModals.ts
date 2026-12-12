@@ -1,3 +1,4 @@
+import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
 import type { CashflowTarget } from "../../../finance/cashflow/types";
@@ -52,9 +53,9 @@ export function useOrderActionModals({
         poolsApi.list(),
       ]);
       if (!actionRequest.isCurrent(request)) return;
-      const activeEmployees = employeeList.filter((employee) => employee.is_active);
+      const activeEmployees = activeEmployeeList(employeeList);
       setCashflowUsers(activeEmployees);
-      const activePools = poolList.filter((pool) => pool.status === "ACTIVE");
+      const activePools = activePoolList(poolList);
       // 资金收支必须指认资金账户：带上可用池并默认选中第一个，用户仍可改。
       setCashflowPools(activePools);
       setCashflowTarget({

@@ -14,7 +14,7 @@ import { POOL_STATUS_LABEL, POOL_TYPE_LABEL } from "../../../../shared/lib/label
 import { configurableLabel, useOptionSet, useOptionSetWithHistory } from "../../../../shared/lib/optionSets";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../../../shared/hooks/useReferenceRefresh";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, Select } from "../../../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationForm, BusinessRegistrationSection, Select } from "../../../../shared/ui";
 
 /** 词典未加载/未打桩时的回落值，与改造前硬编码完全一致，保证零行为变化。 */
 const POOL_TYPE_FALLBACK: OptionItem[] = [
@@ -235,22 +235,27 @@ export function PoolsPanel() {
         <Form.Item><PermissionButton permission="pool.manage" htmlType="button" disabled={creating} onClick={() => { form.resetFields(); setCreateError(null); setCreatingOpen(false); }}>取消</PermissionButton></Form.Item>
         </BusinessRegistrationForm></FieldConfigScope>}
       </PermissionGate>
-      <BusinessActionModal title={editing ? `编辑资金账户 · ${editing.name}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: writePending }} okText="保存">
-        <InlineError error={editError} />
-        {editError?.code === "VERSION_CONFLICT" && <PermissionButton permission="pool.manage" size="small" onClick={closeEditing}>放弃修改并重新加载</PermissionButton>}
-        <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} form={editForm} onFinish={update} disabled={writePending}>
-          <BusinessRegistrationSection title="账户信息">
-          <CfgItem name="name" label="名称" rules={[{ required: true }]}><Input /></CfgItem>
-          <CfgItem name="pool_type" label="用途类型" rules={[{ required: true }]}><Select options={poolTypeOptionsWithHistory} /></CfgItem>
-          <CfgItem name="is_default" label="默认" fixedLabel="默认" valuePropName="checked" extra="未指定资金账户的流水进默认账户"><Checkbox /></CfgItem>
-          <CfgItem name="note" label="备注"><Input.TextArea rows={3} /></CfgItem>
-          </BusinessRegistrationSection>
-        </BusinessRegistrationForm></FieldConfigScope>
-      </BusinessActionModal>
+      <BusinessRegistrationModal title={editing ? `编辑资金账户 · ${editing.name}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: writePending }} okText="保存"
+        formProps={{
+          form: editForm,
+          onFinish: update,
+          disabled: writePending,
+        }}
+        renderContent={(registrationForm) => (
+          <>
+            <InlineError error={editError} />
+            {editError?.code === "VERSION_CONFLICT" && <PermissionButton permission="pool.manage" size="small" onClick={closeEditing}>放弃修改并重新加载</PermissionButton>}
+            <FieldConfigScope scope="SYSPOOL" active={true}>{registrationForm}</FieldConfigScope>
+          </>
+        )}
+      >
+        <BusinessRegistrationSection title="账户信息">
+        <CfgItem name="name" label="名称" rules={[{ required: true }]}><Input /></CfgItem>
+        <CfgItem name="pool_type" label="用途类型" rules={[{ required: true }]}><Select options={poolTypeOptionsWithHistory} /></CfgItem>
+        <CfgItem name="is_default" label="默认" fixedLabel="默认" valuePropName="checked" extra="未指定资金账户的流水进默认账户"><Checkbox /></CfgItem>
+        <CfgItem name="note" label="备注"><Input.TextArea rows={3} /></CfgItem>
+        </BusinessRegistrationSection>
+      </BusinessRegistrationModal>
     </Card>
   );
 }

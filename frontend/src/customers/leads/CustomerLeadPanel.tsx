@@ -14,7 +14,7 @@ import { Button, Checkbox, Form, Input, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Lead } from "../../shared/api/types/customers";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, CompactActions, DataTable, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, DataTable, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
 import { moneyRules } from "../../shared/lib/validators";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
@@ -154,7 +154,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     </ListPanelCard></div>
     {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent} fieldDefs={Object.values(config).filter((field) => field.is_custom)}
       actions={leadActions} />}
-    {createOpen ? <BusinessActionModal
+    {createOpen ? <BusinessRegistrationModal
       h5Card
       wrapClassName="customer-form-modal"
       title={editTarget ? editTarget.status === "OPEN" ? "补充需求资料" : "编辑客户需求" : "新增客户需求"}
@@ -165,34 +165,44 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       onCancel={() => { if (write.isPending()) return; customerSearch.close(); write.clearError(); createForm.resetFields(); setCreateOpen(false); }}
       footer={null}
       h5FooterAction={createAction}
+      formProps={{
+        id: createFormId,
+        scope: "LEAD",
+        form: createForm,
+        onFinish: createLead,
+        disabled: write.pending,
+        onValuesChange: (changes) => { if ("order_id" in changes || "customer_id" in changes || "customer_input" in changes) { write.clearError(); createForm.setFieldValue("confirm_cross", false); } },
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <InlineError error={write.error} />
+          {employeeBanner}
+          <ErrorBanner error={leadTypes.error} onRetry={leadTypes.retry} retrying={leadTypes.loading} />
+          <ErrorBanner error={customerSearch.error} onRetry={customerSearch.retry} retrying={customerSearch.loading} />
+          <FieldConfigContext.Provider value={config}>
+            {registrationForm}
+          </FieldConfigContext.Provider>
+        </>
+      )}
     >
-      <InlineError error={write.error} />
-      {employeeBanner}
-      <ErrorBanner error={leadTypes.error} onRetry={leadTypes.retry} retrying={leadTypes.loading} />
-      <ErrorBanner error={customerSearch.error} onRetry={customerSearch.retry} retrying={customerSearch.loading} />
-      <FieldConfigContext.Provider value={config}>
-        <BusinessRegistrationForm id={createFormId} scope="LEAD" form={createForm} onFinish={createLead} disabled={write.pending}
-          onValuesChange={(changes) => { if ("order_id" in changes || "customer_id" in changes || "customer_input" in changes) { write.clearError(); createForm.setFieldValue("confirm_cross", false); } }}>
-          <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
-          <BusinessRegistrationSection title="需求信息">
-          <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)} selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} />
-          <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
-          <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
-          <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-          {editTarget?.status === "CONVERTED" && <LeadOrderField key={editTarget.id} lead={editTarget} optional />}
-          {editConfirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="business-registration-section__field--full"
-            rules={[{ validator: async (_, checked) => { if (!checked) throw new Error("请先核对并勾选跨客户转单确认"); } }]}>
-            <Checkbox>已核对，确认关联其他客户的订单 {editConfirmationOrder}</Checkbox>
-          </Form.Item>}
-          <CfgItem name="target" label="需求目标" className="business-registration-section__field--full" alwaysActive={Boolean(editTarget && !editTarget.target)} rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
-          <CfgItem name="note" fixedLabel="需求备注" className="business-registration-section__field--full"><Input.TextArea rows={2} /></CfgItem>
-          </BusinessRegistrationSection>
-          <CustomFieldSection testIdSuffix="lead-create" />
-          {!mobile && createAction}
-        </BusinessRegistrationForm>
-      </FieldConfigContext.Provider>
-    </BusinessActionModal> : null}
-    {closeTarget ? <BusinessActionModal
+      <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
+      <BusinessRegistrationSection title="需求信息">
+      <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)} selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} />
+      <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
+      <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
+      <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+      {editTarget?.status === "CONVERTED" && <LeadOrderField key={editTarget.id} lead={editTarget} optional />}
+      {editConfirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="business-registration-section__field--full"
+        rules={[{ validator: async (_, checked) => { if (!checked) throw new Error("请先核对并勾选跨客户转单确认"); } }]}>
+        <Checkbox>已核对，确认关联其他客户的订单 {editConfirmationOrder}</Checkbox>
+      </Form.Item>}
+      <CfgItem name="target" label="需求目标" className="business-registration-section__field--full" alwaysActive={Boolean(editTarget && !editTarget.target)} rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
+      <CfgItem name="note" fixedLabel="需求备注" className="business-registration-section__field--full"><Input.TextArea rows={2} /></CfgItem>
+      </BusinessRegistrationSection>
+      <CustomFieldSection testIdSuffix="lead-create" />
+      {!mobile && createAction}
+    </BusinessRegistrationModal> : null}
+    {closeTarget ? <BusinessRegistrationModal
       h5Card
       wrapClassName="customer-form-modal"
       title="关闭客户需求" fieldCount={2 + countExtra(closeConfig.config)} open
@@ -200,29 +210,32 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       onCancel={() => { if (write.isPending()) return; write.clearError(); closeForm.resetFields(); setCloseTarget(null); }}
       footer={null}
       h5FooterAction={closeActions}
+      formProps={{
+        disabled: write.pending,
+        id: closeFormId,
+        scope: "LEADCLOSE",
+        form: closeForm,
+        onFinish: closeLead,
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <InlineError error={write.error} />
+          {employeeBanner}
+          <FieldConfigContext.Provider value={closeConfig.config}><SectionLabelsContext.Provider value={closeLabels}>
+            <FieldConfigStatus scope="LEADCLOSE" ready={closeConfig.ready} error={closeConfig.error} retry={closeConfig.retry} />
+            {closeConfig.ready && registrationForm}
+          </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+        </>
+      )}
     >
-      <InlineError error={write.error} />
-      {employeeBanner}
-      <FieldConfigContext.Provider value={closeConfig.config}><SectionLabelsContext.Provider value={closeLabels}>
-        <FieldConfigStatus scope="LEADCLOSE" ready={closeConfig.ready} error={closeConfig.error} retry={closeConfig.retry} />
-        {closeConfig.ready && (
-        <BusinessRegistrationForm
-          disabled={write.pending}
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} id={closeFormId} scope="LEADCLOSE" form={closeForm} onFinish={closeLead}>
-          <BusinessRegistrationSection title="关闭信息">
-          <CfgItem name="reason" label="关闭原因" rules={[{ required: true, whitespace: true, message: "请输入关闭原因" }]}><Input.TextArea rows={3} /></CfgItem>
-          <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-          </BusinessRegistrationSection>
-          <CustomFieldSection testIdSuffix="lead-close" />
-          {!mobile && closeActions}
-        </BusinessRegistrationForm>
-        )}
-      </SectionLabelsContext.Provider></FieldConfigContext.Provider>
-    </BusinessActionModal> : null}
-    {convertTarget ? <BusinessActionModal
+      <BusinessRegistrationSection title="关闭信息">
+      <CfgItem name="reason" label="关闭原因" rules={[{ required: true, whitespace: true, message: "请输入关闭原因" }]}><Input.TextArea rows={3} /></CfgItem>
+      <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+      </BusinessRegistrationSection>
+      <CustomFieldSection testIdSuffix="lead-close" />
+      {!mobile && closeActions}
+    </BusinessRegistrationModal> : null}
+    {convertTarget ? <BusinessRegistrationModal
       h5Card
       wrapClassName="customer-form-modal"
       title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + countExtra(convertConfig.config)} open
@@ -230,42 +243,45 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       onCancel={() => { if (write.isPending()) return; write.clearError(); convertCustomerSearch.close(); convertForm.resetFields(); setConvertTarget(null); }}
       footer={null}
       h5FooterAction={convertActions}
+      formProps={{
+        disabled: write.pending,
+        id: convertFormId,
+        scope: "LEADCONVERT",
+        form: convertForm,
+        onFinish: convertLead,
+        onValuesChange: (changes) => {
+          if ("order_id" in changes) { write.clearError(); convertForm.setFieldValue("confirm_cross", false); }
+        },
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <InlineError error={write.error} />
+          {employeeBanner}
+          <ErrorBanner error={convertCustomerSearch.error} onRetry={convertCustomerSearch.retry} retrying={convertCustomerSearch.loading} />
+          <FieldConfigContext.Provider value={convertConfig.config}><SectionLabelsContext.Provider value={convertLabels}>
+            <FieldConfigStatus scope="LEADCONVERT" ready={convertConfig.ready} error={convertConfig.error} retry={convertConfig.retry} />
+            {convertConfig.ready && registrationForm}
+          </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+        </>
+      )}
     >
-      <InlineError error={write.error} />
-      {employeeBanner}
-      <ErrorBanner error={convertCustomerSearch.error} onRetry={convertCustomerSearch.retry} retrying={convertCustomerSearch.loading} />
-      <FieldConfigContext.Provider value={convertConfig.config}><SectionLabelsContext.Provider value={convertLabels}>
-        <FieldConfigStatus scope="LEADCONVERT" ready={convertConfig.ready} error={convertConfig.error} retry={convertConfig.retry} />
-        {convertConfig.ready && (
-        <BusinessRegistrationForm
-          disabled={write.pending}
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }} id={convertFormId} scope="LEADCONVERT" form={convertForm} onFinish={convertLead}
-          onValuesChange={(changes) => {
-            if ("order_id" in changes) { write.clearError(); convertForm.setFieldValue("confirm_cross", false); }
-          }}>
-          <BusinessRegistrationSection title="转单信息">
-          <Form.Item label="需求客户">{convertTarget.customer_display_name || convertTarget.customer_id || "待关联"}</Form.Item>
-          {!convertTarget.customer_id && <Form.Item name="convert_customer_id" label="补充客户" rules={[{ required: true, message: "请选择本单客户后再转单" }]}>
-            <Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={convertCustomerSearch.loading} onSearch={convertCustomerSearch.schedule}
-              options={convertCustomerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} />
-          </Form.Item>}
-          <LeadOrderField key={convertTarget.id} lead={convertTarget} />
-          {confirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="ui-grid-full"
-            rules={[{ validator: async (_, checked) => {
-              if (!checked) throw new Error("请先核对并勾选跨客户转单确认");
-            } }]}>
-            <Checkbox>已核对，确认关联其他客户的订单 {confirmationOrder}</Checkbox>
-          </Form.Item>}
-          <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-          </BusinessRegistrationSection>
-          <CustomFieldSection testIdSuffix="lead-convert" />
-          {!mobile && convertActions}
-        </BusinessRegistrationForm>
-        )}
-      </SectionLabelsContext.Provider></FieldConfigContext.Provider>
-    </BusinessActionModal> : null}
+      <BusinessRegistrationSection title="转单信息">
+      <Form.Item label="需求客户">{convertTarget.customer_display_name || convertTarget.customer_id || "待关联"}</Form.Item>
+      {!convertTarget.customer_id && <Form.Item name="convert_customer_id" label="补充客户" rules={[{ required: true, message: "请选择本单客户后再转单" }]}>
+        <Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={convertCustomerSearch.loading} onSearch={convertCustomerSearch.schedule}
+          options={convertCustomerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} />
+      </Form.Item>}
+      <LeadOrderField key={convertTarget.id} lead={convertTarget} />
+      {confirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="ui-grid-full"
+        rules={[{ validator: async (_, checked) => {
+          if (!checked) throw new Error("请先核对并勾选跨客户转单确认");
+        } }]}>
+        <Checkbox>已核对，确认关联其他客户的订单 {confirmationOrder}</Checkbox>
+      </Form.Item>}
+      <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
+      </BusinessRegistrationSection>
+      <CustomFieldSection testIdSuffix="lead-convert" />
+      {!mobile && convertActions}
+    </BusinessRegistrationModal> : null}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { activePoolList, currentActiveEmployeeId } from "@/shared/lib/referenceOptions";
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import type { FormInstance } from "antd";
 import { currentDevUser } from "../../shared/api/client";
@@ -25,7 +26,7 @@ export function useCashflowDefaults({ form, target, pools, users, setError }: {
   }, [form, target?.orderId]);
 
   useEffect(() => {
-    const active = pools.filter((pool) => pool.status === "ACTIVE");
+    const active = activePoolList(pools);
     const choice = active.find((pool) => pool.is_default) ?? (active.length === 1 ? active[0] : undefined);
     if (target && form.getFieldValue("pool_id") == null && !form.isFieldTouched("pool_id") && choice) {
       form.setFieldValue("pool_id", choice.id);
@@ -37,8 +38,7 @@ export function useCashflowDefaults({ form, target, pools, users, setError }: {
     const currentValue = form.getFieldValue("operator_user_ids");
     const isEmpty = currentValue == null || (Array.isArray(currentValue) && currentValue.length === 0);
     const devUsername = import.meta.env.DEV ? currentDevUser() : undefined;
-    const currentEmployeeId = users.find((employee) => employee.is_active && employee.username === username)?.id
-      ?? (devUsername ? users.find((employee) => employee.is_active && employee.username === devUsername)?.id : undefined);
+    const currentEmployeeId = currentActiveEmployeeId(users, username, devUsername);
     if (isEmpty && currentEmployeeId !== undefined) form.setFieldValue("operator_user_ids", [currentEmployeeId]);
   }, [form, open, target?.orderId, username, users]);
 }

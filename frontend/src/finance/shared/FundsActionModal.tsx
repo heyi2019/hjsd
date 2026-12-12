@@ -1,7 +1,8 @@
+import { countCustomFields } from "@/shared/lib/formExtra";
 import { Button, type FormInstance } from "antd";
 import { useId, type ReactNode } from "react";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
-import { BusinessActionModal as Modal, BusinessRegistrationForm, BusinessRegistrationGroup, BusinessRegistrationSection, InlineError, PermissionButton } from "../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationGroup, BusinessRegistrationSection, InlineError, PermissionButton } from "../../shared/ui";
 import type { NormalizedError } from "../../shared/api/client";
 import type { Permission } from "../../shared/state/session";
 import type { EmployeeOption } from "../../shared/api/types/org";
@@ -44,11 +45,7 @@ interface FundsActionModalProps {
   compactActions?: boolean;
 }
 
-/**
- * 资金中心表单弹窗的共用骨架：BusinessActionModal + InlineError + FieldConfigScope +
- * BusinessRegistrationForm 的布局属性完全一致，差异（标题/字段数/字段/文案/权限/危险态/初始值）
- * 通过 props 与 children 表达，并展示当前作用域配置的自定义字段。
- */
+/** 资金登记共用弹窗，在表单外展示错误与字段配置状态，在表单内追加操作人和自定义字段。 */
 export function FundsActionModal({
   title,
   fieldCount,
@@ -78,32 +75,21 @@ export function FundsActionModal({
   const openVersion = useOpenVersion(open);
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
-  const customFieldCount = Object.values(fieldConfig.config).filter((field) => field.is_custom && field.is_active).length;
+  const customFieldCount = countCustomFields(fieldConfig.config);
   const submitButton = <PermissionButton
     permission={permission} type="primary" danger={danger} htmlType="submit"
     loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
   return (
-    <Modal h5Card title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={wrapClassName} open={open}
+    <BusinessRegistrationModal h5Card title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={wrapClassName} open={open}
       closable={!write.pending} maskClosable={!write.pending}
-      onCancel={() => { if (!write.isPending()) onCancel(); }} footer={null}>
-      <InlineError error={write.error} />
-      {showOperator && reloadEmployees ? <EmployeeDirectoryError error={employeeError} reload={reloadEmployees} /> : null}
-      {intro}
-      <FieldConfigContext.Provider value={fieldConfig.config}>
-      <SectionLabelsContext.Provider value={labels}>
-        <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
-        {fieldConfig.ready && (
-        <BusinessRegistrationForm
-          name={formId}
-          layout="horizontal"
-          labelAlign="left"
-          labelCol={{ flex: "108px" }}
-          wrapperCol={{ flex: "auto" }}
-          scope={scope}
-          form={form}
-          disabled={write.pending}
-          onFinish={(values) => {
+      onCancel={() => { if (!write.isPending()) onCancel(); }} footer={null}
+      formProps={{
+        name: formId,
+        scope,
+        form,
+        disabled: write.pending,
+        onFinish: (values) => {
             if (showOperator && !employeesReady) return;
             if (accounts && !accounts.ready) return;
             const unavailable = accounts?.fields.filter((field) => !accounts.pools.some((pool) => pool.id === Number(values[field]) && pool.status === "ACTIVE")) ?? [];
@@ -112,24 +98,34 @@ export function FundsActionModal({
               return;
             }
             onFinish(values);
-          }}
-          initialValues={initialValues}
-        >
-          <BusinessRegistrationSection title="登记信息">
-          <BusinessRegistrationGroup>
-          {children}
-          {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
-          </BusinessRegistrationGroup>
-          </BusinessRegistrationSection>
-          <CustomFieldSections testIdSuffix={scope.toLowerCase()} />
-          {compactActions ? <div className="funds-modal-actions--compact">
-            <Button disabled={write.pending} onClick={() => { if (!write.isPending()) onCancel(); }}>取消</Button>
-            {submitButton}
-          </div> : submitButton}
-        </BusinessRegistrationForm>
-        )}
-      </SectionLabelsContext.Provider>
-      </FieldConfigContext.Provider>
-    </Modal>
+          },
+        initialValues,
+      }}
+      renderContent={(registrationForm) => (
+        <>
+          <InlineError error={write.error} />
+          {showOperator && reloadEmployees ? <EmployeeDirectoryError error={employeeError} reload={reloadEmployees} /> : null}
+          {intro}
+          <FieldConfigContext.Provider value={fieldConfig.config}>
+          <SectionLabelsContext.Provider value={labels}>
+            <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+            {fieldConfig.ready && registrationForm}
+          </SectionLabelsContext.Provider>
+          </FieldConfigContext.Provider>
+        </>
+      )}
+    >
+      <BusinessRegistrationSection title="登记信息">
+      <BusinessRegistrationGroup>
+      {children}
+      {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}
+      </BusinessRegistrationGroup>
+      </BusinessRegistrationSection>
+      <CustomFieldSections testIdSuffix={scope.toLowerCase()} />
+      {compactActions ? <div className="funds-modal-actions--compact">
+        <Button disabled={write.pending} onClick={() => { if (!write.isPending()) onCancel(); }}>取消</Button>
+        {submitButton}
+      </div> : submitButton}
+    </BusinessRegistrationModal>
   );
 }

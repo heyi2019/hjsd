@@ -1,6 +1,18 @@
 import { orderParticipant } from "../support/order-participant";
-import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
+
+async function fillOrderAccount(page: Page, dialog: Locator, game: string, account: string) {
+  await dialog.locator(".ant-select:has(#game_type) .ant-select-selector").click();
+  await dialog.locator("#game_type").fill(game);
+  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
+  await expect(dialog.locator("#game_type")).toHaveAttribute("aria-expanded", "false");
+  const input = dialog.getByRole("textbox", { name: /游戏账号/ });
+  await input.click();
+  await input.fill(account);
+  await dialog.getByLabel("账号密码").fill("E2E-pass");
+  await expect(input).toHaveValue(account);
+}
 
 test("设置中下载订单模板并预检导入，重复订单可跳过", async ({ page, request }) => {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
@@ -85,11 +97,7 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     if (scenario.type === "回收") await page.getByText("自营·回收").first().click();
     else await page.getByRole("button", { name: /^提号/ }).click();
     const create = page.getByRole("dialog");
-    await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
-    await create.locator("#game_type").fill(game);
-    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-    await create.getByRole("textbox", { name: /游戏账号/ }).fill(scenario.account);
-    await create.getByLabel("账号密码").fill("E2E-pass");
+    await fillOrderAccount(page, create, game, scenario.account);
     await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
     if (scenario.type === "回收") {
@@ -98,6 +106,7 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
       const customer = create.locator("#customer_id");
       await customer.click();
       await customer.fill(`上家-${suffix}`, { timeout: 10000 });
+      await expect(page.getByText("正在搜索…", { exact: true })).toBeHidden();
       await page.getByRole("button", { name: `新建客户：上家-${suffix}` }).click();
       await create.getByRole("combobox", { name: "客户来源" }).click();
       await page.getByTitle(customerSource, { exact: true }).click();
@@ -105,6 +114,7 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
       const counterparty = create.locator("#counterparty_id");
       await counterparty.click();
       await counterparty.fill(`供货方-${suffix}`, { timeout: 10000 });
+      await expect(page.getByText("正在搜索…", { exact: true })).toBeHidden();
       await page.getByRole("button", { name: `新建合作方：供货方-${suffix}` }).click();
       await create.getByRole("combobox", { name: "合作方来源" }).click();
       await page.getByTitle(supplierSource, { exact: true }).click();
@@ -331,11 +341,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await page.goto("/");
   await page.getByRole("button", { name: /^提号/ }).click();
   const modal = page.getByRole("dialog");
-  await modal.locator(".ant-select:has(#game_type) .ant-select-selector").click();
-  await modal.locator("#game_type").fill(game);
-  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await modal.getByRole("textbox", { name: /游戏账号/ }).fill(gameAccount);
-  await modal.getByLabel("账号密码").fill("E2E-pass");
+  await fillOrderAccount(page, modal, game, gameAccount);
   await modal.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
   await modal.locator("#th_purchase_amount").fill("100");
@@ -514,10 +520,7 @@ test("提号分期售出回执丢失后重试，首付与利润只计一次", as
   await page.goto("/");
   await page.getByRole("button", { name: /^提号/ }).click();
   const create = page.getByRole("dialog");
-  await create.locator(".ant-select:has(#game_type) .ant-select-selector").click();
-  await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: game }).click();
-  await create.getByRole("textbox", { name: /游戏账号/ }).fill(gameAccount);
-  await create.getByLabel("账号密码").fill("E2E-pass");
+  await fillOrderAccount(page, create, game, gameAccount);
   await create.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
   await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
   await create.locator("#th_purchase_amount").fill("100");

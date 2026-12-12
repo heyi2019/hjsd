@@ -191,13 +191,15 @@ test.describe("UI visual baseline", () => {
       });
       await page.goto("/");
       await page.getByRole("button", { name: /自营·回收/ }).tap();
-      const error = page.getByRole("alert").filter({ hasText: "页面渲染出错" });
+      const error = page.getByRole("alert").filter({ hasText: "表单加载失败" });
       await expect(error).toBeVisible();
+      await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
       staleResource = false;
-      await Promise.all([
-        page.waitForEvent("load"),
-        error.getByRole("button", { name: "重新加载" }).tap(),
-      ]);
+      await error.getByRole("button", { name: "重试加载" }).tap();
+      const recovered = page.getByRole("dialog", { name: "新建回收订单" });
+      await expect(recovered).toBeVisible();
+      await recovered.locator(".ant-modal-close").tap();
+      await expect(recovered).toBeHidden();
       for (const [entry, title] of [
         ["自营·回收", "新建回收订单"],
         ["提号", "新建提号订单"],

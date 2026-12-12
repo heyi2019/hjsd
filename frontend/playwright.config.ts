@@ -33,6 +33,8 @@ const E2E_BUILD_DIR = process.env.ERP_E2E_BUILD_DIR;
 // 必须为绝对地址——`request` 夹具不绑定 baseURL，相对路径会失败。
 process.env.ERP_E2E_API_BASE = `http://127.0.0.1:${E2E_BACKEND_PORT}/api`;
 process.env.ERP_E2E_BACKEND_PORT = E2E_BACKEND_PORT;
+// 让本机助手子进程与浏览器使用同一前端地址，包括未显式指定端口的本地回归。
+process.env.ERP_E2E_FRONTEND_PORT = E2E_FRONTEND_PORT;
 
 export default defineConfig({
   // 规格家在仓库根 tests/e2e/<区域>/（2026-11-04 从包内 e2e/ 迁出，与 vitest 的

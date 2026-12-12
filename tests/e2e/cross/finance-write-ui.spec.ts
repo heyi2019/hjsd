@@ -59,12 +59,12 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await page.getByRole("tab", { name: "押金", exact: true }).click();
     await page.getByRole("button", { name: "新增占用" }).click();
     const dialog = page.getByRole("dialog", { name: "新增押金占用" });
-    let calls = 0;
+    let reopened = false;
     let release!: () => void;
     const pending = new Promise<void>((resolve) => { release = resolve; });
     await page.route("**/api/customers/options?*", async route => {
-      calls += 1;
-      if (calls === 1) return route.fulfill({ status: 503, json: { detail: "客户搜索失败" } });
+      // 第一次打开期间的自动补读同样失败，重新打开后才返回新数据。
+      if (!reopened) return route.fulfill({ status: 503, json: { detail: "客户搜索失败" } });
       await pending;
       await route.fulfill({ json: [{ id: 987, customer_no: "CUS0987", display_name: "本次客户" }] });
     });
@@ -73,6 +73,8 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const unavailable = page.getByRole("alert").filter({ hasText: "后端服务未连接或启动异常" });
     await expect(unavailable).toBeVisible();
     await customer.press("Escape");
+    await expect(customer).toHaveAttribute("aria-expanded", "false");
+    reopened = true;
     await customer.click();
     await expect(unavailable).toHaveCount(0);
     await expect(page.getByText("正在搜索…")).toBeVisible();

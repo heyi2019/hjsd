@@ -54,19 +54,22 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
   // 供缓存层直接发起真实网络请求（避免与缓存拦截器相互递归）。
   const transport = axios.create({ baseURL, timeout: 15_000 });
 
+  function currentIdentity(): string {
+    const token = import.meta.env.DEV ? null : localStorage.getItem(accessTokenKey);
+    return token ? `Bearer ${token}` : getDevUser();
+  }
+
   function buildCacheKey(config: Pick<AxiosRequestConfig, "method" | "url" | "params" | "headers">): string {
     // 请求拦截器按后注册先执行：此处可能还没注入认证头，直接使用实际会话身份区分缓存。
-    const token = import.meta.env.DEV ? null : localStorage.getItem(accessTokenKey);
-    const auth = token ? `Bearer ${token}` : getDevUser();
+    const auth = currentIdentity();
     const params = config.params ? JSON.stringify(config.params) : "";
     return `${String(config.method || "get").toUpperCase()} ${auth} ${config.url ?? ""} ${params}`;
   }
 
-  // 本地热重启可能短暂断开连接。重试放在并发去重内部，避免每个调用方各发一轮。
-  async function sendReadWithDevRetry<T>(config: InternalAxiosRequestConfig, send: (timeout?: number) => Promise<T>): Promise<T> {
-    if (!import.meta.env.DEV) return send(config.timeout);
+  // 网络切换或服务重启可能短暂断开连接。重试放在并发去重内部，避免每个调用方各发一轮。
+  async function sendReadWithRetry<T>(config: InternalAxiosRequestConfig, send: (timeout?: number) => Promise<T>): Promise<T> {
     const generation = cacheGeneration;
-    const user = getDevUser();
+    const identity = currentIdentity();
     const delays = [500, 1500];
     for (let attempt = 0; ; attempt++) {
       try {
@@ -76,7 +79,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
         const timeout = error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
         if (error.code !== "ERR_NETWORK" && !(timeout && attempt === 0)) throw error;
         await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
-        if (config.signal?.aborted || generation !== cacheGeneration || user !== getDevUser()) throw error;
+        if (config.signal?.aborted || generation !== cacheGeneration || identity !== currentIdentity()) throw error;
       }
     }
   }
@@ -100,7 +103,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
       transformRequest: config.transformRequest,
       transformResponse: config.transformResponse,
     };
-    const resp = await sendReadWithDevRetry(config, (timeout) => transport.request({ ...cfg, timeout }));
+    const resp = await sendReadWithRetry(config, (timeout) => transport.request({ ...cfg, timeout }));
     return { data: resp.data, status: resp.status, headers: resp.headers, expireAt: Date.now() + GET_CACHE_TTL_MS };
   }
 
@@ -145,10 +148,10 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
   api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
     const method = String(config.method || "get").toUpperCase();
     // 这两个首屏检查绕过缓存。其他绕过缓存的请求可能涉及导出审计，不自动重发。
-    if (import.meta.env.DEV && method === "GET" && (config.url === "/health" || config.url === "/auth/me")
+    if (method === "GET" && (config.url === "/health" || config.url === "/auth/me")
       && (config as CacheAwareRequestConfig).bypassCache) {
       const adapter = axios.getAdapter(config.adapter ?? api.defaults.adapter);
-      config.adapter = (request) => sendReadWithDevRetry(request, (timeout) => adapter({ ...request, timeout }));
+      config.adapter = (request) => sendReadWithRetry(request, (timeout) => adapter({ ...request, timeout }));
       return config;
     }
     if (method !== "GET" || config.responseType === "blob" || config.responseType === "arraybuffer"

@@ -65,7 +65,7 @@ vi.mock("axios", async (importOriginal) => {
 });
 
 import axios from "axios";
-import { checkBackendHealth, clearApiCache, setDevUser } from "@/shared/api/client";
+import { ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, setDevUser } from "@/shared/api/client";
 import { startPageLoadTiming } from "@/shared/lib/pageLoadTiming";
 import { reportsApi } from "@/shared/api/reports.api";
 import { workbenchApi } from "@/shared/api/workbench.api";
@@ -283,6 +283,40 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     await expect(api.get("/orders")).rejects.toBe(denied);
     await expect(api.get("/orders")).rejects.toBe(canceled);
     expect(transport).toHaveBeenCalledTimes(2);
+  });
+
+  it("生产环境当期配置断连和首屏检查超时后恢复，切换登录凭证后停止重发", async () => {
+    const transport = (axios as any).__instances[1].request;
+    const offline = new axios.AxiosError("offline", "ERR_NETWORK");
+    const api = apiInstance();
+    vi.stubEnv("DEV", false);
+    vi.useFakeTimers();
+    localStorage.setItem(ACCESS_TOKEN_KEY, "first");
+    try {
+      transport.mockClear().mockRejectedValueOnce(offline);
+      const period = api.get("/option-sets/BUSINESS_PERIOD").catch(() => null);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(await period).toMatchObject({ data: "NET-1" });
+      expect(transport.mock.calls[1][0].headers.get("Authorization")).toBe("Bearer first");
+
+      const adapter = vi.fn().mockRejectedValueOnce(new axios.AxiosError("timeout", "ETIMEDOUT"))
+        .mockResolvedValueOnce({ status: 200, data: "ok" });
+      const health = api.get("/health", { bypassCache: true, adapter }).catch(() => null);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(await health).toMatchObject({ data: "ok" });
+
+      transport.mockClear().mockRejectedValueOnce(offline);
+      const form = api.get("/order-form-fields").catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(10);
+      localStorage.setItem(ACCESS_TOKEN_KEY, "second");
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(await form).toBe(offline);
+      expect(transport).toHaveBeenCalledTimes(1);
+    } finally {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+    }
   });
 
   it("TTL 内再次 GET 前台命中缓存（不阻塞网络）", async () => {

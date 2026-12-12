@@ -216,7 +216,7 @@ def test_busy_work_locks_context_controls_until_finished(monkeypatch, fail):
     monkeypatch.setattr(app.threading, 'Thread', ImmediateThread)
     button, account, date, selection, incremental = (Widget() for _ in range(5))
     errors, finished = [], []
-    fake = SimpleNamespace(busy=False, web_controller=None, buttons=[button], connection_entries=[], account=account, since_entry=date,
+    fake = SimpleNamespace(busy=False, web_controller=None, buttons=[button], account=account, since_entry=date,
                            listbox=selection, incremental_control=incremental,
                            status=SimpleNamespace(set=errors.append), events=queue.Queue(), after=lambda *args: None,
                            process_pending_launch=lambda: None)

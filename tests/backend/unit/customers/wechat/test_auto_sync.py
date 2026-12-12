@@ -118,11 +118,11 @@ def test_switching_login_clears_previous_session_before_new_login_completes():
         def __init__(self, value): self.value = value
         def get(self): return self.value
     app = SimpleNamespace(client=object(), busy=False, login_generation=0, auto_controller=SimpleNamespace(stop=events.append),
-                          url=Var('https://erp.example.com'), user=Var('other'), password=Var('invalid'),
+                          url=Var('https://erp.example.com'), status=SimpleNamespace(set=events.append),
                           web_job_active=lambda: False, stop_web_bridge=lambda: events.append('bridge stopped'),
                           account_changed=lambda: events.append('cleared selection'),
                           start=lambda action, done: None)
-    Application.login(app)
+    Application.web_login(app)
     assert app.client is None
     assert app.login_generation == 1 and 'cleared selection' in events
 
@@ -133,13 +133,13 @@ def test_auto_sync_locks_login_fields_and_keeps_stop_available_while_busy():
     class Widget:
         def __init__(self): self.options = {}
         def configure(self, **values): self.options.update(values)
-    account, interval, button, login, web_login = Widget(), Widget(), Widget(), Widget(), Widget()
-    app = SimpleNamespace(busy=True, connection_entries=[account], auto_interval=interval,
-                          auto_button=button, login_button=login, web_login_button=web_login, auto_status=SimpleNamespace(set=lambda value: None))
+    interval, button, web_login = Widget(), Widget(), Widget()
+    app = SimpleNamespace(busy=True, auto_interval=interval,
+                          auto_button=button, web_login_button=web_login, auto_status=SimpleNamespace(set=lambda value: None))
     Application.auto_state_changed(app, True, '已开启')
-    assert account.options['state'] == 'disabled' and interval.options['state'] == 'disabled'
-    assert button.options['state'] == 'normal' and button.options['text'] == '停止自动同步' and login.options['state'] == 'disabled'
+    assert interval.options['state'] == 'disabled'
+    assert button.options['state'] == 'normal' and button.options['text'] == '停止自动同步'
     assert web_login.options['state'] == 'disabled'
     app.busy = False
     Application.auto_state_changed(app, False, '已停止')
-    assert account.options['state'] == 'normal' and interval.options['state'] == 'normal'
+    assert web_login.options['state'] == 'normal' and interval.options['state'] == 'normal'

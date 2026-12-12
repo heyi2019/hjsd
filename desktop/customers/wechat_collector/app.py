@@ -173,20 +173,10 @@ class Application(tk.Tk):
         self.advanced_frame = frame
         self.url = tk.StringVar()
         self.user = tk.StringVar()
-        self.password = tk.StringVar()
         self.since = tk.StringVar(value=(date.today() - timedelta(days=6)).isoformat())
         self.incremental = tk.BooleanVar(value=True)
-        self.connection_entries = []
-        self.connection_form = ttk.Frame(frame)
-        for label, value, show in [('ERP 地址', self.url, ''), ('用户名', self.user, ''), ('密码', self.password, '*')]:
-            row = ttk.Frame(self.connection_form); row.pack(fill='x', pady=3)
-            ttk.Label(row, text=label, width=12).pack(side='left')
-            entry = ttk.Entry(row, textvariable=value, show=show); entry.pack(side='left', fill='x', expand=True)
-            self.connection_entries.append(entry)
-        self.login_button = ttk.Button(self.connection_form, text='使用账号密码登录', command=self.login); self.login_button.pack(anchor='w', pady=3)
         self.login_controls = ttk.Frame(frame); self.login_controls.pack(fill='x', pady=(8, 2))
         self.web_login_button = ttk.Button(self.login_controls, text='使用 ERP 网页登录', command=self.web_login); self.web_login_button.pack(side='left')
-        self.manual_button = ttk.Button(self.login_controls, text='手动登录 / 切换账号', command=self.toggle_manual_login); self.manual_button.pack(side='left', padx=5)
         self.logout_button = ttk.Button(self.login_controls, text='退出登录', command=self.logout); self.logout_button.pack(side='left', padx=5)
         controls = ttk.Frame(frame); controls.pack(fill='x', pady=(2, 8))
         self.account_button = ttk.Button(controls, text='读取微信账号', command=self.load_accounts); self.account_button.pack(side='left', padx=5)
@@ -227,7 +217,7 @@ class Application(tk.Tk):
         self.auto_button = ttk.Button(auto_row, text='开启自动同步', command=self.toggle_auto); self.auto_button.pack(side='left', padx=5)
         self.auto_status = tk.StringVar(value='自动同步未开启；每次启动助手都需要重新开启。')
         ttk.Label(frame, textvariable=self.auto_status, wraplength=760).pack(anchor='w')
-        self.buttons = [self.login_button, self.web_login_button, self.manual_button, self.logout_button, self.account_button, self.key_button, self.load_button, self.preview_button, self.sync_button, self.resume_button, self.failures_button, self.results_button, self.restore_scope_button, self.select_visible_button, self.clear_selection_button]
+        self.buttons = [self.web_login_button, self.logout_button, self.account_button, self.key_button, self.load_button, self.preview_button, self.sync_button, self.resume_button, self.failures_button, self.results_button, self.restore_scope_button, self.select_visible_button, self.clear_selection_button]
         self.auto_controller = AutoSyncController(self.after, self.after_cancel, self.current_auto_scope,
                                                   lambda: self.busy, self.sync, self.auto_state_changed)
 
@@ -252,9 +242,6 @@ class Application(tk.Tk):
         self.auto_status.set(message)
         self.auto_button.configure(text='停止自动同步' if enabled else '开启自动同步', state='normal' if enabled or not self.busy else 'disabled')
         self.auto_interval.configure(state='disabled' if enabled or self.busy else 'normal')
-        for entry in self.connection_entries:
-            entry.configure(state='disabled' if enabled or self.busy else 'normal')
-        self.login_button.configure(state='disabled' if enabled or self.busy else 'normal')
         self.web_login_button.configure(state='disabled' if enabled or self.busy else 'normal')
 
     def auto_scope_changed(self, _event=None):
@@ -278,13 +265,10 @@ class Application(tk.Tk):
         state = 'disabled' if busy else 'normal'
         for control in [*self.buttons, self.since_entry, self.listbox, self.incremental_control, *([self.search_entry] if hasattr(self, 'search_entry') else [])]:
             control.configure(state=state)
-        for entry in self.connection_entries:
-            entry.configure(state='disabled' if busy or (hasattr(self, 'auto_controller') and self.auto_controller.enabled) else 'normal')
         self.account.configure(state='disabled' if busy else 'readonly')
         if hasattr(self, 'auto_controller'):
             self.auto_interval.configure(state='disabled' if busy or self.auto_controller.enabled else 'normal')
             self.auto_button.configure(state='normal' if self.auto_controller.enabled or not busy else 'disabled')
-            self.login_button.configure(state='disabled' if busy or self.auto_controller.enabled else 'normal')
             self.web_login_button.configure(state='disabled' if busy or self.auto_controller.enabled else 'normal')
 
     def start(self, action, done, *, allow_auto=False):
@@ -318,13 +302,6 @@ class Application(tk.Tk):
             pass
         self.after(100, self.drain)
 
-    def set_manual_visible(self, visible):
-        if visible: self.connection_form.pack(fill='x', before=self.login_controls)
-        else: self.connection_form.pack_forget()
-
-    def toggle_manual_login(self):
-        self.set_manual_visible(not self.connection_form.winfo_manager())
-
     def restore_saved_login(self):
         if self.busy: return
         def action():
@@ -346,7 +323,7 @@ class Application(tk.Tk):
             elif self.launch_server:
                 self.url.set(self.launch_server)
             if restored:
-                self.client = restored[0]; self.set_manual_visible(False); self.status.set('已恢复 ERP 登录。')
+                self.client = restored[0]; self.status.set('已恢复 ERP 登录。')
                 self.start_web_bridge(self.client, restored[1])
             elif self.launch_server and can_authorize:
                 self.status.set('正在打开 ERP 网页进行授权。')
@@ -376,28 +353,9 @@ class Application(tk.Tk):
             return client, username, saved
         def done(result):
             self.client, username, saved = result
-            self.user.set(username); self.password.set(''); self.set_manual_visible(False)
+            self.user.set(username)
             self.status.set('ERP 网页授权成功，已安全保存登录状态。' if saved else 'ERP 网页授权成功，但系统凭据保存失败；下次需重新连接。')
             self.start_web_bridge(self.client, username)
-        self.start(action, done)
-
-    def login(self):
-        if self.busy or self.web_job_active(): return
-        self.auto_controller.stop('ERP 登录已更改，自动同步已停止。')
-        self.stop_web_bridge()
-        self.login_generation += 1
-        self.client = None
-        self.account_changed()
-        server, username, password = self.url.get(), self.user.get(), self.password.get()
-        def action():
-            client = ErpClient(server); client.login(username, password)
-            try: remember_login(SecureVault(), client, username); saved = True
-            except CollectorError: saved = False
-            return client, saved
-        def done(result):
-            self.client, saved = result; self.password.set(''); self.set_manual_visible(False)
-            self.status.set('ERP 登录成功，已安全保存登录状态。' if saved else 'ERP 登录成功，但系统凭据保存失败；请检查系统凭据，旧登录信息可能仍保留。')
-            self.start_web_bridge(self.client, username.strip())
         self.start(action, done)
 
     def logout(self):
@@ -408,7 +366,6 @@ class Application(tk.Tk):
         client = self.client
         self.client = None
         self.account_changed()
-        self.password.set('')
         def action():
             vault = SecureVault()
             value = vault.load()

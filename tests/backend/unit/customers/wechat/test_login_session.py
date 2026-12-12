@@ -122,7 +122,7 @@ def test_application_fills_saved_account_when_token_expired(monkeypatch):
     class Var:
         def __init__(self): self.value = None
         def set(self, value): self.value = value
-    fake = SimpleNamespace(busy=False, launch_server=None, url=Var(), user=Var(), status=Var(), client=None, set_manual_visible=lambda _: None, start=lambda action, done: done(action()))
+    fake = SimpleNamespace(busy=False, launch_server=None, url=Var(), user=Var(), status=Var(), client=None, start=lambda action, done: done(action()))
     monkeypatch.setattr(app, 'SecureVault', lambda: vault)
     monkeypatch.setattr(app, 'ErpClient', Expired)
     app.Application.restore_saved_login(fake)
@@ -131,7 +131,7 @@ def test_application_fills_saved_account_when_token_expired(monkeypatch):
     assert vault.value['token'] == ''
     fake.url.get = lambda: ''
     fake.web_job_active = lambda: False
-    fake.set_manual_visible = lambda visible: pytest.fail('不应自动展开手填表单')
+    assert not hasattr(app.Application, 'toggle_manual_login')
     app.Application.web_login(fake)
     assert '连接微信' in fake.status.value
 

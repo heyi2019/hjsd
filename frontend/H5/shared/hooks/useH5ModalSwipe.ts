@@ -1,12 +1,17 @@
 import { useEffect } from "react";
 import { useH5Viewport } from "./useH5Viewport";
 
+const DIRECTION_SLOP = 10;
 const OVERLAYS = ".ant-modal-wrap, .ant-drawer";
 const OPEN_POPUPS = ".ant-select-open, .ant-picker-dropdown:not(.ant-picker-dropdown-hidden), .ant-dropdown:not(.ant-dropdown-hidden), .ant-popover:not(.ant-popover-hidden)";
 
 function visible(element: Element) {
   const style = window.getComputedStyle(element);
   return style.display !== "none" && style.visibility !== "hidden" && !element.closest("[aria-hidden='true']");
+}
+
+function hasOpenPopup() {
+  return Array.from(document.querySelectorAll(OPEN_POPUPS)).some(visible);
 }
 
 function topOverlay() {
@@ -36,7 +41,7 @@ export function useH5ModalSwipe() {
       if (event.touches.length !== 1 || !(event.target instanceof Element)) return;
       const overlay = topOverlay();
       if (!overlay || !overlay.contains(event.target) || !canSwipeFrom(event.target, overlay) ||
-          Array.from(document.querySelectorAll(OPEN_POPUPS)).some(visible)) return;
+          hasOpenPopup()) return;
       const touch = event.touches[0];
       start = { id: touch.identifier, x: touch.clientX, y: touch.clientY, overlay };
     };
@@ -45,14 +50,20 @@ export function useH5ModalSwipe() {
       const touch = event.touches[0];
       const dx = touch.clientX - start.x;
       const dy = touch.clientY - start.y;
-      if (touch.identifier === start.id && dx > 30 && Math.abs(dy) < dx * 0.5 && event.cancelable) event.preventDefault();
+      // 一旦开始纵向滚动或向左滑，本次触摸就不再用于关闭弹窗。
+      if (touch.identifier !== start.id || dx < -DIRECTION_SLOP || (Math.abs(dy) >= DIRECTION_SLOP && Math.abs(dy) >= Math.abs(dx))) {
+        start = null;
+        return;
+      }
+      if (dx > 30 && Math.abs(dy) < dx * 0.5 && event.cancelable) event.preventDefault();
     };
     const onEnd = (event: TouchEvent) => {
       if (!start) return;
       const gesture = start;
       start = null;
       const touch = Array.from(event.changedTouches).find((item) => item.identifier === gesture.id);
-      if (!touch || touch.clientX - gesture.x < 80 || Math.abs(touch.clientY - gesture.y) > (touch.clientX - gesture.x) * 0.5 || topOverlay() !== gesture.overlay) return;
+      if (!touch || touch.clientX - gesture.x < 80 || Math.abs(touch.clientY - gesture.y) > (touch.clientX - gesture.x) * 0.5) return;
+      if (topOverlay() !== gesture.overlay || hasOpenPopup()) return;
       const close = gesture.overlay.querySelector<HTMLButtonElement>(".ant-modal-close, .ant-drawer-close");
       if (close && visible(close) && !close.disabled) close.click();
     };

@@ -122,6 +122,13 @@ describe("BusinessActionModal", () => {
       fireEvent.touchEnd(area, { changedTouches: [end] });
       expect(onCancel).not.toHaveBeenCalled();
 
+      // 先上下浏览表单，手指回到原高度并向右偏移后松开。
+      fireEvent.touchStart(area, { touches: [start] });
+      fireEvent.touchMove(area, { touches: [{ ...start, clientY: 180 }] });
+      expect(fireEvent.touchMove(area, { touches: [end] })).toBe(true);
+      fireEvent.touchEnd(area, { changedTouches: [end] });
+      expect(onCancel).not.toHaveBeenCalled();
+
       const input = screen.getByRole("textbox", { name: "输入内容" });
       fireEvent.change(input, { target: { value: "填写内容" } });
       fireEvent.touchStart(input, { touches: [start] });
@@ -151,7 +158,11 @@ describe("BusinessActionModal", () => {
       renderLight(<><SwipeHandler /><BusinessActionModal open title="选择平台" onCancel={onCancel}>
         <div data-testid="gesture-area">滑动区域</div><Select placeholder="请选择平台" options={[{ value: "a", label: "平台甲" }]} />
       </BusinessActionModal></>);
+      const surface = screen.getByTestId("gesture-area");
+      fireEvent.touchStart(surface, { touches: [{ identifier: 1, clientX: 30, clientY: 100 }] });
       await user.click(screen.getByText("请选择平台").closest(".ant-select-selector")!);
+      fireEvent.touchEnd(surface, { changedTouches: [{ identifier: 1, clientX: 160, clientY: 100 }] });
+      expect(onCancel).not.toHaveBeenCalled();
       expect(await screen.findByText("平台甲")).toBeInTheDocument();
       const area = screen.getByTestId("gesture-area");
       fireEvent.touchStart(area, { touches: [{ identifier: 1, clientX: 30, clientY: 100 }] });

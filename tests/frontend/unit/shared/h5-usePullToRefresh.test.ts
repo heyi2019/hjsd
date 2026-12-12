@@ -5,9 +5,9 @@ import { usePullToRefresh } from "@h5/shared/hooks/usePullToRefresh";
 import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
 
 /** jsdom 无真实 TouchEvent，构造带 touches/changedTouches 的普通事件。 */
-function dispatchTouch(type: "touchstart" | "touchmove" | "touchend", clientY: number, target: EventTarget = document) {
+function dispatchTouch(type: "touchstart" | "touchmove" | "touchend", clientY: number, target: EventTarget = document, clientX = 0) {
   const event = new Event(type, { bubbles: true, cancelable: true });
-  const touch = { clientY, identifier: 1 };
+  const touch = { clientX, clientY, identifier: 1 };
   Object.defineProperty(event, "touches", {
     value: type === "touchend" ? [] : [touch],
   });
@@ -15,6 +15,7 @@ function dispatchTouch(type: "touchstart" | "touchmove" | "touchend", clientY: n
     value: type === "touchend" ? [touch] : [],
   });
   target.dispatchEvent(event);
+  return event;
 }
 
 function pull(startY = 100) {
@@ -111,10 +112,27 @@ describe("usePullToRefresh", () => {
       createElement(H5PullToRefresh, { onRefresh: refresh, children: createElement("span", null, "订单列表") }),
       createElement(H5PullToRefresh, { onRefresh: other, children: "库存列表" })));
     const list = screen.getByText("订单列表");
+    for (const [from, to] of [[10, 335], [335, 10]]) {
+      await act(async () => {
+        dispatchTouch("touchstart", 150, list, from);
+        expect(dispatchTouch("touchmove", 250, list, to).defaultPrevented).toBe(false);
+        dispatchTouch("touchend", 250, list, to);
+      });
+      expect(refresh).not.toHaveBeenCalled();
+      expect(screen.queryByText("释放刷新")).toBeNull();
+    }
     await act(async () => {
-      dispatchTouch("touchstart", 100, list);
-      dispatchTouch("touchmove", 240, list);
-      dispatchTouch("touchend", 240, list);
+      dispatchTouch("touchstart", 100, list, 100);
+      dispatchTouch("touchmove", 220, list, 110);
+      // 松手点比最后一帧更靠右，手势最终为横滑。
+      dispatchTouch("touchend", 220, list, 300);
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => {
+      dispatchTouch("touchstart", 100, list, 100);
+      dispatchTouch("touchmove", 101, list, 103);
+      expect(dispatchTouch("touchmove", 240, list, 120).defaultPrevented).toBe(true);
+      dispatchTouch("touchend", 240, list, 120);
     });
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(other).not.toHaveBeenCalled();

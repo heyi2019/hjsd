@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
+const DIRECTION_SLOP = 6;
+const PULL_RESISTANCE = 0.5;
+
 type PullToRefreshOptions = {
   /** 下拉超过阈值后触发。返回 Promise 时，刷新中状态会持续到 Promise 结束。 */
   onRefresh: () => void | Promise<unknown>;
@@ -26,7 +29,7 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
 
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
-  const gesture = useRef({ startY: null as number | null, pulling: false, distance: 0, refreshing: false });
+  const gesture = useRef({ startX: 0, startY: null as number | null, pulling: false, distance: 0, refreshing: false });
   const raf = useRef(0);
 
   useEffect(() => {
@@ -59,6 +62,7 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
       if (event.touches.length !== 1 || !atTop()) return cancel();
       // 只响应当前列表，弹窗和后台保留的其他列表不参与手势。
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) return cancel();
+      gesture.current.startX = event.touches[0].clientX;
       gesture.current.startY = event.touches[0].clientY;
       gesture.current.pulling = false;
       gesture.current.distance = 0;
@@ -67,18 +71,28 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
       if (gesture.current.startY === null || gesture.current.refreshing) return;
       if (event.touches.length !== 1) return cancel();
       const dy = event.touches[0].clientY - gesture.current.startY;
+      const dx = Math.abs(event.touches[0].clientX - gesture.current.startX);
+      // 忽略起手抖动。横向滑动交给浏览器，直到松手都不再接管。
+      if (!gesture.current.pulling && Math.max(dx, Math.abs(dy)) < DIRECTION_SLOP) return;
+      if (dx >= Math.abs(dy) && dx >= DIRECTION_SLOP) return cancel();
       if (dy <= 0 || !atTop()) {
         if (gesture.current.distance !== 0) { gesture.current.distance = 0; schedule(); }
         return;
       }
       gesture.current.pulling = true;
-      gesture.current.distance = Math.min(dy * 0.5, 96);
+      gesture.current.distance = Math.min(dy * PULL_RESISTANCE, 96);
       schedule();
       if (event.cancelable) event.preventDefault();
     };
-    const onEnd = () => {
+    const onEnd = (event: TouchEvent) => {
       if (gesture.current.startY === null) return;
-      const shouldRefresh = gesture.current.pulling && gesture.current.distance >= threshold;
+      // 最后一次移动与松手之间仍可能发生转向或回拉。
+      const end = event.changedTouches[0];
+      if (!end || !atTop()) return cancel();
+      const dy = end.clientY - gesture.current.startY;
+      const dx = Math.abs(end.clientX - gesture.current.startX);
+      const shouldRefresh = gesture.current.pulling && gesture.current.distance >= threshold
+        && dy > dx && dy * PULL_RESISTANCE >= threshold;
       gesture.current.startY = null;
       gesture.current.pulling = false;
       if (shouldRefresh) {

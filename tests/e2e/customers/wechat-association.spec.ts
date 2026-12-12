@@ -350,6 +350,33 @@ test("长会话默认先显示最新消息", async ({ page, request }) => {
   await expect(dialog.getByText("最新消息在前")).toBeVisible();
   await expect(dialog.getByText("合成消息-100", { exact: true })).toBeVisible();
   await expect(dialog.getByText("合成消息-0", { exact: true })).toHaveCount(0);
+  const changeSize = async (table: Locator, size: number, path: string) => {
+    await table.locator(".ant-pagination-options .ant-select-selector").click();
+    const loaded = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith(path) && url.searchParams.get("limit") === String(size) && url.searchParams.get("offset") === "0";
+    }, { timeout: 8000 });
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: new RegExp(`^${size}\\s`) }).click();
+    expect((await loaded).status()).toBe(200);
+  };
+  const messages = dialog.locator(".wechat-chat-messages");
+  await changeSize(messages, 10, "/messages");
+  await expect(messages.locator("tr.ant-table-row")).toHaveCount(10);
+  await messages.locator(".ant-pagination-item-2").click();
+  await expect(dialog.getByText("合成消息-90", { exact: true })).toBeVisible();
+  const followups = dialog.getByRole("region", { name: "人工跟进" });
+  await followups.getByLabel("跟进内容").fill("已查看聊天");
+  await followups.getByRole("button", { name: "添加跟进" }).click();
+  await expect(followups.getByText("已查看聊天", { exact: true })).toBeVisible();
+  await followups.getByLabel("跟进内容").fill("下次联系");
+  await changeSize(followups, 20, "/followups");
+  await expect(followups.locator(".ant-pagination-options")).toContainText("20");
+  await expect(followups.getByLabel("跟进内容")).toHaveValue("下次联系");
+  await dialog.getByRole("button", { name: "关闭" }).click();
+  const conversations = page.locator(".wechat-conversation-records");
+  await changeSize(conversations, 50, "/wechat/conversations");
+  await expect(conversations.locator(".ant-pagination-options")).toContainText("50");
+  await expect(conversations.getByText("最新消息测试", { exact: true })).toBeVisible();
 });
 
 test("会话分析结果可通过页面导出", async ({ page, request }) => {

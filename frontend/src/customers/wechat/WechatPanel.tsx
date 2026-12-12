@@ -67,6 +67,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const [rows, setRows] = useState<WechatConversation[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [target, setTarget] = useState<WechatConversation | null>(null);
@@ -77,6 +78,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const { senderLookup, setSenderNames, displaySender } = useWechatSenderNames(target, messages);
   const [messageTotal, setMessageTotal] = useState(0);
   const [messagePage, setMessagePage] = useState(1);
+  const [messageSize, setMessageSize] = useState(100);
   const [messageError, setMessageError] = useState("");
   const [options, setOptions] = useState<CustomerOption[]>([]);
   const [knownCustomers, setKnownCustomers] = useState<CustomerOption[]>([]);
@@ -105,19 +107,19 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
 
   const load = useCallback(async () => {
     const token = listRequest.start(); setLoading(true); setError("");
-    try { const data = await wechatApi.list({ limit: 20, offset: (page - 1) * 20, ...filters }); if (listRequest.isCurrent(token)) { setRows(data.items); setTotal(data.total); } }
+    try { const data = await wechatApi.list({ limit: pageSize, offset: (page - 1) * pageSize, ...filters }); if (listRequest.isCurrent(token)) { setRows(data.items); setTotal(data.total); } }
     catch (err) { if (listRequest.isCurrent(token)) { setRows([]); setTotal(0); setError(normalizeError(err).message); } }
     finally { if (listRequest.isCurrent(token)) setLoading(false); }
-  }, [listRequest, page, filters]);
+  }, [listRequest, page, pageSize, filters]);
   useEffect(() => { if (active) void load(); else listRequest.invalidate(); }, [active, load, listRequest]);
   const loadMessages = useCallback(() => {
     if (!target) return;
     const token = messageRequest.start(); setMessageLoading(true); setMessageError(""); setMessages([]);
-    void wechatApi.messages(target.id, { limit: 100, offset: (messagePage - 1) * 100, order: "desc" }).then((data) => {
+    void wechatApi.messages(target.id, { limit: messageSize, offset: (messagePage - 1) * messageSize, order: "desc" }).then((data) => {
       if (messageRequest.isCurrent(token)) { setMessages(data.items); setMessageTotal(data.total); }
     }).catch((err: unknown) => { if (messageRequest.isCurrent(token)) setMessageError(normalizeError(err).message); })
       .finally(() => { if (messageRequest.isCurrent(token)) setMessageLoading(false); });
-  }, [messageRequest, target?.id, messagePage]);
+  }, [messageRequest, target?.id, messagePage, messageSize]);
   useEffect(() => { loadMessages(); }, [loadMessages]);
   const selectFiltered = async () => {
     const token = selectionSession.current();
@@ -235,7 +237,8 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     {Boolean(employeesError) && <Alert type="error" showIcon message="员工目录加载失败" />}
     {filterCustomerError && <Alert type="error" showIcon message={filterCustomerError} />}
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
-    <DataTable<WechatConversation> className="wechat-conversation-records" rowKey="id" rows={rows} loading={loading} page={page} pageSize={20} total={total} onPageChange={setPage} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} columns={[
+    <DataTable<WechatConversation> className="wechat-conversation-records" rowKey="id" rows={rows} loading={loading} page={page} pageSize={pageSize} total={total}
+      onPageChange={(next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); }} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} columns={[
       { title: "选择", key: "select", render: (_, row) => <Checkbox disabled={!row.can_manage} aria-label={`选择会话 ${row.name}`} checked={selectedConversations.includes(row.id)} onChange={(event) => setSelectedConversations((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /> },
       { title: "会话", dataIndex: "name", className: "wechat-conversation-records__name" },
       { title: "类型", dataIndex: "kind", render: (value: string) => value === "GROUP" ? "交易群" : "私信" },
@@ -261,7 +264,8 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       </div>
       {messageError && <Alert type="error" showIcon message={messageError} action={<PermissionButton permission="wechat.read" onClick={loadMessages}>重新加载聊天</PermissionButton>} />}
       <Typography.Text type="secondary">最新消息在前</Typography.Text>
-      <DataTable<WechatMessage> className="wechat-chat-messages" scroll={{ x: 720, y: 360 }} rowKey="id" loading={messageLoading} rows={messages} page={messagePage} pageSize={100} total={messageTotal} onPageChange={setMessagePage} controlledPaging h5Summary={["sender", "content"]} columns={[
+      <DataTable<WechatMessage> className="wechat-chat-messages" scroll={{ x: 720, y: 360 }} rowKey="id" loading={messageLoading} rows={messages} page={messagePage} pageSize={messageSize} total={messageTotal}
+        onPageChange={(next, size) => { setMessagePage(size === messageSize ? next : 1); setMessageSize(size); }} controlledPaging h5Summary={["sender", "content"]} columns={[
         { title: "选择", key: "select", width: 64, render: (_, row) => <Checkbox aria-label={`选择消息 ${row.id}`} checked={selectedIds.includes(row.id)} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /> },
         { title: "时间", dataIndex: "sent_at", width: 190, className: "wechat-chat-messages__time", render: (v: number) => new Date(v * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) },
         { title: "发送人", dataIndex: "sender", width: 180, render: displaySender },

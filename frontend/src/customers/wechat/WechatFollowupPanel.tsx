@@ -15,7 +15,6 @@ import { HelpHint } from "../../shared/ui/HelpHint";
 
 const KEEP = "__KEEP__";
 const CLEAR = "__CLEAR__";
-const PAGE_SIZE = 50;
 
 export function WechatFollowupPanel({ conversationId, canManage, canReadCustomers, customerIds, customers, statuses, statusesError, onReloadStatuses, onPendingChange, onSaved, initialCustomerId }: {
   conversationId: number; canManage: boolean; canReadCustomers: boolean; customerIds: number[]; initialCustomerId?: number;
@@ -23,6 +22,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
 }) {
   const [customerId, setCustomerId] = useState<number | null>(() => canReadCustomers && initialCustomerId !== undefined && customerIds.includes(initialCustomerId) ? initialCustomerId : null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [history, setHistory] = useState<WechatFollowupPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -41,25 +41,31 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
     const token = session.current(); const requestToken = request.start();
     setLoading(true); setError("");
     try {
-      const result = await wechatApi.followups(conversationId, { limit: PAGE_SIZE, offset: (targetPage - 1) * PAGE_SIZE, ...(customerId === null ? {} : { customer_id: customerId }) });
+      const result = await wechatApi.followups(conversationId, { limit: pageSize, offset: (targetPage - 1) * pageSize, ...(customerId === null ? {} : { customer_id: customerId }) });
       if (session.isCurrent(token) && request.isCurrent(requestToken)) setHistory(result);
     } catch (err) {
-      if (session.isCurrent(token) && request.isCurrent(requestToken)) setError(normalizeError(err).message);
+      if (session.isCurrent(token) && request.isCurrent(requestToken)) {
+        setHistory(null);
+        setError(normalizeError(err).message);
+      }
     } finally {
       if (session.isCurrent(token) && request.isCurrent(requestToken)) setLoading(false);
     }
-  }, [conversationId, customerId, request, session]);
+  }, [conversationId, customerId, pageSize, request, session]);
   useEffect(() => {
-    setPage(1); setHistory(null); setNote(""); setStatus(KEEP); action.clearError(); draft.reset();
+    setHistory(null); setNote(""); setStatus(KEEP); action.clearError(); draft.reset();
+  }, [conversationId, customerId, action.clearError]);
+  useEffect(() => {
+    setPage(1);
     void load(1);
-  }, [conversationId, customerId, load, action.clearError]);
+  }, [load]);
 
   const updateScope = (value: string | number) => {
     if (action.isPending()) return;
     setCustomerId(value === "conversation" ? null : Number(value));
   };
   const save = async () => {
-    if (!history || !canManage || action.isPending()) return;
+    if (!history || loading || !canManage || action.isPending()) return;
     const trimmed = note.trim();
     const changeStatus = status !== KEEP;
     const nextStatus = status === CLEAR ? null : status;
@@ -71,7 +77,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
         await wechatApi.createFollowup(conversationId, {
           customer_id: customerId, expected_latest_id: history.latest_id, change_status: changeStatus,
           ...(changeStatus ? { status_code: nextStatus } : {}), ...(trimmed ? { note: trimmed } : {}),
-        }, draft.get().key);
+        }, draft.get(history.latest_id ?? 0).key);
         if (!session.isCurrent(token)) return;
         draft.reset(); setNote(""); setStatus(KEEP); setPage(1);
         await load(1);
@@ -89,9 +95,9 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
     ]} /> : <Typography.Text>会话整体 / 待关联</Typography.Text>}
     {!canReadCustomers && customerIds.length > 0 && <Typography.Text type="secondary">客户跟进需要客户查看权限。</Typography.Text>}
     {statusesError && <Alert type="error" showIcon message={`跟进状态加载失败：${statusesError}`} action={<PermissionButton permission="wechat.read" onClick={onReloadStatuses}>重新加载状态</PermissionButton>} />}
-    {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => { draft.reset(); void load(page); }}>重新加载跟进记录</PermissionButton>} />}
-    {action.error && <Alert type="error" showIcon message={action.error.message} action={<PermissionButton permission="wechat.read" onClick={() => { draft.reset(); void load(page); }}>刷新记录</PermissionButton>} />}
-    <Typography.Text>当前人工状态：{history ? currentStatus : "加载中"}</Typography.Text>
+    {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load(page)}>重新加载跟进记录</PermissionButton>} />}
+    {action.error && <Alert type="error" showIcon message={action.error.message} action={<PermissionButton permission="wechat.read" onClick={() => void load(page)}>刷新记录</PermissionButton>} />}
+    <Typography.Text>当前人工状态：{history ? currentStatus : error ? "暂不可用" : "加载中"}</Typography.Text>
     {canManage && <div className="ui-stack">
       <Select aria-label="更改跟进状态" value={status} disabled={!history || !statuses || loading || action.pending} onChange={(value) => { draft.reset(); setStatus(String(value)); }} options={[
         { value: KEEP, label: "保持当前状态" }, { value: CLEAR, label: "清空状态" },
@@ -100,8 +106,13 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
       <Input.TextArea aria-label="跟进内容" value={note} maxLength={2000} disabled={!history || loading || action.pending} onChange={(event) => { draft.reset(); setNote(event.target.value); }} placeholder="记录沟通结果或下一步" />
       <PermissionButton permission="wechat.manage" type="primary" loading={action.pending} disabled={!history || loading || (!note.trim() && !changed)} onClick={() => void save()}>添加跟进</PermissionButton>
     </div>}
-    <DataTable<WechatFollowup> rowKey="id" rows={history?.items ?? []} loading={loading} page={page} pageSize={PAGE_SIZE} total={history?.total ?? 0}
-      onPageChange={(value) => { setPage(value); void load(value); }} controlledPaging h5Summary={["created_at", "status", "note"]} columns={[
+    <DataTable<WechatFollowup> rowKey="id" rows={history?.items ?? []} loading={loading} page={page} pageSize={pageSize} total={history?.total ?? 0}
+      onPageChange={(value, size) => {
+        if (action.isPending()) return;
+        if (size !== pageSize) { setPageSize(size); return; }
+        setPage(value);
+        void load(value);
+      }} controlledPaging h5Summary={["created_at", "status", "note"]} columns={[
         { title: "时间", dataIndex: "created_at", render: (value: string) => formatDateTimeMinute(value) },
         { title: "操作人", dataIndex: "created_by" },
         { title: "跟进状态", key: "status", render: (_, item) => item.status_label ?? item.status_code ?? "未设置" },

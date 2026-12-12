@@ -251,6 +251,13 @@ it("跟进失败重试复用幂等键，修改草稿后使用新键", async () =
   const submit = within(panel).getByRole("button", { name: "添加跟进" });
   fireEvent.click(submit);
   expect(await within(panel).findByText("网络失败")).toBeInTheDocument();
+  vi.mocked(wechatApi.followups).mockRejectedValueOnce(new Error("跟进记录暂不可用"));
+  fireEvent.click(within(panel).getByRole("button", { name: "刷新记录" }));
+  await within(panel).findByText("跟进记录暂不可用");
+  expect(note).toBeDisabled();
+  fireEvent.click(within(panel).getByRole("button", { name: "重新加载跟进记录" }));
+  await waitFor(() => expect(note).toBeEnabled());
+  expect(note).toHaveValue("约好明天回复");
   fireEvent.click(submit);
   await waitFor(() => expect(wechatApi.createFollowup).toHaveBeenCalledTimes(2));
   const key = vi.mocked(wechatApi.createFollowup).mock.calls[0][2];

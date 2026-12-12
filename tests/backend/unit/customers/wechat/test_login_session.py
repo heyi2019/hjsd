@@ -129,9 +129,12 @@ def test_macos_protocol_registration_preserves_existing_plist(tmp_path):
 
 def test_web_launch_accepts_only_valid_server_origin_without_credentials():
     from desktop.customers.wechat_collector.login_session import server_from_launch
-    from desktop.customers.wechat_collector.windows_browser_smoke import authorization_fragment_valid
+    from desktop.customers.wechat_collector.windows_browser_smoke import authorization_fragment_valid, mock_erp_response
     assert authorization_fragment_valid('#/collector/authorize?port=43210&challenge=' + 'a' * 43 + '&state=' + 'b' * 43)
     assert not authorization_fragment_valid('#/collector/authorize?port=43210&challenge=short&state=short')
+    assert mock_erp_response('/api/auth/me')['username'] == 'smoke-test'
+    assert mock_erp_response('/api/auth/collector-exchange')['access_token']
+    assert mock_erp_response('/api/missing') is None
     assert server_from_launch(['yiyouxuan-wechat://open?server=https%3A%2F%2Ferp.example.com']) == 'https://erp.example.com'
     assert server_from_launch(['yiyouxuan-wechat://open?server=http%3A%2F%2Flocalhost%3A5188']) == 'http://localhost:5188'
     for argument in ['yiyouxuan-wechat://open?server=http%3A%2F%2Fevil.example.com',

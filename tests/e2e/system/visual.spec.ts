@@ -880,7 +880,15 @@ test.describe("UI visual baseline", () => {
         const versionInfo = main.getByLabel("版本与开发团队");
         await expect(versionInfo).toContainText(/V\d+\.\d+\.\d+ @宜游轩技术团队/);
         await expect(versionInfo).toHaveCSS("text-align", "center");
-        if (viewport.height <= 500) await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        if (viewport.height <= 500) {
+          await expect.poll(async () => page.evaluate(() => {
+            document.body.scrollTop = document.body.scrollHeight;
+            window.scrollTo(0, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
+            const footer = document.querySelector(".h5-profile__footer");
+            const nav = document.querySelector(".sidebar");
+            return footer && nav ? footer.getBoundingClientRect().bottom <= nav.getBoundingClientRect().top : false;
+          })).toBe(true);
+        }
         const footerBox = await versionInfo.boundingBox();
         const navBox = await nav.boundingBox();
         expect(footerBox).not.toBeNull();

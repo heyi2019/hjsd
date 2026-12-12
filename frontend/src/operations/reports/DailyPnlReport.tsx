@@ -1,6 +1,6 @@
+import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { validDaily } from "./reportValidation";
 /** 每日经营和选定日期的人员分润排行。 */
-import { Button } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
 import { reportsApi } from "../../shared/api/reports.api";
@@ -19,7 +19,7 @@ export function DailyPnl({ range, teamId, teamFilter, onSelectDay }: { range: Re
   );
   const rows = data?.items ?? [];
   const columns: ColumnsType<DailyPnlRow> = [
-    { title: "日期", dataIndex: "date", render: (value: string) => <Button type="link" onClick={() => onSelectDay(value)}>{value}</Button> },
+    { title: "日期", dataIndex: "date", render: (value: string) => <PermissionButton permission="report.read" type="link" onClick={() => onSelectDay(value)}>{value}</PermissionButton> },
     { title: "入库订单", dataIndex: "inbound_order_count", align: "right" },
     { title: "入库资金占用", dataIndex: "inbound_occupied", align: "right", render: (value: string) => <MoneyText value={value} /> },
     { title: "出库订单", dataIndex: "outbound_order_count", align: "right" },

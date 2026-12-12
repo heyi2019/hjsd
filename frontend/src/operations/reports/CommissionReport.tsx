@@ -1,3 +1,4 @@
+import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validCommission } from "./reportValidation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
@@ -6,14 +7,14 @@ import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 
 import { Button, Segmented } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { CommissionOrderGroup, CommissionReport, CommissionRow } from "../../shared/api/types/reporting";
 import { normalizeError } from "../../shared/api/client";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, HelpHint, MoneyText, StatRow } from "../../shared/ui";
-import { ReportEmpty, type ReportRange, useReport, useReportPagination } from "./shared";
+import { ReportEmpty, type ReportRange, useReport, useReportPageLimit } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 import { CommissionDetailsTable } from "./CommissionDetailsTable";
 import { useSession } from "../../shared/state/session";
@@ -27,7 +28,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const [sortDesc, setSortDesc] = useState(true);
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<number>(0);
-  const { page, pageSize, onPageChange } = useReportPagination(JSON.stringify([params.from, params.to, mine, selectedUserId, sortDesc]));
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, mine, selectedUserId, sortDesc]));
   const commissionParams = {
     ...(params.from ? { from: params.from } : {}),
     ...(params.to ? { to: params.to } : {}),
@@ -46,10 +47,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const { employees, error: employeeCause, reloadFresh: reloadEmployees } = useEmployeeOptions(needsEmployeeDirectory);
   const employeeError = needsEmployeeDirectory && employeeCause ? { ...normalizeError(employeeCause), message: `员工目录加载失败：${normalizeError(employeeCause).message}` } : null;
   const count = data?.total.order_count ?? 0;
-  useEffect(() => {
-    const lastPage = Math.max(1, Math.ceil(count / pageSize));
-    if (data && page > lastPage) onPageChange(lastPage, pageSize);
-  }, [count, data, page, pageSize, onPageChange]);
+  useReportPageLimit(data ? count : undefined, page, pageSize, onPageChange);
   const employeeOptions = new Map(employees.map((employee) => [employee.id, { name: employee.display_name, isActive: employee.is_active }]));
   for (const person of data?.people ?? []) {
     employeeOptions.set(person.user_id, { name: person.user_name, isActive: person.is_active });

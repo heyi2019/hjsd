@@ -1,6 +1,7 @@
+import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validTotals } from "./reportValidation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** OrderProfit：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
@@ -11,7 +12,7 @@ import type { OrderProfitReport, OrderProfitRow } from "../../shared/api/types/r
 import { ORDER_TYPE_LABEL } from "../../shared/lib/labels";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow, StatusTag } from "../../shared/ui";
-import { ReportEmpty, type ReportRange, useReport, useReportPagination } from "./shared";
+import { ReportEmpty, type ReportRange, useReport, useReportPageLimit } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
@@ -19,17 +20,14 @@ export function OrderProfit({ range }: { range: ReportRange }) {
   const { params, picker } = range;
   const [sortDesc, setSortDesc] = useState(true);
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
-  const { page, pageSize, onPageChange } = useReportPagination(JSON.stringify([params.from, params.to, sortDesc]));
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, sortDesc]));
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
     () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
     [params.from, params.to, page, pageSize, sortDesc],
     validTotals,
   );
   const count = data?.count ?? data?.items.length ?? 0;
-  useEffect(() => {
-    const lastPage = Math.max(1, Math.ceil(count / pageSize));
-    if (data && page > lastPage) onPageChange(lastPage, pageSize);
-  }, [count, data, page, pageSize, onPageChange]);
+  useReportPageLimit(data ? count : undefined, page, pageSize, onPageChange);
   const { arrange: arrangeOrderProfit } = useListViewColumns("RPT_ORDER_PROFIT");
   const columns: ColumnsType<OrderProfitRow> = [
     { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => <Button type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</Button> },

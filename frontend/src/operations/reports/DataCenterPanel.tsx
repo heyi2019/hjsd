@@ -1,6 +1,7 @@
+import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { validOverview } from "./reportValidation";
 /** 数据中心：订单、三类成本与利润构成总览；资金明细仍归资金中心负责。 */
-import { Button, Card, Space } from "antd";
+import { Card, Space } from "antd";
 import { useCallback } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { reportsApi } from "../../shared/api/reports.api";
@@ -75,9 +76,9 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
         { label: "净利润", amount: summary?.net_profit ?? "—", tone: "auto" },
       ]} />
       {onOpenReport ? <Space wrap>
-        <Button onClick={() => onOpenReport("profit")}>查看订单利润</Button>
-        <Button onClick={() => onOpenReport("pnl")}>查看经营损益</Button>
-        <Button onClick={() => onOpenReport("commission")}>查看分润对账</Button>
+        <PermissionButton permission="report.read" onClick={() => onOpenReport("profit")}>查看订单利润</PermissionButton>
+        <PermissionButton permission="report.read" onClick={() => onOpenReport("pnl")}>查看经营损益</PermissionButton>
+        <PermissionButton permission="report.read" onClick={() => onOpenReport("commission")}>查看分润对账</PermissionButton>
       </Space> : null}
       </section>
 

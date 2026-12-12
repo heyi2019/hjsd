@@ -1,3 +1,4 @@
+import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
@@ -32,13 +33,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const from = periodState.period?.from ?? "";
   const to = periodState.period?.to ?? "";
   const filterKey = JSON.stringify([from, to, category, sortDesc]);
-  const [paging, setPaging] = useState({ filterKey, page: 1, pageSize: 10 });
-  const page = paging.filterKey === filterKey ? paging.page : 1;
-  const pageSize = paging.pageSize;
-
-  useEffect(() => {
-    setPaging((current) => current.filterKey === filterKey ? current : { ...current, filterKey, page: 1 });
-  }, [filterKey]);
+  const { page, pageSize, onPageChange, setPaging } = useFilterPagination(filterKey);
 
   // 筛选条件变化会重新触发 load；用请求序号丢弃过期响应，避免切类目/改日期后
   // 旧请求后到覆盖新结果（与 useLedgerList 同一范式）。
@@ -114,5 +109,5 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const waitingForOptions = periodState.ready && active && (expenseResource.options === null || incomeResource.options === null);
   return { sortDesc, setSortDesc, flows: summary?.items ?? [], summary, expenseItems: expenseResource.options ?? [], incomeItems: incomeResource.options ?? [],
     loading: !combinedError && (loading || expenseResource.loading || incomeResource.loading || waitingForOptions), error: combinedError,
-    category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef };
+    category, setCategory, onPageChange, page, pageSize, retry, retrying, loadRef };
 }

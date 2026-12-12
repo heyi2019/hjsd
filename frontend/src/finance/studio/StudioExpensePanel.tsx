@@ -36,7 +36,7 @@ import { StudioDeleteModal } from "./StudioDeleteModal";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
 export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
-  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, filterKey, setPaging, page, pageSize, retry, retrying, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
+  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
   const expenseHistory = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
   const incomeHistory = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET);
   const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: () => loadRef.current(), refreshFunds: ctrl?.load });
@@ -163,7 +163,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           </div> : "暂无工作室收支"}
           loading={loading}
           pagination={error ? false : undefined}
-          onPageChange={(nextPage, nextPageSize) => setPaging({ filterKey, page: nextPageSize === pageSize ? nextPage : 1, pageSize: nextPageSize })}
+          onPageChange={onPageChange}
         />
 
       </ListPanelCard>

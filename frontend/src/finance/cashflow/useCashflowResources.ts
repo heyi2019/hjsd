@@ -1,3 +1,4 @@
+import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -50,7 +51,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const cashflowTo = cashflowPeriodState.period?.to ?? "";
   const exportAction = useAsyncAction();
   const filterKey = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory, cashflowKeyword, cashflowSortDesc]);
-  const [paging, setPaging] = useState({ filterKey, page: 1, pageSize: 10 });
+  const { page: cashflowPage, pageSize: cashflowPageSize, onPageChange: setCashflowPage, setPaging } = useFilterPagination(filterKey);
   useEffect(() => {
     setAppliedKeyword(initialKeyword);
     if (!initialKeyword) return;
@@ -63,17 +64,8 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     setCashflowCategory("");
     setPaging(current => current.page === 1 ? current : { ...current, page: 1 });
   }, [initialKeyword]);
-  const cashflowPage = paging.filterKey === filterKey ? paging.page : 1;
-  const cashflowPageSize = paging.pageSize;
   const pagingRef = useRef({ filterKey, page: cashflowPage, pageSize: cashflowPageSize });
   pagingRef.current = { filterKey, page: cashflowPage, pageSize: cashflowPageSize };
-  useEffect(() => {
-    setPaging((current) => current.filterKey === filterKey ? current : { ...current, filterKey, page: 1 });
-  }, [filterKey]);
-  const setCashflowPage = (page: number, pageSize: number) => {
-    setPaging({ filterKey, page: pageSize === cashflowPageSize ? page : 1, pageSize });
-  };
-
   const filters = {
     occurred_from: cashflowFrom || undefined,
     occurred_to: cashflowTo || undefined,

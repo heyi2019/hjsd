@@ -23,6 +23,66 @@ def verify_0012_income_options(before, after, *, migration_applied):
         raise ValueError("收入科目存在未声明的变更")
 
 
+def verify_option_sets(before_revision, after_revision, before_rows, after_rows, alembic_cfg):
+    """校验 0014 的唯一字典新增，并在 0013 及以后保护所有既有配置。"""
+    def snapshot(rows):
+        if not isinstance(rows, list):
+            raise ValueError("字典快照格式异常")
+        result, identifiers = {}, set()
+        for row in rows:
+            if (not isinstance(row, list) or len(row) != 7 or type(row[0]) is not int or row[0] <= 0
+                    or row[0] in identifiers or not isinstance(row[1], str) or not row[1] or row[1] in result
+                    or not isinstance(row[2], str) or not isinstance(row[3], str) or type(row[4]) is not bool
+                    or (row[5] is not None and not isinstance(row[5], list))
+                    or (row[6] is not None and not isinstance(row[6], str))):
+                raise ValueError("字典快照格式异常")
+            identifiers.add(row[0])
+            result[row[1]] = row
+        return result
+
+    before, after = snapshot(before_rows), snapshot(after_rows)
+    scripts = ScriptDirectory.from_config(alembic_cfg)
+    start, current = scripts.get_revision(before_revision), scripts.get_revision(after_revision)
+    if not start or not current or start.revision != before_revision or current.revision != after_revision:
+        raise ValueError("迁移版本无效")
+    crossed = set()
+    while current.revision != start.revision:
+        crossed.add(current.revision)
+        if not isinstance(current.down_revision, str) or current.down_revision in crossed:
+            raise ValueError("起始版本不是目标迁移链的祖先")
+        current = scripts.get_revision(current.down_revision)
+        if current is None:
+            raise ValueError("迁移链不完整")
+
+    code = "WECHAT_FOLLOWUP_STATUS"
+    new = code not in before and code in after
+    if new:
+        if "0014" not in crossed or after[code][2:] != ["微信跟进状态", "CUSTOMER", True, [], None]:
+            raise ValueError("微信跟进状态字典存在未声明的新增或内容")
+    elif before.get(code) != after.get(code):
+        raise ValueError("已有微信跟进状态字典发生变化")
+    if "0014" in crossed and code not in after:
+        raise ValueError("微信跟进状态字典未创建")
+
+    # 0013 及之后未声明其他字典改动；较早迁移仍按既有专用校验和数量校验处理。
+    cursor = start
+    strict = False
+    while cursor:
+        if cursor.revision == "0013":
+            strict = True
+            break
+        if not isinstance(cursor.down_revision, str):
+            break
+        cursor = scripts.get_revision(cursor.down_revision)
+    if strict:
+        expected = dict(before)
+        if new:
+            expected[code] = after[code]
+        if after != expected:
+            raise ValueError("已有字典发生未声明的变更")
+    return int(new)
+
+
 def verify_0011_options(before, after, *, migration_applied):
     """仅允许合并迁移声明的字典删除、账户状态文案和废弃属性移除。"""
     retired = {"STUDIO_EXPENSE_POOL", "REFUND_RESPONSIBILITY", "QUALITY_SEVERITY"}
@@ -164,6 +224,11 @@ def verify_migration_fields(before_revision, after_revision, before_rows, after_
 if __name__ == "__main__":
     try:
         data = json.load(sys.stdin)
+        if sys.argv[1:] == ["--option-sets"]:
+            if not isinstance(data, dict) or set(data) != {"before_revision", "after_revision", "before", "after"}:
+                raise ValueError("字典校验输入格式异常")
+            print(verify_option_sets(data["before_revision"], data["after_revision"], data["before"], data["after"], Config("alembic.ini")))
+            raise SystemExit(0)
         if sys.argv[1:] == ["--income-options"]:
             if set(data) != {"before_revision", "after_revision", "before", "after"}:
                 raise ValueError("收入科目校验输入格式异常")
@@ -179,6 +244,7 @@ if __name__ == "__main__":
             raise ValueError("字段校验输入格式异常")
         verify_migration_fields(data["before_revision"], data["after_revision"], data["before_rows"], data["after_rows"], Config("alembic.ini"))
     except Exception as exc:
-        print(f"表单字段迁移校验失败：{exc}", file=sys.stderr)
+        label = "字典" if sys.argv[1:] == ["--option-sets"] else "表单字段"
+        print(f"{label}迁移校验失败：{exc}", file=sys.stderr)
         raise SystemExit(1)
     print("表单字段迁移校验通过")

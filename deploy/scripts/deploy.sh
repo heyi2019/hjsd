@@ -239,6 +239,11 @@ income_snapshot() {
     "select coalesce((select json_build_array(options) from option_sets where code='STUDIO_INCOME_ITEM'), '[]'::json) /* INCOME_SNAPSHOT_JSON */" </dev/null
 }
 
+option_sets_snapshot() {
+  docker compose exec -T db psql -U "${POSTGRES_USER:-erp_app}" -d "${POSTGRES_DB:-heijin_erp}" -v ON_ERROR_STOP=1 -qAtc \
+    'BEGIN TRANSACTION READ ONLY; select coalesce(json_agg(json_build_array(id, code, label, "group", editable, options, description) order by code), '\''[]'\''::json) from option_sets /* OPTION_SETS_SNAPSHOT_JSON */; COMMIT;' </dev/null
+}
+
 # psql 返回异常（连接失败 / 列数不符 / 空值）时立即中止，不能让下面的算术比较
 # 退化成 "[: : integer expression expected" 这种无法定位的报错。
 validate_state() {
@@ -264,6 +269,7 @@ validate_state "发布前" "$pre_state"
 IFS='|' read -r pre_tables pre_dbversion pre_policies pre_optionsets pre_sale_rows pre_fields pre_users pre_alembic <<< "$pre_state"
 pre_field_rows="$(field_snapshot)"
 pre_income="$(income_snapshot)"
+pre_option_sets="$(option_sets_snapshot)"
 echo "  ${pre_state}"
 
 echo "==> 执行数据库迁移"
@@ -282,6 +288,7 @@ validate_state "迁移后" "$migrated_state"
 IFS='|' read -r _tables _dbversion _policies _optionsets _sale_rows _fields _users migrated_alembic <<< "$migrated_state"
 post_field_rows="$(field_snapshot)"
 post_income="$(income_snapshot)"
+post_option_sets="$(option_sets_snapshot)"
 if ! [[ "$pre_alembic" =~ ^[A-Za-z0-9_]+$ && "$migrated_alembic" =~ ^[A-Za-z0-9_]+$ ]]; then
   echo "✗ 迁移版本格式异常，已中止发布" >&2
   exit 1
@@ -292,6 +299,13 @@ printf '{"before_revision":"%s","after_revision":"%s","before_rows":%s,"after_ro
 printf '{"before_revision":"%s","after_revision":"%s","before":%s,"after":%s}' \
   "$pre_alembic" "$migrated_alembic" "$pre_income" "$post_income" |
   docker compose run --rm -T backend python scripts/release_form_field_impact.py --income-options
+option_set_delta="$(printf '{"before_revision":"%s","after_revision":"%s","before":%s,"after":%s}' \
+  "$pre_alembic" "$migrated_alembic" "$pre_option_sets" "$post_option_sets" |
+  docker compose run --rm -T backend python scripts/release_form_field_impact.py --option-sets)"
+if [[ "$option_set_delta" != "0" && "$option_set_delta" != "1" ]]; then
+  echo "✗ 字典迁移校验返回异常" >&2
+  exit 1
+fi
 
 echo "==> 启动服务"
 if ! docker compose up -d; then
@@ -348,12 +362,20 @@ if [ "$post_alembic" != "$migrated_alembic" ]; then
 fi
 running_field_rows="$(field_snapshot)"
 running_income="$(income_snapshot)"
+running_option_sets="$(option_sets_snapshot)"
 printf '{"before_revision":"%s","after_revision":"%s","before_rows":%s,"after_rows":%s}' \
   "$migrated_alembic" "$post_alembic" "$post_field_rows" "$running_field_rows" |
   docker compose run --rm -T backend python scripts/release_form_field_impact.py
 printf '{"before_revision":"%s","after_revision":"%s","before":%s,"after":%s}' \
   "$migrated_alembic" "$post_alembic" "$post_income" "$running_income" |
   docker compose run --rm -T backend python scripts/release_form_field_impact.py --income-options
+running_option_delta="$(printf '{"before_revision":"%s","after_revision":"%s","before":%s,"after":%s}' \
+  "$migrated_alembic" "$post_alembic" "$post_option_sets" "$running_option_sets" |
+  docker compose run --rm -T backend python scripts/release_form_field_impact.py --option-sets)"
+if [ "$running_option_delta" != "0" ]; then
+  echo "✗ 服务启动后字典出现未声明的新增" >&2
+  exit 1
+fi
 echo "  ${post_state}"
 
 invariant_fail=0
@@ -371,7 +393,7 @@ printf '  ✓ 表数：%s → %s（由版本化迁移管理）\n' "$pre_tables" 
 printf '  ✓ alembic 版本戳：%s → %s（由版本化迁移管理）\n' "$pre_alembic" "$post_alembic"
 assert_unchanged "db_version 表" "$pre_dbversion" "$post_dbversion"
 assert_unchanged "policy_definitions 行数" "$pre_policies" "$post_policies"
-assert_unchanged "option_sets 行数" "$pre_optionsets" "$post_optionsets"
+assert_unchanged "option_sets 行数" "$((pre_optionsets + option_set_delta))" "$post_optionsets"
 assert_unchanged "历史 SALE 行数" "$pre_sale_rows" "$post_sale_rows"
 if [ "$pre_users" = "0" ] && [ -n "${ADMIN_PASSWORD:-}" ]; then
   if [ "$post_users" = "1" ]; then

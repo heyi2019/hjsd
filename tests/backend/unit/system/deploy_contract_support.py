@@ -54,6 +54,8 @@ def _release_tree(
         '  *"to_regclass"*"public.policy_definitions"*) printf "NONE\\n"; exit 0 ;;\n'
         '  *"FIELD_SNAPSHOT_JSON"*) printf "[]\\n"; exit 0 ;;\n'
         '  *"INCOME_SNAPSHOT_JSON"*) printf "[]\\n"; exit 0 ;;\n'
+        '  *"OPTION_SETS_SNAPSHOT_JSON"*) printf "[]\\n"; exit 0 ;;\n'
+        f'  *"scripts/release_form_field_impact.py --option-sets"*) cd {shlex.quote(str(PROJECT_ROOT / "backend"))}; exec {shlex.quote(sys.executable)} scripts/release_form_field_impact.py --option-sets ;;\n'
         f'  *"scripts/release_form_field_impact.py --income-options"*) cd {shlex.quote(str(PROJECT_ROOT / "backend"))}; exec {shlex.quote(sys.executable)} scripts/release_form_field_impact.py --income-options ;;\n'
         f'  *"scripts/release_form_field_impact.py"*) cd {shlex.quote(str(PROJECT_ROOT / "backend"))}; exec {shlex.quote(sys.executable)} scripts/release_form_field_impact.py ;;\n'
         # schema_probe 需要 4 列；db_snapshot 单独查询旧策略表后读取 7 列状态。

@@ -38,6 +38,26 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
 EXPECTED_HEAD = "0014"
 
 
+def test_wechat_option_snapshot_matches_actual_migration(migration_db):
+    engine, _target, env = migration_db
+    query = text('select coalesce(json_agg(json_build_array(id, code, label, "group", editable, options, description) order by code), \'[]\'::json) from option_sets')
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM option_sets WHERE code='WECHAT_FOLLOWUP_STATUS'"))
+        connection.execute(text("UPDATE alembic_version SET version_num='0013'"))
+        before = connection.scalar(query)
+    result = _alembic(env, 'upgrade', 'head')
+    assert result.returncode == 0, result.stdout + result.stderr
+    with engine.connect() as connection:
+        after = connection.scalar(query)
+    result = subprocess.run(
+        [sys.executable, 'scripts/release_form_field_impact.py', '--option-sets'],
+        input=json.dumps({'before_revision': '0013', 'after_revision': '0014', 'before': before, 'after': after}),
+        text=True, capture_output=True, cwd=BACKEND_DIR, env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == '1'
+
+
 def test_wechat_migration_removes_legacy_raw_attachment_table(migration_db):
     engine, _target, env = migration_db
     with engine.begin() as connection:

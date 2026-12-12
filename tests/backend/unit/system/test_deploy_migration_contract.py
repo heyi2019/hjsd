@@ -39,6 +39,72 @@ SOURCE_SCRIPT = PROJECT_ROOT / "deploy" / "scripts" / "deploy.sh"
 COMPOSE_FILE = PROJECT_ROOT / "deploy" / "docker-compose.yml"
 
 
+@pytest.mark.parametrize("before_version,after_version,before,after,allowed", [
+    ("0013", "0014", [[1, "CUSTOM", "原配置", "CUSTOMER", True, [{"value": "a"}], None]],
+     [[1, "CUSTOM", "原配置", "CUSTOMER", True, [{"value": "a"}], None], [2, "WECHAT_FOLLOWUP_STATUS", "微信跟进状态", "CUSTOMER", True, [], None]], True),
+    ("0013", "0014", [[1, "CUSTOM", "原配置", "CUSTOMER", True, [{"value": "a"}], None]],
+     [[1, "CUSTOM", "原配置", "CUSTOMER", True, [{"value": "changed"}], None], [2, "WECHAT_FOLLOWUP_STATUS", "微信跟进状态", "CUSTOMER", True, [], None]], False),
+    ("0013", "0014", [[1, "CUSTOM", "原配置", "CUSTOMER", True, [], None]],
+     [[2, "WECHAT_FOLLOWUP_STATUS", "微信跟进状态", "CUSTOMER", True, [], None]], False),
+    ("0013", "0014", [[1, "CUSTOM", "原配置", "CUSTOMER", True, [], None]],
+     [[1, "CUSTOM", "原配置", "CUSTOMER", True, [], None], [2, "WECHAT_FOLLOWUP_STATUS", "微信跟进状态", "CUSTOMER", True, [{"value": "unexpected"}], None]], False),
+    ("0014", "0014", [[1, "CUSTOM", "原配置", "CUSTOMER", True, [], None]],
+     [[1, "CUSTOM", "原配置", "CUSTOMER", True, [], None], [2, "WECHAT_FOLLOWUP_STATUS", "微信跟进状态", "CUSTOMER", True, [], None]], False),
+    ("0014", "0014", [[1, "CUSTOM", "原配置", "CUSTOMER", True, [], None]],
+     [[1, "OTHER", "原配置", "CUSTOMER", True, [], None]], False),
+    ("0013", "0014", [[3, "WECHAT_FOLLOWUP_STATUS", "自定义", "CUSTOMER", True, [{"value": "kept"}], None]],
+     [[3, "WECHAT_FOLLOWUP_STATUS", "自定义", "CUSTOMER", True, [{"value": "kept"}], None]], True),
+])
+def test_deploy_checks_declared_wechat_dictionary_without_losing_existing_configuration(
+    tmp_path, before_version, after_version, before, after, allowed
+):
+    script, fake_bin = _release_tree(tmp_path)
+    docker = fake_bin / "docker"
+    contents = docker.read_text(encoding="utf-8")
+    marker = '  *"FIELD_SNAPSHOT_JSON"*) printf "[]\\n"; exit 0 ;;\n'
+    assert marker in contents
+    snapshot = (
+        '  *"OPTION_SETS_SNAPSHOT_JSON"*) if [ -f "$FAKE_MIGRATED" ]; then '
+        f'printf "%s\\n" {shlex.quote(json.dumps(after, ensure_ascii=False))}; else '
+        f'printf "%s\\n" {shlex.quote(json.dumps(before, ensure_ascii=False))}; fi; exit 0 ;;\n'
+        '  *"alembic upgrade head"*) touch "$FAKE_MIGRATED"; exit 0 ;;\n'
+    )
+    contents = contents.replace(marker, snapshot + marker)
+    original = '  *"from option_sets"*) printf "41|NONE|63|13|220|1|0001\\n"; exit 0 ;;\n'
+    assert original in contents
+    replacement = (
+        '  *"from option_sets"*) if [ -f "$FAKE_MIGRATED" ]; then '
+        f'printf "41|NONE|{63 + len(after) - len(before)}|13|220|1|{after_version}\\n"; else '
+        f'printf "41|NONE|63|13|220|1|{before_version}\\n"; fi; exit 0 ;;\n'
+    )
+    docker.write_text(contents.replace(original, replacement), encoding="utf-8")
+    result = _run(script, fake_bin, extra_env={"FAKE_MIGRATED": str(tmp_path / "migrated")})
+    assert (result.returncode == 0) is allowed, result.stdout + result.stderr
+
+
+def test_deploy_rechecks_dictionary_after_service_start(tmp_path):
+    script, fake_bin = _release_tree(tmp_path)
+    docker = fake_bin / "docker"
+    contents = docker.read_text(encoding="utf-8")
+    marker = '  *"OPTION_SETS_SNAPSHOT_JSON"*) printf "[]\\n"; exit 0 ;;\n'
+    assert marker in contents
+    before = [[1, "CUSTOM", "原配置", "CUSTOMER", True, [], None]]
+    changed = [[1, "CUSTOM", "被修改", "CUSTOMER", True, [], None]]
+    replacement = (
+        '  *"OPTION_SETS_SNAPSHOT_JSON"*) if [ -f "$FAKE_STARTED" ]; then '
+        f'printf "%s\\n" {shlex.quote(json.dumps(changed, ensure_ascii=False))}; else '
+        f'printf "%s\\n" {shlex.quote(json.dumps(before, ensure_ascii=False))}; fi; exit 0 ;;\n'
+        '  "compose up -d") touch "$FAKE_STARTED"; exit 0 ;;\n'
+    )
+    original = '  *"from option_sets"*) printf "41|NONE|63|13|220|1|0001\\n"; exit 0 ;;\n'
+    assert original in contents
+    contents = contents.replace(original, '  *"from option_sets"*) printf "41|NONE|63|13|220|1|0014\\n"; exit 0 ;;\n')
+    docker.write_text(contents.replace(marker, replacement), encoding="utf-8")
+    result = _run(script, fake_bin, extra_env={"FAKE_STARTED": str(tmp_path / "started")})
+    assert result.returncode != 0
+    assert "已有字典发生未声明的变更" in result.stdout + result.stderr
+
+
 def test_first_deployment_backs_up_empty_database_then_deploys(tmp_path):
     """首次发布：空库也必须先备份再迁移，且备份成功不阻断发布。"""
     script, fake_bin = _release_tree(tmp_path)

@@ -92,6 +92,8 @@ def test_every_location_declaring_headers_also_includes_the_shared_snippet():
     nginx = (frontend / "nginx.conf").read_text(encoding="utf-8")
     snippet = (frontend / "security-headers.conf").read_text(encoding="utf-8")
 
+    assert "connect-src 'self'$collector_connect;" in snippet
+    assert 'map $scheme $collector_connect {\n    default "";\n    https " http://127.0.0.1:28761";\n}' in nginx
     # 头只在片段里定义一次；nginx.conf 只做 include，避免两处定义漂移。
     for header in SECURITY_HEADERS:
         assert header in snippet, f"{header} 未在 security-headers.conf 中定义"

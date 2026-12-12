@@ -11,6 +11,8 @@ import { WechatCollectorDownloads } from "./WechatCollectorDownloads";
 type CollectorAccount = { wxid: string; display_name?: string };
 export type CollectorSenderNames = { account: string; names: Map<string, string> };
 export type CollectorSenderLookup = { account: string; senders: string[] };
+const insecureOrigin = window.location.protocol === "http:"
+  && !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 const SESSION_LIMIT_KEY = "wechatCollector.sessionLimit";
 const SESSION_LIMITS = ["100", "200", "500", "1000", "all"];
 
@@ -91,6 +93,10 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
   }, [session, accounts, senderLookup, command]);
   useEffect(() => {
     const controller = new AbortController();
+    if (insecureOrigin) {
+      setAvailability("unavailable");
+      return;
+    }
     void collectorBridge.probe(controller.signal).then((available) => {
       if (!controller.signal.aborted) setAvailability(available ? "available" : "unavailable");
     }).catch((error) => {
@@ -263,7 +269,8 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
   const running = job?.status === "RUNNING" || job?.status === "WAITING_CONFIRMATION";
   const visible = sessions.filter((item) => (sessionType === "all" || item.is_group === (sessionType === "group")) && `${item.display_name} ${item.username} ${item.labels.join(" ")}`.toLowerCase().includes(keyword.toLowerCase()));
   return <section aria-label="本机微信采集" className="ui-stack">
-    <Space wrap><PermissionButton permission="wechat.manage" onClick={() => void connect()} loading={action.pending} disabled={(running && !recovering) || availability === "checking"}>连接微信</PermissionButton><WechatCollectorDownloads key={session} currentVersion={collectorVersion}
+    {insecureOrigin && <Alert type="warning" showIcon message="连接微信需要 HTTPS。请使用公司提供的安全网址打开 ERP，无需重装助手。" />}
+    <Space wrap><PermissionButton permission="wechat.manage" onClick={() => void connect()} loading={action.pending} disabled={insecureOrigin || (running && !recovering) || availability === "checking"}>连接微信</PermissionButton><WechatCollectorDownloads key={session} currentVersion={collectorVersion}
       blocked={running || autoEnabled || action.pending} onUpdate={canUpdate && session ? async (target) => {
         const result = await command<{ queued: boolean }>(session, "update", { version: target });
         if (!result?.queued) throw new Error("助手未接受更新，请手动下载。");

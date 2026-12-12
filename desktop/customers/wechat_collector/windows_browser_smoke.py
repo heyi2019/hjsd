@@ -35,6 +35,13 @@ def main(executable):
 
     app = Path(executable).resolve(strict=True)
     visited = threading.Event()
+    page_loaded = threading.Event()
+    # CI runners may lack an interactive default browser. Only the test app
+    # inherits this browser command. Use forward slashes for webbrowser/shlex.
+    chrome = Path(os.environ['PROGRAMFILES']) / 'Google/Chrome/Application/chrome.exe'
+    profile = Path(os.environ['RUNNER_TEMP']) / 'collector-browser'
+    browser = f'"{chrome.resolve(strict=True).as_posix()}" --headless=new --no-first-run --user-data-dir="{profile.as_posix()}" "%s"'
+    environment = dict(os.environ, BROWSER=browser)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args): pass
@@ -46,6 +53,7 @@ def main(executable):
                 values = parse_qs(parsed.query).get('fragment', [])
                 if len(values) == 1 and authorization_fragment_valid(values[0]): visited.set()
                 self.send_response(204); self.end_headers(); return
+            page_loaded.set()
             body = b"""<script>
               const fragment = location.hash;
               fetch('/capture?fragment=' + encodeURIComponent(fragment)).then(() => {
@@ -65,7 +73,7 @@ def main(executable):
 
     server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
-    process = subprocess.Popen([str(app)])
+    process = subprocess.Popen([str(app)], env=environment)
     try:
         key = r'Software\Classes\yiyouxuan-wechat\shell\open\command'
         deadline = time.monotonic() + 45
@@ -84,7 +92,10 @@ def main(executable):
             time.sleep(.2)
         origin = f'http://127.0.0.1:{server.server_port}'
         os.startfile('yiyouxuan-wechat://open?server=' + quote(origin, safe=''))
-        if not visited.wait(90): raise RuntimeError('网页唤起助手后，未检测到有效的 ERP 授权页')
+        if not visited.wait(90):
+            print('助手存活', process.poll() is None, '请求待处理', (lock.parent / 'pending.url').exists(),
+                  '浏览器启动', profile.exists(), '授权页已访问', page_loaded.is_set())
+            raise RuntimeError('网页唤起助手后，未检测到有效的 ERP 授权页')
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
             try:
@@ -111,7 +122,7 @@ def main(executable):
             except OSError: break
             time.sleep(.2)
         else: raise RuntimeError('旧助手进程未退出')
-        process = subprocess.Popen([str(app)])
+        process = subprocess.Popen([str(app)], env=environment)
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
             try:

@@ -19,15 +19,32 @@
   border-radius: var(--radius-md);
 }
 
+.orders-ledger-h5-detail__summary > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .orders-ledger-h5-detail__summary dt {
+  max-width: 5em;
   color: var(--color-text-secondary);
-  font: var(--font-caption);
+  font: var(--font-body-s);
+  overflow-wrap: anywhere;
 }
 
 .orders-ledger-h5-detail__summary dd {
+  min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
   font: var(--font-body-s);
+}
+
+@media (max-width: 360px) {
+  .orders-ledger-h5-detail__summary { column-gap: var(--space-2); }
+  .orders-ledger-h5-detail__summary > div { gap: var(--space-1); }
+  .orders-ledger-h5-detail__summary :is(dt, dd) { font: var(--font-caption); }
 }
 
 .orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .orders-ledger-h5-detail) > .ant-tabs-nav {

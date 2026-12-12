@@ -49,12 +49,14 @@ export function H5OrdersList({ rows, columns, loading, error, page, pageSize, to
                 {visible.has("order_no") && <span>{order.order_no}</span>}
                 <H5OrderSummary order={order} visible={visible} statusLabel={contractStatuses?.find((option) => option.value === order.installment_display_status)?.label} />
                 {visible.has("customers") && order.order_type === "TH" && (order.supplier_linked === false ? <span>供货方待关联</span> : !order.counterparties?.length && order.supplier_name ? <span>{order.supplier_name}</span> : null)}
-                {visible.has("allocation_status") && order.allocation_status && <span className="orders-h5-row__allocation" aria-label={`分润状态：${ALLOCATION_STATUS_LABEL[order.allocation_status]}`}><StatusTag status={order.allocation_status} label={ALLOCATION_STATUS_LABEL[order.allocation_status]} color={order.allocation_status === "allocated" ? "green" : "red"} /></span>}
               </span>
             </span>
             <RightOutlined className="orders-h5-row__arrow" aria-hidden />
             </button>
-            {visible.has("customers") && (order.customers?.length || order.counterparties?.length) ? <span className="orders-h5-row__customers"><OrderPartyLinks customers={order.customers} counterparties={order.counterparties} mobile /></span> : null}
+            {(visible.has("customers") && Boolean(order.customers?.length || order.counterparties?.length) || visible.has("allocation_status") && order.allocation_status) ? <div className="orders-h5-row__footer">
+              <span className="orders-h5-row__customers">{visible.has("customers") && <OrderPartyLinks customers={order.customers} counterparties={order.counterparties} mobile />}</span>
+              {visible.has("allocation_status") && order.allocation_status && <span className="orders-h5-row__allocation" aria-label={`分润状态：${ALLOCATION_STATUS_LABEL[order.allocation_status]}`}><StatusTag status={order.allocation_status} label={ALLOCATION_STATUS_LABEL[order.allocation_status]} color={order.allocation_status === "allocated" ? "green" : "red"} /></span>}
+            </div> : null}
           </div>;
         })}
         {loading && <H5ListSkeleton rows={Math.min(pageSize, 5)} />}

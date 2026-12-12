@@ -74,7 +74,7 @@ export function CounterpartyField({ required, selectedId, selectedLabel, permiss
         .map((field) => <CustomFormField key={field.id} def={field} nested={{ field: "counterparty_input", extras: "extra_values" }} />)}
     </> : <CfgItem name="counterparty_id" fixedLabel="合作方"
       rules={required ? [{ required: true, message: requiredMessage ?? "请选择合作方" }] : []}
-      extra={options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
+      extra={!open && options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
       <Select ref={picker} showSearch allowClear filterOption={false}
         placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
         loading={options.loading}
@@ -87,7 +87,9 @@ export function CounterpartyField({ required, selectedId, selectedLabel, permiss
             <PermissionButton permission={permission} type="link" onClick={() => { form.setFieldValue("counterparty_search", undefined); onInteraction?.(); create(); }}>{`新建合作方：${searchText.trim()}`}</PermissionButton>
           </div>}
         </>}
-        notFoundContent={options.loading ? "正在搜索…" : options.error ? "合作方搜索失败" : "未找到匹配的合作方"}
+        notFoundContent={options.loading ? "正在搜索…" : options.error
+          ? <div onMouseDown={(event) => event.preventDefault()}><ErrorBanner error={options.error} onRetry={options.retry} /></div>
+          : "未找到匹配的合作方"}
         options={options.rows.map((row) => ({ value: row.id, label: counterpartyLabel(row) }))}
         labelRender={({ value, label }) => label ?? (selected?.id === value ? selected.label : null) ?? (value === selectedId ? selectedLabel : null) ?? `#${value}`}
       />

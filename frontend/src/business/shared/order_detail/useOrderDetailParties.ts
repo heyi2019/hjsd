@@ -174,7 +174,7 @@ export function useOrderDetailParties({ meta, detail, editing, partyDrafts, onPa
     counterpartiesReady, counterpartiesError, retryCounterparties, searchCounterparties,
     selectedCustomers, selectedCustomersRef, setSelectedCustomers,
     selectedCounterpartyIds, selectedCounterpartyRef, setSelectedCounterpartyIds,
-    newCustomerNames, setNewCustomerNames, newCounterpartyName, setNewCounterpartyName,
+    newCustomerNames, setNewCustomerNames, newCounterpartyName,
     setSameNameMatches, matchesFor, customerOptions, counterpartyOptions,
     customerCreate, counterpartyCreate, customerCreateError, counterpartyCreateError,
     addCustomer, addCounterparty,

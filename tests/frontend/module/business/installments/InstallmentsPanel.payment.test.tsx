@@ -234,7 +234,7 @@ describe("InstallmentsPanel：动作与减免", () => {
     vi.restoreAllMocks();
   });
 
-  it("手机只读角色查看合约时不显示空操作分区", async () => {
+  it("手机只读员工查看合约剩余应收并返回分期列表", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -244,9 +244,12 @@ describe("InstallmentsPanel：动作与减免", () => {
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
     expect(within(drawer).queryByText("合约操作")).not.toBeInTheDocument();
     expect(within(drawer).queryByText("违约与退款")).not.toBeInTheDocument();
+    expect(within(drawer).getByText("剩余应收")).toBeVisible();
+    await ui.click(within(drawer).getByRole("button", { name: "返回分期与回款" }));
+    expect(await screen.findByRole("button", { name: "HS0001-INS01" })).toBeVisible();
   });
 
-  it("手机只读角色查看期次时不显示空操作字段", async () => {
+  it("手机只读员工查看合约还款期次并返回分期列表", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -260,6 +263,9 @@ describe("InstallmentsPanel：动作与减免", () => {
     expect(within(drawer).getByText("第 1 期")).toBeInTheDocument();
     expect(within(drawer).queryByText("操作")).not.toBeInTheDocument();
     expect(within(drawer).queryByRole("button", { name: "减免" })).not.toBeInTheDocument();
+    expect(within(drawer).getByText("剩余应收")).toBeVisible();
+    await ui.click(within(drawer).getByRole("button", { name: "返回分期与回款" }));
+    expect(await screen.findByRole("button", { name: "HS0001-INS01" })).toBeVisible();
   });
 
   it("手机财务角色只显示有权限的收款操作分区", async () => {

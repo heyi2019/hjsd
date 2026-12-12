@@ -385,6 +385,7 @@ test("真实私信会话可查看并关联客户", async ({ page, request }) => 
   } });
   expect(imported.status(), await imported.text()).toBe(201);
   const conversation = await imported.json();
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await navItem(page, "客户中心").click();
   await page.getByRole("tab", { name: "微信线索" }).click();
@@ -407,6 +408,14 @@ test("真实私信会话可查看并关联客户", async ({ page, request }) => 
   await page.getByRole("dialog").getByRole("button", { name: "查看关联微信" }).click();
   await expect(page.getByRole("row").filter({ hasText: "微信联测私信" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "微信联测交易群" })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText(/请在电脑端.*连接微信/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "连接微信" })).toHaveCount(0);
+  await page.getByRole("button", { name: "查看聊天" }).click();
+  await expect(dialog.getByText("合成私信：有合作需求")).toBeVisible();
+  await expect(dialog.getByText(/微信私信联测客户/).first()).toBeVisible();
+  await dialog.getByRole("button", { name: "关闭" }).click();
+  await expect(page.getByText("微信联测私信", { exact: true }).first()).toBeVisible();
 });
 
 test("只有微信查看权限时工具区单卡完整显示并可进入", async ({ page }) => {

@@ -66,6 +66,22 @@ async function gotoTab(label: string) {
 }
 
 describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
+  it("导出空文件时不下载、不提示成功，并允许重试", async () => {
+    vi.mocked(reportsApi.exportCsv).mockResolvedValueOnce(new Blob([]));
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
+    const failure = vi.spyOn(appMessage, "error").mockImplementation((() => undefined) as never);
+    const success = vi.spyOn(appMessage, "success").mockImplementation((() => undefined) as never);
+    renderLight(<ReportExportButton name="monthly-pnl" />, { user: "admin" });
+    const button = screen.getByRole("button", { name: "导出" });
+    await ui.click(button);
+    expect(failure).toHaveBeenCalledWith("导出文件为空，请重试");
+    expect(createUrl).not.toHaveBeenCalled();
+    expect(success).not.toHaveBeenCalled();
+    await ui.click(button);
+    expect(createUrl).toHaveBeenCalledTimes(1);
+    expect(success).toHaveBeenCalledWith("报表已导出");
+  });
+
   it("报表导出同帧触发只发送一次并可在失败后重试", async () => {
     let reject!: (error: Error) => void;
     vi.mocked(reportsApi.exportCsv).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));

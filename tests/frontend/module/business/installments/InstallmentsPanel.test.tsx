@@ -68,7 +68,7 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(await screen.findByRole("button", { name: "返回分期与回款" })).toBeVisible();
   });
 
-  it("手机合约刷新失败时保留详情和返回入口，重试后只显示当前合约", async () => {
+  it("手机查看分期合约、刷新详情并返回合约列表", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("max-width: 640px"),
@@ -243,7 +243,7 @@ describe("InstallmentsPanel：分期合约", () => {
     await act(async () => finish(withBackendActions(installments)[0]));
     await waitFor(() => expect(select).toBeEnabled());
   });
-  it("手机合约详情内显示操作人保存失败", async () => {
+  it("手机在合约详情编辑建单操作人并核对保存结果", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
     installmentListFixture.mockResolvedValue(withBackendActions([{
@@ -260,6 +260,16 @@ describe("InstallmentsPanel：分期合约", () => {
     await userEvent.click(within(drawer).getByRole("combobox", { name: "编辑建单操作人" }));
     await userEvent.click(await screen.findByText("协作人员", { selector: ".ant-select-item-option-content" }));
     expect(await within(drawer).findByRole("alert")).toHaveTextContent("操作人保存失败");
+    vi.mocked(installmentsApi.updateOperationOperators).mockResolvedValueOnce({} as never);
+    installmentListFixture.mockResolvedValue(withBackendActions([{
+      ...installments[0], operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1, 2], occurred_at: "2026-10-01T10:00:00" }],
+    }]));
+    const picker = within(drawer).getByRole("combobox", { name: "编辑建单操作人" });
+    if (picker.getAttribute("aria-expanded") !== "true") await userEvent.click(picker);
+    await userEvent.click(await screen.findByText("协作人员", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(installmentsApi.updateOperationOperators).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(picker.closest(".ant-select")).toHaveTextContent("协作人员"));
+    expect(within(drawer).queryByRole("alert")).toBeNull();
     vi.restoreAllMocks();
   });
   it("切换时序后列表加载失败，不显示旧筛选结果，并支持重试", async () => {

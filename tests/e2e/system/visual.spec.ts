@@ -1,5 +1,26 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+/** 模拟软键盘只改变可视区域。输入框必须留在可滚动正文内，提交按钮必须完整可见。 */
+async function checkKeyboardArea(page: Page, field: Locator, submit: Locator, height: number, offsetTop: number) {
+  await page.evaluate(({ height, offsetTop }) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: height },
+      offsetTop: { configurable: true, value: offsetTop },
+    });
+    viewport.dispatchEvent(new Event("resize"));
+  }, { height, offsetTop });
+  await expect.poll(async () => {
+    const visible = await field.evaluate(node => {
+      const input = node.getBoundingClientRect();
+      const body = node.closest(".ant-modal-body")!.getBoundingClientRect();
+      return input.top >= body.top - 1 && input.bottom <= body.bottom + 1;
+    });
+    const footer = (await submit.boundingBox())!;
+    return visible && footer.y >= offsetTop && footer.y + footer.height <= offsetTop + height;
+  }).toBe(true);
+}
+
 /**
  * 等元素几何位置连续两次采样一致再动手。
  * 原因：antd 弹窗入场是 scale 动画、页面还有弹簧入场，固定 waitForTimeout 在快机器上会
@@ -75,7 +96,7 @@ async function dragMouseSteps(
 }
 
 /**
- * 界面可用性回归：只保留「能不能用」的交互/响应式断言（拖动、缩放、导航可达），
+ * 界面功能用例覆盖拖动、缩放、横竖屏布局和页面导航。
  * 纯截图基线与样式测量已按 E2E 功能化口径移除。
  */
 test.describe("UI visual baseline", () => {
@@ -138,7 +159,7 @@ test.describe("UI visual baseline", () => {
 
   test.describe("手机数据表面保持原有材质", () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-    test("竖屏及横屏不会套用桌面实底", async ({ page }) => {
+    test("手机库存卡片横竖屏跟随外观透明度设置", async ({ page }) => {
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await page.goto("/#/business/inventory");
@@ -193,17 +214,17 @@ test.describe("UI visual baseline", () => {
     test.describe("资源失效恢复", () => {
     // 拦截网络资源时禁用 service worker，避免缓存绕过 route 模拟。
     test.use({ serviceWorkers: "block" });
-    test("手机建单资源失效后重新加载可以恢复三个入口", async ({ page }) => {
+    test("手机重新加载建单页面后依次进入回收、提号和代挂表单", async ({ page }) => {
       await expectOrderRecovery(page, false);
       await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
     });
 
-    test("手机建单资源失效后返回 404 可以恢复三个入口", async ({ page }) => {
+    test("手机更新缺失的建单资源后逐项打开和关闭三个建单入口", async ({ page }) => {
       await expectOrderRecovery(page, true);
       await expect(page.getByRole("button", { name: /代挂/ })).toBeVisible();
     });
 
-    test("手机其他中心资源失效后可以重新加载恢复", async ({ page }) => {
+    test("手机重新加载并浏览库存、客户和资金中心的默认页签", async ({ page }) => {
       for (const [path, chunk, tab, missing] of [
         ["business/inventory", "OrdersPage", "库存中心", false],
         ["customers", "CustomersPage", "客户档案", true],
@@ -229,7 +250,8 @@ test.describe("UI visual baseline", () => {
         expect(intercepted).toBe(true);
         stale = false;
         await Promise.all([targetPage.waitForEvent("load"), error.getByRole("button", { name: "重新加载" }).tap()]);
-        await expect(targetPage.getByRole("tab", { name: tab, exact: true })).toBeVisible();
+        await expect(targetPage.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
+        await expect(targetPage.getByRole("tabpanel", { name: tab, exact: true })).toBeVisible();
         await targetPage.close();
       }
     });
@@ -286,7 +308,38 @@ test.describe("UI visual baseline", () => {
         await expect(page.getByRole("navigation", { name: "主导航" })).toBeHidden();
         const account = modal.locator("#game_account");
         const draft = `未提交的${entry}草稿`;
+        await waitStableGeometry(modal);
+        await account.tap();
         await account.fill(draft);
+        await checkKeyboardArea(page, account, submit, 360, 64);
+        await expect(account).toHaveValue(draft);
+        if (entry !== "代挂") {
+          const customer = entry === "自营·回收";
+          const kind = customer ? "客户" : "合作方";
+          const picker = modal.locator(customer ? "#customer_id" : "#counterparty_id");
+          const name = "手机建单" + kind;
+          await picker.tap();
+          await picker.fill(name);
+          const create = page.getByRole("button", { name: `新建${kind}：${name}` });
+          await expect.poll(async () => {
+            const rect = await create.boundingBox();
+            return !!rect && rect.y >= 64 && rect.y + rect.height <= 424;
+          }).toBe(true);
+          await create.tap();
+          await expect(modal.getByLabel(kind + "名称")).toHaveValue(name);
+        }
+        await account.focus();
+        await page.setViewportSize({ width: 844, height: 390 });
+        await checkKeyboardArea(page, account, submit, 212, 18);
+        await expect(account).toHaveValue(draft);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.evaluate(() => {
+          const viewport = window.visualViewport!;
+          Reflect.deleteProperty(viewport, "height");
+          Reflect.deleteProperty(viewport, "offsetTop");
+          viewport.dispatchEvent(new Event("resize"));
+        });
+        await expect.poll(async () => (await submit.boundingBox())!.y).toBeGreaterThan(700);
         await modal.locator(".ant-modal-close").tap();
         await expect(confirm.getByRole("button", { name: "继续编辑" })).toBeVisible();
         await confirm.getByRole("button", { name: "继续编辑" }).tap();

@@ -134,7 +134,7 @@ vi.mock("rc-motion", async () => {
 
 
 describe("OrdersPage：操作与筛选分支", () => {
-  it("手机订单列表中的买家和卖家分别进入客户详情，不触发订单详情", async () => {
+  it("手机从订单列表分别打开买家、卖家和同行档案", async () => {
     const onOpen = vi.fn();
     renderLight(<MemoryRouter initialEntries={["/business/ledger"]}><H5OrdersList
       rows={[{ ...order1, customers: [{ id: 11, name: "卖家甲", role: "SELLER" }, { id: 12, name: "买家乙", role: "BUYER" }], counterparties: [{ id: 13, name: "同行丙", role: "PEER" }] }]}
@@ -147,10 +147,14 @@ describe("OrdersPage：操作与筛选分支", () => {
     fireEvent.click(seller);
     expect(onOpen).not.toHaveBeenCalled();
   });
-  it("手机订单列表不显示客户待关联提示", async () => {
+  it("手机从未关联客户的订单摘要进入订单详情", async () => {
+    const onOpen = vi.fn();
     renderLight(<H5OrdersList rows={[{ ...order1, customers: [] }]} columns={[{ dataIndex: "order_no" }, { key: "customers" }]}
-      loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={() => {}} />);
-    expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).not.toHaveTextContent("客户待关联");
+      loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={onOpen} />);
+    const row = await screen.findByRole("button", { name: /HS-2026-0001/ });
+    expect(row).not.toHaveTextContent("客户待关联");
+    await ui.click(row);
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: order1.id }));
   });
 
   it("手机提号订单提示缺失的供货方", async () => {
@@ -194,7 +198,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(row).toHaveTextContent("售出金额 ¥12,000.00");
     expect(row).toHaveTextContent("分期已收 ¥3,000.00");
   });
-  it.each(["ACTIVE", "SETTLED", "CLOSED"] as const)("手机分期订单号与售出金额同行，不显示 %s 状态文字", async (status) => {
+  it.each(["ACTIVE", "SETTLED", "CLOSED"] as const)("手机查看 %s 分期订单摘要中的订单号与售出金额", async (status) => {
     renderLight(<H5OrdersList
       rows={[{ ...order3, status: "INSTALLMENT", installment_display_status: status }]}
       columns={[{ dataIndex: "order_no" }, { dataIndex: "sale_amount" }]} loading={false} error={false} page={1} pageSize={10} total={1}
@@ -284,7 +288,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     );
   });
 
-  it("手机分期与回款不显示手工标记逾期入口", async () => {
+  it("手机分期与回款通过逾期合约指标筛选订单", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("max-width: 640px"),
@@ -293,6 +297,9 @@ describe("OrdersPage：操作与筛选分支", () => {
     renderLight(<MemoryRouter initialEntries={["/business/collections"]}><OrdersPage initialTab="collections" /></MemoryRouter>, { user: "admin" });
     await screen.findByRole("tab", { name: "分期与回款" });
     await waitFor(() => expect(installmentListFixture).toHaveBeenCalled());
+    expect(await screen.findByText("暂无分期合约")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: /逾期合约/ }));
+    await waitFor(() => expect(installmentListFixture).toHaveBeenLastCalledWith(expect.objectContaining({ status: "OVERDUE" })));
     expect(screen.queryByRole("button", { name: "标记逾期" })).toBeNull();
   });
 

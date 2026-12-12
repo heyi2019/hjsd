@@ -20,17 +20,18 @@ type PullToRefreshOptions = {
  *  - 只在页面已回顶（scrollY<=0）时接管手势，列表内滚动不误触发。
  */
 export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }: PullToRefreshOptions) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [pullDistance, setPullDistance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
-  const gesture = useRef({ startY: 0, pulling: false, distance: 0, refreshing: false });
+  const gesture = useRef({ startY: null as number | null, pulling: false, distance: 0, refreshing: false });
   const raf = useRef(0);
 
   useEffect(() => {
     if (disabled) {
-      gesture.current.startY = 0;
+      gesture.current.startY = null;
       gesture.current.pulling = false;
       gesture.current.distance = 0;
       setPullDistance(0);
@@ -46,15 +47,25 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
       if (!raf.current) raf.current = requestAnimationFrame(commit);
     };
 
+    const cancel = () => {
+      if (gesture.current.refreshing) return;
+      gesture.current.startY = null;
+      gesture.current.pulling = false;
+      gesture.current.distance = 0;
+      setPullDistance(0);
+    };
     const onStart = (event: TouchEvent) => {
-      if (gesture.current.refreshing || event.touches.length !== 1) return;
-      if (!atTop()) { gesture.current.startY = 0; return; }
+      if (gesture.current.refreshing) return;
+      if (event.touches.length !== 1 || !atTop()) return cancel();
+      // 只响应当前列表，弹窗和后台保留的其他列表不参与手势。
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) return cancel();
       gesture.current.startY = event.touches[0].clientY;
       gesture.current.pulling = false;
       gesture.current.distance = 0;
     };
     const onMove = (event: TouchEvent) => {
-      if (!gesture.current.startY || gesture.current.refreshing || event.touches.length !== 1) return;
+      if (gesture.current.startY === null || gesture.current.refreshing) return;
+      if (event.touches.length !== 1) return cancel();
       const dy = event.touches[0].clientY - gesture.current.startY;
       if (dy <= 0 || !atTop()) {
         if (gesture.current.distance !== 0) { gesture.current.distance = 0; schedule(); }
@@ -66,9 +77,9 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
       if (event.cancelable) event.preventDefault();
     };
     const onEnd = () => {
-      if (!gesture.current.startY) return;
+      if (gesture.current.startY === null) return;
       const shouldRefresh = gesture.current.pulling && gesture.current.distance >= threshold;
-      gesture.current.startY = 0;
+      gesture.current.startY = null;
       gesture.current.pulling = false;
       if (shouldRefresh) {
         gesture.current.refreshing = true;
@@ -91,16 +102,16 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
     document.addEventListener("touchstart", onStart, { passive: true });
     document.addEventListener("touchmove", onMove, { passive: false });
     document.addEventListener("touchend", onEnd);
-    document.addEventListener("touchcancel", onEnd);
+    document.addEventListener("touchcancel", cancel);
     return () => {
       document.removeEventListener("touchstart", onStart);
       document.removeEventListener("touchmove", onMove);
       document.removeEventListener("touchend", onEnd);
-      document.removeEventListener("touchcancel", onEnd);
+      document.removeEventListener("touchcancel", cancel);
       if (raf.current) cancelAnimationFrame(raf.current);
       raf.current = 0;
     };
   }, [disabled, threshold]);
 
-  return { pullDistance, refreshing };
+  return { containerRef, pullDistance, refreshing };
 }

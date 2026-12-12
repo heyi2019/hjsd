@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { onTestFinished, beforeEach, describe, expect, it, vi } from "vitest";
 import { Button, Form, type FormInstance } from "antd";
 import { renderLight } from "@fixtures/render";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
@@ -78,6 +78,31 @@ describe("CustomerField：客户来源", () => {
     await user.click(screen.getByRole("button", { name: "提交" }));
     await waitFor(() => expect(screen.getByTestId("submitted")).toBeInTheDocument());
   });
+});
+
+it.each(["客户", "合作方"])("手机按名称搜索%s、重新加载并选中档案", async (label) => {
+  const original = vi.mocked(window.matchMedia).getMockImplementation()!;
+  const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...original(query), matches: query.includes("max-width: 640px") }));
+  onTestFinished(() => { media.mockRestore(); });
+  const user = userEvent.setup();
+  const lookup = vi.fn().mockRejectedValueOnce(new Error("搜索中断"))
+    .mockResolvedValue([{ id: 8, customer_no: "KH0008", counterparty_no: "CP0008", display_name: "测试" }]);
+  const search = async (keyword?: string) => keyword === "测试" ? lookup() : [];
+  vi.mocked(customersApi.options).mockImplementation(search);
+  vi.mocked(counterpartiesApi.options).mockImplementation((_type, keyword) => search(keyword));
+  renderLight(<Form>{label === "客户" ? <CustomerField permission="order.create" />
+    : <CounterpartyField required={false} permission="order.create" />}</Form>, { user: "admin" });
+  const input = screen.getByLabelText(label);
+  await user.type(input, "测试");
+  await user.click(await screen.findByRole("button", { name: "重新加载" }));
+  const code = label === "客户" ? "KH0008" : "CP0008";
+  expect(await screen.findByRole("option", { name: code + " · 测试" })).toBeVisible();
+  expect(lookup).toHaveBeenCalledTimes(2);
+  expect(input).toHaveValue("测试");
+  expect(input).toHaveAttribute("aria-expanded", "true");
+  await user.click(screen.getByRole("option", { name: code + " · 测试" }));
+  expect(input.closest(".ant-select")).toHaveTextContent(code + " · 测试");
+  expect(input).toHaveAttribute("aria-expanded", "false");
 });
 
 it("手机客户搜索向上展示结果并可直接新建", async () => {

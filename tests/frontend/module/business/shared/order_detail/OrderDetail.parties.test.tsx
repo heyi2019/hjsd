@@ -90,6 +90,33 @@ describe("OrderDetail", () => {
     expect(create.closest(".ant-select-dropdown")).toHaveClass("ant-select-dropdown-placement-topLeft");
   });
 
+  it.each([["HS", "选择卖家"], ["TH", "选择合作方"]])("%s 参与方换词立即隐藏旧候选，失败后重试原词", async (orderType, label) => {
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: orderType + "0022", order_type: orderType, customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    let attempts = 0;
+    const lookup = async (keyword?: string) => {
+      if (!keyword) return [];
+      if (keyword === "新" && ++attempts === 1) throw new Error("参与方搜索失败");
+      return [{ id: 8, customer_no: "C8", counterparty_no: "CP8", display_name: keyword + "候选" }];
+    };
+    vi.mocked(customersApi.options).mockImplementation(lookup);
+    vi.mocked(counterpartiesApi.options).mockImplementation((_type, keyword) => lookup(keyword));
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
+    const input = await screen.findByRole("combobox", { name: label });
+    await waitFor(() => expect(input).toBeEnabled());
+    await userEvent.click(input);
+    await changeAndFlushPartySearch(input, "旧");
+    expect(await screen.findByRole("option", { name: /旧候选/ })).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "新" } });
+    expect(screen.queryByRole("option", { name: /旧候选/ })).toBeNull();
+    const alert = (await screen.findByText("参与方搜索失败")).closest('[role="alert"]') as HTMLElement;
+    await userEvent.click(within(alert).getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.queryByText("参与方搜索失败")).toBeNull());
+    await waitFor(() => expect(attempts).toBe(2));
+    await userEvent.click(input);
+    expect(input).toHaveValue("新");
+    expect(await screen.findByRole("option", { name: /新候选/ })).toBeInTheDocument();
+  });
+
   it("未显式传订单 ID 时使用库存来源订单编辑参与方", async () => {
     const sourceAccount = { ...account, source_order_id: 22, source_order_no: "HS0022" } as Account;
     const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "HS0022", order_type: "HS", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
@@ -544,7 +571,7 @@ describe("OrderDetail", () => {
     await userEvent.click(customerSelect);
     await waitFor(() => expect(screen.getByRole("option", { name: /买家A/ })).toBeInTheDocument());
     await userEvent.type(customerSelect, "买家A");
-    expect(screen.getByRole("option", { name: /买家A/ })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /买家A/ })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("option", { name: /卖家B/ })).not.toBeInTheDocument());
     expect(screen.getByRole("combobox", { name: "选择买家" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "选择合作方" })).toBeNull();

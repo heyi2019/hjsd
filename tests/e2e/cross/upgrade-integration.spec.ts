@@ -9,7 +9,6 @@ const headers = { "X-Dev-User": "admin" };
 test.describe("手机库存详情", () => {
   test.use({
     hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 },
-    permissions: ["clipboard-read", "clipboard-write"],
   });
 
   test("编辑库存在手机横竖屏完整显示账号、交付和图片控件", async ({ page, request }) => {
@@ -82,7 +81,8 @@ test.describe("手机库存详情", () => {
     await expect(page.getByRole("img", { name: "钱包实名图片 1" })).toBeVisible();
   });
 
-  test("旋转手机后仍可查看并复制同一库存账号", async ({ page, request }) => {
+  test("旋转手机后仍可查看并复制同一库存账号", async ({ page, request, browserName }) => {
+    if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     const prefix = `rotate-${Date.now()}`;
     const gameAccount = `${prefix}-1`;
     let orderNo = "";
@@ -100,6 +100,7 @@ test.describe("手机库存详情", () => {
     const search = page.getByRole("searchbox", { name: "搜索库存账号" });
     await search.fill(prefix);
     await search.press("Enter");
+    await search.blur();
     const summary = page.getByRole("button", { name: new RegExp(orderNo) });
     await expect(summary).toContainText(gameAccount);
     await expect(summary).toContainText(/KU_\d{5}/);
@@ -114,8 +115,14 @@ test.describe("手机库存详情", () => {
     }
     const firstSummary = page.getByRole("button").filter({ hasText: `${prefix}-8` });
     await expect(firstSummary).toBeInViewport();
-    await summary.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect.poll(() => summary.evaluate(async (element) => {
+      element.scrollIntoView({ block: "center", behavior: "instant" });
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const rect = element.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight;
+    }), { message: "横屏列表滚动到目标库存后记录返回位置" }).toBe(true);
     await expect(firstSummary).not.toBeInViewport();
+    await expect(summary).toBeInViewport();
     const topBefore = (await summary.boundingBox())!.y;
     await summary.tap();
     await expect(page.getByRole("heading", { name: "库存详情" })).toBeInViewport();
@@ -148,9 +155,24 @@ test.describe("手机库存详情", () => {
         const box = await copy.boundingBox();
         return !!box && box.x >= 0 && box.x + box.width <= viewport.width;
       }, { message: `${viewport.width}px 下无需横滑即可复制账号` }).toBe(true);
-      await page.evaluate(() => navigator.clipboard.writeText(""));
-      await copy.tap();
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(gameAccount);
+      if (browserName === "chromium") {
+        await page.evaluate(() => navigator.clipboard.writeText(""));
+        await copy.tap();
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(gameAccount);
+      } else {
+        // WebKit 不支持授予剪贴板读取权限，记录原生写入成功后实际传入的内容。
+        await page.evaluate(() => {
+          const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+          delete document.body.dataset.copied;
+          navigator.clipboard.writeText = async (text) => {
+            await write(text);
+            document.body.dataset.copied = text;
+            delete (navigator.clipboard as Partial<Clipboard>).writeText;
+          };
+        });
+        await copy.tap();
+        await expect(page.locator("body")).toHaveAttribute("data-copied", gameAccount);
+      }
     }
     await page.getByRole("button", { name: "返回库存列表" }).tap();
     await expect(search).toHaveValue(prefix);
@@ -344,6 +366,8 @@ test.describe("手机订单台账", () => {
   });
 });
 
+test.describe(() => {
+test.use({ serviceWorkers: "block" });
 test("已交付分期订单可从页面登记退款，手机操作随分期结清状态更新", async ({ page, request }) => {
   const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-10-17",
@@ -357,7 +381,7 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
   const installment = await request.post(`${base}/installments/stock-sale`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { order_id: order.id, principal: "100", down_payment: "0", periods: 1, per_period: "100", first_due_on: "2026-10-17", paid_on: "2026-10-17" } });
   expect(installment.status()).toBe(201);
   const contract = await installment.json();
-  const desktop = page.viewportSize()!;
+  const desktop = { width: 1440, height: 900 };
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/#/business/ledger/${order.id}`);
   const actions = page.getByRole("button", { name: "操作", exact: true });
@@ -412,6 +436,7 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
   );
   expect(refundFlow, "订单下应有一笔 30 元支出资金明细").toBeTruthy();
   expect(refundFlow!.note).toBe("联调退款");
+});
 });
 
 test.describe.serial("重写入用例（串行隔离）", () => {

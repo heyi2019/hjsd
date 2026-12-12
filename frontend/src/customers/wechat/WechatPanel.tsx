@@ -1,4 +1,5 @@
 import { Alert, Checkbox, DatePicker, Input, Modal, Space, Typography } from "antd";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { customersApi, type CustomerOption } from "../../shared/api/customers.api";
@@ -30,6 +31,7 @@ type Props = { active?: boolean; initialCustomerId?: number };
 const BUSINESS_LABELS: Record<WechatBusinessType, string> = { BUY: "买号", SELL: "卖号", CONSIGN: "代挂", COOP: "合作", OTHER: "其他" };
 const INTENTION_LABELS: Record<WechatIntention, string> = { HIGH: "高意向", MEDIUM: "中意向", LOW: "低意向", UNKNOWN: "待确认" };
 export function WechatPanel({ active = true, initialCustomerId }: Props) {
+  const mobile = useH5Viewport();
   const { can } = useSession();
   const [autoEnabled, setAutoEnabled] = useState(false);
   const [settingsError, setSettingsError] = useState("");
@@ -159,12 +161,12 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const refreshFollowupStatuses = useCallback(async () => { if (active) await loadFollowupStatuses(); }, [active, loadFollowupStatuses]);
   useReferenceRefresh("optionSets", refreshFollowupStatuses);
   const searchCustomers = async (keyword: string) => {
-    const token = optionsRequest.start(); setCustomerError("");
+    const token = optionsRequest.start(); setCustomerError(""); setOptions([]);
     try { const result = await customersApi.options(keyword); if (optionsRequest.isCurrent(token)) { setOptions(result); setKnownCustomers((current) => [...new Map([...current, ...result].map((item) => [item.id, item])).values()]); } }
     catch (err) { if (optionsRequest.isCurrent(token)) setCustomerError(normalizeError(err).message); }
   };
   const searchFilterCustomers = async (value: string) => {
-    const token = filterCustomerRequest.start(); setFilterCustomerError("");
+    const token = filterCustomerRequest.start(); setFilterCustomerError(""); setFilterCustomers([]);
     try { const result = await customersApi.options(value); if (filterCustomerRequest.isCurrent(token)) setFilterCustomers(result); }
     catch (err) { if (filterCustomerRequest.isCurrent(token)) setFilterCustomerError(normalizeError(err).message); }
   };
@@ -199,7 +201,9 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const moreFilterCount = [kind, ownerId, customerId, linked, businessType, followupState, followupStatus, messagePeriod].filter((value) => value !== undefined && value !== null).length;
 
   return <section className="ui-stack" aria-label="微信线索">
-    {active && can("wechat.read") && can("wechat.manage") && <WechatCollectorControls onComplete={() => void load()} onSenderNamesChange={setSenderNames} senderLookup={senderLookup} />}
+    {active && can("wechat.read") && can("wechat.manage") && (mobile
+      ? <Alert type="info" showIcon message="请在电脑端（PC）连接微信并获取聊天记录，手机端可查看已同步的会话。" />
+      : <WechatCollectorControls onComplete={() => void load()} onSenderNamesChange={setSenderNames} senderLookup={senderLookup} />)}
     {settingsError && <Alert type="error" showIcon message={settingsError} action={<PermissionButton permission="wechat.read" onClick={() => void loadSettings()}>重新加载设置</PermissionButton>} />}
     {rulesError && <Alert type="error" showIcon message={`业务分类加载失败：${rulesError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadRules()}>重新加载分类</PermissionButton>} />}
     {followupStatusError && <Alert type="error" showIcon message={`跟进状态加载失败：${followupStatusError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadFollowupStatuses()}>重新加载状态</PermissionButton>} />}

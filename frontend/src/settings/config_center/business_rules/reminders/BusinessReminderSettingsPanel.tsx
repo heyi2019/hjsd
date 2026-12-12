@@ -63,6 +63,7 @@ export function BusinessReminderSettingsPanel() {
   }, [form]);
   const { data: loadedConfig, loading, error: loadError, reload } = useSettingsResource(load, { onError: handleLoadError });
   const error = write.error ?? loadError;
+  const needsReload = Boolean(loadError) || write.error?.code === "VERSION_CONFLICT";
 
   useEffect(() => {
     if (loadedConfig) form.setFieldsValue(loadedConfig.values);
@@ -74,7 +75,7 @@ export function BusinessReminderSettingsPanel() {
   }, [reload, write.clearError]);
 
   const save = async (values: BusinessReminderConfig) => {
-    if (!editing || !loadedConfig || loading || loadError) return;
+    if (!editing || !loadedConfig || loading || needsReload) return;
     await write.run(async () => {
       await optionSetsApi.update(BUSINESS_REMINDER_CONFIG_CODE, {
         options: buildBusinessReminderOptions({ ...DEFAULT_BUSINESS_REMINDER_CONFIG, ...loadedConfig.values, ...values,
@@ -89,13 +90,13 @@ export function BusinessReminderSettingsPanel() {
 
   return (
     <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">已配置业务提醒</h3>} extra={!editing && <PermissionButton permission="option-set.manage" type="primary" disabled={loading || !loadedConfig || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
-      <ErrorBanner error={error} onRetry={() => void reloadSection()} retrying={loading} />
+      <ErrorBanner error={error} onRetry={needsReload ? reloadSection : undefined} retrying={loading} />
       <BusinessRegistrationForm
         layout="horizontal"
         labelAlign="left"
         labelWrap
         labelCol={{ flex: "90px" }}
-        wrapperCol={{ flex: "auto" }} form={form} onFinish={save} initialValues={DEFAULT_BUSINESS_REMINDER_CONFIG} disabled={!editing || loading || write.pending || Boolean(error)}>
+        wrapperCol={{ flex: "auto" }} form={form} onFinish={save} initialValues={DEFAULT_BUSINESS_REMINDER_CONFIG} disabled={!editing || loading || write.pending || needsReload}>
         <PermissionGate permission="option-set.manage">
           <FieldConfigScope scope="SYSREMIND" active={true}>
             <ReminderRow group="profit_pending" label="分润提醒" field="profitNotificationsEnabled">

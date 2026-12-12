@@ -86,6 +86,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
       mobile={mobile}
       onPartyNavigate={onWorkbenchNavigate}
       onPendingProfitNotificationsClick={openPendingProfitAllocation}
+      cancelPendingProfitNavigation={pendingSession.invalidate}
       active={active}
     />
   );

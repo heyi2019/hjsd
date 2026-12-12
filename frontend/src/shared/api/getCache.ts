@@ -2,6 +2,8 @@ import axios, { type AxiosAdapter, type AxiosInstance, type AxiosRequestConfig, 
 
 export type CacheAwareRequestConfig = AxiosRequestConfig & {
   refreshCache?: boolean;
+  /** 接口要求有响应正文时，避免重试再次命中空响应。 */
+  skipEmptyCache?: boolean;
   /** 用于每次都必须到达后端的 GET，例如需要逐次记录审计的导出。 */
   bypassCache?: boolean;
 };
@@ -110,6 +112,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     const request = realSend(config)
       .then((entry) => {
         // 只有当前请求能写缓存，强制刷新、清空缓存或更新的请求会使旧请求失效。
+        if ((config as CacheAwareRequestConfig).skipEmptyCache && (entry.data == null || entry.data === "")) return entry;
         if (generation === cacheGeneration && pending.get(key) === request) cacheResponse(key, entry);
         return entry;
       })

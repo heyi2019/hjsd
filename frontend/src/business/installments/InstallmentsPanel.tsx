@@ -222,7 +222,7 @@ function ContractTable({
       >
         {mobile ? <H5Contracts rows={rows} columns={columns} contractActions={contractActions} loading={loading} error={Boolean(listError)}
           page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
-          onReload={() => void load()}
+          onReload={() => load()}
           onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
           className="installment-contract-table"
           columns={columns}

@@ -85,6 +85,13 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     (axios as any).__resetCalls();
   });
 
+  it("报表空响应后重新加载直接请求后端", async () => {
+    const transport = (axios as any).__instances[1];
+    transport.request.mockResolvedValueOnce({ data: null, status: 200, headers: {} });
+    expect(await reportsApi.monthlyPnl()).toBeNull();
+    expect(await reportsApi.monthlyPnl()).toBe("NET-1");
+  });
+
   it("每次健康检查都请求后端，不能复用上一次成功结果", async () => {
     await checkBackendHealth();
     await checkBackendHealth();

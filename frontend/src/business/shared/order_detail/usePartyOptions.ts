@@ -19,8 +19,8 @@ export function usePartyOptions(
   const counterpartySearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [customersReady, setCustomersReady] = useState(false);
   const [counterpartiesReady, setCounterpartiesReady] = useState(false);
-  const [customersError, setCustomersError] = useState<{ message: string; code?: string } | null>(null);
-  const [counterpartiesError, setCounterpartiesError] = useState<{ message: string; code?: string } | null>(null);
+  const [customersError, setCustomersError] = useState<{ message: string; code?: string; keyword?: string } | null>(null);
+  const [counterpartiesError, setCounterpartiesError] = useState<{ message: string; code?: string; keyword?: string } | null>(null);
   const [customerRetry, setCustomerRetry] = useState(0);
   const [counterpartyRetry, setCounterpartyRetry] = useState(0);
 
@@ -36,20 +36,19 @@ export function usePartyOptions(
     return () => { cancelled = true; customerSearchToken.current += 1; if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); };
   }, [editing, customerRetry, orderId]);
 
-  const searchCustomers = (keyword: string, resetResults = false) => {
+  const searchCustomers = (keyword: string) => {
     const request = ++customerSearchToken.current;
     if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current);
-    if (resetResults) {
-      const selected = new Set(Object.values(selectedCustomersRef.current).flat());
-      setCustomers((current) => current.filter((item) => selected.has(item.id)));
-    }
+    setCustomersError(null);
+    const retained = new Set(Object.values(selectedCustomersRef.current).flat());
+    setCustomers((current) => current.filter((item) => retained.has(item.id)));
     customerSearchTimer.current = setTimeout(() => {
       void customersApi.options(keyword).then((rows) => {
         if (request !== customerSearchToken.current) return;
         const selected = new Set(Object.values(selectedCustomersRef.current).flat());
         setCustomers((current) => mergePartySearch(current, rows, selected));
         setCustomersError(null);
-      }).catch((error) => { if (request === customerSearchToken.current) setCustomersError(normalizeError(error)); });
+      }).catch((error) => { if (request === customerSearchToken.current) setCustomersError({ ...normalizeError(error), keyword }); });
     }, 300);
   };
 
@@ -69,18 +68,27 @@ export function usePartyOptions(
     const request = ++counterpartySearchToken.current;
     if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current);
     if (!counterpartyRole) return;
+    setCounterpartiesError(null);
+    const retained = new Set(selectedCounterpartyRef.current);
+    setCounterparties((current) => current.filter((item) => retained.has(item.id)));
     counterpartySearchTimer.current = setTimeout(() => {
       void counterpartiesApi.options(undefined, keyword).then((rows) => {
         if (request !== counterpartySearchToken.current) return;
         const selected = new Set(selectedCounterpartyRef.current);
         setCounterparties((current) => mergePartySearch(current, rows, selected));
         setCounterpartiesError(null);
-      }).catch((error) => { if (request === counterpartySearchToken.current) setCounterpartiesError(normalizeError(error)); });
+      }).catch((error) => { if (request === counterpartySearchToken.current) setCounterpartiesError({ ...normalizeError(error), keyword }); });
     }, 300);
   };
 
   return { customers, setCustomers, customersReady, customersError,
-    retryCustomers: () => setCustomerRetry((value) => value + 1), searchCustomers,
+    retryCustomers: () => customersError?.keyword !== undefined
+      ? searchCustomers(customersError.keyword)
+      : setCustomerRetry((value) => value + 1),
+    searchCustomers,
     counterparties, setCounterparties, counterpartiesReady, counterpartiesError,
-    retryCounterparties: () => setCounterpartyRetry((value) => value + 1), searchCounterparties };
+    retryCounterparties: () => counterpartiesError?.keyword !== undefined
+      ? searchCounterparties(counterpartiesError.keyword)
+      : setCounterpartyRetry((value) => value + 1),
+    searchCounterparties };
 }

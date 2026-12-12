@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { notificationsApi, type NotificationCategory } from "../../shared/api/notifications.api";
 import { useNotificationDetails } from "./useNotificationDetails";
 import { useReminderSync } from "./useReminderSync";
@@ -13,7 +13,14 @@ export function isProfitNotification(item: NotificationItem) {
   return item.entity_type === "order" && (item.notification_type === "PROFIT_PENDING" || item.notification_type === "PROFIT_ALLOCATED");
 }
 
-export function useNotifications({ onPendingProfitNotificationsClick, active = true, preview = false }: { onPendingProfitNotificationsClick?: (id?: number) => void | Promise<void>; active?: boolean; preview?: boolean }) {
+export function useNotifications({
+  onPendingProfitNotificationsClick, cancelPendingProfitNavigation, active = true, preview = false,
+}: {
+  onPendingProfitNotificationsClick?: (id?: number) => void | Promise<void>;
+  cancelPendingProfitNavigation?: () => void;
+  active?: boolean;
+  preview?: boolean;
+}) {
   const { dataOwnerKey } = useSession();
   const [dataOwner, setDataOwner] = useState(dataOwnerKey);
   const [selected, setSelected] = useState<NotificationItem | null>(null);
@@ -56,6 +63,8 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
       if (cursor.current.generation === generation) { state.loading = false; setNotificationLoading(false); }
     }
   };
+  // 展开、收起或切换分类后，上一视图的分润查询不能再触发跳转。
+  useLayoutEffect(() => cancelPendingProfitNavigation, [cancelPendingProfitNavigation, preview, category]);
   useEffect(() => { setSelected(null); }, [active, category, dataOwnerKey]);
   useEffect(() => {
     if (!active) return;
@@ -111,6 +120,7 @@ export function useNotifications({ onPendingProfitNotificationsClick, active = t
       }
       setNotificationError(null);
       setRetryItem(null);
+      cancelPendingProfitNavigation?.();
       setSelected(item);
       if (item.read_at) return;
 

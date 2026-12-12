@@ -141,7 +141,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           statusSet="CUSTOMER_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
           loading={tableLoading} emptyText={error ? "客户数据不可用，请点击重新加载" : "暂无客户档案"}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
-          onReload={() => void load()}
+          onReload={() => load()}
           onOpen={(row) => openH5(partyDetailPath("customer", row.id, true))} /> : (
         <DataTable<Customer>
           h5Summary={["display_name", "status", "customer_no", "created_at", "list_profit", "actions"]}

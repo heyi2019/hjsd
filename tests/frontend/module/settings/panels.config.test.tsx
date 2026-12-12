@@ -158,6 +158,32 @@ describe("BusinessReminderSettingsPanel", () => {
     expect(button).toBeEnabled();
   });
 
+  it("业务提醒保存失败后保留草稿，允许修改后直接重试", async () => {
+    const options = [{ value: "inventory_aging_days", label: "7" }];
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(optionSetsApi.update).mockRejectedValueOnce(new Error("网络暂时不可用")).mockResolvedValueOnce({} as never);
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
+    const input = await screen.findByRole("spinbutton", { name: "库存提醒天数" });
+    const save = screen.getByRole("button", { name: "保存配置" });
+    fireEvent.change(input, { target: { value: "12" } });
+    fireEvent.click(save);
+    expect(await screen.findByText("网络暂时不可用")).toBeVisible();
+    expect(input).toHaveValue("12");
+    expect(input).toBeEnabled();
+    expect(save).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "重新加载" })).toBeNull();
+    fireEvent.change(input, { target: { value: "13" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenLastCalledWith("BUSINESS_OVERVIEW_REMINDERS", {
+      options: expect.arrayContaining([{ value: "inventory_aging_days", label: "13" }]), expected_options: options,
+    }));
+    expect(await screen.findByRole("button", { name: "编辑" })).toBeEnabled();
+  });
+
   it("业务提醒发生并发冲突后须重新加载才能保存", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
@@ -170,6 +196,8 @@ describe("BusinessReminderSettingsPanel", () => {
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(await screen.findByText("提醒配置已被修改，请刷新后重试")).toBeInTheDocument();
+    await act(async () => { fireEvent.submit(button.closest("form")!); });
+    expect(optionSetsApi.update).toHaveBeenCalledTimes(1);
     expect(button).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(button).toBeEnabled());

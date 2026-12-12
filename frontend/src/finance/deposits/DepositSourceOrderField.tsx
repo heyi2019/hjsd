@@ -55,12 +55,13 @@ export function DepositSourceOrderField() {
   }, [value, selected?.id, session]);
 
   return (
-    <CfgItem name="source_order_id" fixedLabel="来源订单编号"
-      extra={options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
+    <CfgItem name="source_order_id" fixedLabel="来源订单编号">
       <Select showSearch allowClear filterOption={false} placeholder="输入订单编号搜索"
         placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
         onOpenChange={setOpen} onSearch={options.search} loading={options.loading}
-        notFoundContent={options.loading ? "正在搜索…" : options.error ? "订单搜索失败" : "未找到匹配的订单"}
+        notFoundContent={options.loading ? "正在搜索…" : options.error
+          ? <div onMouseDown={(event) => event.preventDefault()}><ErrorBanner error={options.error} onRetry={options.retry} /></div>
+          : "未找到匹配的订单"}
         options={options.rows.map((row) => ({ value: row.id, label: row.order_no }))}
         onChange={(id) => {
           const row = options.rows.find((item) => item.id === id);

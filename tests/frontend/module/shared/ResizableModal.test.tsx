@@ -152,7 +152,7 @@ describe("ResizableModal 可拖拽缩放弹窗外壳", () => {
     expect(modal.style.position).toBe("");
   });
 
-  it("拖动：移动端（matchMedia 命中窄屏）不触发", () => {
+  it("移动端在窄屏弹窗内操作内容并保持弹窗位置", () => {
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
       matches: true,
       media: query,
@@ -165,14 +165,18 @@ describe("ResizableModal 可拖拽缩放弹窗外壳", () => {
     }));
     const { modal } = renderInModal(
       <ResizableModal>
-        <span>窄屏</span>
+        <input aria-label="窄屏备注" />
       </ResizableModal>
     );
+    const note = screen.getByLabelText("窄屏备注");
+    fireEvent.change(note, { target: { value: "登记备注" } });
     stubRect(modal);
     const shell = document.querySelector(".resizable-modal__drag-shell") as HTMLElement;
     fireEvent(shell, makePointer("pointerdown", 50, 50));
     window.dispatchEvent(makePointer("pointermove", 90, 90));
+    window.dispatchEvent(makePointer("pointerup", 90, 90));
     expect(modal.style.position).toBe("");
+    expect(note).toHaveValue("登记备注");
   });
 
   it("缩放：向东拉宽写入宽高 CSS 变量并更新布局属性", () => {

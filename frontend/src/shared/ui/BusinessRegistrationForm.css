@@ -461,17 +461,17 @@
   .business-registration-modal .ant-modal {
     width: 100vw !important;
     max-width: 100vw;
-    min-height: 100dvh;
-    height: 100dvh;
-    max-height: 100dvh;
+    min-height: var(--h5-modal-height, 100dvh);
+    height: var(--h5-modal-height, 100dvh);
+    max-height: var(--h5-modal-height, 100dvh);
     margin: 0;
     top: 0;
     padding-bottom: 0;
   }
   .business-registration-modal .ant-modal-content {
-    height: 100dvh;
-    min-height: 100dvh;
-    max-height: 100dvh;
+    height: var(--h5-modal-height, 100dvh);
+    min-height: var(--h5-modal-height, 100dvh);
+    max-height: var(--h5-modal-height, 100dvh);
     border-radius: 0;
   }
   .business-registration-modal .ant-modal-body {

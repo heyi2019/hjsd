@@ -43,3 +43,33 @@ test("普通员工(employee)看不到经营中心与资金中心导航", async (
   await expect(navItem(page, "客户中心")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test.describe("手机按角色访问业务入口", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("普通员工从工作台进入业务、客户和个人中心", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("hj.dev-user", "employee"));
+    await page.goto("/#/workbench");
+    const nav = page.getByRole("navigation", { name: "主导航" });
+    await nav.getByRole("button", { name: "业务", exact: true }).tap();
+    await expect(page.getByRole("tab", { name: "库存中心" })).toBeVisible();
+    await nav.getByRole("button", { name: "客户", exact: true }).tap();
+    await expect(page.getByRole("tab", { name: "客户档案" })).toBeVisible();
+    await expect(nav.getByRole("button", { name: "资金", exact: true })).toHaveCount(0);
+    await nav.getByRole("button", { name: "我的", exact: true }).tap();
+    await expect(page.getByRole("link", { name: "用户中心" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "经营中心" })).toHaveCount(0);
+  });
+
+  test("只读人员从资金总览进入个人中心并查看经营报表", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("hj.dev-user", "viewer"));
+    await page.goto("/#/funds");
+    await expect(page.getByRole("tab", { name: "总览" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "划转", exact: true })).toHaveCount(0);
+    await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "我的", exact: true }).tap();
+    await page.getByRole("link", { name: "经营中心" }).tap();
+    await expect(page.getByRole("tab", { name: "经营总览" })).toBeVisible();
+    await page.getByRole("button", { name: "返回我的" }).tap();
+    await expect(page).toHaveURL(/#\/me$/);
+  });
+});

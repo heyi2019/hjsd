@@ -16,12 +16,12 @@ export function H5PullToRefresh({ onRefresh, disabled, children }: {
   disabled?: boolean;
   children: ReactNode;
 }) {
-  const { pullDistance, refreshing } = usePullToRefresh({ onRefresh, disabled, threshold: RELEASE_THRESHOLD });
+  const { containerRef, pullDistance, refreshing } = usePullToRefresh({ onRefresh, disabled, threshold: RELEASE_THRESHOLD });
   const height = refreshing ? INDICATOR_HEIGHT : pullDistance;
   const ready = !refreshing && pullDistance >= RELEASE_THRESHOLD;
 
   return (
-    <div className="h5-ptr">
+    <div ref={containerRef} className="h5-ptr">
       <div className="h5-ptr__indicator" style={{ height }} aria-hidden>
         <span className="h5-ptr__label">
           {refreshing ? (

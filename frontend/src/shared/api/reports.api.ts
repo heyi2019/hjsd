@@ -10,7 +10,8 @@ export type ReportExportParams = ReportPeriodParams & { mine?: boolean; all_peop
 function getFreshReport<T>(url: string, params?: ReportPeriodParams): Promise<T> {
   // 报表走共享 GET 缓存（SWR）：写操作会 clearApiCache，切回页面时缓存必已失效；
   // 切 Tab 因此不再强制回源阻塞。函数名保留 getFreshReport 以免触碰所有调用点。
-  return api.get<T>(url, { params }).then((response) => response.data);
+  const config: CacheAwareRequestConfig = { params, skipEmptyCache: true };
+  return api.get<T>(url, config).then((response) => response.data);
 }
 
 export const reportsApi = {

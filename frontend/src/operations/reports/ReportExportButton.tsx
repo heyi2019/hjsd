@@ -36,6 +36,7 @@ export function ReportExportButton({ name, params }: { name: string; params?: Re
     await exportAction.run(async () => {
       try {
         const blob = await reportsApi.exportCsv(name, exportParams);
+        if (!blob?.size) throw new Error("导出文件为空，请重试");
         const period = from && to ? `${from}至${to}` : from ? `${from}起` : to ? `截至${to}` : "全部时间";
         const audience = params?.mine ? "-我的收益" : params?.user_id ? `-人员${params.user_id}` : "";
         downloadBlob(blob, `${REPORT_NAMES[name] ?? name}${audience}-${period}.csv`);

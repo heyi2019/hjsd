@@ -195,7 +195,7 @@ describe("FinancePage：资金总览", () => {
     media.mockRestore();
   });
 
-  it("手机只读角色展开对账记录不显示空操作字段", async () => {
+  it("手机只读员工展开和收起资金对账明细", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -210,9 +210,13 @@ describe("FinancePage：资金总览", () => {
     const row = (await screen.findByText("历史对账账户")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "更多字段" }));
     expect(within(row).queryByText("操作")).not.toBeInTheDocument();
+    const collapse = within(row).getByRole("button", { name: "收起字段" });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await ui.click(collapse);
+    expect(within(row).getByRole("button", { name: "更多字段" })).toHaveAttribute("aria-expanded", "false");
   });
 
-  it.each(["押金", "工作室运营"])("手机只读角色展开%s记录不显示空操作字段", async (tab) => {
+  it.each(["押金", "工作室运营"])("手机只读员工展开和收起%s记录的详细字段", async (tab) => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -229,6 +233,10 @@ describe("FinancePage：资金总览", () => {
     const row = text.closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "更多字段" }));
     expect(within(row).queryByText("操作")).not.toBeInTheDocument();
+    const collapse = within(row).getByRole("button", { name: "收起字段" });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await ui.click(collapse);
+    expect(within(row).getByRole("button", { name: "更多字段" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("押金及对账历史动作显示中文，未知动作保留原值", async () => {
@@ -242,7 +250,10 @@ describe("FinancePage：资金总览", () => {
     }]);
     renderLight(<FinancePage />, { user: "admin" });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    expect(await screen.findByText(/占用：历史员工.*释放：历史员工.*损失：历史员工.*取消：历史员工.*UNKNOWN：历史员工/)).toBeInTheDocument();
+    const history = (await screen.findByText("占用：历史员工")).closest("td")!;
+    expect(Array.from(history.children, entry => entry.textContent)).toEqual([
+      "占用：历史员工", "释放：历史员工", "损失：历史员工", "取消：历史员工", "UNKNOWN：历史员工",
+    ]);
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     const row = (await screen.findByText("历史对账账户")).closest("tr") as HTMLElement;
     expect(within(row).getByText("创建：历史员工；核销：历史员工；UNKNOWN：历史员工")).toBeInTheDocument();
@@ -363,6 +374,23 @@ describe("FinancePage：资金总览", () => {
     await waitFor(() => expect(within(modal).getAllByText("资金账户已不可用，请重新选择")).toHaveLength(2));
     expect(transfersApi.create).not.toHaveBeenCalled();
   });
+  it("划转时选择不同账户并确认金额，资金从经营主池转入押金池", async () => {
+    vi.mocked(transfersApi.create).mockResolvedValue({ transfer_id: "TRF-POOL" } as never);
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("button", { name: "划转" }));
+    const modal = await screen.findByRole("dialog", { name: "资金账户划转" });
+    await pickSelect(modal, 0, /经营主池/);
+    await ui.click(modal.querySelectorAll(".ant-select-selector")[1]);
+    const dropdown = document.querySelectorAll<HTMLElement>(".ant-select-dropdown")[1];
+    expect(await within(dropdown).findByTitle("经营主池")).toHaveClass("ant-select-item-option-disabled");
+    await ui.click(within(dropdown).getByTitle("押金池"));
+    await ui.type(within(modal).getByLabelText("划转金额"), "35.50");
+    await ui.click(within(modal).getByRole("button", { name: "确认划转" }));
+    await waitFor(() => expect(transfersApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({ source_pool_id: 1, target_pool_id: 2, amount: "35.50" }), expect.any(String)));
+  });
+
   it("资金划转金额为零时显示字段提示并阻止提交", async () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });

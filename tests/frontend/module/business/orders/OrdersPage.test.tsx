@@ -171,6 +171,15 @@ describe("OrdersPage：四类订单台账", () => {
     await ui.click(screen.getByRole("button", { name: "补关联客户 HS-2026-0001" }));
     const dialog = await screen.findByRole("dialog", { name: "补关联客户 · HS-2026-0001" });
     await ui.click(within(dialog).getByRole("combobox", { name: "客户" }));
+    await screen.findByText("KH0009 · 补关联客户", { selector: ".ant-select-item-option-content" });
+    vi.mocked(customersApi.options).mockRejectedValueOnce(new Error("搜索失败"));
+    const search = within(dialog).getByRole("combobox");
+    fireEvent.change(search, { target: { value: "客户" } });
+    const retry = await within(dialog).findByRole("button", { name: "重新加载" });
+    expect(screen.queryByText("KH0009 · 补关联客户", { selector: ".ant-select-item-option-content" })).toBeNull();
+    await ui.click(retry);
+    expect(customersApi.options).toHaveBeenLastCalledWith("客户");
+    await ui.click(search);
     await ui.click(await screen.findByText("KH0009 · 补关联客户", { selector: ".ant-select-item-option-content" }));
     await ui.click(within(dialog).getByRole("button", { name: "确认关联" }));
     await waitFor(() => expect(ordersApi.addCustomerRole).toHaveBeenCalledWith(1, 9, "SELLER"));

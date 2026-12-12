@@ -597,12 +597,15 @@ describe("CustomerLeadPanel：客户需求池", () => {
     const modal = (await screen.findByText("新增客户需求")).closest(".ant-modal-content") as HTMLElement;
     await ui.type(within(modal).getByLabelText("需求目标"), "保留的草稿");
     await ui.type(within(modal).getByLabelText("客户"), "张三");
-    expect(await within(modal).findByText(/客户搜索失败/)).toBeVisible();
+    const failure = await screen.findByText(/客户搜索失败/);
+    expect(failure).toBeVisible();
+    const popup = failure.closest<HTMLElement>(".ant-select-dropdown")!;
+    expect(popup).toBeVisible();
     expect(within(modal).getByLabelText("需求目标")).toHaveValue("保留的草稿");
     expect(screen.getByText("LD-1")).toBeInTheDocument();
-    await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
+    await ui.click(within(popup).getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(customersApi.options).toHaveBeenLastCalledWith("张三"));
-    await waitFor(() => expect(within(modal).queryByText(/客户搜索失败/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/客户搜索失败/)).not.toBeInTheDocument());
     expect(within(modal).getByLabelText("需求目标")).toHaveValue("保留的草稿");
   });
   it("需求日期筛选失败隐藏旧数据，重试后恢复", async () => {
@@ -843,6 +846,9 @@ describe("CustomerLeadPanel：客户需求池", () => {
     // 缺客户时弹窗提供「补充客户」入口。
     const customerSelect = within(modal).getByLabelText("补充客户").closest(".ant-form-item")!.querySelector(".ant-select-selector") as HTMLElement;
     await ui.click(customerSelect);
+    await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" });
+    fireEvent.change(within(modal).getByLabelText("补充客户"), { target: { value: "张" } });
+    expect(screen.queryByText("C-1 · 张三", { selector: ".ant-select-item-option-content" })).toBeNull();
     await ui.click(await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(modal).getByLabelText("订单编号"), "HS0001");
     await ui.click(within(modal).getByRole("button", { name: /确认转单/ }));

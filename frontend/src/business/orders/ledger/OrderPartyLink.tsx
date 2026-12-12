@@ -1,5 +1,5 @@
 import { Form, Modal } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { customersApi, counterpartiesApi } from "../../../shared/api/customers.api";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError, type NormalizedError } from "../../../shared/api/client";
@@ -15,10 +15,14 @@ function LinkModal({ order, role, onClose, onSaved }: { order: Order; role: "SEL
   const label = role === "PEER" ? "供货方" : "客户";
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NormalizedError | null>(null);
+  const [query, setQuery] = useState("");
+  const dropdownOpen = useRef(false);
   const request = useRequestSession(order.id);
   const write = useAsyncAction();
   const search = async (keyword: string) => {
     const token = request.start();
+    setQuery(keyword);
+    setRows([]);
     setLoading(true);
     setError(null);
     try {
@@ -48,9 +52,13 @@ function LinkModal({ order, role, onClose, onSaved }: { order: Order; role: "SEL
   return <Modal open title={`补关联${label} · ${order.order_no}`} okText="确认关联" cancelText="取消"
     onCancel={() => { if (!write.isPending()) onClose(); }} onOk={() => void submit()} confirmLoading={write.pending} closable={!write.pending} maskClosable={!write.pending}>
     <InlineError error={write.error} />
-    <ErrorBanner error={error} onRetry={() => void search("")} retrying={loading} />
+    <ErrorBanner error={error} onRetry={() => void search(query)} retrying={loading} />
     <Form form={form} layout="vertical"><Form.Item name="party_id" label={label} rules={[{ required: true, message: `请选择${label}` }]}>
-      <Select showSearch filterOption={false} loading={loading} disabled={write.pending} onSearch={search}
+      <Select showSearch filterOption={false} loading={loading} disabled={write.pending} searchValue={query}
+        onOpenChange={(open) => { dropdownOpen.current = open; }}
+        // 单选框关闭时会触发空搜索，不能覆盖失败的关键词和重试入口。
+        onSearch={(keyword) => { if (keyword || dropdownOpen.current) void search(keyword); }}
+        onSelect={() => setQuery("")}
         options={rows} />
     </Form.Item></Form>
   </Modal>;

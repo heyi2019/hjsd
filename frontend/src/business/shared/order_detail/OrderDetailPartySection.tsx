@@ -38,7 +38,7 @@ export function OrderDetailPartySection({
     counterpartiesReady, counterpartiesError, retryCounterparties, searchCounterparties,
     selectedCustomers, selectedCustomersRef, setSelectedCustomers,
     selectedCounterpartyIds, selectedCounterpartyRef, setSelectedCounterpartyIds,
-    newCustomerNames, setNewCustomerNames, newCounterpartyName, setNewCounterpartyName,
+    newCustomerNames, setNewCustomerNames, newCounterpartyName,
     setSameNameMatches, matchesFor, customerOptions, counterpartyOptions,
     customerCreate, counterpartyCreate, customerCreateError, counterpartyCreateError,
     addCustomer, addCounterparty,
@@ -77,7 +77,7 @@ export function OrderDetailPartySection({
         {editing && meta.orderId != null ? (
           <Space direction="vertical" className="order-detail__party-editor">
             <ErrorBanner error={customersError} onRetry={retryCustomers} />
-            <ErrorBanner error={counterpartiesError} onRetry={() => { setNewCounterpartyName(""); retryCounterparties(); }} />
+            <ErrorBanner error={counterpartiesError} onRetry={retryCounterparties} />
             <ErrorBanner error={customerCreateError} />
             <ErrorBanner error={counterpartyCreateError} />
             {customerRoles.map(({ role, label }) => {
@@ -98,7 +98,7 @@ export function OrderDetailPartySection({
                   value={selected}
                   placeholder={`输入或选择${label}，可多选`}
                   searchValue={newCustomerNames[role] ?? ""}
-                  onFocus={() => searchCustomers(newCustomerNames[role] ?? "", true)}
+                  onFocus={() => searchCustomers(newCustomerNames[role] ?? "")}
                   onSearch={(value) => {
                     setSameNameMatches(null);
                     setNewCustomerNames((current) => ({ ...current, [role]: value }));

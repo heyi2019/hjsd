@@ -279,6 +279,15 @@ describe("ReportsPage：经营中心报表", () => {
     expect(await screen.findByText(emptyText)).toBeInTheDocument();
   });
 
+  it.each([null, undefined, ""])("报表空响应 %s 显示错误，重试后允许合法空列表", async (empty) => {
+    vi.mocked(reportsApi.monthlyPnl).mockResolvedValueOnce(empty as never);
+    renderLight(<MonthlyPnl range={{ params: {}, picker: null }} />, { user: "admin" });
+    expect(await screen.findByText("报表响应为空，请重新加载")).toBeVisible();
+    expect(screen.queryByText("所选区间无数据")).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("所选区间无数据")).toBeVisible();
+  });
+
   it("分润对账加载和失败时订单数不显示为零", async () => {
     let fail!: (reason: Error) => void;
     vi.mocked(reportsApi.commission).mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));

@@ -92,7 +92,7 @@ describe("BusinessActionModal", () => {
     }
   });
 
-  it("手机右滑遇到多指、触摸取消或输入框时不关闭弹窗", () => {
+  it("手机弹窗输入内容、调整触摸手势后单指右滑关闭", () => {
     const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(() => ({
       matches: true, media: "", onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
       addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
@@ -123,9 +123,11 @@ describe("BusinessActionModal", () => {
       expect(onCancel).not.toHaveBeenCalled();
 
       const input = screen.getByRole("textbox", { name: "输入内容" });
+      fireEvent.change(input, { target: { value: "填写内容" } });
       fireEvent.touchStart(input, { touches: [start] });
       fireEvent.touchMove(input, { touches: [end] });
       fireEvent.touchEnd(input, { changedTouches: [end] });
+      expect(input).toHaveValue("填写内容");
       expect(onCancel).not.toHaveBeenCalled();
 
       fireEvent.touchStart(area, { touches: [start] });

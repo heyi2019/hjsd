@@ -243,7 +243,7 @@ for (const center of CENTERS) {
 }
 
 test.describe("每日经营手机布局", () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 680 } });
+  test.use({ serviceWorkers: "block", hasTouch: true, isMobile: true, viewport: { width: 320, height: 680 } });
 
   test("明细、趋势和排行在窄屏可读，日期与筛选保持联动", async ({ page }, testInfo) => {
     const day = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
@@ -312,5 +312,120 @@ test.describe("每日经营手机布局", () => {
     await expect(ranking.getByRole("img", { name: "长姓名测试人员甲 分润 12345.67" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("ranking-dark-320.png"), fullPage: true });
+  });
+});
+
+test.describe("手机浏览", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("逐级打开设置、组织管理和配置分组中的功能并返回原菜单", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(page.url() + " " + error.message));
+    await page.goto("/#/settings");
+    const main = page.getByRole("main");
+    const menu = main.locator(".h5-page-menu:visible");
+    async function visitMenu() {
+      const parent = page.url();
+      const links = menu.getByRole("link");
+      // hash 先于 React 更新，等待子菜单真正挂载再读取当前层入口。
+      await expect.poll(() => links.first().getAttribute("href")).toMatch(new RegExp("^" + new URL(parent).hash + "/[^/]+$"));
+      const targets = await links.evaluateAll(nodes => nodes.map(node => (node as HTMLAnchorElement).href));
+      for (const target of targets) {
+        await test.step(target.split("#")[1], async () => {
+          await menu.locator(`a[href="${new URL(target).hash}"]`).tap();
+          await expect(page).toHaveURL(target);
+          const back = main.getByRole("button", { name: /^返回/ }).first();
+          await expect(back).toBeVisible();
+          if (/#\/settings\/(organization|config-center(\/[^/]+)?)$/.test(target)) {
+            await visitMenu();
+          } else {
+            await expect(menu).toHaveCount(0);
+            await expect(main.locator(".config-center__content:visible > *:visible, .h5-drilldown-page__header:visible ~ :not(.config-center__content):visible").first()).toBeVisible();
+            expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), target).toBeLessThanOrEqual(1);
+          }
+          await back.tap();
+          await expect(page).toHaveURL(parent);
+        });
+      }
+    }
+    await expect(menu.getByRole("link", { name: "配置中心" })).toBeVisible();
+    await visitMenu();
+    expect(errors).toEqual([]);
+  });
+
+  test("切换业务、客户、资金与经营的全部页签并查看微信获取方式", async ({ page }) => {
+    const errors: string[] = [];
+    let deferredResize = 0;
+    page.on("pageerror", error => {
+      // WebKit 在换页时可能将尺寸通知延至下一帧。检查布局最终稳定且没有持续循环。
+      if (error.message === "ResizeObserver loop completed with undelivered notifications.") deferredResize++;
+      else errors.push(page.url() + " " + error.message);
+    });
+    for (const [route, first] of [["business/inventory", "库存中心"], ["customers", "客户档案"], ["funds", "总览"], ["operations", "经营总览"]]) {
+      await page.goto("/#/" + route);
+      const main = page.getByRole("main");
+      const tabs = main.getByRole("tablist").first().getByRole("tab");
+      await expect(tabs.first()).toHaveText(first);
+      const labels = await tabs.allTextContents();
+      if (route === "customers") expect(labels).toContain("微信线索");
+      if (route === "funds") expect(labels).toContain("工资发放");
+      for (const [index, label] of labels.entries()) {
+        await test.step(label, async () => {
+          const tab = tabs.nth(index);
+          await tab.tap();
+          await expect(tab).toHaveAttribute("aria-selected", "true");
+          const panel = main.getByRole("tabpanel").first();
+          await expect(panel).toHaveText(/\S/);
+          await expect(panel.locator(".ant-spin-spinning:visible, .ant-skeleton:visible")).toHaveCount(0);
+          await expect.poll(async () => {
+            const count = deferredResize;
+            const stable = await panel.evaluate(async node => {
+              const before = node.getBoundingClientRect();
+              await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+              const after = node.getBoundingClientRect();
+              return before.width === after.width && before.height === after.height;
+            });
+            return stable && count === deferredResize;
+          }).toBe(true);
+          if (label === "微信线索") await expect(panel.getByText(/请在电脑端.*连接微信/)).toBeVisible();
+          expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), label).toBeLessThanOrEqual(1);
+        });
+      }
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test("从工作台展开消息，进入客户和资金表单后返回对应列表", async ({ page }) => {
+    await page.goto("/#/workbench");
+    await page.getByRole("button", { name: "查看全部消息" }).tap();
+    await page.getByRole("button", { name: "收起消息" }).tap();
+    await expect(page.getByRole("region", { name: "最新消息" })).toBeVisible();
+    for (const [route, entries] of [
+      ["customers", [["合作方", "新建"], ["客户需求池", "新建"]]],
+      ["funds", [["总览", "划转"], ["工作室运营", "记一笔"], ["工资发放", "新增工资项目"], ["工资发放", "发薪日设置"], ["对账", "新增对账"]]],
+    ] as const) {
+      await page.goto("/#/" + route);
+      for (const [name, action] of entries) {
+        await test.step(name + action, async () => {
+          const tab = page.getByRole("tab", { name, exact: true });
+          await tab.tap();
+          const panel = page.getByRole("tabpanel", { name, exact: true });
+          await panel.getByRole("button", { name: action, exact: true }).tap();
+          const dialog = page.getByRole("dialog");
+          await expect(dialog).toBeVisible();
+          if (action === "划转") {
+            await dialog.getByRole("button", { name: "确认划转" }).tap();
+            await expect(dialog.locator(".ant-form-item-explain-error").first()).toBeVisible();
+          }
+          for (const size of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
+            await page.setViewportSize(size);
+            await expect(dialog.locator(".ant-modal-close")).toBeInViewport();
+          }
+          await dialog.locator(".ant-modal-close").tap();
+          await expect(dialog).toBeHidden();
+          await expect(tab).toHaveAttribute("aria-selected", "true");
+        });
+      }
+    }
   });
 });

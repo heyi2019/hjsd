@@ -54,7 +54,11 @@ export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[]) {
     setError(null);
     setData(null);
     loadRef.current()
-      .then((value) => { if (request === requestRef.current) setData(value); })
+      .then((value) => {
+        if (request !== requestRef.current) return;
+        if (value == null || value === "") throw new Error("报表响应为空，请重新加载");
+        setData(value);
+      })
       .catch((err) => { if (request === requestRef.current) setError(normalizeError(err)); })
       .finally(() => { if (request === requestRef.current) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps

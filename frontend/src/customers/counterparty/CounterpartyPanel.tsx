@@ -167,7 +167,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           statusSet="COUNTERPARTY_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
           loading={loading || (rows === null && !error)} emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
-          onReload={() => void load()}
+          onReload={() => load()}
           onOpen={(row) => openH5(partyDetailPath("counterparty", row.id, true))} /> : (
         <DataTable<Counterparty>
           h5Summary={["display_name", "status", "counterparty_no", "type", "list_profit", "actions"]}

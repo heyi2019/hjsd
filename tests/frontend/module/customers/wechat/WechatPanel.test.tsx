@@ -86,16 +86,21 @@ it("打开历史聊天时按发送人查询名称，无需先读取全部会话"
 it("窄屏会话卡片直接提供选择和查看聊天", async () => {
   const media = window.matchMedia("(max-width: 640px)");
   const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
+  vi.mocked(collectorBridge.probe).mockClear();
   try {
     vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "合作会话", kind: "PRIVATE", account: "wx", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
-    vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);
+    vi.mocked(wechatApi.messages).mockResolvedValue({ items: [{ id: 99, sent_at: 1796928090, sender: "客户", kind: "text", content: "预算五千" }], total: 1, limit: 100, offset: 0 } as never);
     render(<WechatPanel active />);
+    expect(screen.getByText(/请在电脑端.*连接微信/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "连接微信" })).toBeNull();
     const checkbox = await screen.findByRole("checkbox", { name: "选择会话 合作会话" });
     fireEvent.click(checkbox);
     expect(checkbox).toBeChecked();
     expect(screen.getByText("待关联")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "查看聊天" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(await screen.findByText("预算五千")).toBeVisible();
+    expect(collectorBridge.probe).not.toHaveBeenCalled();
   } finally { matchMedia.mockRestore(); }
 });
 
@@ -166,12 +171,42 @@ it("跟进状态筛选用于列表和批量选择，切换未设置状态会清�
 it("已关联客户不在搜索结果中时仍显示客户名称", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "关联交易群", kind: "GROUP", account: "wx", owner_id: 1, can_manage: true, customer_ids: [42] }], total: 1, limit: 20, offset: 0 } as never);
   vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);
-  vi.mocked(customersApi.options).mockResolvedValue([]);
+  vi.mocked(customersApi.options).mockResolvedValue([{ id: 43, customer_no: "KH43", display_name: "旧候选" }]);
   vi.mocked(customersApi.optionsByIds).mockResolvedValue([{ id: 42, customer_no: "KH42", display_name: "已关联客户" }] as never);
   render(<WechatPanel active />);
   fireEvent.click(await screen.findByRole("button", { name: "查看聊天" }));
   const dialog = await screen.findByRole("dialog");
   expect(await within(dialog).findByText("KH42 已关联客户")).toBeInTheDocument();
+  const input = within(dialog).getByRole("combobox", { name: "关联客户" });
+  await userEvent.click(input);
+  await screen.findByText("KH43 旧候选");
+  vi.mocked(customersApi.options).mockRejectedValueOnce(new Error("客户查询失败"));
+  fireEvent.change(input, { target: { value: "新" } });
+  expect(await within(dialog).findByText("客户查询失败")).toBeVisible();
+  expect(screen.queryByText("KH43 旧候选")).toBeNull();
+  vi.mocked(customersApi.options).mockResolvedValue([{ id: 44, customer_no: "KH44", display_name: "新客户" }]);
+  fireEvent.change(input, { target: { value: "新客户" } });
+  await userEvent.click(await screen.findByText("KH44 新客户"));
+  expect(within(dialog).getByText("KH44 新客户", { selector: ".ant-select-selection-item-content" })).toBeVisible();
+  expect(within(dialog).getByText("KH42 已关联客户", { selector: ".ant-select-selection-item-content" })).toBeVisible();
+});
+
+it("微信会话按关联客户搜索并筛选会话", async () => {
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 } as never);
+  vi.mocked(customersApi.options).mockResolvedValue([{ id: 43, customer_no: "KH43", display_name: "旧候选" }]);
+  render(<WechatPanel active />);
+  await userEvent.click(await screen.findByRole("button", { name: "更多筛选" }));
+  const input = screen.getByRole("combobox", { name: "关联客户筛选" });
+  await userEvent.click(input);
+  await screen.findByText("KH43 旧候选");
+  vi.mocked(customersApi.options).mockRejectedValueOnce(new Error("筛选查询失败"));
+  fireEvent.change(input, { target: { value: "新" } });
+  expect(await screen.findByText("筛选查询失败")).toBeVisible();
+  expect(screen.queryByText("KH43 旧候选")).toBeNull();
+  vi.mocked(customersApi.options).mockResolvedValue([{ id: 44, customer_no: "KH44", display_name: "新客户" }]);
+  fireEvent.change(input, { target: { value: "新客户" } });
+  await userEvent.click(await screen.findByText("KH44 新客户"));
+  await waitFor(() => expect(wechatApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ customer_id: 44 })));
 });
 
 it("交易群客户分别加载跟进并阻止旧客户请求覆盖当前结果", async () => {

@@ -94,12 +94,14 @@ describe("SettingsPage.deep", () => {
     expect(screen.queryByRole("link", { name: "业务规则" })).toBeNull();
   });
 
-  it("手机员工直接访问受限当期设置地址时不加载面板或读取配置", async () => {
+  it("手机员工通过当期设置链接进入可访问的配置目录并返回设置", async () => {
     renderEmployeeSettings("/settings/config-center/business/business-period");
     expect(await screen.findByRole("heading", { name: "配置中心" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "业务规则" })).toBeNull();
     expect(screen.queryByText("统一业务周期")).toBeNull();
     expect(optionSetsApi.get).not.toHaveBeenCalledWith("BUSINESS_PERIOD");
+    await ui.click(screen.getByRole("button", { name: "返回设置" }));
+    expect(await screen.findByRole("link", { name: "外观" })).toBeVisible();
   });
 
   it("管理员可在设置中找到订单导入入口，人员和团队合并", async () => {

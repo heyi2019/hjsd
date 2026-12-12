@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
-  it("手机工作台问候语不显示所属团队", async () => {
+  it("手机工作台按当前登录账号显示个人问候语", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -89,6 +89,35 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     expect(await screen.findByText("我的当期订单")).toBeVisible();
     expect(screen.getByText("我的当期客户数")).toBeVisible();
     expect(screen.queryByTestId("workbench-personal-earnings")).not.toBeInTheDocument();
+  });
+
+  it.each(["查看全部消息", "打开其他消息", "收起消息", "切换分类"])("手机消息中心查询分润期间%s并继续查看所选内容", async (step) => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    let finish!: (value: Awaited<ReturnType<typeof notificationsApi.pendingOrder>>) => void;
+    vi.mocked(notificationsApi.pendingOrder).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [
+      { id: 17, notification_type: "PROFIT_PENDING", title: "分润", message: "等待分润", entity_type: "order", entity_id: "HS0002", read_at: null },
+      { id: 18, notification_type: "OTHER", title: "提醒", message: "另一条消息", entity_type: "other", entity_id: "18", read_at: null },
+    ], next_cursor: null });
+    vi.mocked(notificationsApi.markReadBatch).mockResolvedValue({ read_ids: [18], read_at: "2026-12-01", next_read_id: null });
+    const navigate = vi.fn();
+    renderLight(<WorkbenchPage onWorkbenchNavigate={navigate} />, { user: "admin" });
+    if (step === "收起消息" || step === "切换分类") {
+      fireEvent.click(await screen.findByRole("button", { name: "查看全部消息" }));
+    }
+    fireEvent.click(await screen.findByRole("button", { name: /等待分润/ }));
+    expect(notificationsApi.pendingOrder).toHaveBeenCalledWith(17);
+    if (step === "切换分类") fireEvent.click(screen.getByRole("tab", { name: "库存消息" }));
+    else fireEvent.click(screen.getByRole("button", { name: step === "打开其他消息" ? /另一条消息/ : step }));
+    await act(async () => { finish({ order_no: "HS0002", order_id: 22, notification_id: 17 }); });
+    if (step === "切换分类") expect(screen.getByRole("tab", { name: "库存消息" })).toHaveAttribute("aria-selected", "true");
+    else if (step === "打开其他消息") expect(await screen.findByRole("dialog")).toHaveTextContent("另一条消息");
+    else expect(screen.getByRole("button", { name: step === "查看全部消息" ? "收起消息" : "查看全部消息" })).toBeVisible();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(notificationsApi.markReadBatch).not.toHaveBeenCalledWith([17], "latest");
   });
 
   it.each([

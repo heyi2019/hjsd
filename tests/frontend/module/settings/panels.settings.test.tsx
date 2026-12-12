@@ -274,7 +274,7 @@ describe("设置面板：游戏类型", () => {
     await waitFor(() => expect(vi.mocked(gameTypesApi).setDefault).toHaveBeenCalledWith(2, true));
   });
 
-  it("手机只读角色展开游戏类型时不显示空操作字段", async () => {
+  it("手机只读员工展开和收起游戏类型详情", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -283,6 +283,10 @@ describe("设置面板：游戏类型", () => {
     const row = (await screen.findByText("王者荣耀")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "更多字段" }));
     expect(within(row).queryByText("操作")).not.toBeInTheDocument();
+    const collapse = within(row).getByRole("button", { name: "收起字段" });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await ui.click(collapse);
+    expect(within(row).getByRole("button", { name: "更多字段" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("无主数据维护权限时只能查看默认游戏，不能发起修改", async () => {

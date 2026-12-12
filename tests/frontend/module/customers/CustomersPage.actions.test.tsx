@@ -118,12 +118,16 @@ describe("CustomersPage：行内动作", () => {
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     });
     it("合并客户可按名称搜索候选", async () => {
-      vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword === "李四" ? [customers[1]] : []);
+      vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword === "李四" ? [customers[1]] : [{ ...customers[1], display_name: "旧候选" }]);
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
       await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
       const modal = await screen.findByRole("dialog");
-      await ui.type(within(modal).getByLabelText("目标客户（需为有效客户）"), "李四");
+      const input = within(modal).getByLabelText("目标客户（需为有效客户）");
+      await ui.click(input);
+      await screen.findByText("CUS-0002 旧候选", { selector: ".ant-select-item-option-content" });
+      fireEvent.change(input, { target: { value: "李四" } });
+      expect(screen.queryByText("CUS-0002 旧候选", { selector: ".ant-select-item-option-content" })).toBeNull();
       expect(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     });
     it("合并候选搜索恢复后清除上一次的错误提示", async () => {

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { onTestFinished, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { depositRows, deposits, pickSelect, ui } from "@fixtures/financePageSetup";
 import { resolveMockOnce } from "@fixtures/mock-api";
@@ -62,6 +62,27 @@ async function changeAndFlushPartySearch(input: HTMLElement, value: string) {
 }
 
 describe("FinancePage：押金占用", () => {
+  it("手机按编号查询、重新加载并选中押金来源订单", async () => {
+    const original = vi.mocked(window.matchMedia).getMockImplementation()!;
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...original(query), matches: query.includes("max-width: 640px") }));
+    onTestFinished(() => { media.mockRestore(); });
+    let failed = false;
+    vi.mocked(ordersApi.listPage).mockImplementation(async ({ keyword } = {}) => {
+      if (keyword === "HS1042" && !failed) { failed = true; throw new Error("搜索中断"); }
+      return { items: keyword ? [{ id: 782, order_no: "HS1042" }] : [], total: keyword ? 1 : 0, limit: 20, offset: 0 } as never;
+    });
+    renderLight(<Form><DepositSourceOrderField /></Form>, { user: "admin" });
+    const input = screen.getByRole("combobox", { name: "来源订单编号" });
+    await ui.click(input);
+    await changeAndFlushPartySearch(input, "HS1042");
+    await ui.click(await screen.findByRole("button", { name: "重新加载" }));
+    expect(await screen.findByRole("option", { name: "HS1042" })).toBeVisible();
+    expect(input).toHaveValue("HS1042");
+    await ui.click(screen.getByRole("option", { name: "HS1042" }));
+    expect(input.closest(".ant-select")).toHaveTextContent("HS1042");
+    expect(input).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("手机搜索来源订单时向上显示结果并能选择", async () => {
     const originalMatchMedia = vi.mocked(window.matchMedia).getMockImplementation()!;
     const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...originalMatchMedia(query), matches: query.includes("max-width: 640px") }));
@@ -90,6 +111,15 @@ describe("FinancePage：押金占用", () => {
     await ui.click(await screen.findByRole("button", { name: "补关联" }));
     const modal = await screen.findByRole("dialog", { name: "补关联合作方" });
     await ui.click(within(modal).getByLabelText("合作方"));
+    await screen.findByText("CP0023 · 合作方甲", { selector: ".ant-select-item-option-content" });
+    vi.mocked(counterpartiesApi.options).mockRejectedValueOnce(new Error("搜索失败"));
+    const search = within(modal).getByRole("combobox");
+    fireEvent.change(search, { target: { value: "合作方" } });
+    const retry = await within(modal).findByRole("button", { name: "重新加载" });
+    expect(screen.queryByText("CP0023 · 合作方甲", { selector: ".ant-select-item-option-content" })).toBeNull();
+    await ui.click(retry);
+    expect(counterpartiesApi.options).toHaveBeenLastCalledWith(undefined, "合作方");
+    await ui.click(search);
     await ui.click(await screen.findByText("CP0023 · 合作方甲", { selector: ".ant-select-item-option-content" }));
     await ui.click(within(modal).getByRole("button", { name: "确认关联" }));
     await waitFor(() => expect(depositsApi.linkCounterparty).toHaveBeenCalledWith(11, 23));
@@ -512,7 +542,7 @@ describe("FinancePage：押金操作", () => {
     const sourceOrder = within(modal).getByRole("combobox", { name: "来源订单编号" });
     await ui.click(sourceOrder);
     await changeAndFlushPartySearch(sourceOrder, "HS1042");
-    expect(await within(modal).findByText("来源订单数据不完整，请重新加载")).toBeVisible();
+    expect(await screen.findByText("来源订单数据不完整，请重新加载")).toBeVisible();
     expect(vi.mocked(ordersApi.listPage).mock.calls.some(([params]) => params?.keyword === "HS1042" && params.offset)).toBe(false);
   });
 

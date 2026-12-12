@@ -158,7 +158,7 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     expect(await within(modal).findByText(/update fail/)).toBeInTheDocument();
   });
 
-  it("手机只读角色展开业务类型时不显示空操作字段", async () => {
+  it("手机只读员工展开和收起业务类型详情", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -167,6 +167,10 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     const row = await rowOf("回收");
     await ui.click(within(row).getByRole("button", { name: "更多字段" }));
     expect(within(row).queryByText("操作")).not.toBeInTheDocument();
+    const collapse = within(row).getByRole("button", { name: "收起字段" });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await ui.click(collapse);
+    expect(within(row).getByRole("button", { name: "更多字段" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("无主数据维护权限时隐藏操作按钮并给出提示", async () => {

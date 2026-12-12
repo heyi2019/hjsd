@@ -76,6 +76,7 @@ export function CustomerMergeModal({
   const scheduleSearch = (keyword: string) => {
     request.invalidate();
     if (searchTimer.current) clearTimeout(searchTimer.current);
+    setCandidates([]);
     setCandidateError(null);
     setCandidateLoading(true);
     searchTimer.current = setTimeout(() => void searchCandidates(keyword), 300);

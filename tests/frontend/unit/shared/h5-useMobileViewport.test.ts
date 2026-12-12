@@ -52,11 +52,15 @@ describe("useH5Viewport", () => {
     expect(result.current).toBe(false);
   });
 
-  it("enabled=false 时恒返回 false，且不创建 matchMedia 监听", () => {
+  it("按页面开关启用和停用手机布局判定", () => {
     const media = installMatchMedia(true);
-    const { result } = renderHook(() => useH5Viewport(false));
+    const { result, rerender } = renderHook(enabled => useH5Viewport(enabled), { initialProps: false });
     expect(result.current).toBe(false);
     expect(media.matchMedia).not.toHaveBeenCalled();
+    rerender(true);
+    expect(result.current).toBe(true);
+    rerender(false);
+    expect(result.current).toBe(false);
   });
 
   it("视口跨断点时通过 change 事件实时同步判定", () => {

@@ -134,7 +134,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(ledger).toHaveBeenLastCalledWith(expect.objectContaining({ age_gt_days: 7, keyword: "acc", offset: 10 }));
   });
 
-  it("手机库存移出列表时仅在原详情页自动返回，保留已切换的地址", () => {
+  it("手机库存售出后按当前浏览位置返回列表或继续查看订单", () => {
     const { href } = window.location;
     const state = history.state;
     const row = {
@@ -143,7 +143,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     };
     const view = (listed: boolean) => (
       <HashRouter>
-        <H5InventoryDetail orderId={21} accountId={1} renderDetail={() => null} onLeave={vi.fn()}
+        <H5InventoryDetail orderId={21} accountId={1} renderDetail={(item) => <span>{item.order_no}</span>} onLeave={vi.fn()}
           list={{ rows: listed ? [row] : [], listError: false, listLoading: false, displayColumns: [],
             setError: vi.fn(), load: vi.fn(), error: null }}
           detail={{ orderExecutionDetails: {}, orderExecutionLoading: {}, loadOrderExecution: vi.fn() }} />
@@ -153,10 +153,12 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
       for (const switched of [false, true]) {
         history.replaceState(null, "", "#/business/inventory/21/1");
         const panel = renderLight(view(true));
+        expect(screen.getByText("HS0021")).toBeVisible();
         // 模拟地址已变化，路由尚未完成渲染时库存刷新返回。
-        if (switched) history.replaceState(null, "", "#/business/orders");
+        if (switched) history.replaceState(null, "", "#/business/ledger");
         panel.rerender(view(false));
-        expect(window.location.hash).toBe(switched ? "#/business/orders" : "#/business/inventory");
+        expect(screen.queryByText("HS0021")).toBeNull();
+        expect(window.location.hash).toBe(switched ? "#/business/ledger" : "#/business/inventory");
         panel.unmount();
       }
     } finally {
@@ -238,7 +240,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(restoredQuery?.age_gt_days).toBeUndefined();
   });
 
-  it("手机库存空结果区分真实空库和查询失败，两者均无清空入口", async () => {
+  it("手机从空库存搜索账号并重新加载匹配的库存记录", async () => {
     mockH5Viewport();
     const ledger = vi.mocked(stocksApi.inventoryLedger);
     ledger.mockResolvedValue(inventoryLedgerResponse([]) as never);
@@ -247,8 +249,17 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(await screen.findByText("暂无账号")).toBeVisible();
     expect(screen.queryByRole("button", { name: "清空查询条件" })).toBeNull();
     ledger.mockRejectedValueOnce(new Error("测试查询失败"));
-    fireEvent.change(screen.getByRole("searchbox", { name: "搜索库存账号" }), { target: { value: "失败查询" } });
+    const input = screen.getByRole("searchbox", { name: "搜索库存账号" });
+    fireEvent.change(input, { target: { value: "acc-1" } });
     expect(await screen.findByText("库存数据不可用，请点击重新加载")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "清空查询条件" })).toBeNull();
+    ledger.mockResolvedValueOnce(inventoryLedgerResponse([{
+      account: inStockRow,
+      order: { id: 21, order_no: "HS-2026-0001", order_type: "HS", account_id: 1, status: "ACTIVE" },
+    }]) as never);
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("acc-1")).toBeVisible();
+    expect(input).toHaveValue("acc-1");
     expect(screen.queryByRole("button", { name: "清空查询条件" })).toBeNull();
   });
 

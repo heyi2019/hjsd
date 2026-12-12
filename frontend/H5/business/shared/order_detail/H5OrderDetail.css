@@ -9,7 +9,7 @@
 .order-detail-dialog.h5-order-detail .ant-modal-content {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  height: var(--h5-modal-height, 100dvh);
   padding: max(var(--space-2), env(safe-area-inset-top))
     max(var(--space-2), env(safe-area-inset-right))
     max(var(--space-2), env(safe-area-inset-bottom))

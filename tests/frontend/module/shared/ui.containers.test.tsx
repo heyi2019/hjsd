@@ -2,7 +2,7 @@
  * 容器类组件：权限、表单、确认框和表格。
  * 合并动因同 ui.atoms（文件级 import+transform 是固定成本）。用例与断言逐条保留。
  */
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
@@ -307,7 +307,7 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
     expect(screen.getAllByRole("button", { name: "编辑" })).toHaveLength(1);
   });
 
-  it("手机摘要的无可用操作不显示占位符", () => {
+  it("手机通过更多字段查看备注并收起记录", () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("max-width: 640px"),
@@ -322,6 +322,10 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
       page={1} pageSize={10} total={1} onPageChange={() => {}} />);
     const controls = screen.getByRole("button", { name: "更多字段" }).parentElement!;
     expect(within(controls).queryByText("—")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "更多字段" }));
+    expect(screen.getByText("补充信息")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "收起字段" }));
+    expect(screen.queryByText("补充信息")).toBeNull();
   });
 
   it("loading 时渲染加载态，不渲染表格", () => {

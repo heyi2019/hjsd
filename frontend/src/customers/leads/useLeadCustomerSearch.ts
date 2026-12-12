@@ -53,6 +53,9 @@ export function useLeadCustomerSearch() {
     if (!mounted.current) return;
     request.invalidate();
     clearTimer();
+    setCustomers([]);
+    setError(null);
+    setLoading(true);
     timer.current = setTimeout(() => void search(keyword), 300);
   };
   const retry = () => {

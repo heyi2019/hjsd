@@ -82,6 +82,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       const [salary, projectList, settings] = await Promise.all([payrollApi.month(month), payrollApi.projects(), payrollApi.settings()]);
       if (!request.isCurrent(token)) return;
       validatePayrollResources(salary, projectList, settings);
+      if (salary.month !== month || salary.period_start !== month || salary.period_end !== periodEnd) {
+        throw new Error("工资数据与所选期次不一致，请重新加载");
+      }
       salaryLoadFailed.current = false;
       setRows(salary.items);
       setUnknownOrders(salary.unidentified_pending_orders);
@@ -90,12 +93,14 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     } catch (err) {
       if (request.isCurrent(token)) {
         salaryLoadFailed.current = true;
+        setRows([]);
+        setUnknownOrders([]);
         setError(normalizeError(err));
       }
     } finally {
       if (request.isCurrent(token)) setLoading(false);
     }
-  }, [month, request]);
+  }, [month, periodEnd, request]);
   const reloadRef = useRef(reload);
   useLayoutEffect(() => { reloadRef.current = reload; }, [reload]);
   useEffect(() => { void reload(); return () => request.invalidate(); }, [reload, request]);

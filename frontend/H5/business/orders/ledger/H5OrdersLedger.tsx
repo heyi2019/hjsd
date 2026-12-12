@@ -32,7 +32,7 @@ export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard
       {renderCard(<H5OrdersList rows={list.orders} columns={columns} loading={list.loading} error={Boolean(list.loadError)}
         page={list.page} pageSize={list.pageSize} total={list.pageTotal} onOpen={(order) => open(`/business/ledger/${order.id}`)}
         onPageChange={(page, size) => { list.setPage(page); list.setPageSize(size); }}
-        onReload={() => void list.load()} />)}
+        onReload={list.load} />)}
     </div>
     {match && <H5OrderLedgerDetail key={detailPath} orderId={Number(match.params.orderId)}
       orders={list.orders} listLoading={list.loading} columns={columns} editor={editor} renderDetail={renderDetail} />}

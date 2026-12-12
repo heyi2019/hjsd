@@ -43,8 +43,7 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
         extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
         <Select placeholder="请选择客户来源" loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []} />
       </Form.Item>}
-    </> : <CfgItem name="customer_id" fixedLabel="客户" alwaysActive={alwaysActive} rules={required ? [{ required: true, message: "请选择客户" }] : []}
-    extra={options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
+    </> : <CfgItem name="customer_id" fixedLabel="客户" alwaysActive={alwaysActive} rules={required ? [{ required: true, message: "请选择客户" }] : []}>
     <Select ref={picker} showSearch allowClear filterOption={false}
       placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
       loading={options.loading} open={open} onOpenChange={setOpen} searchValue={searchText}
@@ -56,7 +55,9 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
           <PermissionButton permission={permission} type="link" onClick={() => { form.setFieldValue("customer_search", undefined); onInteraction?.(); create(); }}>{`新建客户：${searchText.trim()}`}</PermissionButton>
         </div>}
       </>}
-      notFoundContent={options.loading ? "正在搜索…" : options.error ? "客户搜索失败" : "未找到匹配的客户"}
+      notFoundContent={options.loading ? "正在搜索…" : options.error
+          ? <div onMouseDown={(event) => event.preventDefault()}><ErrorBanner error={options.error} onRetry={options.retry} /></div>
+          : "未找到匹配的客户"}
       options={options.rows.map((row) => ({ value: row.id, label: customerLabel(row) }))}
       labelRender={({ value, label }) => label ?? (selected?.id === value ? selected.label : (value === selectedId ? selectedLabel : "") || `#${value}`)}
     />

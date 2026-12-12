@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
@@ -35,6 +35,28 @@ describe("工资发放权限", () => {
 describe("工资发放", () => {
   beforeEach(() => {
     vi.mocked(payrollApi.period).mockResolvedValue({ start: "2026-10-16", end: "2026-11-15" });
+  });
+
+  it("登记工资时可在弹窗重新加载员工名单并继续选择", async () => {
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
+    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("暂时不可用"))
+      .mockResolvedValue([{ id: 8, username: "staff", display_name: "员工甲", is_active: true }]);
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    await screen.findByText("员工名单加载失败");
+    const button = await screen.findByRole("button", { name: /登记历史工资|登记奖金/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "重新加载" }));
+    expect(employeesApi.list).toHaveBeenLastCalledWith({ fresh: true });
+    const employee = dialog.getByRole("combobox", { name: "员工" });
+    await waitFor(() => expect(employee).toBeEnabled());
+    await userEvent.click(employee);
+    await userEvent.click(await screen.findByTitle("员工甲"));
+    expect(dialog.getByTitle("员工甲")).toBeVisible();
+    expect(payrollApi.month).toHaveBeenCalledTimes(1);
   });
 
   it("工资项目的三级标题有工资发放二级标题作为上级", async () => {

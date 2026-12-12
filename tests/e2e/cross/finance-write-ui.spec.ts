@@ -69,10 +69,11 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     });
     const customer = dialog.getByRole("combobox", { name: /客户/ });
     await customer.click();
-    await expect(page.getByText("客户搜索失败")).toBeVisible();
+    const unavailable = page.getByRole("alert").filter({ hasText: "后端服务未连接或启动异常" });
+    await expect(unavailable).toBeVisible();
     await customer.press("Escape");
     await customer.click();
-    await expect(page.getByText("客户搜索失败")).toHaveCount(0);
+    await expect(unavailable).toHaveCount(0);
     await expect(page.getByText("正在搜索…")).toBeVisible();
     release();
     await expect(page.getByTitle("CUS0987 · 本次客户", { exact: true })).toBeVisible();

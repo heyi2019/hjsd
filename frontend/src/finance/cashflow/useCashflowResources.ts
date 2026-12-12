@@ -27,23 +27,41 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const [cashflowLoading, setCashflowLoading] = useState(false);
   const [cashflowError, setCashflowError] = useState<{ message: string; code?: string } | null>(null);
   const [cashflowKeyword, setCashflowKeyword] = useState(initialKeyword ?? "");
-  // keep-alive 下本 hook 不重挂载，审计深链的 keyword 参数变化须同步进搜索框并触发查询。
-  // 传值非空才覆盖：无参数导航回资金页时保留用户当前筛选，不清空。
-  useEffect(() => {
-    if (initialKeyword !== undefined && initialKeyword !== "") setCashflowKeyword(initialKeyword);
-  }, [initialKeyword]);
   const [searchRevision, setSearchRevision] = useState(0);
   const submitCashflowSearch = () => setSearchRevision((value) => value + 1);
   const [cashflowPoolId, setCashflowPoolId] = useState<number | undefined>();
   const [cashflowDirection, setCashflowDirection] = useState<string | undefined>();
-  const cashflowFrom = periodState.period?.from ?? "";
-  const cashflowTo = periodState.period?.to ?? "";
   const [cashflowLedgerType, setCashflowLedgerType] = useState("");
   const [cashflowAttribute, setCashflowAttribute] = useState("");
   const [cashflowCategory, setCashflowCategory] = useState("");
+  // 审计定位历史流水时只放宽本页日期，不改变工作室等页面共用的业务周期。
+  const [lookupAllPeriods, setLookupAllPeriods] = useState(Boolean(initialKeyword));
+  const [appliedKeyword, setAppliedKeyword] = useState(initialKeyword);
+  const cashflowPeriodState: PeriodState = lookupAllPeriods && initialKeyword ? {
+    ...periodState,
+    period: null,
+    setPeriod: value => { setLookupAllPeriods(false); periodState.setPeriod(value); },
+    useCurrentPeriod: () => { setLookupAllPeriods(false); periodState.useCurrentPeriod(); },
+    usePreviousPeriod: () => { setLookupAllPeriods(false); periodState.usePreviousPeriod(); },
+    useAllPeriods: () => { setLookupAllPeriods(false); periodState.useAllPeriods(); },
+  } : periodState;
+  const cashflowFrom = cashflowPeriodState.period?.from ?? "";
+  const cashflowTo = cashflowPeriodState.period?.to ?? "";
   const exportAction = useAsyncAction();
   const filterKey = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory, cashflowKeyword, cashflowSortDesc]);
   const [paging, setPaging] = useState({ filterKey, page: 1, pageSize: 10 });
+  useEffect(() => {
+    setAppliedKeyword(initialKeyword);
+    if (!initialKeyword) return;
+    setLookupAllPeriods(true);
+    setCashflowKeyword(initialKeyword);
+    setCashflowPoolId(undefined);
+    setCashflowDirection(undefined);
+    setCashflowLedgerType("");
+    setCashflowAttribute("");
+    setCashflowCategory("");
+    setPaging(current => current.page === 1 ? current : { ...current, page: 1 });
+  }, [initialKeyword]);
   const cashflowPage = paging.filterKey === filterKey ? paging.page : 1;
   const cashflowPageSize = paging.pageSize;
   const pagingRef = useRef({ filterKey, page: cashflowPage, pageSize: cashflowPageSize });
@@ -112,7 +130,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
 
   const lastFilterRef = useRef<{ base: string; keyword: string; revision: number } | null>(null);
   useEffect(() => {
-    if (!active) {
+    if (!active || appliedKeyword !== initialKeyword) {
       lastFilterRef.current = null;
       return;
     }
@@ -133,6 +151,8 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     };
   }, [
     active,
+    appliedKeyword,
+    initialKeyword,
     cashflowAttribute,
     cashflowCategory,
     cashflowDirection,
@@ -162,6 +182,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   };
 
   return {
+    cashflowPeriodState,
     cashflowSortDesc, setCashflowSortDesc,
     cashflows,
     cashflowTotal,

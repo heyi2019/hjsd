@@ -55,7 +55,7 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
           {
             key: "cashflows",
             label: "资金明细",
-            children: <CashflowTab ctrl={ctrl} periodState={periodState} />,
+            children: <CashflowTab ctrl={ctrl} periodState={ctrl.cashflowPeriodState} />,
           },
           { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={ctrl.pools} ctrl={ctrl} periodState={periodState} /> },
           ...(can("payroll.read") ? [{ key: "payroll", label: "工资发放", children: <PayrollPanel pools={ctrl.pools} balances={ctrl.balances} fundsReady={ctrl.fundsReady} reloadFunds={ctrl.reloadFunds} /> }] : []),

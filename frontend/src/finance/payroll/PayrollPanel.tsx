@@ -10,7 +10,7 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { requiredMoneyRules } from "../../shared/lib/validators";
-import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ConfirmButton, DataTable, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { validatePayrollResources } from "./payrollResources";
 
@@ -60,7 +60,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const request = useLatestRequest();
   const periodRequest = useLatestRequest();
   const actionSession = useRequestSession(`${month}:${action ?? "page"}:${target?.user_id ?? ""}`);
-  const { employees, activeEmployees, error: employeeError } = useEmployeeOptions();
+  const { employees, activeEmployees, error: employeeError, loading: employeesLoading, reloadFresh } = useEmployeeOptions();
   const displayRows = useMemo<PayrollDisplayRow[]>(() => {
     if (!month || error) return rows;
     const present = new Set(rows.map(row => row.user_id));
@@ -193,6 +193,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     </Space> },
   ];
 
+  const choosingEmployee = action === "item" && !target;
+  const employeeNotice = <ErrorBanner error={employeeError ? { ...employeeError, message: "员工名单加载失败" } : null}
+    onRetry={() => void reloadFresh().catch(() => undefined)} retrying={employeesLoading} />;
   return <section className="payroll-panel">
     <h2 className="ui-page-header__title payroll-panel__title" aria-label="工资发放">工资发放<HelpHint label="工资发放">{payday ? `每月 ${payday} 日发放上期工资；当月没有该日期时按月末提醒。` : "尚未设置发薪日。"} 按系统业务期次核算；发放金额填写员工实得金额，系统不会自动转账。</HelpHint></h2>
     <Space wrap className="ui-filter-bar payroll-toolbar">
@@ -212,7 +215,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       const selection = lastPeriodSelection.current;
       void (periodLookupFailed && selection ? selectPeriod(selection.on, selection.previous) : month ? reload() : selectPeriod(dayjs().format("YYYY-MM-DD"), true));
     }}>重试</PermissionButton>} />}
-    {Boolean(employeeError) && <Alert type="error" showIcon message="员工名单加载失败，请刷新后重试" />}
+    {!choosingEmployee && employeeNotice}
     {!action && <InlineError error={write.error} />}
     {unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={<details><summary>查看 {unknownOrders.length} 笔待处理订单</summary><Space wrap>{unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}</Space></details>} />}
     {!loading && !error && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={total(rows, "payable")} /></span><span>已发 <MoneyText value={total(rows, "paid")} /></span><span>待发 <MoneyText value={total(rows, "remaining")} /></span></Space>}
@@ -235,11 +238,12 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} okButtonProps={{ disabled: action === "payment" && !fundsReady }} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden>
       <InlineError error={write.error} />
       {action === "payment" && !fundsReady && <Alert type="warning" showIcon message="资金账户或余额未就绪，请重新加载后再登记发放。" />}
+      {choosingEmployee && employeeNotice}
       <BusinessRegistrationForm form={form} onFinish={values => void submit(values)} disabled={write.pending}>
         {target && <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>}
         <BusinessRegistrationSection title="工资信息">
         {action === "item" && <>
-          {!target && <Form.Item name="user_id" label="员工" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={employees.map(item => ({ value: item.id, label: item.display_name || item.username }))} /></Form.Item>}
+          {!target && <Form.Item name="user_id" label="员工" rules={[{ required: true }]}><Select showSearch loading={employeesLoading} disabled={employeesLoading || Boolean(employeeError) || write.pending} optionFilterProp="label" options={employees.map(item => ({ value: item.id, label: item.display_name || item.username }))} /></Form.Item>}
           <Form.Item name="project_id" label="工资项目" rules={[{ required: true }]}><Select options={projects.filter(item => item.active).map(item => ({ value: item.id, label: `${item.name}（${item.kind === "BONUS" ? "奖金" : "扣款"}）` }))} /></Form.Item>
         </>}
         {action === "payment" && <><Form.Item name="pool_id" label="付款账户" rules={[{ required: true }]}><Select options={pools.map(pool => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))} /></Form.Item><Form.Item name="occurred_on" label="发放日期" rules={[{ required: true }]}><DatePicker /></Form.Item></>}

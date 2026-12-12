@@ -9,7 +9,7 @@ from app.business.inventory.inventory import in_stock_order_ids_query, in_transi
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
-from app.finance.balances import cashflow_totals_query, deposit_totals_query
+from app.finance.balances import cashflow_totals_query, deposit_totals_query, pool_balance_from_row
 
 
 def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
@@ -52,23 +52,12 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     for row in rows:
         if row.id is None:
             continue
-        income = to_money(row.income or 0)
-        expense = to_money(row.expense or 0)
         items.append({
-            "pool_id": row.id,
-            "pool_code": row.code,
-            "pool_name": row.name,
+            **pool_balance_from_row(row),
             "pool_type": row.pool_type,
             "status": row.status,
             "is_default": row.is_default,
             "note": row.note,
-            "income": income,
-            "expense": expense,
-            "transfer_in": to_money(row.transfer_in or 0),
-            "transfer_out": to_money(row.transfer_out or 0),
-            "cash_balance": income - expense,
-            "available": income - expense,
-            "deposit_held": to_money(row.held or 0),
         })
     zero = Decimal("0.00")
     available = sum((item["available"] for item in items), zero)

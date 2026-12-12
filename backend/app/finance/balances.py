@@ -84,6 +84,25 @@ def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_
     return select(*columns).group_by(deposits.c.pool_id)
 
 
+def pool_balance_from_row(row: Any) -> dict[str, Any]:
+    """账户列表与资金总览共用同一余额口径。押金占用已计支出，不再扣减。"""
+    income = to_money(row.income or 0)
+    expense = to_money(row.expense or 0)
+    balance = income - expense
+    return {
+        "pool_id": row.id,
+        "pool_code": row.code,
+        "pool_name": row.name,
+        "income": income,
+        "expense": expense,
+        "transfer_in": to_money(row.transfer_in or 0),
+        "transfer_out": to_money(row.transfer_out or 0),
+        "cash_balance": balance,
+        "deposit_held": to_money(row.held or 0),
+        "available": balance,
+    }
+
+
 def pool_balances(
     session: Session, pool_ids: Iterable[int], user: CurrentUser | None = None
 ) -> dict[int, dict[str, Any]]:
@@ -109,20 +128,7 @@ def pool_balances(
         row = rows.get(pool_id)
         if row is None:
             raise NotFound(f"资金账户 {pool_id} 不存在", details={"pool_id": pool_id})
-        income = to_money(row.income or 0)
-        expense = to_money(row.expense or 0)
-        result[pool_id] = {
-            "pool_id": row.id,
-            "pool_code": row.code,
-            "pool_name": row.name,
-            "income": income,
-            "expense": expense,
-            "transfer_in": to_money(row.transfer_in or 0),
-            "transfer_out": to_money(row.transfer_out or 0),
-            "cash_balance": income - expense,
-            "deposit_held": to_money(row.held or 0),
-            "available": income - expense,
-        }
+        result[pool_id] = pool_balance_from_row(row)
     return result
 
 

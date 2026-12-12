@@ -9,7 +9,8 @@ import { DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Deposit } from "../../shared/api/types/finance";
-import { DepositCounterpartyLinkModal } from "./DepositCounterpartyLinkModal";
+import { PartyLinkModal } from "../../shared/forms/party-input/PartyLinkModal";
+import { depositsApi } from "../../shared/api/deposits.api";
 
 const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失", CANCEL: "取消" } as const;
 const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "释放", LOSS: "损失", CANCEL: "取消", UPDATE: "最后编辑" };
@@ -105,6 +106,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
         loading={depositsLoading}
         onPageChange={ctrl.setDepositsPage}
       />
-    </ListPanelCard>{linkTarget !== null && <DepositCounterpartyLinkModal depositId={linkTarget} onClose={() => setLinkTarget(null)} onSaved={async () => { await reloadDeposits(); }} />}</>
+    </ListPanelCard>{linkTarget !== null && <PartyLinkModal key={linkTarget} label="合作方"
+      save={(id) => depositsApi.linkCounterparty(linkTarget, id)} onClose={() => setLinkTarget(null)} onSaved={async () => { await reloadDeposits(); }} />}</>
   );
 }

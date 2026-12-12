@@ -1,5 +1,5 @@
+import { H5ActionFooterContext } from "@/shared/ui";
 import type { ComponentProps } from "react";
-import { H5ActionFooterContext } from "../../../shared/ui/BusinessActionModal";
 import { CashflowModal } from "../../../finance/cashflow/CashflowModal";
 import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
 import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";
@@ -8,7 +8,7 @@ import { OrderPlatformOffsaleModal } from "../../shared/operations/offsale-modal
 import { type OrdersPageModalsController } from "../useOrdersPageController";
 import { SharedCancellationDialog, CancelTransactionModal } from "./OrderCancellationModals";
 import { AllocationModal } from "../../profit_allocation/OrderAllocationModal";
-import { CreateBusinessModalWrapper, OrderAccountActionModals } from "./OrderActionModals";
+import { CreateBusinessModalWrapper, OrderAccountActionModals, refreshAccountOrder } from "./OrderActionModals";
 
 type OrderModalsController =
   & ComponentProps<typeof SharedCancellationDialog>["controller"]
@@ -75,12 +75,7 @@ export function OrderModals({ controller, onNavigate, onAllocationExit }: { onAl
         <InventoryRebateModal
           account={controller.orderRebateTarget}
           onClose={controller.closeOrderRebate}
-          onCreated={async (account) => {
-            await Promise.all([
-              controller.load(),
-              account.source_order_id == null ? undefined : controller.refreshCachedLedgerDetail(account.source_order_id, account.id),
-            ]);
-          }}
+          onCreated={(account) => refreshAccountOrder(controller, account)}
         />
         <OrderAccountActionModals controller={controller} />
       </H5ActionFooterContext.Provider>

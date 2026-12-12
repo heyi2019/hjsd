@@ -1,3 +1,4 @@
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import { customersApi, counterpartiesApi } from "../../../shared/api/customers.api";
@@ -12,10 +13,10 @@ export function usePartyOptions(
   selectedCounterpartyRef: MutableRefObject<number[]>,
 ) {
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
-  const customerSearchToken = useRef(0);
+  const customerSearchToken = useLatestRequest();
   const customerSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [counterparties, setCounterparties] = useState<CounterpartyOption[]>([]);
-  const counterpartySearchToken = useRef(0);
+  const counterpartySearchToken = useLatestRequest();
   const counterpartySearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [customersReady, setCustomersReady] = useState(false);
   const [counterpartiesReady, setCounterpartiesReady] = useState(false);
@@ -29,43 +30,43 @@ export function usePartyOptions(
     let cancelled = false;
     setCustomersReady(false);
     setCustomersError(null);
-    const request = ++customerSearchToken.current;
+    const request = customerSearchToken.start();
     void customersApi.options().then((rows) => {
-      if (!cancelled && request === customerSearchToken.current) { setCustomers(rows); setCustomersReady(true); }
-    }).catch((error) => { if (!cancelled && request === customerSearchToken.current) setCustomersError(normalizeError(error)); });
-    return () => { cancelled = true; customerSearchToken.current += 1; if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); };
+      if (!cancelled && customerSearchToken.isCurrent(request)) { setCustomers(rows); setCustomersReady(true); }
+    }).catch((error) => { if (!cancelled && customerSearchToken.isCurrent(request)) setCustomersError(normalizeError(error)); });
+    return () => { cancelled = true; customerSearchToken.invalidate(); if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); };
   }, [editing, customerRetry, orderId]);
 
   const searchCustomers = (keyword: string) => {
-    const request = ++customerSearchToken.current;
+    const request = customerSearchToken.start();
     if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current);
     setCustomersError(null);
     const retained = new Set(Object.values(selectedCustomersRef.current).flat());
     setCustomers((current) => current.filter((item) => retained.has(item.id)));
     customerSearchTimer.current = setTimeout(() => {
       void customersApi.options(keyword).then((rows) => {
-        if (request !== customerSearchToken.current) return;
+        if (!customerSearchToken.isCurrent(request)) return;
         const selected = new Set(Object.values(selectedCustomersRef.current).flat());
         setCustomers((current) => mergePartySearch(current, rows, selected));
         setCustomersError(null);
-      }).catch((error) => { if (request === customerSearchToken.current) setCustomersError({ ...normalizeError(error), keyword }); });
+      }).catch((error) => { if (customerSearchToken.isCurrent(request)) setCustomersError({ ...normalizeError(error), keyword }); });
     }, 300);
   };
 
   useEffect(() => {
     if (!editing || !counterpartyRole) return;
-    const request = ++counterpartySearchToken.current;
+    const request = counterpartySearchToken.start();
     setCounterpartiesReady(false);
     setCounterpartiesError(null);
     setCounterparties([]);
     void counterpartiesApi.options().then((rows) => {
-      if (request === counterpartySearchToken.current) { setCounterparties(rows); setCounterpartiesReady(true); }
-    }).catch((error) => { if (request === counterpartySearchToken.current) setCounterpartiesError(normalizeError(error)); });
-    return () => { counterpartySearchToken.current += 1; if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current); };
+      if (counterpartySearchToken.isCurrent(request)) { setCounterparties(rows); setCounterpartiesReady(true); }
+    }).catch((error) => { if (counterpartySearchToken.isCurrent(request)) setCounterpartiesError(normalizeError(error)); });
+    return () => { counterpartySearchToken.invalidate(); if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current); };
   }, [editing, counterpartyRole, counterpartyRetry, orderId]);
 
   const searchCounterparties = (keyword: string) => {
-    const request = ++counterpartySearchToken.current;
+    const request = counterpartySearchToken.start();
     if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current);
     if (!counterpartyRole) return;
     setCounterpartiesError(null);
@@ -73,11 +74,11 @@ export function usePartyOptions(
     setCounterparties((current) => current.filter((item) => retained.has(item.id)));
     counterpartySearchTimer.current = setTimeout(() => {
       void counterpartiesApi.options(undefined, keyword).then((rows) => {
-        if (request !== counterpartySearchToken.current) return;
+        if (!counterpartySearchToken.isCurrent(request)) return;
         const selected = new Set(selectedCounterpartyRef.current);
         setCounterparties((current) => mergePartySearch(current, rows, selected));
         setCounterpartiesError(null);
-      }).catch((error) => { if (request === counterpartySearchToken.current) setCounterpartiesError({ ...normalizeError(error), keyword }); });
+      }).catch((error) => { if (counterpartySearchToken.isCurrent(request)) setCounterpartiesError({ ...normalizeError(error), keyword }); });
     }, 300);
   };
 

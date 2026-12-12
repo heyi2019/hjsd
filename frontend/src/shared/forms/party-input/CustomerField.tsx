@@ -1,3 +1,4 @@
+import { customerLabel } from "./partyLabels";
 import { Form, Input } from "antd";
 import { useEffect } from "react";
 import { customersApi } from "../../api/customers.api";
@@ -10,7 +11,6 @@ import { usePartyPicker } from "./usePartyPicker";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 
 const findCustomers = (keyword: string) => customersApi.options(keyword);
-const customerLabel = (row: Awaited<ReturnType<typeof findCustomers>>[number]) => `${row.customer_no} · ${row.display_name}`;
 
 export function CustomerField({ selectedId, selectedLabel, permission, required = false, alwaysActive = false, onInteraction, sourceFieldKey = "__customer_source" }: { selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; required?: boolean; alwaysActive?: boolean; onInteraction?: () => void; sourceFieldKey?: string }) {
   const mobile = useH5Viewport();

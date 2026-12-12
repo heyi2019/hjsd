@@ -1,3 +1,4 @@
+import { createChangeListeners } from "../state/changeListeners";
 import { optionSetsApi } from "../api/options.api";
 import type { OptionItem, OptionSetList } from "../api/types/common";
 import { subscribeReferenceDataChanged } from "../state/referenceDataEvents";
@@ -7,7 +8,7 @@ export type OptionSetMap = Record<string, OptionItem[]>;
 let cache: OptionSetMap | null = null;
 let inflight: Promise<OptionSetMap> | null = null;
 let generation = 0;
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createChangeListeners();
 
 function parseOptionSets(res: OptionSetList): OptionSetMap {
   if (!res || !Array.isArray(res.items)) throw new Error("选项词典数据不完整，请重新加载");
@@ -53,14 +54,11 @@ export function clearOptionSetsCache(): void {
   generation += 1;
   cache = null;
   inflight = null;
-  for (const listener of listeners) listener();
+  notify();
 }
 
 subscribeReferenceDataChanged("optionSets", clearOptionSetsCache);
 
 export function getOptionSetsCache(): OptionSetMap | null { return cache; }
 
-export function subscribeOptionSets(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
+export { subscribe as subscribeOptionSets };

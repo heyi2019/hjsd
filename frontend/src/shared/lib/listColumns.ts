@@ -1,3 +1,4 @@
+import { createChangeListeners } from "../state/changeListeners";
 /** 列表列显示配置（前端读取侧）：
  *  从后端拿「哪些列显示 + 什么顺序 + 固定态」，按配置过滤/排序/覆盖任意 ColumnsType。
  *
@@ -12,17 +13,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { listColumnsApi } from "../api/orders-api/list-columns";
 import type { ListScopeConfig } from "../api/types/forms";
 
-type Listener = () => void;
-
 const scopeCache = new Map<string, ListScopeConfig>();
 const scopeRevisions = new Map<string, number>();
-const listeners = new Set<Listener>();
+const { subscribe, notify: emit } = createChangeListeners();
 let inflight: Promise<void> | null = null;
 let revision = 0;
-
-function emit(): void {
-  for (const listener of listeners) listener();
-}
 
 function fetchAll(): Promise<void> {
   if (inflight) return inflight;
@@ -83,12 +78,10 @@ export function useListViewColumns(scope: string): ListViewColumns {
 
   useEffect(() => {
     const sync = () => setConfig(scopeCache.get(scope));
-    listeners.add(sync);
+    const unsubscribe = subscribe(sync);
     sync();
     if (!scopeCache.has(scope)) void fetchAll();
-    return () => {
-      listeners.delete(sync);
-    };
+    return unsubscribe;
   }, [scope]);
 
   // config 引用由 setConfig(scopeCache.get(scope)) 写入：配置未变时同一引用（React 同值 bail out），

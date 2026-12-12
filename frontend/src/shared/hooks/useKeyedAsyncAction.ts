@@ -1,16 +1,8 @@
+import { createChangeListeners } from "../state/changeListeners";
 import { useCallback, useSyncExternalStore } from "react";
 
 const busy = new Set<string>();
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
-
-function notify() {
-  for (const listener of listeners) listener();
-}
+const { subscribe, notify } = createChangeListeners();
 
 /** 同一操作和目标防重，卸载后仍跟踪请求；不同目标或操作互不阻塞。 */
 export function useKeyedAsyncAction(namespace: string, key: string) {

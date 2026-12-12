@@ -46,17 +46,22 @@ type OrderAccountActionModalsController = Pick<OrdersPageModalsController,
   | "refreshCachedLedgerDetail"
 >;
 
+export async function refreshAccountOrder(
+  controller: Pick<OrdersPageModalsController, "load" | "refreshCachedLedgerDetail">,
+  account: { id: number; source_order_id?: number | null },
+) {
+  await Promise.all([
+    controller.load(),
+    account.source_order_id == null ? undefined : controller.refreshCachedLedgerDetail(account.source_order_id, account.id),
+  ]);
+}
+
 export function OrderAccountActionModals({ controller }: { controller: OrderAccountActionModalsController }) {
   const sale = controller.orderSaleTarget;
   const saleCommon = {
     account: sale,
     onClose: controller.closeOrderSale,
-    onCreated: async (account: NonNullable<typeof sale>) => {
-      await Promise.all([
-        controller.load(),
-        account.source_order_id == null ? undefined : controller.refreshCachedLedgerDetail(account.source_order_id, account.id),
-      ]);
-    },
+    onCreated: (account: NonNullable<typeof sale>) => refreshAccountOrder(controller, account),
   };
   const consignment = controller.orderConsignmentTarget;
   return (

@@ -1,3 +1,4 @@
+import { counterpartyLabel } from "./partyLabels";
 import { Form, Input } from "antd";
 import { useCallback, useEffect, useRef } from "react";
 import { counterpartiesApi } from "../../api/customers.api";
@@ -10,8 +11,6 @@ import { ErrorBanner, PermissionButton, Select } from "../../ui";
 import { usePartyPicker } from "./usePartyPicker";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 
-type CounterpartyRow = Awaited<ReturnType<typeof counterpartiesApi.options>>[number];
-const counterpartyLabel = (row: CounterpartyRow) => `${row.counterparty_no} · ${row.display_name}`;
 
 export function CounterpartyField({ required, selectedId, selectedLabel, permission, requiredMessage, fixedType, onInteraction, sourceFieldKey = "__supplier_source" }: { required: boolean; selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; requiredMessage?: string; fixedType?: string; onInteraction?: () => void; sourceFieldKey?: string }) {
   const mobile = useH5Viewport();

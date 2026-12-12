@@ -142,7 +142,3 @@ export function missingOrderCustomerRole(order: { order_type: string; customers?
   const role = order.order_type === "HS" ? "SELLER" : order.order_type === "DG" ? "CONSIGNOR" : null;
   return role && !order.customers?.some((customer) => customer.role === role) ? role : null;
 }
-
-export function formatOrderCustomers(customers: { name: string; role: string }[] | undefined): string {
-  return (customers ?? []).map(({ name, role }) => `${PARTY_ROLE_LABEL[role] ?? role} ${name}`).join(" · ");
-}

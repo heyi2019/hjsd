@@ -283,6 +283,8 @@ describe("ReportsPage：经营中心报表", () => {
   it.each([
     ["经营损益", MonthlyPnl, "monthlyPnl", { items: [{}], total: {} }, "所选区间无数据"],
     ["业务分析", BusinessPnl, "businessPnl", { items: null, total: {} }, "所选区间无业务数据"],
+    ["订单利润汇总金额缺失", OrderProfit, "orderProfit", { items: [], total: { income: "0", cost: "0", rebate: "0" } }, "所选区间无订单"],
+    ["订单利润明细金额异常", OrderProfit, "orderProfit", { items: [{ order_id: 1, income: "100", cost: "20", rebate: "0", net_profit: "异常" }], total: { income: "100", cost: "20", rebate: "0", net_profit: "80" } }, "所选区间无订单"],
     ["订单利润", OrderProfit, "orderProfit", { items: [] }, "所选区间无订单"],
     ["分润对账", Commission, "commission", { total: { order_count: 1 }, order_groups: [{}] }, "所选区间无分润记录"],
   ] as const)("%s 加载不完整时可重试并查看当前期间结果", async (_, Component, apiName, response, emptyText) => {
@@ -818,6 +820,19 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.click(screen.getByRole("button", { name: /订单总数/ }));
     const period = currentReportPeriod();
     expect(onNavigate).toHaveBeenCalledWith(`business/ledger?trade_date_from=${period.from}&trade_date_to=${period.to}`);
+  });
+
+  it("经营中心卸载后不再下载上一会话的订单利润报表", async () => {
+    const download = vi.spyOn(downloads, "downloadBlob").mockImplementation(() => undefined);
+    let finish!: (file: Blob) => void;
+    const pending = new Promise<Blob>((resolve) => { finish = resolve; });
+    vi.mocked(reportsApi.exportCsv).mockReturnValueOnce(pending);
+    const view = renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "导出" }));
+    expect(reportsApi.exportCsv).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await act(async () => { finish(new Blob(["csv"])); await pending; });
+    expect(download).not.toHaveBeenCalled();
   });
 
   it("订单利润页内导出按钮按统计周期导出", async () => {

@@ -3,7 +3,8 @@
 import { useContext } from "react";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { reportsApi, type ReportExportParams } from "../../shared/api/reports.api";
-import { normalizeError } from "../../shared/api/client";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
+import { captureApiSession, normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { ExportButton } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -14,6 +15,7 @@ const REPORT_NAMES: Record<string, string> = {
 };
 
 export function ReportExportButton({ name, params }: { name: string; params?: ReportExportParams }) {
+  const mounted = useMountedRef();
   const exportAction = useAsyncAction();
   const pageActive = useContext(ReportsActiveContext);
 
@@ -33,16 +35,18 @@ export function ReportExportButton({ name, params }: { name: string; params?: Re
       ...(params?.user_id ? { user_id: params.user_id } : {}),
       ...(params?.sort_desc !== undefined ? { sort_desc: params.sort_desc } : {}),
     };
+    const isCurrent = captureApiSession();
     await exportAction.run(async () => {
       try {
         const blob = await reportsApi.exportCsv(name, exportParams);
+        if (!mounted.current || !isCurrent()) return;
         if (!blob?.size) throw new Error("导出文件为空，请重试");
         const period = from && to ? `${from}至${to}` : from ? `${from}起` : to ? `截至${to}` : "全部时间";
         const audience = params?.mine ? "-我的收益" : params?.user_id ? `-人员${params.user_id}` : "";
         downloadBlob(blob, `${REPORT_NAMES[name] ?? name}${audience}-${period}.csv`);
         appMessage.success("报表已导出");
       } catch (err) {
-        appMessage.error(normalizeError(err).message);
+        if (mounted.current && isCurrent()) appMessage.error(normalizeError(err).message);
       }
     });
   };

@@ -125,6 +125,11 @@ def test_switching_login_clears_previous_session_before_new_login_completes():
     Application.web_login(app)
     assert app.client is None
     assert app.login_generation == 1 and 'cleared selection' in events
+    events.clear()
+    previous = app.client = object()
+    app.web_bridge = object()
+    Application.web_login(app)
+    assert app.client is previous and 'bridge stopped' not in events and 'cleared selection' not in events
 
 
 def test_auto_sync_locks_login_fields_and_keeps_stop_available_while_busy():

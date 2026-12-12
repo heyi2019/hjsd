@@ -55,6 +55,7 @@ class Application(tk.Tk):
         self.sessions_account = None
         self.busy = False
         self.login_generation = 0
+        self.recovery_attempt = 0
         self.launch_server = server_from_launch(sys.argv[1:])
         self.pending_launch_server = None
         self.build()
@@ -94,11 +95,18 @@ class Application(tk.Tk):
                     return isinstance(result, dict) and result.get('username') == username
                 def done(valid):
                     if self.client is not client: return
-                    if valid: self.status.set('ERP 已登录，请返回网页连接助手。')
+                    if valid:
+                        if not self.web_bridge:
+                            self.start_web_bridge(client, username)
+                        self.status.set('ERP 已登录，请返回网页连接助手。')
                     else:
                         self.status.set('ERP 登录已失效，正在打开网页重新授权。')
                         self.after(0, self.web_login)
                 self.start(check, done, allow_auto=True)
+            return
+        if getattr(self, 'recovery_attempt', 0) and self.url.get() == server:
+            self.launch_server = server
+            self.status.set('ERP 暂时不可用，恢复后自动连接。')
             return
         self.url.set(server)
         self.status.set('正在打开 ERP 网页进行授权。')
@@ -344,6 +352,21 @@ class Application(tk.Tk):
             pass
         self.after(100, self.drain)
 
+    def schedule_recovery(self):
+        generation = self.login_generation
+        delay = min(30, 2 ** min(self.recovery_attempt, 5))
+        self.recovery_attempt += 1
+        self.status.set(f'ERP 暂时不可用，{delay} 秒后自动重连。')
+
+        def retry():
+            if generation != self.login_generation or self.client is not None:
+                return
+            if self.busy:
+                self.after(1000, retry)
+                return
+            self.restore_saved_login()
+        self.after(delay * 1000, retry)
+
     def restore_saved_login(self):
         if self.busy: return
         def action():
@@ -354,7 +377,10 @@ class Application(tk.Tk):
                 if self.launch_server and saved.get('server') != self.launch_server:
                     return None, None, '', True
                 try: restored = restore_login(vault, ErpClient)
-                except CollectorError as exc: return saved, None, str(exc), exc.code == 'auth_expired'
+                except CollectorError as exc:
+                    if exc.code == 'erp_unavailable':
+                        return saved, None, exc, False
+                    return saved, None, str(exc), exc.code == 'auth_expired'
                 return saved, restored, '', restored is None
             except CollectorError as exc:
                 return None, None, str(exc), False
@@ -364,6 +390,10 @@ class Application(tk.Tk):
                 self.url.set(saved.get('server', '')); self.user.set(saved.get('username', ''))
             elif self.launch_server:
                 self.url.set(self.launch_server)
+            if isinstance(error, CollectorError):
+                self.schedule_recovery()
+                return
+            self.recovery_attempt = 0
             if restored:
                 self.client = restored[0]; self.status.set('已恢复 ERP 登录。')
                 self.start_web_bridge(self.client, restored[1])
@@ -382,10 +412,10 @@ class Application(tk.Tk):
         if not server:
             self.status.set('请在 ERP 网页的「微信线索」点击「连接微信」。'); return
         self.auto_controller.stop('ERP 登录已更改，自动同步已停止。')
-        self.stop_web_bridge()
         self.login_generation += 1
-        self.client = None
-        self.account_changed()
+        if not getattr(self, 'web_bridge', None):
+            self.client = None
+            self.account_changed()
         self.status.set('请在打开的 ERP 网页确认连接采集助手。')
         def action():
             client = ErpClient(server)
@@ -394,6 +424,8 @@ class Application(tk.Tk):
             except CollectorError: saved = False
             return client, username, saved
         def done(result):
+            self.stop_web_bridge()
+            self.account_changed()
             self.client, username, saved = result
             self.user.set(username)
             self.status.set('ERP 网页授权成功，已安全保存登录状态。' if saved else 'ERP 网页授权成功，但系统凭据保存失败；下次需重新连接。')

@@ -134,6 +134,18 @@ def test_application_fills_saved_account_when_token_expired(monkeypatch):
     assert not hasattr(app.Application, 'toggle_manual_login')
     app.Application.web_login(fake)
     assert '连接微信' in fake.status.value
+    callbacks = []
+    fake.login_generation = 1
+    fake.after = lambda delay, callback: callbacks.append((delay, callback))
+    fake.restore_saved_login = lambda: callbacks.append('restored')
+    app.Application.schedule_recovery(fake)
+    assert callbacks[0][0] == 1000
+    callbacks.pop()[1]()
+    assert callbacks.pop() == 'restored'
+    app.Application.schedule_recovery(fake)
+    fake.login_generation += 1
+    callbacks.pop()[1]()
+    assert callbacks == []
 
 
 def test_macos_protocol_registration_preserves_existing_plist(tmp_path):

@@ -78,11 +78,20 @@ class WebBridge:
             def do_OPTIONS(self):
                 if self.allowed(): self.respond(200, {})
 
+            def connection_error(self, exc):
+                if exc.code == 'auth_expired':
+                    return self.respond(401, {'error': '助手授权已过期，请点击「连接微信」重新授权'})
+                if exc.code == 'erp_unavailable':
+                    return self.respond(503, {'error': 'ERP 暂时不可用，请检查网络或稍后重试'})
+                return self.respond(400, {'error': str(exc)})
+
             def do_GET(self):
                 if not self.allowed(): return
                 if self.path != '/status': return self.respond(404, {'error': '未找到'})
                 try:
                     proof = bridge.client.request('/wechat/bridge-proof', {'challenge': bridge.challenge})['proof']
+                except CollectorError as exc:
+                    return self.connection_error(exc)
                 except Exception:
                     return self.respond(503, {'error': '助手登录不可用'})
                 self.respond(200, {'challenge': bridge.challenge, 'proof': proof})
@@ -120,7 +129,7 @@ class WebBridge:
                     bridge.client.validate()
                     result = bridge.dispatch(payload['command'], payload['data'])
                 except CollectorError as exc:
-                    return self.respond(400, {'error': str(exc)})
+                    return self.connection_error(exc)
                 except Exception:
                     return self.respond(400, {'error': '操作失败，请检查助手状态'})
                 self.respond(200, result)

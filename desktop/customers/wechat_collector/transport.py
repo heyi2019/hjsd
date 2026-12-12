@@ -56,11 +56,13 @@ class ErpClient:
         data = None if method == 'GET' else json.dumps(payload or {}, ensure_ascii=False).encode()
         request = Request(self.server + '/api' + path, data=data, headers=headers, method=method)
         try:
-            with urlopen(request, timeout=180) as response:
+            with urlopen(request, timeout=4 if path in ('/auth/me', '/wechat/bridge-proof') else 180) as response:
                 return json.load(response)
         except HTTPError as exc:
             if exc.code == 401 and path != '/auth/login':
                 raise CollectorError('ERP 登录已过期，请重新登录', code='auth_expired') from exc
+            if exc.code in (502, 503, 504):
+                raise CollectorError('ERP 服务暂时不可用', code='erp_unavailable') from exc
             if exc.code == 409 and path == '/wechat/batch-analyses':
                 try:
                     body = json.loads(exc.read(65536))
@@ -69,8 +71,8 @@ class ErpClient:
                 if isinstance(body, dict) and body.get('code') == 'WECHAT_ANALYSIS_IN_PROGRESS':
                     raise CollectorError('该会话已有未完成分析，请使用“恢复未完成分析”', code='analysis_in_progress') from exc
             raise CollectorError(f'ERP 请求失败（HTTP {exc.code}），请检查账号及同步状态') from exc
-        except (URLError, TimeoutError, ValueError) as exc:
-            raise CollectorError('ERP 连接失败，请检查网络或服务地址') from exc
+        except (OSError, ValueError) as exc:
+            raise CollectorError('ERP 连接失败，请检查网络或服务地址', code='erp_unavailable') from exc
 
     def get(self, path):
         return self.request(path, method="GET")

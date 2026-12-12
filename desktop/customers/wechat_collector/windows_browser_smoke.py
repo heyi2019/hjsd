@@ -34,6 +34,8 @@ def main(executable):
     import winreg
 
     app = Path(executable).resolve(strict=True)
+    offline = threading.Event()
+    rejected = threading.Event()
     visited = threading.Event()
     page_loaded = threading.Event()
     # CI runners may lack an interactive default browser. Only the test app
@@ -66,6 +68,10 @@ def main(executable):
             self.rfile.read(int(self.headers.get('Content-Length', '0')))
             self.respond_api(urlsplit(self.path).path)
         def respond_api(self, path):
+            if offline.is_set() and path == '/api/auth/me':
+                rejected.set()
+                self.send_error(503)
+                return
             value = mock_erp_response(path)
             if value is None: self.send_error(404); return
             body = json.dumps(value).encode()
@@ -110,6 +116,19 @@ def main(executable):
         req = Request('http://127.0.0.1:28761/bind', data=b'{"code":"synthetic-code"}', headers={'Origin': origin, 'Content-Type': 'application/json'})
         with urlopen(req, timeout=5) as response: bound = json.load(response)
         if not bound.get('session'): raise RuntimeError('网页未能绑定已登录的助手')
+        from urllib.error import HTTPError
+        check = Request('http://127.0.0.1:28761/command', data=b'{"command":"version","data":{}}',
+                        headers={'Origin': origin, 'X-Collector-Session': bound['session'], 'Content-Type': 'application/json'})
+        offline.set()
+        try:
+            with urlopen(check, timeout=5):
+                raise RuntimeError('ERP 离线时不应放行指令')
+        except HTTPError as exc:
+            if exc.code != 503: raise
+        offline.clear()
+        with urlopen(check, timeout=5) as response:
+            if not json.load(response).get('version'): raise RuntimeError('原会话未恢复')
+        print('Windows ERP 短暂断线后原会话恢复通过')
         owner = subprocess.check_output([
             'pwsh', '-NoProfile', '-Command',
             '(Get-NetTCPConnection -State Listen -LocalPort 28761).OwningProcess'
@@ -124,7 +143,12 @@ def main(executable):
             except OSError: break
             time.sleep(.2)
         else: raise RuntimeError('旧助手进程未退出')
+        rejected.clear()
+        offline.set()
         process = subprocess.Popen([str(app)], env=environment)
+        if not rejected.wait(20): raise RuntimeError('未触发启动时离线测试')
+        time.sleep(.5)
+        offline.clear()
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
             try:

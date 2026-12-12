@@ -93,6 +93,8 @@ def main(executable):
         origin = f'http://127.0.0.1:{server.server_port}'
         os.startfile('yiyouxuan-wechat://open?server=' + quote(origin, safe=''))
         if not visited.wait(90):
+            trace = Path(os.environ['LOCALAPPDATA']) / 'collector-smoke.log'
+            if trace.exists(): print(trace.read_text())
             print('助手存活', process.poll() is None, '请求待处理', (lock.parent / 'pending.url').exists(),
                   '浏览器启动', profile.exists(), '授权页已访问', page_loaded.is_set())
             raise RuntimeError('网页唤起助手后，未检测到有效的 ERP 授权页')

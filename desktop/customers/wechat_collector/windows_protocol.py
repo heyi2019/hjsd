@@ -19,6 +19,14 @@ def register_protocol(executable, registry=None):
             registry.CloseKey(key)
 
 
+def trace_launch(stage):
+    import os
+    from pathlib import Path
+    if os.getenv('GITHUB_ACTIONS') == 'true':
+        with (Path(os.environ['LOCALAPPDATA']) / 'collector-smoke.log').open('a') as log:
+            print(stage, file=log)
+
+
 class WindowsLaunchInbox:
     """同一 Windows 用户仅运行一个助手，后续唤起只传递网页协议地址。"""
 
@@ -34,6 +42,7 @@ class WindowsLaunchInbox:
         from pathlib import Path
         from desktop.customers.wechat_collector.login_session import server_from_launch
 
+        trace_launch('protocol' if server_from_launch(arguments) else 'invalid' if arguments else 'standalone')
         self.directory.mkdir(parents=True, exist_ok=True)
         self.lock = (self.directory / 'instance.lock').open('a+b')
         self.lock.seek(0)
@@ -47,6 +56,7 @@ class WindowsLaunchInbox:
                 url = next(arg for arg in arguments if arg.startswith('yiyouxuan-wechat:'))
                 with NamedTemporaryFile(dir=self.directory, delete=False) as message:
                     message.write(url.encode('utf-8'))
+                trace_launch('forward')
                 Path(message.name).replace(self.pending)
             return False
         self.pending.unlink(missing_ok=True)
@@ -64,5 +74,6 @@ class WindowsLaunchInbox:
             with active.open('rb') as stream:
                 url = stream.read(2049).decode('utf-8', errors='replace')
             active.unlink()
+            trace_launch('received')
             window.handle_open_url(url)
         window.after(250, self.poll, window)

@@ -47,7 +47,7 @@ def server_from_launch(arguments):
     try:
         link = urlsplit(candidates[0])
         params = parse_qs(link.query, strict_parsing=True, max_num_fields=1)
-        if link.scheme != 'yiyouxuan-wechat' or link.netloc != 'open' or link.path or link.fragment or set(params) != {'server'} or len(params['server']) != 1:
+        if link.scheme != 'yiyouxuan-wechat' or link.netloc != 'open' or link.path not in ('', '/') or link.fragment or set(params) != {'server'} or len(params['server']) != 1:
             return None
         return validate_server_url(params['server'][0])
     except (CollectorError, ValueError):

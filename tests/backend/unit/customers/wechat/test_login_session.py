@@ -161,6 +161,8 @@ def test_web_launch_accepts_only_valid_server_origin_without_credentials():
     assert mock_erp_response('/api/missing') is None
     assert server_from_launch(['yiyouxuan-wechat://open?server=https%3A%2F%2Ferp.example.com']) == 'https://erp.example.com'
     assert server_from_launch(['yiyouxuan-wechat://open?server=http%3A%2F%2Flocalhost%3A5188']) == 'http://localhost:5188'
+    assert server_from_launch(['yiyouxuan-wechat://open/?server=https%3A%2F%2Ferp.example.com']) == 'https://erp.example.com'
+    assert server_from_launch(['yiyouxuan-wechat://open/other?server=https://erp.example.com']) is None
     for argument in ['yiyouxuan-wechat://open?server=http%3A%2F%2Fevil.example.com',
                      'yiyouxuan-wechat://open?server=https%3A%2F%2Fuser%3Apass%40example.com',
                      'yiyouxuan-wechat://open?server=https%3A%2F%2Fexample.com%2Fsecret',

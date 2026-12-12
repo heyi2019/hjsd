@@ -1,11 +1,11 @@
-.profit-trend svg {
+.profit-trend > svg {
   display: block;
   width: 100%;
   height: 180px;
   overflow: visible;
 }
 
-.profit-trend svg text {
+.profit-trend > svg text {
   fill: var(--color-text-secondary);
   font-size: 12px;
 }

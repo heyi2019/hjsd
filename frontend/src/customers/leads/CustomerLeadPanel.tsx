@@ -1,14 +1,13 @@
-import { MemoryRouter, useInRouterContext, useLocation, useMatch } from "react-router-dom";
+import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/H5PartyList";
 import { H5LeadDetail } from "@h5/customers/H5LeadDetail";
-import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { columnKey } from "../../shared/lib/listColumns";
 import { h5CustomerColumns } from "@h5/customers/h5CustomerColumns";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
-import { SearchInput } from "../../shared/ui/SearchInput";
+import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { Button, Checkbox, Form, Input, Space, Typography } from "antd";
@@ -37,11 +36,7 @@ export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
   return routed ? <CustomerLeadPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CustomerLeadPanelContent {...props} /></MemoryRouter>;
 }
 function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreatedPeriod, createdPicker }: CustomerLeadPanelProps) {
-  const mobile = useH5Viewport();
-  const match = useMatch("/customers/leads/:id");
-  const location = useLocation();
-  const openH5 = useH5ListNavigation(mobile ? match?.pathname : undefined);
-  const h5Id = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
+  const { mobile, openH5, h5Id, parent } = useH5CustomerNavigation("leads");
   const [detailRevision, setDetailRevision] = useState(0);
   const { can } = useSession();
   const canActOnLead = can("customer.create") || can("customer.update");
@@ -121,10 +116,9 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         </>
       }
       primaryControl={
-        <SearchInput type="search" className="ui-filter-search" aria-label="搜索客户需求" maxLength={128} allowClear value={searchInput}
+        <CustomerListSearch type="search" aria-label="搜索客户需求" maxLength={128} value={searchInput}
           placeholder="搜索需求编号 / 客户 / 需求目标"
-          onChange={(event) => { setSearchInput(event.target.value); if (!event.target.value) { setKeyword(""); setPage(1); } }}
-          onSearch={(value) => { setKeyword(value); setPage(1); }} />
+          setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
       }
       filters={
         <>
@@ -158,7 +152,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       />
       )}
     </ListPanelCard></div>
-    {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={location.state?.h5Parent ?? `/customers${location.search}`} fieldDefs={Object.values(config).filter((field) => field.is_custom)}
+    {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent} fieldDefs={Object.values(config).filter((field) => field.is_custom)}
       actions={leadActions} />}
     {createOpen ? <BusinessActionModal
       h5Card

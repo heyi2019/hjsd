@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
+import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { leadsApi } from "../../shared/api/customers.api";
 import type { Lead, LeadSummary } from "../../shared/api/types/customers";
@@ -69,25 +70,10 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     }
   }, [keyword, createdPeriod?.from, createdPeriod?.to, summaryRequest, mounted]);
 
-  const latestLoad = useRef<() => Promise<void>>(async () => {});
-  latestLoad.current = async () => { if (active) await Promise.all([loadList(), loadSummary()]); };
-  const load = useCallback(() => latestLoad.current(), []);
   const resetKey = JSON.stringify([createdPeriod?.from, createdPeriod?.to]);
-  const previousResetKey = useRef(resetKey);
-  useEffect(() => {
-    if (!active) return;
-    if (previousResetKey.current !== resetKey) {
-      previousResetKey.current = resetKey;
-      if (page !== 1) { setPage(1); return; }
-    }
-    void loadList();
-    return listRequest.invalidate;
-  }, [active, loadList, page, resetKey, listRequest]);
-  useEffect(() => {
-    if (!active) return;
-    void loadSummary();
-    return summaryRequest.invalidate;
-  }, [active, loadSummary, summaryRequest]);
+  const load = useCustomerListRefresh({
+    active, resetKey, page, setPage, loadList, loadSummary, listRequest, summaryRequest,
+  });
 
   return {
     rows, total, summary, loading, summaryLoading, error, summaryError,

@@ -1,13 +1,11 @@
 import { useMemo } from "react";
-import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/H5PartyList";
-import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { columnKey } from "../../shared/lib/listColumns";
 import { partyDetailPath } from "../../shared/lib/partyNavigation";
 import { h5CustomerColumns } from "@h5/customers/h5CustomerColumns";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { SearchInput } from "../../shared/ui/SearchInput";
+import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 import { SearchOutlined } from "@ant-design/icons";
@@ -25,13 +23,8 @@ import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
 import { Button } from "antd";
 
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, onClearCreatedPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode }) {
-  const mobile = useH5Viewport();
+  const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("profiles");
   const { username } = useSession();
-  const match = useMatch("/customers/profiles/:id");
-  const location = useLocation();
-  const navigate = useNavigate();
-  const openH5 = useH5ListNavigation(mobile ? match?.pathname : undefined);
-  const h5Id = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
   const h5Selection = useMemo(() => h5Id ? { id: h5Id } : null, [h5Id]);
   const {
     rows, total, summary, summaryLoading, summaryError, error, loading,
@@ -44,7 +37,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
     closeDetail, clearActionError, columns, createOpen, customerStatusOptions,
     creatorOptions, detailSelection, editForm, editTarget, fieldConfigResource, fieldDefs, form,
     mergeTarget, requestEdit, setCreateOpen, submitCreate, submitEdit, write,
-  } = useCustomerController({ active, focusId, load, h5Detail: Boolean(h5Selection), onStatusChanged: () => { if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true }); } });
+  } = useCustomerController({ active, focusId, load, h5Detail: Boolean(h5Selection), onStatusChanged: returnToList });
   const newThisMonthCount = summary?.month_count;
   const newTodayCount = summary?.today_count;
   const initialLoading = rows === null && !error && (active || waitingForPeriod);
@@ -68,8 +61,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           </>
         }
         primaryControl={
-          <SearchInput
-            className="ui-filter-search"
+          <CustomerListSearch
             aria-label="搜索客户"
             enterButton={(
               <PermissionGate permission="customer.read">
@@ -77,20 +69,8 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
               </PermissionGate>
             )}
             value={searchInput}
-            allowClear
             placeholder="搜索客户编号 / 名字 / 手机 / 微信 / QQ"
-            onChange={(event) => {
-              setSearchInput(event.target.value);
-              if (!event.target.value) {
-                setKeyword("");
-                setPage(1);
-              }
-            }}
-            onSearch={(value) => {
-              setKeyword(value);
-              setPage(1);
-            }}
-          />
+            setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
         }
         filters={
           <>
@@ -190,17 +170,17 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         selection={h5Selection ?? detailSelection}
         inline={Boolean(h5Selection)}
         renderActions={(row) => columns.find((column) => column.key === "actions")?.render?.(undefined, row, 0) as ReactNode}
-        parent={location.state?.h5Parent ?? `/customers${location.search}`}
+        parent={parent}
         fieldDefs={fieldDefs}
         fieldConfigResource={fieldConfigResource}
         onClose={closeDetail}
-        onRequestEdit={(row) => { if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true }); requestEdit(row); }}
+        onRequestEdit={(row) => { returnToList(); requestEdit(row); }}
       />
       <CustomerMergeModal
         mergeTarget={mergeTarget}
         write={write}
         onCancel={cancelMerge}
-        onMerged={async () => { await load(); if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true }); }}
+        onMerged={async () => { await load(); returnToList(); }}
       />
     </>
   );

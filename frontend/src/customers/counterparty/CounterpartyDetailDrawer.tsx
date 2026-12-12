@@ -81,7 +81,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             <Descriptions.Item label="微信">{detailData.wechat || "-"}</Descriptions.Item>
             <Descriptions.Item label="QQ">{detailData.qq || "-"}</Descriptions.Item>
             <Descriptions.Item label="状态"><StatusTag status={detailData.status} optionSet="COUNTERPARTY_STATUS" /></Descriptions.Item>
-            <Descriptions.Item label="创建操作人" span={inline ? 1 : mobile ? 1 : 2}>{operatorDisplayName(detailData.creator_display_name)}</Descriptions.Item>
+            <Descriptions.Item label="创建操作人">{operatorDisplayName(detailData.creator_display_name)}</Descriptions.Item>
             <Descriptions.Item label="备注" span={inline ? 2 : mobile ? 1 : 2}>{detailData.note || "-"}</Descriptions.Item>
           </Descriptions>
           {detailData.overview ? (

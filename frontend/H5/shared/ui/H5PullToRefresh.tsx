@@ -1,5 +1,5 @@
 import { LoadingOutlined } from "@ant-design/icons";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { usePullToRefresh } from "@h5/shared/hooks/usePullToRefresh";
 import "./H5PullToRefresh.css";
 
@@ -28,11 +28,15 @@ export function H5PullToRefresh({ onRefresh, disabled, children }: {
     onRefresh: onRefresh ?? noop, disabled: disabled || !onRefresh, threshold: RELEASE_THRESHOLD,
   });
   const height = refreshing ? INDICATOR_HEIGHT : pullDistance;
+  const indicatorRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    indicatorRef.current?.style.setProperty("--h5-pull-distance", `${height}px`);
+  }, [height]);
   const ready = !refreshing && pullDistance >= RELEASE_THRESHOLD;
 
   return (
     <div ref={containerRef} className="h5-ptr">
-      <div className="h5-ptr__indicator" style={{ height }} aria-hidden>
+      <div className="h5-ptr__indicator" ref={indicatorRef} aria-hidden>
         <span className="h5-ptr__label">
           {refreshing ? (
             <><LoadingOutlined spin /> 刷新中…</>

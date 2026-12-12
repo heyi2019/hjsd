@@ -1,14 +1,13 @@
 import { useMemo } from "react";
-import { MemoryRouter, useInRouterContext, useLocation, useMatch, useNavigate } from "react-router-dom";
+import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/H5PartyList";
-import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { columnKey } from "../../shared/lib/listColumns";
 import { partyDetailPath } from "../../shared/lib/partyNavigation";
 import { h5CustomerColumns } from "@h5/customers/h5CustomerColumns";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
-import { SearchInput } from "../../shared/ui/SearchInput";
+import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 import { Button, Space, Typography } from "antd";
@@ -20,8 +19,7 @@ import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
-import { DataTable, ErrorBanner, ConfirmButton, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
-import { MoneyText } from "../../shared/ui/MoneyText";
+import { MoneyText, DataTable, ErrorBanner, ConfirmButton, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
@@ -35,12 +33,7 @@ export function CounterpartyPanel(props: CounterpartyPanelProps) {
   return routed ? <CounterpartyPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CounterpartyPanelContent {...props} /></MemoryRouter>;
 }
 function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onClearCreatedPeriod, createdPicker }: CounterpartyPanelProps) {
-  const mobile = useH5Viewport();
-  const match = useMatch("/customers/counterparties/:id");
-  const location = useLocation();
-  const navigate = useNavigate();
-  const openH5 = useH5ListNavigation(mobile ? match?.pathname : undefined);
-  const h5Id = mobile && match && Number.isSafeInteger(Number(match.params.id)) && Number(match.params.id) > 0 ? Number(match.params.id) : undefined;
+  const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("counterparties");
   const h5Selection = useMemo(() => h5Id ? { id: h5Id } : null, [h5Id]);
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS");
@@ -119,7 +112,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
               await counterpartiesApi.setStatus(row.id, row.status !== "ACTIVE");
               appMessage.success(row.status === "ACTIVE" ? "合作方已拉黑，历史关系保留" : "合作方已解除拉黑");
               await load();
-              if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true });
+              returnToList();
             }}
           >
             {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
@@ -149,10 +142,9 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           <ErrorBanner error={error ?? countsError} onRetry={() => void load()} retrying={loading} />
         }
         primaryControl={
-          <SearchInput type="search" className="ui-filter-search" aria-label="搜索合作方" maxLength={128} allowClear value={searchInput}
+          <CustomerListSearch type="search" aria-label="搜索合作方" maxLength={128} value={searchInput}
             placeholder="搜索合作方编号 / 名称 / 联系方式"
-            onChange={(event) => { setSearchInput(event.target.value); if (!event.target.value) { setKeyword(""); setPage(1); } }}
-            onSearch={(value) => { setKeyword(value); setPage(1); }} />
+            setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
         }
         filters={
           <>
@@ -194,18 +186,18 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         listError={Boolean(error)}
         onCloseCreate={() => setOpen(false)}
         onCloseEdit={() => setEditTarget(null)}
-        onSaved={async () => { await load(); if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true }); }}
+        onSaved={async () => { await load(); returnToList(); }}
       />
 
       <CounterpartyDetailDrawer
         selection={h5Selection ?? detailSelection}
         inline={Boolean(h5Selection)}
         renderActions={(row) => columns.find((column) => column.key === "actions")?.render?.(undefined, row, 0) as ReactNode}
-        parent={location.state?.h5Parent ?? `/customers${location.search}`}
+        parent={parent}
         fieldDefs={fieldDefs}
         fieldConfigResource={fieldConfigResource}
         onClose={() => setDetailSelection(null)}
-        onRequestEdit={(target) => { if (h5Selection) navigate(location.state?.h5Parent ?? `/customers${location.search}`, { replace: true }); setDetailSelection(null); setEditTarget(target); }}
+        onRequestEdit={(target) => { returnToList(); setDetailSelection(null); setEditTarget(target); }}
       />
     </>
   );

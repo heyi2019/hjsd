@@ -2,6 +2,7 @@ import { Form } from "antd";
 import { useState } from "react";
 import { depositsApi } from "../../shared/api/deposits.api";
 import type { Deposit } from "../../shared/api/types/finance";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { today } from "../../shared/lib/format";
@@ -20,6 +21,8 @@ export function useDepositSettlementActions({ load, write }: {
   const [lossTarget, setLossTarget] = useState<Deposit | null>(null);
   const [returnForm] = Form.useForm();
   const [lossForm] = Form.useForm();
+  const submitReturnSession = useRequestSession(returnTarget?.id);
+  const submitLossSession = useRequestSession(lossTarget?.id);
 
   const openReturn = (target: Deposit) => {
     returnDraft.reset();
@@ -36,6 +39,7 @@ export function useDepositSettlementActions({ load, write }: {
   const submitReturn = async (values: Record<string, unknown>) => {
     if (!returnTarget) return;
     const targetId = returnTarget.id;
+    const token = submitReturnSession.current();
     await write.run(async () => {
       const formExtra = mergeFormExtra(values.form_extra);
       await depositsApi.release(targetId, {
@@ -44,6 +48,7 @@ export function useDepositSettlementActions({ load, write }: {
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
       }, returnDraft.get().key);
+      if (!submitReturnSession.isCurrent(token)) return;
       appMessage.success("押金释放已登记");
       setReturnTarget(null);
       returnForm.resetFields();
@@ -54,6 +59,7 @@ export function useDepositSettlementActions({ load, write }: {
   const submitLoss = async (values: Record<string, unknown>) => {
     if (!lossTarget) return;
     const targetId = lossTarget.id;
+    const token = submitLossSession.current();
     await write.run(async () => {
       const formExtra = mergeFormExtra(values.form_extra);
       await depositsApi.loss(targetId, {
@@ -64,6 +70,7 @@ export function useDepositSettlementActions({ load, write }: {
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
       }, lossDraft.get().key);
+      if (!submitLossSession.isCurrent(token)) return;
       appMessage.success("押金损失已登记");
       setLossTarget(null);
       lossForm.resetFields();

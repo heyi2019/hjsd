@@ -36,10 +36,10 @@ import { StudioDeleteModal } from "./StudioDeleteModal";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
 export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
-  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, loadRef } = useStudioLedger(periodState, ctrl?.active ?? true);
+  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent } = useStudioLedger(periodState, ctrl?.active ?? true);
   const expenseHistory = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
   const incomeHistory = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET);
-  const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: () => loadRef.current(), refreshFunds: ctrl?.load });
+  const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: reloadCurrent, refreshFunds: ctrl?.load });
   const { registerOpen, registerForm, write, openRegister, openEdit } = actions;
   const deleteActions = useStudioDeleteActions({ write, refreshAfterWrite: actions.refreshAfterWrite });
   const { deleteTarget, openDelete } = deleteActions;

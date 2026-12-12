@@ -1,6 +1,7 @@
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
 import type { Cashflow } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
@@ -8,7 +9,7 @@ import { STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEM_SET } from "../../shared/li
 import { isDecimalString } from "../../shared/lib/money";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
 import type { PeriodState } from "../../shared/state/businessPeriod";
-import { useMountedRef } from "../../shared/hooks/useMountedRef";
+import { useActiveReload } from "../../shared/reload/useActiveReload";
 
 export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const [sortDesc, setSortDesc] = useState(true);
@@ -24,9 +25,8 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NormalizedError | null>(null);
   const [retrying, setRetrying] = useState(false);
-  const mounted = useMountedRef();
   const retryInFlight = useRef(false);
-  const retrySequence = useRef(0);
+  const retrySequence = useLatestRequest();
 
   const [category, setCategory] = useState<string | undefined>(undefined);
 
@@ -73,13 +73,10 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
       if (loadSeqRef.isCurrent(seq)) setLoading(false);
     }
   }, [category, from, to, filterKey, page, pageSize, sortDesc]);
-  const loadRef = useRef(load);
-  const reloadReady = useRef(false);
-  useLayoutEffect(() => { reloadReady.current = active && periodState.ready; }, [active, periodState.ready]);
-  loadRef.current = () => mounted.current && reloadReady.current ? load() : Promise.resolve();
+  const reloadCurrent = useActiveReload(load, active && periodState.ready);
 
   useEffect(() => {
-    retrySequence.current += 1;
+    retrySequence.invalidate();
     retryInFlight.current = false;
     setRetrying(false);
     if (periodState.ready && active) {
@@ -89,17 +86,17 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
     return () => { loadSeqRef.invalidate(); };
   }, [load, periodState.ready, active]);
 
-  useEffect(() => () => { retrySequence.current += 1; }, []);
+  useEffect(() => () => { retrySequence.invalidate(); }, []);
 
   const retry = useCallback(() => {
     if (retryInFlight.current) return;
     retryInFlight.current = true;
-    const request = ++retrySequence.current;
+    const request = retrySequence.start();
     setRetrying(true);
     if (expenseResource.error) expenseResource.retry();
     if (incomeResource.error) incomeResource.retry();
     void load().finally(() => {
-      if (request !== retrySequence.current) return;
+      if (!retrySequence.isCurrent(request)) return;
       retryInFlight.current = false;
       setRetrying(false);
     });
@@ -109,5 +106,5 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const waitingForOptions = periodState.ready && active && (expenseResource.options === null || incomeResource.options === null);
   return { sortDesc, setSortDesc, flows: summary?.items ?? [], summary, expenseItems: expenseResource.options ?? [], incomeItems: incomeResource.options ?? [],
     loading: !combinedError && (loading || expenseResource.loading || incomeResource.loading || waitingForOptions), error: combinedError,
-    category, setCategory, onPageChange, page, pageSize, retry, retrying, loadRef };
+    category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent };
 }

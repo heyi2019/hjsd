@@ -1,4 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { Form } from "antd";
+import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useReconciliationActions } from "@/finance/reconciliation/useReconciliationActions";
+import { reconciliationsApi } from "@/shared/api/reconciliations.api";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { pools, reconciliationRows, ui } from "@fixtures/financePageSetup";
@@ -25,6 +29,25 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金对账", () => {
+  it.each(["对账", "核销"])("%s提交后离开资金中心，旧操作完成时不再刷新页面", async (action) => {
+    const load = vi.fn().mockResolvedValue(undefined);
+    if (action === "对账") vi.mocked(reconciliationsApi.create).mockResolvedValueOnce({ auto_matched: true } as never);
+    else vi.mocked(reconciliationsApi.resolve).mockResolvedValueOnce({} as never);
+    const { result, unmount } = renderHook(() => useReconciliationActions({ write: useAsyncAction(), load, reconciliations: [] }));
+    render(<><Form form={result.current.reconciliationForm} /><Form form={result.current.resolveForm} /></>);
+    act(() => action === "对账" ? result.current.openReconciliation() : result.current.setResolveTarget({ id: 7 } as never));
+    let task!: Promise<void>;
+    act(() => {
+      task = action === "对账"
+        ? result.current.submitReconciliation({ pool_id: 1, reconciled_on: "2026-12-01", statement_balance: "10" }, vi.fn())
+        : result.current.resolveReconciliation({ reason: "已核对" });
+    });
+    expect(action === "对账" ? reconciliationsApi.create : reconciliationsApi.resolve).toHaveBeenCalledTimes(1);
+    unmount();
+    await task;
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("新增对账带出默认账户", async () => {
     vi.mocked(poolsApi.list).mockResolvedValue(pools.map((pool) => ({ ...pool, is_default: pool.id === 2 })));
     renderLight(<FinancePage />, { user: "admin" });

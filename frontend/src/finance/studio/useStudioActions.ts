@@ -2,6 +2,7 @@ import { Form } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
+import { captureApiSession } from "../../shared/api/client";
 import { cashflowsApi } from "../../shared/api/cashflows.api";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { today } from "../../shared/lib/format";
@@ -47,6 +48,7 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
     }
     const direction = values.direction;
     const editing = editTarget;
+    const isCurrent = captureApiSession();
     await write.run(async () => {
       if (direction !== "IN" && direction !== "OUT") throw new Error("请选择有效的资金流向");
       const payload = {
@@ -68,13 +70,14 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
       } else {
         await cashflowsApi.create(payload, idempotency.get().key);
       }
-      if (!mounted.current) return;
+      if (!mounted.current || !isCurrent()) return;
       appMessage.success(editing ? "工作室收支已更新" : direction === "OUT" ? "支出已登记" : "收入已登记");
       setRegisterOpen(false);
       setEditTarget(null);
       registerForm.resetFields();
       refreshAfterWrite("工作室收支已保存，但刷新失败，请手动刷新");
-      const warnAfterSave = () => { if (mounted.current) appMessage.warning("工作室收支已保存，但后续处理失败，请手动刷新"); };
+      // 快捷登记完成后会关闭弹窗，同一登录会话仍需收到后续处理失败提示。
+      const warnAfterSave = () => { if (isCurrent()) appMessage.warning("工作室收支已保存，但后续处理失败，请手动刷新"); };
       try {
         const result = onSaved?.();
         if (result) void Promise.resolve(result).catch(warnAfterSave);

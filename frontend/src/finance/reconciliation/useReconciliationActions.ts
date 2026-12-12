@@ -4,6 +4,7 @@ import { appMessage } from "../../shared/ui/appFeedback";
 import { reconciliationsApi } from "../../shared/api/reconciliations.api";
 import { normalizeError } from "../../shared/api/client";
 import type { Reconciliation } from "../../shared/api/types/finance";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
@@ -21,6 +22,8 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
   const [resolveTarget, setResolveTarget] = useState<Reconciliation | null>(null);
   const [reconciliationForm] = Form.useForm();
   const [resolveForm] = Form.useForm();
+  const submitReconciliationSession = useRequestSession(reconciliationOpen);
+  const resolveReconciliationSession = useRequestSession(resolveTarget?.id);
 
   const openReconciliation = () => {
     reconciliationForm.setFieldsValue({ reconciled_on: today() });
@@ -39,6 +42,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
       return;
     }
 
+    const token = submitReconciliationSession.current();
     await write.run(async () => {
       const formExtra = mergeFormExtra(values.form_extra);
       const result = await reconciliationsApi.create({
@@ -51,9 +55,10 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
         operator_user_ids: values.operator_user_ids as number[] | undefined,
       }).catch((error: unknown) => {
         const { code, details } = normalizeError(error);
-        if (code === "VALIDATION_ERROR" && details?.field === "reason") onReasonError();
+        if (submitReconciliationSession.isCurrent(token) && code === "VALIDATION_ERROR" && details?.field === "reason") onReasonError();
         throw error;
       });
+      if (!submitReconciliationSession.isCurrent(token)) return;
       appMessage.success(result.auto_matched ? "资金账户余额已对平" : "对账记录已提交");
       setReconciliationOpen(false);
       reconciliationForm.resetFields();
@@ -64,10 +69,12 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
   const resolveReconciliation = async (values: Record<string, unknown>) => {
     if (!resolveTarget) return;
     const targetId = resolveTarget.id;
+    const token = resolveReconciliationSession.current();
     await write.run(async () => {
       const formExtra = mergeFormExtra(values.form_extra);
       await reconciliationsApi.resolve(targetId, values.reason as string, values.operator_user_ids as number[] | undefined,
         Object.keys(formExtra).length ? formExtra : undefined);
+      if (!resolveReconciliationSession.isCurrent(token)) return;
       appMessage.success("对账差异已核销");
       setResolveTarget(null);
       resolveForm.resetFields();

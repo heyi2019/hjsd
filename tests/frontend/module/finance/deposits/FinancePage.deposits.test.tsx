@@ -158,6 +158,24 @@ describe("FinancePage：押金占用", () => {
     expect(await within(dialog).findByText("占用金额必须大于 0")).toBeVisible();
     expect(depositsApi.create).not.toHaveBeenCalled();
   });
+  it.each(["释放", "损失"])("押金%s提交后离开资金中心，旧操作完成时不再刷新页面", async (action) => {
+    const load = vi.fn().mockResolvedValue(undefined);
+    if (action === "释放") vi.mocked(depositsApi.release).mockResolvedValueOnce({} as never);
+    else vi.mocked(depositsApi.loss).mockResolvedValueOnce({} as never);
+    const { result, unmount } = renderHook(() => useDepositSettlementActions({ write: useAsyncAction(), load }));
+    render(<><Form form={result.current.returnForm} /><Form form={result.current.lossForm} /></>);
+    act(() => action === "释放" ? result.current.openReturn(deposits[0] as never) : result.current.openLoss(deposits[0] as never));
+    let task!: Promise<void>;
+    act(() => {
+      task = action === "释放" ? result.current.submitReturn({ amount: "10", released_on: "2026-12-01" })
+        : result.current.submitLoss({ amount: "10", lost_on: "2026-12-01", category: "其他", reason: "部分损失" });
+    });
+    expect(action === "释放" ? depositsApi.release : depositsApi.loss).toHaveBeenCalledTimes(1);
+    unmount();
+    await task;
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it.each(["释放", "损失"] as const)("押金%s已保存后刷新失败不误报写入失败", async (action) => {
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
     vi.mocked(depositsApi.release).mockResolvedValue({} as never);

@@ -1,5 +1,6 @@
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
+import { assertPageResponse } from "@/shared/lib/pageResponse";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { cashflowsApi } from "../../shared/api/cashflows.api";
@@ -96,9 +97,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
         offset: (requestedPage.page - 1) * requestedPage.pageSize,
       });
       if (!mounted.current || !cashflowListRequestRef.isCurrent(listRequestId)) return;
-      if (!result || !Array.isArray(result.items) || !Number.isSafeInteger(result.total) || result.total < 0) {
-        throw new Error("资金流水数据不完整，请重新加载");
-      }
+      assertPageResponse(result, "资金流水数据不完整，请重新加载");
       if (!isDecimalString(result.total_in) || !isDecimalString(result.total_out)) {
         throw new Error("资金流水汇总数据不完整，请重新加载");
       }

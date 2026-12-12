@@ -44,6 +44,31 @@ test("设置中下载订单模板并预检导入，重复订单可跳过", async
   await expect(page.getByText(/导入完成：新建 0，更新 0，跳过 1/)).toBeVisible();
 });
 
+test("订单预览直接编辑账号和回收价后确认入库", async ({ page, request }) => {
+  const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
+  const headers = { "X-Dev-User": "admin" };
+  const account = `00${Date.now()}`;
+  await page.goto("/#/settings");
+  await page.getByRole("tab", { name: "订单导入" }).click();
+  await page.getByLabel("选择订单文件").setInputFiles({
+    name: "待补价订单.csv", mimeType: "text/csv",
+    buffer: Buffer.from("业务类型,入库时间,入库操作人,游戏账号/产品,回收价\n回收,2026-10-17,admin,待改,\n"),
+  });
+  await page.getByRole("button", { name: "预检文件" }).click();
+  await expect(page.getByText("请填写回收价")).toBeVisible();
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("游戏账号/产品").fill(account);
+  await dialog.getByLabel("回收价").fill("123.45");
+  await dialog.getByRole("button", { name: "保存并重新预检" }).click();
+  await expect(page.getByRole("row").filter({ hasText: account })).toContainText("回收价 123.45");
+  await page.getByRole("button", { name: "确认导入" }).click();
+  await expect(page.getByText(/导入完成：新建 1/)).toBeVisible();
+  const list = await (await request.get(`${apiBase}/orders`, { headers, params: { keyword: account } })).json();
+  expect(list.items).toHaveLength(1);
+  expect(Number(list.items[0].cost_amount)).toBe(123.45);
+});
+
 test("未售出回收和提号取消入库按实际退款保留资金明细", async ({ page, request }) => {
   test.setTimeout(90_000);
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";

@@ -50,7 +50,7 @@ def preview_order_import(
         raise Validation("导入选项无效")
     if existing == "inventory" and "订单号" not in tables["main"].headers:
         raise Validation("已有订单补库存需要提供订单号，请使用已有订单台账")
-    tables, numbering_token = prepare_template_numbers(session, tables, sections)
+    tables, numbering_token = prepare_template_numbers(session, tables, sections, existing=existing)
     has_financial_details = any(
         key not in tables or tables[key].rows for key in sections & {"events", "cashflows", "rebates"}
     )

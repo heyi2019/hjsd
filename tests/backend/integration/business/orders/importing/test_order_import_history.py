@@ -414,3 +414,53 @@ def test_non_admin_cannot_view_or_revert_another_users_import(seeded_client, hea
     assert history.status_code == 200, history.text
     assert all(item["id"] != batch_id for item in history.json())
     assert seeded_client.post(f"/api/order-imports/history/{batch_id}/revert", headers=operator).status_code == 403
+
+
+def test_sold_order_reimport_after_revert_assigns_fresh_numbers_and_posts_once(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
+    from app.settings.field_definitions.pools import create_pool
+
+    create_pool(seeded_db, name="售出导入结算账户", actor="pytest", is_default=True)
+    seeded_db.commit()
+    content = ("业务类型,入库操作人,入库时间,回收价,售卖时间,售卖操作人,售出金额\n"
+               "回收,admin,2026-10-01,100,2026-10-03,admin,180\n").encode()
+
+    def upload(action, token=None):
+        data = {"existing": "skip"}
+        if token:
+            data["numbering_token"] = token
+        return seeded_client.post(f"/api/order-imports/{action}", headers=headers, data=data,
+                                  files={"file": ("已售订单.csv", content, "text/csv")})
+
+    def check_and_import():
+        preview = upload("preview")
+        assert preview.status_code == 200, preview.text
+        plan = preview.json()
+        row = plan["rows"][0]
+        assert row["action"] == "create", row
+        response = upload("execute", plan["numbering_token"])
+        assert response.status_code == 200, response.text
+        assert seeded_db.scalars(select(Order.order_no)).all() == [row["order_no"]]
+        assert seeded_db.scalars(select(Account.stock_no)).all() == [row["stock_no"]]
+        assert sorted(seeded_db.execute(select(Cashflow.direction, Cashflow.amount)).all()) == [
+            ("IN", 180), ("OUT", 100),
+        ]
+        return response.json()["batch_id"], plan
+
+    first, original = check_and_import()
+    reverted = seeded_client.post(f"/api/order-imports/history/{first}/revert", headers=headers)
+    assert reverted.status_code == 200, reverted.text
+    for model in (Order, Account, Cashflow):
+        assert seeded_db.scalar(select(model.id)) is None
+    assert upload("execute", original["numbering_token"]).status_code == 422
+    second, current = check_and_import()
+    for key in ("order_no", "stock_no"):
+        assert original["rows"][0][key] != current["rows"][0][key]
+    history = seeded_client.get("/api/order-imports/history", headers=headers)
+    assert history.status_code == 200
+    batches = {batch["id"]: batch for batch in history.json()}
+    assert batches[first]["status"] == "reverted" and not batches[first]["reversible"]
+    assert batches[second]["status"] == "imported" and batches[second]["reversible"]

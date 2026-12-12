@@ -126,13 +126,13 @@ def test_import_processing_does_not_block_the_event_loop(monkeypatch):
         release = threading.Event()
         timed_out = []
 
-        def slow_parse(_filename, _content):
+        def slow_parse(_filename, _content, _edits):
             started.set()
             if not release.wait(timeout=3):
                 timed_out.append(True)
             return {"parsed": True}
 
-        monkeypatch.setattr(import_router, "parse_order_import", slow_parse)
+        monkeypatch.setattr(import_router, "read_edited_tables", slow_parse)
         file = UploadFile(filename="订单.csv", file=BytesIO("订单号\n".encode()))
         task = asyncio.create_task(handler(file=file, existing="skip", sections=[], db=None, user=None))
         try:
@@ -146,7 +146,7 @@ def test_import_processing_does_not_block_the_event_loop(monkeypatch):
         assert not timed_out
         assert file.file.closed
 
-    monkeypatch.setattr(import_router, "preview_order_import", lambda *_args, **_kwargs: {"ok": True})
+    monkeypatch.setattr(import_router, "preview_edited_orders", lambda *_args, **_kwargs: {"ok": True})
     monkeypatch.setattr(import_router, "execute_order_import", lambda *_args, **_kwargs: {"ok": True})
     asyncio.run(exercise(import_router.order_import_preview))
     asyncio.run(exercise(import_router.order_import_execute))

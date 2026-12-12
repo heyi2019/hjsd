@@ -9,6 +9,8 @@ class ImportRowOut(BaseModel):
     sheet: str
     row: int
     order_no: str
+    edit_index: int | None = None
+    values: dict[str, str] | None = None
     stock_no: str | None = None
     action: Literal["create", "update", "inventory", "skip", "error"]
     errors: list[str] = Field(default_factory=list)
@@ -22,6 +24,7 @@ class ImportDetailErrorOut(BaseModel):
 
 
 class ImportPreviewOut(BaseModel):
+    choices: dict[str, list[str]] | None = None
     numbering_token: str | None = None
     rows: list[ImportRowOut]
     available_sections: dict[str, int]

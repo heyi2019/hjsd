@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from openpyxl.styles import Font, PatternFill, Protection
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -15,9 +16,10 @@ from app.business.orders.exporting.columns import (
 from app.core.errors import Validation
 from app.domain.enums import AccountingAttribute
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
-from .parser import MAX_COLUMNS, MAX_ROWS
+from .parser import MAX_COLUMNS, MAX_ROWS, REFERENCE_HEADER
+from .template_choices import main_choices
 
-_MAIN_FIELDS = (
+MAIN_FIELDS = (
     ("business_mode", "业务模式"), ("inventory_type", "业务类型"),
     ("account_game_type", "游戏/产品类型"), ("account_game_account", "游戏账号/产品"),
     ("inventory_entry_at", "入库时间"), ("inventory_operator", "入库操作人"),
@@ -27,12 +29,43 @@ _MAIN_FIELDS = (
 )
 
 
+def _write_main_sheet(workbook, games: Sequence[str], operators: Sequence[str]) -> None:
+    columns = [("reference", REFERENCE_HEADER, True), *[(key, label, True) for key, label in MAIN_FIELDS]]
+    sheet = write_sheet(workbook, title="主订单信息", rows=[], columns=columns)
+    operator = operators[0] if operators else "选择操作人"
+    examples = ("自营", "回收", games[0] if games else "选择游戏", "00123456",
+                "2026-10-01 10:00", operator, "100", "留空", "2026-10-03 14:00", operator, "180", "留空")
+    sheet.column_dimensions["A"].width = 38
+    for row, ((_, label), value) in enumerate(zip(MAIN_FIELDS, examples, strict=True), 2):
+        cell = sheet.cell(row, 1, f"{label}：{value}")
+        cell.fill = PatternFill("solid", fgColor="EAF2FF")
+        cell.font = Font(color="305680")
+    unlocked = Protection(locked=False)
+    for col, (key, _) in enumerate(MAIN_FIELDS, 2):
+        dimension = sheet.column_dimensions[get_column_letter(col)]
+        # 给表头筛选按钮留出空间，避免遮住末尾的汉字。
+        dimension.width += 4
+        dimension.protection = unlocked
+        if key == "account_game_account":
+            dimension.number_format = "@"
+        if key in {"inventory_entry_at", "sale_at"}:
+            dimension.width = 23
+        for row in range(2, len(examples) + 2):
+            cell = sheet.cell(row, col)
+            cell.protection = unlocked
+            cell.number_format = dimension.number_format
+    sheet.freeze_panes = "B2"
+    sheet.auto_filter.ref = f"B1:{get_column_letter(len(columns))}{MAX_ROWS + 1}"
+    sheet.protection.sheet = True
+    sheet.protection.autoFilter = False
+
+
 def build_order_import_template(sections: set[str], *, pool_codes: Sequence[str] = (),
-                                operators: Sequence[str] = ()) -> bytes:
+                                operators: Sequence[str] = (), games: Sequence[str] = ()) -> bytes:
     if unknown := sections - {"details", "events", "cashflows", "rebates"}:
         raise Validation("导入明细类型无效", details={"sections": sorted(unknown)})
     workbook = new_workbook()
-    write_sheet(workbook, title="主订单信息", rows=[], columns=[(key, label, True) for key, label in _MAIN_FIELDS])
+    _write_main_sheet(workbook, games, operators)
     if "details" in sections:
         write_sheet(
             workbook, title="详情信息", rows=[],
@@ -48,8 +81,7 @@ def build_order_import_template(sections: set[str], *, pool_codes: Sequence[str]
         if key in sections:
             write_sheet(workbook, title=title, rows=[], columns=[(key, "主表行号" if key == "order_no" else label, visible) for key, label, visible in definitions])
     choices = {
-        "主订单信息": {"业务模式": ["自营", "分销"], "业务类型": ["回收", "提号", "代挂"], "入库操作人": operators,
-                    "售卖操作人": operators},
+        "主订单信息": main_choices(operators, games),
         "详情信息": {"有无二次": ["有", "无"]},
         "操作明细": {"动作": ["买入", "售出", "交付", "取消", "运营", "返点"],
                      "运营动作": ["寄售", "下架", "更新图片", "更新描述"],
@@ -86,8 +118,12 @@ def build_order_import_template(sections: set[str], *, pool_codes: Sequence[str]
             workbook.defined_names.add(DefinedName(
                 name, attr_text=f"'{options.title}'!${letter}${first_row}:${letter}${first_row + len(values) - 1}",
             ))
-            validation = DataValidation(type="list", formula1=name, allow_blank=True, showErrorMessage=False)
+            validation = DataValidation(
+                type="list", formula1=name, allow_blank=label not in {"业务类型", "入库操作人"}, showDropDown=False,
+                showErrorMessage=True, errorStyle="stop", errorTitle="选项无效",
+                error=f"{label}请从下拉列表中选择。",
+            )
             sheet.add_data_validation(validation)
             col = get_column_letter(headers[label])
-            validation.add(f"{col}{header_row + 1}:{col}{header_row + 5000}")
+            validation.add(f"{col}{header_row + 1}:{col}{header_row + MAX_ROWS}")
     return xlsx_bytes(workbook)

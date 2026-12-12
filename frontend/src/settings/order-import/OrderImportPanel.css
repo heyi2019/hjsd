@@ -6,3 +6,5 @@
 .order-import-file:has(input:disabled) { cursor: not-allowed; }
 .order-import-file:has(input:disabled) :is(.order-import-file__button, .order-import-file__name) { color: var(--color-text-disabled); }
 .order-import-file input:disabled { cursor: not-allowed; }
+.order-import-edit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--space-3); margin-block: var(--space-3); }
+.order-import-edit .ant-select { width: 100%; }

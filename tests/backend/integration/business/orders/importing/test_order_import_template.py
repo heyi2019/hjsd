@@ -135,7 +135,7 @@ def test_template_includes_key_fields_and_selected_details():
     assert workbook.sheetnames == ["主订单信息", "详情信息", "操作明细", "资金明细", "返点明细"]
     headers = [cell.value for cell in workbook["主订单信息"][1]
                if not str(cell.value).startswith("__import_options_")]
-    assert headers == ["业务模式", "业务类型", "游戏/产品类型", "游戏账号/产品",
+    assert headers == ["参考示例（只读）", "业务模式", "业务类型", "游戏/产品类型", "游戏账号/产品",
                        "入库时间", "入库操作人", "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润"]
     assert parse_order_import("模板.xlsx", content)["main"].rows == ()
     secondary_col = next(cell.column for cell in workbook["详情信息"][3] if cell.value == "有无二次")
@@ -159,7 +159,7 @@ def test_template_includes_key_fields_and_selected_details():
         option_sheet, address = reference.rsplit("!", 1)
         choices = [cell.value for row in workbook[option_sheet.strip("'")][address.replace("$", "")] for cell in row]
         assert retired not in choices
-    assert parse_order_import("模板.xlsx", content)["main"].headers == tuple(headers)
+    assert parse_order_import("模板.xlsx", content)["main"].headers == tuple(headers[1:])
 
 
 def test_template_includes_purchase_and_sale_fields():
@@ -200,7 +200,7 @@ def test_default_template_is_one_sheet_and_long_operator_dropdown_does_not_creat
 def test_template_places_inventory_and_business_columns():
     workbook = load_workbook(BytesIO(build_order_import_template(set())))
     headers = [cell.value for cell in workbook["主订单信息"][1]]
-    assert headers[:2] == ["业务模式", "业务类型"]
+    assert headers[1:3] == ["业务模式", "业务类型"]
     assert not {"库存编号", "订单号"}.intersection(headers)
     assert "库存状态" not in headers
 
@@ -274,6 +274,26 @@ def test_template_preview_assigns_order_and_inventory_numbers_and_reuses_them(se
     assert [row["order_no"][:2] for row in preview["rows"]] == ["HS", "TH", "DG"]
     assert len({row["stock_no"] for row in preview["rows"]}) == 3
     data["numbering_token"] = preview["numbering_token"]
+    for target, header, label, row_number, replacement in (
+        (sheet, 1, "售出金额", 2, 280),
+        (sheet, 1, "游戏账号/产品", 2, "00123456"),
+        (detail, 3, "订单备注", 4, "修改后的备注"),
+    ):
+        column = next(cell.column for cell in target[header] if cell.value == label)
+        cell = target.cell(row_number, column)
+        original = cell.value
+        cell.value = replacement
+        changed = BytesIO()
+        book.save(changed)
+        cell.value = original
+        rejected = seeded_client.post("/api/order-imports/execute", headers=headers, data=data,
+                                      files={"file": ("订单.xlsx", changed.getvalue())})
+        assert rejected.status_code == 422 and "重新预检" in rejected.text, rejected.text
+    for options in ({"sections": ["details"]}, {"existing": "update"}):
+        rejected = seeded_client.post("/api/order-imports/execute", headers=headers,
+                                      data={**data, **options}, files=files)
+        assert rejected.status_code == 422 and "重新预检" in rejected.text, rejected.text
+    assert seeded_db.scalar(select(Order.id)) is None
     result = post("execute")
     assert result.status_code == 200, result.text
     assert result.json()["inventories_created"] == 3
@@ -302,3 +322,76 @@ def test_new_order_preview_identifies_missing_template_fields(seeded_client, hea
     )
     assert response.status_code == 422, response.text
     assert response.json()["details"]["field"] == field
+
+
+def test_template_protects_examples_and_filters_editable_order_columns():
+    content = build_order_import_template(set(), games=["王者荣耀"], operators=["admin"])
+    sheet = load_workbook(BytesIO(content)).active
+    assert sheet.protection.sheet and not sheet.protection.autoFilter
+    assert sheet.freeze_panes == "B2" and sheet.auto_filter.ref == "B1:M5001"
+    assert sheet["A2"].value == "业务模式：自营"
+    assert sheet["A4"].value == "游戏/产品类型：王者荣耀"
+    assert sheet["A2"].protection.locked and sheet["B1"].protection.locked
+    assert not sheet["B2"].protection.locked and not sheet.column_dimensions["M"].protection.locked
+    assert sheet["E2"].number_format == "@"
+    rules = sheet.data_validations.dataValidation
+    assert {str(rule.sqref) for rule in rules} == {f"{col}2:{col}5001" for col in "BCDGK"}
+    assert {str(rule.sqref) for rule in rules if rule.allow_blank} == {"B2:B5001", "D2:D5001", "K2:K5001"}
+    assert all(rule.type == "list" and rule.showErrorMessage and rule.errorStyle == "stop" for rule in rules)
+    assert parse_order_import("模板.xlsx", content)["main"].rows == ()
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("业务模式", "SELF"), ("业务类型", "HS"), ("游戏/产品类型", "未配置游戏"),
+    ("入库操作人", "admin、admin"), ("售卖操作人", "—"),
+])
+def test_template_preview_checks_pasted_dropdown_values(seeded_client, headers, field, value):
+    response = seeded_client.get("/api/order-imports/template.xlsx", headers=headers)
+    book = load_workbook(BytesIO(response.content))
+    sheet = book.active
+    values = {"业务模式": "自营", "业务类型": "回收", "入库操作人": "admin", "入库时间": "2026-10-01",
+              "回收价": 100, "售卖时间": "2026-10-03", "售出金额": 180, "售卖操作人": "admin", field: value}
+    for cell in sheet[1]:
+        if cell.value in values:
+            sheet.cell(2, cell.column, values[cell.value])
+    stream = BytesIO()
+    book.save(stream)
+    result = seeded_client.post("/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+                                files={"file": ("订单.xlsx", stream.getvalue())})
+    assert result.status_code == 422, result.text
+    assert result.json()["details"] == {"sheet": "主订单信息", "row": 2, "field": field}
+
+
+def test_edit_preview_corrects_prices_and_posts_reviewed_amounts(seeded_client, seeded_db, headers):
+    import json
+    from sqlalchemy import select
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.settings.field_definitions.pools import create_pool
+
+    create_pool(seeded_db, name="预览修改账户", actor="pytest", is_default=True)
+    seeded_db.commit()
+    content = ("业务类型,入库操作人,入库时间,回收价,售卖时间,售卖操作人,售出金额\n"
+               "回收,admin,2026-10-01,,2026-10-03,admin,180\n"
+               "回收,admin,2026-10-02,90,,,\n").encode()
+
+    def send(action, edits, token=""):
+        return seeded_client.post(f"/api/order-imports/{action}", headers=headers,
+                                  data={"existing": "skip", "editable": "true", "edits": json.dumps(edits),
+                                        "numbering_token": token},
+                                  files={"file": ("订单.csv", content)})
+
+    first = send("preview", {})
+    assert first.status_code == 200, first.text
+    assert first.json()["rows"][0]["errors"] and first.json()["rows"][0]["values"]["回收价"] == ""
+    assert "回收" in first.json()["choices"]["业务类型"]
+    assert send("preview", {"0": {"订单号": "HS8888"}}).status_code == 422
+    edits = {"0": {"回收价": "100", "售出金额": "230"}, "1": {"回收价": "80"}}
+    reviewed = send("preview", edits).json()
+    assert [row["values"]["回收价"] for row in reviewed["rows"]] == ["100", "80"]
+    token = reviewed["numbering_token"]
+    assert send("execute", {"0": {"回收价": "110"}}, token).status_code == 422
+    saved = send("execute", edits, token)
+    assert saved.status_code == 200, saved.text
+    assert sorted(seeded_db.execute(select(Cashflow.direction, Cashflow.amount)).all()) == [
+        ("IN", 230), ("OUT", 80), ("OUT", 100),
+    ]

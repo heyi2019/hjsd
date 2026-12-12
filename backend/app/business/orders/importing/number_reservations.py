@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 from hashlib import sha256
+from json import dumps
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,10 +13,10 @@ from app.domain.enums import SequenceKey
 from app.domain.foundation import DocumentSequence
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.settings.field_definitions.order_types import get_order_type_by_code
-from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
 
 from .ledger_finance import PRICE_COLUMNS
 from .parser import ImportRow, ImportTable
+from .template_choices import ORDER_CODES, validate_main_choices
 
 
 def reserve_order_numbers(session: Session, numbers: list[str]) -> None:
@@ -50,7 +51,23 @@ def reserve_stock_numbers(session: Session, numbers: list[str]) -> None:
 
 
 
-def prepare_template_numbers(session: Session, tables: dict[str, ImportTable], sections: set[str]) -> tuple[dict[str, ImportTable], str | None]:
+def _preview_token(tables: dict[str, ImportTable], sections: set[str], existing: str) -> str:
+    """逐行核对实际导入内容和预排编号，忽略工作簿格式与保存时间。"""
+    digest = sha256()
+    digest.update(dumps([existing, sorted(sections)]).encode())
+    for key in ["main", *sorted(sections)]:
+        table = tables.get(key)
+        if table is None:
+            continue
+        digest.update(dumps([key, table.headers], ensure_ascii=False).encode())
+        for row in table.rows:
+            digest.update(dumps([row.sheet, row.row, row.values], ensure_ascii=False).encode())
+    return digest.hexdigest()
+
+
+def prepare_template_numbers(
+    session: Session, tables: dict[str, ImportTable], sections: set[str], *, existing: str,
+) -> tuple[dict[str, ImportTable], str | None]:
     """按主表物理行建立关联。预检只读取序列，确认时再由导入事务锁定编号。"""
     main = tables["main"]
     if "订单号" in main.headers:
@@ -59,6 +76,7 @@ def prepare_template_numbers(session: Session, tables: dict[str, ImportTable], s
         raise Validation("主订单信息缺少业务类型列", details={"field": "业务类型"})
     if "库存编号" in main.headers:
         raise Validation("新订单模板无需填写库存编号，请使用下载的模板")
+    validate_main_choices(session, main)
     sequences = {item.sequence_key: item for item in session.scalars(
         select(DocumentSequence).where(DocumentSequence.sequence_key.in_(
             [SequenceKey.STOCK_NO.value, *(f"ORDER_{code}" for code in BUSINESS_CLASSIFICATION)]
@@ -73,16 +91,13 @@ def prepare_template_numbers(session: Session, tables: dict[str, ImportTable], s
         offsets[key] += 1
         return f"{prefix}{seq.current_value + offsets[key]:0{seq.padding}d}"
 
-    types = {label: code for code, item in BUSINESS_CLASSIFICATION.items()
-             for label in (code, item["business_type"], COLUMN_VALUE_LABELS["inventory_type"][item["business_type"]])}
     index = main.headers.index("业务类型")
     price_fields = {"HS": "回收价", "TH": "提号价"}
     price_indices = {field: main.headers.index(field) for field in PRICE_COLUMNS.intersection(main.headers)}
     links: dict[str, str] = {}
     rows = []
-    digest = sha256()
     for row in main.rows:
-        code = types.get(row.values[index].strip())
+        code = ORDER_CODES.get(row.values[index].strip())
         if not code:
             raise Validation("请选择回收、提号或代挂", details={"sheet": row.sheet, "row": row.row, "field": "业务类型"})
         field = price_fields.get(code)
@@ -93,7 +108,6 @@ def prepare_template_numbers(session: Session, tables: dict[str, ImportTable], s
         order = number(f"ORDER_{code}", code)
         stock = number(SequenceKey.STOCK_NO.value, "KU_")
         links[str(row.row)] = order
-        digest.update(f"{row.row}:{order}:{stock}\n".encode())
         rows.append(ImportRow(row.sheet, row.row, (*row.values, order, stock)))
     prepared = dict(tables)
     prepared["main"] = ImportTable((*main.headers, "订单号", "库存编号"), tuple(rows))
@@ -111,4 +125,4 @@ def prepare_template_numbers(session: Session, tables: dict[str, ImportTable], s
                 raise Validation("主表行号未对应到订单", details={"sheet": row.sheet, "row": row.row, "field": "主表行号"})
             details.append(ImportRow(row.sheet, row.row, (*row.values[:col], linked, *row.values[col + 1:])))
         prepared[section] = ImportTable((*table.headers[:col], "订单号", *table.headers[col + 1:]), tuple(details))
-    return prepared, digest.hexdigest()
+    return prepared, _preview_token(prepared, sections, existing)

@@ -379,3 +379,32 @@ it("预排编号变化后保留文件，重新预检并使用新编号确认一�
   expect((post.mock.calls[3][1] as FormData).get("numbering_token")).toBe("HS0002");
   expect(result.current.result?.created).toBe(1);
 });
+
+it("预览中补填回收价后自动预检，确认使用已修改的订单", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const preview = (price: string) => ({ data: {
+    choices: { 业务类型: ["回收", "代挂"] }, numbering_token: price ? "checked" : undefined,
+    rows: [{ sheet: "主订单信息", row: 2, edit_index: 0, values: { 业务类型: "回收", 回收价: price },
+      order_no: price ? "HS0001" : "", action: price ? "create" : "error",
+      errors: price ? [] : ["请填写回收价"], warnings: [] }],
+    available_sections: {}, selected_sections: [], detail_errors: [],
+  } });
+  const post = vi.mocked(api.post).mockClear()
+    .mockResolvedValueOnce(preview(""))
+    .mockResolvedValueOnce(preview("100"))
+    .mockResolvedValueOnce({ data: { created: 1, updated: 0, skipped: 0, cashflows_renumbered: [] } });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["业务类型,回收价\n回收,"], "订单.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  await ui.click(await screen.findByRole("button", { name: "编辑" }));
+  expect(screen.getByRole("combobox", { name: "业务类型" })).toBeEnabled();
+  await ui.type(screen.getByLabelText("回收价"), "100");
+  await ui.click(screen.getByRole("button", { name: "保存并重新预检" }));
+  expect(await screen.findByText("HS0001")).toBeVisible();
+  await ui.click(screen.getByRole("button", { name: "确认导入" }));
+  expect(await screen.findByText(/新建 1.*更新 0.*跳过 0/)).toBeVisible();
+  for (const call of post.mock.calls.slice(1)) {
+    expect(JSON.parse(String((call[1] as FormData).get("edits")))).toEqual({ 0: { 回收价: "100" } });
+  }
+  expect((post.mock.calls[2][1] as FormData).get("numbering_token")).toBe("checked");
+});

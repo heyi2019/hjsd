@@ -4,7 +4,11 @@ import type { CacheAwareRequestConfig } from "./getCache";
 export type ImportSection = "details" | "events" | "cashflows" | "rebates";
 export type ExistingOrderAction = "skip" | "update" | "inventory";
 
+export type ImportEdits = Record<number, Record<string, string>>;
+
 export interface ImportRow {
+  edit_index?: number;
+  values?: Record<string, string>;
   sheet: string;
   row: number;
   order_no: string;
@@ -15,6 +19,7 @@ export interface ImportRow {
 }
 
 export interface ImportPreview {
+  choices?: Record<string, string[]>;
   numbering_token?: string | null;
   rows: ImportRow[];
   available_sections: Record<string, number>;
@@ -52,9 +57,11 @@ export interface ImportHistory {
   reason: string | null;
 }
 
-function importForm(file: File, existing: ExistingOrderAction, sections: ImportSection[], numberingToken?: string | null): FormData {
+function importForm(file: File, existing: ExistingOrderAction, sections: ImportSection[], edits: ImportEdits, numberingToken?: string | null): FormData {
   const form = new FormData();
   form.append("file", file);
+  if (Object.keys(edits).length) form.append("edits", JSON.stringify(edits));
+  if (numberingToken === undefined) form.append("editable", "true");
   if (numberingToken) form.append("numbering_token", numberingToken);
   form.append("existing", existing);
   for (const section of sections) form.append("sections", section);
@@ -70,8 +77,8 @@ export const orderImportApi = {
     };
     return api.get<Blob>("/order-imports/template.xlsx", config).then((response) => response.data);
   },
-  preview: (file: File, existing: ExistingOrderAction, sections: ImportSection[]) =>
-    api.post<ImportPreview>("/order-imports/preview", importForm(file, existing, sections)).then((response) => response.data),
-  execute: (file: File, existing: ExistingOrderAction, sections: ImportSection[], numberingToken?: string | null) =>
-    api.post<ImportResult>("/order-imports/execute", importForm(file, existing, sections, numberingToken), { timeout: 120_000 }).then((response) => response.data),
+  preview: (file: File, existing: ExistingOrderAction, sections: ImportSection[], edits: ImportEdits = {}) =>
+    api.post<ImportPreview>("/order-imports/preview", importForm(file, existing, sections, edits)).then((response) => response.data),
+  execute: (file: File, existing: ExistingOrderAction, sections: ImportSection[], numberingToken?: string | null, edits: ImportEdits = {}) =>
+    api.post<ImportResult>("/order-imports/execute", importForm(file, existing, sections, edits, numberingToken ?? null), { timeout: 120_000 }).then((response) => response.data),
 };

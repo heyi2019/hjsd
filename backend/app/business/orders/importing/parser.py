@@ -31,6 +31,7 @@ _SHEETS = {
     "返点明细": ("rebates", 1),
 }
 _CONTINUATION = re.compile(r"（(?:[2-9]|[1-9]\d+)）$")
+REFERENCE_HEADER = "参考示例（只读）"
 _OPTION_HEADER = re.compile(r"__import_options_([1-9]\d*)__$")
 
 
@@ -167,6 +168,8 @@ def _xlsx_tables(content: bytes) -> dict[str, ImportTable]:
             # 单工作表模板把下拉选项放在隐藏辅助列；这些值不是订单数据。
             if key == "main":
                 option_columns = _option_columns(workbook, sheet, table_rows[header_row - 1][1])
+                if table_rows[header_row - 1][1][:1] == (REFERENCE_HEADER,):
+                    option_columns.add(0)
                 if option_columns:
                     table_rows = [
                         (number, tuple(value for index, value in enumerate(values) if index not in option_columns))

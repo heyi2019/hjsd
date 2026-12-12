@@ -2,6 +2,7 @@ import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Alert, Card, Checkbox, Radio, Space, Typography } from "antd";
 import type { ImportHistory, ImportRow, ImportSection } from "../../shared/api/orderImport.api";
 import { ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton } from "../../shared/ui";
+import { OrderImportRowEditor } from "./OrderImportRowEditor";
 import { useOrderImport } from "./useOrderImport";
 import "./OrderImportPanel.css";
 
@@ -18,7 +19,7 @@ export function OrderImportPanel() {
   const {
     file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
     history, historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
-    changeMode, changeSections, changeExisting, changeFile, download, check, execute, revert,
+    changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
   } = useOrderImport();
   return (
     <Card className="glass order-import-panel" title={<h2 className="ui-card-heading">订单导入<HelpHint label="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</HelpHint></h2>}>
@@ -54,14 +55,24 @@ export function OrderImportPanel() {
         </Space>
         {error && <Alert type="error" showIcon message={error} />}
         {preview && <>
-          <Alert type={blocked ? "warning" : "info"} showIcon message={blocked ? "预检发现问题，请修正文件后重新预检" : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
+          <Alert type={blocked ? "warning" : "info"} showIcon message={blocked ? (preview.choices ? "预检发现问题，可编辑主表行并重新预检" : "预检发现问题，请修正文件后重新预检") : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
           {preview.detail_errors.map((item, index) => <Alert key={`${item.sheet}-${item.row}-${index}`} type="error" message={`${item.sheet}${item.row ? ` 第 ${item.row} 行` : ""}：${item.message}`} />)}
           <DataTable<ImportRow> h5Summary={["position", "order_no", "stock_no", "action", "issues"]}
             size="small" rowKey={(row) => `${row.sheet}-${row.row}`} rows={preview.rows} page={1} pageSize={20} total={preview.rows.length} onPageChange={() => undefined} scroll={{ x: 700 }} columns={[
-            { title: "位置", key: "position", render: (_, row) => `${row.sheet} 第 ${row.row} 行` },
+            { title: "位置", key: "position", render: (_, row) => <Space wrap>
+              {`${row.sheet} 第 ${row.row} 行`}
+              {row.edit_index !== undefined && row.values && <OrderImportRowEditor
+                index={row.edit_index} row={row} values={row.values} choices={preview.choices ?? {}}
+                disabled={executing || previewing} onApply={applyEdit} />}
+            </Space> },
             { title: "订单号", dataIndex: "order_no" },
             { title: "库存编号", dataIndex: "stock_no", render: (value) => value || "—" },
-            { title: "处理", key: "action", render: (_, row) => ACTION_LABEL[row.action] },
+            { title: "处理", key: "action", render: (_, row) => <Space direction="vertical" size={2}>
+              {!row.order_no && !row.errors.length ? "待预检" : ACTION_LABEL[row.action]}
+              {row.values && <Typography.Text type="secondary">{["业务类型", "游戏账号/产品", "回收价", "提号价", "售出金额", "代挂利润"]
+                .filter((field) => row.values?.[field])
+                .map((field) => `${field} ${row.values?.[field]}`).join(" · ")}</Typography.Text>}
+            </Space> },
             { title: "问题与提示", key: "issues", render: (_, row) => <Space direction="vertical" size={4}>{row.errors.map((item, i) => <Typography.Text type="danger" key={`e${i}`}>{item}</Typography.Text>)}{row.warnings.map((item, i) => <Typography.Text type="secondary" key={`w${i}`}>{item}</Typography.Text>)}</Space> },
           ]} />
         </>}

@@ -11,17 +11,17 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import CurrentUser, PERM_ORDER_CREATE
 from app.domain.foundation import Pool
-from app.domain.users import User
 from app.settings.auth.session import require_permissions
 from app.settings.lists.file_response import XLSX_MEDIA_TYPE, file_response
 
-from .parser import MAX_FILE_BYTES, parse_order_import
+from .parser import MAX_FILE_BYTES
 from .execute import execute_order_import
-from .preview.orders import preview_order_import
+from .preview.editing import preview_edited_orders, read_edited_tables
 from .schemas import ImportHistoryOut, ImportPreviewOut, ImportResultOut
 from .history.batches import list_imports
 from .history.revert import revert_import
 from .template import build_order_import_template
+from .template_choices import active_template_options
 
 router = APIRouter(prefix="/order-imports", tags=["订单导入"])
 _create_orders = require_permissions(PERM_ORDER_CREATE)
@@ -44,27 +44,32 @@ def order_import_template(
     _user: CurrentUser = _create_orders,
 ):
     pools = db.scalars(select(Pool).where(Pool.status == "ACTIVE").order_by(Pool.code)).all()
-    users = db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.username)).all()
+    operators, games = active_template_options(db)
     content = build_order_import_template(
         set(sections),
         pool_codes=[pool.code for pool in pools if _user.can_see_pool(pool.id)],
-        operators=[user.username for user in users],
+        operators=operators, games=games,
     )
     return file_response(content, "订单导入模板.xlsx", XLSX_MEDIA_TYPE)
 
 
 @router.post("/preview", response_model=ImportPreviewOut, response_model_exclude_none=True)
 async def order_import_preview(
+    editable: bool = Form(False),
     file: UploadFile = File(...),
     existing: Literal["skip", "update", "inventory"] = Form(...),
     sections: list[str] = Form(default=[]),
+    edits: str = Form(""),
     db: Session = Depends(get_db),
     user: CurrentUser = _create_orders,
 ):
     try:
         content = await file.read(MAX_FILE_BYTES + 1)
         return await run_in_threadpool(
-            lambda: preview_order_import(db, parse_order_import(file.filename or "", content), existing=existing, sections=set(sections), user=user)
+            lambda: preview_edited_orders(
+                db, read_edited_tables(file.filename or "", content, edits), editable=editable,
+                existing=existing, sections=set(sections), user=user,
+            )
         )
     finally:
         await file.close()
@@ -76,13 +81,14 @@ async def order_import_execute(
     file: UploadFile = File(...),
     existing: Literal["skip", "update", "inventory"] = Form(...),
     sections: list[str] = Form(default=[]),
+    edits: str = Form(""),
     db: Session = Depends(get_db),
     user: CurrentUser = _create_orders,
 ):
     try:
         content = await file.read(MAX_FILE_BYTES + 1)
         return await run_in_threadpool(
-            lambda: execute_order_import(db, parse_order_import(file.filename or "", content), existing=existing,
+            lambda: execute_order_import(db, read_edited_tables(file.filename or "", content, edits), existing=existing,
                                          sections=set(sections), user=user, numbering_token=numbering_token, file_name=file.filename or "订单文件")
         )
     finally:

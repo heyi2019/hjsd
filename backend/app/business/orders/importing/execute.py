@@ -41,9 +41,9 @@ def execute_order_import(
 ) -> dict:
     # 一个文件作为一个工作单元；即使调用方捕获校验异常，已处理的行也不会残留。
     with session.begin_nested():
-        tables, planned = prepare_template_numbers(session, tables, sections)
-        if planned and planned != numbering_token:
-            raise Validation("订单号或库存编号已变化，请重新预检")
+        tables, planned = prepare_template_numbers(session, tables, sections, existing=existing)
+        if planned != numbering_token:
+            raise Validation("导入内容、选项或预排编号已变化，请重新预检")
         main = tables["main"]
         numbers = [dict(zip(main.headers, row.values)).get("订单号", "").strip().upper() for row in main.rows]
         before = capture_before(session, numbers)

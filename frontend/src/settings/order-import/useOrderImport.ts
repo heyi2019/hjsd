@@ -2,7 +2,7 @@ import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
-import { orderImportApi, type ExistingOrderAction, type ImportHistory, type ImportPreview, type ImportResult, type ImportSection } from "../../shared/api/orderImport.api";
+import { orderImportApi, type ExistingOrderAction, type ImportEdits, type ImportHistory, type ImportPreview, type ImportResult, type ImportSection } from "../../shared/api/orderImport.api";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 
@@ -31,6 +31,7 @@ export function useOrderImport() {
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [revertingId, setRevertingId] = useState<number | null>(null);
+  const edits = useRef<ImportEdits>({});
   const busy = useRef(false);
   const checking = useRef(false);
   const downloadRequest = useLatestRequest();
@@ -123,7 +124,7 @@ export function useOrderImport() {
     setError("");
     setPreviewing(true);
     try {
-      const data = await orderImportApi.preview(file, existing, selected);
+      const data = await orderImportApi.preview(file, existing, selected, edits.current);
       if (request.isCurrent(token)) setPreview(data);
     } catch (cause) {
       if (request.isCurrent(token)) setError(importError(cause).message);
@@ -135,13 +136,19 @@ export function useOrderImport() {
     }
   }
 
+  function applyEdit(index: number, patch: Record<string, string>) {
+    if (busy.current || checking.current || !preview) return;
+    edits.current[index] = { ...edits.current[index], ...patch };
+    void check();
+  }
+
   async function execute() {
-    if (!file || !preview || busy.current || checking.current || preview.detail_errors.length || preview.rows.some((row) => row.errors.length)) return;
+    if (!file || !preview || busy.current || checking.current || preview.detail_errors.length || preview.rows.some((row) => row.action === "error" || row.errors.length)) return;
     busy.current = true;
     setExecuting(true);
     setError("");
     try {
-      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token);
+      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token, edits.current);
       if (!mounted.current) return;
       setResult(data);
       setPreview(null);
@@ -161,7 +168,7 @@ export function useOrderImport() {
     }
   }
 
-  const blocked = !preview || preview.detail_errors.length > 0 || preview.rows.some((row) => row.errors.length > 0);
+  const blocked = !preview || preview.detail_errors.length > 0 || preview.rows.some((row) => row.action === "error" || row.errors.length > 0);
   function changeMode(value: "ledger" | "details") {
     invalidate();
     invalidateTemplate();
@@ -186,12 +193,13 @@ export function useOrderImport() {
 
   function changeFile(value: File | null) {
     invalidate();
+    edits.current = {};
     setFile(value);
   }
 
   return {
     file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
     history, historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
-    changeMode, changeSections, changeExisting, changeFile, download, check, execute, revert,
+    changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
   };
 }

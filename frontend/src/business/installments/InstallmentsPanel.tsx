@@ -39,7 +39,7 @@ function ContractTable({
   const [appliedStatus, setAppliedStatus] = useState(initialStatus);
   useEffect(() => {
     setStatus(initialStatus);
-    if (initialStatus) setDateRange(null);
+    if (initialStatus !== undefined) setDateRange(null);
     setAppliedStatus(initialStatus);
   }, [initialStatus]);
   const controller = useContractTableController({
@@ -83,7 +83,7 @@ function ContractTable({
     reloadEmployees,
     isOperatorUpdating,
     updateOperationOperators,
-    operatorErrors,
+    operatorError,
   } = controller;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const operationLabel = (operation: InstallmentOperationOperator) => {
@@ -115,7 +115,6 @@ function ContractTable({
       <div className="installment-detail-stack">
         {Boolean(row.pending_payments?.length) && <PendingInstallmentPayments row={row} permission={controller.paymentPermission} onSaved={load} />}
         {Boolean(row.pending_cancellations?.length) && <PendingInstallmentCancellations row={row} permission={controller.paymentPermission} onSaved={load} />}
-        <ErrorBanner error={operatorErrors[row.id]} />
         <DataTable<Schedule>
           className="h5-contract-schedule"
           h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
@@ -147,18 +146,21 @@ function ContractTable({
                   dataIndex: "operator_user_ids",
                   key: "operator_user_ids",
                   render: (ids: number[], operation) => (
-                    <Select
-                      mode="multiple"
-                      showSearch
-                      optionFilterProp="label"
-                      aria-label={`编辑${operationLabel(operation)}操作人`}
-                      title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
-                      value={ids}
-                      labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
-                      disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
-                      options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-                      onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
-                    />
+                    <div>
+                      <ErrorBanner error={operatorError(row.id, operation.operation_key)} />
+                      <Select
+                        mode="multiple"
+                        showSearch
+                        optionFilterProp="label"
+                        aria-label={`编辑${operationLabel(operation)}操作人`}
+                        title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
+                        value={ids}
+                        labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
+                        disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
+                        options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
+                        onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
+                      />
+                    </div>
                   ),
                 },
                 { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at", render: formatDateTimeMinute },

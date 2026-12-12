@@ -112,7 +112,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
           loading={summaryLoading}
           allPeriods={periodState.period === null}
           personalOrders={summary?.personal_orders ?? null}
-          personalCustomers={summary?.personal_customers ?? null}
+          personalCustomers={can("customer.read") ? summary?.personal_customers ?? null : null}
           onPersonalOrdersClick={() => openWorkbenchPath(withPeriod("/business/ledger?mine=true"))}
           onPersonalCustomersClick={() => onWorkbenchNavigate ? openWorkbenchPath(withPeriod("/customers?mine_orders=true")) : undefined}
           personalEarnings={summary?.personal_earnings ?? null}
@@ -120,9 +120,9 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
           onPersonalEarningsClick={() => openWorkbenchPath(period
               ? `/operations?tab=my-earnings&from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`
               : "/operations?tab=my-earnings&period=all")}
-          onInventoryClick={() => openWorkbenchPath("/business/inventory")}
-          onOrdersClick={() => openWorkbenchPath(withPeriod("/business/ledger"))}
-          onInstallmentsClick={() => openWorkbenchPath("/business/collections")}
+          onInventoryClick={() => openWorkbenchPath("/business/inventory?filters=all")}
+          onOrdersClick={() => openWorkbenchPath(period ? withPeriod("/business/ledger") : "/business/ledger?filters=all")}
+          onInstallmentsClick={() => openWorkbenchPath("/business/collections?filters=all")}
           onOverdueInstallmentsClick={() => openWorkbenchPath("/business/collections?status=OVERDUE")}
           onInventoryOverdueClick={() => openWorkbenchPath("/business/inventory?age_gt_days=30")}
         />

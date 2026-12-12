@@ -1,3 +1,4 @@
+import { validMonthly } from "./reportValidation";
 import { useState } from "react";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** MonthlyPnl：从 ReportsPage.tsx 拆出的单个报表视图。 */
@@ -18,6 +19,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
   const { data, loading, error, reload } = useReport<MonthlyPnlReport>(
     () => reportsApi.monthlyPnl(params),
     [params.from, params.to],
+    validMonthly,
   );
   const sortedRows = [...(data?.items ?? [])].sort((a, b) => (sortDesc ? -1 : 1) * (a.month.localeCompare(b.month)));
   const { arrange: arrangeMonthlyPnl } = useListViewColumns("RPT_MONTHLY_PNL");

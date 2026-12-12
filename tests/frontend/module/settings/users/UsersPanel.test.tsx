@@ -306,6 +306,24 @@ describe("UsersPanel：用户管理动作", () => {
     await waitFor(() => expect(screen.getByText("人员刷新失败")).toBeInTheDocument());
     for (const name of ["编辑", "停用", "重置密码"]) expect(screen.getByRole("button", { name })).toBeDisabled();
   });
+  it("修改用户姓名时可识别并保留已停用的团队和资金账户", async () => {
+    vi.mocked(client.api).get.mockImplementation(async url => ({ data:
+      url === "/users" ? [{ ...user, team_ids: [5], pool_ids: [9] }]
+        : url === "/teams" ? [{ id: 5, name: "原运营组", is_active: false }]
+        : url === "/pools" ? [{ id: 9, name: "旧账户", status: "DISABLED" }] : [],
+    }) as never);
+    renderLight(<UsersPanel />, { user: "admin" });
+    await screen.findByText("operator01");
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：业务同事" }));
+    expect(dialog.getByText("原运营组（已停用）")).toBeVisible();
+    expect(dialog.getByText("旧账户（已停用）")).toBeVisible();
+    await ui.type(dialog.getByDisplayValue("业务同事"), "甲");
+    await ui.click(dialog.getByRole("button", { name: /OK/ }));
+    await waitFor(() => expect(client.api.patch).toHaveBeenCalledWith("/users/7",
+      expect.objectContaining({ display_name: "业务同事甲", team_ids: [5], pool_ids: [9] })));
+  });
+
   it("管理员可以编辑用户并提交更新", async () => {
     renderLight(<UsersPanel />, { user: "admin" });
 

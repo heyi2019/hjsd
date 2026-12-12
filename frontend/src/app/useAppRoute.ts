@@ -25,17 +25,19 @@ export function useAppRoute(pathname: string, search: string) {
   }, [active, search]);
   const rawBizTab = (segments[1] as BusinessCenterEntryTab | undefined) ?? undefined;
   const query = new URLSearchParams(search);
+  // 总量卡片显式清空列表筛选，普通菜单未指定筛选时仍沿用页面状态。
+  const filterDefault = query.get("filters") === "all" ? "" : undefined;
   const businessMine = active === "business" && query.get("mine") === "true";
   const initialLedgerFilters = useMemo<InitialLedgerFilters | undefined>(() => {
     if (active !== "business" || rawBizTab !== "ledger") return undefined;
     const params = new URLSearchParams(search);
     return {
       status: params.get("status") || undefined,
-      keyword: params.get("keyword") || undefined,
+      keyword: params.get("keyword") || filterDefault,
       tradeDateFrom: params.get("trade_date_from") || undefined,
       tradeDateTo: params.get("trade_date_to") || undefined,
     };
-  }, [active, rawBizTab, search]);
+  }, [active, rawBizTab, search, filterDefault]);
   const parsedAllocationOrderId = Number(query.get("allocation_order_id"));
   const initialAllocationOrderId = active === "business" && rawBizTab === "ledger"
     && Number.isInteger(parsedAllocationOrderId) && parsedAllocationOrderId > 0
@@ -52,10 +54,10 @@ export function useAppRoute(pathname: string, search: string) {
     : undefined;
   // 库存深链：审计「处理」列跳库存时带账号编号关键词，直达筛选结果。
   const initialInventoryKeyword = active === "business" && rawBizTab === "inventory"
-    ? query.get("keyword") || undefined
+    ? query.get("keyword") || filterDefault
     : undefined;
   const initialInstallmentStatus = active === "business" && rawBizTab === "collections"
-    ? query.get("status") || undefined
+    ? query.get("status") || filterDefault
     : undefined;
   // 资金中心深链：审计「处理」列跳转带 tab 与流水搜索关键词，直达资金明细。
   const rawFundsTab = active === "funds" ? query.get("tab") : null;

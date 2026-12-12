@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.security import (
+    PERM_CUSTOMER_READ,
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
     PERM_REPORT_READ,
@@ -43,12 +44,13 @@ def workbench_summary(session: Session, *, user: CurrentUser, from_date: date | 
             user=user,
         )
         orders = {"total_count": total_orders}
-        personal_customers = personal_order_customer_count(
-            session,
-            trade_date_from=period_from,
-            trade_date_to=period_to,
-            user=user,
-        )
+        if user.has(PERM_CUSTOMER_READ):
+            personal_customers = personal_order_customer_count(
+                session,
+                trade_date_from=period_from,
+                trade_date_to=period_to,
+                user=user,
+            )
         inventory = dashboard_inventory_summary(
             session,
             reminder_days=reminders["inventory_aging_days"],

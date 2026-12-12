@@ -22,6 +22,10 @@ test("预设 viewer 角色后导航仍完整可见", async ({ page }) => {
   for (const label of NAV_LABELS) {
     await expect(navItem(page, label)).toBeVisible();
   }
+  await expect(page.getByTestId("workbench-personal-orders")).toHaveAttribute("role", "button");
+  const customers = page.getByTestId("workbench-personal-customers");
+  await expect(customers).toContainText("-");
+  await expect(customers).not.toHaveAttribute("role", "button");
   expect(errors).toEqual([]);
 });
 
@@ -41,6 +45,7 @@ test("普通员工(employee)看不到经营中心与资金中心导航", async (
   await expect(navItem(page, "工作台")).toBeVisible();
   await expect(navItem(page, "业务中心")).toBeVisible();
   await expect(navItem(page, "客户中心")).toBeVisible();
+  await expect(page.getByTestId("workbench-personal-customers")).toHaveAttribute("role", "button");
   expect(errors).toEqual([]);
 });
 

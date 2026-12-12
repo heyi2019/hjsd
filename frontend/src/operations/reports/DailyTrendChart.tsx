@@ -1,3 +1,4 @@
+import { validDaily } from "./reportValidation";
 /** 每日经营近 30 日趋势，独立于明细日期但共享团队筛选。 */
 import { useState, type PointerEvent } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -31,6 +32,7 @@ export function DailyTrendChart({ teamId }: { teamId: number | null }) {
   const start = dayjs(end).subtract(29, "day").format("YYYY-MM-DD");
   const { data, loading, error, reload } = useReport<{ items: DailyPnlRow[] }>(
     () => reportsApi.dailyPnl({ from: start, to: end, ...(teamId != null ? { team_id: teamId } : {}) }), [start, end, teamId],
+    validDaily,
   );
   const byDay = new Map((data?.items ?? []).map((item) => [item.date, item]));
   const points = Array.from({ length: 30 }, (_, index) => {

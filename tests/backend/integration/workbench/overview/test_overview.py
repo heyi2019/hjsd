@@ -164,3 +164,17 @@ def test_workbench_order_cards_use_the_current_period(seeded_client, seeded_db, 
     from app.shared.business_period import business_period
     assert business_period(date(2028, 2, 28), 31) == (date(2028, 1, 31), date(2028, 2, 28))
     assert business_period(date(2028, 2, 29), 31) == (date(2028, 2, 29), date(2028, 3, 30))
+
+
+def test_workbench_customer_count_follows_customer_read_permission(seeded_client, viewer_headers, operator_headers):
+    for user_headers, allowed in ((viewer_headers, False), (operator_headers, True)):
+        customers = seeded_client.get("/api/customers", params={"mine_orders": True}, headers=user_headers)
+        summary = seeded_client.get("/api/workbench/summary", params={"all_time": True}, headers=user_headers)
+        assert summary.status_code == 200
+        assert summary.json()["personal_orders"] is not None
+        if allowed:
+            assert customers.status_code == 200
+            assert summary.json()["personal_customers"] == customers.json()["total"]
+        else:
+            assert customers.status_code == 403
+            assert summary.json()["personal_customers"] is None

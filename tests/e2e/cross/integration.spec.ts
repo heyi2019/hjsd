@@ -72,3 +72,53 @@ test("工作台按超期库龄和本人订单入口分别查询业务数据", as
     expect(new URL(response.url()).searchParams.has("keyword")).toBe(false);
   }
 });
+
+test("工作台查看全部库存和全部期间订单时显示完整列表", async ({ page }) => {
+  await page.goto("/#/business/inventory");
+  await page.getByRole("button", { name: /在途成本/ }).click();
+  const costFilter = page.getByRole("button", { name: "清除在途成本筛选" });
+  await expect(costFilter).toBeVisible();
+  await navItem(page, "工作台").click();
+  await page.getByRole("button", { name: /^在库账号/ }).click();
+  await expect(page.getByRole("button", { name: /在途成本/ }).first()).toBeVisible();
+  await expect(costFilter).toHaveCount(0, { timeout: 3000 });
+
+  await page.getByRole("tab", { name: "订单台账" }).click();
+  const search = page.getByLabel("搜索订单", { exact: true });
+  await search.fill("HS0099");
+  await search.press("Enter");
+  await navItem(page, "工作台").click();
+  await page.locator(".workbench-summary").getByRole("button", { name: "全部", exact: true }).click();
+  await page.getByRole("button", { name: /^订单总量/ }).click();
+  await expect(search).toBeVisible();
+  await expect(search).toHaveValue("");
+});
+
+test("工作台我的客户按订单期间查询档案和新增统计", async ({ page }) => {
+  page.setDefaultTimeout(10000);
+  await page.goto("/#/customers");
+  const search = page.getByPlaceholder("搜索客户编号 / 名字 / 手机 / 微信 / QQ");
+  await search.fill("客户筛选");
+  await search.press("Enter");
+  await navItem(page, "工作台").click();
+  const responses = ["/api/customers", "/api/customers/summary"].map(path =>
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === path && url.searchParams.get("mine_orders") === "true";
+    }, { timeout: 10000 }));
+  await page.getByRole("button", { name: /^我的当期客户数/ }).click();
+  const results = await Promise.all(responses);
+  const entry = new URLSearchParams(new URL(page.url()).hash.split("?")[1]);
+  for (const result of results) {
+    expect(result.status()).toBe(200);
+    const query = new URL(result.url()).searchParams;
+    expect(query.has("keyword")).toBe(false);
+    expect(query.has("created_from")).toBe(false);
+    expect(query.has("created_to")).toBe(false);
+    for (const key of ["trade_date_from", "trade_date_to"]) {
+      expect(query.get(key)).toBeTruthy();
+      expect(query.get(key)).toBe(entry.get(key));
+    }
+  }
+  await expect(search).toHaveValue("");
+});

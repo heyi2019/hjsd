@@ -134,7 +134,7 @@ export function useContractTableController(params: { contractType: string; reloa
   const {
     exportCsv, submitPay, submitDeliver, openDeliver, submitRecover,
     submitCancel, submitSettleEarly, submitDefault, submitWaive,
-    submitExtend, updateOperationOperators, isOperatorUpdating, operatorErrors,
+    submitExtend, updateOperationOperators, isOperatorUpdating, operatorError,
   } = useContractActions({
     modal, rows,
     load: reloadAfterAction, setExporting,
@@ -220,7 +220,7 @@ export function useContractTableController(params: { contractType: string; reloa
     submitExtend,
     updateOperationOperators,
     isOperatorUpdating,
-    operatorErrors,
+    operatorError,
     totalReceivable,
     totalPaid,
     totalCount: totals?.total_count ?? null,

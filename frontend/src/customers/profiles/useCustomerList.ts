@@ -34,6 +34,20 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   const summaryRequest = useLatestRequest();
   const mounted = useMountedRef();
 
+  // 工作台按本人订单进入时，在列表和汇总发出首个请求前清掉上次的档案筛选。
+  const orderEntry = orderFilter ? JSON.stringify([orderFilter.from, orderFilter.to]) : null;
+  const [previousEntry, setPreviousEntry] = useState(orderEntry);
+  if (previousEntry !== orderEntry) {
+    setPreviousEntry(orderEntry);
+    if (orderEntry !== null) {
+      setSearchInput("");
+      setKeyword("");
+      setStatusFilter(undefined);
+      setCreatorFilter([]);
+      setPage(1);
+    }
+  }
+
   const filters = useMemo(() => ({
     ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
     ...(statusFilter ? { status: statusFilter } : {}),

@@ -1,3 +1,4 @@
+import { DailyPnl } from "@/operations/reports/DailyPnlReport";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
@@ -277,6 +278,34 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryByText(emptyText)).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: /重新加载/ }));
     expect(await screen.findByText(emptyText)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["经营损益", MonthlyPnl, "monthlyPnl", { items: [{}], total: {} }, "所选区间无数据"],
+    ["业务分析", BusinessPnl, "businessPnl", { items: null, total: {} }, "所选区间无业务数据"],
+    ["订单利润", OrderProfit, "orderProfit", { items: [] }, "所选区间无订单"],
+    ["分润对账", Commission, "commission", { total: { order_count: 1 }, order_groups: [{}] }, "所选区间无分润记录"],
+  ] as const)("%s 加载不完整时可重试并查看当前期间结果", async (_, Component, apiName, response, emptyText) => {
+    vi.mocked(reportsApi[apiName]).mockResolvedValueOnce(response as never);
+    renderLight(<Component range={{ params: {}, picker: null }} />, { user: "admin" });
+    expect(await screen.findByText("报表数据不完整，请重新加载")).toBeVisible();
+    expect(screen.queryByText(emptyText)).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText(emptyText)).toBeVisible();
+  });
+
+  it("每日经营重试后可区分明细缺失和当天无记录", async () => {
+    let detailRequests = 0;
+    vi.mocked(reportsApi.dailyPnl).mockImplementation(async params => {
+      if (!params?.from && ++detailRequests === 1) return { items: null } as never;
+      return { items: [] };
+    });
+    renderLight(<DailyPnl range={{ params: {}, picker: null }} teamId={null} teamFilter={null} onSelectDay={vi.fn()} />, { user: "admin" });
+    expect(await screen.findByText("报表数据不完整，请重新加载")).toBeVisible();
+    expect(screen.getByText("每日经营数据不可用，请重新加载")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("所选区间无经营数据")).toBeVisible();
+    expect(detailRequests).toBe(2);
   });
 
   it.each([null, undefined, ""])("报表空响应 %s 显示错误，重试后允许合法空列表", async (empty) => {

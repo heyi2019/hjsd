@@ -201,6 +201,21 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     expect(await within(alerts).findByText("暂无消息")).toBeInTheDocument();
   });
 
+  it("查看人可进入本人订单，未授权的客户数量和入口保持不可用", async () => {
+    vi.mocked(workbenchApi.summary).mockResolvedValue(workbenchSummary({
+      period: currentReportPeriod(), personal_orders: 4, personal_customers: 3,
+    }));
+    const navigate = vi.fn();
+    renderLight(<WorkbenchPage onWorkbenchNavigate={navigate} />, { user: "viewer" });
+    const orders = await screen.findByTestId("workbench-personal-orders");
+    await waitFor(() => expect(orders).toHaveTextContent("4"));
+    const customers = screen.getByTestId("workbench-personal-customers");
+    expect(within(customers).getByText("-")).toBeVisible();
+    expect(customers).not.toHaveAttribute("role", "button");
+    await ui.click(orders);
+    expect(navigate).toHaveBeenCalledWith(expect.stringContaining("/business/ledger?mine=true"));
+  });
+
   it("没有订单权限时个人订单和客户数显示占位且不可跳转", async () => {
     const navigate = vi.fn();
     vi.mocked(workbenchApi.summary).mockResolvedValue(workbenchSummary({ period: currentReportPeriod(), orders: null, personal_orders: null, personal_customers: null, inventory: null, installments: null }));
@@ -268,10 +283,10 @@ describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
     expect(onWorkbenchNavigate.mock.calls).toEqual([
       ["/business/ledger?mine=true&trade_date_from=2026-11-01&trade_date_to=2026-11-16"],
       ["/operations?tab=my-earnings&from=2026-11-01&to=2026-11-16"],
-      ["/business/inventory"],
+      ["/business/inventory?filters=all"],
       ["/business/ledger?trade_date_from=2026-11-01&trade_date_to=2026-11-16"],
       ["/customers?mine_orders=true&trade_date_from=2026-11-01&trade_date_to=2026-11-16"],
-      ["/business/collections"],
+      ["/business/collections?filters=all"],
       ["/business/collections?status=OVERDUE"],
       ["/business/inventory?age_gt_days=30"],
     ]);

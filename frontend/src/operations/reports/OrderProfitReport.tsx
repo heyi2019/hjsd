@@ -1,3 +1,4 @@
+import { validTotals } from "./reportValidation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useEffect, useState } from "react";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
@@ -22,6 +23,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
     () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
     [params.from, params.to, page, pageSize, sortDesc],
+    validTotals,
   );
   const count = data?.count ?? data?.items.length ?? 0;
   useEffect(() => {

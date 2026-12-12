@@ -101,6 +101,17 @@ describe("DataCenterPanel：经营指标", () => {
     expect(await screen.findByText("售出成本", { selector: ".ui-stat__label" })).toBeInTheDocument();
   });
 
+  it("经营总览重新加载订单数量后恢复订单入口", async () => {
+    vi.mocked(reportsApi.dataCenter).mockResolvedValueOnce({ ...summary, active_order_count: 3 });
+    renderLight(<DataCenterPanel />, { user: "admin" });
+    await screen.findByText("报表数据不完整，请重新加载");
+    const total = screen.getByRole("button", { name: /订单总数/ });
+    expect(total).toHaveAttribute("aria-disabled", "true");
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(total).toHaveTextContent("2"));
+    expect(total).not.toHaveAttribute("aria-disabled", "true");
+  });
+
   it("订单接口失败时显示错误并禁用订单入口", async () => {
     vi.mocked(reportsApi.dataCenter).mockRejectedValueOnce({ isAxiosError: true, message: "Network Error" });
     const onNavigate = vi.fn();
@@ -131,5 +142,7 @@ describe("DataCenterPanel：订单入口", () => {
     await waitFor(() => expect(activeCard).toHaveTextContent("1"));
     await userEvent.setup({ pointerEventsCheck: 0 }).click(activeCard);
     expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?status=IN_PROGRESS");
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(total);
+    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?filters=all");
   });
 });

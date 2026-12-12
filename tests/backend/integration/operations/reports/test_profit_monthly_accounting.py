@@ -186,3 +186,27 @@ def test_monthly_loads_only_period_flows_and_cross_period_reversal_original(seed
     assert report["total"]["operating_expense"] == Decimal("-50.00")
     assert expected_loaded <= loaded_flow_nos
     assert not (outside_nos & loaded_flow_nos)
+
+
+def test_monthly_operating_cost_reversals_follow_original_expense(seeded_db):
+    """跨月冲销只冲减当初计入运营费用的支出，保留押金重分类和收入的原有归属。"""
+    previous = date(2026, 9, 28)
+    for direction, attribute, source, amount in (
+        ("OUT", "OPERATING_EXPENSE", "MANUAL", "30"),
+        ("OUT", "DEPOSIT", "DEPOSIT", "50"),
+        ("IN", "SELF_REVENUE", "MANUAL", "20"),
+    ):
+        flow = _flow(seeded_db, direction=direction, amount=amount,
+                     accounting_attribute=attribute, category="OPERATING_COST")
+        flow.occurred_on = previous
+        flow.source_type = source
+        seeded_db.flush()
+        reverse_cashflow(seeded_db, flow.id, reversed_on=D, actor="pytest", reason="跨月冲销")
+
+    before = monthly_pnl_report(seeded_db, from_date=previous, to_date=previous)["total"]
+    after = monthly_pnl_report(seeded_db, from_date=D, to_date=D)["total"]
+    assert before["operating_expense"] == Decimal("30")
+    assert after["operating_expense"] == Decimal("-30")
+    assert after["operating_profit"] == Decimal("30")
+    assert before["net_profit"] == Decimal("-10")
+    assert after["net_profit"] == Decimal("10")

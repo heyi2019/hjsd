@@ -1,3 +1,4 @@
+import { validTotals } from "./reportValidation";
 /** BusinessPnl：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
 import type { ColumnsType } from "antd/es/table";
@@ -17,6 +18,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
   const { data, loading, error, reload } = useReport<BusinessPnlReport>(
     () => reportsApi.businessPnl(params),
     [params.from, params.to],
+    validTotals,
   );
   const { arrange: arrangeBusinessPnl } = useListViewColumns("RPT_BUSINESS_PNL");
   const columns: ColumnsType<BusinessPnlRow> = [

@@ -1,3 +1,4 @@
+import { validCommission } from "./reportValidation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
@@ -37,6 +38,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const { data, loading, error, reload } = useReport<CommissionReport>(
     () => reportsApi.commission({ ...commissionParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
     [params.from, params.to, mine, selectedUserId, page, pageSize, sortDesc],
+    validCommission,
   );
   const needsEmployeeDirectory = !mine || Boolean(data?.order_groups.some((group) => group.orders.some((row) =>
     row.user_id != null && !row.user_name && !data.people?.some((person) => person.user_id === row.user_id),

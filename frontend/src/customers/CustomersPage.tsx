@@ -47,18 +47,18 @@ function CustomersPageContent({
   const focusedCustomerId = focusCustomerId;
   const focusedCounterpartyId = focusCounterpartyId;
   const periodState = useBusinessPeriod();
-  const [orderEntryAll, setOrderEntryAll] = useState(Boolean(customerOrderFilter));
-  useEffect(() => {
-    if (active && customerOrderFilter) setOrderEntryAll(true);
-  }, [active, Boolean(customerOrderFilter), customerOrderFilter?.from, customerOrderFilter?.to]);
+  const orderEntry = customerOrderFilter ? JSON.stringify([customerOrderFilter.from, customerOrderFilter.to]) : null;
+  const [customPeriodEntry, setCustomPeriodEntry] = useState<string | null>(null);
+  const orderEntryAll = orderEntry !== null && customPeriodEntry !== orderEntry;
+  useEffect(() => { setCustomPeriodEntry(null); }, [orderEntry]);
   const createdPeriod = customerOrderFilter && orderEntryAll ? null : periodState.period;
   const createdPeriodState = {
     ...periodState,
     period: createdPeriod,
-    setPeriod: (period: { from: string; to: string }) => { setOrderEntryAll(false); periodState.setPeriod(period); },
-    useCurrentPeriod: () => { setOrderEntryAll(false); periodState.useCurrentPeriod(); },
-    usePreviousPeriod: () => { setOrderEntryAll(false); periodState.usePreviousPeriod(); },
-    useAllPeriods: () => { setOrderEntryAll(false); periodState.useAllPeriods(); },
+    setPeriod: (period: { from: string; to: string }) => { setCustomPeriodEntry(orderEntry); periodState.setPeriod(period); },
+    useCurrentPeriod: () => { setCustomPeriodEntry(orderEntry); periodState.useCurrentPeriod(); },
+    usePreviousPeriod: () => { setCustomPeriodEntry(orderEntry); periodState.usePreviousPeriod(); },
+    useAllPeriods: () => { setCustomPeriodEntry(orderEntry); periodState.useAllPeriods(); },
   };
   const createdPicker = <BusinessPeriodPicker label="客户中心创建日期区间" state={createdPeriodState} showAll />;
   const [activeTab, setActiveTab] = useState(wechatPath ? "wechat" : mobile && leadDetail ? "leads" : mobile && counterpartyDetail || focusedCounterpartyId ? "counterparties" : "customers");

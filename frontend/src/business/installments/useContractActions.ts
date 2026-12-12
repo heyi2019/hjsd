@@ -29,7 +29,7 @@ export function useContractActions(params: {
   const pendingOperatorRef = useRef(new Set<string>());
   const exportingRef = useRef(false);
   const [pendingOperators, setPendingOperators] = useState<Set<string>>(new Set());
-  const [operatorErrors, setOperatorErrors] = useState<Record<number, NormalizedError | null>>({});
+  const [operatorErrors, setOperatorErrors] = useState<Record<string, NormalizedError | null>>({});
   const operatorKey = (installmentId: number, operationKey: string) => JSON.stringify([installmentId, operationKey]);
   const {
     payTarget, deliverTarget, recoverTarget, cancelTarget, settleTarget, defaultTarget, waiveTarget, extendTarget,
@@ -233,14 +233,14 @@ export function useContractActions(params: {
     const key = operatorKey(installmentId, operationKey);
     if (pendingOperatorRef.current.has(key)) return;
     pendingOperatorRef.current.add(key);
-    setOperatorErrors((current) => ({ ...current, [installmentId]: null }));
+    setOperatorErrors((current) => ({ ...current, [key]: null }));
     setPendingOperators(new Set(pendingOperatorRef.current));
     try {
       await installmentsApi.updateOperationOperators(installmentId, operationKey, operatorUserIds);
       appMessage.success("操作人已更新");
       await load();
     } catch (err) {
-      setOperatorErrors((current) => ({ ...current, [installmentId]: normalizeError(err) }));
+      setOperatorErrors((current) => ({ ...current, [key]: normalizeError(err) }));
     } finally {
       pendingOperatorRef.current.delete(key);
       setPendingOperators(new Set(pendingOperatorRef.current));
@@ -259,7 +259,7 @@ export function useContractActions(params: {
     submitWaive,
     submitExtend,
     updateOperationOperators,
-    operatorErrors,
+    operatorError: (installmentId: number, operation: string) => operatorErrors[operatorKey(installmentId, operation)],
     isOperatorUpdating: (installmentId: number, operationKey: string) => pendingOperators.has(operatorKey(installmentId, operationKey)),
   };
 }

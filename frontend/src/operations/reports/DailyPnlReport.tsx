@@ -1,3 +1,4 @@
+import { validDaily } from "./reportValidation";
 /** 每日经营和选定日期的人员分润排行。 */
 import { Button } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -14,6 +15,7 @@ export function DailyPnl({ range, teamId, teamFilter, onSelectDay }: { range: Re
   const { can } = useSession();
   const { data, loading, error, reload } = useReport<{ items: DailyPnlRow[] }>(
     () => reportsApi.dailyPnl({ ...range.params, ...(teamId != null ? { team_id: teamId } : {}) }), [range.params.from, range.params.to, teamId],
+    validDaily,
   );
   const rows = data?.items ?? [];
   const columns: ColumnsType<DailyPnlRow> = [

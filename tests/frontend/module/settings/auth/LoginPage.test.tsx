@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
@@ -44,6 +44,26 @@ describe("LoginPage：后端前置检查", () => {
     renderLight(<LoginPage />, { user: "admin" });
 
     expect(await screen.findByRole("alert")).toHaveTextContent("后端不可达");
+  });
+
+  it("登录失败后保留本次提示并允许修改账号重新提交", async () => {
+    let failHealth!: (error: Error) => void;
+    vi.mocked(client.checkBackendHealth).mockReturnValueOnce(new Promise((_, reject) => { failHealth = reject; }));
+    vi.mocked(client.login).mockRejectedValueOnce(new Error("账号或密码错误"))
+      .mockRejectedValueOnce(new Error("请稍后再试"));
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<LoginPage />);
+    const username = screen.getByLabelText("用户名");
+    await ui.type(username, "staff");
+    await ui.type(screen.getByLabelText("密码"), "test-password");
+    await ui.click(screen.getByRole("button", { name: "登录" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("账号或密码错误");
+    await act(async () => failHealth(new Error("连接检查超时")));
+    expect(screen.getByRole("alert")).toHaveTextContent("账号或密码错误");
+    await ui.type(username, "2");
+    await ui.click(screen.getByRole("button", { name: "登录" }));
+    expect(client.login).toHaveBeenLastCalledWith("staff2", "test-password");
+    expect(await screen.findByRole("alert")).toHaveTextContent("请稍后再试");
   });
 
   it("DEV 态 admin 留空密码可以直接登录", async () => {

@@ -243,6 +243,39 @@ describe("InstallmentsPanel：分期合约", () => {
     await act(async () => finish(withBackendActions(installments)[0]));
     await waitFor(() => expect(select).toBeEnabled());
   });
+  it("同一合约修改交付操作人后仍可定位并重试失败的建单修改", async () => {
+    installmentListFixture.mockResolvedValue(withBackendActions([{
+      ...installments[0], operation_operators: ["CREATE", "DELIVER"].map(operation_key => ({
+        operation_key, operator_user_ids: [1, 2], occurred_at: "2026-10-01T10:00:00",
+      })),
+    }]));
+    vi.mocked(employeesApi.list).mockResolvedValue([
+      { id: 1, username: "admin", display_name: "管理员", is_active: true },
+      { id: 2, username: "other", display_name: "协作人员", is_active: true },
+    ]);
+    vi.mocked(installmentsApi.updateOperationOperators)
+      .mockRejectedValueOnce(new Error("建单修改失败"))
+      .mockResolvedValue(withBackendActions(installments)[0]);
+    renderLight(<InstallmentsPanel />, { user: "admin" });
+    const row = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
+    await userEvent.click(row.querySelector(".ant-table-row-expand-icon") as HTMLElement);
+    const removeOperator = async (action: string) => {
+      const input = await screen.findByRole("combobox", { name: `编辑${action}操作人` });
+      const cell = input.closest("td")!;
+      await userEvent.click(cell.querySelector<HTMLElement>(".ant-select-selection-item-remove")!);
+      await waitFor(() => expect(input).toBeEnabled());
+    };
+    await removeOperator("建单");
+    expect(await screen.findByText("建单修改失败")).toBeVisible();
+    await removeOperator("交付");
+    expect(vi.mocked(installmentsApi.updateOperationOperators).mock.calls.map(call => call[1])).toEqual(["CREATE", "DELIVER"]);
+    const creation = screen.getByRole("combobox", { name: "编辑建单操作人" }).closest("tr")!;
+    expect(within(creation).getByRole("alert")).toHaveTextContent("建单修改失败");
+    await removeOperator("建单");
+    expect(screen.queryByText("建单修改失败")).toBeNull();
+    expect(vi.mocked(installmentsApi.updateOperationOperators).mock.calls.map(call => call[1])).toEqual(["CREATE", "DELIVER", "CREATE"]);
+  });
+
   it("手机在合约详情编辑建单操作人并核对保存结果", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
@@ -369,6 +402,21 @@ describe("InstallmentsPanel：分期合约", () => {
     vi.mocked(installmentsApi.exportCsv).mockResolvedValueOnce(new Blob(["csv"]));
     await userEvent.click(screen.getByRole("button", { name: "连续导出" }));
     expect(installmentsApi.exportCsv).toHaveBeenCalledTimes(2);
+  });
+
+  it("从工作台进入全部合约时列表和合计不沿用原日期", async () => {
+    const view = renderLight(<InstallmentsPanel />, { user: "admin" });
+    await screen.findByText("HS0001-INS01");
+    await setAntdDateRange(document.body, userEvent.setup({ pointerEventsCheck: 0 }), "2026-10-01", "2026-10-31");
+    await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ trade_date_from: "2026-10-01" })));
+    view.rerender(<InstallmentsPanel active={false} />);
+    vi.mocked(installmentsApi.page).mockClear();
+    vi.mocked(installmentsApi.totals).mockClear();
+    view.rerender(<InstallmentsPanel initialStatus="" />);
+    for (const query of [installmentsApi.page, installmentsApi.totals]) {
+      await waitFor(() => expect(query).toHaveBeenCalledTimes(1));
+      expect(query).toHaveBeenCalledWith(expect.objectContaining({ status: undefined, trade_date_from: undefined, trade_date_to: undefined }));
+    }
   });
 
   it("显示逾期入口筛选并可切回全部合约", async () => {

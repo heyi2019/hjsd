@@ -1,3 +1,4 @@
+import { validOverview } from "./reportValidation";
 /** 数据中心：订单、三类成本与利润构成总览；资金明细仍归资金中心负责。 */
 import { Button, Card, Space } from "antd";
 import { useCallback } from "react";
@@ -22,6 +23,7 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
   const summaryReport = useReport<DataCenterSummary>(
     () => reportsApi.dataCenter(reportParams),
     [from, to],
+    validOverview,
   );
   const loading = summaryReport.loading;
   const loadError = summaryReport.error;
@@ -37,6 +39,7 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
     if (from) params.set("trade_date_from", from);
     if (to) params.set("trade_date_to", to);
     if (inProgress) params.set("status", "IN_PROGRESS");
+    if (!from && !to && !inProgress) params.set("filters", "all");
     const query = params.toString();
     onNavigate?.(`business/ledger${query ? `?${query}` : ""}`);
   };

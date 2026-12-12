@@ -74,22 +74,34 @@ def monthly_pnl_report(
     for order_id, amount in active_rebate_totals_by_order(session, sale_dates).items():
         rebate_income[bucket_key(sale_dates[order_id])] += amount
 
-    # 押金损失是已占用押金的重分类，不是第二笔经营支出；无论费用分类如何，
-    # 都不能作为独立运营费用重复计入。
-    op_stmt = select(Cashflow).where(
+    # 原支出和跨期冲销共用费用范围。冲销按发生日入账，原流水不受当期日期限制。
+    independent_flow = and_(
         Cashflow.ledger_type != CashflowLedgerType.STUDIO.value,
+        Cashflow.order_id.is_(None),
+        Cashflow.deleted_at.is_(None),
+    )
+    operating_expense = and_(
+        independent_flow,
+        Cashflow.direction == Direction.OUT.value,
         Cashflow.source_type.notin_((
             CashflowSourceType.ORDER_EVENT.value,
             CashflowSourceType.DEPOSIT.value,
+            CashflowSourceType.TRANSFER.value,
+            CashflowSourceType.REVERSAL.value,
         )),
-        # 挂订单的支出归该单「支出大类」（成本），不再重复进期间运营费用。
-        Cashflow.order_id.is_(None),
+        Cashflow.accounting_attribute.notin_((
+            AccountingAttribute.DEPOSIT.value,
+            AccountingAttribute.INTERNAL_TRANSFER.value,
+        )),
         or_(
-            Cashflow.accounting_attribute == "OPERATING_EXPENSE",
-            Cashflow.accounting_attribute == "REVERSAL",
+            Cashflow.accounting_attribute == AccountingAttribute.OPERATING_EXPENSE.value,
             Cashflow.category == "OPERATING_COST",
         ),
     )
+    op_stmt = select(Cashflow).where(or_(
+        operating_expense,
+        and_(independent_flow, Cashflow.source_type == CashflowSourceType.REVERSAL.value),
+    ))
     if owner_ids is not None:
         op_stmt = op_stmt.where(False)
     pool_ids = _visible_pool_ids(user)
@@ -105,29 +117,17 @@ def monthly_pnl_report(
         for flow in op_rows
         if flow.source_type == CashflowSourceType.REVERSAL.value and flow.source_id
     }
-    original_flows = {
-        flow.flow_no: flow
-        for flow in session.scalars(select(Cashflow).where(Cashflow.flow_no.in_(reversal_nos))).all()
-    } if reversal_nos else {}
+    reversed_expenses = set(session.scalars(
+        select(Cashflow.flow_no).where(Cashflow.flow_no.in_(reversal_nos), operating_expense)
+    )) if reversal_nos else set()
     operating: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for flow in op_rows:
-        occurred_on = flow.occurred_on
         amount = to_money_or_zero(flow.amount)
         if flow.source_type == CashflowSourceType.REVERSAL.value:
-            # 冲销流水先按「被冲销的原流水」归类，不能看冲销流水自身的方向：
-            # 冲销经营收入会生成 OUT，按自身方向判断会被误记成运营费用。
-            # 只有原流水确属运营费用（核算属性 / 类别），才冲减运营费用列。
-            original = original_flows.get(flow.source_id)
-            if original is not None and (
-                original.accounting_attribute == AccountingAttribute.OPERATING_EXPENSE.value
-                or original.category == "OPERATING_COST"
-            ):
-                operating[bucket_key(occurred_on)] -= amount
-        elif (
-            flow.direction == Direction.OUT.value
-            and flow.source_type != CashflowSourceType.TRANSFER.value
-        ):
-            operating[bucket_key(occurred_on)] += amount
+            if flow.source_id not in reversed_expenses:
+                continue
+            amount = -amount
+        operating[bucket_key(flow.occurred_on)] += amount
 
     studio_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
     studio_totals = {} if owner_ids is not None else studio_totals_by_date(

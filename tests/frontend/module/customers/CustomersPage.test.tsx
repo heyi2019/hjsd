@@ -225,6 +225,28 @@ describe("CustomersPage：客户档案", () => {
     expect(screen.queryByRole("status", { name: "正在加载数据" })).toBeNull();
   });
 
+  it("从工作台查看本人客户后可按创建日期细筛，再次进入时恢复全部创建日期", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const entry = { from: "2026-11-16", to: "2026-12-15" };
+    const view = renderLight(<CustomersPage customerOrderFilter={entry} />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await user.click(screen.getByRole("button", { name: "上期" }));
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({
+      mine_orders: true, created_from: expect.any(String), trade_date_from: entry.from,
+    })));
+    view.rerender(<CustomersPage active={false} />);
+    vi.mocked(customersApi.page).mockClear();
+    vi.mocked(customersApi.summary).mockClear();
+    view.rerender(<CustomersPage customerOrderFilter={entry} />);
+    for (const api of [customersApi.page, customersApi.summary]) {
+      await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+      const params = vi.mocked(api).mock.calls[0][0];
+      expect(params).toMatchObject({ mine_orders: true, trade_date_from: entry.from, trade_date_to: entry.to });
+      expect(params).not.toHaveProperty("created_from");
+      expect(params).not.toHaveProperty("created_to");
+    }
+  });
+
   it("切换创建日期只刷新当前客户页签", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<CustomersPage />, { user: "admin" });

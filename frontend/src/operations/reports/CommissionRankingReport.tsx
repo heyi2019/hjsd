@@ -1,3 +1,4 @@
+import { validCommission } from "./reportValidation";
 /** 按选定期间或单日展示已确认的人员分润排行。 */
 import { Button } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
@@ -16,6 +17,7 @@ function Ranking({ day, range, teamId, teamFilter, clearDay }: { day: string | n
   const [personId, setPersonId] = useState(0);
   const { data, loading, error, reload } = useReport<CommissionReport>(
     () => reportsApi.commission({ ...(from ? { from } : {}), ...(to ? { to } : {}), ...(teamId != null ? { team_id: teamId } : {}), all_people: true, limit: 1, offset: 0 }), [from, to, teamId],
+    validCommission,
   );
   useEffect(() => { setPersonId(0); }, [from, to, teamId]);
   const people = new Map((data?.people ?? []).map((person) => [person.user_id, { name: person.user_name, active: person.is_active }]));

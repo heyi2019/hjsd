@@ -17,10 +17,12 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // 用户提交后，以登录请求的结果为准，忽略首屏连接检查的迟到响应。
+  const loginAttempted = useRef(false);
   useEffect(() => {
     let active = true;
     void checkBackendHealth().catch((err) => {
-      if (active) setError(errorMessage(err));
+      if (active && !loginAttempted.current) setError(errorMessage(err));
     });
     return () => {
       active = false;
@@ -30,6 +32,7 @@ export function LoginPage() {
   const submitInFlight = useRef(false);
   const submit = async (values: { username: string; password: string }) => {
     if (submitInFlight.current) return;
+    loginAttempted.current = true;
     submitInFlight.current = true;
     try {
       setError(null);

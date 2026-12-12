@@ -35,7 +35,7 @@ export function useReportPagination(filterKey: string) {
 }
 
 /** 所有报表共用的取数/错误态壳：避免每个报表各写一遍 try/catch。 */
-export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[]) {
+export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[], validate?: (data: T) => boolean) {
   const pageActive = useContext(ReportsActiveContext);
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(false);
@@ -57,6 +57,7 @@ export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[]) {
       .then((value) => {
         if (request !== requestRef.current) return;
         if (value == null || value === "") throw new Error("报表响应为空，请重新加载");
+        if (validate && !validate(value)) throw new Error("报表数据不完整，请重新加载");
         setData(value);
       })
       .catch((err) => { if (request === requestRef.current) setError(normalizeError(err)); })

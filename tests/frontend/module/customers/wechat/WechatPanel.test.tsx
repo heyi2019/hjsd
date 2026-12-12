@@ -299,26 +299,37 @@ it("缺客户查看权限的只读角色只能查看会话级跟进", async () =
 
 it("列出待关联的交易群并查看已归档聊天", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "交易测试群", kind: "GROUP", account: "wx_a", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
-  vi.mocked(wechatApi.messages).mockResolvedValue({ items: [{ id: 99, sent_at: 1796928090, sender: "客户", kind: "text", content: "预算五千" }], total: 1, limit: 100, offset: 0 } as never);
+  vi.mocked(wechatApi.messages).mockRejectedValueOnce(new Error("聊天暂时不可用")).mockResolvedValue({ items: [{ id: 99, sent_at: 1796928090, sender: "客户", kind: "text", content: "预算五千" }], total: 1, limit: 100, offset: 0 } as never);
   render(<WechatPanel active />);
   expect(await screen.findByText("交易测试群")).toBeInTheDocument();
   expect(screen.getByText("待关联")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "查看聊天" }));
+  await screen.findByText("聊天暂时不可用");
+  fireEvent.click(screen.getByRole("button", { name: "重新加载聊天" }));
   expect(await screen.findByText("预算五千")).toBeInTheDocument();
   expect(wechatApi.messages).toHaveBeenCalledWith(7, { limit: 100, offset: 0, order: "desc" });
 });
 
 it("加载失败时提供可见错误和重试", async () => {
-  vi.mocked(wechatApi.list).mockRejectedValueOnce(new Error("无法加载会话")).mockResolvedValueOnce({ items: [], total: 0, limit: 20, offset: 0 } as never);
+  const conversation = { id: 8, name: "采购群", kind: "GROUP", account: "wx", can_manage: true, customer_ids: [] };
+  vi.mocked(wechatApi.list)
+    .mockResolvedValueOnce({ items: [conversation], total: 1 } as never)
+    .mockRejectedValueOnce(new Error("无法加载会话"))
+    .mockResolvedValueOnce({ items: [{ ...conversation, id: 9, name: "销售群" }], total: 1 } as never);
   render(<WechatPanel active />);
-  expect(await screen.findByText(/无法加载会话/)).toBeInTheDocument();
+  await screen.findByText("采购群");
+  fireEvent.change(screen.getByLabelText("搜索会话"), { target: { value: "销售" } });
+  fireEvent.click(screen.getByRole("button", { name: "搜索会话" }));
+  expect(await screen.findByText(/无法加载会话/)).toBeVisible();
+  expect(screen.queryByText("采购群")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-  await waitFor(() => expect(wechatApi.list).toHaveBeenCalledTimes(2));
+  expect(await screen.findByText("销售群")).toBeVisible();
+  expect(wechatApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "销售" }));
 });
 
 it("保存关联提交原始客户集合并在请求中防止重复提交", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 8, name: "测试交易", kind: "GROUP", account: "wx_a", owner_id: 1, can_manage: true, customer_ids: [1, 2] }], total: 1, limit: 20, offset: 0 } as never);
-  vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);
+  vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 101, limit: 100, offset: 0 } as never);
   let finish!: (value: never) => void;
   vi.mocked(wechatApi.linkCustomers).mockImplementation(() => new Promise((resolve) => { finish = resolve as (value: never) => void; }));
   render(<WechatPanel active />);
@@ -328,7 +339,10 @@ it("保存关联提交原始客户集合并在请求中防止重复提交", asyn
   fireEvent.click(button);
   expect(wechatApi.linkCustomers).toHaveBeenCalledTimes(1);
   expect(wechatApi.linkCustomers).toHaveBeenCalledWith(8, [1, 2], [1, 2]);
+  fireEvent.click(await screen.findByText("2", { selector: ".ant-pagination-item a" }));
+  await waitFor(() => expect(wechatApi.messages).toHaveBeenLastCalledWith(8, expect.objectContaining({ offset: 100 })));
   await act(async () => { finish({ id: 8, name: "测试交易", kind: "GROUP", account: "wx_a", owner_id: 1, can_manage: true, customer_ids: [1, 2] } as never); });
+  await waitFor(() => expect(wechatApi.list).toHaveBeenCalledTimes(2));
 });
 
 

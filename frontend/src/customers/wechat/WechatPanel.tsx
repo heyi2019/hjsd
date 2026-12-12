@@ -96,6 +96,8 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const selectionSession = useRequestSession(JSON.stringify([active, filters]));
   const selectionAction = useAsyncAction();
   const detailSession = useRequestSession(target?.id ?? null);
+  // 消息翻页只替换聊天请求，保留同一会话的关联保存和导出操作。
+  const messageRequest = useRequestSession(target?.id ?? null);
   const optionsRequest = useLatestRequest();
   const knownCustomersRequest = useLatestRequest();
   const action = useAsyncAction();
@@ -104,18 +106,19 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const load = useCallback(async () => {
     const token = listRequest.start(); setLoading(true); setError("");
     try { const data = await wechatApi.list({ limit: 20, offset: (page - 1) * 20, ...filters }); if (listRequest.isCurrent(token)) { setRows(data.items); setTotal(data.total); } }
-    catch (err) { if (listRequest.isCurrent(token)) setError(normalizeError(err).message); }
+    catch (err) { if (listRequest.isCurrent(token)) { setRows([]); setTotal(0); setError(normalizeError(err).message); } }
     finally { if (listRequest.isCurrent(token)) setLoading(false); }
   }, [listRequest, page, filters]);
   useEffect(() => { if (active) void load(); else listRequest.invalidate(); }, [active, load, listRequest]);
-  useEffect(() => {
+  const loadMessages = useCallback(() => {
     if (!target) return;
-    const token = detailSession.start(); setMessageLoading(true); setMessageError(""); setMessages([]);
+    const token = messageRequest.start(); setMessageLoading(true); setMessageError(""); setMessages([]);
     void wechatApi.messages(target.id, { limit: 100, offset: (messagePage - 1) * 100, order: "desc" }).then((data) => {
-      if (detailSession.isCurrent(token)) { setMessages(data.items); setMessageTotal(data.total); }
-    }).catch((err: unknown) => { if (detailSession.isCurrent(token)) setMessageError(normalizeError(err).message); })
-      .finally(() => { if (detailSession.isCurrent(token)) setMessageLoading(false); });
-  }, [detailSession, target?.id, messagePage]);
+      if (messageRequest.isCurrent(token)) { setMessages(data.items); setMessageTotal(data.total); }
+    }).catch((err: unknown) => { if (messageRequest.isCurrent(token)) setMessageError(normalizeError(err).message); })
+      .finally(() => { if (messageRequest.isCurrent(token)) setMessageLoading(false); });
+  }, [messageRequest, target?.id, messagePage]);
+  useEffect(() => { loadMessages(); }, [loadMessages]);
   const selectFiltered = async () => {
     const token = selectionSession.current();
     await selectionAction.run(async () => {
@@ -171,7 +174,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     catch (err) { if (filterCustomerRequest.isCurrent(token)) setFilterCustomerError(normalizeError(err).message); }
   };
   const open = (row: WechatConversation) => {
-    optionsRequest.invalidate(); const token = knownCustomersRequest.start(); action.clearError(); exportAction.clearError(); setCustomerError(""); setOptions([]); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setTarget(row);
+    optionsRequest.invalidate(); const token = knownCustomersRequest.start(); action.clearError(); exportAction.clearError(); setCustomerError(""); setOptions([]); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setMessageTotal(0); setMessages([]); setMessageError(""); setTarget(row);
     if (can("customer.read")) {
       void searchCustomers("");
       void (row.customer_ids.length ? customersApi.optionsByIds(row.customer_ids) : Promise.resolve([])).then((loaded) => {
@@ -180,7 +183,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       }).catch((err: unknown) => { if (knownCustomersRequest.isCurrent(token)) setCustomerError(normalizeError(err).message); });
     }
   };
-  const close = () => { if (action.isPending() || exportAction.isPending() || followupPendingRef.current) return; optionsRequest.invalidate(); knownCustomersRequest.invalidate(); detailSession.invalidate(); setTarget(null); setChatFullscreen(false); };
+  const close = () => { if (action.isPending() || exportAction.isPending() || followupPendingRef.current) return; optionsRequest.invalidate(); knownCustomersRequest.invalidate(); detailSession.invalidate(); messageRequest.invalidate(); setTarget(null); setChatFullscreen(false); };
   const save = async () => {
     if (!target) return;
     const id = target.id; const token = detailSession.current();
@@ -256,7 +259,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       <div className="wechat-chat-dialog__toolbar"><Space wrap><PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportChat()}>导出聊天 JSON</PermissionButton><PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportAnalyses()}>导出分析 JSON</PermissionButton><HelpHint label="导出">导出不含附件原文件。</HelpHint></Space>
         <div className="wechat-chat-dialog__customers"><Typography.Text>关联客户</Typography.Text><Select disabled={!target?.can_manage} mode="multiple" aria-label="关联客户" showSearch filterOption={false} value={customerIds} options={[...new Map([...knownCustomers.filter((customer) => customerIds.includes(customer.id)), ...options].map((customer) => [customer.id, customer])).values()].map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))} onSearch={(value) => void searchCustomers(value)} onChange={(value) => setCustomerIds(value as number[])} /></div>
       </div>
-      {messageError && <Alert type="error" showIcon message={messageError} />}
+      {messageError && <Alert type="error" showIcon message={messageError} action={<PermissionButton permission="wechat.read" onClick={loadMessages}>重新加载聊天</PermissionButton>} />}
       <Typography.Text type="secondary">最新消息在前</Typography.Text>
       <DataTable<WechatMessage> className="wechat-chat-messages" scroll={{ x: 720, y: 360 }} rowKey="id" loading={messageLoading} rows={messages} page={messagePage} pageSize={100} total={messageTotal} onPageChange={setMessagePage} controlledPaging h5Summary={["sender", "content"]} columns={[
         { title: "选择", key: "select", width: 64, render: (_, row) => <Checkbox aria-label={`选择消息 ${row.id}`} checked={selectedIds.includes(row.id)} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /> },

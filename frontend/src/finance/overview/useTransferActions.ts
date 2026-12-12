@@ -1,6 +1,7 @@
 import { Form } from "antd";
 import { useState } from "react";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { transfersApi } from "../../shared/api/transfers.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
@@ -17,6 +18,7 @@ interface TransferActionsDeps {
 export function useTransferActions({ load, write }: TransferActionsDeps) {
   const draft = useIdempotencyDraft();
   const [transferOpen, setTransferOpen] = useState(false);
+  const session = useRequestSession(transferOpen);
   const [transferForm] = Form.useForm();
 
   const openTransfer = () => {
@@ -31,6 +33,7 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
   };
 
   const submitTransfer = async (values: Record<string, unknown>) => {
+    const token = session.current();
     await write.run(async () => {
       const formExtra = mergeFormExtra(values.form_extra);
       await transfersApi.create({
@@ -42,6 +45,7 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
       }, draft.get().key);
+      if (!session.isCurrent(token)) return;
       appMessage.success("资金账户划转已登记");
       closeTransfer();
       await refreshAfterFinanceWrite(load);

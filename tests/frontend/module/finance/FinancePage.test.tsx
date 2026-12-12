@@ -145,6 +145,49 @@ describe("FinancePage：资金总览", () => {
     expect(result.current.ready).toBe(true);
   });
 
+  it("划转提交后离开资金中心，完成时不再刷新原页面或显示旧账户提示", async () => {
+    let finish!: () => void;
+    const pending = new Promise<never>((resolve) => { finish = () => resolve({ transfer_id: "TRF-1" } as never); });
+    const create = vi.mocked(transfersApi.create).mockClear().mockReturnValueOnce(pending);
+    const success = vi.spyOn(appMessage, "success").mockImplementation(() => undefined as never);
+    const load = vi.fn().mockResolvedValue(undefined);
+    const { result, unmount } = renderHook(() => useTransferActions({ load, write: useAsyncAction() }));
+    renderLight(<Form form={result.current.transferForm} />);
+    try {
+      act(() => result.current.openTransfer());
+      const values = { source_pool_id: 1, target_pool_id: 2, amount: "10", occurred_on: "2026-12-01" };
+      let submitted!: Promise<void>;
+      act(() => { submitted = result.current.submitTransfer(values); void result.current.submitTransfer(values); });
+      expect(create).toHaveBeenCalledTimes(1);
+      unmount();
+      await act(async () => { finish(); await submitted; });
+      expect(load).not.toHaveBeenCalled();
+      expect(success).not.toHaveBeenCalled();
+    } finally {
+      success.mockRestore();
+    }
+  });
+
+  it("划转失败后重试复用请求键，新划转使用独立请求键", async () => {
+    const create = vi.mocked(transfersApi.create).mockClear()
+      .mockRejectedValueOnce(new Error("网络超时")).mockResolvedValue({ transfer_id: "TRF-2" } as never);
+    const load = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() => useTransferActions({ load, write: useAsyncAction() }));
+    renderLight(<Form form={result.current.transferForm} />);
+    const values = { source_pool_id: 1, target_pool_id: 2, amount: "10", occurred_on: "2026-12-01" };
+    act(() => result.current.openTransfer());
+    await act(async () => result.current.submitTransfer(values));
+    expect(result.current.transferOpen).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+    await act(async () => result.current.submitTransfer(values));
+    expect(result.current.transferOpen).toBe(false);
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+    act(() => result.current.openTransfer());
+    await act(async () => result.current.submitTransfer(values));
+    expect(create.mock.calls[2][1]).not.toBe(create.mock.calls[0][1]);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["划转", "对账", "核销"] as const)("%s已保存后刷新失败不误报写入失败", async (kind) => {
     const warning = vi.spyOn(appMessage, "warning").mockImplementation(() => undefined as never);
     vi.mocked(transfersApi.create).mockResolvedValue({} as never);

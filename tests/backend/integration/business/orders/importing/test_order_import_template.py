@@ -395,3 +395,84 @@ def test_edit_preview_corrects_prices_and_posts_reviewed_amounts(seeded_client, 
     assert sorted(seeded_db.execute(select(Cashflow.direction, Cashflow.amount)).all()) == [
         ("IN", 230), ("OUT", 80), ("OUT", 100),
     ]
+
+
+def test_preview_links_detail_to_correct_order_and_saves_edited_note(seeded_client, seeded_db, headers):
+    import json
+    from sqlalchemy import select
+    from app.domain.trade_models.order import Order
+
+    book = load_workbook(BytesIO(build_order_import_template({"details"}, operators=["admin"])))
+    for row in (2, 3):
+        for cell in book["主订单信息"][1]:
+            value = {"业务类型": "代挂", "入库操作人": "admin", "入库时间": "2026-10-01"}.get(cell.value)
+            if value:
+                book["主订单信息"].cell(row, cell.column, value)
+    detail = book["详情信息"]
+    for cell in detail[3]:
+        if cell.value in {"主表行号", "订单备注"}:
+            detail.cell(4, cell.column, "9" if cell.value == "主表行号" else "原备注")
+    stream = BytesIO()
+    book.save(stream)
+    data = {"existing": "skip", "editable": "true", "sections": ["details"]}
+
+    def send(action):
+        result = seeded_client.post(f"/api/order-imports/{action}", headers=headers, data=data,
+                                    files={"file": ("关联.xlsx", stream.getvalue())})
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    preview = send("preview")
+    assert preview["detail_errors"][0]["row"] == 4
+    assert preview["editable_details"][0]["values"]["订单备注"] == "原备注"
+    assert preview["choices"]["主表行号"] == ["2", "3"]
+    data["edits"] = json.dumps({"details:0": {"主表行号": "3", "订单备注": "第二笔确认"}})
+    corrected = send("preview")
+    assert corrected["detail_errors"] == []
+    data["numbering_token"] = corrected["numbering_token"]
+    assert send("execute")["created"] == 2
+    orders = seeded_db.scalars(select(Order).order_by(Order.order_no)).all()
+    assert not orders[0].note and orders[1].note == "第二笔确认"
+
+
+def test_event_preview_corrects_operation_date_and_note_without_posting_cash(seeded_client, seeded_db, headers):
+    import json
+    from datetime import date
+    from sqlalchemy import select
+    from app.business.orders.creation.create import create_order
+    from app.domain.trade_models.order import OrderEvent
+    from app.domain.trade_models.cashflow import Cashflow
+
+    order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
+    seeded_db.commit()
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "业务类型"])
+    book.active.append([order.order_no, "代挂"])
+    events = book.create_sheet("操作明细")
+    number = f"{order.order_no}-EV-OPERATE-01"
+    events.append(["订单号", "事件号", "动作", "运营动作", "动作时间", "运营详情(JSON)", "备注", "金额"])
+    events.append([order.order_no, number, "运营", "寄售", "无效日期", '{"consignment_platforms":["千寻"]}', "待修改", 0])
+    output = BytesIO()
+    book.save(output)
+    data = {"existing": "update", "sections": "events", "editable": "true"}
+
+    def send(action):
+        return seeded_client.post(f"/api/order-imports/{action}", headers=headers, data=data,
+                                  files={"file": ("操作.xlsx", output.getvalue())})
+
+    first = send("preview").json()
+    assert first["detail_errors"]
+    assert first["editable_events"][0]["values"] == {"动作时间": "无效日期", "备注": "待修改"}
+    data["edits"] = json.dumps({"events:0": {"金额": "100"}})
+    assert send("preview").status_code == 422
+    data["edits"] = json.dumps({"events:0": {"动作时间": "2026-10-18", "备注": "确认寄售"}})
+    checked = send("preview").json()
+    assert not checked["detail_errors"]
+    assert send("execute").status_code == 422
+    data["numbering_token"] = checked["numbering_token"]
+    result = send("execute")
+    assert result.status_code == 200, result.text
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.event_no == number))
+    assert (event.occurred_on, event.note) == (date(2026, 10, 18), "确认寄售")
+    assert seeded_db.scalar(select(Cashflow.id)) is None

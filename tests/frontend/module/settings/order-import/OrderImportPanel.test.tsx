@@ -408,3 +408,77 @@ it("预览中补填回收价后自动预检，确认使用已修改的订单", a
   }
   expect((post.mock.calls[2][1] as FormData).get("numbering_token")).toBe("checked");
 });
+
+it("详情预览按主表行显示关联订单，保存备注后重新预检", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const preview = (note: string) => ({ data: {
+    rows: [{ sheet: "主订单信息", row: 2, order_no: "DG0001", action: "create", errors: [], warnings: [] }],
+    choices: { 主表行号: ["2"] }, available_sections: { details: 1 }, selected_sections: ["details"], detail_errors: [],
+    editable_details: [{ sheet: "详情信息", row: 4, edit_index: 0, values: { 主表行号: "2", 订单备注: note } }],
+  } });
+  const post = vi.mocked(api.post).mockClear().mockResolvedValueOnce(preview("原备注")).mockResolvedValueOnce(preview("已确认"));
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.click(screen.getByRole("radio", { name: "带详情导入" }));
+  await ui.click(screen.getByRole("checkbox", { name: "订单详情" }));
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单"], "订单.xlsx"));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  expect(await screen.findByText("主表第 2 行 · DG0001")).toBeVisible();
+  await ui.click(screen.getByRole("button", { name: "编辑详情" }));
+  const note = screen.getByLabelText("订单备注");
+  await ui.clear(note);
+  await ui.type(note, "已确认");
+  await ui.click(screen.getByRole("button", { name: "保存并重新预检" }));
+  expect(await screen.findByText("已确认")).toBeVisible();
+  expect(JSON.parse(String((post.mock.calls[1][1] as FormData).get("edits")))).toEqual({ "details:0": { 订单备注: "已确认" } });
+});
+
+it("操作明细可修正动作日期并保留原事件号和金额", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const preview = (date: string) => ({ data: {
+    rows: [{ sheet: "主订单信息", row: 2, order_no: "DG0001", action: "update", errors: [], warnings: [] }],
+    choices: { 操作人: ["admin"] }, available_sections: { events: 1 }, selected_sections: ["events"],
+    detail_errors: date ? [] : [{ sheet: "操作明细", row: 2, message: "动作时间无效" }],
+    editable_events: [{ sheet: "操作明细", row: 2, edit_index: 0, order_no: "DG0001", event_no: "DG0001-EV-OPERATE-01",
+      action: "运营", amount: "0", values: { 动作时间: date, 操作人: "admin" } }],
+  } });
+  const post = vi.mocked(api.post).mockClear().mockResolvedValueOnce(preview("")).mockResolvedValueOnce(preview("2026-10-18"));
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.click(screen.getByRole("radio", { name: "带详情导入" }));
+  await ui.click(screen.getByRole("checkbox", { name: "操作明细" }));
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单"], "订单.xlsx"));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  await ui.click(await screen.findByRole("button", { name: "编辑操作明细" }));
+  expect(screen.queryByLabelText("金额")).toBeNull();
+  await ui.type(screen.getByLabelText("动作时间"), "2026-10-18");
+  await ui.click(screen.getByRole("button", { name: "保存并重新预检" }));
+  expect(await screen.findByText("2026-10-18")).toBeVisible();
+  expect(screen.getByText("DG0001-EV-OPERATE-01")).toBeVisible();
+  expect(JSON.parse(String((post.mock.calls[1][1] as FormData).get("edits")))).toEqual({ "events:0": { 动作时间: "2026-10-18" } });
+});
+
+it.each([
+  ["cashflows", "资金明细", "时间", "SR00975"],
+  ["rebates", "返点明细", "收到日期", "DG0975-RB01"],
+])("%s 预览修正日期时保留单号、金额和账户", async (section, title, field, number) => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const preview = (date: string) => ({ data: {
+    rows: [{ sheet: "主订单信息", row: 2, order_no: "DG0975", action: "create", errors: [], warnings: [] }],
+    available_sections: { [section]: 1 }, selected_sections: [section], detail_errors: [],
+    [`editable_${section}`]: [{ sheet: title, row: 3, edit_index: 1, order_no: "DG0975", number, kind: "收入",
+      amount: "25.75", pool_code: "POOL01", values: { [field]: date, 备注: "" } }],
+  } });
+  const post = vi.mocked(api.post).mockClear().mockResolvedValueOnce(preview("")).mockResolvedValueOnce(preview("2026-10-18"));
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.click(screen.getByRole("radio", { name: "带详情导入" }));
+  await ui.click(screen.getByRole("checkbox", { name: title }));
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单"], "订单.xlsx"));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  await ui.click(await screen.findByRole("button", { name: `编辑${title}` }));
+  expect(screen.queryByLabelText("金额")).toBeNull();
+  expect(screen.queryByLabelText("资金账户编码")).toBeNull();
+  await ui.type(screen.getByLabelText(field), "2026-10-18");
+  await ui.click(screen.getByRole("button", { name: "保存并重新预检" }));
+  expect(await screen.findByText("2026-10-18")).toBeVisible();
+  expect(screen.getByText(number)).toBeVisible();
+  expect(JSON.parse(String((post.mock.calls[1][1] as FormData).get("edits")))).toEqual({ [`${section}:1`]: { [field]: "2026-10-18" } });
+});

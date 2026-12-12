@@ -1,8 +1,9 @@
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Alert, Card, Checkbox, Radio, Space, Typography } from "antd";
-import type { ImportHistory, ImportRow, ImportSection } from "../../shared/api/orderImport.api";
+import type { EditableDetail, EditableEvent, ImportHistory, ImportRow, ImportSection } from "../../shared/api/orderImport.api";
 import { ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton } from "../../shared/ui";
+import { OrderImportFinancePreview } from "./OrderImportFinancePreview";
 import { OrderImportRowEditor } from "./OrderImportRowEditor";
 import { useOrderImport } from "./useOrderImport";
 import "./OrderImportPanel.css";
@@ -22,6 +23,7 @@ export function OrderImportPanel() {
     history, historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
     changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
   } = useOrderImport();
+  const orderNumbers = new Map(preview?.rows.map((row) => [String(row.row), row.order_no]));
   return (
     <Card className="glass order-import-panel" title={<h2 className="ui-card-heading">订单导入<HelpHint label="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</HelpHint></h2>}>
       <div className="ui-stack">
@@ -56,7 +58,7 @@ export function OrderImportPanel() {
         </Space>
         {error && <Alert type="error" showIcon message={error} />}
         {preview && <>
-          <Alert type={blocked ? "warning" : "info"} showIcon message={blocked ? (preview.choices ? "预检发现问题，可编辑主表行并重新预检" : "预检发现问题，请修正文件后重新预检") : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
+          <Alert type={blocked ? "warning" : "info"} showIcon message={blocked ? (preview.choices ? "预检发现问题，可修改预览中开放的字段后重新预检" : "预检发现问题，请修正文件后重新预检") : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
           {preview.detail_errors.map((item, index) => <Alert key={`${item.sheet}-${item.row}-${index}`} type="error" message={`${item.sheet}${item.row ? ` 第 ${item.row} 行` : ""}：${item.message}`} />)}
           <DataTable<ImportRow> h5Summary={["position", "order_no", "stock_no", "action", "issues"]}
             size="small" rowKey={(row) => `${row.sheet}-${row.row}`} rows={preview.rows} page={1} pageSize={20} total={preview.rows.length} onPageChange={() => undefined} scroll={{ x: 700 }} columns={[
@@ -76,6 +78,43 @@ export function OrderImportPanel() {
             </Space> },
             { title: "问题与提示", key: "issues", render: (_, row) => <Space direction="vertical" size={4}>{row.errors.map((item, i) => <Typography.Text type="danger" key={`e${i}`}>{item}</Typography.Text>)}{row.warnings.map((item, i) => <Typography.Text type="secondary" key={`w${i}`}>{item}</Typography.Text>)}</Space> },
           ]} />
+          {!!preview.editable_events?.length && <>
+            <Typography.Title level={4}>操作明细</Typography.Title>
+            <DataTable<EditableEvent> size="small" rowKey="edit_index" rows={preview.editable_events}
+              page={1} pageSize={20} total={preview.editable_events.length} onPageChange={() => undefined}
+              h5Summary={["event_no", "action", "date", "edit"]} scroll={{ x: 860 }} columns={[
+                { title: "事件号", dataIndex: "event_no" },
+                { title: "动作", dataIndex: "action" },
+                { title: "金额", dataIndex: "amount" },
+                { title: "动作日期", key: "date", render: (_, row) => row.values["动作时间"] || "—" },
+                { title: "操作人", key: "operator", render: (_, row) => row.values["操作人"] || "—" },
+                { title: "备注", key: "note", render: (_, row) => row.values["备注"] || "—" },
+                { title: "操作", key: "edit", render: (_, row) => <OrderImportRowEditor
+                  index={`events:${row.edit_index}`} values={row.values} choices={preview.choices ?? {}}
+                  row={{ row: row.row, errors: preview.detail_errors.filter((item) =>
+                    item.sheet === row.sheet && item.row === row.row).map((item) => item.message) }}
+                  disabled={executing || previewing} onApply={applyEdit} /> },
+              ]} />
+          </>}
+          <OrderImportFinancePreview preview={preview} disabled={executing || previewing} onApply={applyEdit} />
+          {!!preview.editable_details?.length && <>
+            <Typography.Title level={4}>订单详情</Typography.Title>
+            <DataTable<EditableDetail> size="small" rowKey="edit_index" rows={preview.editable_details}
+              page={1} pageSize={20} total={preview.editable_details.length} onPageChange={() => undefined}
+              h5Summary={["source", "linked", "note", "edit"]} columns={[
+                { title: "详情行", key: "source", render: (_, row) => `第 ${row.row} 行` },
+                { title: "关联订单", key: "linked", render: (_, row) => {
+                  const line = row.values["主表行号"];
+                  return line ? `主表第 ${line} 行 · ${orderNumbers.get(line) || "待核对"}` : "待关联";
+                } },
+                { title: "订单备注", key: "note", render: (_, row) => row.values["订单备注"] || "—" },
+                { title: "操作", key: "edit", render: (_, row) => <OrderImportRowEditor
+                  index={`details:${row.edit_index}`} values={row.values} choices={preview.choices ?? {}}
+                  row={{ row: row.row, errors: preview.detail_errors.filter((item) =>
+                    item.sheet === row.sheet && item.row === row.row).map((item) => item.message) }}
+                  disabled={executing || previewing} onApply={applyEdit} /> },
+              ]} />
+          </>}
         </>}
         {result && <Alert type="success" showIcon message={`导入完成：新建 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`} description={<span>库存新增 {result.inventories_created}；操作新增 {result.events_created}、匹配 {result.events_matched}；资金新增 {result.cashflows_created}、匹配 {result.cashflows_matched}；返点新增 {result.rebates_created}、更新 {result.rebates_updated}。{result.cashflows_renumbered.length > 0 && <> 流水编号对应：{result.cashflows_renumbered.map((item) => `${item.source} → ${item.current}`).join("、")}。</>}</span>} />}
         <Typography.Title level={3} className="ui-section-heading">导入记录</Typography.Title>

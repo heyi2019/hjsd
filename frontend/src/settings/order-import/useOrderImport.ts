@@ -2,7 +2,7 @@ import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
-import { orderImportApi, type ExistingOrderAction, type ImportEdits, type ImportHistory, type ImportPreview, type ImportResult, type ImportSection } from "../../shared/api/orderImport.api";
+import { orderImportApi, type EditKey, type ExistingOrderAction, type ImportEdits, type ImportHistory, type ImportPreview, type ImportResult, type ImportSection } from "../../shared/api/orderImport.api";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 
@@ -136,7 +136,7 @@ export function useOrderImport() {
     }
   }
 
-  function applyEdit(index: number, patch: Record<string, string>) {
+  function applyEdit(index: EditKey, patch: Record<string, string>) {
     if (busy.current || checking.current || !preview) return;
     edits.current[index] = { ...edits.current[index], ...patch };
     void check();

@@ -26,7 +26,7 @@ from .operator_reference import resolve_operators
 from .ledger_finance import PRICE_COLUMNS, historical_finance
 from .historical_finance_write import create_historical_finance
 from .inventory import create_order_inventory, imports_inventory, inventory_entry_time, stock_number
-from .number_reservations import prepare_template_numbers, reserve_order_numbers, reserve_stock_numbers
+from .number_reservations import prepare_template_numbers, preview_token, reserve_order_numbers, reserve_stock_numbers
 from .history.batches import record_import
 from .history.snapshot import capture_before
 from app.shared.form_field_rules import validate_business_responsible
@@ -38,11 +38,15 @@ from .reference_codes import resolve_new_account_references
 def execute_order_import(
     session: Session, tables: dict[str, ImportTable], *, existing: str,
     sections: set[str], user: CurrentUser, file_name: str = "订单文件", numbering_token: str | None = None,
+    edited: bool = False,
 ) -> dict:
     # 一个文件作为一个工作单元；即使调用方捕获校验异常，已处理的行也不会残留。
     with session.begin_nested():
         tables, planned = prepare_template_numbers(session, tables, sections, existing=existing)
-        if planned != numbering_token:
+        expected = planned
+        if not planned and edited:
+            expected = preview_token(tables, sections, existing)
+        if expected != numbering_token:
             raise Validation("导入内容、选项或预排编号已变化，请重新预检")
         main = tables["main"]
         numbers = [dict(zip(main.headers, row.values)).get("订单号", "").strip().upper() for row in main.rows]

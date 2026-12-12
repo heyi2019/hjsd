@@ -4,7 +4,8 @@ import type { CacheAwareRequestConfig } from "./getCache";
 export type ImportSection = "details" | "events" | "cashflows" | "rebates";
 export type ExistingOrderAction = "skip" | "update" | "inventory";
 
-export type ImportEdits = Record<number, Record<string, string>>;
+export type EditKey = number | `details:${number}` | `events:${number}` | `cashflows:${number}` | `rebates:${number}`;
+export type ImportEdits = Record<EditKey, Record<string, string>>;
 
 export interface ImportRow {
   edit_index?: number;
@@ -18,7 +19,33 @@ export interface ImportRow {
   warnings: string[];
 }
 
+export interface EditableDetail {
+  sheet: string;
+  row: number;
+  edit_index: number;
+  values: Record<string, string>;
+}
+
+export interface EditableEvent extends EditableDetail {
+  order_no: string;
+  event_no: string;
+  action: string;
+  amount: string;
+}
+
+export interface EditableFinance extends EditableDetail {
+  order_no: string;
+  number: string;
+  kind: string;
+  amount: string;
+  pool_code: string;
+}
+
 export interface ImportPreview {
+  editable_cashflows?: EditableFinance[];
+  editable_rebates?: EditableFinance[];
+  editable_events?: EditableEvent[];
+  editable_details?: EditableDetail[];
   choices?: Record<string, string[]>;
   numbering_token?: string | null;
   rows: ImportRow[];

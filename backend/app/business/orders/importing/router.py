@@ -67,7 +67,7 @@ async def order_import_preview(
         content = await file.read(MAX_FILE_BYTES + 1)
         return await run_in_threadpool(
             lambda: preview_edited_orders(
-                db, read_edited_tables(file.filename or "", content, edits), editable=editable,
+                db, read_edited_tables(file.filename or "", content, edits), editable=editable, edited=bool(edits),
                 existing=existing, sections=set(sections), user=user,
             )
         )
@@ -89,7 +89,7 @@ async def order_import_execute(
         content = await file.read(MAX_FILE_BYTES + 1)
         return await run_in_threadpool(
             lambda: execute_order_import(db, read_edited_tables(file.filename or "", content, edits), existing=existing,
-                                         sections=set(sections), user=user, numbering_token=numbering_token, file_name=file.filename or "订单文件")
+                                         sections=set(sections), user=user, numbering_token=numbering_token, edited=bool(edits), file_name=file.filename or "订单文件")
         )
     finally:
         await file.close()

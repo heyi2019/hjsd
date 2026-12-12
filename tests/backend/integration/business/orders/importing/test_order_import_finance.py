@@ -1151,3 +1151,76 @@ def test_reversed_rebate_requires_one_income_and_one_reversal(seeded_db, income_
     else:
         with pytest.raises(Validation, match="缺少唯一的原收入及冲销流水"):
             import_rebates(seeded_db, tables, [], {order.order_no: "create"}, user, include_events=True, include_cashflows=True)
+
+
+@pytest.mark.parametrize("section", ["cashflows", "rebates"])
+def test_review_finance_date_and_note_before_import(seeded_client, seeded_db, headers, section):
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.deposit_rebate import RebateRecord
+    from app.settings.field_definitions.pools import create_pool
+
+    pool = create_pool(seeded_db, name="明细预览账户", actor="pytest", is_default=True)
+    seeded_db.commit()
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型"])
+    book.active.append(["DG0975", "2026-10-17", "代挂"])
+    if section == "cashflows":
+        sheet = book.create_sheet("资金明细")
+        sheet.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "备注"])
+        sheet.append(["DG0975", "SR00975", "OTHER", "收入", "25.75", "日期待补", pool.code, "OTHER_INCOME", "MANUAL", "旧备注"])
+        field, amount = "时间", "金额"
+    else:
+        sheet = book.create_sheet("返点明细")
+        sheet.append(["订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码", "备注"])
+        sheet.append(["DG0975", "DG0975-RB01", "卖号返点", "25.75", "日期待补", pool.code, "旧备注"])
+        field, amount = "收到日期", "返点金额"
+    stream = BytesIO()
+    book.save(stream)
+
+    def send(action, changes, token=""):
+        data = {"existing": "skip", "editable": "true", "sections": section, "numbering_token": token,
+                "edits": json.dumps({f"{section}:0": changes}) if changes else ""}
+        return seeded_client.post(f"/api/order-imports/{action}", headers=headers, data=data,
+                                  files={"file": ("明细.xlsx", stream.getvalue())})
+
+    preview = send("preview", {}).json()
+    assert preview["detail_errors"]
+    assert preview[f"editable_{section}"][0]["values"] == {field: "日期待补", "备注": "旧备注"}
+    for key in (amount, "资金账户编码", "订单号"):
+        assert send("preview", {key: "123"}).status_code == 422
+    changes = {field: "2026-10-18", "备注": "核对完成"}
+    checked = send("preview", changes).json()
+    assert not checked["detail_errors"]
+    result = send("execute", changes, checked["numbering_token"])
+    assert result.status_code == 200, result.text
+    flow = seeded_db.scalars(select(Cashflow)).one()
+    assert (flow.occurred_on.isoformat(), flow.amount, flow.pool_id) == ("2026-10-18", Decimal("25.75"), pool.id)
+    if section == "rebates":
+        assert seeded_db.scalars(select(RebateRecord)).one().note == "核对完成"
+    else:
+        assert flow.note == "核对完成"
+
+
+@pytest.mark.parametrize(("section", "title", "field", "value"), [
+    ("cashflows", "资金明细", "来源类型", "ORDER_EVENT"),
+    ("cashflows", "资金明细", "来源类型", "REVERSAL"),
+    ("rebates", "返点明细", "返点状态", "已撤销"),
+])
+def test_preview_keeps_linked_and_reversed_financial_records_readonly(section, title, field, value):
+    from app.business.orders.importing.preview.editing import read_edited_tables
+
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "业务类型"])
+    book.active.append(["DG0975", "代挂"])
+    sheet = book.create_sheet(title)
+    sheet.append(["订单号", field, "备注"])
+    sheet.append(["DG0975", value, "原凭证"])
+    output = BytesIO()
+    book.save(output)
+    changes = json.dumps({f"{section}:0": {"备注": "变更"}})
+    with pytest.raises(Validation, match="预览修改字段"):
+        read_edited_tables("凭证.xlsx", output.getvalue(), changes)

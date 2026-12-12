@@ -23,7 +23,33 @@ class ImportDetailErrorOut(BaseModel):
     message: str
 
 
+class ImportEditableDetailOut(BaseModel):
+    sheet: str
+    row: int
+    edit_index: int
+    values: dict[str, str]
+
+
+class ImportEditableEventOut(ImportEditableDetailOut):
+    order_no: str
+    event_no: str
+    action: str
+    amount: str
+
+
+class ImportEditableFinanceOut(ImportEditableDetailOut):
+    order_no: str
+    number: str
+    kind: str
+    amount: str
+    pool_code: str
+
+
 class ImportPreviewOut(BaseModel):
+    editable_cashflows: list[ImportEditableFinanceOut] | None = None
+    editable_rebates: list[ImportEditableFinanceOut] | None = None
+    editable_events: list[ImportEditableEventOut] | None = None
+    editable_details: list[ImportEditableDetailOut] | None = None
     choices: dict[str, list[str]] | None = None
     numbering_token: str | None = None
     rows: list[ImportRowOut]

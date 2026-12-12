@@ -49,9 +49,7 @@ def reserve_stock_numbers(session: Session, numbers: list[str]) -> None:
     session.flush()
 
 
-
-
-def _preview_token(tables: dict[str, ImportTable], sections: set[str], existing: str) -> str:
+def preview_token(tables: dict[str, ImportTable], sections: set[str], existing: str) -> str:
     """逐行核对实际导入内容和预排编号，忽略工作簿格式与保存时间。"""
     digest = sha256()
     digest.update(dumps([existing, sorted(sections)]).encode())
@@ -125,4 +123,4 @@ def prepare_template_numbers(
                 raise Validation("主表行号未对应到订单", details={"sheet": row.sheet, "row": row.row, "field": "主表行号"})
             details.append(ImportRow(row.sheet, row.row, (*row.values[:col], linked, *row.values[col + 1:])))
         prepared[section] = ImportTable((*table.headers[:col], "订单号", *table.headers[col + 1:]), tuple(details))
-    return prepared, _preview_token(prepared, sections, existing)
+    return prepared, preview_token(prepared, sections, existing)

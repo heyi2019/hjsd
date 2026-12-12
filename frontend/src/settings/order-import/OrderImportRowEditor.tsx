@@ -2,24 +2,28 @@ import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { Select } from "@/shared/ui";
 import { useState } from "react";
 import { Alert, Input, Modal } from "antd";
-import type { ImportRow } from "../../shared/api/orderImport.api";
+import type { EditKey, ImportRow } from "../../shared/api/orderImport.api";
 
 interface Props {
-  index: number;
-  row: ImportRow;
+  index: EditKey;
+  row: Pick<ImportRow, "row" | "errors">;
   values: Record<string, string>;
   choices: Record<string, string[]>;
   disabled: boolean;
-  onApply: (index: number, patch: Record<string, string>) => void;
+  onApply: (index: EditKey, patch: Record<string, string>) => void;
 }
 
 export function OrderImportRowEditor({ index, row, values, choices, disabled, onApply }: Props) {
+  const label = typeof index === "number" ? "订单"
+    : index.startsWith("cashflows:") ? "资金明细"
+    : index.startsWith("rebates:") ? "返点明细"
+    : index.startsWith("events:") ? "操作明细" : "详情";
   const [patch, setPatch] = useState<Record<string, string> | null>(null);
   const update = (field: string, value: string) => setPatch((prev) => ({ ...prev, [field]: value }));
 
   return <>
-    <PermissionButton permission="order.create" type="link" size="small" disabled={disabled} onClick={() => setPatch({})}>编辑</PermissionButton>
-    {patch && <Modal open title={`编辑订单 · 第 ${row.row} 行`} width={680}
+    <PermissionButton permission="order.create" type="link" size="small" disabled={disabled} onClick={() => setPatch({})}>{label === "订单" ? "编辑" : `编辑${label}`}</PermissionButton>
+    {patch && <Modal open title={`编辑${label} · 第 ${row.row} 行`} width={680}
       onCancel={() => setPatch(null)} okText="保存并重新预检" cancelText="取消"
       okButtonProps={{ disabled: disabled || !Object.keys(patch).length }}
       onOk={() => { onApply(index, patch); setPatch(null); }}>
@@ -32,8 +36,11 @@ export function OrderImportRowEditor({ index, row, values, choices, disabled, on
             {choices[field] ? <Select aria-label={field} showSearch allowClear value={value || undefined}
               options={choices[field].map((item) => ({ value: item, label: item }))}
               onChange={(next) => update(field, next ?? "")} />
-              : <Input aria-label={field} value={value} onChange={(event) => update(field, event.target.value)}
-                  placeholder={field.endsWith("时间") ? "YYYY-MM-DD HH:mm" : undefined} />}
+              : ["订单备注", "账号描述", "备注", "原因"].includes(field)
+                ? <Input.TextArea aria-label={field} autoSize={{ minRows: 2, maxRows: 5 }} value={value}
+                    onChange={(event) => update(field, event.target.value)} />
+                : <Input aria-label={field} value={value} onChange={(event) => update(field, event.target.value)}
+                  placeholder={["动作时间", "时间", "收到日期"].includes(field) ? "YYYY-MM-DD" : field.endsWith("时间") ? "YYYY-MM-DD HH:mm" : undefined} />}
           </div>;
         })}
       </div>

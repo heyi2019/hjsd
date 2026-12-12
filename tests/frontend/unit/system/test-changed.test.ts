@@ -25,6 +25,15 @@ describe.concurrent("前端变更选测", () => {
     },
   );
 
+  it("启动入口改动选中恢复测试，共享重连策略仍选完整回归", async () => {
+    for (const args of [[], ["--ci"]]) {
+      for (const entry of ["index.html", "public/boot-recovery.js", "public/sw.js"]) {
+        expect(await selected(`frontend/${entry}`, ...args)).toContain("tests/frontend/unit/shared/ServiceWorker.test.ts");
+      }
+      expect(await selected("frontend/src/shared/reload/recoveryPolicy.ts", ...args)).toContain("npm run test:full:all");
+    }
+  });
+
   it("只有后端变更时，前端门禁选择 quick 测试", async () => {
     expect(await selected("backend/app/main.py", "--ci")).toContain("npm run test:quick");
   });

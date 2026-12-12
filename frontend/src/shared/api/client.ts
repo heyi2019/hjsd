@@ -1,3 +1,4 @@
+import { connectionFailed, connectionFailureKind } from "../reload/recoveryPolicy";
 import axios, { type AxiosResponse } from "axios";
 import { installGetCache, type CacheAwareRequestConfig } from "./getCache";
 import { trackPageLoadRequest } from "../lib/pageLoadTiming";
@@ -141,7 +142,7 @@ function uncertainWrite(error: unknown) {
   const { method, url } = error.config;
   if (!/^(post|put|patch|delete)$/i.test(method ?? "") || url?.startsWith("/auth/")) return false;
   if (error.response) return [502, 503, 504].includes(error.response.status) && !error.response.data?.code;
-  return ["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT"].includes(error.code ?? "");
+  return connectionFailureKind(error) !== null;
 }
 
 api.interceptors.response.use(
@@ -189,10 +190,10 @@ api.interceptors.response.use(
       const url = String(error.config?.url ?? "");
       lastNetworkFailure = {
         url,
-        reason: error.code === "ECONNABORTED" || error.code === "ETIMEDOUT" ? "请求超时" : "无法连接后端",
+        reason: connectionFailureKind(error) === "timeout" ? "请求超时" : "无法连接后端",
       };
-      if (["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT"].includes(error.code ?? "")) {
-        window.dispatchEvent(new Event("erp:connection-failed"));
+      if (connectionFailureKind(error)) {
+        window.dispatchEvent(new Event(connectionFailed));
       }
       // 便于在浏览器控制台直接定位，不必翻 Network 面板。
       console.error(

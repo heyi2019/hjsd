@@ -1,4 +1,5 @@
 import axios, { type AxiosAdapter, type AxiosInstance, type AxiosRequestConfig, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
+import { readRetryDelay, readRetryTimeout } from "../reload/recoveryPolicy";
 import { startConnectionTrace } from "./connectionDiagnostics";
 
 export type CacheAwareRequestConfig = AxiosRequestConfig & {
@@ -74,22 +75,21 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     const trace = startConnectionTrace(config);
     const generation = cacheGeneration;
     const identity = currentIdentity();
-    const delays = [500, 1500];
     let firstFailure: unknown;
     for (let attempt = 0; ; attempt++) {
       try {
-        const result = await send(attempt ? Math.min(config.timeout || 3000, 3000) : config.timeout);
+        const result = await send(attempt ? Math.min(config.timeout || readRetryTimeout, readRetryTimeout) : config.timeout);
         if (attempt) trace?.(firstFailure, attempt, true);
         return result;
       } catch (error) {
         if (!axios.isAxiosError(error) || axios.isCancel(error)) throw error;
         firstFailure ??= error;
-        const timeout = error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
-        if (error.response || attempt >= delays.length || (error.code !== "ERR_NETWORK" && !(timeout && attempt === 0))) {
+        const delay = error.response ? undefined : readRetryDelay(error, attempt);
+        if (delay === undefined) {
           trace?.(firstFailure, attempt, false);
           throw error;
         }
-        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+        await new Promise((resolve) => setTimeout(resolve, delay));
         if (config.signal?.aborted || generation !== cacheGeneration || identity !== currentIdentity()) throw error;
       }
     }

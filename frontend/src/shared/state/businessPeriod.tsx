@@ -1,3 +1,4 @@
+import { connectionRestored } from "../reload/recoveryPolicy";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dayjs from "dayjs";
 import { optionSetsApi } from "../api/options.api";
@@ -62,13 +63,13 @@ function usePeriodState(): PeriodState {
     load();
     window.addEventListener(PERIOD_CHANGED, changed);
     window.addEventListener("focus", onFocus);
-    window.addEventListener("erp:connection-restored", onFocus);
+    window.addEventListener(connectionRestored, onFocus);
     const timer = window.setInterval(() => setToday(dayjs().format("YYYY-MM-DD")), 60_000);
     return () => {
       cancelled = true;
       window.removeEventListener(PERIOD_CHANGED, changed);
       window.removeEventListener("focus", onFocus);
-      window.removeEventListener("erp:connection-restored", onFocus);
+      window.removeEventListener(connectionRestored, onFocus);
       window.clearInterval(timer);
     };
   }, [retryCount]);

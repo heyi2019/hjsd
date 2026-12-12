@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { isModuleLoadError } from "../lib/moduleLoading";
+import { isModuleLoadError } from "../reload/moduleRecovery";
 import { refreshSafariScriptCache } from "../lib/safariCompatibility";
 
 interface Props {

@@ -1,12 +1,12 @@
 /** 字段配置上下文与按作用域拉取配置；拆分自 ConfigurableField.tsx。 */
-import { createContext, useContext, useEffect, useState } from "react";
+import { useScopedReference } from "../../reload/useScopedReference";
+import { createContext, useContext } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Form, Input } from "antd";
 import { orderFormFieldsApi } from "../../api/orders-api/order-form-fields";
-import { normalizeError, type NormalizedError } from "@/shared/api/client";
+import type { NormalizedError } from "../../api/client";
 import { ErrorBanner } from "../../ui/ErrorBanner";
 import type { OrderFormField } from "../../api/types/forms";
-import { retryReferenceOnReconnect, subscribeReferenceDataChanged } from "../../state/referenceDataEvents";
 
 export type FieldConfigMap = Record<string, OrderFormField>;
 
@@ -18,56 +18,15 @@ export function fieldConfigFor(config: FieldConfigMap, key: string): OrderFormFi
   return config[key];
 }
 
-export function useOrderFormConfig(orderType: string | undefined): {
-  config: FieldConfigMap;
-  loading: boolean;
-  ready: boolean;
-  error: NormalizedError | null;
-  retry: () => void;
-} {
-  const [loaded, setLoaded] = useState<{ scope: string; config: FieldConfigMap } | null>(null);
-  const [failure, setFailure] = useState<{ scope: string; error: NormalizedError } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  useEffect(() => subscribeReferenceDataChanged("formFields", () => setRetryCount((value) => value + 1)), []);
-  useEffect(() => {
-    if (!orderType) return undefined;
-    let cancelled = false;
-    let cancelRetry: (() => void) | undefined;
-    setLoading(true);
-    setFailure(null);
-    Promise.resolve(orderFormFieldsApi.list(orderType, true))
-      .then((rows) => {
-        if (cancelled) return;
-        if (!Array.isArray(rows)) throw new Error("字段配置数据不完整，请重新加载");
-        const map: FieldConfigMap = {};
-        for (const row of rows) map[row.field_key] = row;
-        setLoaded({ scope: orderType, config: map });
-      })
-      .catch((cause) => {
-        if (!cancelled) {
-          setLoaded(null);
-          cancelRetry = retryReferenceOnReconnect(cause, () => setRetryCount((value) => value + 1));
-          setFailure({ scope: orderType, error: normalizeError(cause) });
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      cancelRetry?.();
-    };
-  }, [orderType, retryCount]);
-  const error = failure && failure.scope === orderType ? failure.error : null;
-  const ready = !orderType || (loaded?.scope === orderType && !error && !loading);
-  return {
-    config: loaded && loaded.scope === orderType ? loaded.config : EMPTY_FIELD_CONFIG,
-    loading: Boolean(orderType && !ready && !error) || loading,
-    ready,
-    error,
-    retry: () => setRetryCount((value) => value + 1),
-  };
+async function loadFields(scope: string): Promise<FieldConfigMap> {
+  const rows = await orderFormFieldsApi.list(scope, true);
+  if (!Array.isArray(rows)) throw new Error("字段配置数据不完整，请重新加载");
+  return Object.fromEntries(rows.map((row) => [row.field_key, row]));
+}
+
+export function useOrderFormConfig(orderType: string | undefined) {
+  const { data: config, loading, error, retry } = useScopedReference("formFields", orderType, loadFields, EMPTY_FIELD_CONFIG);
+  return { config, loading, ready: !loading && !error, error, retry };
 }
 
 export function FieldConfigStatus({ scope, ready, error, retry }: {
@@ -83,41 +42,11 @@ export function FieldConfigStatus({ scope, ready, error, retry }: {
 
 /** 按业务类型拉取板块标题覆盖映射（section_key -> 显示标题）。
  *  仅在 orderType 有效时请求；无配置或请求失败时降级为空映射，各板块保持原硬编码标题。 */
-export function useOrderFormSectionLabels(orderType: string | undefined): {
-  labels: Record<string, string>;
-  loading: boolean;
-} {
-  const [loaded, setLoaded] = useState<{ scope: string; labels: Record<string, string> } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [revision, setRevision] = useState(0);
-  useEffect(() => subscribeReferenceDataChanged("formSections", () => setRevision((value) => value + 1)), []);
-  useEffect(() => {
-    if (!orderType) {
-      setLoaded(null);
-      return undefined;
-    }
-    let cancelled = false;
-    let cancelRetry: (() => void) | undefined;
-    setLoading(true);
-    Promise.resolve(orderFormFieldsApi.listSectionLabels(orderType))
-      .then((rows) => {
-        if (cancelled) return;
-        setLoaded({ scope: orderType, labels: rows ?? {} });
-      })
-      .catch((cause) => {
-        if (cancelled) return;
-        setLoaded(null);
-        cancelRetry = retryReferenceOnReconnect(cause, () => setRevision((value) => value + 1));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      cancelRetry?.();
-    };
-  }, [orderType, revision]);
-  return { labels: loaded && loaded.scope === orderType ? loaded.labels : EMPTY_SECTION_LABELS, loading };
+export function useOrderFormSectionLabels(orderType: string | undefined) {
+  const { data: labels, loading } = useScopedReference(
+    "formSections", orderType, orderFormFieldsApi.listSectionLabels, EMPTY_SECTION_LABELS,
+  );
+  return { labels, loading };
 }
 
 /** 配置上下文：CreateBusinessModal 注入当前业务类型的字段配置，各 Section 默认从此读取。 */

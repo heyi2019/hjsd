@@ -1,12 +1,12 @@
+import { useActiveReload } from "../../../shared/reload/useActiveReload";
 import { type Dayjs } from "dayjs";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { stocksApi } from "../../../shared/api/stocks.api";
 import type { InventoryStats } from "../../../shared/api/types/accounts";
 import { normalizeError } from "../../../shared/api/client";
 import { useOptionSet } from "../../../shared/lib/optionSets";
 import { mergeInventoryAccount, type InventoryOrderRow } from "./types";
 import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
-import { useMountedRef } from "../../../shared/hooks/useMountedRef";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { useInventoryExport } from "./useInventoryExport";
 import { assertPageResponse, isValidFacetCounts } from "../../../shared/lib/pageResponse";
@@ -37,7 +37,6 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const locallyRemovedIdsRef = useRef(new Set<number>());
   const removalOriginsRef = useRef(new Map<number, string>());
   const loadSequence = useLatestRequest();
-  const mounted = useMountedRef();
   const businessOptions = useOptionSet("INVENTORY_BUSINESS");
   const inventoryTypeOptions = useOptionSet("INVENTORY_TYPE");
   const { gameLabel } = useGameReferences();
@@ -144,11 +143,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       if (loadSequence.isCurrent(requestId)) setListLoading(false);
     }
   }, [filters, page, pageSize, loadSequence, queryKey]);
-  const currentLoadRef = useRef(load);
-  currentLoadRef.current = load;
-  const activeRef = useRef(active);
-  useLayoutEffect(() => { activeRef.current = active; }, [active]);
-  const reloadCurrent = useCallback(() => mounted.current && activeRef.current ? currentLoadRef.current() : Promise.resolve(), [mounted]);
+  const reloadCurrent = useActiveReload(load, active);
 
   const wasActiveRef = useRef(false);
   const previousInitialAgeRef = useRef(initialAgeGtDays);

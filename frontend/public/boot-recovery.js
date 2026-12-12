@@ -32,11 +32,13 @@
     if (!(script instanceof HTMLScriptElement) || script.type !== "module" || !script.src) return;
     window.removeEventListener("error", onError, true);
     const root = document.getElementById("root");
-    if (!root || root.hasChildNodes()) return;
+    if (!root) return;
+    const fallback = document.getElementById("boot-fallback");
+    if (root.hasChildNodes() && (!fallback || root.firstChild !== fallback || root.lastChild !== fallback)) return;
     const retry = document.createElement("a");
     retry.href = location.href;
     retry.textContent = "页面加载失败，点击重新加载";
-    root.append(retry);
+    root.replaceChildren(retry);
     enableRecovery(retry, script.src);
   }
   function enableRecovery(retry, entry) {

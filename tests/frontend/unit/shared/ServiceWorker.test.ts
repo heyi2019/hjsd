@@ -42,8 +42,9 @@ it("首页带查询参数时可回退缓存，冷启动断连只重试一次", a
 });
 
 it("未接管的页面在入口脚本恢复后才自动重载", async () => {
-  const page = document.implementation.createHTMLDocument();
-  page.body.innerHTML = '<div id="root"></div>';
+  const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
+  const page = new DOMParser().parseFromString(html, "text/html");
+  expect(page.querySelector("#root > form[method=get] button[type=submit]")?.textContent).toBe("重新加载");
   const script = page.createElement("script");
   script.type = "module";
   script.src = "https://erp.example.com/assets/index.js";
@@ -61,6 +62,7 @@ it("未接管的页面在入口脚本恢复后才自动重载", async () => {
     const error = new Event("error");
     Object.defineProperty(error, "target", { value: script });
     events.dispatchEvent(error);
+    expect(page.querySelector("#boot-fallback")).toBeNull();
     await vi.advanceTimersByTimeAsync(1500);
     expect(fetch).toHaveBeenCalledWith(script.src, expect.anything());
     expect(reload).not.toHaveBeenCalled();

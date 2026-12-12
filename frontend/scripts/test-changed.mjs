@@ -84,6 +84,8 @@ const SRC_DOMAIN_TO_REGION = {
 };
 
 /** 这些 src 目录被全站依赖，改动必须放大到完整前端测试。 */
+const BOOT_ENTRIES = new Set(["index.html", "public/boot-recovery.js", "public/sw.js"]);
+const BOOT_TEST = "tests/frontend/unit/shared/ServiceWorker.test.ts";
 const GLOBAL_DOMAINS = new Set(["app", "shared"]);
 
 const raw = process.argv.slice(2);
@@ -183,6 +185,15 @@ for (const path of repoChanges) {
 
   if (!inFrontend) continue;
 
+  // 启动文件位于 src 外，单独修改时也要验证离线回退和重试上限。
+  if (BOOT_ENTRIES.has(rel)) {
+    if (!existsSync(resolve(REPO, BOOT_TEST))) {
+      globalReason = `${BOOT_TEST} 不存在，无法定位启动恢复测试`;
+      break;
+    }
+    changedTests.add(BOOT_TEST);
+    continue;
+  }
   if (STRUCTURAL.has(rel)) {
     globalReason = `${rel}（分层/构建配置变更）`;
     break;

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useActiveReload } from "../../../shared/reload/useActiveReload";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { AllocationStatus, Order } from "../../../shared/api/types/orders";
@@ -192,11 +193,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const load = useCallback(async () => {
     await Promise.all([loadList(), loadSummary()]);
   }, [loadList, loadSummary]);
-  const currentLoadRef = useRef(load);
-  currentLoadRef.current = load;
-  const reloadReady = useRef(false);
-  useLayoutEffect(() => { reloadReady.current = active && initializedQueryKey === initialQueryKey; }, [active, initializedQueryKey, initialQueryKey]);
-  const reloadCurrent = useCallback(() => mounted.current && reloadReady.current ? currentLoadRef.current() : Promise.resolve(), [mounted]);
+  const reloadCurrent = useActiveReload(load, active && initializedQueryKey === initialQueryKey);
 
   return {
     orders,

@@ -3,6 +3,14 @@ import type { ReactNode } from "react";
 import { usePullToRefresh } from "@h5/shared/hooks/usePullToRefresh";
 import "./H5PullToRefresh.css";
 
+type RefreshAction = () => void | Promise<unknown>;
+const noop = () => undefined;
+
+export function H5RetryButton({ onReload }: { onReload?: RefreshAction }) {
+  if (!onReload) return null;
+  return <button type="button" className="h5-list-retry" onClick={() => onReload()}>重新加载</button>;
+}
+
 /** 指示器完全展开的高度，与 usePullToRefresh 封顶值对齐。 */
 const INDICATOR_HEIGHT = 48;
 const RELEASE_THRESHOLD = 48;
@@ -12,11 +20,13 @@ const RELEASE_THRESHOLD = 48;
  * 数据重载由调用方通过 onRefresh 提供（通常指向 list.load / reloadCurrent）。
  */
 export function H5PullToRefresh({ onRefresh, disabled, children }: {
-  onRefresh: () => void | Promise<unknown>;
+  onRefresh?: RefreshAction;
   disabled?: boolean;
   children: ReactNode;
 }) {
-  const { containerRef, pullDistance, refreshing } = usePullToRefresh({ onRefresh, disabled, threshold: RELEASE_THRESHOLD });
+  const { containerRef, pullDistance, refreshing } = usePullToRefresh({
+    onRefresh: onRefresh ?? noop, disabled: disabled || !onRefresh, threshold: RELEASE_THRESHOLD,
+  });
   const height = refreshing ? INDICATOR_HEIGHT : pullDistance;
   const ready = !refreshing && pullDistance >= RELEASE_THRESHOLD;
 

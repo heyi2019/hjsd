@@ -1,7 +1,7 @@
 import { lazyForm } from "@/shared/ui/LazyForm";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isModuleLoadError, loadPageModule } from "@/shared/lib/moduleLoading";
+import { isModuleLoadError, loadPageModule } from "@/shared/reload/moduleRecovery";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 
 function Boom({ msg }: { msg: string }): never {

@@ -7,7 +7,7 @@ import { columnKey } from "@/shared/lib/listColumns";
 import { useOptionSetWithHistory } from "@/shared/lib/optionSets";
 import { StatusTag } from "@/shared/ui";
 import { ALLOCATION_STATUS_LABEL } from "@/business/orders/helpers";
-import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
+import { H5PullToRefresh, H5RetryButton } from "@h5/shared/ui/H5PullToRefresh";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { OrderPartyLinks } from "@/business/shared/order_detail/OrderPartyLinks";
 import { H5OrderSummary } from "./H5OrderSummary";
@@ -32,7 +32,7 @@ export function H5OrdersList({ rows, columns, loading, error, page, pageSize, to
   const contractStatuses = useOptionSetWithHistory("INSTALLMENT_STATUS");
 
   return <>
-    <H5PullToRefresh onRefresh={onReload ?? (() => undefined)} disabled={loading || !onReload}>
+    <H5PullToRefresh onRefresh={onReload} disabled={loading}>
       <section className="orders-h5-list" aria-label="订单列表" aria-busy={loading}>
         {!error && rows.map((order) => {
           const game = order.account_game_type_label || (order.account_game_type && gameLabel(order.account_game_type));
@@ -62,7 +62,7 @@ export function H5OrdersList({ rows, columns, loading, error, page, pageSize, to
         {loading && <H5ListSkeleton rows={Math.min(pageSize, 5)} />}
         {!loading && error && <div className="orders-h5-list__notice">
           订单数据不可用
-          {onReload && <button type="button" className="h5-list-retry" onClick={() => onReload()}>重新加载</button>}
+          <H5RetryButton onReload={onReload} />
         </div>}
         {!loading && !error && !rows.length && <div className="orders-h5-list__notice">暂无业务订单</div>}
       </section>

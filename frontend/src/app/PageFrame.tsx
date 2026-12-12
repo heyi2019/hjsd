@@ -1,4 +1,4 @@
-import { lazyPage } from "../shared/lib/moduleLoading";
+import { lazyPage } from "../shared/reload/moduleRecovery";
 import { memo } from "react";
 import type { ComponentType, RefObject } from "react";
 import { WorkbenchPage } from "../workbench/WorkbenchPage";

@@ -1,6 +1,6 @@
 import "@h5/business/H5Business.css";
 /** 业务中心：库存中心、订单台账与分期回款。 */
-import { lazyPage } from "../shared/lib/moduleLoading";
+import { lazyPage } from "../shared/reload/moduleRecovery";
 import { Suspense, useState } from "react";
 import { Dropdown, Tabs } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";

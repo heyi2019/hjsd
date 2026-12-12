@@ -1,3 +1,5 @@
+import { waitForConnection } from "../reload/connectionRecovery";
+import { confirmationDelay, confirmationTimeout } from "../reload/recoveryPolicy";
 import { startConnectionTrace } from "./connectionDiagnostics";
 import { api, captureApiSession, normalizeError } from "./client";
 
@@ -5,19 +7,6 @@ import { api, captureApiSession, normalizeError } from "./client";
 export function idempotencyConfig(key: string) {
   if (!key?.trim()) throw new Error("缺少操作草稿键");
   return { headers: { "Idempotency-Key": key } };
-}
-
-function waitForConnection(): Promise<void> {
-  if (navigator.onLine) return Promise.resolve();
-  return new Promise(resolve => {
-    const done = () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("online", done);
-      resolve();
-    };
-    const timer = window.setTimeout(done, 5000);
-    window.addEventListener("online", done);
-  });
 }
 
 /** 仅用于服务端已实现只读核单的登记接口。 */
@@ -41,11 +30,11 @@ export function postWithConfirmation<T>(
     let confirmed = false;
     try {
       if (!sameSession()) throw error;
-      await waitForConnection();
+      await waitForConnection(confirmationDelay);
       if (!navigator.onLine || !sameSession()) throw error;
       // 只读核对使用请求体，避免把业务内容和请求键放进 URL。绝不重发原写入。
       const result = await api.post<T | null>(path + "/confirmation", snapshot, {
-        headers: config.headers, timeout: 3000,
+        headers: config.headers, timeout: confirmationTimeout,
       }).catch(() => null);
       if (!sameSession() || !result?.data || !valid(result.data)) throw error;
       confirmed = true;

@@ -1,3 +1,4 @@
+import { connectionFailureKind, connectionRestored } from "../reload/recoveryPolicy";
 import axios, { type AxiosRequestConfig } from "axios";
 
 // 只发送固定分类。不要记录原始 URL、异常文本、请求头、参数、响应或用户标识。
@@ -14,7 +15,7 @@ function listen() {
   if (listening) return;
   listening = true;
   window.addEventListener("online", flush);
-  window.addEventListener("erp:connection-restored", flush);
+  window.addEventListener(connectionRestored, flush);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       resumedAt = Date.now();
@@ -83,10 +84,8 @@ export function startConnectionTrace(config: AxiosRequestConfig) {
   const state = document.visibilityState === "hidden" ? "hidden" : started - resumedAt < 10000 ? "resumed" : "visible";
   return (error: unknown, retries: number, outcome: boolean | "confirmed" | "unconfirmed") => {
     if (!axios.isAxiosError(error) || axios.isCancel(error) || queue.length >= 20) return;
-    const code = error.code;
     const status = error.response?.status;
-    const reason = status && status >= 500 ? String(status) : code === "ERR_NETWORK" ? "network" :
-      code === "ECONNABORTED" || code === "ETIMEDOUT" ? "timeout" : null;
+    const reason = status && status >= 500 ? String(status) : connectionFailureKind(error);
     if (!reason || !/^(GET|POST|PUT|PATCH|DELETE)$/.test(method)) return;
     queue.push([started, Math.min(999999, Math.max(0, Date.now() - started)), pages.has(page) ? page : "other",
       method, api, reason, retries, typeof outcome === "string" ? outcome : outcome ? "recovered" : "failed", state, device()].join(" "));

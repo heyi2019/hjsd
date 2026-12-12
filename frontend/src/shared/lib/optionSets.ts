@@ -3,8 +3,8 @@
  * 选项词典（D 类筛选器 / 业务字典）被库存、资金等页面的筛选器广泛使用，
  * 一次性拉全量后在内存缓存，组件按 code 取用，避免每个筛选器各自请求。
  */
+import { retryReferenceOnReconnect } from "../reload/connectionRecovery";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { retryReferenceOnReconnect } from "../state/referenceDataEvents";
 import type { OptionItem } from "../api/types/common";
 import { clearOptionSetsCache, getOptionSetsCache, loadOptionSets, subscribeOptionSets } from "./optionSetsStore";
 

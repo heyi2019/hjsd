@@ -1,5 +1,7 @@
+import { waitForConnection } from "./connectionRecovery";
 import { lazy } from "react";
-import { isSafariScriptMimeError } from "./safariCompatibility";
+import { isSafariScriptMimeError } from "../lib/safariCompatibility";
+import { moduleRetryDelay } from "./recoveryPolicy";
 
 /**
  * 模块加载类失败：动态 import 的 chunk 请求失败 / 被中断。
@@ -24,15 +26,7 @@ export async function loadPageModule<T>(load: () => Promise<T>): Promise<T> {
     return await load();
   } catch (error) {
     if (!(error instanceof Error) || !isModuleLoadError(error)) throw error;
-    await new Promise<void>((resolve) => {
-      const finish = () => {
-        window.clearTimeout(timer);
-        window.removeEventListener("online", finish);
-        resolve();
-      };
-      const timer = window.setTimeout(finish, navigator.onLine ? 800 : 10000);
-      window.addEventListener("online", finish);
-    });
+    await waitForConnection(moduleRetryDelay);
     return load();
   }
 }

@@ -1,5 +1,5 @@
 import { Modal, Space } from "antd";
-import { lazyPage } from "../shared/lib/moduleLoading";
+import { lazyPage } from "../shared/reload/moduleRecovery";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { matchPath, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { MOBILE_NAV_ORDER, navigation } from "./navigation";

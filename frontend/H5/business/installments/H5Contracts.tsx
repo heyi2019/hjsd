@@ -9,7 +9,7 @@ import { columnKey } from "@/shared/lib/listColumns";
 import { money } from "@/shared/lib/format";
 import { useSession } from "@/shared/state/session";
 import { RecordFields, fieldsOf } from "@h5/shared/ui/H5TableRecord";
-import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
+import { H5PullToRefresh, H5RetryButton } from "@h5/shared/ui/H5PullToRefresh";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import "./H5Contracts.css";
 
@@ -38,7 +38,7 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
   const contractActions = actions.filter(action => action.group === "contract");
   const riskActions = actions.filter(action => action.group === "risk");
   return <>
-    <H5PullToRefresh onRefresh={onReload ?? (() => undefined)} disabled={loading || !onReload}>
+    <H5PullToRefresh onRefresh={onReload} disabled={loading}>
       <section aria-label="分期合约列表" aria-busy={loading}>
         {!error && rows.map((row, index) => <div className="contract-h5-row" key={row.id}>
           <button className="contract-h5-row__open" type="button" disabled={loading}
@@ -52,7 +52,7 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
         {loading && <H5ListSkeleton rows={Math.min(pageSize, 5)} />}
         {!loading && error && <div className="inventory-h5-list__notice">
           分期合约数据不可用
-          {onReload && <button type="button" className="h5-list-retry" onClick={() => onReload()}>重新加载</button>}
+          <H5RetryButton onReload={onReload} />
         </div>}
         {!loading && !error && !rows.length && <div className="inventory-h5-list__notice">暂无分期合约</div>}
       </section>
@@ -64,7 +64,7 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
       {!details && <div className="h5-contract-card" role="status">
         {loading ? "正在加载合约详情" : error ? <>
           合约详情加载失败
-          {onReload && <button type="button" className="h5-list-retry" onClick={() => onReload()}>重新加载</button>}
+          <H5RetryButton onReload={onReload} />
         </> : "当前列表中未找到该合约"}
       </div>}
       {details && <>

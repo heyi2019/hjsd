@@ -1,5 +1,6 @@
+import { retryReferenceOnReconnect } from "../reload/connectionRecovery";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { retryReferenceOnReconnect, subscribeReferenceDataChanged, type ReferenceData } from "../state/referenceDataEvents";
+import { subscribeReferenceDataChanged, type ReferenceData } from "../state/referenceDataEvents";
 
 type ReferenceSource<T> = { resource: ReferenceData; list: () => Promise<T[]> };
 type ReferenceListState<T> = ReferenceSource<T> & { items: T[]; error: unknown; settled: boolean; loading: boolean };

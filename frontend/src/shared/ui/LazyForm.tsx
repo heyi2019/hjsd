@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, type ComponentType } from "react";
-import { isModuleLoadError, loadPageModule } from "../lib/moduleLoading";
+import { isModuleLoadError, loadPageModule } from "../reload/moduleRecovery";
 
 // 在表单内部隔离下载失败。每次重试重新创建 lazy 实例，避免复用失败的 Promise。
 export function lazyForm<P extends { onClose: () => void }>(

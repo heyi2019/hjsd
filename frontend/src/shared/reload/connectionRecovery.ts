@@ -140,7 +140,13 @@ export function createReferenceRecovery() {
         retried = true;
         retry();
       };
+      const restored = lastRestore;
+      const resumeVisible = () => {
+        if (cancel === cleanup && lastRestore === restored && document.visibilityState !== "hidden") resume();
+      };
       const cleanup = () => {
+        document.removeEventListener("visibilitychange", resumeVisible);
+        window.removeEventListener("pageshow", resumeVisible);
         window.removeEventListener(connectionRestored, resume);
         window.removeEventListener(probePassed, resume);
         cancel = undefined;
@@ -148,11 +154,11 @@ export function createReferenceRecovery() {
       cancel = cleanup;
       window.addEventListener(connectionRestored, resume);
       // 旧请求可能在重连后才超时。先让调用方完成 finally，再补读仍有效的请求。
-      const restored = lastRestore;
       if (tracking && restored && startedAt !== restored) {
-        queueMicrotask(() => {
-          if (cancel === cleanup && lastRestore === restored && document.visibilityState !== "hidden") resume();
-        });
+        // 超时可能发生在后台，保留这次机会直到页面重新可见或请求失效。
+        document.addEventListener("visibilitychange", resumeVisible);
+        window.addEventListener("pageshow", resumeVisible);
+        queueMicrotask(resumeVisible);
       }
       if (!retried) window.addEventListener(probePassed, resume);
     },

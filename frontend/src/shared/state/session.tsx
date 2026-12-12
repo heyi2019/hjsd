@@ -180,6 +180,7 @@ export function SessionProvider({
       && refreshVersion === userRefreshVersion.current && (isDev || localStorage.getItem(ACCESS_TOKEN_KEY) === token);
     const loadProfile = async () => {
       if (!isCurrent()) return;
+      recovery.beginRead();
       try {
         const current = await currentUserApi();
         if (!isCurrent()) return;
@@ -236,7 +237,7 @@ export function SessionProvider({
     let active = true;
     const recovery = createReferenceRecovery();
     const refresh = async () => {
-      recovery.cancel();
+      recovery.beginRead();
       const generation = sessionGeneration.current;
       const version = ++userRefreshVersion.current;
       const token = localStorage.getItem(ACCESS_TOKEN_KEY);

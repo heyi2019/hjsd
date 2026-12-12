@@ -38,6 +38,7 @@ export function useScopedReference<T>(
         setState({ scope: key, data: fallback, loading: false, error: normalizeError(cause) });
       }
     }
+    recovery.beginRead();
     void refresh(scope);
     return () => {
       active = false;

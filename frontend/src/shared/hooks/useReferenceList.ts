@@ -28,7 +28,7 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
 
   const reload = useCallback(async (load: () => Promise<T[]> = list) => {
     if (!mounted.current || !sameSource(currentSource.current, { resource, list })) return [];
-    recovery.cancel();
+    recovery.beginRead();
     requested.current = { resource, list };
     const request = ++sequence.current;
     const isCurrent = () => mounted.current && request === sequence.current

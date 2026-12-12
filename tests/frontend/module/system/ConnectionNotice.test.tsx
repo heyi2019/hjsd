@@ -247,3 +247,31 @@ it("重连早于旧查询报错时补读一次，下一次失败不复用旧重�
   await vi.advanceTimersByTimeAsync(1);
   expect(retry).toHaveBeenCalledOnce();
 });
+
+it("重连后后台才报错的员工资料回到前台只补读一次，卸载后不再补读", async () => {
+  vi.spyOn(client, "getBackendVersion").mockResolvedValue("1.4.6");
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  render(<ConnectionNotice />);
+  let fail!: (reason: Error) => void;
+  const pending = new Promise<string[]>((_, reject) => { fail = reject; });
+  const read = vi.fn(async () => ["员工"]).mockReturnValueOnce(pending);
+  const closedRead = vi.fn(async () => ["员工"]).mockReturnValueOnce(pending);
+  const { result } = renderHook(() => useReferenceList("employees", read));
+  const closed = renderHook(() => useReferenceList("employees", closedRead));
+  await act(async () => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  visibility.mockReturnValue("hidden");
+  await act(async () => { fail(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })); });
+  expect(read).toHaveBeenCalledOnce();
+  closed.unmount();
+  visibility.mockReturnValue("visible");
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pageshow"));
+  });
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(result.current.items).toEqual(["员工"]);
+  expect(closedRead).toHaveBeenCalledOnce();
+});

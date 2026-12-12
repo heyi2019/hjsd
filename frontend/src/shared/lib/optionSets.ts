@@ -21,7 +21,7 @@ function useOptionSets(enabled: boolean) {
     let sequence = 0;
     const recovery = createReferenceRecovery();
     const reload = () => {
-      recovery.cancel();
+      recovery.beginRead();
       const current = ++sequence;
       setMap(getOptionSetsCache());
       setLoading(!getOptionSetsCache());

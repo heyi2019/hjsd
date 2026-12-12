@@ -1,3 +1,4 @@
+import { connectionRestored } from "@/shared/reload/recoveryPolicy";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
@@ -995,4 +996,19 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(screen.queryByRole("button", { name: /转单/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /关闭/ })).toBeNull();
   });
+});
+
+it("需求列表断网恢复只重读失败列表，不重复请求已成功的汇总", async () => {
+  vi.mocked(leadsApi.page).mockRejectedValueOnce(Object.assign(new Error("offline"), { code: "ERR_NETWORK" }));
+  const { result } = renderHook(() => useCustomerLeadList(true));
+  await waitFor(() => expect(result.current.error).toBeTruthy());
+  expect(result.current.summary?.total_count).toBe(2);
+  await act(async () => {
+    window.dispatchEvent(new Event(connectionRestored));
+    window.dispatchEvent(new Event(connectionRestored));
+  });
+  expect(result.current.error).toBeNull();
+  expect(result.current.rows).toEqual(leads);
+  expect(leadsApi.page).toHaveBeenCalledTimes(2);
+  expect(leadsApi.summary).toHaveBeenCalledOnce();
 });

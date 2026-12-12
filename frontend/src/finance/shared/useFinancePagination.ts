@@ -1,6 +1,6 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useRef, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
 
@@ -14,7 +14,7 @@ async function readPage<T>(fetchPage: (params: PageRequest) => Promise<PageResul
 }
 
 /** 资金域分页：旧请求失效、页大小变更及末页回退。 */
-export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Promise<PageResult<T>>) {
+export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Promise<PageResult<T>>, active = true) {
   const [items, setItems] = useState<T[]>([]);
   const [paging, setPaging] = useState({ page: 1, pageSize: 10, total: 0 });
   const pagingRef = useRef(paging);
@@ -22,7 +22,7 @@ export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Prom
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NormalizedError | null>(null);
-  const request = useLatestRequest();
+  const request = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
   const load = useCallback(async () => {
@@ -48,7 +48,10 @@ export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Prom
       setItems(result.items);
       setReady(true);
     } catch (err) {
-      if (isCurrent()) setError(normalizeError(err));
+      if (isCurrent()) {
+        request.onFailure(id, err, load);
+        setError(normalizeError(err));
+      }
     } finally {
       if (isCurrent()) setLoading(false);
     }

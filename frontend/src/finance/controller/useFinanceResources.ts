@@ -10,9 +10,9 @@ import type { PeriodState } from "../../shared/state/businessPeriod";
 /** 资金中心数据/查询层：资金账户、余额、押金、流水、对账的加载与筛选，以及派生统计。
  *  逐字切片自原 useFinancePageController，仅按职责归位；写操作见 useFinanceFormActions。 */
 export function useFinanceResources(active: boolean, periodState: PeriodState, cashflowsActive: boolean, initialCashflowKeyword?: string) {
-  const poolResources = usePoolResources();
-  const depositResources = useDepositResources();
-  const reconciliationResources = useReconciliationResources();
+  const poolResources = usePoolResources(active);
+  const depositResources = useDepositResources(active);
+  const reconciliationResources = useReconciliationResources(active);
   const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const cashflowEnabled = cashflowsActive && periodState.ready;

@@ -1,3 +1,4 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 /** 经营中心各报表共用的取数壳、激活态上下文、统计周期类型与说明块。
  * 从 ReportsPage.tsx 拆出：报表本身分文件，壳留在这里避免每个报表重复 try/catch。 */
 
@@ -40,7 +41,7 @@ export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[], v
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const requestRef = useRef(0);
+  const requestRef = useRecoverableQuery(pageActive);
   const mounted = useMountedRef();
   const activeRef = useRef(pageActive);
   const loadRef = useRef(load);
@@ -49,19 +50,23 @@ export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[], v
 
   const reload = useCallback(() => {
     if (!mounted.current || !activeRef.current) return;
-    const request = ++requestRef.current;
+    const request = requestRef.start();
     setLoading(true);
     setError(null);
     setData(null);
     loadRef.current()
       .then((value) => {
-        if (request !== requestRef.current) return;
+        if (!requestRef.isCurrent(request)) return;
         if (value == null || value === "") throw new Error("报表响应为空，请重新加载");
         if (validate && !validate(value)) throw new Error("报表数据不完整，请重新加载");
         setData(value);
       })
-      .catch((err) => { if (request === requestRef.current) setError(normalizeError(err)); })
-      .finally(() => { if (request === requestRef.current) setLoading(false); });
+      .catch((err) => {
+        if (!requestRef.isCurrent(request)) return;
+        requestRef.onFailure(request, err, reload);
+        setError(normalizeError(err));
+      })
+      .finally(() => { if (requestRef.isCurrent(request)) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
@@ -72,7 +77,7 @@ export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[], v
       setError(null);
       setLoading(false);
     }
-    return () => { requestRef.current += 1; };
+    return () => { requestRef.invalidate(); };
   }, [pageActive, reload]);
 
   return {

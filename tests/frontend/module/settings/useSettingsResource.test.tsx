@@ -32,6 +32,19 @@ describe("useSettingsResource", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("网络恢复只补读首次失败的设置，已加载的编辑内容不自动覆盖", async () => {
+    const offline = Object.assign(new Error("offline"), { code: "ERR_NETWORK" });
+    const load = vi.fn().mockRejectedValueOnce(offline).mockResolvedValueOnce(["原配置"]).mockRejectedValueOnce(offline);
+    const { result } = renderHook(() => useSettingsResource(load));
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    await act(async () => { window.dispatchEvent(new Event("erp:connection-restored")); });
+    expect(result.current.data).toEqual(["原配置"]);
+    await act(async () => { await result.current.reload(); });
+    await act(async () => { window.dispatchEvent(new Event("erp:connection-restored")); });
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(result.current.data).toEqual(["原配置"]);
+  });
+
   it("错误回调变化不重新加载，失败时使用最新提示处理", async () => {
     let reject!: (cause: Error) => void;
     const pending = new Promise<string[]>((_resolve, fail) => { reject = fail; });

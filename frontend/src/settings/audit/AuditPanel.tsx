@@ -1,9 +1,10 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 /** 审计查询：按对象、动作、操作人、时间追溯操作记录，数据范围由后端权限控制。 */
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Button } from "antd";
 import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { auditApi } from "../../shared/api/reports.api";
 import type { AuditLogRow } from "../../shared/api/types/ops";
 import { normalizeError } from "../../shared/api/client";
@@ -112,7 +113,7 @@ export function AuditPanel() {
   const [pageSize, setPageSize] = useState(20);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
-  const requestRef = useRef(0);
+  const requestRef = useRecoverableQuery(true);
   const [configItem, setConfigItem] = useState("");
   const [entityType, setEntityType] = useState("");
   const [entityId, setEntityId] = useState("");
@@ -134,7 +135,7 @@ export function AuditPanel() {
   const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
   const hasFilters = Boolean(configItem || entityType || entityId || action || actor || fromDate || toDate);
   const load = useCallback(async () => {
-    const request = ++requestRef.current;
+    const request = requestRef.start();
     if (invalidDateRange) {
       setLoading(false);
       setError({ message: "开始日期不能晚于结束日期" });
@@ -156,18 +157,19 @@ export function AuditPanel() {
         limit: pageSize,
         offset: (page - 1) * pageSize,
       });
-      if (request !== requestRef.current) return;
+      if (!requestRef.isCurrent(request)) return;
       setRows(result.items);
       setTotal(result.total);
       setError(null);
     } catch (err) {
-      if (request === requestRef.current) setError(normalizeError(err));
+      requestRef.onFailure(request, err, load);
+      if (requestRef.isCurrent(request)) setError(normalizeError(err));
     } finally {
-      if (request === requestRef.current) setLoading(false);
+      if (requestRef.isCurrent(request)) setLoading(false);
     }
   }, [configItem, entityType, entityId, action, actor, fromDate, toDate, page, pageSize, invalidDateRange]);
   useEffect(() => { setPage(1); }, [configItem, entityType, entityId, action, actor, fromDate, toDate]);
-  useEffect(() => { void load(); return () => { requestRef.current += 1; }; }, [load]);
+  useEffect(() => { void load(); return () => { requestRef.invalidate(); }; }, [load]);
   useEffect(() => {
     auditApi.actions().then(setActionOptions).catch(() => undefined);
   }, []);

@@ -1,3 +1,4 @@
+import { connectionRestored } from "@/shared/reload/recoveryPolicy";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -98,6 +99,25 @@ describe("工资发放", () => {
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() => expect(screen.queryByText("工资数据不完整，请重新加载")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
+  });
+
+  it("工资断线后切换期次，重连只恢复新期次查询", async () => {
+    const offline = Object.assign(new Error("网络中断"), { code: "ERR_NETWORK" });
+    vi.mocked(payrollApi.month).mockRejectedValueOnce(offline)
+      .mockResolvedValueOnce({ month: "2026-11-16", period_start: "2026-11-16", period_end: "2026-12-15", items: [], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    await waitFor(() => expect(payrollApi.month).toHaveBeenCalledOnce());
+    vi.mocked(payrollApi.period).mockRejectedValueOnce(offline)
+      .mockResolvedValueOnce({ start: "2026-11-16", end: "2026-12-15" });
+    await userEvent.click(screen.getByRole("button", { name: "本期" }));
+    await act(async () => { window.dispatchEvent(new Event(connectionRestored)); });
+    await waitFor(() => expect(payrollApi.month).toHaveBeenLastCalledWith("2026-11-16"));
+    expect(payrollApi.month).toHaveBeenCalledTimes(2);
+    expect(payrollApi.period).toHaveBeenCalledTimes(3);
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
   });
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { leadsApi } from "../../shared/api/customers.api";
 import type { Lead, LeadSummary } from "../../shared/api/types/customers";
-import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
 
@@ -19,8 +19,8 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   const [sortDesc, setSortDesc] = useState(true);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const listRequest = useLatestRequest();
-  const summaryRequest = useLatestRequest();
+  const listRequest = useRecoverableQuery(active);
+  const summaryRequest = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
   const loadList = useCallback(async () => {
@@ -40,6 +40,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
       setTotal(result.total);
       setError(null);
     } catch (err) {
+      listRequest.onFailure(request, err, loadList);
       if (mounted.current && listRequest.isCurrent(request)) setError(normalizeError(err));
     } finally {
       if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
@@ -61,6 +62,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
       }
       if (mounted.current && summaryRequest.isCurrent(request)) setSummary(result);
     } catch (err) {
+      summaryRequest.onFailure(request, err, loadSummary);
       if (mounted.current && summaryRequest.isCurrent(request)) setSummaryError(normalizeError(err));
     } finally {
       if (mounted.current && summaryRequest.isCurrent(request)) setSummaryLoading(false);

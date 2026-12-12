@@ -59,6 +59,26 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.any(Object), { fresh: true });
     expect(screen.getByText("无错误")).toBeVisible();
   });
+  it("库存断连后自动补读当前查询，切到其他页面后停止补读", async () => {
+    const offline = Object.assign(new Error("offline"), { code: "ERR_NETWORK" });
+    const listApi = vi.mocked(stocksApi.inventoryLedger).mockClear()
+      .mockRejectedValueOnce(offline)
+      .mockResolvedValueOnce(inventoryLedgerResponse([], { facet_total: 5, type_counts: { RECOVERY: 3 } }))
+      .mockRejectedValueOnce(offline);
+    function Probe({ active }: { active: boolean }) {
+      const list = useInventoryList({ active });
+      return <button onClick={() => void list.load()}>{list.error ? "加载失败" : "库存 " + list.countInventoryRows()}</button>;
+    }
+    const view = renderLight(<Probe active />, { user: "admin" });
+    await screen.findByText("加载失败");
+    await act(async () => { window.dispatchEvent(new Event("erp:connection-restored")); });
+    await ui.click(await screen.findByText("库存 5"));
+    await screen.findByText("加载失败");
+    view.rerender(<Probe active={false} />);
+    await act(async () => { window.dispatchEvent(new Event("erp:connection-restored")); });
+    expect(listApi).toHaveBeenCalledTimes(3);
+  });
+
   it("库存分类加载失败后重试可查看全部和回收数量", async () => {
     vi.mocked(stocksApi.inventoryLedger)
       .mockResolvedValueOnce({ ...inventoryLedgerResponse([]), type_counts: null } as never)

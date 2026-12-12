@@ -219,6 +219,31 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     expect((axios as any).__getCallCount()).toBe(1);
   });
 
+  it("临时网关错误只重试普通读取，业务拒绝与已取消请求不重发", async () => {
+    const transport = (axios as any).__instances[1].request;
+    const gateway = Object.assign(new axios.AxiosError("gateway"), { response: { status: 503, data: "down" } });
+    const denied = Object.assign(new axios.AxiosError("denied"), { response: { status: 503, data: { code: "RATE_LIMIT_STORE_UNAVAILABLE" } } });
+    vi.useFakeTimers();
+    try {
+      transport.mockClear().mockRejectedValueOnce(gateway);
+      const pending = apiInstance().get("/orders");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect((await pending).data).toBe("NET-1");
+      transport.mockRejectedValueOnce(denied);
+      await expect(apiInstance().get("/customers")).rejects.toBe(denied);
+      const controller = new AbortController();
+      transport.mockRejectedValueOnce(gateway);
+      const canceled = apiInstance().get("/pools", { signal: controller.signal }).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(10);
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(axios.isCancel(await canceled)).toBe(true);
+      expect(transport).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("开发环境短暂断连时并发读取共享重试，恢复后可直接命中缓存", async () => {
     const transport = (axios as any).__instances[1].request;
     const offline = new axios.AxiosError("Network Error", "ERR_NETWORK");

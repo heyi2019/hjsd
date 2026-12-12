@@ -10,6 +10,12 @@ export const confirmationTimeout = 3000;
 const readDelays = [500, 1500] as const;
 export const readRetryTimeout = 3000;
 
+// 网关无业务错误码时才允许补读，带明确拒绝原因的响应交由页面处理。
+export function isTransientGateway(error: unknown): boolean {
+  const response = (error as { response?: { status?: number; data?: { code?: unknown } } } | null)?.response;
+  return !!response && [502, 503, 504].includes(response.status ?? 0) && !response.data?.code;
+}
+
 export function connectionFailureKind(error: unknown): "network" | "timeout" | null {
   const code = (error as { code?: string } | null)?.code;
   if (code === "ERR_NETWORK") return "network";
@@ -18,6 +24,8 @@ export function connectionFailureKind(error: unknown): "network" | "timeout" | n
 
 // 仅供允许重试的 GET 使用。超时只在第一次失败时补读，避免慢接口长时间阻塞。
 export function readRetryDelay(error: unknown, attempt: number): number | undefined {
+  if (isTransientGateway(error)) return attempt === 0 ? readDelays[0] : undefined;
+  if (error && typeof error === "object" && "response" in error && error.response) return undefined;
   const kind = connectionFailureKind(error);
   if (!kind || (kind === "timeout" && attempt !== 0)) return undefined;
   return readDelays[attempt];

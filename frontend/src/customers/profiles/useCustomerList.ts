@@ -1,9 +1,9 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { customersApi } from "../../shared/api/customers.api";
 import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import type { Customer } from "../../shared/api/types/customers";
-import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
@@ -30,8 +30,8 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [creatorFilter, setCreatorFilter] = useState<string[]>([]);
   const exportAction = useAsyncAction();
-  const listRequest = useLatestRequest();
-  const summaryRequest = useLatestRequest();
+  const listRequest = useRecoverableQuery(active);
+  const summaryRequest = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
   // 工作台按本人订单进入时，在列表和汇总发出首个请求前清掉上次的档案筛选。
@@ -91,7 +91,10 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
       setTotal(customerPage.total);
       setError(null);
     }).catch((err) => {
-      if (mounted.current && listRequest.isCurrent(request)) setError(normalizeError(err));
+      if (mounted.current && listRequest.isCurrent(request)) {
+        listRequest.onFailure(request, err, loadList);
+        setError(normalizeError(err));
+      }
     }).finally(() => {
       if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     });
@@ -112,7 +115,10 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
       }
       setSummary(customerSummary);
     }).catch((err) => {
-      if (mounted.current && summaryRequest.isCurrent(request)) setSummaryError(normalizeError(err));
+      if (mounted.current && summaryRequest.isCurrent(request)) {
+        summaryRequest.onFailure(request, err, loadSummary);
+        setSummaryError(normalizeError(err));
+      }
     }).finally(() => {
       if (mounted.current && summaryRequest.isCurrent(request)) setSummaryLoading(false);
     });

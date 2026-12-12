@@ -1,3 +1,4 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { Alert, Input, Space, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -6,7 +7,7 @@ import type { OptionItem } from "../../shared/api/types/common";
 import { wechatApi, type WechatFollowup, type WechatFollowupPage } from "../../shared/api/wechat.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
-import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { DataTable } from "../../shared/ui/DataTable";
 import { PermissionButton } from "../../shared/ui/PermissionButton";
@@ -29,7 +30,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   const [note, setNote] = useState("");
   const [status, setStatus] = useState(KEEP);
   const session = useRequestSession(`${conversationId}:${customerId ?? "conversation"}`);
-  const request = useLatestRequest();
+  const request = useRecoverableQuery(true);
   const action = useAsyncAction();
   const draft = useIdempotencyDraft();
   const scope = customerIds.join(",");
@@ -45,6 +46,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
       if (session.isCurrent(token) && request.isCurrent(requestToken)) setHistory(result);
     } catch (err) {
       if (session.isCurrent(token) && request.isCurrent(requestToken)) {
+        request.onFailure(requestToken, err, () => void load(targetPage));
         setHistory(null);
         setError(normalizeError(err).message);
       }

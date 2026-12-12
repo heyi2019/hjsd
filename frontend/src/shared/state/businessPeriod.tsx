@@ -1,4 +1,5 @@
-import { connectionRestored } from "../reload/recoveryPolicy";
+import { createReferenceRecovery } from "../reload/connectionRecovery";
+import { connectionFailureKind, connectionRestored, isTransientGateway } from "../reload/recoveryPolicy";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dayjs from "dayjs";
 import { optionSetsApi } from "../api/options.api";
@@ -37,36 +38,64 @@ function usePeriodState(): PeriodState {
   const [today, setToday] = useState(() => dayjs().format("YYYY-MM-DD"));
   useEffect(() => {
     let cancelled = false;
-    const load = () => {
+    const recovery = createReferenceRecovery();
+    let pending = false;
+    let restoredDuringLoad = false;
+    const load = async () => {
+      if (cancelled || pending) return;
+      recovery.cancel();
+      pending = true;
+      restoredDuringLoad = false;
       const request = ++version.current;
-      Promise.resolve(optionSetsApi.get(BUSINESS_PERIOD_CODE)).then((config) => {
+      try {
+        const config = await optionSetsApi.get(BUSINESS_PERIOD_CODE);
         if (cancelled || request !== version.current) return;
         const value = parseBusinessPeriodOptions(config?.options);
+        recovery.reset();
         setStartDay(value);
         setError(null);
         setReady(true);
-      }).catch(() => {
-        if (!cancelled && request === version.current) { setError("当期配置读取失败，请重试"); setReady(false); }
-      });
+      } catch (cause) {
+        if (cancelled || request !== version.current) return;
+        // 重连发生在旧请求结束前时，仅在旧请求确实因网络失败后补读。
+        if (restoredDuringLoad && (connectionFailureKind(cause) || isTransientGateway(cause))) {
+          pending = false;
+          void load();
+          return;
+        }
+        recovery.wait(cause, load);
+        setError("当期配置读取失败，请重试");
+        setReady(false);
+      } finally {
+        if (request === version.current) pending = false;
+      }
     };
     const changed = (event: Event) => {
       const value = (event as CustomEvent<number>).detail;
       if (Number.isInteger(value) && value >= 1 && value <= 31) {
         version.current += 1;
+        pending = false;
+        recovery.cancel();
+        recovery.reset();
         setStartDay(value);
         setSelection(undefined);
         setError(null);
         setReady(true);
       }
     };
-    const onFocus = () => { setToday(dayjs().format("YYYY-MM-DD")); load(); };
-    load();
+    const onFocus = (event: Event) => {
+      setToday(dayjs().format("YYYY-MM-DD"));
+      if (pending && event.type === connectionRestored) restoredDuringLoad = true;
+      void load();
+    };
+    void load();
     window.addEventListener(PERIOD_CHANGED, changed);
     window.addEventListener("focus", onFocus);
     window.addEventListener(connectionRestored, onFocus);
     const timer = window.setInterval(() => setToday(dayjs().format("YYYY-MM-DD")), 60_000);
     return () => {
       cancelled = true;
+      recovery.cancel();
       window.removeEventListener(PERIOD_CHANGED, changed);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener(connectionRestored, onFocus);

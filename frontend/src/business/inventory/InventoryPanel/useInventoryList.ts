@@ -1,3 +1,4 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "../../../shared/reload/useActiveReload";
 import { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -6,7 +7,6 @@ import type { InventoryStats } from "../../../shared/api/types/accounts";
 import { normalizeError } from "../../../shared/api/client";
 import { useOptionSet } from "../../../shared/lib/optionSets";
 import { mergeInventoryAccount, type InventoryOrderRow } from "./types";
-import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { useInventoryExport } from "./useInventoryExport";
 import { assertPageResponse, isValidFacetCounts } from "../../../shared/lib/pageResponse";
@@ -36,7 +36,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [serverGameTypes, setServerGameTypes] = useState<string[]>([]);
   const locallyRemovedIdsRef = useRef(new Set<number>());
   const removalOriginsRef = useRef(new Map<number, string>());
-  const loadSequence = useLatestRequest();
+  const loadSequence = useRecoverableQuery(active);
   const businessOptions = useOptionSet("INVENTORY_BUSINESS");
   const inventoryTypeOptions = useOptionSet("INVENTORY_TYPE");
   const { gameLabel } = useGameReferences();
@@ -137,6 +137,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
         setTotalCount(0);
         setInventoryStats(null);
         setListError(true);
+        loadSequence.onFailure(requestId, err, load);
         setError(normalizeError(err));
       }
     } finally {

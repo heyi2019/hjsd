@@ -1,3 +1,4 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { cashflowsApi } from "../../shared/api/cashflows.api";
@@ -86,7 +87,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   };
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
-  const cashflowListRequestRef = useRef(0);
+  const cashflowListRequestRef = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
   const fetchCashflows = useCallback(async () => {
@@ -94,7 +95,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     setCashflowsReady(false);
     setCashflowLoading(true);
     setCashflowError(null);
-    const listRequestId = ++cashflowListRequestRef.current;
+    const listRequestId = cashflowListRequestRef.start();
     const requestedPage = pagingRef.current;
     try {
       const result = await cashflowsApi.list({
@@ -102,7 +103,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
         limit: requestedPage.pageSize,
         offset: (requestedPage.page - 1) * requestedPage.pageSize,
       });
-      if (!mounted.current || listRequestId !== cashflowListRequestRef.current) return;
+      if (!mounted.current || !cashflowListRequestRef.isCurrent(listRequestId)) return;
       if (!result || !Array.isArray(result.items) || !Number.isSafeInteger(result.total) || result.total < 0) {
         throw new Error("资金流水数据不完整，请重新加载");
       }
@@ -122,9 +123,12 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
       });
       setCashflowsReady(true);
     } catch (err) {
-      if (mounted.current && listRequestId === cashflowListRequestRef.current) setCashflowError(normalizeError(err));
+      if (mounted.current && cashflowListRequestRef.isCurrent(listRequestId)) {
+        cashflowListRequestRef.onFailure(listRequestId, err, fetchCashflows);
+        setCashflowError(normalizeError(err));
+      }
     } finally {
-      if (mounted.current && listRequestId === cashflowListRequestRef.current) setCashflowLoading(false);
+      if (mounted.current && cashflowListRequestRef.isCurrent(listRequestId)) setCashflowLoading(false);
     }
   }, [mounted]);
 
@@ -138,7 +142,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     const previous = lastFilterRef.current;
     const keywordOnly = previous !== null && previous.revision === searchRevision && previous.base === base && previous.keyword !== cashflowKeyword;
     lastFilterRef.current = { base, keyword: cashflowKeyword, revision: searchRevision };
-    cashflowListRequestRef.current += 1;
+    cashflowListRequestRef.invalidate();
     setCashflowsReady(false);
     setCashflowLoading(true);
     setCashflowError(null);
@@ -147,7 +151,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     }, keywordOnly ? 180 : 0);
     return () => {
       window.clearTimeout(timer);
-      cashflowListRequestRef.current += 1;
+      cashflowListRequestRef.invalidate();
     };
   }, [
     active,

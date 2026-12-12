@@ -8,7 +8,7 @@ it("安装包下载绕过离线缓存，普通静态资源仍使用缓存", () =
   const source = readFileSync(resolve(process.cwd(), "public/sw.js"), "utf8");
   const self = { location: { origin: "https://erp.example.com" }, addEventListener: (type: string, handler: (event: unknown) => void) => { handlers[type] = handler; } };
   const caches = { match: () => Promise.resolve(undefined), open: () => Promise.resolve({ put: () => Promise.resolve() }) };
-  runInNewContext(source, { self, caches, URL, fetch: () => Promise.resolve({ status: 200, type: "basic", clone: () => ({}) }) });
+  runInNewContext(source, { self, caches, URL, fetch: () => Promise.resolve({ status: 200, type: "basic", headers: new Headers({ "content-type": "text/javascript" }), clone: () => ({}) }) });
   const download = vi.fn();
   handlers.fetch({ waitUntil: vi.fn(), request: { method: "GET", url: "https://erp.example.com/downloads/assistant.zip", mode: "cors" }, respondWith: download });
   expect(download).not.toHaveBeenCalled();
@@ -20,9 +20,11 @@ it("安装包下载绕过离线缓存，普通静态资源仍使用缓存", () =
 it("首页带查询参数时可回退缓存，冷启动断连只重试一次", async () => {
   const handlers: Record<string, (event: unknown) => void> = {};
   const self = { location: { origin: "https://erp.example.com" }, addEventListener: (type: string, handler: (event: unknown) => void) => { handlers[type] = handler; } };
-  const match = vi.fn().mockResolvedValueOnce("shell");
+  const shell = new Response("shell", { headers: { "content-type": "text/html" } });
+  const online = new Response("online", { headers: { "content-type": "text/html" } });
+  const match = vi.fn().mockResolvedValueOnce(shell);
   const caches = { open: async () => ({ match }) };
-  const fetch = vi.fn().mockResolvedValueOnce({ status: 503 }).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce("online");
+  const fetch = vi.fn().mockResolvedValueOnce({ status: 503 }).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(online);
   runInNewContext(readFileSync(resolve(process.cwd(), "public/sw.js"), "utf8"), {
     self, caches, URL, fetch, Response, setTimeout: (callback: () => void) => callback(),
   });
@@ -30,9 +32,9 @@ it("首页带查询参数时可回退缓存，冷启动断连只重试一次", a
     request: { method: "GET", url: "https://erp.example.com/?v=2", mode: "navigate" },
     respondWith: resolve, waitUntil: vi.fn(),
   }));
-  expect(await navigate()).toBe("shell");
+  expect(await navigate()).toBe(shell);
   expect(match).toHaveBeenCalledWith("/");
-  expect(await navigate()).toBe("online");
+  expect(await navigate()).toBe(online);
   expect(fetch).toHaveBeenCalledTimes(3);
   fetch.mockRejectedValue(new Error("offline"));
   const offline = await navigate() as Response;
@@ -142,4 +144,27 @@ it("入口依赖连续失败后冷却到期自动重试，持续失败最多自�
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("脚本请求不复用误缓存的 HTML，重试成功后缓存有效脚本", async () => {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const self = { location: { origin: "https://erp.example.com" }, addEventListener: (type: string, handler: (event: unknown) => void) => { handlers[type] = handler; } };
+  const wrong = new Response("<html>", { headers: { "Content-Type": "text/html" } });
+  const valid = new Response("export default 1", { headers: { "Content-Type": "text/javascript" } });
+  Object.defineProperty(valid, "type", { value: "basic" });
+  const store = { match: async () => wrong, put: vi.fn() };
+  const fetch = vi.fn().mockResolvedValueOnce(wrong).mockResolvedValueOnce(valid);
+  runInNewContext(readFileSync(resolve(process.cwd(), "public/sw.js"), "utf8"), {
+    self, caches: { open: async () => store }, URL, fetch, Response, setTimeout: (callback: () => void) => callback(),
+  });
+  const jobs: Promise<unknown>[] = [];
+  const request = { method: "GET", url: "https://erp.example.com/assets/app.js", mode: "cors" };
+  const response = await new Promise((resolve) => handlers.fetch({
+    request, respondWith: resolve, waitUntil: (job: Promise<unknown>) => jobs.push(job),
+  }));
+  await Promise.all(jobs);
+  expect(response).toBe(valid);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(store.put).toHaveBeenCalledOnce();
+  expect(await store.put.mock.calls[0][1].text()).toBe("export default 1");
 });

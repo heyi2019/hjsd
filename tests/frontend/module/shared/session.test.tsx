@@ -203,6 +203,38 @@ describe("useSession 边界", () => {
       vi.unstubAllEnvs();
     }
   });
+  it("恢复登录资料遇到闪断后联网补读，凭据切换后不再读取旧身份", async () => {
+    vi.stubEnv("DEV", false);
+    localStorage.setItem(ACCESS_TOKEN_KEY, "existing-token");
+    const offline = Object.assign(new Error("offline"), { code: "ERR_NETWORK" });
+    const current = vi.mocked(client.currentUser).mockRejectedValueOnce(offline)
+      .mockResolvedValueOnce({ id: 7, username: "viewer", role: "VIEWER", display_name: "查看人", permissions: ["finance.read"] });
+    try {
+      const view = renderLight(<Probe />, { user: "admin", syncDevUser: true });
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.getByTestId("perm-count")).toHaveTextContent("0");
+      await act(async () => { window.dispatchEvent(new Event("erp:connection-restored")); });
+      expect(screen.getByTestId("username")).toHaveTextContent("viewer");
+      current.mockRejectedValueOnce(offline).mockResolvedValueOnce({
+        id: 7, username: "viewer", role: "VIEWER", display_name: "查看人", permissions: ["customer.read", "finance.read"],
+      });
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(screen.getByTestId("perm-count")).toHaveTextContent("1");
+      await act(async () => { window.dispatchEvent(new Event("erp:connection-restored")); });
+      expect(screen.getByTestId("perm-count")).toHaveTextContent("2");
+      view.unmount();
+      current.mockRejectedValueOnce(offline);
+      renderLight(<Probe />, { user: "admin", syncDevUser: true });
+      await act(async () => { await Promise.resolve(); });
+      localStorage.setItem(ACCESS_TOKEN_KEY, "other-token");
+      await act(async () => { window.dispatchEvent(new Event("erp:connection-restored")); });
+      expect(current).toHaveBeenCalledTimes(5);
+    } finally {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("生产环境恢复会话时，服务端确认身份前不展示管理员权限", async () => {
     vi.stubEnv("DEV", false);
     localStorage.setItem(ACCESS_TOKEN_KEY, "existing-token");

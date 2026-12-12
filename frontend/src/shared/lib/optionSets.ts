@@ -3,7 +3,7 @@
  * 选项词典（D 类筛选器 / 业务字典）被库存、资金等页面的筛选器广泛使用，
  * 一次性拉全量后在内存缓存，组件按 code 取用，避免每个筛选器各自请求。
  */
-import { retryReferenceOnReconnect } from "../reload/connectionRecovery";
+import { createReferenceRecovery } from "../reload/connectionRecovery";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { OptionItem } from "../api/types/common";
 import { clearOptionSetsCache, getOptionSetsCache, loadOptionSets, subscribeOptionSets } from "./optionSetsStore";
@@ -19,20 +19,20 @@ function useOptionSets(enabled: boolean) {
     if (!enabled) return;
     let active = true;
     let sequence = 0;
-    let cancelRetry: (() => void) | undefined;
+    const recovery = createReferenceRecovery();
     const reload = () => {
-      cancelRetry?.();
+      recovery.cancel();
       const current = ++sequence;
       setMap(getOptionSetsCache());
       setLoading(!getOptionSetsCache());
       setError(null);
       void loadOptionSets()
         .then((m) => {
-          if (active && current === sequence) { setMap(m); setLoading(false); }
+          if (active && current === sequence) { recovery.reset(); setMap(m); setLoading(false); }
         })
         .catch((cause) => {
           if (!active || current !== sequence) return;
-          cancelRetry = retryReferenceOnReconnect(cause, reload);
+          recovery.wait(cause, reload);
           setMap(null);
           setLoading(false);
           setError({ message: "选项词典加载失败，请重新加载" });
@@ -41,7 +41,7 @@ function useOptionSets(enabled: boolean) {
     const unsubscribe = subscribeOptionSets(reload);
     reload();
     return () => {
-      cancelRetry?.();
+      recovery.cancel();
       active = false;
       unsubscribe();
     };

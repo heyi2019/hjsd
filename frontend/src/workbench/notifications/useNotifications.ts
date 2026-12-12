@@ -1,3 +1,4 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { notificationsApi, type NotificationCategory } from "../../shared/api/notifications.api";
 import { useNotificationDetails } from "./useNotificationDetails";
@@ -36,9 +37,11 @@ export function useNotifications({
   const scrollRef = useRef<HTMLDivElement>(null);
   const busy = useRef(new Set<number>());
   const reminderSync = useReminderSync({ active, dataOwnerKey, category, selected, loading: notificationLoading, notificationCount: notifications.length, busy, scrollRef, onRefresh: () => setReload((n) => n + 1) });
+  const pageRead = useRecoverableQuery(active);
   const loadMore = async () => {
     const state = cursor.current;
     if (!active || state.loading || state.done) return;
+    const token = pageRead.start();
     state.loading = true;
     const generation = state.generation;
     setNotificationLoading(true);
@@ -57,8 +60,10 @@ export function useNotifications({
       state.done = !page.next_cursor;
       setHasMore(!state.done);
       setNotificationError(null);
-    } catch {
-      if (cursor.current.generation === generation) setNotificationError("消息加载失败，请重试。");
+    } catch (error) {
+      if (cursor.current.generation !== generation) return;
+      pageRead.onFailure(token, error, loadMore);
+      setNotificationError("消息加载失败，请重试。");
     } finally {
       if (cursor.current.generation === generation) { state.loading = false; setNotificationLoading(false); }
     }
@@ -80,7 +85,7 @@ export function useNotifications({
     reminderSync.start();
     cursor.current.loading = false;
     void loadMore();
-    return () => { cursor.current.generation += 1; };
+    return () => { pageRead.invalidate(); cursor.current.generation += 1; };
     // 加载由 active 和用户重试触发；滚动时使用当前游标。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, preview, reload, category, dataOwnerKey]);

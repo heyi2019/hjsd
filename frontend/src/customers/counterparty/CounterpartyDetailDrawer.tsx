@@ -8,7 +8,7 @@ import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import type { Counterparty } from "../../shared/api/types/customers";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
-import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
@@ -31,7 +31,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
 }) {
   const mobile = useH5Viewport();
   useOptionSetWithHistory("SUPPLIER_SOURCE");
-  const request = useLatestRequest();
+  const request = useRecoverableQuery(Boolean(selection));
   const [state, setState] = useState<{
     selection: CounterpartyDetailSelection;
     data: Counterparty | null;
@@ -51,6 +51,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
         setState({ selection, data, error: null, loading: false });
       }
     } catch (err) {
+      request.onFailure(token, err, loadDetail);
       if (request.isCurrent(token)) setState({ selection, data: null, error: normalizeError(err), loading: false });
     }
   }, [selection, request]);

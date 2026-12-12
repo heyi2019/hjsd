@@ -16,11 +16,24 @@ const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const isApi = (url) => url.pathname.startsWith("/api/");
 const isNavigation = (request) => request.mode === "navigate";
 
+// 反向代理或登录跳转可能把 HTML 以 200 返回给脚本，不能让它污染后续启动。
+function usable(response, path, shell) {
+  if (!response || response.status !== 200 || response.redirected) return false;
+  const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (shell) return type === "text/html";
+  if (path.endsWith(".js")) return /^(application|text)\/(x-)?(java|ecma)script$/.test(type);
+  if (path.endsWith(".css")) return type === "text/css";
+  return type !== "text/html";
+}
+
 // 首次访问通常早于服务接管，首页尚未缓存时也要能监听网络恢复。
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(STATIC_CACHE);
-    await cache.add(new Request("/boot-recovery.js", { cache: "reload" }));
+    const path = "/boot-recovery.js";
+    const script = await fetch(new Request(path, { cache: "reload" }));
+    if (!usable(script, path, false)) throw new Error("启动恢复脚本不可用");
+    await cache.put(path, script);
     await self.skipWaiting();
   })());
 });
@@ -55,11 +68,20 @@ self.addEventListener("fetch", (event) => {
 
   const key = shell ? "/" : request;
   const cache = caches.open(STATIC_CACHE).catch(() => null);
-  const cached = cache.then((store) => store?.match(key)).catch(() => undefined);
-  const network = fetch(request).catch(() => null);
+  const valid = (response) => usable(response, url.pathname, shell);
+  const cached = cache.then((store) => store?.match(key))
+    .then((response) => valid(response) ? response : undefined).catch(() => undefined);
+  const network = (async () => {
+    const first = await fetch(request).catch(() => null);
+    if (valid(first)) return first;
+    if (first && first.status !== 200 && ![502, 503, 504].includes(first.status)) return first;
+    if (await cached) return null;
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const retry = await fetch(request, { cache: "reload" }).catch(() => null);
+    return retry?.status === 200 && !valid(retry) ? null : retry;
+  })();
   event.waitUntil(network.then(async (response) => {
-    if (response?.status !== 200 || response.type !== "basic" || response.redirected) return;
-    if (shell && !response.headers.get("content-type")?.includes("text/html")) return;
+    if (!valid(response) || response.type !== "basic") return;
     const copy = response.clone();
     await (await cache)?.put(key, copy);
   }).catch(() => {}));
@@ -73,10 +95,7 @@ self.addEventListener("fetch", (event) => {
     if (response && ![502, 503, 504].includes(response.status)) return response;
     const fallback = await cached;
     if (fallback) return fallback;
-    // 首次受控导航可能尚未缓存页面，短暂断连时再尝试一次。
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    const retry = await fetch(request).catch(() => null);
-    if (shell && (!retry || [502, 503, 504].includes(retry.status))) {
+    if (shell) {
       return new Response(`<!doctype html><html lang="zh-CN"><meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>宜游轩 ERP</title><p>暂时无法连接，网络恢复后将自动重试。</p>
@@ -89,6 +108,6 @@ self.addEventListener("fetch", (event) => {
         },
       });
     }
-    return retry || response || Response.error();
+    return response || Response.error();
   })());
 });

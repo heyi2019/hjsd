@@ -1,3 +1,4 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { Alert, DatePicker, Form, Input, InputNumber, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
@@ -8,7 +9,7 @@ import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
-import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { requiredMoneyRules } from "../../shared/lib/validators";
 import { BusinessActionModal, BusinessRegistrationForm, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -47,7 +48,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const [projects, setProjects] = useState<PayrollProject[]>([]);
   const [payday, setPayday] = useState<number | null>(null);
   const [error, setError] = useState<NormalizedError | null>(null);
-  const salaryLoadFailed = useRef(false);
+  const salaryNeedsReload = useRef(false);
   const [loading, setLoading] = useState(false);
   const [action, setAction] = useState<Action>(null);
   const [target, setTarget] = useState<PayrollRow | null>(null);
@@ -57,8 +58,8 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const enteredAmount = Form.useWatch("amount", form) as string | undefined;
   const write = useAsyncAction();
   const draft = useIdempotencyDraft();
-  const request = useLatestRequest();
-  const periodRequest = useLatestRequest();
+  const request = useRecoverableQuery(true);
+  const periodRequest = useRecoverableQuery(true);
   const actionSession = useRequestSession(`${month}:${action ?? "page"}:${target?.user_id ?? ""}`);
   const { employees, activeEmployees, error: employeeError, loading: employeesLoading, reloadFresh } = useEmployeeOptions();
   const displayRows = useMemo<PayrollDisplayRow[]>(() => {
@@ -75,6 +76,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const reload = useCallback(async () => {
     if (!month) return;
     const token = request.start();
+    salaryNeedsReload.current = true;
     setLoading(true);
     setError(null);
     setPeriodLookupFailed(false);
@@ -85,14 +87,14 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       if (salary.month !== month || salary.period_start !== month || salary.period_end !== periodEnd) {
         throw new Error("工资数据与所选期次不一致，请重新加载");
       }
-      salaryLoadFailed.current = false;
+      salaryNeedsReload.current = false;
       setRows(salary.items);
       setUnknownOrders(salary.unidentified_pending_orders);
       setProjects(projectList);
       setPayday(settings.payday);
     } catch (err) {
       if (request.isCurrent(token)) {
-        salaryLoadFailed.current = true;
+        request.onFailure(token, err, reload);
         setRows([]);
         setUnknownOrders([]);
         setError(normalizeError(err));
@@ -105,6 +107,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   useLayoutEffect(() => { reloadRef.current = reload; }, [reload]);
   useEffect(() => { void reload(); return () => request.invalidate(); }, [reload, request]);
   const selectPeriod = useCallback(async (on: string, previous = false) => {
+    // 切换期次时撤销旧工资补读，同一期尚未读完则在期次确认后重查。
+    request.invalidate();
+    setLoading(false);
     const token = periodRequest.start();
     lastPeriodSelection.current = { on, previous };
     periodChangingRef.current = true;
@@ -114,12 +119,12 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       if (!periodRequest.isCurrent(token)) return;
       if (monthRef.current !== selected.start) {
         request.invalidate();
-        salaryLoadFailed.current = false;
+        salaryNeedsReload.current = false;
         setRows([]);
         setUnknownOrders([]);
         setLoading(true);
         monthRef.current = selected.start;
-      } else if (salaryLoadFailed.current) {
+      } else if (salaryNeedsReload.current) {
         void reloadRef.current();
       }
       setMonth(selected.start);
@@ -128,6 +133,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       setPeriodLookupFailed(false);
     } catch (err) {
       if (periodRequest.isCurrent(token)) {
+        periodRequest.onFailure(token, err, () => void selectPeriod(on, previous));
         setPeriodLookupFailed(true);
         setError(normalizeError(err));
       }

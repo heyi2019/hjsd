@@ -1,6 +1,7 @@
 /** 权限点：以后端 `core/security.py` 的 `PERM_*` 为唯一来源。
  * 前端只用它控制按钮显隐；后端仍会二次鉴权，隐藏菜单不构成权限控制。 */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createReferenceRecovery } from "../reload/connectionRecovery";
 import type { ReactNode } from "react";
 import { ACCESS_TOKEN_KEY, clearApiCache, changePassword as changePasswordApi, changeUsername as changeUsernameApi, currentDevUser, currentUser as currentUserApi, login as loginApi, logout as logoutApi, setDevUser as persistDevUser } from "../api/client";
 
@@ -173,21 +174,30 @@ export function SessionProvider({
     // 避免纯组件用例依赖本地后端。
     if (isDev && !syncDevProfile) return;
     if (!isDev && (!authenticated || !token)) return;
+    const recovery = createReferenceRecovery();
     const refreshVersion = ++userRefreshVersion.current;
-    void currentUserApi().then((current) => {
-      if (!active || generation !== sessionGeneration.current || refreshVersion !== userRefreshVersion.current) return;
-      if (token && !isDev) setRole(current.role.toLowerCase());
-      setRoleName(current.role_name ?? null);
-      setServerPermissions(current.permissions ?? null);
-      setUsername(current.username);
-      setDisplayName(current.display_name ?? null);
-      setTeamIds(current.team_ids ?? []);
-      setOwnerScope(current.owner_scope ?? (current.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
-      if (!isDev) setMustChangePassword(Boolean(current.must_change_password));
-    }).catch(() => {
-      // 网络故障保留会话；实际 401 由客户端统一失效通知处理。
-    });
-    return () => { active = false; };
+    const isCurrent = () => active && generation === sessionGeneration.current
+      && refreshVersion === userRefreshVersion.current && (isDev || localStorage.getItem(ACCESS_TOKEN_KEY) === token);
+    const loadProfile = async () => {
+      if (!isCurrent()) return;
+      try {
+        const current = await currentUserApi();
+        if (!isCurrent()) return;
+        if (token && !isDev) setRole(current.role.toLowerCase());
+        setRoleName(current.role_name ?? null);
+        setServerPermissions(current.permissions ?? null);
+        setUsername(current.username);
+        setDisplayName(current.display_name ?? null);
+        setTeamIds(current.team_ids ?? []);
+        setOwnerScope(current.owner_scope ?? (current.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
+        if (!isDev) setMustChangePassword(Boolean(current.must_change_password));
+      } catch (error) {
+        // 只恢复当前会话的读取。401 仍由客户端统一失效通知处理。
+        if (isCurrent()) recovery.wait(error, loadProfile);
+      }
+    };
+    void loadProfile();
+    return () => { active = false; recovery.cancel(); };
   }, [syncDevProfile, import.meta.env.DEV ? role : null, authenticated]);
   const endSession = useCallback((message: string | null) => {
     sessionGeneration.current += 1;
@@ -224,14 +234,19 @@ export function SessionProvider({
   useEffect(() => {
     if (!authenticated || import.meta.env.DEV || !syncDevUser) return;
     let active = true;
+    const recovery = createReferenceRecovery();
     const refresh = async () => {
+      recovery.cancel();
       const generation = sessionGeneration.current;
       const version = ++userRefreshVersion.current;
       const token = localStorage.getItem(ACCESS_TOKEN_KEY);
       if (!token) return;
+      const isCurrent = () => active && generation === sessionGeneration.current
+        && version === userRefreshVersion.current && localStorage.getItem(ACCESS_TOKEN_KEY) === token;
       try {
         const current = await currentUserApi();
-        if (!active || generation !== sessionGeneration.current || version !== userRefreshVersion.current || localStorage.getItem(ACCESS_TOKEN_KEY) !== token) return;
+        if (!isCurrent()) return;
+        recovery.reset();
         const nextRole = current.role.toLowerCase();
         const nextScope = current.owner_scope ?? (nextRole === "admin" ? "ALL" : "SELF");
         // 同一令牌的授权也会变化。清掉旧请求和常驻页面，避免继续显示原范围的数据。
@@ -247,12 +262,14 @@ export function SessionProvider({
         setTeamIds(current.team_ids ?? []);
         setOwnerScope(nextScope);
         setMustChangePassword(Boolean(current.must_change_password));
-      } catch { /* 客户端负责会话失效，网络错误不改变现有状态。 */ }
+      } catch (error) {
+        if (isCurrent()) recovery.wait(error, () => { if (isCurrent()) void refresh(); });
+      }
     };
     const onFocus = () => { void refresh(); };
     window.addEventListener("focus", onFocus);
     const timer = window.setInterval(() => { if (document.visibilityState !== "hidden") void refresh(); }, 60_000);
-    return () => { active = false; window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
+    return () => { active = false; recovery.cancel(); window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
   }, [authenticated, syncDevUser, currentAccess]);
   const switchUser = useCallback((next: string) => {
     sessionGeneration.current += 1;

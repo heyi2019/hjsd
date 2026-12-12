@@ -1,5 +1,5 @@
-import { retryReferenceOnReconnect } from "../reload/connectionRecovery";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createReferenceRecovery } from "../reload/connectionRecovery";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { subscribeReferenceDataChanged, type ReferenceData } from "../state/referenceDataEvents";
 
 type ReferenceSource<T> = { resource: ReferenceData; list: () => Promise<T[]> };
@@ -12,7 +12,7 @@ function sameSource<T>(left: ReferenceSource<T> | null, right: ReferenceSource<T
 /** 仅在资料被读取过时跟随变更刷新，并忽略变更前发出的旧请求。 */
 export function useReferenceList<T>(resource: ReferenceData, list: () => Promise<T[]>, autoLoad = true) {
   const [state, setState] = useState<ReferenceListState<T>>(() => ({ resource, list, items: [], error: null, settled: false, loading: autoLoad }));
-  const cancelRetry = useRef<(() => void) | undefined>(undefined);
+  const recovery = useMemo(createReferenceRecovery, [resource, list]);
   const sequence = useRef(0);
   const mounted = useRef(false);
   const requested = useRef<ReferenceSource<T> | null>(null);
@@ -28,7 +28,7 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
 
   const reload = useCallback(async (load: () => Promise<T[]> = list) => {
     if (!mounted.current || !sameSource(currentSource.current, { resource, list })) return [];
-    cancelRetry.current?.();
+    recovery.cancel();
     requested.current = { resource, list };
     const request = ++sequence.current;
     const isCurrent = () => mounted.current && request === sequence.current
@@ -40,15 +40,16 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
       const next = await load();
       if (!Array.isArray(next)) throw new Error("基础资料数据不完整，请重新加载");
       if (!isCurrent()) return [];
+      recovery.reset();
       setState({ resource, list, items: next, error: null, settled: true, loading: false });
       return next;
     } catch (cause) {
       if (!isCurrent()) return [];
-      cancelRetry.current = retryReferenceOnReconnect(cause, () => { void reload(load).catch(() => undefined); });
+      recovery.wait(cause, () => { void reload(load).catch(() => undefined); });
       setState((previous) => ({ ...previous, error: cause, settled: true, loading: false }));
       throw cause;
     }
-  }, [list, resource]);
+  }, [list, resource, recovery]);
 
   useEffect(() => {
     mounted.current = true;
@@ -60,12 +61,12 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
       ? { ...previous, loading: false }
       : previous);
     return () => {
-      cancelRetry.current?.();
+      recovery.cancel();
       mounted.current = false;
       sequence.current += 1;
       unsubscribe();
     };
-  }, [autoLoad, reload, resource]);
+  }, [autoLoad, reload, resource, recovery]);
 
   return sameSource(state, { resource, list })
     ? { items: state.items, error: state.error, settled: state.settled, loading: state.loading, reload }

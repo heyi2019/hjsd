@@ -1,20 +1,20 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { poolsApi } from "../../shared/api/pools.api";
 import type { FinanceOverview, Pool, PoolBalance } from "../../shared/api/types/finance";
 import { isDecimalString } from "../../shared/lib/money";
 
 /** 资金账户读取域：资金账户主数据、余额明细与服务端汇总。 */
-export function usePoolResources() {
+export function usePoolResources(active = true) {
   const [pools, setPools] = useState<Pool[]>([]);
   const [balances, setBalances] = useState<Record<number, PoolBalance>>({});
   const [overview, setOverview] = useState<FinanceOverview | null>(null);
   const [fundsReady, setFundsReady] = useState(false);
   const [fundsLoading, setFundsLoading] = useState(false);
   const [fundsError, setFundsError] = useState<NormalizedError | null>(null);
-  const request = useLatestRequest();
+  const request = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
   const loadPools = useCallback(async () => {
@@ -44,7 +44,10 @@ export function usePoolResources() {
       setOverview(result);
       setFundsReady(true);
     } catch (err) {
-      if (isCurrent()) setFundsError(normalizeError(err));
+      if (isCurrent()) {
+        request.onFailure(id, err, loadPools);
+        setFundsError(normalizeError(err));
+      }
     } finally {
       if (isCurrent()) setFundsLoading(false);
     }

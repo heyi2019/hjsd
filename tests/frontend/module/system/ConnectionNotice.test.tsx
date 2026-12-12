@@ -1,4 +1,7 @@
-import { act, render, screen } from "@testing-library/react";
+import { connectionFailed } from "@/shared/reload/recoveryPolicy";
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
+import { useReferenceList } from "@/shared/hooks/useReferenceList";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConnectionNotice } from "@/app/ConnectionNotice";
 import * as client from "@/shared/api/client";
@@ -37,7 +40,13 @@ it("断网只提示一次，恢复后重读当期配置并保留表单草稿", a
   });
   expect(appMessage.open).toHaveBeenCalledTimes(1);
   expect(screen.getByText("未就绪")).toBeInTheDocument();
-  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  // 已确认断网时，其他页面陆续失败不能绕过退避时间。
+  await act(async () => {
+    window.dispatchEvent(new Event(connectionFailed));
+    await vi.advanceTimersByTimeAsync(2999);
+  });
+  expect(probe).toHaveBeenCalledOnce();
+  await act(async () => { await vi.advanceTimersByTimeAsync(2001); });
   expect(probe).toHaveBeenCalledTimes(2);
   expect(load).toHaveBeenCalledTimes(2);
   expect(screen.getByText("已就绪")).toBeInTheDocument();
@@ -84,4 +93,157 @@ it("主动取消不触发重连，并发接口超时仅探测一次，健康服�
   expect(results.map(result => result.status)).toEqual(["rejected", "rejected"]);
   expect(probe).toHaveBeenCalledOnce();
   expect(appMessage.open).not.toHaveBeenCalled();
+});
+
+it("后台接口失败但未收到断网事件，回到前台合并探测并静默通知补读", async () => {
+  const probe = vi.spyOn(client, "getBackendVersion").mockResolvedValue("1.4.6");
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  const restored = vi.fn();
+  window.addEventListener("erp:connection-restored", restored);
+  const view = render(<ConnectionNotice />);
+  try {
+    window.dispatchEvent(new Event("erp:connection-failed"));
+    window.dispatchEvent(new Event("erp:connection-failed"));
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(probe).not.toHaveBeenCalled();
+    visibility.mockReturnValue("visible");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(probe).toHaveBeenCalledOnce();
+    expect(restored).toHaveBeenCalledOnce();
+    expect(appMessage.open).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(probe).toHaveBeenCalledOnce();
+  } finally {
+    view.unmount();
+    window.removeEventListener("erp:connection-restored", restored);
+  }
+});
+
+it("探测中再次断网并恢复时，旧探测结束后立即合并补查一次", async () => {
+  let finishOld!: (version: string) => void;
+  const probe = vi.spyOn(client, "getBackendVersion")
+    .mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+    .mockResolvedValue("1.4.6");
+  const view = render(<ConnectionNotice />);
+  window.dispatchEvent(new Event("offline"));
+  window.dispatchEvent(new Event("online"));
+  window.dispatchEvent(new Event("offline"));
+  window.dispatchEvent(new Event("online"));
+  window.dispatchEvent(new Event("focus"));
+  expect(probe).toHaveBeenCalledOnce();
+  await act(async () => { finishOld("1.4.5"); });
+  expect(probe).toHaveBeenCalledTimes(2);
+  expect(appMessage.open).toHaveBeenCalledTimes(2);
+  expect(appMessage.open).toHaveBeenLastCalledWith(expect.objectContaining({ type: "success" }));
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(probe).toHaveBeenCalledTimes(2);
+  view.unmount();
+});
+
+it("前台网络闪断但健康检查通过时只补读失败资料一次，持续失败不循环", async () => {
+  vi.spyOn(client, "getBackendVersion").mockResolvedValue("1.4.6");
+  const read = vi.fn(async (): Promise<string[]> => {
+    window.dispatchEvent(new Event("erp:connection-failed"));
+    throw Object.assign(new Error("offline"), { code: "ERR_NETWORK" });
+  });
+  const view = render(<ConnectionNotice />);
+  const { result, unmount } = renderHook(() => useReferenceList("employees", read));
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(result.current.error).not.toBeNull();
+  expect(appMessage.open).not.toHaveBeenCalled();
+  read.mockResolvedValueOnce([]);
+  await act(async () => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(result.current.error).toBeNull();
+  unmount();
+  view.unmount();
+});
+
+it("当期配置闪断后静默补读，聚焦和重连同时发生只发一次请求", async () => {
+  vi.spyOn(client, "getBackendVersion").mockResolvedValue("1.4.6");
+  const load = vi.spyOn(optionSetsApi, "get").mockImplementationOnce(async () => {
+    window.dispatchEvent(new Event("erp:connection-failed"));
+    throw Object.assign(new Error("offline"), { code: "ERR_NETWORK" });
+  }).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
+  render(<><ConnectionNotice /><BusinessPeriodProvider><PeriodStatus /></BusinessPeriodProvider></>);
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("已就绪")).toBeInTheDocument();
+  expect(appMessage.open).not.toHaveBeenCalled();
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("erp:connection-restored"));
+  });
+  expect(load).toHaveBeenCalledTimes(3);
+});
+
+it("当期配置在重连后才返回网络错误时补读一次，不并发重发", async () => {
+  let rejectOld!: (error: Error) => void;
+  const load = vi.spyOn(optionSetsApi, "get")
+    .mockImplementationOnce(() => new Promise((_, reject) => { rejectOld = reject; }))
+    .mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
+  render(<BusinessPeriodProvider><PeriodStatus /></BusinessPeriodProvider>);
+  window.dispatchEvent(new Event("erp:connection-restored"));
+  expect(load).toHaveBeenCalledOnce();
+  await act(async () => { rejectOld(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })); });
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("已就绪")).toBeInTheDocument();
+});
+
+it("查询切换条件、卸载或更换凭据后不补读旧数据", () => {
+  const offline = Object.assign(new Error("offline"), { code: "ERR_NETWORK" });
+  const retry = vi.fn();
+  const { result, unmount } = renderHook(() => useRecoverableQuery(true));
+  const query = result.current;
+  query.onFailure(query.start(), offline, retry);
+  query.start();
+  window.dispatchEvent(new Event("erp:connection-restored"));
+  expect(retry).not.toHaveBeenCalled();
+  const previous = localStorage.getItem(client.DEV_USER_KEY);
+  try {
+    const token = query.start();
+    query.onFailure(token, offline, retry);
+    client.setDevUser("different-test-user");
+    expect(query.isCurrent(token)).toBe(false);
+    client.setDevUser(previous || "admin");
+    expect(query.isCurrent(token)).toBe(false);
+    window.dispatchEvent(new Event("erp:connection-restored"));
+    expect(retry).not.toHaveBeenCalled();
+    query.onFailure(query.start(), offline, retry);
+    unmount();
+    window.dispatchEvent(new Event("erp:connection-restored"));
+    expect(retry).not.toHaveBeenCalled();
+  } finally {
+    if (previous === null) localStorage.removeItem(client.DEV_USER_KEY);
+    else localStorage.setItem(client.DEV_USER_KEY, previous);
+  }
+});
+
+it("重连早于旧查询报错时补读一次，下一次失败不复用旧重连", async () => {
+  vi.spyOn(client, "getBackendVersion").mockResolvedValue("1.4.6");
+  render(<ConnectionNotice />);
+  const { result } = renderHook(() => useRecoverableQuery(true));
+  const query = result.current;
+  const offline = Object.assign(new Error("offline"), { code: "ERR_NETWORK" });
+  const first = query.start();
+  await act(async () => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  const retry = vi.fn(() => query.start());
+  query.onFailure(first, offline, retry);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(retry).toHaveBeenCalledOnce();
+  query.onFailure(retry.mock.results[0].value, offline, retry);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(retry).toHaveBeenCalledOnce();
 });

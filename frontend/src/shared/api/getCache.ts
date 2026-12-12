@@ -84,13 +84,24 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
       } catch (error) {
         if (!axios.isAxiosError(error) || axios.isCancel(error)) throw error;
         firstFailure ??= error;
-        const delay = error.response ? undefined : readRetryDelay(error, attempt);
+        const delay = readRetryDelay(error, attempt);
         if (delay === undefined) {
           trace?.(firstFailure, attempt, false);
           throw error;
         }
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        if (config.signal?.aborted || generation !== cacheGeneration || identity !== currentIdentity()) throw error;
+        const signal = config.signal;
+        if (signal?.aborted) throw new axios.CanceledError("读取已取消");
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            signal?.removeEventListener?.("abort", done);
+            resolve();
+          };
+          const timer = setTimeout(done, delay);
+          signal?.addEventListener?.("abort", done);
+        });
+        if (signal?.aborted) throw new axios.CanceledError("读取已取消");
+        if (generation !== cacheGeneration || identity !== currentIdentity()) throw error;
       }
     }
   }

@@ -1,3 +1,4 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "../../../shared/reload/useActiveReload";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
@@ -7,7 +8,6 @@ import { normalizeError } from "../../../shared/api/client";
 import { ACCOUNT_STATUS_LABEL } from "../../../shared/lib/labels";
 import { useOptionSet } from "../../../shared/lib/optionSets";
 import { useSession } from "../../../shared/state/session";
-import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "../helpers";
@@ -42,7 +42,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [loadError, setLoadError] = useState<{ message: string; code?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [mineOrders, setMineOrders] = useState(initialMine);
-  const requestSequence = useLatestRequest();
+  const requestSequence = useRecoverableQuery(active);
   const mounted = useMountedRef();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -127,6 +127,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       if (mounted.current && requestSequence.isCurrent(requestId)) {
         setOrders([]);
         setPageTotal(0);
+        requestSequence.onFailure(requestId, error, loadList);
         setLoadError(normalizeError(error));
       }
     } finally {

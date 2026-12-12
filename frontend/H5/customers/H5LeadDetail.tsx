@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { leadsApi } from "@/shared/api/customers.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import type { Lead } from "@/shared/api/types/customers";
-import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { configurableLabel } from "@/shared/lib/optionSets";
 import { operatorDisplayName } from "@/shared/lib/operatorDisplay";
 import { ErrorBanner, MoneyText, StatusTag } from "@/shared/ui";
@@ -12,7 +12,7 @@ import { buildFormExtraDisplay, formatExtraDisplayValue } from "@/shared/forms/c
 import type { OrderFormField } from "@/shared/api/types/forms";
 
 export function H5LeadDetail({ id, parent, actions, fieldDefs }: { id: number; parent: string; actions: (row: Lead) => ReactNode; fieldDefs: OrderFormField[] }) {
-  const request = useLatestRequest();
+  const request = useRecoverableQuery(true);
   const [state, setState] = useState<{ row: Lead | null; error: NormalizedError | null; loading: boolean }>({ row: null, error: null, loading: true });
   const load = useCallback(async () => {
     const token = request.start();
@@ -21,6 +21,7 @@ export function H5LeadDetail({ id, parent, actions, fieldDefs }: { id: number; p
       const row = await leadsApi.get(id);
       if (request.isCurrent(token)) setState({ row, error: null, loading: false });
     } catch (error) {
+      request.onFailure(token, error, load);
       if (request.isCurrent(token)) setState({ row: null, error: normalizeError(error), loading: false });
     }
   }, [id, request]);

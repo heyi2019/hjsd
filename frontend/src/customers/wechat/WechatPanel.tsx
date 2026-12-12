@@ -1,3 +1,4 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { Alert, Checkbox, DatePicker, Input, Modal, Space, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
@@ -35,13 +36,13 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const { can } = useSession();
   const [autoEnabled, setAutoEnabled] = useState(false);
   const [settingsError, setSettingsError] = useState("");
-  const settingsRequest = useLatestRequest();
+  const settingsRequest = useRecoverableQuery(active);
   const [businessRules, setBusinessRules] = useState<WechatBusinessRule[] | null>(null);
   const [rulesError, setRulesError] = useState("");
-  const rulesRequest = useLatestRequest();
+  const rulesRequest = useRecoverableQuery(active);
   const [followupStatuses, setFollowupStatuses] = useState<OptionItem[] | null>(null);
   const [followupStatusError, setFollowupStatusError] = useState("");
-  const followupStatusRequest = useLatestRequest();
+  const followupStatusRequest = useRecoverableQuery(active);
   const followupPendingRef = useRef(false);
   const [followupPending, setFollowupPendingState] = useState(false);
   const setFollowupPending = useCallback((value: boolean) => { followupPendingRef.current = value; setFollowupPendingState(value); }, []);
@@ -94,7 +95,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     ...(businessType ? { business_type: businessType } : {}), ...(intention ? { intention } : {}),
     ...(followupState ? { followup_state: followupState } : {}), ...(followupStatus ? { followup_status: followupStatus } : {}),
   }), [keyword, messageKeyword, messagePeriod, kind, linked, ownerId, customerId, businessType, intention, followupState, followupStatus]);
-  const listRequest = useLatestRequest();
+  const listRequest = useRecoverableQuery(active);
   const selectionSession = useRequestSession(JSON.stringify([active, filters]));
   const selectionAction = useAsyncAction();
   const detailSession = useRequestSession(target?.id ?? null);
@@ -108,7 +109,10 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const load = useCallback(async () => {
     const token = listRequest.start(); setLoading(true); setError("");
     try { const data = await wechatApi.list({ limit: pageSize, offset: (page - 1) * pageSize, ...filters }); if (listRequest.isCurrent(token)) { setRows(data.items); setTotal(data.total); } }
-    catch (err) { if (listRequest.isCurrent(token)) { setRows([]); setTotal(0); setError(normalizeError(err).message); } }
+    catch (err) {
+      listRequest.onFailure(token, err, load);
+      if (listRequest.isCurrent(token)) { setRows([]); setTotal(0); setError(normalizeError(err).message); }
+    }
     finally { if (listRequest.isCurrent(token)) setLoading(false); }
   }, [listRequest, page, pageSize, filters]);
   useEffect(() => { if (active) void load(); else listRequest.invalidate(); }, [active, load, listRequest]);
@@ -147,6 +151,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       const [recognitionSettings, autoSettings] = await Promise.all([wechatApi.recognitionSettings(), wechatApi.autoSettings()]);
       if (settingsRequest.isCurrent(token)) { setRecognition(recognitionSettings); setAutoEnabled(autoSettings.auto_enabled); }
     } catch (err) {
+      settingsRequest.onFailure(token, err, loadSettings);
       if (settingsRequest.isCurrent(token)) { setRecognition(null); setAutoEnabled(false); setSettingsError(normalizeError(err).message); }
     }
   }, [settingsRequest]);
@@ -154,13 +159,19 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const loadRules = useCallback(async () => {
     const token = rulesRequest.start(); setRulesError("");
     try { const result = await wechatApi.leadRules(); if (rulesRequest.isCurrent(token)) setBusinessRules(result.business_types); }
-    catch (err) { if (rulesRequest.isCurrent(token)) { setBusinessRules(null); setRulesError(normalizeError(err).message); } }
+    catch (err) {
+      rulesRequest.onFailure(token, err, loadRules);
+      if (rulesRequest.isCurrent(token)) { setBusinessRules(null); setRulesError(normalizeError(err).message); }
+    }
   }, [rulesRequest]);
   useEffect(() => { if (active) void loadRules(); else rulesRequest.invalidate(); }, [active, loadRules, rulesRequest]);
   const loadFollowupStatuses = useCallback(async () => {
     const token = followupStatusRequest.start(); setFollowupStatusError("");
     try { const result = await optionSetsApi.get("WECHAT_FOLLOWUP_STATUS"); if (followupStatusRequest.isCurrent(token)) setFollowupStatuses(result.options ?? []); }
-    catch (err) { if (followupStatusRequest.isCurrent(token)) { setFollowupStatuses(null); setFollowupStatusError(normalizeError(err).message); } }
+    catch (err) {
+      followupStatusRequest.onFailure(token, err, loadFollowupStatuses);
+      if (followupStatusRequest.isCurrent(token)) { setFollowupStatuses(null); setFollowupStatusError(normalizeError(err).message); }
+    }
   }, [followupStatusRequest]);
   useEffect(() => { if (active) void loadFollowupStatuses(); else followupStatusRequest.invalidate(); }, [active, loadFollowupStatuses, followupStatusRequest]);
   const refreshFollowupStatuses = useCallback(async () => { if (active) await loadFollowupStatuses(); }, [active, loadFollowupStatuses]);

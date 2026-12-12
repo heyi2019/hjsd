@@ -1,7 +1,7 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { normalizeError, type NormalizedError } from "../api/client";
 import { subscribeReferenceDataChanged, type ReferenceData } from "../state/referenceDataEvents";
-import { retryReferenceOnReconnect } from "./connectionRecovery";
+import { createReferenceRecovery } from "./connectionRecovery";
 
 /** 同一作用域内支持变更刷新、手动重试和网络恢复。切换或关闭后忽略旧响应。 */
 export function useScopedReference<T>(
@@ -10,6 +10,7 @@ export function useScopedReference<T>(
   load: (scope: string) => Promise<T>,
   fallback: T,
 ) {
+  const recovery = useMemo(createReferenceRecovery, [resource, scope, load]);
   const [revision, retry] = useReducer((value: number) => value + 1, 0);
   const [state, setState] = useState<{
     scope: string; data: T; loading: boolean; error: NormalizedError | null;
@@ -21,7 +22,6 @@ export function useScopedReference<T>(
       return;
     }
     let active = true;
-    let cancelRetry: (() => void) | undefined;
     const unsubscribe = subscribeReferenceDataChanged(resource, () => retry());
     setState((previous) => ({
       scope, data: previous?.scope === scope ? previous.data : fallback, loading: true, error: null,
@@ -29,20 +29,22 @@ export function useScopedReference<T>(
     async function refresh(key: string) {
       try {
         const data = await load(key);
-        if (active) setState({ scope: key, data, loading: false, error: null });
+        if (!active) return;
+        recovery.reset();
+        setState({ scope: key, data, loading: false, error: null });
       } catch (cause) {
         if (!active) return;
-        cancelRetry = retryReferenceOnReconnect(cause, () => retry());
+        recovery.wait(cause, retry);
         setState({ scope: key, data: fallback, loading: false, error: normalizeError(cause) });
       }
     }
     void refresh(scope);
     return () => {
       active = false;
-      cancelRetry?.();
+      recovery.cancel();
       unsubscribe();
     };
-  }, [resource, scope, load, fallback, revision]);
+  }, [resource, scope, load, fallback, revision, recovery]);
 
   const current = state?.scope === scope ? state : null;
   return {

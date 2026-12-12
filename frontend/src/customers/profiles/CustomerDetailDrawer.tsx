@@ -9,7 +9,7 @@ import { customersApi } from "../../shared/api/customers.api";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import type { Customer, CustomerBusiness, CustomerDetail, CustomerInstallment } from "../../shared/api/types/customers";
 import type { OrderFormField } from "../../shared/api/types/forms";
-import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
@@ -40,7 +40,7 @@ export function CustomerDetailDrawer({
 }) {
   const mobile = useH5Viewport();
   const navigate = useNavigate();
-  const request = useLatestRequest();
+  const request = useRecoverableQuery(Boolean(selection));
   const [state, setState] = useState<{
     selection: CustomerDetailSelection;
     data: CustomerDetail | null;
@@ -60,6 +60,7 @@ export function CustomerDetailDrawer({
         setState({ selection, data, error: null, loading: false });
       }
     } catch (err) {
+      request.onFailure(token, err, loadDetail);
       if (request.isCurrent(token)) setState({ selection, data: null, error: normalizeError(err), loading: false });
     }
   }, [selection, request]);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Counterparty } from "../../shared/api/types/customers";
-import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
 
@@ -19,7 +19,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
   const [sortDesc, setSortDesc] = useState(true);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const request = useLatestRequest();
+  const request = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
   const loadList = useCallback(async () => {
@@ -46,6 +46,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
       setCounts({ month: result.month_count, today: result.today_count });
       setError(null);
     } catch (err) {
+      request.onFailure(token, err, loadList);
       if (mounted.current && request.isCurrent(token)) setError(normalizeError(err));
     } finally {
       if (mounted.current && request.isCurrent(token)) setLoading(false);

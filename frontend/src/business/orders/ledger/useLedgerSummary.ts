@@ -1,8 +1,8 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { isValidFacetCounts } from "../../../shared/lib/pageResponse";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
-import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../../shared/hooks/useMountedRef";
 
 type SummaryFilters = NonNullable<Parameters<typeof ordersApi.ledgerSummary>[0]>;
@@ -13,7 +13,7 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<{ message: string; code?: string } | null>(null);
   const previousQuery = useRef<{ keyword: string | undefined; filters: string; revision: number } | null>(null);
-  const request = useLatestRequest();
+  const request = useRecoverableQuery(ready);
   const mounted = useMountedRef();
 
   const loadSummary = useCallback(async () => {
@@ -32,7 +32,10 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
       setGameTypes(result.game_types);
       setSummaryError(null);
     } catch (error) {
-      if (mounted.current && request.isCurrent(requestId)) setSummaryError(normalizeError(error));
+      if (mounted.current && request.isCurrent(requestId)) {
+        request.onFailure(requestId, error, loadSummary);
+        setSummaryError(normalizeError(error));
+      }
     } finally {
       if (mounted.current && request.isCurrent(requestId)) setSummaryLoading(false);
     }

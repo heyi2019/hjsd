@@ -1,3 +1,4 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { installmentsApi } from "../../shared/api/installments.api";
 import type { Installment, InstallmentTotals } from "../../shared/api/types/installments";
@@ -45,12 +46,12 @@ export function useContractTableController(params: { contractType: string; reloa
   const [exporting, setExporting] = useState(false);
   // 筛选条件/reloadKey 变化会重新触发 load；用请求序号丢弃过期响应，避免旧请求
   // 后到覆盖新筛选的列表与合计（与 useLedgerList 同一范式）。
-  const listSeqRef = useRef(0);
-  const totalsSeqRef = useRef(0);
+  const listSeqRef = useRecoverableQuery(active);
+  const totalsSeqRef = useRecoverableQuery(active);
   const mounted = useMountedRef();
   const loadList = useCallback(async () => {
     if (!mounted.current) return;
-    const seq = ++listSeqRef.current;
+    const seq = listSeqRef.start();
     setLoading(true);
     const rangeParams = {
       contract_type: contractType,
@@ -60,7 +61,7 @@ export function useContractTableController(params: { contractType: string; reloa
     };
     await installmentsApi.page({ ...rangeParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc })
         .then((result) => {
-          if (seq !== listSeqRef.current) return;
+          if (!listSeqRef.isCurrent(seq)) return;
           assertPageResponse(result, "分期列表数据不完整，请重新加载");
           const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
           if (page > lastPage) {
@@ -72,13 +73,20 @@ export function useContractTableController(params: { contractType: string; reloa
           setListError(false);
           setError(null);
         })
-        .catch((err) => { if (seq === listSeqRef.current) { setRows([]); setPageTotal(0); setListError(true); setError(normalizeError(err)); } })
-        .finally(() => { if (seq === listSeqRef.current) setLoading(false); });
+        .catch((err) => {
+          if (!listSeqRef.isCurrent(seq)) return;
+          listSeqRef.onFailure(seq, err, loadList);
+          setRows([]);
+          setPageTotal(0);
+          setListError(true);
+          setError(normalizeError(err));
+        })
+        .finally(() => { if (listSeqRef.isCurrent(seq)) setLoading(false); });
   }, [contractType, dateFrom, dateTo, status, page, pageSize, sortDesc, mounted]);
 
   const loadTotals = useCallback(async () => {
     if (!mounted.current) return;
-    const seq = ++totalsSeqRef.current;
+    const seq = totalsSeqRef.start();
     setTotalsLoading(true);
     setTotalsError(null);
     const rangeParams = {
@@ -95,10 +103,14 @@ export function useContractTableController(params: { contractType: string; reloa
             || summary.overdue_count < 0 || summary.overdue_count > summary.total_count) {
           throw new Error("分期合计数据不完整，请重新加载");
         }
-        if (seq === totalsSeqRef.current) setTotals(summary);
+        if (totalsSeqRef.isCurrent(seq)) setTotals(summary);
       })
-      .catch((err) => { if (seq === totalsSeqRef.current) setTotalsError(normalizeError(err)); })
-      .finally(() => { if (seq === totalsSeqRef.current) setTotalsLoading(false); });
+      .catch((err) => {
+        if (!totalsSeqRef.isCurrent(seq)) return;
+        totalsSeqRef.onFailure(seq, err, loadTotals);
+        setTotalsError(normalizeError(err));
+      })
+      .finally(() => { if (totalsSeqRef.isCurrent(seq)) setTotalsLoading(false); });
   }, [contractType, dateFrom, dateTo, status, mounted]);
 
   const load = useCallback(async () => {
@@ -123,12 +135,12 @@ export function useContractTableController(params: { contractType: string; reloa
       }
     }
     void loadList();
-    return () => { listSeqRef.current += 1; };
+    return () => { listSeqRef.invalidate(); };
   }, [active, loadList, page, reloadKey, resetKey]);
   useEffect(() => {
     if (!active) return;
     void loadTotals();
-    return () => { totalsSeqRef.current += 1; };
+    return () => { totalsSeqRef.invalidate(); };
   }, [active, loadTotals, reloadKey]);
 
   const {

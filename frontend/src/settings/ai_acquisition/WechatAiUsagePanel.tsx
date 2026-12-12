@@ -1,8 +1,8 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { Alert, Space, Typography } from "antd";
 import { useCallback, useEffect, useState, type Key } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { wechatApi, type WechatAiUsage } from "../../shared/api/wechat.api";
-import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { PermissionButton } from "../../shared/ui/PermissionButton";
 import { DataTable } from "../../shared/ui/DataTable";
 import { HelpHint } from "../../shared/ui/HelpHint";
@@ -22,11 +22,14 @@ export function WechatAiUsagePanel() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Key[]>([]);
-  const request = useLatestRequest();
+  const request = useRecoverableQuery(true);
   const load = useCallback(async (beforeId?: number) => {
     const token = request.start(); setError(""); setLoading(true);
     try { const result = await wechatApi.aiUsage(beforeId); if (request.isCurrent(token)) setData((previous) => beforeId && previous ? { ...result, recent: [...previous.recent, ...result.recent] } : result); }
-    catch (err) { if (request.isCurrent(token)) setError(normalizeError(err).message); }
+    catch (err) {
+      request.onFailure(token, err, () => void load(beforeId));
+      if (request.isCurrent(token)) setError(normalizeError(err).message);
+    }
     finally { if (request.isCurrent(token)) setLoading(false); }
   }, [request]);
   useEffect(() => { void load(); }, [load]);

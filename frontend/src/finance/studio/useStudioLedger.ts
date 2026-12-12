@@ -1,3 +1,4 @@
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
 import type { Cashflow } from "../../shared/api/types/finance";
@@ -41,9 +42,9 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
 
   // 筛选条件变化会重新触发 load；用请求序号丢弃过期响应，避免切类目/改日期后
   // 旧请求后到覆盖新结果（与 useLedgerList 同一范式）。
-  const loadSeqRef = useRef(0);
+  const loadSeqRef = useRecoverableQuery(active && periodState.ready);
   const load = useCallback(async () => {
-    const seq = ++loadSeqRef.current;
+    const seq = loadSeqRef.start();
     setLoading(true);
     try {
       // 明细与已入账汇总一次取回：什么算工作室收支、收入/支出/净额怎么加，全在
@@ -56,7 +57,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
         limit: pageSize,
         offset: (page - 1) * pageSize,
       });
-      if (seq !== loadSeqRef.current) return;
+      if (!loadSeqRef.isCurrent(seq)) return;
       if (!result || ![result.income, result.expense, result.net].every(isDecimalString)
         || !Number.isSafeInteger(result.count) || result.count < 0 || !Array.isArray(result.items)) {
         throw new Error("工作室收支汇总数据不完整，请重新加载");
@@ -69,9 +70,12 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
       setSummary(result);
       setError(null);
     } catch (err) {
-      if (seq === loadSeqRef.current) setError(normalizeError(err));
+      if (loadSeqRef.isCurrent(seq)) {
+        loadSeqRef.onFailure(seq, err, load);
+        setError(normalizeError(err));
+      }
     } finally {
-      if (seq === loadSeqRef.current) setLoading(false);
+      if (loadSeqRef.isCurrent(seq)) setLoading(false);
     }
   }, [category, from, to, filterKey, page, pageSize, sortDesc]);
   const loadRef = useRef(load);
@@ -87,7 +91,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
       setError(null);
       void load();
     }
-    return () => { loadSeqRef.current += 1; };
+    return () => { loadSeqRef.invalidate(); };
   }, [load, periodState.ready, active]);
 
   useEffect(() => () => { retrySequence.current += 1; }, []);

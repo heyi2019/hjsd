@@ -1,4 +1,4 @@
-import { connectionFailed, connectionFailureKind } from "../reload/recoveryPolicy";
+import { connectionFailed, connectionFailureKind, isTransientGateway } from "../reload/recoveryPolicy";
 import axios, { type AxiosResponse } from "axios";
 import { installGetCache, type CacheAwareRequestConfig } from "./getCache";
 import { trackPageLoadRequest } from "../lib/pageLoadTiming";
@@ -10,11 +10,14 @@ export const API_BASE = import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8123/
 export const DEV_USER_KEY = "hj.dev-user";
 export const ACCESS_TOKEN_KEY = "hj.access-token";
 
+let authGeneration = 0;
+
 export function currentDevUser(): string {
   return localStorage.getItem(DEV_USER_KEY) || "admin";
 }
 
 export function setDevUser(user: string): void {
+  if (currentDevUser() !== user) authGeneration += 1;
   localStorage.setItem(DEV_USER_KEY, user);
 }
 
@@ -55,7 +58,6 @@ const { clearApiCache } = installGetCache(api, API_BASE, ACCESS_TOKEN_KEY, curre
 export { clearApiCache };
 
 export type SessionUser = { id: number; username: string; role: string; role_name?: string | null; display_name: string; permissions?: string[] | null; team_ids?: number[]; owner_scope?: "SELF" | "TEAM" | "ALL"; must_change_password?: boolean };
-let authGeneration = 0;
 
 /** 防止断网等待期间退出或切换账号后，继续核对上一会话的提交。 */
 export function captureApiSession() {
@@ -141,7 +143,7 @@ function uncertainWrite(error: unknown) {
   if (!axios.isAxiosError(error) || axios.isCancel(error) || !error.config) return false;
   const { method, url } = error.config;
   if (!/^(post|put|patch|delete)$/i.test(method ?? "") || url?.startsWith("/auth/")) return false;
-  if (error.response) return [502, 503, 504].includes(error.response.status) && !error.response.data?.code;
+  if (error.response) return isTransientGateway(error);
   return connectionFailureKind(error) !== null;
 }
 
@@ -185,6 +187,10 @@ api.interceptors.response.use(
         clearApiCache();
         window.dispatchEvent(new CustomEvent("erp:session-expired", { detail: { message: payload?.message || "登录已失效，请重新登录" } }));
       }
+    }
+    if (axios.isAxiosError(error) && !axios.isCancel(error) && isTransientGateway(error)
+      && error.config?.method?.toLowerCase() === "get") {
+      window.dispatchEvent(new Event(connectionFailed));
     }
     if (axios.isAxiosError(error) && !error.response && !axios.isCancel(error)) {
       const url = String(error.config?.url ?? "");

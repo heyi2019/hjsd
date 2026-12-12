@@ -33,6 +33,10 @@ it("连接后不展示附件失败记录入口", async () => {
 });
 
 it("连接后显示采集助手的版本号", async () => {
+  const platform = vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+    macos_arm64: true, windows_x64: true, macos_arm64_version: "0.2.0", windows_x64_version: "0.1.10",
+  }) }));
   vi.mocked(collectorBridge.connect).mockResolvedValue("session");
   vi.mocked(collectorBridge.command).mockImplementation(async (_session, command) => {
     if (command === "version") return { version: "0.1.0" } as never;
@@ -43,7 +47,22 @@ it("连接后显示采集助手的版本号", async () => {
   render(<WechatCollectorControls onComplete={() => {}} />);
   await connect();
   expect(await screen.findByText("助手版本 0.1.0")).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "下载更新 v0.1.10" })).toHaveAttribute("href", "/downloads/yiyouxuan-wechat-collector-windows-x64.zip");
   expect(screen.getByLabelText("微信账号")).toHaveValue("wx-a");
+  platform.mockReturnValue("MacIntel");
+  fireEvent.click(screen.getByRole("button", { name: "下载采集助手" }));
+  await screen.findByText(/Apple 芯片.*0.2.0/);
+  fireEvent.click(screen.getByRole("button", { name: "下载采集助手" }));
+  expect(await screen.findByRole("link", { name: /下载更新 v0.2.0/ })).toHaveAttribute("href", "/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz");
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+    macos_arm64: true, windows_x64: true, macos_arm64_version: "0.1.0", windows_x64_version: "0.1.10",
+  })));
+  fireEvent.click(screen.getByRole("button", { name: "下载采集助手" }));
+  await screen.findByText(/Apple 芯片.*0.1.0/);
+  fireEvent.click(screen.getByRole("button", { name: "下载采集助手" }));
+  expect(screen.queryByRole("link", { name: /下载更新/ })).not.toBeInTheDocument();
+  platform.mockRestore();
+  vi.unstubAllGlobals();
 });
 
 it("旧版助手不支持版本查询时仍能连接", async () => {

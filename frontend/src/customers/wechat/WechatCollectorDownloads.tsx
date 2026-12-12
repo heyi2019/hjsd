@@ -6,39 +6,62 @@ import { PermissionButton } from "../../shared/ui/PermissionButton";
 type Platforms = { macos_arm64: boolean; windows_x64: boolean; macVersion: string; windowsVersion: string };
 
 function displayVersion(value: unknown): string {
-  return typeof value === "string" && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(value) ? ` v${value}` : "";
+  return typeof value === "string" && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(value) ? value : "";
 }
 
-export function WechatCollectorDownloads() {
+async function loadPlatforms(): Promise<Platforms> {
+  const response = await fetch("/downloads/manifest.json", { cache: "no-store", credentials: "omit" });
+  if (!response.ok) throw new Error("下载列表暂不可用，请稍后重试。");
+  const data: unknown = await response.json();
+  if (typeof data !== "object" || data === null || !("macos_arm64" in data) || !("windows_x64" in data)
+      || typeof data.macos_arm64 !== "boolean" || typeof data.windows_x64 !== "boolean") throw new Error("下载列表无效，请联系管理员。");
+  return { macos_arm64: data.macos_arm64, windows_x64: data.windows_x64,
+    macVersion: displayVersion("macos_arm64_version" in data ? data.macos_arm64_version : undefined),
+    windowsVersion: displayVersion("windows_x64_version" in data ? data.windows_x64_version : undefined) };
+}
+
+export function WechatCollectorDownloads({ currentVersion }: { currentVersion: string }) {
   const [open, setOpen] = useState(false);
   const [platforms, setPlatforms] = useState<Platforms | null>(null);
   const action = useAsyncAction();
   const generation = useRef(0);
   useEffect(() => () => { generation.current += 1; }, []);
+  useEffect(() => {
+    if (!currentVersion) return;
+    const request = ++generation.current;
+    void loadPlatforms().then(result => {
+      if (request === generation.current) setPlatforms(result);
+    }).catch(() => { /* 自动检查失败时仍可手动重试 */ });
+  }, [currentVersion]);
+  const windows = /^Win/.test(navigator.platform);
+  const mac = /^Mac/.test(navigator.platform) && (navigator.maxTouchPoints ?? 0) <= 1;
+  const latest = windows && platforms?.windows_x64 ? platforms.windowsVersion
+    : mac && platforms?.macos_arm64 ? platforms.macVersion : "";
+  const update = currentVersion && latest && latest.localeCompare(currentVersion, "en", { numeric: true }) > 0;
   const toggle = async () => {
     if (action.isPending()) return;
     if (open) { generation.current += 1; setOpen(false); return; }
     const version = ++generation.current;
     setOpen(true); setPlatforms(null);
     await action.run(async () => {
-      const response = await fetch("/downloads/manifest.json", { cache: "no-store", credentials: "omit" });
-      if (!response.ok) throw new Error("下载列表暂不可用，请稍后重试。");
-      const data: unknown = await response.json();
-      if (typeof data !== "object" || data === null || !("macos_arm64" in data) || !("windows_x64" in data)
-          || typeof data.macos_arm64 !== "boolean" || typeof data.windows_x64 !== "boolean") throw new Error("下载列表无效，请联系管理员。");
-      if (version === generation.current) setPlatforms({ macos_arm64: data.macos_arm64, windows_x64: data.windows_x64,
-        macVersion: displayVersion("macos_arm64_version" in data ? data.macos_arm64_version : undefined),
-        windowsVersion: displayVersion("windows_x64_version" in data ? data.windows_x64_version : undefined) });
+      const result = await loadPlatforms();
+      if (version === generation.current) setPlatforms(result);
     });
   };
   return <>
     <PermissionButton permission="wechat.manage" loading={action.pending} onClick={() => void toggle()}>下载采集助手</PermissionButton>
+    {update && !open && <Space wrap>
+      <a download href={windows ? "/downloads/yiyouxuan-wechat-collector-windows-x64.zip" : "/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz"}>
+        下载更新 v{latest}{mac ? "（Apple 芯片）" : ""}
+      </a>
+      <Typography.Text type="secondary">{windows ? "退出助手后解压，运行安装程序覆盖旧版" : "退出助手后解压，将应用拖到原目录并选择替换"}</Typography.Text>
+    </Space>}
     {open && <div className="ui-stack" aria-label="选择电脑系统">
       <Typography.Text>请选择电脑系统：</Typography.Text>
       {action.error && <Alert type="error" message={action.error.message} />}
       {platforms && <Space wrap>
-        {platforms.macos_arm64 ? <a href="/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz" download>Mac（Apple 芯片）{platforms.macVersion}</a> : <Typography.Text type="secondary">Mac 版本尚未提供</Typography.Text>}
-        {platforms.windows_x64 ? <a href="/downloads/yiyouxuan-wechat-collector-windows-x64.zip" download>Windows（64 位）{platforms.windowsVersion}</a> : <Typography.Text type="secondary">Windows 版本尚未提供</Typography.Text>}
+        {platforms.macos_arm64 ? <a href="/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz" download>Mac（Apple 芯片）{platforms.macVersion && ` v${platforms.macVersion}`}</a> : <Typography.Text type="secondary">Mac 版本尚未提供</Typography.Text>}
+        {platforms.windows_x64 ? <a href="/downloads/yiyouxuan-wechat-collector-windows-x64.zip" download>Windows（64 位）{platforms.windowsVersion && ` v${platforms.windowsVersion}`}</a> : <Typography.Text type="secondary">Windows 版本尚未提供</Typography.Text>}
       </Space>}
     </div>}
   </>;

@@ -68,6 +68,30 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(await screen.findByRole("button", { name: "返回分期与回款" })).toBeVisible();
   });
 
+  it("手机合约刷新失败时保留详情和返回入口，重试后只显示当前合约", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    const view = (key: number) => (
+      <MemoryRouter initialEntries={["/business/collections"]}><InstallmentsPanel refreshKey={key} /></MemoryRouter>
+    );
+    const panel = renderLight(view(0), { user: "admin" });
+    await userEvent.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
+    const drawer = await screen.findByRole("dialog");
+    installmentListFixture.mockRejectedValueOnce(new Error("刷新失败"));
+    panel.rerender(view(1));
+    expect(await within(drawer).findByText("合约详情加载失败")).toBeVisible();
+    expect(within(drawer).queryByText("剩余应收")).toBeNull();
+    await userEvent.click(within(drawer).getByRole("button", { name: "重新加载" }));
+    expect(await within(drawer).findByText("HS0001-INS01")).toBeVisible();
+    installmentListFixture.mockResolvedValueOnce([]);
+    panel.rerender(view(2));
+    expect(await within(drawer).findByText("当前列表中未找到该合约")).toBeVisible();
+    await userEvent.click(within(drawer).getByRole("button", { name: "返回分期与回款" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("还款客户可打开对应客户详情", async () => {
     installmentListFixture.mockResolvedValue(withBackendActions([{ ...installments[0], order: { ...installments[0].order, party_name: "还款客户甲", party_customers: [{ id: 21, name: "还款客户甲" }] } }]));
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });

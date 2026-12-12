@@ -59,8 +59,14 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
     </H5PullToRefresh>
     {!error && total > 0 && <Pagination size="small" className="orders-h5-list__paging" current={page}
       pageSize={pageSize} total={total} showLessItems showSizeChanger onChange={onPageChange} />}
-    <Drawer title="合约详情" closable={{ "aria-label": "返回分期与回款", closeIcon: <span>‹ 分期与回款</span> }} open={Boolean(details)} onClose={close} width="100%" zIndex={950}
+    <Drawer title="合约详情" closable={{ "aria-label": "返回分期与回款", closeIcon: <span>‹ 分期与回款</span> }} open={selectedId !== null} onClose={close} width="100%" zIndex={950}
       rootClassName="h5-contract-drawer" destroyOnHidden>
+      {!details && <div className="h5-contract-card" role="status">
+        {loading ? "正在加载合约详情" : error ? <>
+          合约详情加载失败
+          {onReload && <button type="button" className="h5-list-retry" onClick={() => onReload()}>重新加载</button>}
+        </> : "当前列表中未找到该合约"}
+      </div>}
       {details && <>
         <div className="h5-contract-card">
           <RecordFields fields={fields.filter(field => ["inst_no", "status"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />

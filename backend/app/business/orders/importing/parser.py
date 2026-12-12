@@ -153,6 +153,8 @@ def _xlsx_tables(content: bytes) -> dict[str, ImportTable]:
             key, header_row = _SHEETS[base]
             if (sheet.max_column or 0) > MAX_COLUMNS or (sheet.max_row or 0) > MAX_ROWS + header_row:
                 raise Validation("导入工作表行数或列数过多", details={"sheet": sheet.title})
+            # 旧工作簿的范围可能小于实际数据区，逐行读取并继续校验行列上限。
+            sheet.reset_dimensions()
             table_rows = []
             for index, cells in enumerate(sheet.iter_rows(), 1):
                 if index > MAX_ROWS + header_row or len(cells) > MAX_COLUMNS:

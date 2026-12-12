@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+from zipfile import ZipFile
 import pytest
 from openpyxl import Workbook
 from openpyxl import load_workbook
@@ -215,3 +216,29 @@ def test_template_places_inventory_and_business_columns():
     assert headers[:4] == ["库存编号", "订单号", "业务模式", "业务类型"]
     assert headers.count("库存编号") == headers.count("库存状态") == headers.count("业务模式") == 1
     assert headers.index("库存状态") < headers.index("代挂利润")
+
+
+def test_parse_legacy_workbook_reads_all_order_numbers_and_costs():
+    """历史工作簿的范围记录未更新时，按实际单元格读取全部订单和成本。"""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "主订单信息"
+    sheet.append(["订单号", "业务类型", "成本"])
+    sheet.append(["HS0001", "回收", 100])
+    sheet.append(["HS0002", "回收", 200])
+    original, legacy = BytesIO(), BytesIO()
+    workbook.save(original)
+    with ZipFile(original) as source, ZipFile(legacy, "w") as target:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == "xl/worksheets/sheet1.xml":
+                assert b'dimension ref="A1:C3"' in data
+                data = data.replace(b'dimension ref="A1:C3"', b'dimension ref="A1:B2"')
+            target.writestr(name, data)
+
+    table = parse_order_import("历史订单.xlsx", legacy.getvalue())["main"]
+    assert table.headers == ("订单号", "业务类型", "成本")
+    assert [(row.row, row.values) for row in table.rows] == [
+        (2, ("HS0001", "回收", "100")),
+        (3, ("HS0002", "回收", "200")),
+    ]

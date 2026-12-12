@@ -12,6 +12,7 @@ import { MemoryRouter } from "react-router-dom";
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),
   login: vi.fn(),
+  clearApiCache: vi.fn(),
   currentUser: vi.fn(),
 }));
 
@@ -223,6 +224,57 @@ describe("useSession 边界", () => {
     act(() => window.dispatchEvent(new CustomEvent("erp:session-expired", { detail: { message: "登录已过期，请重新登录" } })));
     expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
     expect(screen.getByTestId("session-error")).toHaveTextContent("登录已过期，请重新登录");
+  });
+
+  it.each([null, "new-token"])("其他标签页变更登录凭据为 %s 时结束旧账号会话", async (newValue) => {
+    vi.stubEnv("DEV", false);
+    localStorage.setItem(ACCESS_TOKEN_KEY, "old-token");
+    vi.mocked(client.currentUser).mockResolvedValue({ id: 5, username: "manager", role: "ADMIN", display_name: "主管" });
+    try {
+      renderLight(<Probe />, { user: "admin", syncDevUser: true });
+      await waitFor(() => expect(screen.getByTestId("can-create")).toHaveTextContent("true"));
+      if (newValue) localStorage.setItem(ACCESS_TOKEN_KEY, newValue);
+      else localStorage.removeItem(ACCESS_TOKEN_KEY);
+      act(() => window.dispatchEvent(new StorageEvent("storage", {
+        key: ACCESS_TOKEN_KEY, oldValue: "old-token", newValue, storageArea: localStorage,
+      })));
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+      expect(screen.getByTestId("username")).toBeEmptyDOMElement();
+      expect(screen.getByTestId("perm-count")).toHaveTextContent("0");
+      expect(screen.getByTestId("owner-scope")).toHaveTextContent("SELF");
+      expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBe(newValue);
+    } finally {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("刷新团队范围时保留同权限草稿，收窄到本人时重新加载页面数据", async () => {
+    vi.stubEnv("DEV", false);
+    localStorage.setItem(ACCESS_TOKEN_KEY, "token");
+    const manager: client.SessionUser = {
+      id: 5, username: "manager", role: "OPERATOR", display_name: "主管",
+      team_ids: [1, 2], owner_scope: "TEAM", permissions: ["customer.read", "customer.update"],
+    };
+    vi.mocked(client.currentUser).mockResolvedValueOnce(manager)
+      .mockResolvedValueOnce({ ...manager, team_ids: [2, 1], permissions: ["customer.update", "customer.read"] })
+      .mockResolvedValueOnce({ ...manager, owner_scope: "SELF" });
+    try {
+      renderLight(<><Probe /><input aria-label="客户草稿" /></>, { syncDevUser: true });
+      await waitFor(() => expect(screen.getByTestId("owner-scope")).toHaveTextContent("TEAM"));
+      await ui.type(screen.getByLabelText("客户草稿"), "团队客户");
+      vi.mocked(client.clearApiCache).mockClear();
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(screen.getByLabelText("客户草稿")).toHaveValue("团队客户");
+      expect(client.clearApiCache).not.toHaveBeenCalled();
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(screen.getByTestId("owner-scope")).toHaveTextContent("SELF");
+      expect(screen.getByLabelText("客户草稿")).toHaveValue("");
+      expect(client.clearApiCache).toHaveBeenCalledTimes(1);
+    } finally {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+    }
   });
 
   it("返回页面时从后端刷新当前角色", async () => {

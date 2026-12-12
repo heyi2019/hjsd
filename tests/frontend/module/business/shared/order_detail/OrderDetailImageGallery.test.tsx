@@ -19,6 +19,30 @@ describe("OrderDetailImageGallery", () => {
     await waitFor(() => expect(loadOriginal).toHaveBeenCalledWith(0));
     await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toHaveAttribute("src", "data:image/png;base64,original"));
   });
+  it("切换到使用同一缩略图的另一订单时可以立即查看新订单原图", async () => {
+    const images = ["shared"];
+    let finish!: (value: string) => void;
+    const first = () => new Promise<string>((resolve) => { finish = resolve; });
+    const { rerender } = renderLight(<OrderDetailImageGallery ownerKey={1} images={images} altPrefix="图片" loadOriginal={first} />);
+    fireEvent.click(screen.getByAltText("图片 1"));
+    rerender(<OrderDetailImageGallery ownerKey={2} images={images} altPrefix="图片" loadOriginal={async () => "second"} />);
+    expect(screen.getByLabelText("预览图片 1")).toBeEnabled();
+    fireEvent.click(screen.getByAltText("图片 1"));
+    await act(async () => finish("first"));
+    await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toHaveAttribute("src", "second"));
+  });
+
+  it("同一订单刷新资料后继续展示正在加载的原图", async () => {
+    let finish!: (value: string) => void;
+    const loadOriginal = () => new Promise<string>((resolve) => { finish = resolve; });
+    const gallery = () => <OrderDetailImageGallery ownerKey={1} images={["same"]} altPrefix="图片" loadOriginal={loadOriginal} />;
+    const { rerender } = renderLight(gallery());
+    fireEvent.click(screen.getByAltText("图片 1"));
+    rerender(gallery());
+    await act(async () => finish("original"));
+    await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toHaveAttribute("src", "original"));
+  });
+
   it("图片更新后忽略尚未返回的旧原图", async () => {
     let finish!: (value: string) => void;
     const loadOriginal = vi.fn(() => new Promise<string>((resolve) => { finish = resolve; }));

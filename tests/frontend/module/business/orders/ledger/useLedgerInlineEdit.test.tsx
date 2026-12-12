@@ -42,6 +42,35 @@ describe("useLedgerInlineEdit", () => {
     await waitFor(() => expect(message.error).toHaveBeenCalledWith("账号详情与当前订单不一致，请刷新后重试"));
     expect(screen.getByText("缓存:0,编辑:无")).toBeInTheDocument();
   });
+  it.each(["保存", "回读"])("在%s期间离开台账后，原订单只提交一次且不再更新页面", async (stage) => {
+    const snapshot = { account: { id: 5, source_order_id: 1 }, orders: [], detail_view: { finance_rows: [] } } as never;
+    const saved = vi.fn();
+    let finish!: () => void;
+    const pending = new Promise<never>((resolve) => { finish = () => resolve(snapshot); });
+    const read = vi.mocked(ordersApi.executionDetail).mockClear().mockResolvedValue(snapshot);
+    const write = vi.mocked(ordersApi.updateExecution).mockClear().mockResolvedValue(snapshot);
+    function Probe() {
+      const ledger = useLedgerInlineEdit({ onDetailSaved: saved });
+      return <><Form form={ledger.invEditExtraForm} />
+        <button onClick={() => void ledger.openLedgerEditor(order1)}>编辑</button>
+        {ledger.inlineEditId && <button onClick={() => { void ledger.saveInline(); void ledger.saveInline(); }}>连续保存</button>}
+      </>;
+    }
+    const view = renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByText("编辑"));
+    const save = await screen.findByText("连续保存");
+    read.mockClear();
+    if (stage === "保存") write.mockReturnValueOnce(pending);
+    else read.mockReturnValueOnce(pending);
+    await ui.click(save);
+    await waitFor(() => expect(stage === "保存" ? write : read).toHaveBeenCalledTimes(1));
+    view.unmount();
+    await act(async () => { finish(); await pending; });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(stage === "保存" ? 0 : 1);
+    expect(saved).not.toHaveBeenCalled();
+  });
+
   it("参与方增删往返后不提交没有变化的角色", async () => {
     const selected = { ...order1, id: 1, account_id: 1 };
     const snapshot = { account: { id: 1, source_order_id: 1 }, orders: [], detail_view: { finance_rows: [] } } as never;

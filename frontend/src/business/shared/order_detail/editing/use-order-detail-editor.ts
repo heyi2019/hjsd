@@ -6,7 +6,7 @@ import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../../
 import type { Account } from "../../../../shared/api/types/accounts";
 import { normalizeError } from "../../../../shared/api/client";
 import { appMessage } from "../../../../shared/ui/appFeedback";
-import { useLatestRequest } from "../../../../shared/hooks/useLatestRequest";
+import { useLatestRequest, useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
 import { buildEventEdits, buildOperationEventCreates, buildOrderEdits, buildProfileEdits } from "./execution-edit-payload";
 import type { EventDraft, OrderDraft, PartyAddition, OrderDetailEditor } from "./editor-types";
@@ -40,6 +40,7 @@ export function useOrderDetailEditor(params: {
   const originalAccount = useRef<Account | null>(null);
   const originalDetail = useRef<AccountExecutionDetail | null>(null);
   const originalAccountExtras = useRef<Record<string, unknown>>({});
+  const saveSession = useRequestSession(inlineEditId);
   const saveAction = useAsyncAction();
   const savingAccount = saveAction.pending;
   const { operationDrafts, clearOperationDrafts, updateOperationDraft, addOperationDraft, removeOperationDraft } =
@@ -173,10 +174,12 @@ export function useOrderDetailEditor(params: {
   }
 
   async function saveInline() {
-    if (!editingAccount) return;
+    if (!editingAccount || inlineEditId !== editingAccount.id) return;
+    const token = saveSession.current();
     await saveAction.run(async () => {
       try {
         const extraValues = await invEditExtraForm.validateFields();
+        if (!saveSession.isCurrent(token)) return;
         const { id } = editingAccount;
         const original = originalAccount.current;
         if (!original) throw new Error("编辑资料已失效，请重新打开");
@@ -199,11 +202,14 @@ export function useOrderDetailEditor(params: {
           orders,
           parties,
         });
+        if (!saveSession.isCurrent(token)) return;
         try {
           const detail = await ordersApi.executionDetail(sourceOrderId);
+          if (!saveSession.isCurrent(token)) return;
           assertExecutionAccount(detail, id, "订单");
           onSaved(id, detail);
         } catch (refreshError) {
+          if (!saveSession.isCurrent(token)) return;
           clearEditor();
           onRefreshFailed(id, sourceOrderId);
           appMessage.warning("修改已保存，但刷新明细失败，请重新加载");
@@ -213,6 +219,7 @@ export function useOrderDetailEditor(params: {
         clearEditor();
         appMessage.success("修改已保存");
       } catch (err) {
+        if (!saveSession.isCurrent(token)) return;
         if (err && typeof err === "object" && "errorFields" in err) {
           throw new Error("请检查表单中标注的必填项和格式");
         }

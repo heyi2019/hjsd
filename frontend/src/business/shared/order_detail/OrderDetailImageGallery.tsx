@@ -29,6 +29,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
   const [imageError, setImageError] = useState("");
   const originalLoader = useImageOriginalLoader();
   const previewSession = useRequestSession(ownerKey);
+  const previewTarget = useRef({ ownerKey, field, editing, images });
   const nextImageId = useRef(0);
   const currentImages = useRef<ImageEntry[] | null>(null);
   if (currentImages.current === null) currentImages.current = images.map((src) => ({ id: ++nextImageId.current, src }));
@@ -36,11 +37,15 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
   const replacements = useKeyedLatestRequest<number>();
   useLayoutEffect(() => { setImageError(""); }, [ownerKey, editing]);
   useLayoutEffect(() => {
+    const previous = previewTarget.current;
+    previewTarget.current = { ownerKey, field, editing, images };
+    if (previous.ownerKey === ownerKey && previous.field === field && previous.editing === editing
+        && previous.images.length === images.length && previous.images.every((src, index) => src === images[index])) return;
     previewSession.invalidate();
     setPreviewLoading(false);
     setPreviewVisible(false);
     setPreviewSource("");
-  }, [images, previewSession]);
+  }, [ownerKey, field, editing, images, previewSession]);
   useLayoutEffect(() => {
     const remaining = [...(currentImages.current ?? [])];
     currentImages.current = images.map((src) => {

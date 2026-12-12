@@ -2,7 +2,7 @@
  * 前端只用它控制按钮显隐；后端仍会二次鉴权，隐藏菜单不构成权限控制。 */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ACCESS_TOKEN_KEY, changePassword as changePasswordApi, changeUsername as changeUsernameApi, currentDevUser, currentUser as currentUserApi, login as loginApi, logout as logoutApi, setDevUser as persistDevUser } from "../api/client";
+import { ACCESS_TOKEN_KEY, clearApiCache, changePassword as changePasswordApi, changeUsername as changeUsernameApi, currentDevUser, currentUser as currentUserApi, login as loginApi, logout as logoutApi, setDevUser as persistDevUser } from "../api/client";
 
 export const ALL_PERMISSIONS = [
   "wechat.read",
@@ -132,6 +132,10 @@ interface SessionValue {
 
 const SessionContext = createContext<SessionValue | null>(null);
 
+function accessKey(username: string, role: string, scope: string, teams: number[], permissions?: string[] | null) {
+  return JSON.stringify([username, role, scope, [...teams].sort(), [...(permissions ?? ROLE_PERMISSIONS[role] ?? [])].sort()]);
+}
+
 export function SessionProvider({
   children,
   syncDevUser = true,
@@ -153,6 +157,8 @@ export function SessionProvider({
   const [authenticated, setAuthenticated] = useState<boolean>(() => import.meta.env.DEV || Boolean(localStorage.getItem(ACCESS_TOKEN_KEY)));
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [accessRevision, setAccessRevision] = useState(0);
+  const currentAccess = accessKey(username, role, ownerScope, teamIds, serverPermissions);
   const sessionGeneration = useRef(0);
   const userRefreshVersion = useRef(0);
   const syncDevProfile = import.meta.env.DEV && syncDevUser && authenticated;
@@ -166,7 +172,7 @@ export function SessionProvider({
     // users.username，否则负责人控件无法默认选中真实操作对象。组件测试可显式关闭，
     // 避免纯组件用例依赖本地后端。
     if (isDev && !syncDevProfile) return;
-    if (!token && !isDev) return;
+    if (!isDev && (!authenticated || !token)) return;
     const refreshVersion = ++userRefreshVersion.current;
     void currentUserApi().then((current) => {
       if (!active || generation !== sessionGeneration.current || refreshVersion !== userRefreshVersion.current) return;
@@ -182,19 +188,39 @@ export function SessionProvider({
       // 网络故障保留会话；实际 401 由客户端统一失效通知处理。
     });
     return () => { active = false; };
-  }, [syncDevProfile, role]);
+  }, [syncDevProfile, import.meta.env.DEV ? role : null, authenticated]);
+  const endSession = useCallback((message: string | null) => {
+    sessionGeneration.current += 1;
+    setAuthenticated(false);
+    setRole("");
+    setRoleName(null);
+    setServerPermissions([]);
+    setUsername("");
+    setDisplayName(null);
+    setTeamIds([]);
+    setOwnerScope("SELF");
+    setMustChangePassword(false);
+    setSessionError(message);
+  }, []);
   useEffect(() => {
     const onExpired = (event: Event) => {
       const message = (event as CustomEvent<{ message?: string }>).detail?.message;
-      sessionGeneration.current += 1;
-      setAuthenticated(false);
-      setTeamIds([]);
-      setMustChangePassword(false);
-      setSessionError(message || "登录已失效，请重新登录");
+      endSession(message || "登录已失效，请重新登录");
+    };
+    // 其他标签页可能已换号，只结束本页会话，不能撤销新账号的凭据。
+    const onStorage = (event: StorageEvent) => {
+      if (import.meta.env.DEV || !authenticated || event.storageArea !== localStorage) return;
+      if (event.key !== null && event.key !== ACCESS_TOKEN_KEY) return;
+      if (localStorage.getItem(ACCESS_TOKEN_KEY) !== event.newValue) return;
+      endSession("其他页面的登录状态已变更，请重新登录");
     };
     window.addEventListener("erp:session-expired", onExpired);
-    return () => window.removeEventListener("erp:session-expired", onExpired);
-  }, []);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("erp:session-expired", onExpired);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [authenticated, endSession]);
   useEffect(() => {
     if (!authenticated || import.meta.env.DEV || !syncDevUser) return;
     let active = true;
@@ -206,13 +232,20 @@ export function SessionProvider({
       try {
         const current = await currentUserApi();
         if (!active || generation !== sessionGeneration.current || version !== userRefreshVersion.current || localStorage.getItem(ACCESS_TOKEN_KEY) !== token) return;
-        setRole(current.role.toLowerCase());
+        const nextRole = current.role.toLowerCase();
+        const nextScope = current.owner_scope ?? (nextRole === "admin" ? "ALL" : "SELF");
+        // 同一令牌的授权也会变化。清掉旧请求和常驻页面，避免继续显示原范围的数据。
+        if (currentAccess !== accessKey(current.username, nextRole, nextScope, current.team_ids ?? [], current.permissions)) {
+          clearApiCache();
+          setAccessRevision((revision) => revision + 1);
+        }
+        setRole(nextRole);
         setRoleName(current.role_name ?? null);
         setServerPermissions(current.permissions ?? null);
         setUsername(current.username);
         setDisplayName(current.display_name ?? null);
         setTeamIds(current.team_ids ?? []);
-        setOwnerScope(current.owner_scope ?? (current.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
+        setOwnerScope(nextScope);
         setMustChangePassword(Boolean(current.must_change_password));
       } catch { /* 客户端负责会话失效，网络错误不改变现有状态。 */ }
     };
@@ -220,7 +253,7 @@ export function SessionProvider({
     window.addEventListener("focus", onFocus);
     const timer = window.setInterval(() => { if (document.visibilityState !== "hidden") void refresh(); }, 60_000);
     return () => { active = false; window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
-  }, [authenticated, syncDevUser]);
+  }, [authenticated, syncDevUser, currentAccess]);
   const switchUser = useCallback((next: string) => {
     sessionGeneration.current += 1;
     persistDevUser(next);
@@ -277,12 +310,7 @@ export function SessionProvider({
     if (generation === sessionGeneration.current) setMustChangePassword(false);
   }, []);
   const logout = useCallback(async () => {
-    sessionGeneration.current += 1;
-    // 先结束本地会话，再尝试通知服务端；网络慢或后端不可达时也必须立即落登录页。
-    setAuthenticated(false);
-    setTeamIds([]);
-    setMustChangePassword(false);
-    setSessionError(null);
+    endSession(null);
     // 后端 /auth/logout 失败也必须退出本地会话：否则「退出登录」点了没反应，
     // 用户以为已退出却仍停留在已登录界面。
     try {
@@ -291,13 +319,13 @@ export function SessionProvider({
       // 退出是本地会话的终止动作，不应被后端不可达阻断或产生未处理拒绝。
       // 服务端若可达会撤销旧 token；本地已立即结束该会话。
     }
-  }, []);
+  }, [endSession]);
   const value = useMemo<SessionValue>(() => {
     const permissions = new Set<string>(serverPermissions ?? ROLE_PERMISSIONS[role] ?? []);
     const dataOwnerKey = import.meta.env.DEV ? currentDevUser() : username;
     return { role, roleName, username, displayName, teamIds, ownerScope, dataOwnerKey, permissions, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
   }, [role, roleName, serverPermissions, username, displayName, teamIds, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider key={accessRevision} value={value}>{children}</SessionContext.Provider>;
 }
 
 export function useSession(): SessionValue {

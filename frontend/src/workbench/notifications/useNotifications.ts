@@ -32,7 +32,7 @@ export function useNotifications({
   const [retryItem, setRetryItem] = useState<NotificationItem | null>(null);
   const [reload, setReload] = useState(0);
   const [hasMore, setHasMore] = useState(true);
-  const cursor = useRef<{ next?: string; seen: Set<string>; done: boolean; generation: number; loading: boolean }>({ seen: new Set(), done: false, generation: 0, loading: false });
+  const cursor = useRef<{ next?: string; seen: Set<string>; messageIds: Set<number>; done: boolean; generation: number; loading: boolean }>({ seen: new Set(), messageIds: new Set(), done: false, generation: 0, loading: false });
   const detailState = useNotificationDetails((generation) => cursor.current.generation === generation);
   const scrollRef = useRef<HTMLDivElement>(null);
   const busy = useRef(new Set<number>());
@@ -51,10 +51,20 @@ export function useNotifications({
       if (!page || !Array.isArray(page.items) || !(page.next_cursor === null || (typeof page.next_cursor === "string" && page.next_cursor.length > 0))) {
         throw new Error("消息分页数据不完整");
       }
-      const ids = page.items.filter(isProfitNotification).map((item) => item.id);
+      // 整页校验后再记录游标和编号，避免失败页的部分消息在重试时被跳过。
+      if (page.items.some((item) => !Number.isSafeInteger(item?.id))) {
+        throw new Error("消息编号异常");
+      }
       if (page.next_cursor && state.seen.has(page.next_cursor)) throw new Error("消息分页游标异常");
       if (page.next_cursor) state.seen.add(page.next_cursor);
-      setNotifications((current) => [...current, ...page.items]);
+      // 已读项会从最新消息中移除，跨页去重不能只依赖仍在展示的行。
+      const additions = page.items.filter((item) => {
+        if (state.messageIds.has(item.id)) return false;
+        state.messageIds.add(item.id);
+        return true;
+      });
+      const ids = additions.filter(isProfitNotification).map((item) => item.id);
+      setNotifications((current) => [...current, ...additions]);
       void detailState.load(ids, generation);
       state.next = page.next_cursor ?? undefined;
       state.done = !page.next_cursor;
@@ -73,7 +83,7 @@ export function useNotifications({
   useEffect(() => { setSelected(null); }, [active, category, dataOwnerKey]);
   useEffect(() => {
     if (!active) return;
-    cursor.current = { seen: new Set(), done: false, generation: cursor.current.generation + 1, loading: true };
+    cursor.current = { seen: new Set(), messageIds: new Set(), done: false, generation: cursor.current.generation + 1, loading: true };
     setDataOwner(dataOwnerKey);
     setNotifications([]);
     detailState.reset();

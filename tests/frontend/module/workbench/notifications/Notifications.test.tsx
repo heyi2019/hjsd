@@ -177,6 +177,30 @@ it("合约提醒可查看并标记已读", async () => {
     await act(async () => { finish({ read_ids: [12], read_at: "2026-11-21T10:00:00", next_read_id: null }); });
   });
 
+it("消息分页有重叠时每条只显示一次，已读消息不会重新成为未读", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(600);
+    const clientHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+    const item = (id: number) => ({ id, notification_type: "OTHER", title: "提醒", message: `跟进通知 ${id}`, entity_type: "other", entity_id: String(id), created_at: "2026-11-21T09:30:00", read_at: null });
+    vi.mocked(notificationsApi.list).mockImplementation(async ({ cursor }) => cursor
+      ? { items: [item(3), item(2), item(1), item(1)], next_cursor: null }
+      : { items: [item(3), item(2)], next_cursor: "page-2" });
+    try {
+      renderLight(<Notifications />, { user: "admin" });
+      fireEvent.click(await screen.findByRole("button", { name: /跟进通知 3/ }));
+      await waitFor(() => expect(notificationsApi.markReadBatch).toHaveBeenCalledTimes(1));
+      const scroll = document.querySelector(".notifications__scroll")!;
+      scroll.scrollTop = 400;
+      fireEvent.scroll(scroll);
+      await waitFor(() => expect(scroll).toHaveTextContent("跟进通知 1"));
+      expect(scroll).not.toHaveTextContent("跟进通知 3");
+      expect(within(scroll as HTMLElement).getAllByText("跟进通知 2")).toHaveLength(1);
+      expect(within(scroll as HTMLElement).getAllByText("跟进通知 1")).toHaveLength(1);
+    } finally {
+      height.mockRestore();
+      clientHeight.mockRestore();
+    }
+  });
+
 it("未读消息逐页滚动加载且不自动标已读", async () => {
     const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(600);
     const clientHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
@@ -209,6 +233,23 @@ it("消息分页缺少游标时保留已加载消息并允许重试", async () =
     expect(screen.queryByRole("button", { name: /通知 2/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByRole("button", { name: /通知 2/ })).toBeVisible();
+    expect(screen.queryByText("消息加载失败，请重试。")).toBeNull();
+  });
+
+it("异常页重试后仍能显示同页有效消息并继续翻页", async () => {
+    const item = (id: number) => ({ id, notification_type: "OTHER", title: "提醒", message: `通知 ${id}`, entity_type: "other", entity_id: String(id), created_at: "2026-11-21T09:30:00", read_at: null });
+    vi.mocked(notificationsApi.list)
+      .mockResolvedValueOnce({ items: [item(1)], next_cursor: "page-2" })
+      .mockResolvedValueOnce({ items: [item(2), null], next_cursor: "page-3" } as never)
+      .mockResolvedValueOnce({ items: [item(2)], next_cursor: "page-3" })
+      .mockResolvedValueOnce({ items: [item(3)], next_cursor: null });
+    renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findByText("消息加载失败，请重试。")).toBeVisible();
+    expect(screen.getByRole("button", { name: /通知 1/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /通知 2/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("button", { name: /通知 2/ })).toBeVisible();
+    expect(await screen.findByRole("button", { name: /通知 3/ })).toBeVisible();
     expect(screen.queryByText("消息加载失败，请重试。")).toBeNull();
   });
 

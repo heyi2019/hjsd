@@ -10,8 +10,8 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { hundredths, sumMoney } from "../../shared/lib/money";
-import { requiredMoneyRules } from "../../shared/lib/validators";
+import { compareMoney, hundredths, sumMoney } from "../../shared/lib/money";
+import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { validatePayrollResources } from "./payrollResources";
@@ -169,7 +169,17 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   }
   async function submit(values: Values) {
     if (action === "item") return execute(() => payrollApi.addItem(month, target?.user_id ?? values.user_id, { project_id: values.project_id, amount: values.amount, note: values.note }, draft.get().key));
-    if (action === "payment" && target && fundsReady) return execute(() => payrollApi.pay(month, target.user_id, { pool_id: values.pool_id, amount: values.amount, note: values.note, occurred_on: values.occurred_on.format("YYYY-MM-DD") }, draft.get().key), true);
+    if (action === "payment" && target && fundsReady) {
+      if (!pools.some(pool => pool.id === values.pool_id && pool.status === "ACTIVE")) {
+        form.setFields([{ name: "pool_id", errors: ["付款账户已不可用，请重新选择"] }]);
+        return;
+      }
+      if (compareMoney(values.amount, target.remaining) === 1) {
+        form.setFields([{ name: "amount", errors: ["发放金额不能超过待发金额"] }]);
+        return;
+      }
+      return execute(() => payrollApi.pay(month, target.user_id, { pool_id: values.pool_id, amount: values.amount, note: values.note, occurred_on: values.occurred_on.format("YYYY-MM-DD") }, draft.get().key), true);
+    }
     if (action === "project") return execute(() => projectEdit ? payrollApi.updateProject(projectEdit.id, values.name, projectEdit.active) : payrollApi.createProject(values.name, values.kind));
     if (action === "settings") return execute(() => payrollApi.saveSettings(values.payday));
   }
@@ -255,7 +265,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       </>}
       {action === "payment" && <><Form.Item name="pool_id" label="付款账户" rules={[{ required: true }]}><Select options={pools.map(pool => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))} /></Form.Item><Form.Item name="occurred_on" label="发放日期" rules={[{ required: true }]}><DateField /></Form.Item></>}
       {action === "payment" && paymentAmount !== null && available !== null && paymentAmount > available ? <Alert type="warning" showIcon message="该账户可用余额不足，登记后余额可能为负。" /> : null}
-      {["item", "payment"].includes(action ?? "") && <Form.Item name="amount" label={action === "payment" ? "员工实发金额" : "金额"} rules={requiredMoneyRules("金额", { maxIntegerDigits: 16 })}><MoneyInput /></Form.Item>}
+      {["item", "payment"].includes(action ?? "") && <Form.Item name="amount" label={action === "payment" ? "员工实发金额" : "金额"} rules={requiredPositiveMoneyRules("金额", { maxIntegerDigits: 16 })}><MoneyInput /></Form.Item>}
       {(action === "item" || action === "payment") && <Form.Item name="note" label="备注"><Input.TextArea /></Form.Item>}
       {action === "project" && <><Form.Item name="name" label="项目名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="kind" label="类型" rules={[{ required: true }]}><Select disabled={Boolean(projectEdit)} options={[{ value: "BONUS", label: "奖金" }, { value: "DEDUCTION", label: "扣款" }]} /></Form.Item></>}
       {action === "settings" && <Form.Item name="payday" label="每月发薪日" rules={[{ required: true }]}><InputNumber min={1} max={31} precision={0} /></Form.Item>}

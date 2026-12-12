@@ -444,6 +444,36 @@ describe("工资发放", () => {
       expect.objectContaining({ pool_id: 1, amount: "100.00" }), expect.any(String)));
   });
 
+  it.each([
+    ["0.00", "金额必须大于 0"],
+    ["100.01", "发放金额不能超过待发金额"],
+    ["100.00", "付款账户已不可用，请重新选择"],
+  ])("发放 %s 时提示%s", async (amount, error) => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00", carry: "0.00",
+      gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00", paid: "0.00", remaining: "100.00",
+      status: "DRAFT", locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    const pools = [{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }];
+    const reloadFunds = async () => {};
+    const view = renderPanel(<PayrollPanel pools={pools} fundsReady reloadFunds={reloadFunds} />, { user: "admin" });
+    await user.click(await screen.findByRole("button", { name: "登记发放" }));
+    await user.click(screen.getByRole("combobox", { name: "付款账户" }));
+    await user.click(await screen.findByText("工资账户"));
+    const input = screen.getByLabelText("员工实发金额");
+    await user.clear(input);
+    await user.type(input, amount);
+    if (amount === "100.00") {
+      view.rerender(<PayrollPanel pools={pools.map(pool => ({ ...pool, status: "DISABLED" }))} fundsReady reloadFunds={reloadFunds} />);
+    }
+    await user.click(screen.getByRole("button", { name: "确认" }));
+    expect(await screen.findByText(error)).toBeVisible();
+    expect(payrollApi.pay).not.toHaveBeenCalled();
+  });
+
   it("资金资料失效时禁止发放并在弹窗内提示，恢复后可继续", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00", carry: "0.00",

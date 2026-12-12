@@ -42,9 +42,9 @@ export function requiredMoneyRules(label = "金额", options?: MoneyRuleOptions)
 }
 
 /** 必填正金额：不将金额转为浮点数，避免大额比较丢失精度。 */
-export function requiredPositiveMoneyRules(label = "金额"): Rule[] {
+export function requiredPositiveMoneyRules(label = "金额", options?: Pick<MoneyRuleOptions, "maxIntegerDigits">): Rule[] {
   return [
-    ...requiredMoneyRules(label),
+    ...requiredMoneyRules(label, options),
     { validator: async (_rule, value) => {
       if (value !== undefined && value !== null && value !== "" && /^-?0+(?:\.0{1,2})?$/.test(String(value).trim())) {
         throw new Error(`${label}必须大于 0`);

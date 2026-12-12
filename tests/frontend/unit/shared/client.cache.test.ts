@@ -26,7 +26,7 @@ vi.mock("axios", async (importOriginal) => {
     const reqHandlers: any[] = [];
     const resHandlers: any[] = [];
     const inst: any = {
-      defaults: { baseURL: cfg?.baseURL, adapter: undefined },
+      defaults: { baseURL: cfg?.baseURL, adapter: transportRequest },
       interceptors: {
         request: { use: (fn: any) => reqHandlers.push(fn) },
         response: { use: (fn: any) => resHandlers.push(fn) },
@@ -217,6 +217,72 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     ]);
     expect(a.data).toBe(b.data);
     expect((axios as any).__getCallCount()).toBe(1);
+  });
+
+  it("开发环境短暂断连时并发读取共享重试，恢复后可直接命中缓存", async () => {
+    const transport = (axios as any).__instances[1].request;
+    const offline = new axios.AxiosError("Network Error", "ERR_NETWORK");
+    transport.mockClear().mockRejectedValueOnce(offline).mockRejectedValueOnce(offline);
+    vi.useFakeTimers();
+    try {
+      const pair = Promise.all([apiInstance().get("/orders"), apiInstance().get("/orders")]);
+      const check = expect(pair).resolves.toMatchObject([{ data: "NET-1" }, { data: "NET-1" }]);
+      await vi.advanceTimersByTimeAsync(4000);
+      await check;
+      expect((await apiInstance().get("/orders")).data).toBe("NET-1");
+      expect(transport).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("开发环境持续断连时停止重试，切换身份后不再重发旧请求", async () => {
+    const transport = (axios as any).__instances[1].request;
+    const offline = new axios.AxiosError("Network Error", "ERR_NETWORK");
+    transport.mockClear().mockRejectedValueOnce(offline).mockRejectedValueOnce(offline).mockRejectedValueOnce(offline);
+    vi.useFakeTimers();
+    try {
+      const failed = expect(apiInstance().get("/orders")).rejects.toBe(offline);
+      await vi.advanceTimersByTimeAsync(5000);
+      await failed;
+      expect(transport).toHaveBeenCalledTimes(3);
+      transport.mockRejectedValueOnce(offline);
+      const switched = expect(apiInstance().get("/orders")).rejects.toBe(offline);
+      await vi.advanceTimersByTimeAsync(1);
+      setDevUser("viewer");
+      await vi.advanceTimersByTimeAsync(5000);
+      await switched;
+      expect(transport).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("开发环境首屏超时可恢复，写入、导出、权限错误和取消请求不重试", async () => {
+    const api = apiInstance();
+    const adapter = vi.fn().mockRejectedValueOnce(new axios.AxiosError("timeout", "ECONNABORTED"))
+      .mockResolvedValueOnce({ status: 200, data: "ok" });
+    vi.useFakeTimers();
+    try {
+      const profile = api.get("/auth/me", { bypassCache: true, adapter, timeout: 15000 });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await profile).data).toBe("ok");
+      expect(adapter.mock.calls[1][0].timeout).toBe(3000);
+    } finally {
+      vi.useRealTimers();
+    }
+    const offline = new axios.AxiosError("offline", "ERR_NETWORK");
+    adapter.mockClear().mockRejectedValue(offline);
+    await expect(api.request({ method: "post", url: "/orders", adapter })).rejects.toBe(offline);
+    await expect(api.get("/export", { responseType: "blob", adapter })).rejects.toBe(offline);
+    expect(adapter).toHaveBeenCalledTimes(2);
+    const transport = (axios as any).__instances[1].request;
+    const denied = Object.assign(new axios.AxiosError("denied"), { response: { status: 403 } });
+    const canceled = new axios.CanceledError("cancel");
+    transport.mockClear().mockRejectedValueOnce(denied).mockRejectedValueOnce(canceled);
+    await expect(api.get("/orders")).rejects.toBe(denied);
+    await expect(api.get("/orders")).rejects.toBe(canceled);
+    expect(transport).toHaveBeenCalledTimes(2);
   });
 
   it("TTL 内再次 GET 前台命中缓存（不阻塞网络）", async () => {

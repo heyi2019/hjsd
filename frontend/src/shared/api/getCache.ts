@@ -62,6 +62,25 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     return `${String(config.method || "get").toUpperCase()} ${auth} ${config.url ?? ""} ${params}`;
   }
 
+  // 本地热重启可能短暂断开连接。重试放在并发去重内部，避免每个调用方各发一轮。
+  async function sendReadWithDevRetry<T>(config: InternalAxiosRequestConfig, send: (timeout?: number) => Promise<T>): Promise<T> {
+    if (!import.meta.env.DEV) return send(config.timeout);
+    const generation = cacheGeneration;
+    const user = getDevUser();
+    const delays = [500, 1500];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await send(attempt ? Math.min(config.timeout || 3000, 3000) : config.timeout);
+      } catch (error) {
+        if (!axios.isAxiosError(error) || error.response || attempt >= delays.length) throw error;
+        const timeout = error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
+        if (error.code !== "ERR_NETWORK" && !(timeout && attempt === 0)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+        if (config.signal?.aborted || generation !== cacheGeneration || user !== getDevUser()) throw error;
+      }
+    }
+  }
+
   async function realSend(config: InternalAxiosRequestConfig): Promise<CacheEntry> {
     // transport 复用 baseURL + xhr adapter 但**不挂载本项目拦截器**，
     // 因此 GET 请求在缓存拦截器（注册在后、先执行）抢先发出时，
@@ -81,7 +100,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
       transformRequest: config.transformRequest,
       transformResponse: config.transformResponse,
     };
-    const resp = await transport.request(cfg);
+    const resp = await sendReadWithDevRetry(config, (timeout) => transport.request({ ...cfg, timeout }));
     return { data: resp.data, status: resp.status, headers: resp.headers, expireAt: Date.now() + GET_CACHE_TTL_MS };
   }
 
@@ -125,6 +144,13 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
 
   api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
     const method = String(config.method || "get").toUpperCase();
+    // 这两个首屏检查绕过缓存。其他绕过缓存的请求可能涉及导出审计，不自动重发。
+    if (import.meta.env.DEV && method === "GET" && (config.url === "/health" || config.url === "/auth/me")
+      && (config as CacheAwareRequestConfig).bypassCache) {
+      const adapter = axios.getAdapter(config.adapter ?? api.defaults.adapter);
+      config.adapter = (request) => sendReadWithDevRetry(request, (timeout) => adapter({ ...request, timeout }));
+      return config;
+    }
     if (method !== "GET" || config.responseType === "blob" || config.responseType === "arraybuffer"
       || (config as InternalAxiosRequestConfig & CacheAwareRequestConfig).bypassCache) return config;
     const key = buildCacheKey(config);

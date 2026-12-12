@@ -26,10 +26,10 @@ function PendingPaymentRow({ contractId, payment, permission, pools, loading, on
   const session = useRequestSession(payment.id);
   const run = async (action: "link" | "cancel") => {
     if (action === "link" && poolId == null) return;
-    const values = action === "link" ? await form.validateFields().catch(() => null) : null;
-    if (action === "link" && !values) return;
     const token = session.current();
     await write.run(async () => {
+      const values = action === "link" ? await form.validateFields().catch(() => null) : null;
+      if (!session.isCurrent(token) || (action === "link" && !values)) return;
       if (action === "link") {
         const extras = values?.form_extra as Record<string, unknown> | undefined;
         if (extras && Object.keys(extras).length) await installmentsApi.linkPendingPayment(contractId, payment.id, poolId!, extras);
@@ -45,7 +45,7 @@ function PendingPaymentRow({ contractId, payment, permission, pools, loading, on
     <FieldConfigContext.Provider value={fields.config}><Form form={form} initialValues={{ form_extra: payment.form_extra ?? {} }} disabled={write.pending}>
     <FieldConfigStatus scope={scope} ready={fields.ready} error={fields.error} retry={fields.retry} />
     <Space className="installment-pending-payment__fields" wrap>
-      <span className="installment-pending-payment__summary">{scope === "INSTSETTLE" ? "提前结清" : payment.period_no === 0 ? "首付" : `第 ${payment.period_no} 期`} · {payment.paid_on} · ¥<MoneyText value={payment.amount} /></span>
+      <span className="installment-pending-payment__summary">{scope === "INSTSETTLE" ? "提前结清" : payment.period_no == null ? "按到期顺序" : payment.period_no === 0 ? "首付" : `第 ${payment.period_no} 期`} · {payment.paid_on} · ¥<MoneyText value={payment.amount} /></span>
       <Form.Item name="pool_id" noStyle><Select className="installment-pending-payment__account" aria-label={`待关联收款 ${payment.id} 的账户`} placeholder="选择收款账户" onChange={(value) => setPoolId(value)}
         loading={loading} disabled={write.pending} options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} /></Form.Item>
       <PermissionButton permission={permission} size="small" loading={write.pending} disabled={poolId == null || !fields.ready} onClick={() => void run("link")}>关联并入账</PermissionButton>
@@ -64,7 +64,7 @@ export function PendingInstallmentPayments({ row, permission, onSaved }: { row: 
   return <div>
     <Typography.Text strong>待关联收款账户</Typography.Text>
     <ErrorBanner error={error ? normalizeError(error) : null} onRetry={() => void reload().catch(() => undefined)} retrying={loading} />
-    {pending.map((payment) => <PendingPaymentRow key={payment.id} contractId={row.id} payment={payment} permission={permission}
+    {pending.map((payment) => <PendingPaymentRow key={`${row.id}:${payment.id}`} contractId={row.id} payment={payment} permission={permission}
       pools={items.filter((pool) => pool.status === "ACTIVE")} loading={loading} onSaved={onSaved} />)}
   </div>;
 }

@@ -1,7 +1,7 @@
 import { installmentListFixture, installments, withBackendActions } from "@fixtures/installmentsPanelSetup";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
 import * as contractColumns from "@/business/installments/contractColumns";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,6 +46,21 @@ vi.mock("@/shared/api/stocks.api");
 describe("InstallmentsPanel：动作与减免", () => {
   let ui: ReturnType<typeof userEvent.setup>;
 
+  it("补退款校验期间离开合约时不提交旧表单", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const onSaved = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(installmentsApi.completePendingCancellation).mockClear().mockResolvedValue({} as never);
+    const view = renderLight(<PendingInstallmentCancellations row={{ ...installments[0], display_status: "PENDING", available_actions: [], paid_amount: "50.00", pending_cancellations: [{ id: 44, scope: "INSTCANCEL", cancelled_on: "2026-10-12", refund_amount: null, refund_pool_id: null }] } as Installment} permission="order.event.post" onSaved={onSaved} />, { user: "admin" });
+    await user.type(screen.getByRole("textbox", { name: "待补退款 44 的金额" }), "30");
+    await user.click(screen.getByRole("combobox", { name: "待补退款 44 的账户" }));
+    await user.click(await screen.findByText("收款账户乙", { selector: ".ant-select-item-option-content" }));
+    fireEvent.click(screen.getByRole("button", { name: "补齐并完成取消" }));
+    view.unmount();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(installmentsApi.completePendingCancellation).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it("待补退款填写金额和账户后完成取消", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const onSaved = vi.fn().mockResolvedValue(undefined);
@@ -72,19 +87,44 @@ describe("InstallmentsPanel：动作与减免", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
   });
 
-  it("待关联收款选择账户后才调用入账接口", async () => {
+  it("关联收款校验期间离开合约时不提交旧表单", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const onSaved = vi.fn().mockResolvedValue(undefined);
-    vi.mocked(installmentsApi.linkPendingPayment).mockResolvedValue({} as never);
-    renderLight(<PendingInstallmentPayments row={{ ...installments[0], display_status: "PENDING", available_actions: [], pending_payments: [{ id: 42, amount: "20.00", paid_on: "2026-10-12", period_no: 1 }] } as Installment} permission="order.event.post" onSaved={onSaved} />, { user: "admin" });
+    vi.mocked(installmentsApi.linkPendingPayment).mockClear().mockResolvedValue({} as never);
+    const view = renderLight(<PendingInstallmentPayments row={{ ...installments[0], display_status: "PENDING", available_actions: [], pending_payments: [{ id: 42, amount: "20.00", paid_on: "2026-10-12", period_no: 1 }] } as Installment} permission="order.event.post" onSaved={onSaved} />, { user: "admin" });
     const button = screen.getByRole("button", { name: "关联并入账" });
     expect(button).toBeDisabled();
     const select = screen.getByRole("combobox", { name: "待关联收款 42 的账户" });
     await user.click(select);
     await user.click(await screen.findByText("收款账户乙", { selector: ".ant-select-item-option-content" }));
+    fireEvent.click(button);
+    view.unmount();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(installmentsApi.linkPendingPayment).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("待关联收款选择账户后才调用入账接口", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const onSaved = vi.fn().mockResolvedValue(undefined);
+    const link = vi.mocked(installmentsApi.linkPendingPayment).mockClear().mockRejectedValueOnce(new Error("入账失败")).mockResolvedValue({} as never);
+    renderLight(<PendingInstallmentPayments row={{ ...installments[0], display_status: "PENDING", available_actions: [], pending_payments: [{ id: 42, amount: "20.00", paid_on: "2026-10-12", period_no: null }] } as Installment} permission="order.event.post" onSaved={onSaved} />, { user: "admin" });
+    const button = screen.getByRole("button", { name: "关联并入账" });
+    expect(button).toBeDisabled();
+    const select = screen.getByRole("combobox", { name: "待关联收款 42 的账户" });
+    await user.click(select);
+    await user.click(await screen.findByText("收款账户乙", { selector: ".ant-select-item-option-content" }));
+    expect(screen.getByText(/按到期顺序/)).toBeInTheDocument();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(await screen.findByText(/入账失败/)).toBeInTheDocument();
+    expect(link).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
     await user.click(button);
     await waitFor(() => expect(installmentsApi.linkPendingPayment).toHaveBeenCalledWith(1, 42, 2));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(link).toHaveBeenCalledTimes(2);
+    expect(link).toHaveBeenLastCalledWith(1, 42, 2);
   });
 
   it("补关联账户时可填写新触发的条件必填凭据", async () => {

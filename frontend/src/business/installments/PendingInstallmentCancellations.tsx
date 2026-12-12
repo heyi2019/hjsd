@@ -26,10 +26,10 @@ function PendingCancellationRow({ row, pending, permission, pools, loading, onSa
   const session = useRequestSession(pending.id);
   const positive = amount != null && /^\d+(?:\.\d{1,2})?$/.test(amount) && compareMoney(amount, "0") === 1;
   const run = async (action: "complete" | "discard") => {
-    const values = action === "complete" ? await form.validateFields().catch(() => null) : null;
-    if (action === "complete" && !values) return;
     const token = session.current();
     await write.run(async () => {
+      const values = action === "complete" ? await form.validateFields().catch(() => null) : null;
+      if (!session.isCurrent(token) || (action === "complete" && !values)) return;
       if (action === "complete") await installmentsApi.completePendingCancellation(row.id, pending.id, {
         refund_amount: values.refund_amount as string,
         refund_pool_id: values.refund_pool_id as number | undefined,
@@ -52,7 +52,7 @@ function PendingCancellationRow({ row, pending, permission, pools, loading, onSa
           { validator: async (_, value) => { if (value && /^\d+(?:\.\d{1,2})?$/.test(value) && compareMoney(value, row.paid_amount) === 1) throw new Error("退款金额不能超过已收款金额"); } },
         ]}><MoneyInput aria-label={`待补退款 ${pending.id} 的金额`} /></Form.Item>
         <CfgItem name="refund_pool_id" label="退款账户" alwaysActive alwaysRequired={positive} rules={[{ required: positive, message: "请选择退款账户" }]}>
-          <Select aria-label={`待补退款 ${pending.id} 的账户`} allowClear loading={loading} disabled={loading}
+          <Select aria-label={`待补退款 ${pending.id} 的账户`} allowClear loading={loading} disabled={loading || write.pending}
             options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} />
         </CfgItem>
         <PermissionButton permission={permission} size="small" loading={write.pending} disabled={!fields.ready} onClick={() => void run("complete")}>补齐并完成取消</PermissionButton>
@@ -72,7 +72,7 @@ export function PendingInstallmentCancellations({ row, permission, onSaved }: { 
   return <div>
     <Typography.Text strong>待补退款资料</Typography.Text>
     <ErrorBanner error={error ? normalizeError(error) : null} onRetry={() => void reload().catch(() => undefined)} retrying={loading} />
-    {pending.map((item) => <PendingCancellationRow key={item.id} row={row} pending={item} permission={permission}
+    {pending.map((item) => <PendingCancellationRow key={`${row.id}:${item.id}`} row={row} pending={item} permission={permission}
       pools={items.filter((pool) => pool.status === "ACTIVE")} loading={loading} onSaved={onSaved} />)}
   </div>;
 }

@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { isSafariScriptMimeError, refreshSafariScriptCache } from "../lib/safariCompatibility";
+import { isModuleLoadError } from "../lib/moduleLoading";
+import { refreshSafariScriptCache } from "../lib/safariCompatibility";
 
 interface Props {
   children: ReactNode;
@@ -9,23 +10,6 @@ interface Props {
 interface State {
   error: Error | null;
   refreshing: boolean;
-}
-
-/**
- * 模块加载类失败：动态 import 的 chunk 请求失败 / 被中断。
- * `React.lazy` 会把首次失败缓存为终态（status=rejected），进程内不会自行重试，
- * 所以这类错误**无法靠重置 state 恢复**；生产环境发版后旧标签页请求已下线的
- * chunk 也会落到同一分支。Safari 对脚本收到 HTML 的报错使用 JavaScript MIME 文案。
- * 判定只认模块相关字样，避免把普通 `Failed to fetch`
- *（接口 500/断网）误当成模块失败而整页重载。
- */
-const MODULE_LOAD_ERROR =
-  /dynamically imported module|loading dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError/i;
-
-export function isModuleLoadError(error: Error | null | undefined): boolean {
-  if (!error) return false;
-  const description = `${error.name}: ${error.message}`;
-  return MODULE_LOAD_ERROR.test(description) || isSafariScriptMimeError(description);
 }
 
 /**

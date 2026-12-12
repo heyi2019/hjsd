@@ -10,13 +10,41 @@
     const retry = document.createElement("a");
     retry.href = location.href;
     retry.textContent = "页面加载失败，点击重新加载";
+    root.append(retry);
+    enableRecovery(retry, script.src);
+  }
+  function enableRecovery(retry, entry) {
     retry.onclick = (e) => {
       e.preventDefault();
       location.reload();
     };
-    root.append(retry);
-    function recover() {
+    let checking = false;
+    let delay = 1500;
+    let timer;
+    async function recover() {
+      if (checking) return;
+      clearTimeout(timer);
       if (!retry.isConnected || !navigator.onLine) return;
+      // 浏览器显示在线时网关仍可能故障，先探测失败的资源，再消耗整页重试机会。
+      checking = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(entry || "/", { cache: "no-cache", signal: controller.signal });
+        const type = response.headers.get("content-type") || "";
+        // 发布后旧入口可能已下线，重新获取首页才能拿到新的脚本地址。
+        const removed = entry && [404, 410].includes(response.status);
+        const valid = entry ? /javascript|ecmascript/i.test(type) : type.includes("text/html");
+        if (!removed && (!response.ok || !valid)) throw new Error("unavailable");
+      } catch {
+        delay = Math.min(delay * 2, 30000);
+        timer = setTimeout(recover, delay);
+        return;
+      } finally {
+        clearTimeout(timeout);
+        checking = false;
+      }
+      if (!retry.isConnected) return;
       try {
         const now = Date.now();
         if (now - Number(sessionStorage.getItem(key)) < 60000) return;
@@ -27,8 +55,10 @@
       }
       location.reload();
     }
-    window.addEventListener("online", recover, { once: true });
-    setTimeout(recover, 1500);
+    window.addEventListener("online", recover);
+    timer = setTimeout(recover, delay);
   }
-  window.addEventListener("error", onError, true);
+  const offlineLink = document.getElementById("offline-retry");
+  if (offlineLink) enableRecovery(offlineLink);
+  else window.addEventListener("error", onError, true);
 })();

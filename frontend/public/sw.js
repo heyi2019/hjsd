@@ -16,8 +16,13 @@ const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const isApi = (url) => url.pathname.startsWith("/api/");
 const isNavigation = (request) => request.mode === "navigate";
 
-self.addEventListener("install", () => {
-  self.skipWaiting();
+// 首次访问通常早于服务接管，首页尚未缓存时也要能监听网络恢复。
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(STATIC_CACHE);
+    await cache.add(new Request("/boot-recovery.js", { cache: "reload" }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
@@ -70,6 +75,20 @@ self.addEventListener("fetch", (event) => {
     if (fallback) return fallback;
     // 首次受控导航可能尚未缓存页面，短暂断连时再尝试一次。
     await new Promise((resolve) => setTimeout(resolve, 600));
-    return fetch(request).catch(() => response || Response.error());
+    const retry = await fetch(request).catch(() => null);
+    if (shell && (!retry || [502, 503, 504].includes(retry.status))) {
+      return new Response(`<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>宜游轩 ERP</title><p>暂时无法连接，网络恢复后将自动重试。</p>
+        <a id="offline-retry" href="">重新加载</a><script src="/boot-recovery.js"></script></html>`, {
+        status: 503,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+        },
+      });
+    }
+    return retry || response || Response.error();
   })());
 });

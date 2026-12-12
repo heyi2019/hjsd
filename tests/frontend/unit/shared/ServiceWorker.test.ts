@@ -24,7 +24,7 @@ it("首页带查询参数时可回退缓存，冷启动断连只重试一次", a
   const caches = { open: async () => ({ match }) };
   const fetch = vi.fn().mockResolvedValueOnce({ status: 503 }).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce("online");
   runInNewContext(readFileSync(resolve(process.cwd(), "public/sw.js"), "utf8"), {
-    self, caches, URL, fetch, setTimeout: (callback: () => void) => callback(),
+    self, caches, URL, fetch, Response, setTimeout: (callback: () => void) => callback(),
   });
   const navigate = () => new Promise((resolve) => handlers.fetch({
     request: { method: "GET", url: "https://erp.example.com/?v=2", mode: "navigate" },
@@ -34,4 +34,39 @@ it("首页带查询参数时可回退缓存，冷启动断连只重试一次", a
   expect(match).toHaveBeenCalledWith("/");
   expect(await navigate()).toBe("online");
   expect(fetch).toHaveBeenCalledTimes(3);
+  fetch.mockRejectedValue(new Error("offline"));
+  const offline = await navigate() as Response;
+  expect(offline.status).toBe(503);
+  expect(await offline.text()).toContain("/boot-recovery.js");
+  expect(fetch).toHaveBeenCalledTimes(5);
+});
+
+it("未接管的页面在入口脚本恢复后才自动重载", async () => {
+  const page = document.implementation.createHTMLDocument();
+  page.body.innerHTML = '<div id="root"></div>';
+  const script = page.createElement("script");
+  script.type = "module";
+  script.src = "https://erp.example.com/assets/index.js";
+  const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response(null, { headers: { "content-type": "text/javascript" } }));
+  const reload = vi.fn();
+  const events = new EventTarget();
+  vi.useFakeTimers();
+  try {
+    runInNewContext(readFileSync(resolve(process.cwd(), "public/boot-recovery.js"), "utf8"), {
+      window: events, document: page, location: { reload, href: "https://erp.example.com/" },
+      navigator: { onLine: true }, sessionStorage: { getItem: () => null, setItem: vi.fn() }, HTMLScriptElement,
+      fetch, AbortController, setTimeout, clearTimeout,
+    });
+    const error = new Event("error");
+    Object.defineProperty(error, "target", { value: script });
+    events.dispatchEvent(error);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(fetch).toHaveBeenCalledWith(script.src, expect.anything());
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(reload).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });

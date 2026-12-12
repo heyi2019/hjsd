@@ -1,0 +1,40 @@
+import { lazy } from "react";
+import { isSafariScriptMimeError } from "./safariCompatibility";
+
+/**
+ * 模块加载类失败：动态 import 的 chunk 请求失败 / 被中断。
+ * `React.lazy` 会把首次失败缓存为终态（status=rejected），进程内不会自行重试，
+ * 所以这类错误**无法靠重置 state 恢复**；生产环境发版后旧标签页请求已下线的
+ * chunk 也会落到同一分支。Safari 对脚本收到 HTML 的报错使用 JavaScript MIME 文案。
+ * 判定只认模块相关字样，避免把普通 `Failed to fetch`
+ *（接口 500/断网）误当成模块失败而整页重载。
+ */
+const MODULE_LOAD_ERROR =
+  /dynamically imported module|loading dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError/i;
+
+export function isModuleLoadError(error: Error | null | undefined): boolean {
+  if (!error) return false;
+  const description = `${error.name}: ${error.message}`;
+  return MODULE_LOAD_ERROR.test(description) || isSafariScriptMimeError(description);
+}
+
+// 在 React.lazy 缓存最终失败前重试一次。渲染异常、接口错误不重跑。
+export async function loadPageModule<T>(load: () => Promise<T>): Promise<T> {
+  try {
+    return await load();
+  } catch (error) {
+    if (!(error instanceof Error) || !isModuleLoadError(error)) throw error;
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        window.clearTimeout(timer);
+        window.removeEventListener("online", finish);
+        resolve();
+      };
+      const timer = window.setTimeout(finish, navigator.onLine ? 800 : 10000);
+      window.addEventListener("online", finish);
+    });
+    return load();
+  }
+}
+
+export const lazyPage: typeof lazy = (load) => lazy(() => loadPageModule(load));

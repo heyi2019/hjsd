@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ErrorBoundary, isModuleLoadError } from "@/shared/ui/ErrorBoundary";
+import { isModuleLoadError, loadPageModule } from "@/shared/lib/moduleLoading";
+import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 
 function Boom({ msg }: { msg: string }): never {
   throw new Error(msg);
@@ -377,4 +378,16 @@ describe("ErrorBoundary 模块加载失败不可原地重试", () => {
     expect(screen.getByText(/页面资源已更新或加载中断，请点「重新加载」/)).toBeInTheDocument();
     expect(screen.queryByText(/secret-CustomersPage\.tsx/)).toBeNull();
   });
+});
+
+it("切页断网后联网重试一次，普通请求失败不重试", async () => {
+  const load = vi.fn().mockRejectedValueOnce(new Error("Failed to fetch dynamically imported module")).mockResolvedValueOnce("page");
+  const result = loadPageModule(load);
+  await Promise.resolve();
+  window.dispatchEvent(new Event("online"));
+  await expect(result).resolves.toBe("page");
+  expect(load).toHaveBeenCalledTimes(2);
+  const api = vi.fn().mockRejectedValue(new Error("Failed to fetch"));
+  await expect(loadPageModule(api)).rejects.toThrow("Failed to fetch");
+  expect(api).toHaveBeenCalledOnce();
 });

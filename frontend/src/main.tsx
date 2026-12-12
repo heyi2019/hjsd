@@ -28,6 +28,13 @@ import "./shared/ui/antd-adapter.css";
 import "./shared/styles/responsive.css";
 import "./settings/auth/LoginPage.css";
 
+// 入口模块及依赖已加载成功，下一次独立断连可以再次自动恢复。
+try {
+  sessionStorage.removeItem("erp.bootRetryAt");
+} catch {
+  // 隐私模式下不依赖存储启动。
+}
+
 function ThemedApp() {
   const { resolvedMode } = useTheme();
   useH5ModalSwipe();

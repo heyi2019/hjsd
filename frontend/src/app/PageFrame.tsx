@@ -1,4 +1,5 @@
-import { lazy, memo } from "react";
+import { lazyPage } from "../shared/lib/moduleLoading";
+import { memo } from "react";
 import type { ComponentType, RefObject } from "react";
 import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { ErrorBoundary } from "../shared/ui/ErrorBoundary";
@@ -6,12 +7,12 @@ import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
 import type { InitialLedgerFilters } from "../business/orders/ledger/useLedgerList";
 
-const OrdersPage = lazy(() => import("../business/OrdersPage").then(({ OrdersPage }) => ({ default: OrdersPage })));
-const CustomersPage = lazy(() => import("../customers/CustomersPage").then(({ CustomersPage }) => ({ default: CustomersPage })));
-const FinancePage = lazy(() => import("../finance/FinancePage").then(({ FinancePage }) => ({ default: FinancePage })));
-const ReportsPage = lazy(() => import("../operations/ReportsPage").then(({ ReportsPage }) => ({ default: ReportsPage })));
-const SettingsPage = lazy(() => import("../settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
-const MyPage = lazy(() => import("@h5/app/MyPage").then(({ MyPage }) => ({ default: MyPage })));
+const OrdersPage = lazyPage(() => import("../business/OrdersPage").then(({ OrdersPage }) => ({ default: OrdersPage })));
+const CustomersPage = lazyPage(() => import("../customers/CustomersPage").then(({ CustomersPage }) => ({ default: CustomersPage })));
+const FinancePage = lazyPage(() => import("../finance/FinancePage").then(({ FinancePage }) => ({ default: FinancePage })));
+const ReportsPage = lazyPage(() => import("../operations/ReportsPage").then(({ ReportsPage }) => ({ default: ReportsPage })));
+const SettingsPage = lazyPage(() => import("../settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
+const MyPage = lazyPage(() => import("@h5/app/MyPage").then(({ MyPage }) => ({ default: MyPage })));
 
 // 注：workbench 不入此映射——工作台是纯动作入口（无跳转需求），由下方三元单独渲染；
 // 其余页面统一收 onNavigate（ReportsPage 的数据中心入口卡跳业务中心用），无跳转需求的页面忽略该 prop。
@@ -53,23 +54,23 @@ export const PAGES: Record<string, ComponentType<PageProps>> = {
 // 页面 chunk 预加载：切页慢的主因是 lazy chunk 在首次进入时才下载。
 // 导航按钮 hover / 键盘聚焦时提前触发 import()，浏览器缓存模块，
 // 之后 lazy 渲染再 import 直接命中缓存，首次切页不再阻塞于 chunk 下载。
-const pagePrefetchers: Record<string, () => void> = {
+const pagePrefetchers: Record<string, () => Promise<unknown>> = {
   // business 除顶层 OrdersPage 外，内部还有 3 个二级 lazy tab（库存/台账/分期）。
   // 只 import 顶层不会预热它们——首次进入仍要等二级 import 链逐个下载（实测 +243ms）。
   // 这里连二级 tab 入口一起预热，覆盖整条 import 链。
-  business: () => {
-    void import("../business/OrdersPage");
-    void import("../business/inventory/InventoryPanel");
-    void import("../business/orders/ledger/OrdersLedgerPanel");
-    void import("../business/installments/InstallmentsPanel");
+  business: () => Promise.all([
+    import("../business/OrdersPage"),
+    import("../business/inventory/InventoryPanel"),
+    import("../business/orders/ledger/OrdersLedgerPanel"),
+    import("../business/installments/InstallmentsPanel"),
     // 数据预取：与 chunk 预取并行，进入页面时命中 SWR 缓存，省掉「等数据」段。
-    void import("../shared/prefetch/businessData").then((m) => m.prefetchBusinessData());
-  },
-  customers: () => void import("../customers/CustomersPage"),
-  funds: () => void import("../finance/FinancePage"),
-  operations: () => void import("../operations/ReportsPage"),
-  settings: () => void import("../settings/SettingsPage"),
-  me: () => void import("@h5/app/MyPage"),
+    import("../shared/prefetch/businessData").then((m) => m.prefetchBusinessData()),
+  ]),
+  customers: () => import("../customers/CustomersPage"),
+  funds: () => import("../finance/FinancePage"),
+  operations: () => import("../operations/ReportsPage"),
+  settings: () => import("../settings/SettingsPage"),
+  me: () => import("@h5/app/MyPage"),
 };
 
 const prefetchedPages = new Set<string>();
@@ -79,7 +80,10 @@ export function prefetchPage(key: string): void {
   const prefetch = pagePrefetchers[key];
   if (!prefetch || prefetchedPages.has(key)) return;
   prefetchedPages.add(key);
-  prefetch();
+  void prefetch().catch(() => {
+    // 预热失败不打断当前页，允许再次聚焦时重试。
+    prefetchedPages.delete(key);
+  });
 }
 
 // 空闲全量预加载：页面稳定后，利用浏览器空闲时段逐个下载剩余页面 chunk，

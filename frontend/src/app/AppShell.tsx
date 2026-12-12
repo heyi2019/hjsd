@@ -1,5 +1,6 @@
 import { Modal, Space } from "antd";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazyPage } from "../shared/lib/moduleLoading";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { matchPath, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { MOBILE_NAV_ORDER, navigation } from "./navigation";
 import { useSession } from "../shared/state/session";
@@ -23,7 +24,7 @@ import { VersionUpdateNotice } from "./VersionUpdateNotice";
 
 const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span>;
 
-const UserCenterPage = lazy(() => import("../settings/auth/UserCenterPage").then(({ UserCenterPage }) => ({ default: UserCenterPage })));
+const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").then(({ UserCenterPage }) => ({ default: UserCenterPage })));
 
 export function AppShell() {
   const { authenticated, mustChangePassword } = useSession();

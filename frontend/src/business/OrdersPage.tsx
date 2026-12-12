@@ -1,6 +1,7 @@
 import "@h5/business/H5Business.css";
 /** 业务中心：库存中心、订单台账与分期回款。 */
-import { lazy, Suspense, useState } from "react";
+import { lazyPage } from "../shared/lib/moduleLoading";
+import { Suspense, useState } from "react";
 import { Dropdown, Tabs } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ErrorBanner, PermissionButton } from "../shared/ui";
@@ -14,11 +15,11 @@ import { useOrdersPageController } from "./orders/useOrdersPageController";
 import type { InitialLedgerFilters } from "./orders/ledger/useLedgerList";
 import type { BusinessCenterEntryTab, BusinessCenterTab } from "./businessCenter";
 
-const InventoryPanel = lazy(() => import("./inventory/InventoryPanel")
+const InventoryPanel = lazyPage(() => import("./inventory/InventoryPanel")
   .then(({ InventoryPanel }) => ({ default: InventoryPanel })));
-const OrdersLedgerPanel = lazy(() => import("./orders/ledger/OrdersLedgerPanel")
+const OrdersLedgerPanel = lazyPage(() => import("./orders/ledger/OrdersLedgerPanel")
   .then(({ OrdersLedgerPanel }) => ({ default: OrdersLedgerPanel })));
-const InstallmentsPanel = lazy(() => import("./installments/InstallmentsPanel")
+const InstallmentsPanel = lazyPage(() => import("./installments/InstallmentsPanel")
   .then(({ InstallmentsPanel }) => ({ default: InstallmentsPanel })));
 const loadingTab = <div className="page-loading" role="status" aria-busy="true">正在打开…</div>;
 

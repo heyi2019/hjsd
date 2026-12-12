@@ -42,6 +42,7 @@
   function enableRecovery(retry, entry) {
     retry.onclick = (e) => {
       e.preventDefault();
+      try { sessionStorage.removeItem(key); } catch { /* 手动刷新不依赖存储 */ }
       location.reload();
     };
     let checking = false;
@@ -51,6 +52,26 @@
       if (checking) return;
       clearTimeout(timer);
       if (!retry.isConnected || !navigator.onLine) return;
+      // 首次重载沿用旧版时间戳。第二次必须等冷却结束，之后只允许手动重试。
+      // 入口成功执行后 main.tsx 清除记录，下一次断连可独立恢复。
+      let previous;
+      try {
+        previous = sessionStorage.getItem(key);
+      } catch {
+        return;
+      }
+      if (previous === "exhausted") {
+        window.removeEventListener("online", recover);
+        if (offlineLink) offlineLink.previousElementSibling.textContent = "暂时无法连接，请稍后手动重试。";
+        return;
+      }
+      if (previous !== null) {
+        const remaining = Math.min(60000, Number(previous) + 60000 - Date.now());
+        if (remaining > 0) {
+          timer = setTimeout(recover, remaining);
+          return;
+        }
+      }
       // 浏览器显示在线时网关仍可能故障，先探测失败的资源，再消耗整页重试机会。
       checking = true;
       const controller = new AbortController();
@@ -72,13 +93,12 @@
       }
       if (!retry.isConnected) return;
       try {
-        const now = Date.now();
-        if (now - Number(sessionStorage.getItem(key)) < 60000) return;
-        sessionStorage.setItem(key, String(now));
+        sessionStorage.setItem(key, previous === null ? String(Date.now()) : "exhausted");
       } catch {
         // 无法跨刷新记录次数时保留手动入口，避免循环刷新。
         return;
       }
+      window.removeEventListener("online", recover);
       location.reload();
     }
     window.addEventListener("online", recover);

@@ -98,3 +98,46 @@ it("同源构建样式断网后在原节点重试一次，第二次失败交回�
   expect(failed).toHaveBeenCalledOnce();
   expect(setAttribute).toHaveBeenCalledOnce();
 });
+
+it("入口依赖连续失败后冷却到期自动重试，持续失败最多自动刷新两次", async () => {
+  vi.useFakeTimers();
+  try {
+    let stored: string | null = null;
+    const sessionStorage = { getItem: () => stored, setItem: (_: string, value: string) => { stored = value; } };
+    const reload = vi.fn();
+    const fetch = vi.fn(async () => new Response(null, { headers: { "content-type": "text/javascript" } }));
+    const boot = () => {
+      const page = document.implementation.createHTMLDocument();
+      page.body.innerHTML = '<div id="root"></div>';
+      const script = page.createElement("script");
+      script.type = "module";
+      script.src = "https://erp.example.com/assets/main.js";
+      const events = new EventTarget();
+      runInNewContext(readFileSync(resolve(process.cwd(), "public/boot-recovery.js"), "utf8"), {
+        window: events, document: page, location: { reload, href: "https://erp.example.com/" },
+        navigator: { onLine: true }, sessionStorage, HTMLScriptElement, HTMLLinkElement,
+        fetch, AbortController, Date, setTimeout, clearTimeout, URL,
+      });
+      const event = new Event("error");
+      Object.defineProperty(event, "target", { value: script });
+      events.dispatchEvent(event);
+      return events;
+    };
+    boot();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(reload).toHaveBeenCalledOnce();
+    const second = boot();
+    await vi.advanceTimersByTimeAsync(2000);
+    second.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(57999);
+    expect(reload).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledTimes(2);
+    boot();
+    await vi.advanceTimersByTimeAsync(180000);
+    expect(reload).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});

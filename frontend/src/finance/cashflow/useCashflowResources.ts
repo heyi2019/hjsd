@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { cashflowsApi } from "../../shared/api/cashflows.api";
 import type { Cashflow } from "../../shared/api/types/finance";
-import { normalizeError } from "../../shared/api/client";
+import { captureApiSession, normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { today } from "../../shared/lib/format";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
@@ -169,14 +169,14 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   ]);
 
   const exportCashflows = async () => {
+    if (!mounted.current) return;
+    const isCurrent = captureApiSession();
     await exportAction.run(async () => {
       try {
-        downloadBlob(
-          await cashflowsApi.exportCsv(filtersRef.current),
-          `资金流水-${today()}.csv`,
-        );
+        const file = await cashflowsApi.exportCsv(filtersRef.current);
+        if (mounted.current && isCurrent()) downloadBlob(file, `资金流水-${today()}.csv`);
       } catch (err) {
-        appMessage.error(normalizeError(err).message);
+        if (mounted.current && isCurrent()) appMessage.error(normalizeError(err).message);
       }
     });
   };

@@ -149,6 +149,25 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(screen.queryByRole("cell", { name: "CF-001" })).toBeNull();
   });
 
+  it("确认删除后卸载工作室页面，旧流水完成时不向新页面提示成功", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    vi.mocked(cashflowsApi.remove).mockReturnValueOnce(pending);
+    const success = vi.spyOn(appMessage, "success");
+    try {
+      const view = renderLight(<TestStudioExpensePanel />, { user: "admin" });
+      const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
+      await ui.click(within(row).getByRole("button", { name: "删除" }));
+      await ui.click(await screen.findByRole("button", { name: "确认删除" }));
+      expect(cashflowsApi.remove).toHaveBeenCalledTimes(1);
+      view.unmount();
+      await act(async () => { finish(); await pending; });
+      expect(success).not.toHaveBeenCalledWith("工作室收支已删除");
+    } finally {
+      success.mockRestore();
+    }
+  });
+
   it("删除失败在确认框提示，允许重试所选流水", async () => {
     vi.mocked(cashflowsApi.remove).mockRejectedValueOnce(new Error("删除失败，请重试")).mockResolvedValueOnce(undefined);
     renderLight(<TestStudioExpensePanel />, { user: "admin" });

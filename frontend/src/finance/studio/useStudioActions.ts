@@ -6,6 +6,7 @@ import { cashflowsApi } from "../../shared/api/cashflows.api";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { today } from "../../shared/lib/format";
 import { formExtraOrUndefined, mergeFormExtra } from "../../shared/lib/formExtra";
+import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 
@@ -28,17 +29,18 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
   const [editTarget, setEditTarget] = useState<Cashflow | null>(null);
   const [registerDirection, setRegisterDirection] = useState<string>("OUT");
   const [registerForm] = Form.useForm();
+  const mounted = useMountedRef();
   const write = useAsyncAction();
   const idempotency = useIdempotencyDraft();
   const refreshAfterWrite = (message: string) => {
     void Promise.all([
-      Promise.resolve().then(() => refreshLedger?.()),
-      Promise.resolve().then(() => refreshFunds?.()),
-    ]).catch(() => appMessage.warning(message));
+      Promise.resolve().then(() => mounted.current ? refreshLedger?.() : undefined),
+      Promise.resolve().then(() => mounted.current ? refreshFunds?.() : undefined),
+    ]).catch(() => { if (mounted.current) appMessage.warning(message); });
   };
 
   const submitRegister = async (values: Record<string, unknown>) => {
-    if (fundsReady === false) return;
+    if (!mounted.current || fundsReady === false) return;
     if (!pools.some((pool) => pool.id === Number(values.pool_id) && pool.status === "ACTIVE")) {
       registerForm.setFields([{ name: "pool_id", errors: ["资金账户已不可用，请重新选择"] }]);
       return;
@@ -63,16 +65,16 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
       };
       if (editing) {
         await cashflowsApi.update(editing.id, payload);
-        appMessage.success("工作室收支已更新");
       } else {
         await cashflowsApi.create(payload, idempotency.get().key);
-        appMessage.success(direction === "OUT" ? "支出已登记" : "收入已登记");
       }
+      if (!mounted.current) return;
+      appMessage.success(editing ? "工作室收支已更新" : direction === "OUT" ? "支出已登记" : "收入已登记");
       setRegisterOpen(false);
       setEditTarget(null);
       registerForm.resetFields();
       refreshAfterWrite("工作室收支已保存，但刷新失败，请手动刷新");
-      const warnAfterSave = () => appMessage.warning("工作室收支已保存，但后续处理失败，请手动刷新");
+      const warnAfterSave = () => { if (mounted.current) appMessage.warning("工作室收支已保存，但后续处理失败，请手动刷新"); };
       try {
         const result = onSaved?.();
         if (result) void Promise.resolve(result).catch(warnAfterSave);

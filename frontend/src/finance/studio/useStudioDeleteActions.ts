@@ -21,8 +21,10 @@ export function useStudioDeleteActions({ write, refreshAfterWrite }: {
       const { id, pool_id, occurred_on, direction, amount, flow_no } = deleteTarget;
       try {
         await cashflowsApi.remove(id, { expected: { pool_id, occurred_on, direction, amount } });
+        if (!deleteSession.isCurrent(token)) return;
         appMessage.success("工作室收支已删除");
       } catch (error) {
+        if (!deleteSession.isCurrent(token)) return;
         const { code } = normalizeError(error);
         if (code !== "VERSION_CONFLICT" && code !== "RESOURCE_NOT_FOUND") throw error;
         clearApiCache();
@@ -30,7 +32,7 @@ export function useStudioDeleteActions({ write, refreshAfterWrite }: {
           ? `流水 ${flow_no} 已被修改，请重新核对后再删除`
           : `流水 ${flow_no} 已不可见`);
       }
-      if (deleteSession.isCurrent(token)) setDeleteTarget(null);
+      setDeleteTarget(null);
       refreshAfterWrite("工作室收支刷新失败，请手动刷新");
     });
   };

@@ -293,6 +293,27 @@ describe("FinancePage：资金流水", () => {
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenCalledWith(expect.objectContaining({ keyword: "SELL" })));
   });
 
+  it("资金中心卸载后不再下载上一会话的流水文件", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const url = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:old-flow");
+    let finish!: (blob: Blob) => void;
+    vi.mocked(cashflowsApi.exportCsv).mockReturnValueOnce(new Promise<Blob>((resolve) => { finish = resolve; }));
+    const { result, unmount } = renderHook(() => useCashflowResources(false, { period: null } as never));
+    try {
+      let task!: Promise<void>;
+      act(() => { task = result.current.exportCashflows(); });
+      expect(cashflowsApi.exportCsv).toHaveBeenCalledTimes(1);
+      unmount();
+      finish(new Blob(["流水"]));
+      await task;
+      expect(url).not.toHaveBeenCalled();
+      expect(click).not.toHaveBeenCalled();
+    } finally {
+      click.mockRestore();
+      url.mockRestore();
+    }
+  });
+
   it("资金流水导出同帧触发只发送一次请求", async () => {
     let reject!: (error: Error) => void;
     vi.mocked(cashflowsApi.exportCsv).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));

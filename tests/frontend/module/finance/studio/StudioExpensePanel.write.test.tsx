@@ -170,6 +170,21 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(within(modal).getByRole("radio", { name: "收入" })).toBeDisabled();
   });
 
+  it("登记支出后卸载工作室页面，原请求完成时不再刷新账户或调用保存回调", async () => {
+    const refreshFunds = vi.fn().mockResolvedValue(undefined);
+    const onSaved = vi.fn();
+    vi.mocked(cashflowsApi.create).mockResolvedValueOnce({} as never);
+    const { result, unmount } = renderHook(() => useStudioActions({ pools: pools as never, refreshFunds, onSaved }));
+    renderLight(<Form form={result.current.registerForm} />);
+    let task!: Promise<void>;
+    act(() => { task = result.current.submitRegister({ pool_id: 1, direction: "OUT", amount: "100", category: "房租" }); });
+    expect(cashflowsApi.create).toHaveBeenCalledTimes(1);
+    unmount();
+    await task;
+    expect(refreshFunds).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it("工作室收支保存后不等待列表刷新即可继续操作", async () => {
     let finishRefresh!: () => void;
     const refresh = new Promise<void>((resolve) => { finishRefresh = resolve; });

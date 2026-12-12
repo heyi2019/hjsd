@@ -63,8 +63,10 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
     if (action.isPending()) return;
     setCustomerId(value === "conversation" ? null : Number(value));
   };
+  const unavailableStatus = status !== KEEP && status !== CLEAR
+    && !statuses?.some((item) => item.value === status && !item.disabled);
   const save = async () => {
-    if (!history || loading || !canManage || action.isPending()) return;
+    if (!history || loading || unavailableStatus || !canManage || action.isPending()) return;
     const trimmed = note.trim();
     const changeStatus = status !== KEEP;
     const nextStatus = status === CLEAR ? null : status;
@@ -102,8 +104,9 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
         { value: KEEP, label: "保持当前状态" }, { value: CLEAR, label: "清空状态" },
         ...(statuses ?? []).filter((item) => !item.disabled).map((item) => ({ value: item.value, label: item.label })),
       ]} />
+      {unavailableStatus && statuses && <Alert type="warning" showIcon message="所选跟进状态已不可用，请重新选择" />}
       <Input.TextArea aria-label="跟进内容" value={note} maxLength={2000} disabled={!history || loading || action.pending} onChange={(event) => { draft.reset(); setNote(event.target.value); }} placeholder="记录沟通结果或下一步" />
-      <PermissionButton permission="wechat.manage" type="primary" loading={action.pending} disabled={!history || loading || (!note.trim() && !changed)} onClick={() => void save()}>添加跟进</PermissionButton>
+      <PermissionButton permission="wechat.manage" type="primary" loading={action.pending} disabled={!history || loading || unavailableStatus || (!note.trim() && !changed)} onClick={() => void save()}>添加跟进</PermissionButton>
     </div>}
     <DataTable<WechatFollowup> rowKey="id" rows={history?.items ?? []} loading={loading} page={page} pageSize={pageSize} total={history?.total ?? 0}
       onPageChange={(value, size) => {

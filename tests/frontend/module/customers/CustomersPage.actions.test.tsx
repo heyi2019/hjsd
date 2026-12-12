@@ -409,6 +409,30 @@ describe("CustomersPage：行内动作", () => {
     });
   });
 
+  it.each(["页面卸载", "文件为空"])("客户导出遇到%s时不下载文件", async (scenario) => {
+    let finish!: (blob: Blob) => void;
+    const pending = new Promise<Blob>((resolve) => { finish = resolve; });
+    vi.mocked(customersApi.exportCsv).mockReturnValueOnce(pending);
+    const url = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:customer");
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const error = vi.spyOn(appMessage, "error");
+    try {
+      const view = renderLight(<CustomersPage />, { user: "admin" });
+      const button = await screen.findByRole("button", { name: "导出客户数据" });
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+      expect(customersApi.exportCsv).toHaveBeenCalledTimes(1);
+      if (scenario === "页面卸载") view.unmount();
+      await act(async () => { finish(new Blob(scenario === "文件为空" ? [] : ["csv"])); await pending; });
+      expect(url).not.toHaveBeenCalled();
+      if (scenario === "文件为空") expect(error).toHaveBeenCalledWith("导出文件为空，请重试");
+    } finally {
+      url.mockRestore();
+      click.mockRestore();
+      error.mockRestore();
+    }
+  });
+
   it("客户 CSV 导出遵循当前筛选和排序，并给出成功反馈", async () => {
     vi.mocked(customerRows).mockResolvedValueOnce([
       { id: 1, customer_no: "CUS-0001", display_name: "测试客户", status: "ACTIVE" },

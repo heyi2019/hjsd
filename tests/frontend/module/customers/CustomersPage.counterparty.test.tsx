@@ -1,3 +1,4 @@
+import { appMessage } from "@/shared/ui/appFeedback";
 import { counterparties } from "@fixtures/customersPageSetup";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -41,6 +42,28 @@ describe("CustomersPage：客户档案", () => {
     view.rerender(<CustomersPage focusCounterpartyId={11} />);
     expect(await screen.findByText("合作方档案 · CP-0001")).toBeVisible();
   });
+  it("合作方建档提交后退出页面，旧请求完成时不再提示建档成功", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    let finish!: () => void;
+    const pending = new Promise<never>((resolve) => { finish = () => resolve({ id: 12 } as never); });
+    vi.mocked(counterpartiesApi.create).mockReturnValueOnce(pending);
+    const success = vi.spyOn(appMessage, "success");
+    try {
+      const view = renderLight(<CustomersPage />, { user: "admin" });
+      await user.click(screen.getByRole("tab", { name: /合作方/ }));
+      await user.click(await screen.findByRole("button", { name: "新建合作方" }));
+      const dialog = await screen.findByRole("dialog", { name: "新建合作方" });
+      await user.type(within(dialog).getByLabelText("名称"), "合作方乙");
+      await user.click(within(dialog).getByRole("button", { name: "建档" }));
+      await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledTimes(1));
+      view.unmount();
+      await act(async () => { finish(); await pending; });
+      expect(success).not.toHaveBeenCalledWith("合作方已建档");
+    } finally {
+      success.mockRestore();
+    }
+  });
+
   it("新建合作方时可选择并保存来源", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [

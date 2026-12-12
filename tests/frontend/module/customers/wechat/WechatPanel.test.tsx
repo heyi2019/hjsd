@@ -1,3 +1,4 @@
+import { WechatFollowupPanel } from "@/customers/wechat/WechatFollowupPanel";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
@@ -236,6 +237,32 @@ it("交易群客户分别加载跟进并阻止旧客户请求覆盖当前结果"
   fireEvent.change(within(panel).getByRole("textbox", { name: "跟进内容" }), { target: { value: "跟进乙" } });
   fireEvent.click(within(panel).getByRole("button", { name: "添加跟进" }));
   await waitFor(() => expect(wechatApi.createFollowup).toHaveBeenCalledWith(7, { customer_id: 2, expected_latest_id: 22, change_status: false, note: "跟进乙" }, expect.any(String)));
+});
+
+it.each(["停用", "移除"])("跟进状态被%s后保留笔记，重新选择有效状态再提交", async (change) => {
+  const selected = { value: "OPEN", label: "待跟进" };
+  const panel = (options: Array<typeof selected & { disabled?: boolean }>) => (
+    <WechatFollowupPanel conversationId={7} canManage canReadCustomers customerIds={[]} customers={[]}
+      statuses={[...options, { value: "DONE", label: "已联系" }]} statusesError=""
+      onReloadStatuses={vi.fn()} onPendingChange={vi.fn()} onSaved={vi.fn()} />
+  );
+  const view = render(panel([selected]));
+  const note = screen.getByRole("textbox", { name: "跟进内容" });
+  await waitFor(() => expect(note).toBeEnabled());
+  fireEvent.change(note, { target: { value: "已电话沟通" } });
+  const select = screen.getByRole("combobox", { name: "更改跟进状态" });
+  fireEvent.mouseDown(select);
+  fireEvent.click(await screen.findByText("待跟进"));
+  view.rerender(panel(change === "停用" ? [{ ...selected, disabled: true }] : []));
+  fireEvent.click(screen.getByRole("button", { name: "添加跟进" }));
+  expect(wechatApi.createFollowup).not.toHaveBeenCalled();
+  expect(screen.getByText("所选跟进状态已不可用，请重新选择")).toBeVisible();
+  expect(note).toHaveValue("已电话沟通");
+  fireEvent.mouseDown(select);
+  fireEvent.click(await screen.findByText("已联系"));
+  fireEvent.click(screen.getByRole("button", { name: "添加跟进" }));
+  await waitFor(() => expect(wechatApi.createFollowup).toHaveBeenCalledWith(7,
+    expect.objectContaining({ status_code: "DONE", note: "已电话沟通" }), expect.any(String)));
 });
 
 it("跟进失败重试复用幂等键，修改草稿后使用新键", async () => {

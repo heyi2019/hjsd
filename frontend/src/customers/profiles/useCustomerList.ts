@@ -2,7 +2,7 @@ import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useMemo, useState } from "react";
 import { customersApi } from "../../shared/api/customers.api";
-import { normalizeError } from "../../shared/api/client";
+import { captureApiSession, normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import type { Customer } from "../../shared/api/types/customers";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
@@ -58,15 +58,17 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   }), [creatorFilter, keyword, statusFilter, Boolean(orderFilter), orderFilter?.from, orderFilter?.to, createdPeriod?.from, createdPeriod?.to]);
 
   const exportCustomers = async () => {
+    if (!mounted.current) return;
+    const isCurrent = captureApiSession();
     await exportAction.run(async () => {
       try {
-        downloadBlob(
-          await customersApi.exportCsv({ ...filters, sort_desc: sortDesc }),
-          `客户-${today()}.csv`,
-        );
+        const file = await customersApi.exportCsv({ ...filters, sort_desc: sortDesc });
+        if (!mounted.current || !isCurrent()) return;
+        if (!file?.size) throw new Error("导出文件为空，请重试");
+        downloadBlob(file, `客户-${today()}.csv`);
         appMessage.success("客户数据已导出");
       } catch (err) {
-        appMessage.error(normalizeError(err).message);
+        if (mounted.current && isCurrent()) appMessage.error(normalizeError(err).message);
       }
     });
   };

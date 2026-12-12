@@ -68,8 +68,15 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
     return request.invalidate;
   }, [active, loadList, page, resetKey, request]);
 
+  const { today, month } = counts;
+  const invalidCounts = [today, month].some(value => value !== undefined
+    && (!Number.isSafeInteger(value) || value < 0 || value > total))
+    || (today !== undefined && month !== undefined && today > month);
+  const countsError = invalidCounts && !loading && !error
+    ? { message: "合作方新增统计异常，请重新加载" } : null;
+
   return {
-    statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
+    countsError, statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
     rows, total, counts, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load,
   };
 }

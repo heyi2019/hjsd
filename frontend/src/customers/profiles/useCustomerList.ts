@@ -92,7 +92,8 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     await customersApi.summary(params).then((customerSummary) => {
       if (!mounted.current || !summaryRequest.isCurrent(request)) return;
       if (!customerSummary || !Number.isSafeInteger(customerSummary.month_count) || customerSummary.month_count < 0
-          || !Number.isSafeInteger(customerSummary.today_count) || customerSummary.today_count < 0) {
+          || !Number.isSafeInteger(customerSummary.today_count) || customerSummary.today_count < 0
+          || customerSummary.today_count > customerSummary.month_count) {
         throw new Error("客户统计数据不完整，请重新加载");
       }
       setSummary(customerSummary);
@@ -134,6 +135,6 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     rows, total, summary, summaryLoading, summaryError, error, loading,
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
     searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
-    creatorFilter, setCreatorFilter, exporting: exportAction.pending, exportCustomers, load,
+    creatorFilter, setCreatorFilter, exporting: exportAction.pending, exportCustomers, load, loadSummary,
   };
 }

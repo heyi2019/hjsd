@@ -130,6 +130,21 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByText("CP-0001")).toBeVisible();
   });
 
+  it("合作方新增统计异常时保留档案并可重新读取数量", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    vi.mocked(counterpartiesApi.page)
+      .mockResolvedValueOnce({ ...pageResponse(counterparties), month_count: 0, today_count: 1 })
+      .mockResolvedValueOnce({ ...pageResponse(counterparties), month_count: 1, today_count: 0 });
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    expect(await screen.findByText(/合作方新增统计异常/)).toBeVisible();
+    expect(screen.getByText("CP-0001")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.getByText("今日新增").closest(".ui-stat")).toHaveTextContent("0"));
+    expect(screen.queryByText(/合作方新增统计异常/)).toBeNull();
+  });
+
   it("合作方首屏失败后显示不可用并可重试", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(counterpartiesApi.page).mockRejectedValueOnce(new Error("合作方读取失败"));

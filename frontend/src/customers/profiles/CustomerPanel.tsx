@@ -37,7 +37,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
     rows, total, summary, summaryLoading, summaryError, error, loading,
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
     searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
-    creatorFilter, setCreatorFilter, exporting, exportCustomers, load,
+    creatorFilter, setCreatorFilter, exporting, exportCustomers, load, loadSummary,
   } = useCustomerList({ active, orderFilter, createdPeriod });
   const {
     activeDefs, actionError, actionPending, arrangeColumns, cancelEdit, cancelMerge,
@@ -64,7 +64,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         notices={
           <>
             <ErrorBanner error={error} onRetry={() => void load()} />
-            <ErrorBanner error={summaryError} onRetry={() => void load()} />
+            {!error && <ErrorBanner error={summaryError} onRetry={() => void loadSummary()} retrying={summaryLoading} />}
           </>
         }
         primaryControl={

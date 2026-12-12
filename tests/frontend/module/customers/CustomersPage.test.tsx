@@ -270,6 +270,16 @@ describe("CustomersPage：客户档案", () => {
     await waitFor(() => expect(screen.getByText("本月新增客户数").closest(".ui-stat")).toHaveTextContent("1"));
   });
 
+  it("客户新增统计重试只刷新统计并保留当前档案", async () => {
+    vi.mocked(customersApi.summary).mockResolvedValueOnce(customerSummary({ month_count: 0, today_count: 2 }));
+    renderLight(<CustomersPage />, { user: "admin" });
+    expect(await screen.findByText("CUS-0001")).toBeVisible();
+    expect(await screen.findByText(/客户统计数据不完整/)).toBeVisible();
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.getByText("今日新增客户数").closest(".ui-stat")).toHaveTextContent("1"));
+    expect(customersApi.page).toHaveBeenCalledTimes(1);
+  });
+
   it("客户筛选失败隐藏旧数据，重试后显示当前结果", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<CustomersPage />, { user: "admin" });

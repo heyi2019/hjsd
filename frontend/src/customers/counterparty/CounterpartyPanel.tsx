@@ -45,7 +45,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS");
   const { statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
-    rows, total, counts, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load } = useCounterpartyList(active, createdPeriod);
+    rows, total, counts, countsError, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load } = useCounterpartyList(active, createdPeriod);
   const { employees, settled: employeesSettled } = useEmployeeOptions();
   const creatorOptions = employeesSettled ? employees.map((item) => ({ label: item.display_name || item.username, value: item.username })) : null;
   const fieldConfigResource = useOrderFormConfig("COUNTERPARTY");
@@ -142,11 +142,11 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         }
         stats={<StatRow items={[
           { label: "合作方总数", kind: "count", amount: rows && !loading && !error ? total : null },
-          { label: "本月新增", kind: "count", amount: !loading && !error ? counts.month ?? null : null },
-          { label: "今日新增", kind: "count", amount: !loading && !error ? counts.today ?? null : null },
+          { label: "本月新增", kind: "count", amount: !loading && !error && !countsError ? counts.month ?? null : null },
+          { label: "今日新增", kind: "count", amount: !loading && !error && !countsError ? counts.today ?? null : null },
         ]} />}
         notices={
-          <ErrorBanner error={error} onRetry={() => void load()} />
+          <ErrorBanner error={error ?? countsError} onRetry={() => void load()} retrying={loading} />
         }
         primaryControl={
           <SearchInput type="search" className="ui-filter-search" aria-label="搜索合作方" maxLength={128} allowClear value={searchInput}

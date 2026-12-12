@@ -99,6 +99,9 @@ export function useListColumnsController() {
     if (optimisticRows) setScopeRows(scope, optimisticRows);
     try {
       const saved = await write(scope);
+      if (saved?.code !== scope || !Array.isArray(saved.columns)) {
+        throw new Error("返回的列表配置与当前操作不符，请重新加载");
+      }
       applySaved(saved);
       appMessage.success(successText);
       return true;
@@ -114,7 +117,7 @@ export function useListColumnsController() {
   /** 提交整表：顺序即数组顺序，sort_order 由后端按位置归一。 */
   const persist = async (next: ListColumnConfig[], successText: string) => {
     try {
-      await saveScope(
+      return await saveScope(
         (scope) => listColumnsApi.save(scope, next.map((column, index) => ({
           key: column.key,
           is_visible: column.is_visible,
@@ -126,6 +129,7 @@ export function useListColumnsController() {
       );
     } catch (err) {
       appMessage.error(normalizeError(err).message);
+      return false;
     }
   };
 
@@ -182,11 +186,13 @@ export function useListColumnsController() {
   const batchSetVisible = (visible: boolean) => {
     const targets = new Set(selectedRowKeys.map(String));
     if (!targets.size) return;
-    setSelectedRowKeys([]);
     void persist(
       rows.map((column) => (targets.has(column.key) ? { ...column, is_visible: visible } : column)),
       visible ? "已显示所选列" : "已隐藏所选列",
-    );
+    ).then((saved) => {
+      // 保存期间可能已切换列表，只清除本次提交的选择。
+      if (saved) setSelectedRowKeys((current) => current === selectedRowKeys ? [] : current);
+    });
   };
 
   /** 恢复默认：清空该列表显示配置，回到注册表顺序与全列可见（自定义列定义保留）。 */

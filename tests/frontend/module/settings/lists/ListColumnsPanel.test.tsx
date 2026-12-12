@@ -500,6 +500,30 @@ describe("ListColumnsPanel", () => {
     success.mockRestore();
   });
 
+  it.each(["保存失败", "返回其他列表"])("批量隐藏遇到%s时恢复原显示状态，保留勾选供重试", async (scenario) => {
+    const save = vi.mocked(listColumnsApi.save);
+    if (scenario === "保存失败") save.mockRejectedValueOnce(new Error("保存失败"));
+    else save.mockResolvedValueOnce(inventory);
+    const error = vi.spyOn(appMessage, "error").mockImplementation(() => undefined as never);
+    try {
+      renderLight(<ListColumnsPanel />, { user: "admin" });
+      const row = (await screen.findByText("对方 / 来源")).closest("tr") as HTMLElement;
+      const checkbox = within(row).getByRole("checkbox");
+      await userEvent.click(checkbox);
+      const hide = screen.getByRole("button", { name: "隐藏所选列" });
+      await userEvent.click(hide);
+      await waitFor(() => expect(error).toHaveBeenCalled());
+      expect(within(row).getByText("显示")).toBeVisible();
+      expect(checkbox).toBeChecked();
+      await userEvent.click(hide);
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+      expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
+      await waitFor(() => expect(checkbox).not.toBeChecked());
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it("批量隐藏：勾选后「隐藏所选」一次整表提交，所有列均可勾选", async () => {
     renderLight(<ListColumnsPanel />);
     await waitFor(() => expect(screen.getByText("对方 / 来源")).toBeInTheDocument());

@@ -10,9 +10,28 @@ it("安装包下载绕过离线缓存，普通静态资源仍使用缓存", () =
   const caches = { match: () => Promise.resolve(undefined), open: () => Promise.resolve({ put: () => Promise.resolve() }) };
   runInNewContext(source, { self, caches, URL, fetch: () => Promise.resolve({ status: 200, type: "basic", clone: () => ({}) }) });
   const download = vi.fn();
-  handlers.fetch({ request: { method: "GET", url: "https://erp.example.com/downloads/assistant.zip", mode: "cors" }, respondWith: download });
+  handlers.fetch({ waitUntil: vi.fn(), request: { method: "GET", url: "https://erp.example.com/downloads/assistant.zip", mode: "cors" }, respondWith: download });
   expect(download).not.toHaveBeenCalled();
   const staticAsset = vi.fn();
-  handlers.fetch({ request: { method: "GET", url: "https://erp.example.com/assets/app.js", mode: "cors" }, respondWith: staticAsset });
+  handlers.fetch({ waitUntil: vi.fn(), request: { method: "GET", url: "https://erp.example.com/assets/app.js", mode: "cors" }, respondWith: staticAsset });
   expect(staticAsset).toHaveBeenCalledOnce();
+});
+
+it("首页带查询参数时可回退缓存，冷启动断连只重试一次", async () => {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const self = { location: { origin: "https://erp.example.com" }, addEventListener: (type: string, handler: (event: unknown) => void) => { handlers[type] = handler; } };
+  const match = vi.fn().mockResolvedValueOnce("shell");
+  const caches = { open: async () => ({ match }) };
+  const fetch = vi.fn().mockResolvedValueOnce({ status: 503 }).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce("online");
+  runInNewContext(readFileSync(resolve(process.cwd(), "public/sw.js"), "utf8"), {
+    self, caches, URL, fetch, setTimeout: (callback: () => void) => callback(),
+  });
+  const navigate = () => new Promise((resolve) => handlers.fetch({
+    request: { method: "GET", url: "https://erp.example.com/?v=2", mode: "navigate" },
+    respondWith: resolve, waitUntil: vi.fn(),
+  }));
+  expect(await navigate()).toBe("shell");
+  expect(match).toHaveBeenCalledWith("/");
+  expect(await navigate()).toBe("online");
+  expect(fetch).toHaveBeenCalledTimes(3);
 });

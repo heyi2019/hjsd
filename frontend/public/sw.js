@@ -10,7 +10,7 @@
  * 更新机制：CACHE_VERSION 变化 → activate 时清除旧版本缓存（skipWaiting + claim 立即接管）。
  */
 // 与仓库根 VERSION（主前端）对齐；发布新版本时同步 +1，使旧缓存随 activate 失效。
-const CACHE_VERSION = "yiyouxuan-erp-v1.4.2";
+const CACHE_VERSION = "yiyouxuan-erp-v1.4.6";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
 const isApi = (url) => url.pathname.startsWith("/api/");
@@ -25,7 +25,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => !key.startsWith(CACHE_VERSION)).map((key) => caches.delete(key))),
+        Promise.all(keys.filter((key) => key.startsWith("yiyouxuan-erp-v") && key !== STATIC_CACHE).map((key) => caches.delete(key))),
       )
       .then(() => self.clients.claim()),
   );
@@ -43,33 +43,33 @@ self.addEventListener("fetch", (event) => {
   // 安装包必须每次从服务器获取最新版本，不进入离线缓存。
   if (url.pathname.startsWith("/downloads/")) return;
 
-  // 页面壳：network-first，断网回退缓存。
-  if (isNavigation(request)) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, response.clone())).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => caches.match(request)),
-    );
-    return;
-  }
+  // HashRouter 共用首页。仅缓存已知入口，避免把其他 HTML 当成应用壳。
+  const shell = isNavigation(request) && ["/", "/index.html"].includes(url.pathname);
+  if (!shell && !url.pathname.startsWith("/assets/") &&
+      !["/boot-recovery.js", "/manifest.json", "/apple-touch-icon.png", "/android-icon-192.png", "/android-icon-512.png"].includes(url.pathname)) return;
 
-  // 静态资源：stale-while-revalidate。
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === "basic") {
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, response.clone())).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || network;
-    }),
-  );
+  const key = shell ? "/" : request;
+  const cache = caches.open(STATIC_CACHE).catch(() => null);
+  const cached = cache.then((store) => store?.match(key)).catch(() => undefined);
+  const network = fetch(request).catch(() => null);
+  event.waitUntil(network.then(async (response) => {
+    if (response?.status !== 200 || response.type !== "basic" || response.redirected) return;
+    if (shell && !response.headers.get("content-type")?.includes("text/html")) return;
+    const copy = response.clone();
+    await (await cache)?.put(key, copy);
+  }).catch(() => {}));
+
+  event.respondWith((async () => {
+    if (!shell) {
+      const hit = await cached;
+      if (hit) return hit;
+    }
+    const response = await network;
+    if (response && ![502, 503, 504].includes(response.status)) return response;
+    const fallback = await cached;
+    if (fallback) return fallback;
+    // 首次受控导航可能尚未缓存页面，短暂断连时再尝试一次。
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    return fetch(request).catch(() => response || Response.error());
+  })());
 });

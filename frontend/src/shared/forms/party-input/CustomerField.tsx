@@ -7,11 +7,13 @@ import { isFieldActive, resolveRules, useConditionValues } from "../configurable
 import { useOptionSetResource } from "../../lib/optionSets";
 import { ErrorBanner, PermissionButton, Select } from "../../ui";
 import { usePartyPicker } from "./usePartyPicker";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 
 const findCustomers = (keyword: string) => customersApi.options(keyword);
 const customerLabel = (row: Awaited<ReturnType<typeof findCustomers>>[number]) => `${row.customer_no} · ${row.display_name}`;
 
 export function CustomerField({ selectedId, selectedLabel, permission, required = false, alwaysActive = false, onInteraction, sourceFieldKey = "__customer_source" }: { selectedId?: number | null; selectedLabel?: string; permission: React.ComponentProps<typeof PermissionButton>["permission"]; required?: boolean; alwaysActive?: boolean; onInteraction?: () => void; sourceFieldKey?: string }) {
+  const mobile = useH5Viewport();
   const { form, creating, options, searchText, open, setOpen, selected, picker, search, select, editName, create } =
     usePartyPicker("customer", findCustomers, customerLabel, true);
   const sources = useOptionSetResource("CUSTOMER_SOURCE", creating);
@@ -44,6 +46,7 @@ export function CustomerField({ selectedId, selectedLabel, permission, required 
     </> : <CfgItem name="customer_id" fixedLabel="客户" alwaysActive={alwaysActive} rules={required ? [{ required: true, message: "请选择客户" }] : []}
     extra={options.error && <ErrorBanner error={options.error} onRetry={options.retry} />}>
     <Select ref={picker} showSearch allowClear filterOption={false}
+      placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
       loading={options.loading} open={open} onOpenChange={setOpen} searchValue={searchText}
       onSearch={(value) => { form.setFieldValue("customer_search", value); onInteraction?.(); search(value); }}
       onChange={(value) => { form.setFieldValue("customer_search", undefined); onInteraction?.(); select(value); }}

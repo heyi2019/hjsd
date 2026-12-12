@@ -79,6 +79,24 @@ describe("CustomerField：客户来源", () => {
   });
 });
 
+it("手机客户搜索向上展示结果并可直接新建", async () => {
+  const originalMatchMedia = vi.mocked(window.matchMedia).getMockImplementation()!;
+  const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...originalMatchMedia(query), matches: query.includes("max-width: 640px") }));
+  vi.mocked(customersApi.options).mockResolvedValue([]);
+  try {
+    renderLight(<Form><CustomerField permission="order.create" /></Form>, { user: "admin" });
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("客户"));
+    await user.type(screen.getByLabelText("客户"), "新客户");
+    const create = await screen.findByRole("button", { name: "新建客户：新客户" });
+    expect(create.closest(".ant-select-dropdown")).toHaveClass("ant-select-dropdown-placement-topLeft");
+    await user.click(create);
+    expect(screen.getByLabelText("客户名称")).toHaveValue("新客户");
+  } finally {
+    media.mockRestore();
+  }
+});
+
 it("选择已有客户时提示资料加载，加载完成后关闭提示", async () => {
   let finish!: (value: Awaited<ReturnType<typeof customersApi.get>>) => void;
   vi.mocked(customersApi.get).mockReturnValue(new Promise((resolve) => { finish = resolve; }));

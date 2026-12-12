@@ -9,7 +9,7 @@ import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../../shared/hooks/useMountedRef";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { useInventoryExport } from "./useInventoryExport";
-import { assertPageResponse } from "../../../shared/lib/pageResponse";
+import { assertPageResponse, isValidFacetCounts } from "../../../shared/lib/pageResponse";
 
 export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDays, initialKeyword }: { active?: boolean; refreshKey?: number; initialAgeGtDays?: number; initialKeyword?: string }) {
   const [rows, setRows] = useState<InventoryOrderRow[]>([]);
@@ -42,16 +42,21 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const inventoryTypeOptions = useOptionSet("INVENTORY_TYPE");
   const { gameLabel } = useGameReferences();
   const gameTypeOptions = useMemo(() => serverGameTypes.map((value) => ({ value, label: gameLabel(value) })), [serverGameTypes, gameLabel]);
-  const activeFilterCount = [dateRange, gameTypeFilter, inventoryOperatorIds.length, ageGtDays, inventoryType, businessMode, nonzeroTransitCost].filter(Boolean).length;
+  const otherFilterCount = [dateRange, gameTypeFilter, inventoryOperatorIds.length, inventoryType, businessMode, nonzeroTransitCost].filter(Boolean).length;
+  const activeFilterCount = otherFilterCount + Number(Boolean(ageGtDays));
 
-  function clearQuery() {
+  const clearOtherFilters = useCallback(() => {
     setDateRange(null);
     setGameTypeFilter(undefined);
     setInventoryOperatorIds([]);
-    setAgeGtDays(undefined);
     setNonzeroTransitCost(false);
     setInventoryType(undefined);
     setBusinessMode(undefined);
+  }, []);
+
+  function clearQuery() {
+    clearOtherFilters();
+    setAgeGtDays(undefined);
     setKeyword("");
     setPage(1);
     submitSearch();
@@ -91,7 +96,8 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
         : await stocksApi.inventoryLedger(params);
       if (!loadSequence.isCurrent(requestId)) return;
       assertPageResponse(data, "库存列表数据不完整，请重新加载");
-      if (!Array.isArray(data.game_types) || !data.game_types.every((value) => typeof value === "string")) {
+      if (!isValidFacetCounts(data.facet_total, data.type_counts)
+        || !Array.isArray(data.game_types) || !data.game_types.every((value) => typeof value === "string")) {
         throw new Error("库存列表数据不完整，请重新加载");
       }
       const list = data.items
@@ -161,7 +167,9 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     wasActiveRef.current = true;
     previousInitialAgeRef.current = initialAgeGtDays;
     previousInitialKeywordRef.current = initialKeyword;
-    if (reset && (page !== 1 || ageGtDays !== initialAgeGtDays || keyword !== (initialKeyword ?? ""))) {
+    const clearForEntry = (initialAgeGtDays !== undefined || initialKeyword !== undefined) && otherFilterCount > 0;
+    if (reset && (clearForEntry || page !== 1 || ageGtDays !== initialAgeGtDays || keyword !== (initialKeyword ?? ""))) {
+      if (clearForEntry) clearOtherFilters();
       setAgeGtDays(initialAgeGtDays);
       setKeyword(initialKeyword ?? "");
       setPage(1);
@@ -180,7 +188,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       if (timer !== undefined) window.clearTimeout(timer);
       loadSequence.invalidate();
     };
-  }, [active, ageGtDays, filters, initialAgeGtDays, initialKeyword, load, loadSequence, page, refreshKey, searchRevision]);
+  }, [active, ageGtDays, clearOtherFilters, filters, initialAgeGtDays, initialKeyword, load, loadSequence, otherFilterCount, page, refreshKey, searchRevision]);
 
   const countInventoryRows = useCallback((type?: string) => {
     if (type) return typeCounts[type] ?? 0;

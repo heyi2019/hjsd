@@ -47,7 +47,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
     setCreateType,
     setInstallmentRefreshKey,
   } = controller;
-  const { load, loadError, loading } = ledger.list;
+  const { load, loadError, loading, summaryError, summaryLoading, loadSummary } = ledger.list;
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [markingOverdue, setMarkingOverdue] = useState(false);
   const handleTabChange = (key: BusinessCenterTab) => {
@@ -90,7 +90,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
 
   return (
     <section className={mobile ? "ui-stack orders-page h5-business" : "ui-stack orders-page"}>
-      {activeTab === "ledger" ? <ErrorBanner error={loadError} onRetry={() => void load()} retrying={loading} /> : null}
+      {activeTab === "ledger" ? <ErrorBanner error={loadError ?? summaryError} onRetry={() => void (loadError ? load() : loadSummary())} retrying={loadError ? loading : summaryLoading} /> : null}
       <Tabs
         className="ui-center-tabs"
         activeKey={activeTab}

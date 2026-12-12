@@ -230,6 +230,27 @@ describe("OrdersPage：四类订单台账", () => {
     expect(screen.queryByText("列表数据不完整，请重新加载")).not.toBeInTheDocument();
   });
 
+  it("从工作台进入本人订单时按指定期间查询列表和汇总", async () => {
+    function Probe({ active, mine = false }: { active: boolean; mine?: boolean }) {
+      const ledger = useLedgerList({ active, initialMine: mine, initialFilters: mine
+        ? { tradeDateFrom: "2026-11-16", tradeDateTo: "2026-12-15" } : undefined });
+      return <button onClick={() => { ledger.setGameTypeFilter("旧游戏"); ledger.setKeyword("HS0099"); }}>筛选历史订单</button>;
+    }
+    const view = renderLight(<Probe active />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "筛选历史订单" }));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS0099" })));
+    view.rerender(<Probe active={false} />);
+    view.rerender(<Probe active mine />);
+    for (const api of [ordersApi.listPage, ordersApi.ledgerSummary]) {
+      await waitFor(() => expect(api).toHaveBeenLastCalledWith(expect.objectContaining({
+        mine: true, trade_date_from: "2026-11-16", trade_date_to: "2026-12-15",
+      })));
+      const query = vi.mocked(api).mock.calls.at(-1)?.[0];
+      expect(query).not.toHaveProperty("keyword");
+      expect(query).not.toHaveProperty("game_type");
+    }
+  });
+
   it("订单台账停用或卸载后旧刷新回调不再发起请求", async () => {
     let reload!: () => Promise<void>;
     function Probe({ active }: { active: boolean }) {
@@ -720,6 +741,19 @@ describe("OrdersPage：四类订单台账", () => {
     expect(screen.queryByRole("button", { name: /订单总量/ })).toBeNull();
     await ui.click(screen.getByLabelText("清除订单状态筛选"));
     await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.not.objectContaining({ status: "CANCELLED" })));
+  });
+
+  it("订单分类统计异常时仍可查看订单并重试统计", async () => {
+    vi.mocked(ordersApi.ledgerSummary)
+      .mockResolvedValueOnce(orderLedgerSummary({ type_counts: { HS: -1 } }))
+      .mockResolvedValueOnce(orderLedgerSummary({ type_total: 2, type_counts: { HS: 2 } }));
+    renderLight(<OrdersPage initialTab="ledger" />);
+    expect(await screen.findByText(/订单统计数据不完整/)).toBeVisible();
+    expect(await screen.findByText("HS-2026-0001")).toBeVisible();
+    const calls = vi.mocked(ordersApi.listPage).mock.calls.length;
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("全部 2")).toBeVisible();
+    expect(ordersApi.listPage).toHaveBeenCalledTimes(calls);
   });
 
   it("订单统计直接展示后端卡片数，缺失时不伪装成零", async () => {

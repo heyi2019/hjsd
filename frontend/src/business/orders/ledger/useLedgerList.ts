@@ -139,8 +139,9 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     if (active) {
       setMineOrders(initialMine);
       setOrderStatusFilter(initialStatus ?? "all");
-      if (initialKeyword !== undefined) {
-        setKeyword(initialKeyword);
+      // 工作台和审计入口指定的条件同时用于列表与统计，避免叠加上次查询。
+      if (initialMine || initialStatus || initialKeyword !== undefined || (initialTradeDateFrom && initialTradeDateTo)) {
+        setKeyword(initialKeyword ?? "");
         setOrderTypeFilter("all");
         setBusinessModeFilter("all");
         setGameTypeFilter("all");
@@ -203,6 +204,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     pageTotal,
     summaryLoading,
     summaryError,
+    loadSummary,
     setOrders,
     loadError,
     loading,

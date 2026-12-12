@@ -374,8 +374,19 @@ describe("InstallmentsPanel：分期合约", () => {
   it("显示逾期入口筛选并可切回全部合约", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(installmentsApi.exportCsv).mockResolvedValue(new Blob(["csv"]));
-    renderLight(<InstallmentsPanel initialStatus="OVERDUE" />, { user: "admin" });
+    const view = renderLight(<InstallmentsPanel />, { user: "admin" });
+    await screen.findByText("HS0001-INS01");
+    await setAntdDateRange(document.body, user, "2026-10-01", "2026-10-31");
+    await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ trade_date_from: "2026-10-01" })));
+    view.rerender(<InstallmentsPanel active={false} />);
+    vi.mocked(installmentsApi.page).mockClear();
+    vi.mocked(installmentsApi.totals).mockClear();
+    view.rerender(<InstallmentsPanel initialStatus="OVERDUE" />);
     await waitFor(() => expect(installmentListFixture).toHaveBeenLastCalledWith(expect.objectContaining({ status: "OVERDUE" })));
+    for (const query of [installmentsApi.page, installmentsApi.totals]) {
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(query).toHaveBeenCalledWith(expect.objectContaining({ status: "OVERDUE", trade_date_from: undefined, trade_date_to: undefined }));
+    }
     expect(screen.getByText("合约状态：逾期")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "查看全部合约" }));
     await waitFor(() => expect(installmentListFixture).toHaveBeenLastCalledWith(expect.objectContaining({ status: undefined })));

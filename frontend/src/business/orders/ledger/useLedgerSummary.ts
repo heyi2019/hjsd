@@ -1,3 +1,4 @@
+import { isValidFacetCounts } from "../../../shared/lib/pageResponse";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -24,7 +25,7 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
       const result = await ordersApi.ledgerSummary(queryFilters);
       if (!mounted.current || !request.isCurrent(requestId)) return;
       if (!result || !Array.isArray(result.game_types) || !result.game_types.every((value) => typeof value === "string")
-        || !result.type_counts || typeof result.type_counts !== "object" || Array.isArray(result.type_counts)) {
+        || !isValidFacetCounts(result.type_total, result.type_counts)) {
         throw new Error("订单统计数据不完整，请重新加载");
       }
       setLedgerSummary(result);

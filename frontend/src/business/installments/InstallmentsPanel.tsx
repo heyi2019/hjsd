@@ -36,11 +36,17 @@ function ContractTable({
   const mobile = useH5Viewport();
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [status, setStatus] = useState(initialStatus);
-  useEffect(() => { setStatus(initialStatus); }, [initialStatus]);
+  const [appliedStatus, setAppliedStatus] = useState(initialStatus);
+  useEffect(() => {
+    setStatus(initialStatus);
+    if (initialStatus) setDateRange(null);
+    setAppliedStatus(initialStatus);
+  }, [initialStatus]);
   const controller = useContractTableController({
     contractType,
     reloadKey,
-    active,
+    // 工作台切入逾期合约时，等入口状态与日期同时就绪再查列表和合计。
+    active: active && appliedStatus === initialStatus,
     status,
     dateRange: dateRange ? [dateRange[0].format("YYYY-MM-DD"), dateRange[1].format("YYYY-MM-DD")] : null,
   });

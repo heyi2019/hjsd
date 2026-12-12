@@ -59,6 +59,19 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.any(Object), { fresh: true });
     expect(screen.getByText("无错误")).toBeVisible();
   });
+  it("库存分类加载失败后重试可查看全部和回收数量", async () => {
+    vi.mocked(stocksApi.inventoryLedger)
+      .mockResolvedValueOnce({ ...inventoryLedgerResponse([]), type_counts: null } as never)
+      .mockResolvedValueOnce(inventoryLedgerResponse([], { facet_total: 5, type_counts: { RECOVERY: 3 } }));
+    function Probe() {
+      const list = useInventoryList({});
+      return list.error ? <button onClick={() => void list.load()}>重新查询库存</button>
+        : <span>{`全部 ${list.countInventoryRows()} 回收 ${list.countInventoryRows("RECOVERY")}`}</span>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "重新查询库存" }));
+    expect(await screen.findByText("全部 5 回收 3")).toBeVisible();
+  });
   it("库存游戏选项异常时显示错误并能重新加载", async () => {
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValueOnce({ ...inventoryLedgerResponse([]), game_types: null } as never);
     function Probe() {
@@ -187,7 +200,7 @@ describe("InventoryPanel：写入与长路径", () => {
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([], { total: 11 }) as never);
     function ListProbe({ active }: { active: boolean }) {
       const list = useInventoryList({ active, initialAgeGtDays: 30 });
-      return <><button onClick={() => list.setAgeGtDays(7)}>选择库龄</button>
+      return <><button onClick={() => { list.setAgeGtDays(7); list.setGameTypeFilter("旧游戏"); list.setNonzeroTransitCost(true); }}>选择库龄</button>
         <button onClick={() => list.setPage(2)}>第二页</button></>;
     }
     const view = renderLight(<ListProbe active />, { user: "admin" });
@@ -200,6 +213,9 @@ describe("InventoryPanel：写入与长路径", () => {
     view.rerender(<ListProbe active />);
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ age_gt_days: 30, offset: 0 })));
     expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
+    const query = vi.mocked(stocksApi.inventoryLedger).mock.calls[0][0];
+    expect(query?.game_type).toBeUndefined();
+    expect(query?.nonzero_transit_cost).toBeUndefined();
   });
   it.each(["success", "failure"])("库存筛选切换后忽略较旧请求的%s结果", async (oldResult) => {
     let resolveOld!: (value: Awaited<ReturnType<typeof stocksApi.inventoryLedger>>) => void;

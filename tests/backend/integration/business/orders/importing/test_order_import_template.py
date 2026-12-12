@@ -11,9 +11,8 @@ from app.business.orders.importing.parser import parse_order_import
 from app.business.orders.importing.template import build_order_import_template
 from app.core.errors import Validation
 
-def test_import_template_hides_order_business_date_even_when_configured_visible():
-    columns = [{"key": "trade_date", "label": "业务日期", "is_visible": True}]
-    workbook = load_workbook(BytesIO(build_order_import_template(columns, set())))
+def test_import_template_uses_inventory_entry_date():
+    workbook = load_workbook(BytesIO(build_order_import_template(set())))
     headers = [cell.value for cell in workbook["主订单信息"][1]]
     assert "业务日期" not in headers
     assert "入库时间" in headers
@@ -72,27 +71,26 @@ def test_parse_keeps_custom_column_named_like_internal_options():
     sheet = workbook.active
     sheet.title = "主订单信息"
     sheet.append(["订单号", "__import_options_2__"])
-    sheet.append(["HS0001", "客户填写的值"])
+    sheet.append(["HS0001", "00123456"])
     output = BytesIO()
     workbook.save(output)
 
     table = parse_order_import("订单.xlsx", output.getvalue())["main"]
     assert table.headers == ("订单号", "__import_options_2__")
-    assert table.rows[0].values == ("HS0001", "客户填写的值")
+    assert table.rows[0].values == ("HS0001", "00123456")
 
 
-def test_template_preserves_custom_column_named_like_internal_options():
-    columns = [{"key": "extra:custom", "label": "__import_options_6__", "is_visible": True}]
-    workbook = load_workbook(BytesIO(build_order_import_template(columns, set(), operators=["admin"])))
+def test_template_reads_game_account_as_text():
+    workbook = load_workbook(BytesIO(build_order_import_template(set(), operators=["admin"])))
     sheet = workbook["主订单信息"]
     headers = [cell.value for cell in sheet[1]]
-    sheet.cell(2, headers.index("订单号") + 1, "HS0001")
-    sheet.cell(2, headers.index("__import_options_6__") + 1, "客户填写的值")
+    sheet.cell(2, headers.index("业务类型") + 1, "回收")
+    sheet.cell(2, headers.index("游戏账号/产品") + 1, "00123456")
     output = BytesIO()
     workbook.save(output)
 
     table = parse_order_import("模板.xlsx", output.getvalue())["main"]
-    assert dict(zip(table.headers, table.rows[0].values))["__import_options_6__"] == "客户填写的值"
+    assert dict(zip(table.headers, table.rows[0].values))["游戏账号/产品"] == "00123456"
 
 
 def test_parse_rejects_unsupported_or_excessively_large_files():
@@ -131,29 +129,22 @@ def test_template_dropdowns_use_supported_values_and_current_authorized_pools(se
     assert parse_order_import("模板.xlsx", response.content)["main"].rows == ()
 
 
-def test_template_includes_visible_columns_required_identifiers_and_selected_details():
-    columns = [
-        {"key": "order_no", "label": "订单号", "is_visible": False},
-        {"key": "cost_amount", "label": "成本", "is_visible": True},
-        {"key": "inventory_operator", "label": "入库操作人", "is_visible": True},
-        {"key": "extra:priority", "label": "优先级", "is_visible": True},
-        {"key": "account_game_type", "label": "游戏/产品类型", "is_visible": False},
-        {"key": "in_hand_time", "label": "在手时间", "is_visible": True},
-        {"key": "actions", "label": "操作", "is_visible": True},
-    ]
-    content = build_order_import_template(columns, {"details", "events", "cashflows", "rebates"}, operators=["admin"], custom_choices={"优先级": ["示例选项"]})
+def test_template_includes_key_fields_and_selected_details():
+    content = build_order_import_template({"details", "events", "cashflows", "rebates"}, operators=["admin"])
     workbook = load_workbook(BytesIO(content))
     assert workbook.sheetnames == ["主订单信息", "详情信息", "操作明细", "资金明细", "返点明细"]
     headers = [cell.value for cell in workbook["主订单信息"][1]
                if not str(cell.value).startswith("__import_options_")]
-    assert headers == ["库存编号", "订单号", "业务模式", "业务类型", "入库操作人", "回收价", "提号价", "优先级",
-                       "入库时间", "售卖时间", "售卖操作人", "售出金额", "库存状态", "代挂利润"]
+    assert headers == ["业务模式", "业务类型", "游戏/产品类型", "游戏账号/产品",
+                       "入库时间", "入库操作人", "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润"]
     assert parse_order_import("模板.xlsx", content)["main"].rows == ()
     secondary_col = next(cell.column for cell in workbook["详情信息"][3] if cell.value == "有无二次")
     assert any(workbook["详情信息"].cell(4, secondary_col).coordinate in rule.sqref for rule in workbook["详情信息"].data_validations.dataValidation)
-    assert any(workbook["主订单信息"].cell(2, headers.index("优先级") + 1).coordinate in rule.sqref for rule in workbook["主订单信息"].data_validations.dataValidation)
     assert any(workbook["主订单信息"].cell(2, headers.index("入库操作人") + 1).coordinate in rule.sqref for rule in workbook["主订单信息"].data_validations.dataValidation)
-    assert "订单号" in [cell.value for cell in workbook["操作明细"][1]]
+    for name in ("详情信息", "操作明细", "资金明细", "返点明细"):
+        labels = [cell.value for cell in workbook[name][3 if name == "详情信息" else 1]]
+        assert "主表行号" in labels
+        assert not {"订单号", "库存编号"}.intersection(labels)
     assert {"事件号", "运营动作", "运营详情(JSON)", "关联上架事件号"}.issubset({cell.value for cell in workbook["操作明细"][1]})
     assert "返点单号" in [cell.value for cell in workbook["返点明细"][1]]
     assert "资金账户编码" in [cell.value for cell in workbook["返点明细"][1]]
@@ -171,17 +162,18 @@ def test_template_includes_visible_columns_required_identifiers_and_selected_det
     assert parse_order_import("模板.xlsx", content)["main"].headers == tuple(headers)
 
 
-def test_template_includes_financial_import_columns_when_ledger_columns_are_hidden():
-    content = build_order_import_template([], set())
+def test_template_includes_purchase_and_sale_fields():
+    content = build_order_import_template(set())
     workbook = load_workbook(BytesIO(content))
     headers = {cell.value for cell in workbook["主订单信息"][1]}
-    assert {"入库时间", "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润"} <= headers
+    assert {"入库时间", "回收价", "提号价"} <= headers
+    assert {"售卖时间", "售卖操作人", "售出金额", "代挂利润"} <= headers
     assert "利润" not in headers
 
 
 def test_default_template_is_one_sheet_and_long_operator_dropdown_does_not_create_orders():
     operators = [f"operator_{index:03d}" for index in range(80)]
-    content = build_order_import_template([], set(), operators=operators)
+    content = build_order_import_template(set(), operators=operators)
     workbook = load_workbook(BytesIO(content))
     assert workbook.sheetnames == ["主订单信息"]
     sheet = workbook.active
@@ -197,25 +189,20 @@ def test_default_template_is_one_sheet_and_long_operator_dropdown_does_not_creat
     table = parse_order_import("模板.xlsx", content)["main"]
     assert table.rows == ()
     assert all(not label.startswith("__import_options_") for label in table.headers)
-    sheet.cell(2, header.index("订单号") + 1, "HS0001")
+    sheet.cell(2, header.index("业务类型") + 1, "回收")
     output = BytesIO()
     workbook.save(output)
     filled = parse_order_import("模板.xlsx", output.getvalue())["main"]
     assert len(filled.rows) == 1
-    assert dict(zip(filled.headers, filled.rows[0].values))["订单号"] == "HS0001"
+    assert dict(zip(filled.headers, filled.rows[0].values))["业务类型"] == "回收"
 
 
 def test_template_places_inventory_and_business_columns():
-    columns = [
-        {"key": "stock_no", "label": "库存编号", "is_visible": True},
-        {"key": "account_status", "label": "库存状态", "is_visible": True},
-        {"key": "business_mode", "label": "业务", "is_visible": True},
-    ]
-    workbook = load_workbook(BytesIO(build_order_import_template(columns, set())))
+    workbook = load_workbook(BytesIO(build_order_import_template(set())))
     headers = [cell.value for cell in workbook["主订单信息"][1]]
-    assert headers[:4] == ["库存编号", "订单号", "业务模式", "业务类型"]
-    assert headers.count("库存编号") == headers.count("库存状态") == headers.count("业务模式") == 1
-    assert headers.index("库存状态") < headers.index("代挂利润")
+    assert headers[:2] == ["业务模式", "业务类型"]
+    assert not {"库存编号", "订单号"}.intersection(headers)
+    assert "库存状态" not in headers
 
 
 def test_parse_legacy_workbook_reads_all_order_numbers_and_costs():
@@ -242,3 +229,76 @@ def test_parse_legacy_workbook_reads_all_order_numbers_and_costs():
         (2, ("HS0001", "回收", "100")),
         (3, ("HS0002", "回收", "200")),
     ]
+
+
+def test_template_preview_assigns_order_and_inventory_numbers_and_reuses_them(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.order import Order
+    from app.settings.field_definitions.pools import create_pool
+
+    create_pool(seeded_db, name="导入资金账户", actor="pytest", is_default=True)
+    seeded_db.commit()
+    sections = ["details", "events", "cashflows", "rebates"]
+    download = seeded_client.get("/api/order-imports/template.xlsx", params={"sections": sections}, headers=headers)
+    assert download.status_code == 200
+    book = load_workbook(BytesIO(download.content))
+    sheet = book["主订单信息"]
+    for row, values in enumerate([{"业务模式": "自营", "业务类型": "回收", "回收价": 100,
+                                   "售卖时间": "2026-10-03 14:00", "售卖操作人": "admin", "售出金额": 180},
+                                  {"业务模式": "分销", "业务类型": "提号", "提号价": 200},
+                                  {"业务模式": "分销", "业务类型": "代挂"}], 2):
+        for cell in sheet[1]:
+            value = {**values, "入库时间": "2026-10-01", "入库操作人": "admin"}.get(cell.value)
+            if value is not None:
+                sheet.cell(row, cell.column, value)
+    detail = book["详情信息"]
+    for cell in detail[3]:
+        if cell.value in {"主表行号", "订单备注"}:
+            detail.cell(4, cell.column, 3 if cell.value == "主表行号" else "第二笔备注")
+    stream = BytesIO()
+    book.save(stream)
+    files = {"file": ("订单.xlsx", stream.getvalue())}
+    data = {"existing": "skip", "sections": sections}
+
+    def post(action):
+        return seeded_client.post(f"/api/order-imports/{action}", headers=headers, data=data, files=files)
+
+    response = post("preview")
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert [row["action"] for row in preview["rows"]] == ["create"] * 3, str(preview)
+    assert not preview["detail_errors"]
+    assert post("preview").json() == preview
+    assert [row["order_no"][:2] for row in preview["rows"]] == ["HS", "TH", "DG"]
+    assert len({row["stock_no"] for row in preview["rows"]}) == 3
+    data["numbering_token"] = preview["numbering_token"]
+    result = post("execute")
+    assert result.status_code == 200, result.text
+    assert result.json()["inventories_created"] == 3
+    for row in preview["rows"]:
+        order = seeded_db.scalar(select(Order).where(Order.order_no == row["order_no"]))
+        assert seeded_db.get(Account, order.account_id).stock_no == row["stock_no"]
+        if row["row"] == 2:
+            flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+            assert sorted((f.occurred_on.isoformat(), f.amount) for f in flows) == [
+                ("2026-10-01", 100), ("2026-10-03", 180),
+            ]
+        if row["row"] == 3:
+            assert order.note == "第二笔备注"
+    assert post("execute").status_code == 422
+
+
+@pytest.mark.parametrize(("content", "field"), [
+    ("入库操作人,回收价\nadmin,100", "业务类型"),
+    ("业务类型,入库操作人\n回收,admin", "回收价"),
+    ("业务类型,入库操作人,提号价\n提号,admin,", "提号价"),
+])
+def test_new_order_preview_identifies_missing_template_fields(seeded_client, headers, content, field):
+    response = seeded_client.post(
+        "/api/order-imports/preview", headers=headers, data={"existing": "skip"},
+        files={"file": ("订单.csv", content.encode(), "text/csv")},
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["details"]["field"] == field

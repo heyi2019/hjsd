@@ -20,7 +20,7 @@ test("设置中下载订单模板并预检导入，重复订单可跳过", async
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "下载导入模板" }).click();
   expect((await download).suggestedFilename()).toBe("订单导入模板.xlsx");
-  await page.getByRole("radio", { name: "台账展示列" }).check();
+  await page.getByRole("radio", { name: "订单关键信息" }).check();
   await page.getByLabel("选择订单文件").setInputFiles({
     name: "历史订单.csv",
     mimeType: "text/csv",

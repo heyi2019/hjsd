@@ -7,6 +7,7 @@ import { renderLight } from "@fixtures/render";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { OrderImportPanel } from "@/settings/order-import/OrderImportPanel";
 import { useOrderImport } from "@/settings/order-import/useOrderImport";
+import * as downloads from "@/shared/api/download";
 import { api } from "@/shared/api/client";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
@@ -210,6 +211,40 @@ it("导入成功后迟到的旧历史请求不能覆盖新批次", async () => {
   expect(screen.getByRole("cell", { name: "新批次.csv" })).toBeInTheDocument();
 });
 
+it("同一文件连续预检只发一次请求，完成后允许重新预检", async () => {
+  const { result } = renderHook(() => useOrderImport());
+  act(() => result.current.changeFile(new File(["订单号"], "订单.csv")));
+  const post = vi.mocked(api.post).mockClear().mockResolvedValue({ data: { rows: [], detail_errors: [] } });
+  await act(async () => { await Promise.all([result.current.check(), result.current.check()]); });
+  expect(post).toHaveBeenCalledTimes(1);
+  await act(async () => result.current.check());
+  expect(post).toHaveBeenCalledTimes(2);
+});
+
+it("切换明细选项后只下载新选项生成的模板", async () => {
+  const download = vi.spyOn(downloads, "downloadBlob").mockImplementation(() => undefined);
+  try {
+    const { result } = renderHook(() => useOrderImport());
+    act(() => result.current.changeMode("details"));
+    act(() => result.current.changeSections(["events"]));
+    let finish!: () => void;
+    vi.mocked(api.get).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve({ data: new Blob(["events"]) } as never);
+    }) as never);
+    let first!: Promise<void>;
+    act(() => { first = result.current.download(); });
+    act(() => result.current.changeSections(["cashflows"]));
+    const file = new Blob(["cashflows"]);
+    vi.mocked(api.get).mockResolvedValueOnce({ data: file });
+    await act(async () => result.current.download());
+    await act(async () => { finish(); await first; });
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(download.mock.calls[0][0]).toBe(file);
+  } finally {
+    download.mockRestore();
+  }
+});
+
 it("订单导入模板同帧下载只发送一次并可重试", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   renderLight(<OrderImportPanel />, { user: "admin" });
@@ -273,7 +308,7 @@ it("已有订单可单独预检补库存，且不会附带明细导入", async (
   await ui.click(screen.getByRole("radio", { name: "带详情导入" }));
   await ui.click(screen.getByRole("checkbox", { name: "操作明细" }));
   await ui.click(screen.getByRole("radio", { name: "已有订单补库存" }));
-  expect(screen.getByRole("radio", { name: "台账展示列" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "订单关键信息" })).toBeChecked();
   expect(screen.queryByRole("checkbox", { name: "操作明细" })).not.toBeInTheDocument();
   await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "订单.csv", { type: "text/csv" }));
   await ui.click(screen.getByRole("button", { name: "预检文件" }));
@@ -289,7 +324,7 @@ it("订单导入展示预检错误并禁止执行，通过后显示实际写入�
   const row = { sheet: "主订单信息", row: 2, order_no: "DG0981", action: "error", errors: ["业务日期无效"], warnings: [] };
   vi.mocked(api.post)
     .mockResolvedValueOnce({ data: { rows: [row], available_sections: {}, selected_sections: [], detail_errors: [] } })
-    .mockResolvedValueOnce({ data: { rows: [{ ...row, action: "create", errors: [] }], available_sections: {}, selected_sections: [], detail_errors: [] } })
+    .mockResolvedValueOnce({ data: { numbering_token: "preview-numbers", rows: [{ ...row, action: "create", stock_no: "KU_00031", errors: [] }], available_sections: {}, selected_sections: [], detail_errors: [] } })
     .mockResolvedValueOnce({ data: { created: 1, updated: 0, skipped: 0, inventories_created: 0, events_created: 0, events_matched: 0, cashflows_created: 0, cashflows_matched: 0, cashflows_renumbered: [], rebates_created: 0, rebates_updated: 0 } });
   renderLight(<OrderImportPanel />, { user: "admin" });
   await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "订单.csv", { type: "text/csv" }));
@@ -297,9 +332,11 @@ it("订单导入展示预检错误并禁止执行，通过后显示实际写入�
   expect(await screen.findByText("业务日期无效")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
   await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  expect(await screen.findByText("KU_00031")).toBeVisible();
   await ui.click(await screen.findByRole("button", { name: "确认导入" }));
   expect(await screen.findByText(/新建 1.*更新 0.*跳过 0/)).toBeInTheDocument();
   expect(vi.mocked(api.post).mock.calls[2][0]).toBe("/order-imports/execute");
+  expect((vi.mocked(api.post).mock.calls[2][1] as FormData).get("numbering_token")).toBe("preview-numbers");
 });
 
 it("更改导入选项后，迟到的旧预检结果不能重新启用导入", async () => {
@@ -316,4 +353,29 @@ it("更改导入选项后，迟到的旧预检结果不能重新启用导入", a
   } }));
   expect(screen.queryByText("HS0981")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
+});
+
+it("预排编号变化后保留文件，重新预检并使用新编号确认一次", async () => {
+  const file = new File(["业务类型,回收价\n回收,100"], "入库.csv");
+  const preview = (number: string) => ({ data: {
+    numbering_token: number, rows: [{ sheet: "主订单信息", row: 2, order_no: number, action: "create", errors: [], warnings: [] }],
+    available_sections: {}, selected_sections: [], detail_errors: [],
+  } });
+  const post = vi.mocked(api.post).mockClear()
+    .mockResolvedValueOnce(preview("HS0001"))
+    .mockRejectedValueOnce({ isAxiosError: true, response: { status: 422, data: { message: "编号已变化，请重新预检" } } })
+    .mockResolvedValueOnce(preview("HS0002"))
+    .mockResolvedValueOnce({ data: { created: 1 } });
+  const { result } = renderHook(() => useOrderImport());
+  act(() => result.current.changeFile(file));
+  await act(() => result.current.check());
+  await act(() => result.current.execute());
+  expect(result.current.file).toBe(file);
+  expect(result.current.blocked).toBe(true);
+  expect(result.current.preview).toBeNull();
+  await act(() => result.current.check());
+  await act(async () => { await Promise.all([result.current.execute(), result.current.execute()]); });
+  expect(post).toHaveBeenCalledTimes(4);
+  expect((post.mock.calls[3][1] as FormData).get("numbering_token")).toBe("HS0002");
+  expect(result.current.result?.created).toBe(1);
 });

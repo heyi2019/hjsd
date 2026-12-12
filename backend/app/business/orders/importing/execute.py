@@ -26,7 +26,7 @@ from .operator_reference import resolve_operators
 from .ledger_finance import PRICE_COLUMNS, historical_finance
 from .historical_finance_write import create_historical_finance
 from .inventory import create_order_inventory, imports_inventory, inventory_entry_time, stock_number
-from .number_reservations import reserve_order_numbers, reserve_stock_numbers
+from .number_reservations import prepare_template_numbers, reserve_order_numbers, reserve_stock_numbers
 from .history.batches import record_import
 from .history.snapshot import capture_before
 from app.shared.form_field_rules import validate_business_responsible
@@ -37,23 +37,28 @@ from .reference_codes import resolve_new_account_references
 
 def execute_order_import(
     session: Session, tables: dict[str, ImportTable], *, existing: str,
-    sections: set[str], user: CurrentUser, file_name: str = "订单文件",
+    sections: set[str], user: CurrentUser, file_name: str = "订单文件", numbering_token: str | None = None,
 ) -> dict:
     # 一个文件作为一个工作单元；即使调用方捕获校验异常，已处理的行也不会残留。
     with session.begin_nested():
+        tables, planned = prepare_template_numbers(session, tables, sections)
+        if planned and planned != numbering_token:
+            raise Validation("订单号或库存编号已变化，请重新预检")
         main = tables["main"]
         numbers = [dict(zip(main.headers, row.values)).get("订单号", "").strip().upper() for row in main.rows]
         before = capture_before(session, numbers)
-        result = _execute_order_import(session, tables, existing=existing, sections=sections, user=user)
+        result = _execute_order_import(session, tables, existing=existing, sections=sections, user=user, generated=bool(planned))
         result["batch_id"] = record_import(session, before=before, result=result, file_name=file_name, user=user)
         return result
 
 
 def _execute_order_import(
     session: Session, tables: dict[str, ImportTable], *, existing: str,
-    sections: set[str], user: CurrentUser,
+    sections: set[str], user: CurrentUser, generated: bool = False,
 ) -> dict:
     preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user)
+    if generated and any(row["action"] in {"skip", "update", "inventory"} for row in preview["rows"]):
+        raise Validation("订单编号已被占用，请重新预检")
     if preview["detail_errors"] or any(row["errors"] for row in preview["rows"]):
         raise Validation("导入预检未通过，请修正后重试", details={"preview": preview})
     records = [dict(zip(tables["main"].headers, row.values)) for row in tables["main"].rows]
@@ -68,6 +73,8 @@ def _execute_order_import(
     # 先锁全部涉及的序列，再重新检查重号与权限，避免预检后被并发建单抢占。
     reserve_order_numbers(session, [row["order_no"] for row in preview["rows"] if row["action"] == "create"])
     preview = preview_order_import(session, tables, existing=existing, sections=sections, user=user)
+    if generated and any(row["action"] in {"skip", "update", "inventory"} for row in preview["rows"]):
+        raise Validation("订单编号已被占用，请重新预检")
     if preview["detail_errors"] or any(row["errors"] for row in preview["rows"]):
         raise Validation("导入期间订单状态发生变化，请重新预检", details={"preview": preview})
     created = updated = skipped = inventories_created = 0

@@ -23,10 +23,11 @@ export function OrderImportPanel() {
   return (
     <Card className="glass order-import-panel" title={<h2 className="ui-card-heading">订单导入<HelpHint label="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</HelpHint></h2>}>
       <div className="ui-stack">
+        <div>订单号和库存编号在预检时自动生成。回收填回收价，提号填提号价，代挂两项留空。已售订单填写售卖时间、售卖操作人和售出金额，代挂另填代挂利润。{mode === "details" && "明细表的主表行号填 2 即对应主表第 2 行。"}</div>
         <Space wrap>
           <span>导入范围：</span>
           <Radio.Group value={mode} disabled={executing || existing === "inventory"} onChange={(event) => changeMode(event.target.value)}>
-            <Radio value="ledger">台账展示列</Radio>
+            <Radio value="ledger">订单关键信息</Radio>
             <Radio value="details">带详情导入</Radio>
           </Radio.Group>
         </Space>
@@ -55,10 +56,11 @@ export function OrderImportPanel() {
         {preview && <>
           <Alert type={blocked ? "warning" : "info"} showIcon message={blocked ? "预检发现问题，请修正文件后重新预检" : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
           {preview.detail_errors.map((item, index) => <Alert key={`${item.sheet}-${item.row}-${index}`} type="error" message={`${item.sheet}${item.row ? ` 第 ${item.row} 行` : ""}：${item.message}`} />)}
-          <DataTable<ImportRow> h5Summary={["position", "order_no", "action", "issues"]}
+          <DataTable<ImportRow> h5Summary={["position", "order_no", "stock_no", "action", "issues"]}
             size="small" rowKey={(row) => `${row.sheet}-${row.row}`} rows={preview.rows} page={1} pageSize={20} total={preview.rows.length} onPageChange={() => undefined} scroll={{ x: 700 }} columns={[
             { title: "位置", key: "position", render: (_, row) => `${row.sheet} 第 ${row.row} 行` },
             { title: "订单号", dataIndex: "order_no" },
+            { title: "库存编号", dataIndex: "stock_no", render: (value) => value || "—" },
             { title: "处理", key: "action", render: (_, row) => ACTION_LABEL[row.action] },
             { title: "问题与提示", key: "issues", render: (_, row) => <Space direction="vertical" size={4}>{row.errors.map((item, i) => <Typography.Text type="danger" key={`e${i}`}>{item}</Typography.Text>)}{row.warnings.map((item, i) => <Typography.Text type="secondary" key={`w${i}`}>{item}</Typography.Text>)}</Space> },
           ]} />

@@ -8,12 +8,14 @@ export interface ImportRow {
   sheet: string;
   row: number;
   order_no: string;
+  stock_no?: string | null;
   action: "create" | "update" | "inventory" | "skip" | "error";
   errors: string[];
   warnings: string[];
 }
 
 export interface ImportPreview {
+  numbering_token?: string | null;
   rows: ImportRow[];
   available_sections: Record<string, number>;
   selected_sections: ImportSection[];
@@ -50,9 +52,10 @@ export interface ImportHistory {
   reason: string | null;
 }
 
-function importForm(file: File, existing: ExistingOrderAction, sections: ImportSection[]): FormData {
+function importForm(file: File, existing: ExistingOrderAction, sections: ImportSection[], numberingToken?: string | null): FormData {
   const form = new FormData();
   form.append("file", file);
+  if (numberingToken) form.append("numbering_token", numberingToken);
   form.append("existing", existing);
   for (const section of sections) form.append("sections", section);
   return form;
@@ -69,6 +72,6 @@ export const orderImportApi = {
   },
   preview: (file: File, existing: ExistingOrderAction, sections: ImportSection[]) =>
     api.post<ImportPreview>("/order-imports/preview", importForm(file, existing, sections)).then((response) => response.data),
-  execute: (file: File, existing: ExistingOrderAction, sections: ImportSection[]) =>
-    api.post<ImportResult>("/order-imports/execute", importForm(file, existing, sections), { timeout: 120_000 }).then((response) => response.data),
+  execute: (file: File, existing: ExistingOrderAction, sections: ImportSection[], numberingToken?: string | null) =>
+    api.post<ImportResult>("/order-imports/execute", importForm(file, existing, sections, numberingToken), { timeout: 120_000 }).then((response) => response.data),
 };

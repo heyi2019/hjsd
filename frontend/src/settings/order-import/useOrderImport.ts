@@ -32,6 +32,8 @@ export function useOrderImport() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [revertingId, setRevertingId] = useState<number | null>(null);
   const busy = useRef(false);
+  const checking = useRef(false);
+  const downloadRequest = useLatestRequest();
   const downloadingRef = useRef(false);
   const request = useLatestRequest();
   const historyRequest = useLatestRequest();
@@ -81,28 +83,40 @@ export function useOrderImport() {
 
   function invalidate() {
     request.invalidate();
+    checking.current = false;
     setPreview(null);
     setResult(null);
     setError("");
     setPreviewing(false);
   }
 
+  function invalidateTemplate() {
+    downloadRequest.invalidate();
+    downloadingRef.current = false;
+    setDownloading(false);
+  }
+
   async function download() {
-    if (downloadingRef.current) return;
+    if (!mounted.current || downloadingRef.current) return;
+    const token = downloadRequest.start();
     downloadingRef.current = true;
     setDownloading(true);
     try {
-      downloadBlob(await orderImportApi.template(selected), "订单导入模板.xlsx");
+      const file = await orderImportApi.template(selected);
+      if (downloadRequest.isCurrent(token)) downloadBlob(file, "订单导入模板.xlsx");
     } catch (cause) {
-      setError(importError(cause).message);
+      if (downloadRequest.isCurrent(token)) setError(importError(cause).message);
     } finally {
-      downloadingRef.current = false;
-      setDownloading(false);
+      if (downloadRequest.isCurrent(token)) {
+        downloadingRef.current = false;
+        setDownloading(false);
+      }
     }
   }
 
   async function check() {
-    if (!file || busy.current) return;
+    if (!file || busy.current || checking.current) return;
+    checking.current = true;
     const token = request.start();
     setPreview(null);
     setResult(null);
@@ -114,38 +128,49 @@ export function useOrderImport() {
     } catch (cause) {
       if (request.isCurrent(token)) setError(importError(cause).message);
     } finally {
-      if (request.isCurrent(token)) setPreviewing(false);
+      if (request.isCurrent(token)) {
+        checking.current = false;
+        setPreviewing(false);
+      }
     }
   }
 
   async function execute() {
-    if (!file || !preview || busy.current || preview.detail_errors.length || preview.rows.some((row) => row.errors.length)) return;
+    if (!file || !preview || busy.current || checking.current || preview.detail_errors.length || preview.rows.some((row) => row.errors.length)) return;
     busy.current = true;
     setExecuting(true);
     setError("");
     try {
-      const data = await orderImportApi.execute(file, existing, selected);
+      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token);
+      if (!mounted.current) return;
       setResult(data);
       setPreview(null);
       await refreshHistory();
     } catch (cause) {
+      if (!mounted.current) return;
       const failure = importError(cause);
       setError(failure.message);
-      if (failure.preview) setPreview(failure.preview);
+      if (preview.numbering_token && axios.isAxiosError(cause) && cause.response?.status === 422) {
+        setPreview(null);
+      } else if (failure.preview) {
+        setPreview(failure.preview);
+      }
     } finally {
       busy.current = false;
-      setExecuting(false);
+      if (mounted.current) setExecuting(false);
     }
   }
 
   const blocked = !preview || preview.detail_errors.length > 0 || preview.rows.some((row) => row.errors.length > 0);
   function changeMode(value: "ledger" | "details") {
     invalidate();
+    invalidateTemplate();
     setMode(value);
   }
 
   function changeSections(value: ImportSection[]) {
     invalidate();
+    invalidateTemplate();
     setSections(value);
   }
 
@@ -153,6 +178,7 @@ export function useOrderImport() {
     invalidate();
     setExisting(value);
     if (value === "inventory") {
+      invalidateTemplate();
       setMode("ledger");
       setSections([]);
     }

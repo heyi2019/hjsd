@@ -23,6 +23,7 @@ from ..ledger_finance import FINANCE_COLUMNS, PRICE_COLUMNS, historical_finance
 from ..inventory import imports_inventory, inventory_entry_time, stock_number, verify_existing_order
 from ..ledger_reference import reference_errors, reference_labels
 from ..parser import ImportTable
+from ..number_reservations import prepare_template_numbers
 from .data import load_preview_data
 from .details import SECTION_LABELS, detail_import_warnings, preview_details
 from .financial import validate_financial_details
@@ -47,6 +48,12 @@ def preview_order_import(
 ) -> dict:
     if existing not in {"skip", "update", "inventory"} or sections - _SECTIONS:
         raise Validation("导入选项无效")
+    if existing == "inventory" and "订单号" not in tables["main"].headers:
+        raise Validation("已有订单补库存需要提供订单号，请使用已有订单台账")
+    tables, numbering_token = prepare_template_numbers(session, tables, sections)
+    has_financial_details = any(
+        key not in tables or tables[key].rows for key in sections & {"events", "cashflows", "rebates"}
+    )
     main = tables["main"]
     update_only_fields = _UPDATE_ONLY_FIELDS.intersection(main.headers)
     finance_mode = bool(PRICE_COLUMNS.intersection(main.headers))
@@ -121,6 +128,8 @@ def preview_order_import(
             errors.append("订单号应为 HS、TH 或 DG 加至少四位数字，且编号不能为零")
         if frequency[number] > 1:
             errors.append("文件中订单号重复")
+        if numbering_token and number in data.all_existing:
+            errors.append("自动生成的订单号已被占用，请重新预检")
         if number in data.all_existing and number not in data.visible_existing:
             errors.append("订单编号冲突或无权处理")
         elif number in data.all_existing and existing in {"update", "inventory"} and not user.has(PERM_ORDER_UPDATE):
@@ -204,7 +213,7 @@ def preview_order_import(
                 if finance is not None:
                     if action == "update":
                         errors.append("已有订单不能通过主表重复生成资金流水，请跳过或使用资金明细核对")
-                    if action != "inventory" and sections.intersection({"events", "cashflows", "rebates"}):
+                    if action != "inventory" and has_financial_details:
                         errors.append("主表自动生成流水不能与操作、资金或返点明细同时导入")
                     if record.get("售卖操作人", "").strip() and finance.sale_amount is None:
                         errors.append("填写售卖操作人时须填写售出金额和售卖时间")
@@ -235,6 +244,7 @@ def preview_order_import(
             "sheet": source.sheet,
             "row": source.row,
             "order_no": number,
+            "stock_no": record.get("库存编号") or None,
             "action": "error" if errors else action,
             "errors": errors,
             "warnings": warnings,
@@ -247,7 +257,7 @@ def preview_order_import(
     if inventory_mode:
         validate_inventory_duplicates(session, results, records, resolve_reference)
     validate_financial_details(tables, records, sections, actions, detail_errors)
-    return {"rows": results, "available_sections": available, "selected_sections": sorted(sections), "detail_errors": detail_errors}
+    return {"numbering_token": numbering_token, "rows": results, "available_sections": available, "selected_sections": sorted(sections), "detail_errors": detail_errors}
 
 
 def _validate_new_references(

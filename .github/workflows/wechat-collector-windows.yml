@@ -70,6 +70,12 @@ jobs:
           python desktop/customers/wechat_collector/check_windows_binaries.py $wxkit $decoder
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $app)) { throw '安装后组件检查失败' }
           if (-not (Get-ChildItem -LiteralPath (Join-Path $installDir '_internal/av.libs') -Filter 'avcodec*.dll')) { throw '安装后缺少图片解码组件' }
+      - name: Verify browser launch and authorization page
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP 'wechat-collector-smoke/宜游轩微信采集助手.exe'
+          python desktop/customers/wechat_collector/windows_browser_smoke.py $app
+          if ($LASTEXITCODE -ne 0) { throw '网页唤起或授权页检查失败' }
       - name: Upload test package
         uses: actions/upload-artifact@v4
         with:

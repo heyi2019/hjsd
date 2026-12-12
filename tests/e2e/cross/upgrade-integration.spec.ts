@@ -1006,6 +1006,8 @@ test.describe("手机代挂退款链路", () => {
     const sold = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/stock-sale`) && r.request().method() === "POST");
     await sale.getByRole("button", { name: "确认售出" }).tap();
     expect((await sold).status()).toBe(201);
+    await expect(sale).toBeHidden();
+    await expect(inventory).toBeHidden();
 
     await page.goto(`/#/business/ledger/${order.id}`);
     const detail = page.getByRole("tabpanel", { name: "订单台账" });
@@ -1115,6 +1117,8 @@ test.describe("手机回收分期退款链路", () => {
     const soldResponse = await sold;
     expect(soldResponse.status()).toBe(201);
     const installment = await soldResponse.json();
+    await expect(sale).toBeHidden();
+    await expect(inventory).toBeHidden();
     await page.goto("/#/business/collections");
     await page.getByRole("button", { name: installment.inst_no, exact: true }).tap();
     const drawer = page.getByRole("dialog", { name: "合约详情" });

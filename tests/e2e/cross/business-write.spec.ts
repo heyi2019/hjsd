@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { fillOrderAccount } from "../support/order-account";
 import { orderParticipant } from "../support/order-participant";
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
@@ -758,3 +759,107 @@ test("售出部分退款回库后再次取消入库按买入流水处理", async
   expect(flows.items.map((flow: { direction: string; amount: string }) => `${flow.direction}:${flow.amount}`).sort())
     .toEqual(["IN:100.00", "IN:200.00", "OUT:100.00", "OUT:50.00"]);
 });
+
+function importWorkbook(sheets: Record<string, (string | number)[][]>) {
+  return execFileSync(process.env.ERP_E2E_PYTHON ?? "python3", ["-c", `
+import json, sys
+from openpyxl import Workbook
+book = Workbook()
+book.remove(book.active)
+for title, rows in json.load(sys.stdin).items():
+    sheet = book.create_sheet(title)
+    for row in rows:
+        sheet.append(row)
+book.save(sys.stdout.buffer)
+`], { input: JSON.stringify(sheets), timeout: 30000 });
+}
+
+for (const section of ["订单详情", "操作明细", "资金明细", "返点明细"] as const) {
+  test(`订单导入编辑${section}后核对凭证和撤回规则`, async ({ page, request }) => {
+    test.setTimeout(60000);
+    page.setDefaultTimeout(15000);
+    const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
+    async function read(path: string) {
+      const response = await request.get(base + path, { headers: { "X-Dev-User": "admin" } });
+      expect(response.ok()).toBeTruthy();
+      return response.json();
+    }
+    const number = (await read("/sequences")).find((seq: { prefix: string }) => seq.prefix === "DG").next_number;
+    const pool = (await read("/pools")).find((p: { is_default: boolean }) => p.is_default);
+    const detail = section === "订单详情";
+    const sheets: Record<string, (string | number)[][]> = {
+      主订单信息: detail
+        ? [["业务类型", "入库操作人", "入库时间", "回收价", "提号价"], ["代挂", "admin", "2026-10-17", "", ""]]
+        : [["订单号", "业务类型", "入库时间", "入库操作人"], [number, "代挂", "2026-10-17", "admin"]],
+    };
+    if (detail) sheets["详情信息"] = [[], [], ["主表行号", "订单备注"], [2, "原备注"]];
+    if (section === "操作明细") sheets[section] = [
+      ["订单号", "事件号", "动作", "运营动作", "动作时间", "运营详情(JSON)", "备注"],
+      [number, `${number}-EV-OPERATE-01`, "运营", "寄售", "2026-10-18", '{"consignment_platforms":["千寻"]}', "原备注"],
+    ];
+    if (section === "资金明细") sheets[section] = [
+      ["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "备注"],
+      [number, "SR00975", "OTHER", "收入", "25.75", "2026-10-18", pool.code, "OTHER_INCOME", "MANUAL", "原备注"],
+    ];
+    if (section === "返点明细") sheets[section] = [
+      ["订单号", "返点单号", "返点类型", "返点金额", "收到日期", "资金账户编码", "备注"],
+      [number, `${number}-RB01`, "卖号返点", "25.75", "2026-10-18", pool.code, "原备注"],
+    ];
+    const fileName = `${section}-${number}.xlsx`;
+    const note = `${section}已核对`;
+    await page.goto("/#/settings");
+    await page.getByRole("tab", { name: "订单导入" }).click();
+    await page.getByRole("radio", { name: "带详情导入" }).check();
+    const checkbox = page.getByRole("checkbox", { name: section });
+    await checkbox.click();
+    await expect(checkbox).toBeChecked();
+    await page.getByLabel("选择订单文件").setInputFiles({
+      name: fileName, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: importWorkbook(sheets),
+    });
+    await page.getByRole("button", { name: "预检文件" }).click();
+    await page.getByRole("button", { name: detail ? "编辑详情" : `编辑${section}` }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel(detail ? "订单备注" : "备注").fill(note);
+    if (!detail) {
+      const dateField = section === "操作明细" ? "动作时间" : section === "资金明细" ? "时间" : "收到日期";
+      await dialog.getByLabel(dateField, { exact: true }).fill("2026-10-19");
+    }
+    await dialog.getByRole("button", { name: "保存并重新预检" }).click();
+    await expect(page.getByText(note, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "确认导入" }).click();
+    await expect(page.getByText(/导入完成：新建 1/)).toBeVisible();
+    const orders = await read(`/orders?keyword=${number}`);
+    expect(orders.items).toHaveLength(1);
+    const order = await read(`/orders/${orders.items[0].id}`);
+    const flows = await read(`/cashflows?order_id=${order.id}`);
+    if (detail) expect(order.note).toBe(note);
+    if (section === "操作明细") expect(order.events).toEqual([expect.objectContaining({ note, occurred_on: "2026-10-19" })]);
+    if (section === "资金明细" || section === "返点明细") {
+      expect(flows.items).toHaveLength(1);
+      expect(Number(flows.items[0].amount)).toBe(25.75);
+      expect(flows.items[0].occurred_on).toBe("2026-10-19");
+      if (section === "资金明细") expect(flows.items[0].note).toBe(note);
+      else expect(await read(`/rebates?source_order_id=${order.id}`)).toEqual([expect.objectContaining({ note, collected_on: "2026-10-19" })]);
+    } else expect(flows.items).toHaveLength(0);
+    const batch = page.getByRole("row").filter({ hasText: fileName });
+    if (section === "返点明细") {
+      await expect(batch).toContainText("返点登记不能删除或撤回");
+      await expect(batch.getByRole("button", { name: "撤回" })).toHaveCount(0);
+      const history = await read("/order-imports/history");
+      const entry = history.find((item: { file_name: string }) => item.file_name === fileName);
+      expect(entry.reversible).toBe(false);
+      const rejected = await request.post(`${base}/order-imports/history/${entry.id}/revert`, {
+        headers: { "X-Dev-User": "admin" },
+      });
+      expect(rejected.status()).toBe(422);
+      expect((await read(`/cashflows?order_id=${order.id}`)).items).toHaveLength(1);
+      expect(await read(`/rebates?source_order_id=${order.id}`)).toHaveLength(1);
+      return;
+    }
+    await batch.getByRole("button", { name: "撤回" }).click();
+    await page.getByRole("button", { name: "确认撤回" }).click();
+    await expect(batch).toContainText("已撤回");
+    expect((await read(`/orders?keyword=${number}`)).items).toHaveLength(0);
+  });
+}

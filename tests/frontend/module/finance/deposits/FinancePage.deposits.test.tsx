@@ -738,6 +738,8 @@ describe("FinancePage：押金操作", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     const row = screen.getByText("CP0016").closest("tr") as HTMLElement;
+    expect(screen.getByRole("columnheader", { name: "登记人" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "操作记录" })).toBeInTheDocument();
     expect(row).toHaveTextContent(/释放 SR00001.*管理员/);
     expect(row).toHaveTextContent(/释放 SR00002.*财务/);
     expect(row).toHaveTextContent(/损失 ZC00003.*管理员、财务/);

@@ -32,9 +32,9 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     { title: "已损失", dataIndex: "lost_amount", align: "right", render: (v: string | null | undefined) => <MoneyText value={v} /> },
     { title: "剩余", key: "remaining", align: "right", render: (_v, row) => (<MoneyText value={row.remaining_amount} />) },
     { title: "状态", dataIndex: "status", width: 110, render: (v: string) => <StatusTag status={v} optionSet="DEPOSIT_STATUS" /> },
-    { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
+    { title: "登记人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     {
-      title: "动作操作人",
+      title: "操作记录",
       key: "operation_operators",
       render: (_v, row) => {
         const history = row.action_history ?? [];
@@ -42,7 +42,8 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
         const otherOperations = (row.operation_operators ?? [])
           .filter((operation) => !history.length || !["CREATE", "RELEASE", "LOSS", "CANCEL"].includes(operation.operation_key))
           .map((operation) => `${OPERATION_LABEL[operation.operation_key] ?? operation.operation_key}：${operatorNamesById(operation.operator_user_ids, employeeNames)}`);
-        return [...actions, ...otherOperations].join("；") || "—";
+        const entries = [...actions, ...otherOperations];
+        return entries.length ? entries.map((entry, index) => <div key={index}>{entry}</div>) : "—";
       },
     },
     {
@@ -92,6 +93,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     >
       <ErrorBanner error={depositsError} onRetry={() => void reloadDeposits()} retrying={depositsLoading} />
       <DataTable<Deposit>
+        className="finance-deposit-records"
         h5Summary={["ledger_type", "status", "counterparty", "customer", "remaining"]}
         columns={arrangeDepositColumns(depositColumns).filter((column) => column.key !== "actions" || can("deposit.post"))}
         rows={depositsUnavailable ? [] : deposits}

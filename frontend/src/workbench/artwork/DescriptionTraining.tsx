@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Alert, Card, Input, Pagination, Tag } from "antd";
-import { PermissionButton } from "@/shared/ui";
+import { Alert, Card, Input, Pagination } from "antd";
+import { PermissionButton, StatusTag } from "@/shared/ui";
 import { artworkWrite, type DescriptionSample } from "@/shared/api/artwork.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
@@ -84,7 +84,7 @@ export function DescriptionTraining() {
       {data?.total === 0 && <p>暂无样本，当前使用默认版式。</p>}
       {data?.items.map(row => <article className="art-training-row" key={row.id}>
         <details>
-          <summary>#{row.id} · {row.created_by}　<Tag color={row.enabled ? "green" : "default"}>{row.enabled ? "已启用" : "已停用"}</Tag>
+          <summary>#{row.id} · {row.created_by}　<StatusTag status={row.enabled ? "ACTIVE" : "DISABLED"} label={row.enabled ? "已启用" : "已停用"} color={row.enabled ? "green" : "default"} />
             {row.model.order.map(key => (row.model.marks[key] ?? "") + key).join(" → ")}</summary>
           <p>分隔符 {Object.values(row.model.separators).map(s => "「" + s + "」").join(" ") || "沿用默认"}</p>
           <div className="art-training-pair"><div><strong>原文</strong><p>{row.original}</p></div>

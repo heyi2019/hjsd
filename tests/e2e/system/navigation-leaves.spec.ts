@@ -367,7 +367,7 @@ test.describe("手机浏览", () => {
       const tabs = main.getByRole("tablist").first().getByRole("tab");
       await expect(tabs.first()).toHaveText(first);
       const labels = await tabs.allTextContents();
-      if (route === "customers") expect(labels).toContain("微信线索");
+      if (route === "customers") expect(labels).not.toContain("微信线索");
       if (route === "funds") expect(labels).toContain("工资发放");
       for (const [index, label] of labels.entries()) {
         await test.step(label, async () => {
@@ -387,11 +387,15 @@ test.describe("手机浏览", () => {
             });
             return stable && count === deferredResize;
           }).toBe(true);
-          if (label === "微信线索") await expect(panel.getByText(/请在电脑端.*连接微信/)).toBeVisible();
           expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), label).toBeLessThanOrEqual(1);
         });
       }
     }
+    await page.goto("/#/workbench/acquisition");
+    await expect(page.getByRole("region", { name: "AI获客分析" })).toBeVisible();
+    await expect(page.getByText(/请在电脑端.*连接微信/)).toBeVisible();
+    await page.getByRole("link", { name: /返回工作台/ }).tap();
+    await expect(page).toHaveURL(/#\/workbench$/);
     expect(errors).toEqual([]);
   });
 

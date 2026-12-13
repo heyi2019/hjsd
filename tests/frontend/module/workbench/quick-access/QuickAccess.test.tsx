@@ -57,7 +57,7 @@ describe("QuickAccess 快捷入口", () => {
       fireEvent.click(screen.getByRole("button", { name: "AI描述" }));
       expect(onWorkbenchNavigate).toHaveBeenCalledWith("/workbench/artwork/describe");
       expect(screen.queryByRole("button", { name: "AI 找号" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "AI 获客分析" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "AI获客分析" })).not.toBeInTheDocument();
     } finally {
       ROLE_PERMISSIONS.viewer = prior;
     }
@@ -66,8 +66,8 @@ describe("QuickAccess 快捷入口", () => {
   it("仅有微信查看权限也能从工具进入 AI 获客分析", async () => {
     const onWorkbenchNavigate = vi.fn();
     renderLight(<QuickAccess onWorkbenchNavigate={onWorkbenchNavigate} />, { user: "viewer" });
-    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "AI 获客分析" }));
-    expect(onWorkbenchNavigate).toHaveBeenCalledWith("/customers/wechat");
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "AI获客分析" }));
+    expect(onWorkbenchNavigate).toHaveBeenCalledWith("/workbench/acquisition");
     expect(screen.queryByRole("button", { name: "AI 找号" })).not.toBeInTheDocument();
   });
 

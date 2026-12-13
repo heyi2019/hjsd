@@ -192,7 +192,7 @@ with tempfile.TemporaryDirectory(prefix='wechat-e2e-sync-') as folder:
 `;
   const raw = execFileSync(process.env.ERP_E2E_PYTHON ?? "python3", ["-c", script], { encoding: "utf8" });
   expect(JSON.parse(raw).id).toBeGreaterThan(0);
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   const row = page.getByRole("row").filter({ hasText: "助手同步测试客户" });
   await row.getByRole("button", { name: "查看聊天" }).click();
   await expect(page.getByRole("dialog").getByText("合成助手同步：咨询长期合作")).toBeVisible();
@@ -214,7 +214,7 @@ test("同步历史显示持久化的会话范围和失败类别", async ({ page,
     expected_status: "PENDING", status: "PARTIAL", submitted_count: 2, first_message_at: 100, last_message_at: 200, error_code: "ATTACHMENT_INCOMPLETE",
   } });
   expect(updated.status(), await updated.text()).toBe(200);
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   const history = page.getByRole("region", { name: "同步历史" });
   await history.getByRole("button", { name: "查看同步历史" }).click();
   await expect(history).toContainText("同步历史客户");
@@ -239,15 +239,15 @@ test("真实微信会话展示原文并将交易群关联多个客户", async ({
   const conversation = await imported.json();
 
   await page.goto("/#/workbench");
-  const card = page.getByRole("button", { name: "AI 获客分析" });
+  const card = page.getByRole("button", { name: "AI获客分析" });
   const toolGroup = page.getByRole("region", { name: "工具" });
   const cardBox = await card.boundingBox();
   const groupBox = await toolGroup.boundingBox();
   expect(cardBox).not.toBeNull(); expect(groupBox).not.toBeNull();
   expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(groupBox!.y + groupBox!.height);
   await card.click();
-  await expect(page).toHaveURL(/#\/customers\/wechat/);
-  await expect(page.getByRole("tab", { name: "微信线索" })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/#\/workbench\/acquisition/);
+  await expect(page.getByRole("region", { name: "AI获客分析" })).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: "微信联测交易群" });
   await expect(row).toContainText("待关联");
   await row.getByRole("button", { name: "查看聊天" }).click();
@@ -292,14 +292,14 @@ test("真实微信会话展示原文并将交易群关联多个客户", async ({
   await expect(reopenedMenu.getByText("微信联测客户乙", { exact: false })).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
   await page.reload();
-  await page.getByRole("tab", { name: "微信线索" }).click();
+  await expect(page.getByRole("heading", { name: "AI获客分析" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "微信联测交易群" })).toContainText("已关联 2 位客户");
   for (const customerId of customerIds) {
     await page.goto(`/#/customers?customer_id=${customerId}`);
     const customerDialog = page.getByRole("dialog");
     await customerDialog.getByRole("button", { name: "查看关联微信" }).click();
-    await expect(page).toHaveURL(new RegExp(`#/customers/wechat\\?customer_id=${customerId}$`));
-    await expect(page.getByRole("tab", { name: "微信线索" })).toHaveAttribute("aria-selected", "true");
+    await expect(page).toHaveURL(new RegExp(`#/workbench/acquisition\\?customer_id=${customerId}$`));
+    await expect(page.getByRole("region", { name: "AI获客分析" })).toBeVisible();
     const relatedRow = page.getByRole("row").filter({ hasText: "微信联测交易群" });
     await expect(relatedRow).toBeVisible();
     await relatedRow.getByRole("button", { name: "查看聊天" }).click();
@@ -329,7 +329,7 @@ test("交易群关联客户不在搜索结果时仍显示名称", async ({ page,
     searched += 1;
     await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
   });
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   await page.getByRole("row").filter({ hasText: "关联显示交易群" }).getByRole("button", { name: "查看聊天" }).click();
   const dialog = page.getByRole("dialog");
   const selector = dialog.getByRole("combobox", { name: "关联客户" }).locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]");
@@ -344,7 +344,7 @@ test("长会话默认先显示最新消息", async ({ page, request }) => {
       sender: "测试客户", kind: "text", content: `合成消息-${i}` })),
   } });
   expect(imported.status(), await imported.text()).toBe(201);
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   await page.getByRole("row").filter({ hasText: "最新消息测试" }).getByRole("button", { name: "查看聊天" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("最新消息在前")).toBeVisible();
@@ -387,7 +387,7 @@ test("会话分析结果可通过页面导出", async ({ page, request }) => {
   expect(imported.status(), await imported.text()).toBe(201);
   const conversation = await imported.json();
   seedSyntheticAnalyses([{ conversation_id: conversation.id, message_id: conversation.message_ids["1"], lead: { business_types: ["COOP"], intention: "HIGH" } }]);
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   await page.getByRole("row").filter({ hasText: "分析导出会话" }).getByRole("button", { name: "查看聊天" }).click();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("dialog").getByRole("button", { name: "导出分析 JSON" }).click();
@@ -415,7 +415,10 @@ test("真实私信会话可查看并关联客户", async ({ page, request }) => 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await navItem(page, "客户中心").click();
-  await page.getByRole("tab", { name: "微信线索" }).click();
+  await expect(page.getByRole("tab", { name: "客户档案" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "微信线索" })).toHaveCount(0);
+  await page.goto("/#/customers/wechat");
+  await expect(page).toHaveURL(/#\/workbench\/acquisition/);
   const row = page.getByRole("row").filter({ hasText: "微信联测私信" });
   await row.getByRole("button", { name: "查看聊天" }).click();
   const dialog = page.getByRole("dialog");
@@ -449,7 +452,7 @@ test("只有微信查看权限时工具区单卡完整显示并可进入", async
   await page.addInitScript(() => localStorage.setItem("hj.dev-user", "viewer"));
   await page.goto("/#/workbench");
   const tools = page.getByRole("region", { name: "工具" });
-  const card = tools.getByRole("button", { name: "AI 获客分析" });
+  const card = tools.getByRole("button", { name: "AI获客分析" });
   await expect(card).toBeVisible();
   await expect(tools.getByRole("button", { name: "AI 找号" })).toHaveCount(0);
   const cardBox = await card.boundingBox();
@@ -457,8 +460,8 @@ test("只有微信查看权限时工具区单卡完整显示并可进入", async
   expect(cardBox).not.toBeNull(); expect(groupBox).not.toBeNull();
   expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(groupBox!.y + groupBox!.height);
   await card.click();
-  await expect(page).toHaveURL(/#\/customers\/wechat/);
-  await expect(page.getByRole("tab", { name: "微信线索" })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/#\/workbench\/acquisition/);
+  await expect(page.getByRole("region", { name: "AI获客分析" })).toBeVisible();
 });
 
 test("真实接口按业务类型和合作意向筛选，待确认与未分析分开呈现", async ({ page, request }) => {
@@ -487,7 +490,7 @@ test("真实接口按业务类型和合作意向筛选，待确认与未分析�
   } });
   expect(afterAnalysis.status(), await afterAnalysis.text()).toBe(201);
 
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   await page.getByRole("button", { name: "筛选说明" }).hover();
   await expect(page.getByRole("tooltip")).toContainText("群聊分析反映会话内容，不能直接认定每位关联客户的意向");
   const high = page.getByRole("row").filter({ hasText: fixtures[0].name });
@@ -542,7 +545,7 @@ test("聊天关键词和最近沟通日期组合筛选并用于批量选择", as
     } });
     expect(response.status(), await response.text()).toBe(201);
   }
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   const row = (name: string) => page.getByRole("row").filter({ hasText: name });
   await page.getByRole("textbox", { name: "搜索会话" }).fill("沟通筛选");
   await page.getByRole("textbox", { name: "搜索聊天内容" }).fill("采购%渠道");
@@ -626,7 +629,7 @@ test("获客规则可保存并用于筛选，停用和改名不改写历史分�
   seedSyntheticAnalyses([{ conversation_id: conversation.id, message_id: conversation.message_ids["rule-message"], lead: {
     business_types: ["BULK_E2E"], business_type_labels: { BULK_E2E: "团购合作" }, intention: "HIGH", demand: null, follow_up: null,
   } }]);
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   await page.getByRole("button", { name: "更多筛选" }).click();
   await page.getByRole("combobox", { name: "业务类型" }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("团购合作", { exact: true }).click();
@@ -641,7 +644,7 @@ test("获客规则可保存并用于筛选，停用和改名不改写历史分�
   const stopped = await stopSave;
   expect(stopped.status(), await stopped.text()).toBe(200);
   expect((await stopped.json()).business_types).toContainEqual({ code: "BULK_E2E", label: "团购合作新名", enabled: false, keywords: ["团购", "批量"] });
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   await page.getByRole("button", { name: "更多筛选" }).click();
   await page.getByRole("combobox", { name: "业务类型" }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("团购合作新名（已停用）", { exact: true }).click();
@@ -664,7 +667,7 @@ test("采集助手有效期在 AI 获客设置中保存且网页提供启动入�
   await page.getByRole("tab", { name: "AI 配置", exact: true }).click();
   await page.getByRole("tab", { name: "AI 获客", exact: true }).click();
   await expect(page.getByRole("spinbutton", { name: "采集助手登录有效期（小时）" })).toHaveValue("36");
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   await expect(page.getByRole("button", { name: "连接微信", exact: true })).toBeVisible();
 });
 
@@ -785,7 +788,7 @@ window.stop_web_bridge(); window.destroy(); folder.cleanup()
         original.call(this);
       };
     });
-    await page.goto("/#/customers/wechat");
+    await page.goto("/#/workbench/acquisition");
     await page.getByRole("button", { name: "连接微信", exact: true }).click();
     await expect(page.getByText("助手已连接")).toBeVisible();
     expect(launches).toBe(1);
@@ -804,7 +807,7 @@ window.stop_web_bridge(); window.destroy(); folder.cleanup()
 });
 
 test("网页提供可下载的 Mac 和 Windows 采集助手安装包", async ({ page, request }) => {
-  await page.goto("/#/customers/wechat");
+  await page.goto("/#/workbench/acquisition");
   await page.getByRole("button", { name: "下载采集助手" }).click();
   await expect(page.getByRole("link", { name: "Mac（Apple 芯片）" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Windows（64 位）" })).toBeVisible();

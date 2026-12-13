@@ -4,6 +4,7 @@ from datetime import timedelta
 from secrets import compare_digest, token_urlsafe
 from typing import Annotated, Literal
 
+from fastapi.responses import FileResponse
 from fastapi import APIRouter, Depends, Header
 from pydantic import Field
 from sqlalchemy import select
@@ -48,7 +49,7 @@ def find_device(db: Session, token: str):
     return device
 
 
-@router.post("/pair")
+@router.post("/pair", response_model=dict[str, str])
 def pair(db: DB, payload: Pair):
     device = find_device(db, payload.code)
     if not device.pair_until or device.pair_until <= now_second():
@@ -73,12 +74,12 @@ def authenticated(db: DB, x_artwork_device: Annotated[str, Header()]):
 Device = Annotated[int, Depends(authenticated)]
 
 
-@router.post("/claim")
+@router.post("/claim", response_model=dict[str, object])
 def claim(db: DB, device: Device):
     return {"job": dispatch.claim(db, device)}
 
 
-@router.get("/jobs/{job_id}/assets/{asset_id}")
+@router.get("/jobs/{job_id}/assets/{asset_id}", response_class=FileResponse)
 def picture(db: DB, job_id: int, asset_id: int, device: Device, token: Lease):
     job = dispatch.lease(db, device, job_id, token)
     if asset_id not in job.inputs:
@@ -86,7 +87,7 @@ def picture(db: DB, job_id: int, asset_id: int, device: Device, token: Lease):
     return assets.content(db.get(ArtworkAsset, asset_id))
 
 
-@router.post("/jobs/{job_id}/references")
+@router.post("/jobs/{job_id}/references", response_model=dict[str, object])
 def styles(db: DB, job_id: int, device: Device, token: Lease, count: int):
     job = dispatch.lease(db, device, job_id, token)
     if job.kind not in ("GENERATE", "DESCRIBE"):
@@ -94,14 +95,14 @@ def styles(db: DB, job_id: int, device: Device, token: Lease, count: int):
     return dispatch.references(db, job, count)
 
 
-@router.post("/jobs/{job_id}/calls")
+@router.post("/jobs/{job_id}/calls", response_model=dict[str, int])
 def report(db: DB, job_id: int, device: Device, token: Lease, payload: Call):
     job = dispatch.lease(db, device, job_id, token)
     dispatch.report(db, job, **payload.model_dump())
     return {"id": job_id}
 
 
-@router.post("/jobs/{job_id}/finish")
+@router.post("/jobs/{job_id}/finish", response_model=dict[str, object])
 def finish(db: DB, job_id: int, device: Device, token: Lease, payload: Finish):
     job = dispatch.lease(db, device, job_id, token)
     try:
@@ -111,13 +112,13 @@ def finish(db: DB, job_id: int, device: Device, token: Lease, payload: Finish):
     return dispatch.finish(db, job, payload.result, output, payload.error)
 
 
-@router.get("/jobs/{job_id}/receipt")
+@router.get("/jobs/{job_id}/receipt", response_model=dict[str, object])
 def receipt(db: DB, job_id: int, device: Device, token: Lease):
     job = checked_attempt(db, job_id, device, token)
     return {"id": job.id, "status": job.status, "received": job.lease_until is None}
 
 
-@router.post("/jobs/{job_id}/renew")
+@router.post("/jobs/{job_id}/renew", response_model=dict[str, str])
 def renew(db: DB, job_id: int, device: Device, token: Lease):
     job = checked_attempt(db, job_id, device, token)
     if job.lease_until is None or job.status not in ("RUNNING", "FAILED"):

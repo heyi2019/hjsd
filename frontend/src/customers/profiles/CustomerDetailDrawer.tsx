@@ -94,7 +94,7 @@ export function CustomerDetailDrawer({
               <Descriptions.Item label="创建操作人">{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
               <Descriptions.Item label="备注" span={inline ? 2 : mobile ? 1 : 2}>{customer.note || "-"}</Descriptions.Item>
             </Descriptions>
-            <PermissionGate permission="customer.read"><PermissionButton permission="wechat.read" onClick={() => { request.invalidate(); setState(null); onClose(); navigate(`/customers/wechat?customer_id=${customer.id}`); }}>查看关联微信</PermissionButton></PermissionGate>
+            <PermissionGate permission="customer.read"><PermissionButton permission="wechat.read" onClick={() => { request.invalidate(); setState(null); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}`); }}>查看关联微信</PermissionButton></PermissionGate>
             <h3 className="ui-title-spaced customer-detail__section-title">
               扩展字段
             </h3>

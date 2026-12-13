@@ -65,7 +65,7 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated }: {
         </PermissionGate>
         {(can("order.create") || can("wechat.read") || can("artwork.use")) && <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--tools" aria-labelledby="workbench-tools-title">
             <div className="workbench-entry-group__heading"><h3 id="workbench-tools-title">工具</h3></div>
-            <div className="workbench-entry-group__items"><PermissionGate permission="order.create"><EntryCard title="AI 找号" onClick={() => setAiSearchOpen(true)} /></PermissionGate><PermissionGate permission="wechat.read"><EntryCard title="AI 获客分析" onClick={() => onWorkbenchNavigate?.("/customers/wechat")} /></PermissionGate>
+            <div className="workbench-entry-group__items"><PermissionGate permission="order.create"><EntryCard title="AI 找号" onClick={() => setAiSearchOpen(true)} /></PermissionGate><PermissionGate permission="wechat.read"><EntryCard title="AI获客分析" onClick={() => onWorkbenchNavigate?.("/workbench/acquisition")} /></PermissionGate>
               <PermissionGate permission="artwork.use"><EntryCard title="AI作图" onClick={() => onWorkbenchNavigate?.("/workbench/artwork")} /></PermissionGate>
               <PermissionGate permission="artwork.use"><EntryCard title="AI描述" onClick={() => onWorkbenchNavigate?.("/workbench/artwork/describe")} /></PermissionGate>
             </div>

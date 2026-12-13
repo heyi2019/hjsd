@@ -430,7 +430,7 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
     for line in ('| 风险等级 | P0 |', '| 后端全量 | 通过 |', '| 前端全量 | 通过 |', '| 浏览器 E2E | 失败 |'):
         if report_text.count(line) != 1:
             raise ValueError('复用报告缺少已通过阶段或失败阶段记录')
-    if not re.search(r'\b\d+ passed in [\d.]+s', log_text) or len(re.findall(r'Tests\s+\d+ passed \(\d+\)', log_text)) < 4:
+    if not re.search(r'(?m)^[ \t]*\d+ passed(?:, \d+ subtests? passed)? in [\d.]+s\b', log_text) or len(re.findall(r'Tests\s+\d+ passed \(\d+\)', log_text)) < 4:
         raise ValueError('复用日志缺少完整前后端测试结果')
     paths = [] if previous == commit else release_diff_paths(previous, commit)
     if paths is None:

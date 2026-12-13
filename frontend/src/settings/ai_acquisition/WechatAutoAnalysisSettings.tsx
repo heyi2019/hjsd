@@ -6,6 +6,7 @@ import { wechatApi, type WechatRegistrationMode } from "../../shared/api/wechat.
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useSession } from "../../shared/state/session";
+import "./WechatAutoAnalysisSettings.css";
 
 export function WechatAutoAnalysisSettings({ onChange }: { onChange?: (enabled: boolean) => void }) {
   const { can } = useSession();
@@ -40,7 +41,7 @@ export function WechatAutoAnalysisSettings({ onChange }: { onChange?: (enabled: 
     <Space wrap><span><Typography.Text>自动分析</Typography.Text><HelpHint label="自动分析">微信助手运行并同步后执行，关闭后停止后续请求。</HelpHint></span><Switch aria-label="自动分析" checked={draft} disabled={saved === null || !canConfigure || action.pending} onChange={setDraft} />
       <Typography.Text>{saved === null ? "未加载" : draft ? "已开启" : "已关闭"}</Typography.Text>
       <span>微信自动建档<HelpHint label="微信自动建档">仅处理已授权同步且收到对方消息的业务私信。开启后，同一员工换微信时按对方标识匹配唯一有效档案。按意向建档需先完成综合分析。群聊不自动建档。</HelpHint></span>
-      <select aria-label="微信自动建档" style={{ height: 36 }} value={mode}
+      <select aria-label="微信自动建档" className="wechat-auto-analysis__registration-mode" value={mode}
         disabled={saved === null || !canConfigure || action.pending}
         onChange={(event) => setMode(event.target.value as WechatRegistrationMode)}>
         <option value="OFF">关闭</option>

@@ -79,8 +79,7 @@ def _template_regex(title: str) -> "re.Pattern[str]":
     """用例库里的模板标题（含 `${...}`）→ 匹配运行时展开标题的正则。
 
     与 `record_frontend_results.py` 处理 `it.each` 的 `%s` 同构：源码里一个
-    ``test(`导航可达：${label}`)`` 是一条用例定义，运行时展开成 5 条，必须归并
-    回同一条，否则用例库会凭空多出 4 条「未收录」。
+    “全叶子走查”按中心展开，运行结果须归并到同一条模板定义。
     """
     parts: list[str] = []
     i = 0

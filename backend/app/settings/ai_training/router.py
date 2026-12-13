@@ -10,7 +10,7 @@ from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
 from app.settings.ai_training import samples
 from app.settings.ai_training.access import can_contribute
 from app.settings.ai_training.schemas import (
-    CreateSample, EvaluateSample, ReviewSample, SampleOut, UpdateSample,
+    CreateSample, EvaluateSample, ReviewSample, SampleImport, SampleOut, UpdateSample,
 )
 from app.settings.auth.session import get_current_user
 from app.shared.ai_training import Feature, load_training
@@ -61,3 +61,8 @@ def review_sample(feature: Feature, sample_id: str, payload: ReviewSample, db: D
 @router.post("/{sample_id}/evaluate")
 def evaluate_sample(feature: Feature, sample_id: str, payload: EvaluateSample, db: DB, user: Manager) -> SampleOut:
     return samples.change(db, feature, sample_id, payload, user.username)
+
+
+@router.post("/import")
+def import_samples(feature: Feature, payload: SampleImport, db: DB, user: Manager) -> dict:
+    return samples.import_samples(db, feature, payload, user.username)

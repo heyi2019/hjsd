@@ -63,6 +63,11 @@ class ErpClient:
                 raise CollectorError('ERP 登录已过期，请重新登录', code='auth_expired') from exc
             if exc.code in (502, 503, 504):
                 raise CollectorError('ERP 服务暂时不可用', code='erp_unavailable') from exc
+            if path == '/wechat/contact-links':
+                if exc.code == 409:
+                    raise CollectorError('已存在客户或会话，请重新匹配后核对。') from exc
+                if exc.code == 422:
+                    raise CollectorError('请核对好友资料或搜索已有客户，避免重复建档。') from exc
             if path.startswith('/wechat/customer-options?'):
                 if exc.code == 403:
                     raise CollectorError('没有查看微信或客户的权限。') from exc

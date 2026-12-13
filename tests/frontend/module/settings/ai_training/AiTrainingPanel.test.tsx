@@ -104,3 +104,28 @@ it("纠正需提供不同的结果，同一草稿防重并复用请求键，修�
   expect((post.mock.calls[0][1] as { request_id: string }).request_id)
     .not.toEqual((post.mock.calls[2][1] as { request_id: string }).request_id);
 });
+
+it("专项 JSONL 导出使用游戏名，导回需本人确认，重复项显示跳过", async () => {
+  vi.spyOn(api, "get").mockResolvedValue({ data: library() });
+  const post = vi.spyOn(api, "post").mockResolvedValue({ data: { created: 0, skipped: 1 } });
+  const download = vi.spyOn(await import("@/shared/api/download"), "downloadBlob").mockImplementation(() => {});
+  render(<AiTrainingPanel feature="finder" />);
+  await screen.findByText(item.input);
+  fireEvent.click(screen.getByRole("button", { name: "导出找号样本" }));
+  await waitFor(() => expect(download).toHaveBeenCalledOnce());
+  const blob = download.mock.calls[0][0];
+  const text = await new Promise<string>(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.readAsText(blob);
+  });
+  const row = JSON.parse(text);
+  expect(row.game).toBe("王者荣耀");
+  expect(row.id).toBeUndefined();
+  fireEvent.change(screen.getByLabelText("找号样本文件"), { target: { files: [{ name: "样本.jsonl", text: async () => text }] } });
+  const confirm = await screen.findByRole("button", { name: "确认导入" });
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  expect(await screen.findByText("新增 0 条，跳过 1 条")).toBeVisible();
+  expect(post).toHaveBeenCalledWith("/ai-training/finder/import", { items: [row] }, expect.anything());
+});

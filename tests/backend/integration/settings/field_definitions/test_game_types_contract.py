@@ -355,3 +355,20 @@ def test_catalog_learning_rolls_back_partial_writes_and_allows_same_key_retry(se
     assert catalog_learning.learn(seeded_db, game.id, request, user).created == 2
     request = request.model_copy(update={"source": "description", "request_id": "description-read"})
     assert catalog_learning.learn(seeded_db, game.id, request, user).unchanged == 2
+
+
+def test_catalog_import_resolves_heroes_and_rolls_back(seeded_client, seeded_db, headers, viewer_headers):
+    from app.settings.field_definitions.game_types import list_game_types
+    game = list_game_types(seeded_db)[0]
+    base = f"/api/game-types/{game.id}/catalog"
+    hero = dict(game=game.name, name="李白", kind="hero", aliases=["太白"])
+    skin = dict(game=game.name, name="凤求凰", kind="skin", hero="李白", rarity="限定")
+    def send(items, auth=headers):
+        return seeded_client.post(base + "/import", headers=auth, json={"items": items})
+    assert send([hero], viewer_headers).status_code == 403
+    assert send([hero, dict(skin, hero="错误")]).status_code == 422
+    assert seeded_client.get(base, headers=headers).json() == []
+    assert send([skin, hero]).json() == {"created": 2, "skipped": 0}
+    assert send([hero, skin]).json()["skipped"] == 2
+    owner, child = seeded_client.get(base, headers=headers).json()
+    assert child["hero_id"] == owner["id"] and child["rarity"] == "限定"

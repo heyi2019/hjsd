@@ -29,25 +29,29 @@ class ChatMatch(NamedTuple):
     rows: list
     uid: str | None = None
     ambiguous: bool = False
+    account: str | None = None
+    group: bool = False
+    contact_name: str | None = None
 
 
 def resolve_chat(title, rows, directories):
     """先用本机已加载的私信核对来源账号和 UID，重名时保留人工选择。"""
     named = candidates(title, rows)
     key = title_key(title)
-    sources = {(account, item.get('username'), bool(item.get('is_group')))
+    sources = {(account, item.get('username'), bool(item.get('is_group'))): item['display_name']
                for account, sessions in directories if account
                for item in sessions if key and title_key(item.get('display_name') or '') == key}
     if len(sources) > 1:
         return ChatMatch(named, ambiguous=True)
     if not sources:
         return ChatMatch(named)
-    account, source, group = sources.pop()
+    (account, source, group), contact_name = sources.popitem()
     uid = contact_uid(dict(account=account, source_id=source, kind='GROUP' if group else 'PRIVATE'))
     if not uid:
-        return ChatMatch([row for row in named if (row['kind'] == 'GROUP') == group])
+        return ChatMatch([row for row in named if (row['kind'] == 'GROUP') == group], group=group)
     exact = [row for row in rows if row.get('account') == account and contact_uid(row) == uid]
-    return ChatMatch(exact, uid, len(named) > 1 or any(row not in exact for row in named))
+    return ChatMatch(exact, uid, len(named) > 1 or any(row not in exact for row in named),
+                     account, contact_name=contact_name)
 
 
 def title_directory(client):

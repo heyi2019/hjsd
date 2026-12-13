@@ -156,6 +156,7 @@ npm run test:full            # fast + quick + react
 npm run test:full:all        # 四档前端全量，含 react-deep
 npm run test:panel business  # 只跑某区域：tests/frontend/<unit|module>/business
 npm run test:changed         # 按 git 变更自动选择文件或区域
+npm run test:e2e:core        # 日常核心回归，按 @core 标签执行，发布全量仍走原入口
 npm run test:e2e             # Playwright + 真实后端 + 每轮独立临时库
 ```
 
@@ -260,7 +261,7 @@ mock 注册了却没命中被测模块，测试改用真实现照常通过，保
 - 本机 `scripts/ops/test-local.sh` 明确指定 `-m "not db"` 或 `--collect-only`，且无并行参数、环境附加选项和自定义 pytest 配置时，
   使用无法连接的数据库地址并跳过建库；其他运行以及 `run_regression.py` 每轮创建独立测试库，退出后回收。
   需要数据库时，测试库地址必须是本机 PostgreSQL，且不得与开发库相同。
-- E2E 必须用 `npm run test:e2e` 启动：每轮创建独立临时库，成功后回收；失败或中断时保留，
+- E2E 通过 `npm run test:e2e` 或 `npm run test:e2e:core` 启动：每轮创建独立临时库，成功后回收；失败或中断时保留，
   至少 24 小时后在下次 E2E 启动时回收无连接的过期库。不会清理未标记的库。
 
 ## 6. 当前已知缺口

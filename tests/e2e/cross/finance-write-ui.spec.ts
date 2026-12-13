@@ -84,7 +84,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await page.getByTitle("CUS0987 · 本次客户", { exact: true }).click();
   });
 
-  test("资金中心·工作室收入登记、展示并删除误登记", async ({ page, request }) => {
+  test("资金中心·工作室收入登记、展示并删除误登记", { tag: "@core" }, async ({ page, request }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const incomeItem = `工作室收入测试-${Date.now()}`;
@@ -164,7 +164,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     expect(errors).toEqual([]);
   });
 
-  test("押金登记及部分释放逐笔保留流水和操作人", async ({ page, request }) => {
+  test("押金登记及部分释放逐笔保留流水和操作人", { tag: "@core" }, async ({ page, request }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const suffix = Date.now();
@@ -408,7 +408,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await expect(form.getByRole("combobox", { name: /客户/ })).toBeVisible();
   });
 
-  test("订单台账登记返点并生成收入流水", async ({ page, request }) => {
+  test("订单台账登记返点并生成收入流水", { tag: "@core" }, async ({ page, request }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
 
@@ -509,7 +509,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
   });
 });
 
-test("回收分期部分收款后退款回库，再售按实际流水核算", async ({ page, request }) => {
+test("回收分期部分收款后退款回库，再售按实际流水核算", { tag: "@core" }, async ({ page, request }) => {
   page.setDefaultTimeout(10000);
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
@@ -691,7 +691,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", as
   await expect(saleProfit).toContainText(money(Number(beforeDataCenter.account_sale_profit) + 200));
 });
 
-test("回收入库登记买号返点后售出，在途成本与利润按流水核算", async ({ page, request }) => {
+test("回收入库登记买号返点后售出，在途成本与利润按流水核算", { tag: "@core" }, async ({ page, request }) => {
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
@@ -919,7 +919,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   for (const amount of ["150.00", "80.00", "70.00"]) await expect(resaleReport.getByRole("cell", { name: amount, exact: true })).toBeVisible();
 });
 
-test("提号分期逾期展期后收款交付，资金和利润按实收核算", async ({ page, request }) => {
+test("提号分期逾期展期后收款交付，资金和利润按实收核算", { tag: "@core" }, async ({ page, request }) => {
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();

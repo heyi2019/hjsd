@@ -46,7 +46,7 @@ test("设置中下载订单模板并预检导入，重复订单可跳过", async
   await expect(page.getByText(/导入完成：新建 0，更新 0，跳过 1/)).toBeVisible();
 });
 
-test("订单预览直接编辑账号和回收价后确认入库", async ({ page, request }) => {
+test("订单预览直接编辑账号和回收价后确认入库", { tag: "@core" }, async ({ page, request }) => {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const account = `00${Date.now()}`;
@@ -477,7 +477,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   return profitRow;
 }
 
-test("提号建单选择已有合作方，回执丢失后重试只扣一次款", async ({ page, request }) => {
+test("提号建单选择已有合作方，回执丢失后重试只扣一次款", { tag: "@core" }, async ({ page, request }) => {
   const profit = await verifyPickupRefundAndResale(page, request, "60");
   await expect(profit.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
 });

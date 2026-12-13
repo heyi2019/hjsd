@@ -1,3 +1,4 @@
+import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { Alert, Card, Form, Input, Popconfirm, Space } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { aiFinderApi, type AiFinderEvaluation, type AiFinderSample } from "../../shared/api/aiFinder.api";
@@ -112,6 +113,9 @@ export function AiFinderSamplesPanel() {
   return <Card className="glass" title={<h3 className="ui-card-heading">找号话术样本<HelpHint label="找号话术样本">记录真实找号原话和正确条件。训练样本保存后用于识别时提供参考，不改变模型参数；评测时使用词库，不引用训练样本。修改后立即生效。按组导出已启用样本为 JSONL，历史沿用样本需先启用；导出后仍需按训练工具要求转换格式，并人工复核跨组近似话术。</HelpHint></h3>} extra={<PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning} onClick={() => open(null)}>新增话术样本</PermissionButton>}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <ErrorBanner error={action.error} />
+    <LibraryTransfer example={{ requirement: "王者荣耀预算一千", purpose: "train", expected: { game: "王者荣耀", price_max: 1000 } }}
+        title="找号话术" target="phrases" reload={() => void reload()}
+      disabled={loading || !!error || action.pending || batchRunning || editing !== undefined} />
     <Space wrap>{([ ["train", "训练集"], ["validation", "验证集"], ["test", "测试集"] ] as const).map(([purpose, label]) => <PermissionButton key={purpose} permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning || editing !== undefined || !data?.some((item) => item.purpose === purpose && item.status === "approved")} onClick={() => void exportSamples(purpose, label)}>导出{label}</PermissionButton>)}</Space>
     <PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning || editing !== undefined} onClick={() => void checkSimilar()}>检查跨组相似话术</PermissionButton>
     {similar && <section aria-label="跨组相似话术检查结果"><p>发现 {similar.length} 组可能相似的话术，按文字相似度提示，需人工判断；样本变化后请重新检查。</p>{similar.slice(similarPage * 20, (similarPage + 1) * 20).map(({ first, second, score }) => <p key={`${first.id}-${second.id}`}>{group(first.purpose)}（{status(first.status)}）：{first.requirement}；{group(second.purpose)}（{status(second.status)}）：{second.requirement}（相似度 {Math.round(score * 100)}%）</p>)}{similar.length > 20 && <Space wrap><PermissionButton permission="option-set.manage" disabled={similarPage === 0} onClick={() => setSimilarPage((page) => page - 1)}>上一页相似话术</PermissionButton><span>第 {similarPage + 1} / {Math.ceil(similar.length / 20)} 页</span><PermissionButton permission="option-set.manage" disabled={(similarPage + 1) * 20 >= similar.length} onClick={() => setSimilarPage((page) => page + 1)}>下一页相似话术</PermissionButton></Space>}</section>}

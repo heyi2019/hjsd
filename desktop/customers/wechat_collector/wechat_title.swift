@@ -58,7 +58,7 @@ struct WechatTitle {
                     respond("not_main")
                     continue
                 }
-                guard info[kCGWindowSharingState as String] as? Int == 1 else { return respond("hidden") }
+                // Window metadata alone cannot tell whether the title pixels are readable.
                 let x = min(220, width * 0.32)
                 let rect = CGRect(x: x, y: 0, width: width - x - 120, height: 48)
                 let config = SCStreamConfiguration()

@@ -19,7 +19,7 @@ const ADMIN_USER = "admin";
 const ADMIN_PASS = "12345678";
 
 test.describe("real-backend account login", () => {
-  test("正确密码登录 admin/12345678 返回有效 JWT 且角色为 ADMIN", async ({ request }) => {
+  test("正确密码登录 admin/12345678 返回有效 JWT 且角色为 ADMIN", { tag: "@core" }, async ({ request }) => {
     const res = await request.post(`${API_BASE}/auth/login`, {
       data: { username: ADMIN_USER, password: ADMIN_PASS },
     });

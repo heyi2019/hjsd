@@ -856,3 +856,13 @@ def test_catalog_suggestions_are_scoped_and_only_selected_entries_learned(seeded
     assert "凤求凰" in glossary.expand_term("凤凰", entries)
     assert not any(e["canonical"] == "荣耀典藏" for e in entries)
     assert seeded_client.get("/api/ai-finder/glossary", headers=headers).status_code == 404
+
+
+def test_import_finder_jsonl_ignores_source_ids_and_duplicates(client, headers, viewer_headers):
+    path = "/api/ai-finder/samples"
+    item = dict(id="old", version=8, requirement="找号预算一千", expected={"price_max": 1000}, purpose="validation")
+    payload = {"items": [item, item]}
+    assert client.post(path + "/import", headers=viewer_headers, json=payload).status_code == 403
+    assert client.post(path + "/import", headers=headers, json=payload).json() == {"created": 1, "skipped": 1}
+    saved, = client.get(path, headers=headers).json()["items"]
+    assert saved["purpose"] == "validation" and saved["id"] != "old" and saved["status"] == "approved"

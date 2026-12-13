@@ -94,7 +94,7 @@ def test_contact_directory_includes_unselected_contacts_without_current_session(
     named = dict(chat, kCGWindowOwnerPID=42, kCGWindowNumber=101, kCGWindowSharingState=0)
     assert _foreground_wechat([named, root], None, title_only=True) == '业务群'
     assert _foreground_wechat([named, root], None) == [(1, 2, 480, 360)]
-    assert not _foreground_wechat([named, root], require_shared_main=True)
+    assert not _foreground_wechat([named, root], require_main=True)
     assert not _foreground_wechat([named, root], ())
     assert not _foreground_wechat([named, dict(root, kCGWindowOwnerPID=43)], None, title_only=True)
     assert not _foreground_wechat([named, dict(root, kCGWindowNumber=101)], None, title_only=True)
@@ -106,9 +106,10 @@ def test_contact_directory_includes_unselected_contacts_without_current_session(
         assert not _foreground_wechat([dict(chat, kCGWindowName=tool)], None, title_only=True)
     assert _foreground_wechat([chat, main], {'业务群'}) == [(1, 2, 480, 360)]
     assert _foreground_wechat([chat, main], {'业务群'}, title_only=True) == '业务群'
-    assert not _foreground_wechat([chat, main], require_shared_main=True)
-    assert not _foreground_wechat([dict(main, kCGWindowSharingState=0)], require_shared_main=True)
-    assert _foreground_wechat([dict(main, kCGWindowSharingState=1)], require_shared_main=True)
+    assert not _foreground_wechat([chat, main], require_main=True)
+    assert _foreground_wechat([dict(main, kCGWindowSharingState=0)], require_main=True)
+    assert _foreground_wechat([{k: v for k, v in main.items() if k != "kCGWindowSharingState"}], require_main=True)
+    assert _foreground_wechat([dict(main, kCGWindowSharingState=1)], require_main=True)
     assert not _foreground_wechat([main, chat], {'业务群'}, title_only=True)
     unnamed = {k: v for k, v in main.items() if k != 'kCGWindowName'}
     assert _foreground_wechat([unnamed]) == [(0, 0, 900, 700)]
@@ -132,7 +133,7 @@ def test_contact_directory_includes_unselected_contacts_without_current_session(
     assert not _foreground_wechat([pointer, dict(unnamed, kCGWindowOwnerName='Other'), main])
     assert not _foreground_wechat([dict(pointer, kCGWindowOwnerName='Other'), main])
     assert not _foreground_wechat([dict(pointer, kCGWindowBounds=main['kCGWindowBounds']), main])
-    assert not _foreground_wechat([pointer, protected], require_shared_main=True)
+    assert not _foreground_wechat([pointer, protected], require_main=True)
     assert not _foreground_wechat([unnamed], {'业务群'}, title_only=True)
     assert not _foreground_wechat([dict(unnamed, kCGWindowOwnerName='Other')])
     assert not _foreground_wechat([dict(chat, kCGWindowSharingState=0)], {'业务群'})
@@ -207,7 +208,7 @@ def test_mac_wechat_header_joins_fragments_and_excludes_toolbar(monkeypatch):
 
 
 @pytest.mark.parametrize('interruption', [b'hidden', BrokenPipeError(), b'invalid-frame'])
-def test_wechat_title_recovers_only_when_main_is_shareable(monkeypatch, interruption):
+def test_wechat_title_retries_only_on_visible_main(monkeypatch, interruption):
     from unittest.mock import Mock
     from desktop.customers.wechat_collector import title_reader
 
@@ -217,7 +218,7 @@ def test_wechat_title_recovers_only_when_main_is_shareable(monkeypatch, interrup
     monkeypatch.setattr(title_reader.subprocess, 'Popen', launch)
     monkeypatch.setattr(title_reader, 'select', lambda *args: ([proc.stdout], [], []))
     monkeypatch.setattr(title_reader, 'screen_capture_allowed', lambda: True)
-    monkeypatch.setattr(title_reader, 'shared_main_visible', Mock(side_effect=[False, True]))
+    monkeypatch.setattr(title_reader, 'main_window_visible', Mock(side_effect=[False, True]))
     clock = Mock(return_value=0)
     monkeypatch.setattr(title_reader, 'monotonic', clock)
     reader = title_reader.TitleReader()
@@ -239,6 +240,7 @@ def _reply_window_for_title_test(monkeypatch):
     monkeypatch.setattr(reply_window, 'sys', SimpleNamespace(platform='darwin'))
     w = object.__new__(reply_window.ReplyWindow)
     w.master = SimpleNamespace(sessions_account=None, web_controller=None)
+    w.contacts, w.contacts_partial, w.contacts_until = {}, False, float('inf')
     for name in ('mode switch notice combo message_button empty sync_label details register card '
                  'customer_search link_existing '
                  'identity profile editor reply_timer reset_trades controls load_card refresh_titles').split():
@@ -358,7 +360,20 @@ def test_reply_customer_uid_is_from_private_source_and_suggestions_do_not_write(
     assert resolve_chat('新备注', [dict(other, name='新备注')], cache).rows == []
     assert resolve_chat('新备注', [], cache).uid == row['source_id']
     assert resolve_chat('新备注', [row], cache + [('other', [local])]).ambiguous
-    assert resolve_chat('新备注', [row], [('acct', [dict(local, is_group=True)])]).uid is None
+    group = resolve_chat('新备注', [row], [('acct', [dict(local, is_group=True)])])
+    assert group.group and group.uid is None
+    from desktop.customers.wechat_collector.session_directory import contact_index
+    def runner(args):
+        if args[0] == 'accounts':
+            return [{'wxid': 'wxid_self'}, {'wxid': 'wxid_unavailable'}]
+        assert args[:2] == ['contacts', 'list']
+        if 'wxid_unavailable' in args:
+            raise CollectorError('不可用')
+        return [dict(local, kind='person', labels=['仅本机'])]
+    index, partial = contact_index(runner)
+    assert partial and len(index['新备注']) == 1
+    local_match = resolve_chat('新备注', [], index['新备注'])
+    assert local_match.account == 'wxid_self' and local_match.uid == row['source_id']
     for invalid in (dict(row, kind='GROUP'), dict(row, source_id='wxid_self'), dict(row, source_id='demo')):
         assert not contact_uid(invalid)
     assert pasted_matches(w.client, [other, row], ' wxid_A123 ') == ([row], True)

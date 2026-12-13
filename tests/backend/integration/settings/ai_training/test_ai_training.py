@@ -122,3 +122,17 @@ def test_training_hints_respect_enabled_game_and_feature(client, db, headers):
     assert not training_hint(db, "artwork", draft["input"], game.id)
     invalid = {**draft, "request_id": "disabled", "output": "停用游戏"}
     assert client.post("/api/ai-training/artwork", headers=headers, json=invalid).status_code == 422
+
+
+def test_import_training_is_atomic_scoped_and_preserves_status(client, headers, operator_headers):
+    for feature in ("finder", "description", "artwork", "acquisition"):
+        base = "/api/ai-training/" + feature
+        sample = dict(feature=feature, game=None, feedback="sample", input="问", output="答", status="withdrawn")
+        def send(items, auth=headers):
+            return client.post(base + "/import", headers=auth, json={"items": items})
+        assert send([sample], operator_headers).status_code == 403
+        assert send([sample, dict(sample, game="不存在游戏")]).status_code == 422
+        assert client.get(base, headers=headers).json()["items"] == []
+        assert send([sample, sample]).json() == {"created": 1, "skipped": 1}
+        assert send([dict(sample, status="approved")]).json()["created"] == 0
+        assert client.get(base, headers=headers).json()["items"][0]["status"] == "withdrawn"

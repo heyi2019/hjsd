@@ -124,3 +124,9 @@ def suggest_catalog(game_id: Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)], pay
                     user: CurrentUser = require_permissions(PERM_ORDER_TYPE_MANAGE)) -> list[dict]:
     with finder_usage(db, user.id):
         return catalog_suggestions.preview(db, game_id, payload)
+
+
+@router.post("/ai-finder/samples/import")
+def import_finder_samples(payload: samples.SampleImport, db: Annotated[Session, Depends(get_db)],
+                          user: CurrentUser = sample_access) -> dict:
+    return samples.import_samples(db, payload, user.username)

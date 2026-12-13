@@ -154,6 +154,35 @@ def test_collector_customer_cards_suggest_uid_only_for_unlinked_manageable_priva
                              headers=auth).json()['items'] == cards['items']
 
 
+def test_contact_link_without_messages(seeded_client, seeded_db, collector_options_account, headers):
+    """未同步好友建档和关联只保存身份，不上传消息或推进同步。"""
+    from app.domain.wechat import WechatMessage
+    from sqlalchemy import select
+    owner, role, auth = collector_options_account
+    url = '/api/wechat/contact-links'
+    data = dict(account='wxid_self_ab12', source_id='wxid_Test1', name='测试好友')
+    assert seeded_client.post(url, json=data, headers=auth).status_code == 403
+    role.permissions = ['wechat.read', 'wechat.manage', 'customer.read', 'customer.create']
+    seeded_db.commit()
+    for invalid in ('wxid_self', 'group@chatroom', 'nickname'):
+        assert seeded_client.post(url, json=dict(data, source_id=invalid), headers=auth).status_code == 422
+    created = seeded_client.post(url, json=data, headers=auth)
+    assert created.status_code == 200, created.text
+    cid, = created.json()['customer_ids']
+    preview = seeded_client.post('/api/wechat/contact-preview', headers=auth,
+                                 json={'source_id': data['source_id']}).json()
+    assert preview['preview']['name'] == data['name'] and preview['preview']['orders'] == 0
+    assert not preview['linked'] and not preview['can_register']
+    assert seeded_client.post(url, json=data, headers=auth).status_code == 409
+    role.permissions = ['wechat.read', 'wechat.manage', 'customer.read']
+    seeded_db.commit()
+    second = dict(data, source_id='wxid_Test2')
+    assert seeded_client.post(url, json=second, headers=auth).status_code == 403
+    assert seeded_client.post(url, json=dict(second, customer_id=cid), headers=auth).json()['customer_ids'] == [cid]
+    assert seeded_client.get(f'/api/customers/{cid}', headers=headers).json()['wechat_uids'] == ['wxid_Test1', 'wxid_Test2']
+    assert seeded_db.scalar(select(WechatMessage.id)) is None
+
+
 def test_sync_task_replays_lost_response_against_erp(seeded_client, headers, tmp_path):
     from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
     from desktop.customers.wechat_collector.sync_task_reporting import ensure_task, report_item

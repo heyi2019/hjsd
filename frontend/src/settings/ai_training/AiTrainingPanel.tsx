@@ -1,3 +1,4 @@
+import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { useCallback, useState } from "react";
 import { Card, Empty, Input, Pagination, Space, Typography } from "antd";
 import { aiTrainingApi, type TrainingFeature, type TrainingSample, type TrainingStats } from "@/shared/api/aiTraining.api";
@@ -75,6 +76,15 @@ function TrainingLibrary({ feature }: { feature: TrainingFeature }) {
       <PermissionButton permission={manage} disabled={locked} onClick={() => setEdit("create")}>新增样本</PermissionButton>
     </Space>}>
     <div className="ui-stack">
+      <LibraryTransfer example={{ feature, game: null, input: "替换为业务情境", output: "替换为参考结果", feedback: "sample", correction: "" }}
+        title={featureNames[feature] + "样本"} target={{ feature }} disabled={locked || games.loading}
+        reload={() => { setPage(1); setStatus("all"); setGame(-1); setQuery(""); void reload(); }}
+        read={async () => (await aiTrainingApi.list(feature)).items.map(row => {
+          const game = games.data.find(g => g.id === row.game_id);
+          if (row.game_id !== null && !game) throw new Error("部分样本关联的游戏不可用，请先核对游戏资料");
+          return { feature, game: game?.name ?? null, feedback: row.feedback, input: row.input, output: row.output,
+            correction: row.correction, status: row.status, accurate: row.accurate };
+        })} />
       <Typography.Text>新增或修改后立即启用并重置评测。原结果标为有误且无纠正内容时暂停引用，撤回后停止引用。</Typography.Text>
       {feature === "description" && <Typography.Text type="secondary">本地排版还可从同游戏和通用样本学习分类顺序、行首标记与分隔符。</Typography.Text>}
       <ErrorBanner error={error} onRetry={locked ? undefined : reload} retrying={loading} />

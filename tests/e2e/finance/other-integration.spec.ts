@@ -273,7 +273,7 @@ test("分期部分减免后收清余额，资金和利润只统计实收", async
   await expect(profit.getByRole("cell", { name: "85.00", exact: true })).toBeVisible();
 });
 
-test("回收分期部分收款后提前结清，各期实收与利润一致", async ({ page, request }) => {
+test("回收分期部分收款后提前结清，各期实收与利润一致", { tag: "@core" }, async ({ page, request }) => {
   const profit = await verifyRecoveryInstallment(page, request, "settle");
   await expect(profit.getByRole("cell", { name: "120.00", exact: true })).toBeVisible();
 });

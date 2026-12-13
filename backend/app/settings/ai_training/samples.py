@@ -10,7 +10,7 @@ from app.core.time import now_second
 from app.domain.foundation import GameTypeOption
 from app.domain.options import OptionSet
 from app.settings.ai_training.schemas import (
-    CreateSample, EvaluateSample, ReviewSample, SampleOut, UpdateSample,
+    CreateSample, EvaluateSample, ReviewSample, SampleImport, SampleOut, UpdateSample,
 )
 from app.shared.ai_training import Feature
 from app.shared.audit import record_audit
@@ -98,3 +98,29 @@ def statistics(items: list[dict]) -> dict:
         "adoption_rate": round(100 * adopted / feedback, 2) if feedback else None,
         "correction_rate": round(100 * corrected / feedback, 2) if feedback else None,
     }
+
+
+def import_samples(db: Session, feature: Feature, payload: SampleImport, actor: str) -> dict:
+    """同一游戏和输入输出只录一次，重复导入不会恢复已撤回的样本。"""
+    with db.begin_nested():
+        games = {game.name: game.id for game in db.scalars(select(GameTypeOption))}
+        row = ensure_locked(db, AI_TRAINING_CODES[feature], f"AI {_LABELS[feature]}专项训练", actor)
+        fields = ("game_id", "input", "output", "correction")
+        seen = {tuple(item[k] for k in fields) for item in row.options or []}
+        created = 0
+        for number, item in enumerate(payload.items, 1):
+            if item.feature != feature:
+                raise Validation(f"第 {number} 条样本不属于当前专项")
+            if item.game is not None and item.game not in games:
+                raise Validation(f"第 {number} 条样本的游戏不存在")
+            content = item.model_dump(exclude={"feature", "game"})
+            content["game_id"] = games.get(item.game)
+            key = tuple(content[k] for k in fields)
+            if key in seen:
+                continue
+            if content["game_id"] is not None:
+                _check_game(db, content["game_id"])
+            _save(db, row, {**content, "id": uuid4().hex}, actor)
+            seen.add(key)
+            created += 1
+        return {"created": created, "skipped": len(payload.items) - created}

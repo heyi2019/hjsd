@@ -29,7 +29,7 @@ test("预设 viewer 角色后导航仍完整可见", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("普通员工(employee)看不到经营中心与资金中心导航", async ({ page }) => {
+test("普通员工(employee)看不到经营中心与资金中心导航", { tag: "@core" }, async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 

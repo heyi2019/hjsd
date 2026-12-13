@@ -55,7 +55,7 @@ test("工作台分润消息在弹窗打开后才已读", async ({ page, request 
   await expect.poll(async () => (await inbox()).find((item) => item.id === notification?.id)?.read_at).not.toBeNull();
 });
 
-test("手机按库存编号查订单并进入详情，桌面仍可展开同一笔订单", async ({ page, request }) => {
+test("手机按库存编号查订单并进入详情，桌面仍可展开同一笔订单", { tag: "@core" }, async ({ page, request }) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
@@ -154,7 +154,7 @@ test("库存页面可选择导出可见列或完整明细", async ({ page, reque
   expect((await readFile((await workbook.path())!)).subarray(0, 2).toString()).toBe("PK");
 });
 
-test("分润比例即时换算并按最新利润保存", async ({ page, request }) => {
+test("分润比例即时换算并按最新利润保存", { tag: "@core" }, async ({ page, request }) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,

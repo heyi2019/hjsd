@@ -49,3 +49,15 @@ class SampleOut(UpdateSample):
     accurate: bool | None
     updated_at: str
     updated_by: str
+
+
+class ImportedSample(SampleContent):
+    feature: Literal["finder", "acquisition", "artwork", "description"]
+    game_id: None = None
+    game: str | None
+    status: Literal["pending", "approved", "withdrawn"] = "approved"
+    accurate: bool | None = Field(default=None, strict=True)
+
+
+class SampleImport(RequestModel):
+    items: list[ImportedSample] = Field(min_length=1, max_length=10000)

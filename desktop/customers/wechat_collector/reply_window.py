@@ -13,6 +13,8 @@ from desktop.customers.wechat_collector.collector import CollectorError
 from desktop.customers.wechat_collector.reply_activity import identity, recent_activity
 from desktop.customers.wechat_collector.reply_layout import build_layout
 from desktop.customers.wechat_collector.reply_sync import sync_reply
+from desktop.customers.wechat_collector.session_directory import contact_index
+from desktop.customers.wechat_collector.transport import run_wxkit
 from desktop.customers.wechat_collector.title_match import (
     contact_uid, pasted_matches, resolve_chat, title_directory, title_key,
 )
@@ -62,6 +64,9 @@ class ReplyWindow(tk.Toplevel):
         self.chat_window = None
         self.next_window_check = 0
         self.title_results = Queue()
+        self.contacts = {}
+        self.contacts_until = 0
+        self.contacts_pending = self.contacts_partial = False
         self.title_busy = False
         self.next_scan = 0
         self.refresh_pending = False
@@ -97,6 +102,7 @@ class ReplyWindow(tk.Toplevel):
             self.notice.configure(text='请打开系统设置 → 隐私与安全性 → 录屏与系统录音。')
 
     def retry_matching(self):
+        self.contacts_until = 0
         draft = (self.selected['id'], self.editor.get('1.0', 'end-1c')) if self.selected else self.resume_draft
         self.recognize.set(True)
         self.toggle_titles()
@@ -200,7 +206,13 @@ class ReplyWindow(tk.Toplevel):
         if not self.title_results.empty():
             epoch, kind, result = self.title_results.get_nowait()
             current = self.recognize.get() and epoch == self.title_epoch
-            if kind == 'activity':
+            if kind == 'contacts':
+                self.contacts_pending = False
+                self.contacts, self.contacts_partial = result
+                self.contacts_until = monotonic() + (300 if self.contacts else 30)
+                if self.recognize.get() and not self.selected and not self.manual_picker:
+                    self.previous_title = self.matched_title = None
+            elif kind == 'activity':
                 if epoch == self.title_epoch:
                     self.show_activity(*result)
             elif kind == 'refresh':
@@ -278,9 +290,22 @@ class ReplyWindow(tk.Toplevel):
                 self.title_results.put((epoch, 'scan', (reader, (text, score))))
             Thread(target=scan, daemon=True).start()
 
+    def load_contacts(self):
+        if self.contacts_pending:
+            return
+        self.contacts_pending = True
+        epoch = self.title_epoch
+        def read():
+            try:
+                result = contact_index(run_wxkit)
+            except Exception:
+                result = {}, True
+            self.title_results.put((epoch, 'contacts', result))
+        Thread(target=read, daemon=True).start()
+
     def resolve_title(self, text):
         app = self.master
-        directories = []
+        directories = list(self.contacts.get(title_key(text), ()))
         if app.sessions_account:
             directories.append((app.sessions_account, app.sessions))
         controller = app.web_controller
@@ -346,6 +371,20 @@ class ReplyWindow(tk.Toplevel):
         self.identity.configure(text=f'微信 · {text[:64]}')
         result = self.resolve_title(text)
         matches = result.rows
+        if (not matches and self.complete and high and not result.ambiguous
+                and not (detached and self.chat_window.ambiguous)):
+            if monotonic() >= self.contacts_until:
+                self.load_contacts()
+                self.empty.configure(text='正在本机核对微信联系人…')
+                self.notice.configure(text='只读取联系人目录，不同步聊天。')
+                return
+            if result.uid:
+                self.rows = [dict(id=None, kind='PRIVATE', name=result.contact_name, source_id=result.uid,
+                                  account=result.account, can_manage=True, customer_ids=[])]
+                self.combo.configure(values=[text])
+                self.combo.current(0)
+                self.select(None)
+                return
         self.show_rows(matches)
         if not self.rows:
             self.empty.configure(text='尚未匹配 ERP 会话')
@@ -354,13 +393,17 @@ class ReplyWindow(tk.Toplevel):
                 self.notice.configure(text='正在加载 ERP 会话，完成后会自动匹配。')
             elif matches:
                 self.notice.configure(text='此会话没有维护权限。')
+            elif result.group:
+                self.empty.configure(text='本机群聊 · 暂未关联 ERP 会话')
+                self.notice.configure(text='群聊没有单一好友 UID。可搜索客户，或同步业务群后关联多位客户。')
             elif result.uid:
                 self.empty.configure(text=f'本机同名私信 · 待核对\n微信 UID　{result.uid}')
-                self.notice.configure(text='可在上方搜索客户。请先同步对应的业务私信，再确认关联。')
+                self.notice.configure(text='请核对来源账号和联系人，或使用手动匹配。')
             elif result.ambiguous:
                 self.notice.configure(text='本机存在同名会话，请核对来源账号和 UID。')
             else:
-                self.notice.configure(text='请在 ERP 同步此会话，或使用手动匹配。')
+                self.notice.configure(text='部分联系人目录不可读，请核对微信账号或手动匹配。'
+                                      if self.contacts_partial else '未找到对应联系人，可在上方搜索 ERP 客户。')
         elif result.ambiguous or (detached and self.chat_window.ambiguous):
             self.notice.configure(text='有多个同名微信窗口，请手动核对来源账号和会话。')
         elif self.complete and len(matches) == 1 and (not strict or (high and len(self.title_rows) <= 500)):
@@ -436,9 +479,8 @@ class ReplyWindow(tk.Toplevel):
         self.switch.configure(state=state)
         self.message_button.configure(state=state)
         self.combo.configure(state='disabled' if busy else 'readonly')
-        self.timer_button.configure(state='normal' if self.reply_timer.enabled else
-                                    state if self.selected else 'disabled')
-        ready = state if self.selected else 'disabled'
+        ready = state if self.selected and self.selected['id'] else 'disabled'
+        self.timer_button.configure(state='normal' if self.reply_timer.enabled else ready)
         for widget in (self.generate, self.copy, self.editor, self.sync_button):
             widget.configure(state=ready)
 
@@ -657,7 +699,7 @@ class ReplyWindow(tk.Toplevel):
             self.known_titles = frozenset([row['name']])
         self.controls(False)
         self.editor.delete('1.0', 'end')
-        if self.resume_draft and self.resume_draft[0] == row['id']:
+        if row['id'] and self.resume_draft and self.resume_draft[0] == row['id']:
             self.editor.insert('1.0', self.resume_draft[1])
         self.resume_draft = None
         self.show_identity(row)
@@ -671,6 +713,7 @@ class ReplyWindow(tk.Toplevel):
         self.customer_search.reset()
 
     def load_card(self, feedback=None):
+        uid = contact_uid(self.selected) if self.selected['id'] is None else None
         path = f"/wechat/conversations/{self.selected['id']}/customer-cards"
         self.reset_customer_actions()
         self.reset_trades()
@@ -681,7 +724,17 @@ class ReplyWindow(tk.Toplevel):
             if feedback:
                 self.notice.configure(text=feedback)
 
-        self.run(lambda: self.client.get(path), loaded)
+        if uid:
+            token = self.generation + 1
+            window = self.chat_window
+            def preview():
+                if ((window and current_chat_window() != window) or self.generation != token
+                        or self.master.client is not self.client):
+                    raise CollectorError('会话已切换，已停止客户预览。')
+                return self.client.request('/wechat/contact-preview', {'source_id': uid})
+            self.run(preview, loaded)
+        else:
+            self.run(lambda: self.client.get(path), loaded)
 
     def review_customer(self):
         if len(self.uid_matches) == 1:
@@ -704,6 +757,7 @@ class ReplyWindow(tk.Toplevel):
         if (create and not self.can_register) or (not create and not customer_id):
             return
         client, conversation = self.client, identity(self.selected)
+        local = self.selected.copy() if conversation[0] is None else None
         base = f'/wechat/conversations/{conversation[0]}'
         window = self.chat_window if self.recognize.get() else None
         token = self.generation + 1
@@ -714,6 +768,10 @@ class ReplyWindow(tk.Toplevel):
                     or self.master.client is not client or not self.selected
                     or identity(self.selected) != conversation or self.selected.get('customer_ids')):
                 raise CollectorError('会话或账号已切换，请重新选择客户。')
+            if local:
+                return client.request('/wechat/contact-links', dict(
+                    account=local['account'], source_id=local['source_id'],
+                    name=local['name'], customer_id=customer_id))
             if create:
                 return client.request(base + '/customer-cards', {})
             try:
@@ -726,7 +784,10 @@ class ReplyWindow(tk.Toplevel):
                 return None
 
         def saved(result):
-            if create:
+            if local:
+                self.selected.update(id=result['id'], customer_ids=result['customer_ids'])
+                self.load_card('已关联客户，未同步聊天记录。')
+            elif create:
                 self.show_card(result)
                 self.notice.configure(text='已关联客户，请核对客户档案。')
             elif result is None:
@@ -746,7 +807,8 @@ class ReplyWindow(tk.Toplevel):
         self.reset_trades()
         items = result['items']
         self.reset_customer_actions()
-        self.can_link = bool(self.selected and self.selected['can_manage'] and not result['linked']
+        self.can_link = bool(self.selected and self.selected['can_manage'] and result.get('can_link', True)
+                             and not result['linked']
                              and not items and not self.selected.get('customer_ids'))
         uid = contact_uid(self.selected)
         if self.can_link and uid:
@@ -763,7 +825,11 @@ class ReplyWindow(tk.Toplevel):
         if self.can_register:
             self.register.configure(state='normal')
             self.register.pack(fill='x')
+        if result.get('preview'):
+            items = [result['preview']]
         lines = [f"{item['customer_no']} · {item['name'][:24]}" for item in items[:3]]
+        if result.get('preview'):
+            lines[0] = '待确认 · ' + lines[0]
         if len(items) > 3:
             lines.append(f"共 {len(items)} 位客户，更多请查看 ERP")
         if items and 'orders' in items[0]:
@@ -790,7 +856,11 @@ class ReplyWindow(tk.Toplevel):
         elif self.selected['kind'] == 'PRIVATE':
             lines.insert(1, '微信 UID　暂未获取')
         self.card.configure(text='\n'.join(lines))
-        if not self.recognize.get():
+        if self.selected['id'] is None:
+            self.sync_label.configure(text='本机联系人')
+            self.notice.configure(text=('部分账号不可读，请核对来源账号。' if self.contacts_partial else '')
+                                  + '确认关联只保存联系人信息，不同步聊天。')
+        elif not self.recognize.get():
             self.notice.configure(text='手动模式，切换聊天后请重选。')
         elif self.title_fallback:
             self.notice.configure(text='当前为指定会话。读到新的微信标题后会自动切换。')
@@ -815,7 +885,7 @@ class ReplyWindow(tk.Toplevel):
             self.generation += 1
 
     def reply_scope(self):
-        if (self.master.client is self.client and self.selected and self.selected['can_manage']
+        if (self.master.client is self.client and self.selected and self.selected['id'] and self.selected['can_manage']
                 and self.selected.get('source_id')):
             return identity(self.selected)
         return None

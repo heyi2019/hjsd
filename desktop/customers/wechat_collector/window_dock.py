@@ -100,7 +100,7 @@ def _has_wechat_main(window, visible):
                and row['kCGWindowBounds']['Height'] >= 400 for row in visible)
 
 
-def _foreground_wechat(rows, known_titles=(), *, title_only=False, require_shared_main=False, as_window=False):
+def _foreground_wechat(rows, known_titles=(), *, title_only=False, require_main=False, as_window=False):
     # CoreGraphics 按从前到后排列，排除菜单、浮层和透明窗口。
     visible = [row for row in rows if row.get('kCGWindowLayer') == 0
                and row.get('kCGWindowAlpha', 1) > 0
@@ -124,7 +124,7 @@ def _foreground_wechat(rows, known_titles=(), *, title_only=False, require_share
     title = front.get('kCGWindowName') or ''
     bounds = front['kCGWindowBounds']
     main = title in _MAIN_TITLES
-    if require_shared_main and (not main or front.get('kCGWindowSharingState') != 1):
+    if require_main and not main:
         return missing
     # 独立安装包未获录屏权限时，系统会省略其他应用的窗口名称。
     # 仅允许定位，不将无标题窗口当作已确认的聊天对象。
@@ -179,12 +179,12 @@ def current_chat_window():
     return None
 
 
-def shared_main_visible():
-    """仅检查前台微信主窗元数据，未恢复共享时不重新启动 OCR。"""
+def main_window_visible():
+    """仅确认前台为具名微信主窗，画面是否可用由取图结果决定。"""
     if sys.platform != 'darwin':
         return False
     try:
-        return bool(_foreground_wechat(_mac_rows(), require_shared_main=True))
+        return bool(_foreground_wechat(_mac_rows(), require_main=True))
     except (OSError, AttributeError, ValueError, plistlib.InvalidFileException):
         return False
 

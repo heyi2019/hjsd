@@ -8,7 +8,7 @@ from app.core.database import get_db
 from app.core.security import CurrentUser
 from app.settings.auth.session import get_current_user
 from app.core.actor import actor_name as _actor
-from app.settings.field_definitions import game_catalog, schemas
+from app.settings.field_definitions import catalog_import, game_catalog, schemas
 from app.settings.field_definitions.game_types import (
     create_game_type as foundation_create_game_type,
     delete_game_type as foundation_delete_game_type,
@@ -117,3 +117,9 @@ def game_catalog_save(
     db: Session = Depends(get_db), user: CurrentUser = manage_game_types,
 ):
     return game_catalog.save_entry(db, game_type_id, payload, _actor(user))
+
+
+@router.post("/game-types/{game_type_id}/catalog/import")
+def import_catalog(game_type_id: int, payload: catalog_import.CatalogImport,
+                   db: Session = Depends(get_db), user: CurrentUser = manage_game_types):
+    return catalog_import.import_entries(db, game_type_id, payload, _actor(user))

@@ -1,5 +1,6 @@
 """合并本机微信会话及联系人，供员工手动选择。"""
 from desktop.customers.wechat_collector.collector import CollectorError
+from desktop.customers.wechat_collector.title_match import title_key
 
 SYSTEM_SESSIONS = {
     'brandsessionholder', 'brandservicesessionholder', '@placeholder_foldgroup',
@@ -18,6 +19,30 @@ def is_business_session(item):
     return (isinstance(username, str) and bool(username) and not username.lower().startswith('gh_')
             and username.lower() not in SYSTEM_SESSIONS
             and item.get('kind') not in {'official', 'system'} and not is_unsupported_group(item))
+
+
+def contact_index(runner):
+    """只在助手进程内按名称索引联系人，不保留标签或聊天记录。"""
+    accounts = runner(['accounts', '--json'])
+    if not isinstance(accounts, list) or not accounts:
+        raise CollectorError('未找到本机微信账号。')
+    index = {}
+    partial = False
+    for row in accounts:
+        account = row.get('wxid') if isinstance(row, dict) else None
+        if not isinstance(account, str) or not account:
+            partial = True
+            continue
+        try:
+            contacts, _ = session_directory(account, [], runner)
+        except CollectorError:
+            partial = True
+            continue
+        for item in contacts:
+            name = item['display_name']
+            if isinstance(name, str) and name.strip():
+                index.setdefault(title_key(name), []).append((account, [item]))
+    return index, partial
 
 
 def session_directory(account, sessions, runner, page_size=2000):

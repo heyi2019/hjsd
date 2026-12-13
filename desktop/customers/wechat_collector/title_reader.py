@@ -1,4 +1,4 @@
-"""Mac 小窗专属 OCR 进程。每次仅按小窗请求读取一帧，可共享主窗恢复后重试，显式关闭后不再启动。"""
+"""Mac 小窗专属 OCR 进程。每次仅按小窗请求读取一帧，主窗回到前台后重试，显式关闭后不再启动。"""
 import json
 from pathlib import Path
 from select import select
@@ -8,7 +8,7 @@ from threading import Lock
 from time import monotonic
 
 from desktop.customers.wechat_collector.title_match import header_title
-from desktop.customers.wechat_collector.window_dock import screen_capture_allowed, shared_main_visible
+from desktop.customers.wechat_collector.window_dock import screen_capture_allowed, main_window_visible
 
 
 _STOP = {
@@ -58,7 +58,7 @@ class TitleReader:
                     if self._retry_at is None or monotonic() < self._retry_at:
                         return None, self._stopped
                     self._retry_at = monotonic() + 3
-                    if not screen_capture_allowed() or not shared_main_visible():
+                    if not screen_capture_allowed() or not main_window_visible():
                         return None, self._stopped
                     self._stopped = self._retry_at = None
                 if self._process is None:

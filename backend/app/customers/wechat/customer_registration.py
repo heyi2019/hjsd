@@ -3,12 +3,13 @@ from typing import Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.dialects.postgresql import insert
 
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.security import PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ
 from app.customers.profiles.customer_ops.writes import create_customer
 from app.customers.wechat.contact_identity import is_contact_uid
-from app.customers.wechat.customer_search import linked_private_customer_ids
+from app.customers.wechat.customer_search import customer_options, linked_private_customer_ids
 from app.customers.wechat.service import link_customers
 from app.domain.enums import AuditAction, CustomerStatus
 from app.domain.foundation import AuditLog
@@ -32,6 +33,32 @@ def eligible_contact(conversation, user):
     return (conversation.kind == 'PRIVATE' and user.id == conversation.owner_id
             and {PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ} <= user.permissions
             and is_contact_uid(conversation.account, conversation.source_id))
+
+
+def link_local_contact(db, payload, user):
+    """员工确认的本机私信，仅登记身份和客户关系，不生成消息或同步进度。"""
+    if not is_contact_uid(payload.account, payload.source_id):
+        raise Validation("不能关联本人账号")
+    if payload.customer_id is None and PERM_CUSTOMER_CREATE not in user.permissions:
+        raise PermissionDenied("没有客户建档权限")
+    created = db.scalar(insert(WechatConversation).values(
+        owner_id=user.id, account=payload.account, source_id=payload.source_id,
+        kind="PRIVATE", name=payload.name, created_by=user.username, updated_by=user.username,
+    ).on_conflict_do_nothing(constraint="uq_wechat_conversation_source").returning(WechatConversation))
+    if created is None:
+        raise Conflict("会话已存在，请刷新后核对客户")
+    if payload.customer_id is not None:
+        link_customers(db, created, [payload.customer_id], [], user)
+    else:
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f'wechat-customer:{user.id}'))))
+        if (customer_options(db, user, payload.source_id, owner_id=user.id)
+                or db.scalar(linked_private_customer_ids(user.id, payload.source_id).limit(1))):
+            raise Conflict("已找到关联，请核对已有客户")
+        customer = _create_unique_contact(db, created, user)
+        if customer is None:
+            raise Validation("请核对已有客户或联系人姓名")
+        link_customers(db, created, [customer.id], [], user)
+    return created
 
 
 def register_private_contact(db, conversation, user, summary=None, *, manual=False):
@@ -73,7 +100,6 @@ def _active_customer(db, customer_id, owner_id):
 def _register(db, conversation, user, can_create, manual):
     item = db.scalar(select(WechatConversation).where(WechatConversation.id == conversation.id)
                      .with_for_update().execution_options(populate_existing=True))
-    name = item.name.strip()
     if db.scalar(select(WechatConversationCustomer.id).where(
             WechatConversationCustomer.conversation_id == item.id).limit(1)):
         return
@@ -98,13 +124,20 @@ def _register(db, conversation, user, can_create, manual):
                 return
             customer = candidate
     else:
-        if not can_create or not name or len(name) > 128 or name.startswith('wxid_'):
+        customer = _create_unique_contact(db, item, user, wechat=item.source_id) if can_create else None
+        if customer is None:
             return
-        if db.scalar(select(Customer.id).where(
-                (Customer.owner_id == user.id) | Customer.owner_id.is_(None),
-                (func.lower(func.trim(Customer.display_name)) == name.lower()) |
-                (Customer.wechat == item.source_id)).limit(1)):
-            return
-        customer = create_customer(db, display_name=name, actor=user.username, wechat=item.source_id,
-                                   owner_id=user.id, source='微信', tags=['微信'])
     link_customers(db, item, [customer.id], [], user)
+
+
+def _create_unique_contact(db, item, user, *, wechat=None):
+    name = item.name.strip()
+    if not name or len(name) > 128 or name.startswith('wxid_'):
+        return None
+    if db.scalar(select(Customer.id).where(
+            (Customer.owner_id == user.id) | Customer.owner_id.is_(None),
+            (func.lower(func.trim(Customer.display_name)) == name.lower()) |
+            (Customer.wechat == item.source_id)).limit(1)):
+        return None
+    return create_customer(db, display_name=name, actor=user.username, wechat=wechat,
+                           owner_id=user.id, source='微信', tags=['微信'])

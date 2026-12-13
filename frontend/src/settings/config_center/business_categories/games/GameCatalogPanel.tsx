@@ -1,3 +1,4 @@
+import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { CatalogSuggestions } from "./CatalogSuggestions";
 import { CatalogImages } from "./CatalogImages";
 import { CatalogSkinPriority } from "./CatalogSkinPriority";
@@ -97,6 +98,17 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       }} />}
     <div hidden={!!priority || !!imageRow || suggest}>
     <Space direction="vertical" className="game-catalog__body">
+      <LibraryTransfer example={{ game: game.name, kind: "hero", name: "替换为英雄名", aliases: ["替换为别名"] }}
+        key={game.id} title="游戏资料" target={{ game: game.id }} disabled={loading || saving || drafting}
+        onPending={setSaving} reload={() => { setError(null); setLoading(true); setQuery(""); setRefresh(n => n + 1); }}
+        read={async () => {
+          const entries = await gameCatalogApi.list(game.id);
+          const owners = new Map(entries.filter(r => r.kind === "hero").map(r => [r.id, r.name]));
+          return entries.map(r => ({
+            game: game.name, kind: r.kind, name: r.name, hero: r.hero_id ? owners.get(r.hero_id) : null,
+            aliases: r.aliases, rarity: r.rarity, value_grade: r.value_grade, is_active: r.is_active,
+          }));
+        }} />
       <Tabs activeKey={kind} onChange={k => { setKind(k as CatalogKind); setQuery(""); edit(); }}
         items={Object.entries(labels).map(([key, label]) => ({
           key, disabled: saving, label: label + " (" + rows.filter(r => r.kind === key).length + ")",

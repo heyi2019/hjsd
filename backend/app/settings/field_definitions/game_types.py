@@ -12,7 +12,7 @@ from app.shared.numbering import MAX_SEQUENCE_VALUE, allocate_number, ensure_seq
 from app.shared.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.enums import AuditAction
-from app.domain.foundation import DocumentSequence, GameTypeOption
+from app.domain.foundation import DocumentSequence, GameCatalogEntry, GameTypeOption
 from app.domain.options import OptionSet
 from ._common import _non_negative_int, _required_name, _snapshot
 
@@ -221,6 +221,8 @@ def delete_game_type(session: Session, game_type_id: int, *, actor: str) -> None
     item = _get_game_type_or_404(session, game_type_id)
     if item.is_default:
         raise Validation("默认游戏类型不能删除")
+    if session.scalar(select(GameCatalogEntry.id).where(GameCatalogEntry.game_id == game_type_id).limit(1)):
+        raise Validation("已有资料的游戏不能删除，可停用")
     archive_game_references(session, [{"value": item.value, "label": item.name}, *(item.channel_regions or [])], actor=actor)
     record_audit(
         session,

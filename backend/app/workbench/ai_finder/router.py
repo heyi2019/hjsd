@@ -39,7 +39,7 @@ def ai_finder_sample_suggest(payload: samples.SampleSuggestionIn, db: Annotated[
     if not requirement or "\x00" in requirement:
         raise Validation("请输入有效的找号原话")
     with finder_usage(db, user.id):
-        filters = service.parse_with_ai(db, requirement, glossary.load(db), include_training_examples=False)
+        filters = service.parse_with_ai(db, requirement, glossary.search_entries(db), include_training_examples=False)
     if filters is None:
         raise Validation("AI 未配置或识别失败，请检查配置后重试")
     return {"filters": filters}

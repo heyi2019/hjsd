@@ -121,7 +121,7 @@ def execute(task, images, key, report, references):
         return {"listing_pages": plan["listing_pages"]}, None
     valid = verified_items(plan, len(images), {}, task["instructions"])
     refs = references({"items": valid})
-    items = verified_items(plan, len(images), refs["values"], task["instructions"])
+    items = verified_items(plan, len(images), refs["values"], task["instructions"], skins=refs.get("skins"))
     profile = profile_facts(plan.get("profile"), len(images))
     if profile.get("skins", len(items)) < len(items):
         profile.pop("skins")

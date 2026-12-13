@@ -543,3 +543,42 @@ def test_description_training_changes_new_work_without_copying_assets(client, he
     assert post(toggle, "stale", state).status_code == 409
     assert generate("after-disable")["result"] == before["result"]
     assert client.get("/api/artwork/works/" + str(after["id"]), headers=headers).json()["result"] == after["result"]
+
+
+def test_catalog_shared_by_images_and_listing(seeded_db, picture, monkeypatch):
+    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.game_types import list_game_types
+    from app.workbench.artwork.catalog import catalog_index
+    from app.workbench.artwork.listing_images import image_listing
+    from app.workbench.artwork.listing_text import format_listing
+
+    game, other = list_game_types(seeded_db)
+
+    def add(kind, name, **kwargs):
+        return save_entry(seeded_db, game.id, CatalogDraft(kind=kind, name=name, **kwargs), "pytest")
+
+    hero = add("hero", "孙尚香", aliases=["香香"])
+    second = add("hero", "吕布")
+    add("skin", "末日机甲", hero_id=hero["id"], aliases=["末日香"])
+    add("skin", "末日机甲", hero_id=second["id"])
+    add("item", "皮肤碎片", aliases=["皮碎"])
+    refs = dispatch.references(seeded_db, SimpleNamespace(game_id=game.id), 2)
+    assert "末日机甲" not in refs["skins"]
+    assert refs["skins"]["吕布末日机甲"] == "吕布·末日机甲"
+    assert catalog_index(seeded_db, other.id) == ({}, {})
+    refs["values"] = {"孙尚香-末日机甲": {"priority": 9, "id": 27, "quality": "传说"}}
+    item = dict(index=0, box=[0, 0, 900, 900], owned=True, clear=True)
+    plan = {"items": [dict(item, name="末日香"), dict(item, name="香香-末日机甲"),
+                      dict(item, name="吕布·末日机甲", owned=False), dict(item, name="吕布末日机甲", clear=False)]}
+    monkeypatch.setattr(vision, "vision", lambda _, __, stage, *args: plan if stage == "RECOGNIZE" else {"pass": True})
+    for kind in ("GENERATE", "DESCRIBE"):
+        task = {"kind": kind, "config": {}, "instructions": ""}
+        result, raw = vision.execute(task, [vision.opened(picture)], "", None, lambda _: refs)
+        assert bool(raw) == (kind == "GENERATE")
+        assert [(e["name"], e["value_id"]) for e in result["evidence"]] == [("孙尚香·末日机甲", 27)]
+
+    groups = catalog_index(seeded_db, game.id)[1]
+    assert format_listing(["香香", "皮碎"], ["其他", "其他"], catalog=groups) == "💎 皮碎\n💖 香香"
+    pages = [{"index": 0, "clear": True, "text": "香香，缺末日香，皮碎，售价300元"}]
+    text = image_listing(pages, 1, catalog=groups)["description"]
+    assert "💎 皮碎" in text and "💖 香香 · 缺末日香" in text and "💰300元" in text

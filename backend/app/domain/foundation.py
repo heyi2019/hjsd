@@ -18,6 +18,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     DateTime,
+    ForeignKey,
     Integer,
     String,
     Text,
@@ -204,3 +205,24 @@ __all__ = [
     "OrderTypeDef",
     "Pool",
 ]
+
+
+class GameCatalogEntry(Base, AuditMixin):
+    """每个游戏独立管理英雄、皮肤和道具，同名皮肤按所属英雄区分。"""
+
+    __tablename__ = "game_catalog_entries"
+    __table_args__ = (
+        CheckConstraint("kind in ('hero','skin','item')", name="catalog_kind"),
+        CheckConstraint("(kind = 'skin') = (hero_id is not null)", name="catalog_owner"),
+        Index("uq_game_catalog_name", "game_id", "kind", "name", unique=True,
+              postgresql_where=text("hero_id IS NULL")),
+        UniqueConstraint("game_id", "hero_id", "name", name="uq_game_catalog_skin"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    game_id: Mapped[int] = mapped_column(ForeignKey("game_type_options.id"))
+    kind: Mapped[str] = mapped_column(String(12))
+    name: Mapped[str] = mapped_column(String(100))
+    hero_id: Mapped[int | None] = mapped_column(ForeignKey("game_catalog_entries.id"))
+    aliases: Mapped[list[str]] = mapped_column(JSON, default=list)
+    revision: Mapped[int] = mapped_column(Integer, default=1)

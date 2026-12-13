@@ -19,11 +19,12 @@ from app.core.errors import Validation
 from app.domain.options import OptionSet
 from app.shared.audit import record_audit
 from app.shared.fixed_option_codes import AI_FINDER_GLOSSARY_CODE, AI_FINDER_GLOSSARY_CANDIDATES_CODE
+from app.workbench.ai_finder.catalog_terms import merge_catalog
 from app.workbench.ai_finder.option_store import ensure_locked
 
 CODE = AI_FINDER_GLOSSARY_CODE
 CANDIDATE_CODE = AI_FINDER_GLOSSARY_CANDIDATES_CODE
-MAX_ENTRIES = 500
+MAX_ENTRIES = 5000
 MAX_CANDIDATES = 100
 PROMPT_LIMIT = 50
 
@@ -181,6 +182,12 @@ def load(db: Session) -> list[dict]:
         for item in raw
         if isinstance(item, dict) and item.get("alias") and item.get("canonical")
     ]
+
+
+def search_entries(db: Session) -> list[dict]:
+    """仅在解析、匹配及评测中叠加游戏资料，编辑接口仍读取原始词表。"""
+    legacy = load(db)
+    return merge_catalog(db, legacy) if isinstance(db, Session) else legacy
 
 
 def save(db: Session, entries: list[GlossaryEntry], actor: str) -> list[dict]:
@@ -354,7 +361,7 @@ def validate_payload(payload: GlossaryIn) -> None:
     登记的是「标准皮肤名 → 所属英雄」的归属关系（如 凤求凰 → 李白的皮肤），
     用于 prompt 注入，不是无意义的自映射。
     """
-    seen: list[tuple[str, str]] = []
+    seen: dict[str, set[str]] = {}
     for entry in payload.entries:
         alias = entry.alias.strip()
         canonical = entry.canonical.strip()
@@ -363,9 +370,11 @@ def validate_payload(payload: GlossaryIn) -> None:
         skin_ownership = entry.type.strip() == "skin" and bool(entry.hero.strip())
         if alias == canonical and not skin_ownership:
             raise Validation(f"简称与标准词相同，无需登记：{alias}")
-        if any(_aliases_conflict(alias, entry.game, other_alias, other_game) for other_alias, other_game in seen):
+        game = entry.game.strip().casefold()
+        games = seen.setdefault(alias.casefold(), set())
+        if games and (not game or "" in games or game in games):
             raise Validation(f"简称重复或与通用词冲突：{alias}")
-        seen.append((alias, entry.game))
+        games.add(game)
 
 
 def load_candidates(db: Session) -> list[dict]:

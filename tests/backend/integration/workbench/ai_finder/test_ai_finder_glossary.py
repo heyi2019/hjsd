@@ -152,15 +152,18 @@ def test_candidate_conflict_stays_pending_for_review(client, headers):
 
 
 def test_candidate_is_not_removed_when_glossary_is_full(client, headers):
+    from app.workbench.ai_finder.glossary import MAX_ENTRIES
+    assert MAX_ENTRIES >= 5000
     entries = [{"alias": f"简称{i}", "canonical": f"标准{i}", "game": "王者荣耀"}
-               for i in range(500)]
+               for i in range(MAX_ENTRIES)]
     assert client.put(URL, headers=headers, json={"entries": entries}).status_code == 200
     candidate = {"alias": "新词", "canonical": "新标准", "game": "王者荣耀"}
     assert client.post(CAND_URL, headers=headers, json=candidate).status_code == 200
     response = client.post(f"{CAND_URL}/accept", headers=headers,
                            json={"alias": "新词", "game": "王者荣耀"})
     assert response.status_code == 422
-    assert len(client.get(URL, headers=headers).json()["entries"]) == 500
+    assert client.put(URL, headers=headers, json={"entries": entries + [candidate]}).status_code == 422
+    assert len(client.get(URL, headers=headers).json()["entries"]) == MAX_ENTRIES
     assert any(item["alias"] == "新词" for item in client.get(CAND_URL, headers=headers).json()["candidates"])
 
 
@@ -1093,3 +1096,36 @@ def test_ai_supplement_skin_prompt_targets_hero(db):
     injected = captured["system"].split("训练库已有训练词")[1]
     assert "遇见神鹿" in injected  # 瑶的皮肤训练词
     assert "凤求凰" not in injected  # 李白的皮肤，不该进瑶的范围
+
+
+def test_catalog_search_tracks_aliases_without_overwriting_glossary(seeded_db):
+    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.game_types import list_game_types
+    from app.workbench.ai_finder import glossary, matching
+
+    db = seeded_db
+    game, other = list_game_types(db)
+    original = glossary.load(db)
+
+    def add(kind, name, **kwargs):
+        return save_entry(db, game.id, CatalogDraft(kind=kind, name=name, **kwargs), "pytest")
+
+    for name in ["吕布", "孙尚香"]:
+        hero = add("hero", name)
+        add("skin", "末日机甲", hero_id=hero["id"])
+    item = add("item", "测试水晶", aliases=["试晶"])
+    save_entry(db, other.id, CatalogDraft(kind="item", name="其他水晶", aliases=["试晶"]), "pytest")
+    entries = glossary.search_entries(db)
+    assert glossary.expand_term("试晶", glossary.scope_entries(entries, None)) == ["试晶"]
+    scoped = glossary.scope_entries(entries, game.name)
+    assert "测试水晶" in glossary.expand_term("试晶", scoped)
+    assert matching.hero_before_full_skin("吕布", scoped)
+    filters = FinderFilters(game=game.name, keywords=["吕布末日机甲"])
+    assert matching.matches({"title": "吕布末日机甲"}, filters, scoped)
+    assert matching.matches({"title": "吕布-末日机甲"}, filters, scoped)
+    assert not matching.matches({"title": "孙尚香末日机甲"}, filters, scoped)
+    add("item", "测试水晶", id=item["id"], revision=1, aliases=["晶石"])
+    fresh = glossary.scope_entries(glossary.search_entries(db), game.name)
+    assert "测试水晶" in glossary.expand_term("晶石", fresh)
+    assert "测试水晶" not in glossary.expand_term("试晶", fresh)
+    assert glossary.load(db) == original

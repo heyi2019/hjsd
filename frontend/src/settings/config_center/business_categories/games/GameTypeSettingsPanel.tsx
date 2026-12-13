@@ -1,3 +1,4 @@
+import { GameCatalogPanel } from "./GameCatalogPanel";
 import { CfgGroup, CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
 import { appMessage } from "../../../../shared/ui/appFeedback";
@@ -20,6 +21,7 @@ function FocusLoadedEditor({ onReady }: { onReady: () => void }) {
 }
 
 export function GameTypeSettingsPanel() {
+  const [catalog, setCatalog] = useState<GameTypeOption>();
   const { can } = useSession();
   const { editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   const focusLoadedEditor = useCallback(() => {
@@ -149,6 +151,7 @@ export function GameTypeSettingsPanel() {
       render: (_value, row) => (
         <PermissionGate permission="order-type.manage">
           <Space size={2}>
+            <PermissionButton permission="order-type.manage" size="small" disabled={busy || unavailable} aria-label={row.name + "资料库"} onClick={() => setCatalog(row)}>资料库</PermissionButton>
             <PermissionButton permission="order-type.manage" size="small" aria-label={`上移${row.name}`} disabled={busy || unavailable || rows[0]?.id === row.id} onClick={() => move(row, -1)}>上移</PermissionButton>
             <PermissionButton permission="order-type.manage" size="small" aria-label={`下移${row.name}`} disabled={busy || unavailable || rows[rows.length - 1]?.id === row.id} onClick={() => move(row, 1)}>下移</PermissionButton>
             <PermissionButton
@@ -196,6 +199,7 @@ export function GameTypeSettingsPanel() {
 
   return (
     <section className="game-type-settings-panel">
+      {catalog && <GameCatalogPanel key={catalog.id} game={catalog} close={() => setCatalog(undefined)} />}
       <ErrorBanner error={error} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
       <Card className="glass game-type-settings__container" title={<h3 className="ui-card-heading">已配置游戏类型</h3>} extra={
           !editorOpen && <PermissionGate permission="order-type.manage">

@@ -352,3 +352,30 @@ def test_competing_game_type_creation_returns_duplicate_error(concurrent_game_en
         assert not future.done()
         first.commit()
         assert future.result(timeout=10) is Validation
+
+
+def test_game_catalog_ownership_and_revision(seeded_db):
+    from app.core.errors import Conflict
+    from app.settings.field_definitions.game_catalog import CatalogDraft, list_entries, save_entry
+
+    game, other = list_game_types(seeded_db)
+    def save(kind, name, **fields):
+        return save_entry(seeded_db, game.id, CatalogDraft(kind=kind, name=name, **fields), "pytest")
+
+    a = save("hero", "吕布")
+    b = save("hero", "孙尚香")
+    item = save("item", "荣耀水晶", aliases=["水晶", "水晶"])
+    assert item["aliases"] == ["水晶"]
+    for owner in [a, b]:
+        save("skin", "末日机甲", hero_id=owner["id"])
+    with pytest.raises(Validation):
+        save("skin", "末日机甲", hero_id=a["id"])
+    with pytest.raises(Validation):
+        save("skin", "测试", hero_id=item["id"])
+    with pytest.raises(Validation):
+        save_entry(seeded_db, other.id, CatalogDraft(kind="skin", name="测试", hero_id=a["id"]), "pytest")
+    with pytest.raises(Conflict):
+        save("hero", "吕布", id=a["id"])
+    assert save("hero", "吕布", id=a["id"], revision=1, aliases=["奉先"])["revision"] == 2
+    assert len(list_entries(seeded_db, game.id)) == 5
+    assert not list_entries(seeded_db, other.id)

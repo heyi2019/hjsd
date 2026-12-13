@@ -3,6 +3,10 @@ import re
 import unicodedata
 
 
+def catalog_key(text):
+    return re.sub(r"[\s·•-]", "", unicodedata.normalize("NFKC", text)).casefold()
+
+
 def listing_parts(text):
     text = unicodedata.normalize("NFKC", text).replace("\ufe0f", "").replace("\u20e3", "")
     text = text.replace("満", "满").replace("🈶", "有")
@@ -27,7 +31,7 @@ def listing_parts(text):
     return result
 
 
-def format_listing(parts, tags=None):
+def format_listing(parts, tags=None, *, catalog=None):
     labels = {"基本": "✨", "配置": "💎", "英雄": "💖", "装扮": "🎀", "其他": "📌"}
     groups = {key: [] for key in ["售价", *labels]}
     if not isinstance(tags, list) or len(tags) != len(parts):
@@ -39,6 +43,8 @@ def format_listing(parts, tags=None):
             key = "其他"
         elif part.startswith("满皮") or re.search("差|缺|金标", part):
             key = "英雄"
+        elif catalog and (group := catalog.get(catalog_key(part))):
+            key = group
         elif isinstance(tag, str) and tag in labels:
             key = tag
         elif re.search("苹果|安卓|[vV]10|微信|QQ", part):

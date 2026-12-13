@@ -324,7 +324,7 @@ def supplement_with_ai(
     else:
         types_rule = "hero、item"
         extra = "本次只生成英雄（hero）和道具（item），不要生成皮肤（skin）。"
-    scoped = glossary.scope_entries(glossary.load(db), game)
+    scoped = glossary.scope_entries(glossary.search_entries(db), game)
     # 只注入「训练词」（已登记的简称）：训练词跳过，标准词不算训练词、不跳过——
     # 指向已有标准词的新简称仍是有效样本，不该被 prompt 拦下。
     # 皮肤范围下只注入该英雄名下的皮肤训练词，避免用其他英雄的词挤占生成额度。
@@ -334,7 +334,8 @@ def supplement_with_ai(
     else:
         known_items = [item for item in scoped if item.get("type") in ("hero", "item")]
     known = "、".join(dict.fromkeys(
-        str(item.get("alias") or "") for item in known_items if item.get("alias")
+        str(item.get("alias") or "") for item in known_items
+        if item.get("alias") and (is_skin or item["alias"] != item.get("canonical"))
     )) or "（无）"
     # 不能用 str.format：prompt 内的 JSON 示例花括号会被当成占位符（曾致 500）。
     system_prompt = (SUPPLEMENT_SYSTEM_PROMPT
@@ -506,7 +507,7 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
     """返回 (filters, items, scanned, matched, ai_parsed, notice)。matched 为截断前命中总数。"""
     # 词库在搜索开始时读一次：解析阶段用全量词表（游戏尚未确定），
     # 解析出 filters.game 后收敛到「当前游戏 + 通用」供匹配阶段使用。
-    all_entries = glossary.load(db)
+    all_entries = glossary.search_entries(db)
     parsed = parse_with_ai(db, requirement, all_entries) if confirmed_filters is None else None
     ai_parsed = parsed is not None
     filters = confirmed_filters if confirmed_filters is not None else (parsed or parse_fallback(requirement))

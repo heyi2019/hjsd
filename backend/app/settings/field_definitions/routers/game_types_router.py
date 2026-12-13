@@ -8,7 +8,7 @@ from app.core.database import get_db
 from app.core.security import CurrentUser
 from app.settings.auth.session import get_current_user
 from app.core.actor import actor_name as _actor
-from app.settings.field_definitions import schemas
+from app.settings.field_definitions import game_catalog, schemas
 from app.settings.field_definitions.game_types import (
     create_game_type as foundation_create_game_type,
     delete_game_type as foundation_delete_game_type,
@@ -104,3 +104,16 @@ def delete_game_type(
     foundation_delete_game_type(db, game_type_id, actor=_actor(user))
     db.flush()
     return Response(status_code=204)
+
+
+@router.get("/game-types/{game_type_id}/catalog")
+def game_catalog_list(game_type_id: int, db: Session = Depends(get_db), _user: CurrentUser = manage_game_types):
+    return game_catalog.list_entries(db, game_type_id)
+
+
+@router.post("/game-types/{game_type_id}/catalog")
+def game_catalog_save(
+    game_type_id: int, payload: game_catalog.CatalogDraft,
+    db: Session = Depends(get_db), user: CurrentUser = manage_game_types,
+):
+    return game_catalog.save_entry(db, game_type_id, payload, _actor(user))

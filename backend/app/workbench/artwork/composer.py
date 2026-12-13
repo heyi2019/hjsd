@@ -5,6 +5,8 @@ import re
 
 from PIL import Image, ImageDraw, ImageOps
 
+from .listing_text import catalog_key
+
 
 def encode(image):
     out = BytesIO()
@@ -29,8 +31,13 @@ def layout_parameters(source):
     }
 
 
-def verified_items(plan, count, values, instructions):
+def verified_items(plan, count, values, instructions, *, skins=None):
     """保留可证实拥有且有完整原图区域的项目。"""
+    skins = skins or {}
+    indexed_values = {}
+    for label, value in values.items():
+        normalized = catalog_key(label)
+        indexed_values.setdefault(catalog_key(skins.get(normalized, label)), value)
     unique = {}
     for item in plan.get("items", []):
         if item.get("owned") is not True or item.get("clear") is not True:
@@ -45,16 +52,18 @@ def verified_items(plan, count, values, instructions):
         x, y, right, bottom = box
         if not (0 <= x < right <= 1000 and 0 <= y < bottom <= 1000):
             continue
-        key = re.sub(r"[\s·-]", "", name)
+        original = name
+        name = skins.get(catalog_key(name), name)
+        key = catalog_key(name)
         prior = unique.get(key)
         area = (right - x) * (bottom - y)
         if prior and prior["area"] >= area:
             continue
-        value = values.get(name) or next((v for k, v in values.items() if re.sub(r"[\s·-]", "", k) == key), {})
+        value = values.get(name) or indexed_values.get(key, {})
         quality = str(value.get("quality") or item.get("quality") or "")
         priority = value.get("priority", 0)
         rare = any(tag in quality for tag in ("无双", "典藏"))
-        preferred = name in instructions or any(tag in instructions and tag in quality for tag in ("无双", "典藏", "限定", "联动"))
+        preferred = original in instructions or name in instructions or any(tag in instructions and tag in quality for tag in ("无双", "典藏", "限定", "联动"))
         unique[key] = dict(index=index, box=box, name=name, quality=quality, area=area,
                            value_id=value.get("id"), rank=(preferred, priority, rare, "限定" in quality or "联动" in quality))
     return sorted(unique.values(), key=lambda row: row["rank"], reverse=True)

@@ -15,6 +15,7 @@ from app.settings.ai_model_selection import resolve
 from app.shared.audit import record_audit
 from app.workbench.artwork.description_training import apply_training
 from app.workbench.artwork.listing_sections import grouped_listing, with_details
+from app.workbench.artwork.catalog import catalog_index
 from app.workbench.artwork.listing_text import format_listing, listing_parts
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 
@@ -137,6 +138,7 @@ def create_text_job(db: Session, user: CurrentUser, text: str, use_model: bool, 
     details = {key: value.strip() for key, value in details.items() if value.strip()}
     if any(any(ord(c) < 32 for c in v) for v in details.values()):
         raise Validation("请检查补充资料中的换行或控制字符")
+    game = game_id(db)
     grouped = grouped_listing(text, details)
     parts = listing_parts(text)
     if not parts:
@@ -145,7 +147,7 @@ def create_text_job(db: Session, user: CurrentUser, text: str, use_model: bool, 
         description, warnings = grouped
         use_model = False
     else:
-        description = format_listing(parts)
+        description = format_listing(parts, catalog=catalog_index(db, game)[1])
         warnings = []
         if details.get("server"):
             description = details["server"] + "\n" + description
@@ -158,7 +160,7 @@ def create_text_job(db: Session, user: CurrentUser, text: str, use_model: bool, 
     result = {"listing_details": details}
     if not config:
         result.update(description=description, summary="已按原文整理", warnings=warnings)
-    job = ArtworkJob(kind="DESCRIBE", game_id=game_id(db), inputs=[], instructions=text,
+    job = ArtworkJob(kind="DESCRIBE", game_id=game, inputs=[], instructions=text,
                      actor_id=user.id, created_by=user.username, updated_by=user.username,
                      config_id=config.id if config else None, status=initial_status(db, config) if config else "SUCCEEDED",
                      result=result,

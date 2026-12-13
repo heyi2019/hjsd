@@ -60,7 +60,7 @@ def evaluate_saved_sample(db: Session, sample_id: str, version: int | None = Non
     if version is not None and sample.get("version") != version:
         raise Conflict("样本已被修改，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
     expected = FinderFilters.model_validate(sample["expected"]).model_dump()
-    entries = glossary.load(db)
+    entries = glossary.search_entries(db)
     context = _evaluation_context(db, entries)
     started = monotonic()
     # 评测不向模型提供训练样本，避免历史近重复记录泄露标准答案。
@@ -70,7 +70,7 @@ def evaluate_saved_sample(db: Session, sample_id: str, version: int | None = Non
     if isinstance(db, Session):
         # 长请求后刷新 ORM 身份映射，再比较实际传给模型的词库快照。
         db.scalar(select(OptionSet).where(OptionSet.code == glossary.CODE).execution_options(populate_existing=True))
-    current_context = _evaluation_context(db, glossary.load(db))
+    current_context = _evaluation_context(db, glossary.search_entries(db))
     base = {"sample_id": sample_id, "sample_version": sample.get("version"),
             "purpose": purpose, "model_signature": context, "elapsed_ms": elapsed_ms,
             "expected": expected}

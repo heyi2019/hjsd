@@ -13,7 +13,7 @@ def _visible_text(text):
     return "\n".join(line.strip() for line in text.splitlines() if line.strip())
 
 
-def image_listing(pages, count):
+def image_listing(pages, count, *, catalog=None):
     """按原图序号合并，拒绝越界、模糊和矛盾的页面。"""
     if not isinstance(pages, list) or not pages:
         return None
@@ -41,7 +41,7 @@ def image_listing(pages, count):
     source = "\n".join(lines)
     if len(source) > 2000:
         return {"needs_input": True, "warnings": ["图片文字超过 2000 字，请分批提交清单"]}
-    description, warnings = grouped_listing(source, {}) or (format_listing(listing_parts(source)), [])
+    description, warnings = grouped_listing(source, {}) or (format_listing(listing_parts(source), catalog=catalog), [])
     if len(ordered) < count:
         warnings.append("本次只按文字清单整理，其他图片未并入描述，请对照原图核对")
     if not description:

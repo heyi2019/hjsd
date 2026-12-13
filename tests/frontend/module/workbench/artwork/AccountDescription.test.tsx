@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
+import { SkinValues } from "@/workbench/artwork/SkinValues";
 import { ArtworkPage } from "@/workbench/artwork/ArtworkPage";
-import { artworkRead, uploadImage, artworkWrite, type Detail } from "@/shared/api/artwork.api";
+import { saveSkin, artworkRead, uploadImage, artworkWrite, type Detail } from "@/shared/api/artwork.api";
 import { AccountDescription } from "@/workbench/artwork/AccountDescription";
 
-vi.mock("@/shared/api/artwork.api", () => ({ artworkWrite: vi.fn(), artworkRead: vi.fn(), uploadImage: vi.fn(), artworkImage: async () => new Blob(), requestKey: () => "a".repeat(32) }));
+vi.mock("@/shared/api/artwork.api", () => ({ saveSkin: vi.fn(), artworkWrite: vi.fn(), artworkRead: vi.fn(), uploadImage: vi.fn(), artworkImage: async () => new Blob(), requestKey: () => "a".repeat(32) }));
 vi.mock("@/shared/state/session", () => ({ useSession: () => ({ can: () => true }) }));
 
 const job: Detail = {
@@ -145,4 +146,20 @@ it("描述训练保留切换前草稿，提交成对样本并停用", async () =
   await screen.findByText("已停用");
   expect(artworkWrite).toHaveBeenCalledWith("description-training/7/state",
     { enabled: false, expected_revision: 1 }, expect.any(String));
+});
+
+it("作图原入口可调整已有皮肤优先级，失败后保留输入并可重试", async () => {
+  const current = { name: "吕布·末日机甲", quality: "史诗", source: "人工", revision: 3, priority: 5 };
+  vi.mocked(artworkRead).mockResolvedValue([current]);
+  vi.mocked(saveSkin).mockRejectedValueOnce(new Error("保存失败")).mockResolvedValueOnce(undefined);
+  render(<SkinValues />);
+  fireEvent.click(screen.getByText("皮肤价值库"));
+  fireEvent.click(await screen.findByRole("button", { name: /调 *整/ }));
+  fireEvent.change(screen.getByLabelText("排序依据"), { target: { value: "复核" } });
+  fireEvent.click(screen.getByText("保存优先级"));
+  await screen.findByText(/保存失败/);
+  expect(screen.getByLabelText("排序依据")).toHaveValue("复核");
+  fireEvent.click(screen.getByText("保存优先级"));
+  await waitFor(() => expect(screen.getByLabelText("皮肤全名")).toHaveValue(""));
+  expect(saveSkin).toHaveBeenLastCalledWith({ ...current, source: "复核" });
 });

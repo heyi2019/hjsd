@@ -1,10 +1,10 @@
 {
   "macos_arm64": true,
   "windows_x64": true,
-  "macos_arm64_version": "0.1.5",
-  "windows_x64_version": "0.1.5",
-  "macos_arm64_sha256": "dc2c18ee6febcc022801e5f846b9f6153f9201e887b2fca4f99582a7a5a6fafd",
-  "macos_arm64_signature": "ac8b7f5c662ad1e968eeb790932fd19bc0fb4716bbe459abecc43eed2e4b02cb77ae19f5b98a6f6ad041eab2e719e0352fcfff1f7b51e09c6dac3f09e1df6400",
-  "windows_x64_sha256": "c2e84a103b89be66d6ea19060435a91acf3b0849fbffd5e78c12e50dabf99fde",
-  "windows_x64_signature": "ef775545cad9d4dc58d3426a24181789667e1868fed03080503b4c0e71c92ac8c67e1c3d59e5afebaffdd3ea1652798101990ef710c4d4f871438255aa0a0806"
+  "macos_arm64_version": "0.1.8",
+  "windows_x64_version": "0.1.8",
+  "macos_arm64_sha256": "48fbb045a3d092bd7beea41e31d4af755f574308c047d49920a93b3f5faf57e1",
+  "macos_arm64_signature": "8fe113193109d2a4c0f79d5433b8c6a04a43f6ca5f9eec7ff5774f58f20142302af692ad44f25f7609fad07642fc56e3da16e7eb6db07ddf2ac52e918cf2ff0f",
+  "windows_x64_sha256": "34976317620e69c289ec928c1b607db0b67cbc43cac509a2df05cad3f89a2112",
+  "windows_x64_signature": "c082b8594267a509b19964c677b53b3dd60a4067ae5471f9e891209a3eaab85359c9e483e20c86d5a7414a9f1a62afc237527568214e6659a822881f111c9a0d"
 }

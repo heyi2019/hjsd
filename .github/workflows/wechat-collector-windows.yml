@@ -57,6 +57,11 @@ jobs:
         shell: pwsh
         run: |
           & ./desktop/customers/wechat_collector/build_windows.ps1 -WxkitBinary "$env:RUNNER_TEMP/wxkit.exe" -DecoderBinary "$env:RUNNER_TEMP/decoder.exe"
+      - name: Verify packaged collector version
+        shell: pwsh
+        run: |
+          python -c "from pathlib import Path; from zipfile import ZipFile; from desktop.customers.wechat_collector.version import COLLECTOR_VERSION; z = ZipFile(next(Path('outputs/wechat_collector/windows').glob('*测试包.zip'))); entry, = [n for n in z.namelist() if n.endswith('版本号.txt')]; assert z.read(entry).decode('ascii').strip() == COLLECTOR_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows 安装包版本不匹配' }
       - name: Verify silent installation
         shell: pwsh
         run: |

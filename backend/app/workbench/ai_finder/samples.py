@@ -16,7 +16,7 @@ from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.options import OptionSet
 from app.shared.audit import record_audit
 from app.shared.fixed_option_codes import AI_FINDER_SAMPLES_CODE as CODE
-from app.workbench.ai_finder.option_store import ensure_locked, lock_existing
+from app.shared.option_store import ensure_locked, lock_existing
 from app.workbench.ai_finder.schemas import FinderFilters
 
 MAX_SAMPLES = 500
@@ -124,13 +124,13 @@ def save(db: Session, payload: SampleIn, actor: str, sample_id: str | None = Non
     if any(item["id"] != sample_id and _duplicate_key(item["requirement"]) == _duplicate_key(payload.requirement) for item in entries):
         raise Validation("该需求已有样本（忽略空格和标点），请修改已有记录")
     result = {"id": sample_id or uuid4().hex, "requirement": payload.requirement,
-              "expected": payload.expected.model_dump(), "purpose": payload.purpose, "status": "pending",
+              "expected": payload.expected.model_dump(), "purpose": payload.purpose, "status": "approved",
               "version": existing["version"] + 1 if existing else 1}
     row.options = [result if item["id"] == sample_id else item for item in entries] if existing else entries + [result]
     row.updated_by = actor
     record_audit(db, action="OPTION_SET_UPDATE", entity_type="ai_finder_sample", entity_id=result["id"],
                  actor=actor, before={"version": existing["version"]} if existing else None,
-                 after={"version": result["version"], "purpose": result["purpose"], "status": "pending"})
+                 after={"version": result["version"], "purpose": result["purpose"], "status": "approved"})
     db.flush()
     return result
 

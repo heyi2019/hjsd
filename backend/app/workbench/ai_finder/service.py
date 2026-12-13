@@ -23,6 +23,7 @@ from app.domain.options import OptionSet
 from app.shared.ai_usage import finder_event
 from app.settings.ai_configuration import cipher
 from app.settings.ai_model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
+from app.shared.ai_training import training_hint
 from app.workbench.ai_finder import client, glossary, image_proxy, matching, samples
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderFilters, FinderItem, PropertyPair
 
@@ -293,67 +294,14 @@ def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = No
     examples = samples.prompt_examples(samples.load(db), requirement) if db is not None and include_training_examples else ""
     if examples:
         system_prompt = f"{system_prompt}\n\n{examples}"
+    if include_training_examples and isinstance(db, Session):
+        system_prompt += "\n" + training_hint(db, "finder", requirement)
     result = _call_llm_json(db, system_prompt, requirement, validate=_validate_ai_filters)
     if isinstance(result, FinderFilters):
         _preserve_collection_intent(result, requirement, entries)
         _preserve_face_intent(result, requirement)
         _preserve_required_intent(result, requirement, entries)
     return result if isinstance(result, FinderFilters) else None
-
-
-SUPPLEMENT_SYSTEM_PROMPT = """你是游戏账号交易训练词典的构建助手。按用户给出的游戏名，生成该游戏账号交易常用的简称对照，只输出 JSON：
-{"entries":[{"alias":"简称或黑话","canonical":"标准词","type":"hero或skin或item","hero":"所属英雄标准名"}]}
-规则：
-- type 只能是 __TYPES__ 之一，不要输出其他类型。
-- hero 只对 skin 有意义，皮肤必须填写所属英雄的标准名（如「凤求凰」填「李白」）。
-- alias 与 canonical 尽量不同；皮肤若用标准名作 alias，hero 必须填写。
-- __EXTRA__
-- 只输出 JSON，不要解释，最多 __LIMIT__ 条。"""
-
-
-def supplement_with_ai(
-    db: Session, game: str, limit: int = 20, scope: str = "subject", hero: str = "",
-) -> list[dict] | None:
-    """让 AI 按筛选层级生成训练词候选；未配置或生成失败返回 None。
-
-    scope=subject（只选游戏）→ 英雄/道具；scope=skin（选了英雄）→ 该英雄的皮肤。
-    把该游戏已有训练词注入 prompt 避免重复生成；生成结果不在此处写库，
-    交由 glossary.merge_entries 过滤非法项与去重后再落库。
-    """
-    is_skin = scope == "skin" and bool(hero.strip())
-    if is_skin:
-        types_rule = "skin"
-        extra = f"本次只生成「{hero.strip()}」名下的皮肤（type 固定为 skin，hero 固定为「{hero.strip()}」），不要生成英雄或道具。"
-    else:
-        types_rule = "hero、item"
-        extra = "本次只生成英雄（hero）和道具（item），不要生成皮肤（skin）。"
-    scoped = glossary.scope_entries(glossary.search_entries(db), game)
-    # 只注入「训练词」（已登记的简称）：训练词跳过，标准词不算训练词、不跳过——
-    # 指向已有标准词的新简称仍是有效样本，不该被 prompt 拦下。
-    # 皮肤范围下只注入该英雄名下的皮肤训练词，避免用其他英雄的词挤占生成额度。
-    if is_skin:
-        known_items = [item for item in scoped
-                       if item.get("type") == "skin" and item.get("hero") == hero.strip()]
-    else:
-        known_items = [item for item in scoped if item.get("type") in ("hero", "item")]
-    known = "、".join(dict.fromkeys(
-        str(item.get("alias") or "") for item in known_items
-        if item.get("alias") and (is_skin or item["alias"] != item.get("canonical"))
-    )) or "（无）"
-    # 不能用 str.format：prompt 内的 JSON 示例花括号会被当成占位符（曾致 500）。
-    system_prompt = (SUPPLEMENT_SYSTEM_PROMPT
-                     .replace("__TYPES__", types_rule)
-                     .replace("__EXTRA__", extra)
-                     .replace("__LIMIT__", str(limit))
-                     + f"\n训练库已有训练词（简称），这些词跳过、换其他词生成：{known}")
-    # 该模型会先输出大量 reasoning_tokens（实测 20 条约 2300），max_tokens 太小
-    # 会把 JSON 截断导致解析失败。4000 留足思考+正文空间。
-    user_prompt = (f"游戏：{game}，英雄：{hero.strip()}" if is_skin else f"游戏：{game}")
-    raw = _call_llm_json(db, system_prompt, user_prompt, max_tokens=4000)
-    if raw is None:
-        return None
-    entries = raw.get("entries")
-    return entries if isinstance(entries, list) else None
 
 
 def parse_fallback(requirement: str) -> FinderFilters:

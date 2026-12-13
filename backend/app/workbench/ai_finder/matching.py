@@ -39,7 +39,7 @@ def collection_evidence(groups: list, properties: list[PropertyPair], descriptio
 
 
 def keyword_forms(keyword: str, entries: list[dict] | None = None) -> list[str]:
-    """把"皮肤多/段位高/皮肤丰富"还原为可字面匹配的核心词，并按简称库双向扩展。"""
+    """把"皮肤多/段位高/皮肤丰富"还原为可字面匹配的核心词，并按游戏资料库双向扩展。"""
     value = keyword.strip().lower()
     if not value:
         return []
@@ -55,7 +55,7 @@ def keyword_forms(keyword: str, entries: list[dict] | None = None) -> list[str]:
     for suffix in ("多", "高", "丰富", "好", "高段位", "以上"):
         if value.endswith(suffix) and len(value) > len(suffix):
             forms.append(value[:-len(suffix)])
-    # 简称库：瑶瑶→瑶、天鹅→天鹅之梦；反向也扩展，确保标准词输入能命中简称描述。
+    # 游戏资料库：瑶瑶→瑶、天鹅→天鹅之梦；反向也扩展，确保标准词输入能命中简称描述。
     for form in list(forms):
         forms.extend(glossary.expand_term(form, entries or []))
     return list(dict.fromkeys(forms))

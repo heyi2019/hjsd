@@ -8,8 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.time import now_second
-from app.domain.artwork import ArtworkCall, ArtworkConfig, ArtworkJob, ArtworkValue
+from app.domain.artwork import ArtworkCall, ArtworkConfig, ArtworkJob
 from app.shared.audit import record_audit
+from app.shared.ai_training import training_hint
+from app.shared.game_terms import term_hint
+from app.shared.game_knowledge import active_skin_values
 from app.workbench.artwork.description_training import apply_training
 from app.workbench.artwork.description import account_description, profile_facts
 from app.workbench.artwork.assets import save_asset
@@ -53,7 +56,12 @@ def claim(db: Session, device_id: int | None):
     job.step = "领取素材"
     record_audit(db, action="ARTWORK_CLAIM", entity_type="artwork_job", entity_id=job.id,
                  actor=f"device:{device_id}" if device_id else "cloud", after={"attempt": job.attempt})
-    return {"id": job.id, "attempt": job.attempt, "lease": token, "kind": job.kind,
+    reference = ""
+    if job.kind in ("GENERATE", "DESCRIBE"):
+        feature = "artwork" if job.kind == "GENERATE" else "description"
+        reference = term_hint(db, job.instructions, job.game_id) + training_hint(
+            db, feature, job.instructions, job.game_id)
+    return {"reference": reference, "id": job.id, "attempt": job.attempt, "lease": token, "kind": job.kind,
             "inputs": job.inputs, "instructions": job.instructions, "config_id": config.id,
             "config": {"endpoint": config.endpoint, "model": config.model, "image_model": config.image_model}}
 
@@ -71,10 +79,11 @@ def lease(db: Session, device_id: int | None, job_id: int, token: str):
 def references(db, job, count):
     samples = db.scalars(select(ArtworkJob).where(
         ArtworkJob.kind == "LEARN", ArtworkJob.game_id == job.game_id, ArtworkJob.status == "SUCCEEDED",
+        ArtworkJob.result["enabled"].as_boolean().is_not(False),
     ).order_by(ArtworkJob.id.desc()).limit(100))
     styles = [{"id": s.id, "style": s.result["style"]} for s in samples if s.result.get("style")]
     styles.sort(key=lambda s: abs(s["style"]["featured"] - min(3, max(1, count))))
-    values = db.scalars(select(ArtworkValue).where(ArtworkValue.game_id == job.game_id).order_by(ArtworkValue.id))
+    values = active_skin_values(db, job.game_id)
     skins, _ = catalog_index(db, job.game_id)
     return {"samples": styles[:1], "skins": skins, "values": {v.name: {"priority": v.priority, "id": v.id, "quality": v.quality} for v in values}}
 
@@ -158,6 +167,8 @@ def finish(db, job, result, output, error=""):
             if not result.get("techniques") or not isinstance(result.get("style"), dict):
                 raise Validation("缺少学习结果")
             result["style"] = layout_parameters(result["style"])
+            result["enabled"] = True
+            result["review"] = "approved"
         job.result = result
         job.status = "SUCCEEDED"
     if job.status == "SUCCEEDED" and job.kind in ("GENERATE", "DESCRIBE"):

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from .routers.catalog_learning_router import router as catalog_learning_router
 from .routers.game_types_router import router as game_types_router
 from .routers.order_types_router import router as order_types_router
 from .routers.pools_router import router as pools_router
@@ -16,6 +17,7 @@ from .routers.sequences_router import router as sequences_router
 
 router = APIRouter()
 router.include_router(game_types_router)
+router.include_router(catalog_learning_router)
 router.include_router(pools_router)
 router.include_router(order_types_router)
 router.include_router(sequences_router)

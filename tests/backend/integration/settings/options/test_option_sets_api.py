@@ -12,11 +12,12 @@ from app.domain.trade_models.form_config import OrderFormField
 OPTION_SETS = "/api/option-sets"
 
 
-def test_option_set_list_remains_usable_after_ai_finder_data_is_saved(client, headers, viewer_headers):
-    entry = {"alias": "猴哥", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero"}
-    candidate = {"alias": "小猴", "canonical": "孙悟空", "game": "王者荣耀", "type": "hero"}
-    assert client.put("/api/ai-finder/glossary", headers=headers, json={"entries": [entry]}).status_code == 200
-    assert client.post("/api/ai-finder/glossary/candidates", headers=headers, json=candidate).status_code == 200
+def test_option_set_list_remains_usable_after_ai_finder_data_is_saved(client, headers, viewer_headers, db):
+    # 尚未清理的历史库同样不可经通用字典列表泄漏，或影响普通选项反序列化。
+    for code in ("AI_FINDER_GLOSSARY", "AI_FINDER_GLOSSARY_CANDIDATES"):
+        db.add(OptionSet(code=code, label="历史记录", group="SYSTEM", editable=False,
+                         options=[{"alias": "猴哥", "canonical": "孙悟空"}]))
+    db.flush()
     assert client.post("/api/ai-finder/samples", headers=headers, json={
         "requirement": "王者要猴哥", "expected": {"game": "王者荣耀"}, "purpose": "train",
     }).status_code == 200
@@ -32,8 +33,8 @@ def test_option_set_list_remains_usable_after_ai_finder_data_is_saved(client, he
         if not params:
             assert "PUBLIC_TEST" in codes
 
-    assert client.get("/api/ai-finder/glossary", headers=headers).json()["entries"][0]["alias"] == "猴哥"
-    assert client.get("/api/ai-finder/glossary/candidates", headers=headers).json()["candidates"][0]["alias"] == "小猴"
+    samples = client.get("/api/ai-finder/samples", headers=headers).json()["items"]
+    assert samples[0]["requirement"] == "王者要猴哥"
 
 
 @pytest.mark.parametrize("code", ["AI_FINDER_GLOSSARY", "AI_FINDER_GLOSSARY_CANDIDATES"])

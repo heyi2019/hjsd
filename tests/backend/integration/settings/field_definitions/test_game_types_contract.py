@@ -239,3 +239,119 @@ def test_reorder_game_types_rejects_stale_order(seeded_client, seeded_db, header
     assert [row["id"] for row in seeded_client.get("/api/game-types", headers=headers).json()] == reordered
     stale = seeded_client.put("/api/game-types/order", json={"ids": original, "expected_ids": original}, headers=headers)
     assert stale.status_code == 409
+
+
+def test_catalog_learning_publishes_once_without_overwriting_managed_data(
+    seeded_client, seeded_db, headers, operator_headers, viewer_headers,
+):
+    from sqlalchemy import select
+
+    from app.domain.foundation import AuditLog
+    from app.shared.game_terms import catalog_terms
+
+    game, other = list_game_types(seeded_db)
+    path = f"/api/game-types/{game.id}/catalog"
+    hero = seeded_client.post(path, headers=headers, json={
+        "kind": "hero", "name": "李白", "aliases": ["太白"], "value_grade": "S", "rarity": "限定",
+    }).json()
+    assert seeded_client.get(path, headers=operator_headers).status_code == 403
+    assert seeded_client.get(path + "/heroes", headers=viewer_headers).status_code == 403
+    assert seeded_client.get(path + "/heroes", headers=operator_headers).json() == [{"id": hero["id"], "name": "李白"}]
+    data = {
+        "source": "finder", "request_id": "confirmed-1",
+        "entries": [
+            {"kind": "hero", "name": " 李白 ", "aliases": ["诗仙", "太白"]},
+            {"kind": "hero", "name": "李白", "aliases": ["诗仙", "白哥"]},
+            {"kind": "skin", "name": "凤求凰", "hero_id": hero["id"], "aliases": ["凤凰"]},
+            {"kind": "item", "name": "水晶"},
+            {"kind": "term", "name": "全皮肤", "aliases": ["满皮"]},
+        ],
+    }
+    for source in ("ai", "manual", "artwork", "description"):
+        denied = seeded_client.post(path + "/learn", headers=operator_headers, json={**data, "source": source})
+        assert denied.status_code == 403
+    assert seeded_client.post(path + "/learn", headers=viewer_headers, json=data).status_code == 403
+    result = seeded_client.post(path + "/learn", headers=operator_headers, json=data)
+    assert result.status_code == 200, result.text
+    assert result.json() == {"created": 3, "updated": 1, "unchanged": 0}
+    assert seeded_client.post(path + "/learn", headers=operator_headers, json=data).json() == result.json()
+    assert seeded_client.post(path + "/learn", headers=operator_headers,
+                              json={**data, "entries": data["entries"][:1]}).status_code == 409
+    assert seeded_client.post(path + "/learn", headers=operator_headers, json={
+        **data, "request_id": "confirmed-2", "source": "acquisition",
+    }).json() == {"created": 0, "updated": 0, "unchanged": 4}
+    rows = seeded_client.get(path, headers=headers).json()
+    assert len(rows) == 4
+    assert rows[0] == {**hero, "aliases": ["太白", "诗仙", "白哥"], "revision": 2}
+    terms = {item["alias"]: item["canonical"] for item in catalog_terms(seeded_db, game.id)}
+    assert terms["满皮"] == "全皮肤" and terms["凤凰"] == "凤求凰" and terms["太白"] == "李白"
+    assert not catalog_terms(seeded_db, other.id)
+    audits = seeded_db.scalars(select(AuditLog).where(
+        AuditLog.actor == "operator", AuditLog.action == "GAME_CATALOG_LEARN"
+    ).order_by(AuditLog.id)).all()
+    assert [item.after_json["source"] for item in audits] == ["finder", "acquisition"]
+    assert set(audits[0].after_json["entries"]) == {item["id"] for item in rows}
+
+
+def test_catalog_learning_blocks_cross_game_disabled_and_ambiguous_words(seeded_client, seeded_db, headers):
+    game, other = list_game_types(seeded_db)
+    path = f"/api/game-types/{game.id}/catalog"
+    other_path = f"/api/game-types/{other.id}/catalog"
+
+    def submit(*entries, where=path):
+        return seeded_client.post(where + "/learn", headers=headers,
+                                  json={"request_id": "one", "source": "ai", "entries": list(entries)})
+
+    hero = {"kind": "hero", "name": "孙尚香"}
+    a = seeded_client.post(path, headers=headers, json=hero).json()["id"]
+    b = seeded_client.post(path, headers=headers, json={"kind": "hero", "name": "吕布"}).json()["id"]
+    inactive = {"kind": "hero", "name": "赵云"}
+    c = seeded_client.post(path, headers=headers, json={**inactive, "is_active": False}).json()["id"]
+    disabled = {"kind": "term", "name": "满皮"}
+    seeded_client.post(path, headers=headers, json={**disabled, "is_active": False})
+    assert [r["id"] for r in seeded_client.get(path + "/heroes", headers=headers).json()] == [a, b]
+    skin = {"kind": "skin", "name": "末日机甲", "hero_id": a}
+    item = {"kind": "item", "name": "水晶"}
+    assert submit(skin, where=other_path).status_code == 422
+    assert submit(item, {**skin, "hero_id": c}).status_code == 422
+    assert submit(item, inactive).status_code == 422
+    assert submit(item, disabled).status_code == 422
+    assert submit({**item, "is_active": True}).status_code == 422
+    assert submit({**hero, "aliases": ["吕布"]}).status_code == 409
+    assert submit(item, {**hero, "aliases": ["水晶"]}).status_code == 409
+    assert len(seeded_client.get(path, headers=headers).json()) == 4
+    assert submit(skin, {**skin, "hero_id": b}).json() == {"created": 2, "updated": 0, "unchanged": 0}
+    set_game_type_active(seeded_db, other.id, False, actor="pytest")
+    assert submit(item, where=other_path).status_code == 422
+    assert seeded_client.get(other_path + "/heroes", headers=headers).status_code == 422
+
+
+def test_catalog_learning_rolls_back_partial_writes_and_allows_same_key_retry(seeded_db, monkeypatch):
+    from sqlalchemy import select
+    from app.core.security import CurrentUser, PERM_ARTWORK_USE
+    from app.domain.foundation import AuditLog
+    from app.settings.field_definitions import catalog_learning
+    from app.settings.field_definitions.game_catalog import list_entries
+
+    game = list_game_types(seeded_db)[0]
+    user = CurrentUser(id=2, username="art", permissions=frozenset((PERM_ARTWORK_USE,)))
+    request = catalog_learning.LearnRequest.model_validate({
+        "source": "artwork", "request_id": "confirmed-batch",
+        "entries": [{"kind": "term", "name": "满皮"}, {"kind": "item", "name": "水晶"}],
+    })
+    real_save = catalog_learning.save_entry
+
+    def interrupt(db, game_id, draft, actor):
+        if draft.kind == "item":
+            raise Validation("第二条失败")
+        return real_save(db, game_id, draft, actor)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(catalog_learning, "save_entry", interrupt)
+        with pytest.raises(Validation, match="第二条失败"):
+            catalog_learning.learn(seeded_db, game.id, request, user)
+    assert not list_entries(seeded_db, game.id)
+    assert seeded_db.scalar(select(AuditLog.id).where(AuditLog.actor == user.username)) is None
+    assert catalog_learning.learn(seeded_db, game.id, request, user).created == 2
+    request = request.model_copy(update={"source": "description", "request_id": "description-read"})
+    assert catalog_learning.learn(seeded_db, game.id, request, user).unchanged == 2

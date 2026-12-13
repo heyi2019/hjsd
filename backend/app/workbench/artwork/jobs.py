@@ -13,7 +13,7 @@ from app.domain.artwork import ArtworkAsset, ArtworkConfig, ArtworkDevice, Artwo
 from app.domain.foundation import GameTypeOption
 from app.settings.ai_model_selection import resolve
 from app.shared.audit import record_audit
-from app.workbench.artwork.description_training import apply_training
+from app.workbench.artwork.description_training import KIND as DESCRIPTION_SAMPLE, apply_training
 from app.workbench.artwork.listing_sections import grouped_listing, with_details
 from app.workbench.artwork.catalog import catalog_index
 from app.workbench.artwork.listing_text import format_listing, listing_parts
@@ -172,3 +172,18 @@ def create_text_job(db: Session, user: CurrentUser, text: str, use_model: bool, 
     if not job.series_id:
         job.series_id = job.id
     return job.id
+
+def review_sample(db, user, sample_id: int, revision: int, enabled: bool, *, layout: bool) -> int:
+    sample = db.get(ArtworkJob, sample_id, with_for_update=True)
+    if not sample or sample.kind != ("LEARN" if layout else DESCRIPTION_SAMPLE):
+        raise NotFound("未找到学习样本")
+    if sample.status != "SUCCEEDED" or sample.revision != revision:
+        raise Conflict("样本未完成或已更新，请刷新后重试")
+    state = "approved" if enabled else "withdrawn"
+    record_audit(db, action="ARTWORK_REVIEW", entity_type="artwork_job", entity_id=sample_id,
+                 actor=user.username, before={"enabled": sample.result.get("enabled", True)},
+                 after={"review": state, "enabled": enabled})
+    sample.result = {**sample.result, "enabled": enabled, "review": state}
+    sample.revision += 1
+    sample.updated_by = user.username
+    return sample.id

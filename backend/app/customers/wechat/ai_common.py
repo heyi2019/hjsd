@@ -3,6 +3,8 @@ from cryptography.fernet import InvalidToken
 from sqlalchemy import select
 from app.core.errors import PermissionDenied, Validation
 from app.domain.options import OptionSet
+from app.shared.ai_training import training_hint
+from app.shared.game_terms import term_hint
 from app.settings.ai_model_selection import resolve
 from app.settings.ai_configuration import CODE, cipher
 
@@ -28,3 +30,9 @@ def analysis_settings(db, default=_settings):
 def _owner(item, user):
     if not user.is_admin and item.owner_id != user.id:
         raise PermissionDenied('只能维护自己的微信会话')
+
+def analysis_context(db, rows):
+    """只从本次分段的可分析正文检索，术语和示例都不加入证据集合。"""
+    query = "\n".join(str(row.get("content") or row.get("summary") or "") for row in rows)
+    hint = term_hint(db, query) + training_hint(db, "acquisition", query)
+    return {"reference": hint} if hint else {}

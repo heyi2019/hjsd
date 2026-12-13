@@ -42,7 +42,7 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
     .map((key) => SETTINGS_ITEMS.find((i) => i.key === key))
     .filter(
       (item): item is NonNullable<typeof item> =>
-        !!item && (!item.permission || can(item.permission)),
+        !!item && (!item.permission || can(item.permission)) && (!item.anyPermission || item.anyPermission.some(p => can(p))),
     )
     .map((item) => ({ key: item.key, label: item.label, render: () => renderTab(item.key) }));
 
@@ -66,7 +66,7 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
           ...item,
           // 隐藏 Tab 不挂载，避免打开设置页时提前请求所有管理数据。
           children: activeTab === item.key ? <>
-            {(["config-center", "ai-configuration", "organization", "roles"].includes(item.key)) &&
+            {(["config-center", "game-knowledge", "ai-configuration", "organization", "roles"].includes(item.key)) &&
               <h2 className="settings-page__section-title">{item.label}</h2>}
             {render()}
           </> : null,

@@ -2,12 +2,15 @@ import { WechatFollowupPanel } from "@/customers/wechat/WechatFollowupPanel";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
+import { aiTrainingApi } from "@/shared/api/aiTraining.api";
 import { WechatPanel } from "@/customers/wechat/WechatPanel";
 import { wechatApi } from "@/shared/api/wechat.api";
 import { customersApi } from "@/shared/api/customers.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { collectorBridge } from "@/shared/api/wechatCollector.api";
 
+vi.mock("@/shared/api/aiTraining.api");
+vi.mock("@/shared/hooks/useGameReferences", () => ({ useGameReferences: () => ({ data: [], loading: false }) }));
 const access = vi.hoisted(() => ({ canReadCustomers: true }));
 vi.mock("@/shared/hooks/useEmployeeOptions", () => ({ useEmployeeOptions: () => ({ employees: [{ id: 7, username: "u7", display_name: "员工甲", is_active: true }], error: null, loading: false }) }));
 vi.mock("@/shared/state/session", () => ({ useSession: () => ({ can: (permission: string) => permission !== "customer.read" || access.canReadCustomers }) }));
@@ -677,4 +680,28 @@ it("提供统一的微信连接入口", async () => {
   fireEvent.click(await screen.findByRole("tab", { name: "微信同步" }));
   expect(await screen.findByRole("button", { name: "连接微信" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "打开微信助手" })).not.toBeInTheDocument();
+});
+
+it("获客反馈使用人工纠正结果和手填情境，不带入聊天原文或自动确认分析", async () => {
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "业务群", kind: "GROUP", account: "wx", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
+  vi.mocked(wechatApi.messages).mockResolvedValue({ items: [{ id: 7, sent_at: 1, sender: "客户", kind: "text", content: "本人账号是个隐私" }], total: 1, limit: 100, offset: 0 } as never);
+  vi.mocked(wechatApi.analyses).mockResolvedValue([{ id: 2, summary: "购号意向", evidence_ids: [7], manual_summary: null, status: "COMPLETE" }] as never);
+  render(<WechatPanel active />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看聊天" }));
+  fireEvent.change(await screen.findByLabelText("人工确认 2"), { target: { value: "初步咨询" } });
+  fireEvent.click(screen.getByText("纠正"));
+  expect(screen.getByLabelText("训练输入")).toHaveValue("");
+  expect(screen.getByLabelText("纠正结果")).toHaveValue("初步咨询");
+  fireEvent.change(screen.getByLabelText("训练输入"), { target: { value: "只问价格" } });
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "样本适用游戏" }));
+  fireEvent.click(await screen.findByText("通用"));
+  fireEvent.click(screen.getByText("保存并生效"));
+  await screen.findByText(/获客反馈已保存并生效/);
+  expect(aiTrainingApi.create).toHaveBeenCalledWith("acquisition", {
+    input: "只问价格", game_id: null, output: "购号意向", correction: "初步咨询", feedback: "correct",
+  }, expect.any(String));
+  fireEvent.click(screen.getByText("教给知识库"));
+  expect(screen.getByRole("combobox", { name: "知识所属游戏" })).toBeVisible();
+  expect(screen.queryByLabelText("资料标准名")).not.toBeInTheDocument();
+  expect(wechatApi.confirm).not.toHaveBeenCalled();
 });

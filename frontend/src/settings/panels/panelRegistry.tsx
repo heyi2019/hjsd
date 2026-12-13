@@ -12,6 +12,7 @@
 import type { ReactElement } from "react";
 import { Tabs } from "antd";
 import { BusinessDictionaryPanel } from "../business_dictionary/BusinessDictionaryPanel";
+import { GameKnowledgePanel } from "../config_center/business_categories/games/GameKnowledgePanel";
 import { GameTypeSettingsPanel } from "../config_center/business_categories/games/GameTypeSettingsPanel";
 import { IntermediaryPlatformSettingsPanel } from "../config_center/business_categories/intermediary/IntermediaryPlatformSettingsPanel";
 import { OrderTypesPanel } from "../config_center/business_categories/order_types/OrderTypesPanel";
@@ -36,6 +37,7 @@ import { VersionHistoryPanel } from "../version_history/VersionHistoryPanel";
 export type PanelRenderer = (navigate: (key: string) => void) => ReactElement;
 
 export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
+  "game-knowledge": () => <GameKnowledgePanel />,
   "ai-configuration": () => <AiSettingsPanel />,
   "business-dictionary": () => <BusinessDictionaryPanel />,
   "order-import": () => <OrderImportPanel />,

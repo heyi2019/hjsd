@@ -11,6 +11,9 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { depositsApi } from "@/shared/api/deposits.api";
+import { gameLearningApi } from "@/shared/api/gameLearning.api";
+import { aiTrainingApi } from "@/shared/api/aiTraining.api";
+import { gameTypesApi } from "@/shared/api/misc.api";
 import { aiFinderApi } from "@/shared/api/aiFinder.api";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
@@ -23,6 +26,8 @@ import * as studioModal from "@/finance/studio/StudioRegisterModal";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/deposits.api");
 vi.mock("@/shared/api/aiFinder.api");
+vi.mock("@/shared/api/aiTraining.api");
+vi.mock("@/shared/api/gameLearning.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
@@ -41,8 +46,6 @@ vi.mock("@/shared/api/stocks.api");
 beforeEach(() => {
   vi.clearAllMocks();
   seedOrderFormFields();
-  vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([]);
-  vi.mocked(aiFinderApi.glossary.candidates.suggest).mockResolvedValue({} as never);
 });
 
 describe("QuickAccess 快捷入口", () => {
@@ -198,14 +201,12 @@ describe("QuickAccess 快捷入口", () => {
     await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
     expect(await within(dialog).findByText("待核实：皮肤多、全英雄")).toBeInTheDocument();
   });
-  it("AI 找号零结果后改写命中时自动上报简称候选", async () => {
+  it("AI 找号改写命中后不再自动送训或展示学词入口", async () => {
     const searchResult = (keywords: string[], matched: number) => ({
       filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords, exclude_keywords: [] },
       items: matched > 0 ? [{ id: 1, title: "安卓QQ", price: "100", sub_title: "英雄 瑶", image: null, source_url: "", match_score: 100, matched_conditions: ["瑶"], missed_conditions: [] }] : [],
       scanned: 160, matched, ai_parsed: false, notice: null,
     });
-    vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([]);
-    vi.mocked(aiFinderApi.glossary.candidates.suggest).mockResolvedValue({} as never);
     vi.mocked(aiFinderApi.search)
       .mockResolvedValueOnce(searchResult(["瑶瑶"], 0) as never)
       .mockResolvedValueOnce(searchResult(["瑶"], 3) as never);
@@ -223,38 +224,32 @@ describe("QuickAccess 快捷入口", () => {
     await ui.clear(input);
     await ui.type(input, "王者荣耀 瑶");
     await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
-    await waitFor(() => expect(aiFinderApi.glossary.candidates.suggest).toHaveBeenCalledWith({
-      alias: "瑶瑶", canonical: "瑶", game: "王者荣耀", type: "term",
-    }));
+    expect(await within(dialog).findByText("已命中：瑶")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "学这个词" })).toBeNull();
+    expect(aiTrainingApi.create).not.toHaveBeenCalled();
   });
-  it("从账号描述选中词后加入训练样本", async () => {
-    vi.mocked(aiFinderApi.glossary.candidates.list).mockResolvedValue([]);
-    vi.mocked(aiFinderApi.glossary.candidates.suggest).mockResolvedValue({} as never);
-    vi.mocked(aiFinderApi.search).mockResolvedValue({
-      filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords: [], exclude_keywords: [] },
-      items: [{ id: 1, title: "安卓QQ", price: "100", sub_title: "皮肤数 天鹅之梦", image: null, source_url: "", match_score: 100, matched_conditions: [], missed_conditions: [] }],
-      scanned: 160, matched: 1, ai_parsed: false, notice: null,
-    } as never);
-    const selection = vi.spyOn(window, "getSelection").mockReturnValue({
-      toString: () => "天鹅之梦",
-    } as Selection);
-
+  it("修改找号条件后以原识别结果和新条件提交专项纠正", async () => {
+    vi.mocked(gameTypesApi.list).mockResolvedValue([{ id: 8, name: "王者荣耀", value: "game_8", is_active: true, is_default: true, sort_order: 0 }]);
+    const initial = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords: ["天鹅"], exclude_keywords: [] };
+    vi.mocked(aiFinderApi.search).mockImplementation(async (_text, _limit, conditions) => ({
+      filters: conditions ?? initial, items: [], scanned: 0, matched: 0, ai_parsed: !conditions, notice: null,
+    }));
     renderLight(<QuickAccess />, { user: "employee" });
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    const dialog = await screen.findByRole("dialog");
-    const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    await ui.type(within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多"), "王者荣耀 天鹅");
-    await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
-    expect(await within(dialog).findByText(/天鹅之梦/)).toBeInTheDocument();
-
-    await ui.click(within(dialog).getByRole("button", { name: "学这个词" }));
-    expect(within(dialog).getByRole("textbox", { name: "学习标准词" })).toHaveValue("天鹅之梦");
-    await ui.type(within(dialog).getByRole("textbox", { name: "学习训练词" }), "天鹅");
-    await ui.click(within(dialog).getByRole("button", { name: "加入训练" }));
-    await waitFor(() => expect(aiFinderApi.glossary.candidates.suggest).toHaveBeenCalledWith({
-      alias: "天鹅", canonical: "天鹅之梦", game: "王者荣耀", type: "item",
-    }));
-    selection.mockRestore();
+    fireEvent.change(await screen.findByPlaceholderText(/例如：王者荣耀/), { target: { value: "王者荣耀 天鹅" } });
+    fireEvent.click(screen.getByRole("button", { name: "开始找号" }));
+    fireEvent.click(await screen.findByRole("button", { name: "修改条件" }));
+    fireEvent.change(screen.getByLabelText("需要包含"), { target: { value: "天鹅之梦" } });
+    fireEvent.click(screen.getByRole("button", { name: "按修改条件重新找号" }));
+    await screen.findByText("王者荣耀 · 天鹅之梦");
+    fireEvent.click(screen.getByRole("button", { name: "找号纠正" }));
+    const submit = screen.getByRole("button", { name: "保存并生效" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    await screen.findByText(/找号反馈已保存并生效/);
+    expect(aiTrainingApi.create).toHaveBeenCalledWith("finder", {
+      game_id: 8, feedback: "correct", input: "王者荣耀 天鹅", output: "王者荣耀 · 天鹅", correction: "王者荣耀 · 天鹅之梦",
+    }, expect.any(String));
   });
   it("AI 找号空输入时搜索按钮禁用", async () => {
     renderLight(<QuickAccess />, { user: "employee" });
@@ -410,4 +405,63 @@ describe("QuickAccess 快捷入口", () => {
     await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "代挂" }));
     expect(await screen.findByText("新建代挂订单", {}, { timeout: 10_000 })).toBeInTheDocument();
   });
+});
+
+it("找号采纳将原话和识别条件提交到对应游戏专项", async () => {
+  vi.mocked(gameTypesApi.list).mockResolvedValue([{ id: 8, name: "王者荣耀", value: "game_8", is_active: true, is_default: true, sort_order: 0 }]);
+  vi.mocked(aiFinderApi.search).mockResolvedValue({
+    filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: 2000, keywords: ["孙悟空"], exclude_keywords: [] },
+    items: [], scanned: 0, matched: 0, ai_parsed: true, notice: null,
+  });
+  renderLight(<QuickAccess />, { user: "employee" });
+  fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+  fireEvent.change(await screen.findByPlaceholderText(/例如：王者荣耀/), { target: { value: "王者荣耀猴子两千内" } });
+  fireEvent.click(screen.getByRole("button", { name: "开始找号" }));
+  fireEvent.click(await screen.findByRole("button", { name: "找号采纳" }));
+  const submit = screen.getByRole("button", { name: "保存并生效" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  await screen.findByText(/找号反馈已保存并生效/);
+  expect(aiTrainingApi.create).toHaveBeenCalledWith("finder", {
+    input: "王者荣耀猴子两千内", game_id: 8, output: "王者荣耀 · 2000元以内 · 孙悟空", correction: "", feedback: "adopt",
+  }, expect.any(String));
+});
+
+it("找号直接教给知识库，皮肤按游戏选择英雄，保存重试复用请求键", async () => {
+  vi.mocked(gameTypesApi.list).mockResolvedValue([
+    { id: 8, name: "王者荣耀", value: "game_8", is_active: true, is_default: true, sort_order: 0 },
+    { id: 9, name: "光遇", value: "game_9", is_active: true, is_default: false, sort_order: 1 },
+  ]);
+  vi.mocked(aiFinderApi.search).mockResolvedValue({
+    filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords: ["凤求凰"], exclude_keywords: [] },
+    items: [], scanned: 0, matched: 0, ai_parsed: true, notice: null,
+  });
+  vi.mocked(gameLearningApi.heroes).mockResolvedValue([{ id: 2, name: "李白" }]);
+  vi.mocked(gameLearningApi.learn).mockRejectedValueOnce(new Error("暂时无法学习")).mockResolvedValue({ created: 0, updated: 1, unchanged: 0 });
+  renderLight(<QuickAccess />, { user: "employee" });
+  fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+  fireEvent.change(await screen.findByPlaceholderText(/例如：王者荣耀/), { target: { value: "王者荣耀凤求凰" } });
+  fireEvent.click(screen.getByRole("button", { name: "开始找号" }));
+  fireEvent.click(await screen.findByRole("button", { name: "找号教给知识库" }));
+  expect(await screen.findByLabelText("资料标准名")).toHaveValue("");
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "资料类别" }));
+  fireEvent.click(await screen.findByText("皮肤"));
+  expect(gameLearningApi.heroes).toHaveBeenCalledWith(8);
+  fireEvent.change(screen.getByLabelText("资料标准名"), { target: { value: "凤求凰" } });
+  fireEvent.change(screen.getByLabelText("资料别名"), { target: { value: "大白鸟、 大白鸟，凤凰" } });
+  const submit = screen.getByRole("button", { name: "保存并生效" });
+  expect(submit).toBeDisabled();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "所属英雄" }));
+  fireEvent.click(await screen.findByText("李白"));
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await screen.findByText(/暂时无法学习/);
+  expect(gameLearningApi.learn).toHaveBeenCalledTimes(1);
+  fireEvent.click(submit);
+  await screen.findByText(/公共知识已保存并生效/);
+  expect(gameLearningApi.learn).toHaveBeenCalledWith(8, "finder", [
+    { kind: "skin", name: "凤求凰", aliases: ["大白鸟", "凤凰"], hero_id: 2 },
+  ], expect.any(String));
+  expect(vi.mocked(gameLearningApi.learn).mock.calls[0]).toEqual(vi.mocked(gameLearningApi.learn).mock.calls[1]);
+  expect(aiTrainingApi.create).not.toHaveBeenCalled();
 });

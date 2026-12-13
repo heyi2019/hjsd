@@ -4,8 +4,13 @@ import { MemoryRouter } from "react-router-dom";
 import { SkinValues } from "@/workbench/artwork/SkinValues";
 import { ArtworkPage } from "@/workbench/artwork/ArtworkPage";
 import { saveSkin, artworkRead, uploadImage, artworkWrite, type Detail } from "@/shared/api/artwork.api";
+import { aiTrainingApi } from "@/shared/api/aiTraining.api";
 import { AccountDescription } from "@/workbench/artwork/AccountDescription";
 
+vi.mock("@/shared/api/aiTraining.api");
+vi.mock("@/shared/hooks/useGameReferences", () => ({ useGameReferences: () => ({
+  data: [{ id: 3, name: "王者荣耀", is_active: true }], loading: false,
+}) }));
 vi.mock("@/shared/api/artwork.api", () => ({ saveSkin: vi.fn(), artworkWrite: vi.fn(), artworkRead: vi.fn(), uploadImage: vi.fn(), artworkImage: async () => new Blob(), requestKey: () => "a".repeat(32) }));
 vi.mock("@/shared/state/session", () => ({ useSession: () => ({ can: () => true }) }));
 
@@ -162,4 +167,51 @@ it("作图原入口可调整已有皮肤优先级，失败后保留输入并可�
   fireEvent.click(screen.getByText("保存优先级"));
   await waitFor(() => expect(screen.getByLabelText("皮肤全名")).toHaveValue(""));
   expect(saveSkin).toHaveBeenLastCalledWith({ ...current, source: "复核" });
+});
+
+it("同一作品的作图和描述反馈按游戏分别生效，描述草稿不直接覆盖作品", async () => {
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = () => "blob:preview";
+    static revokeObjectURL = vi.fn();
+  });
+  vi.mocked(artworkRead).mockImplementation(async path => (path === "/runtime" ? { mode: "CLOUD" } : {
+    ...job, kind: "GENERATE", game_id: 3, output_id: 7, instructions: "限定优先",
+    result: { style: { columns: 3 }, summary: "展示两款", description: "苹果QQ", evidence: [{ name: "凤求凰" }, { name: "天鹅之梦" }] },
+  }) as never);
+  render(<MemoryRouter initialEntries={["/workbench/artwork/works/18"]}><ArtworkPage /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "作图加入训练" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存并生效" }));
+  await screen.findByText(/作图反馈已保存并生效/);
+  expect(aiTrainingApi.create).toHaveBeenCalledWith("artwork", {
+    input: "限定优先", output: "展示两款，3 列，展示顺序 凤求凰、天鹅之梦", game_id: 3, feedback: "sample", correction: "",
+  }, expect.any(String));
+  fireEvent.change(screen.getByLabelText("账号描述"), { target: { value: "安卓QQ" } });
+  fireEvent.click(screen.getByRole("button", { name: "描述纠正" }));
+  expect(screen.getByLabelText("纠正结果")).toHaveValue("安卓QQ");
+  fireEvent.click(screen.getByRole("button", { name: "保存并生效" }));
+  await screen.findByText(/描述反馈已保存并生效/);
+  expect(aiTrainingApi.create).toHaveBeenLastCalledWith("description", expect.objectContaining({
+    output: "苹果QQ", game_id: 3, feedback: "correct", correction: "安卓QQ",
+  }), expect.any(String));
+  expect(artworkWrite).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "作图教给知识库" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "描述教给知识库" })).toBeEnabled();
+});
+
+it("样图详情显示布局，启用与撤回使用最新版本", async () => {
+  let revision = 2;
+  let review = "withdrawn";
+  vi.mocked(artworkRead).mockImplementation(async path => (path === "/runtime" ? { mode: null } :
+    { ...job, kind: "LEARN", revision, review, result: { style: { columns: 3, featured: 2, gap: 12, background: "#002244" } } }) as never);
+  vi.mocked(artworkWrite).mockImplementation(async () => {
+    revision++;
+    review = revision === 3 ? "approved" : "withdrawn";
+    return job.id;
+  });
+  render(<MemoryRouter initialEntries={["/workbench/artwork/samples/18"]}><ArtworkPage /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "启用样图" }));
+  expect(artworkWrite).toHaveBeenCalledWith("samples/18/state", { enabled: true, expected_revision: 2 }, expect.any(String));
+  fireEvent.click(await screen.findByRole("button", { name: "撤回样图" }));
+  await screen.findByText(/已撤回/);
+  expect(artworkWrite).toHaveBeenCalledWith("samples/18/state", { enabled: false, expected_revision: 3 }, expect.any(String));
 });

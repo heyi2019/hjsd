@@ -6,6 +6,7 @@ from PIL import Image
 import pytest
 
 from app.core.security import CurrentUser
+from app.domain.artwork import ArtworkJob
 from app.settings.auth.session import get_current_user
 from app.workbench.artwork import assets, dispatch, vision
 
@@ -78,6 +79,14 @@ def test_paired_device_and_learning(client, db, picture, headers):
     finish = client.post(prefix + "/finish", json={"result": result}, headers=lease)
     assert finish.json()["status"] == "SUCCEEDED", finish.text
     assert client.get("/api/artwork/samples", headers=headers).json()["items"][0]["status"] == "SUCCEEDED"
+    sample = db.get(ArtworkJob, task["id"])
+    assert dispatch.references(db, sample, 1)["samples"][0]["id"] == sample.id
+    for enabled in (False, True):
+        review = client.post(f"/api/artwork/samples/{sample.id}/state",
+                             headers={**headers, "Idempotency-Key": f"review-{enabled}"},
+                             json={"expected_revision": sample.revision, "enabled": enabled})
+        assert review.status_code == 200, review.text
+        assert bool(dispatch.references(db, sample, 1)["samples"]) is enabled
     assert client.post(base + f"/devices/{device}/revoke", headers=headers).status_code == 200
     assert client.post(worker + "/claim", headers=identity).status_code == 403
 
@@ -144,7 +153,6 @@ def test_generation_review_versions_and_learning(client, db, picture, headers, m
         assert response.json()["id"] != job.id
     assert client.get(path, headers=headers).json()["output_id"] == job.output_id
 
-    from app.domain.artwork import ArtworkJob
     base = "/api/artwork-settings"
     url = base + "/configuration"
     old_id = job.config_id
@@ -527,6 +535,7 @@ def test_description_training_changes_new_work_without_copying_assets(client, he
     assert post(path, "train", pair).json() == created.json()
     samples = client.get("/api/artwork/" + path, headers=headers).json()
     assert samples["total"] == 1 and samples["items"][0]["model"]["order"] == ["无双", "典藏"]
+    assert samples["items"][0]["enabled"] is True
     after = generate("after")
     assert after["result"]["training_id"] == sample_id
     assert after["result"]["description"].endswith("🔥无双：丙\n👑荣耀典藏（2）：甲，乙")
@@ -546,6 +555,7 @@ def test_description_training_changes_new_work_without_copying_assets(client, he
 
 
 def test_catalog_shared_by_images_and_listing(seeded_db, picture, monkeypatch):
+    from app.domain.artwork import ArtworkValue
     from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
     from app.settings.field_definitions.game_types import list_game_types
     from app.workbench.artwork.catalog import catalog_index
@@ -561,12 +571,25 @@ def test_catalog_shared_by_images_and_listing(seeded_db, picture, monkeypatch):
     second = add("hero", "吕布")
     add("skin", "末日机甲", hero_id=hero["id"], aliases=["末日香"])
     add("skin", "末日机甲", hero_id=second["id"])
+    add("skin", "吕布传说", hero_id=second["id"])
     add("item", "皮肤碎片", aliases=["皮碎"])
+    def priority(name, revision=1):
+        record = ArtworkValue(game_id=game.id, name=name, quality="传说", priority=revision + 7,
+                              source="人工", revision=revision, created_by="pytest", updated_by="pytest")
+        seeded_db.add(record)
+        seeded_db.flush()
+        return record.id
+
+    priority("孙尚香-末日机甲")
+    latest = priority("孙尚香-末日机甲", 2)
+    priority("吕布·末日机甲")
+    priority("尚未建档的皮肤")
     refs = dispatch.references(seeded_db, SimpleNamespace(game_id=game.id), 2)
     assert "末日机甲" not in refs["skins"]
     assert refs["skins"]["吕布末日机甲"] == "吕布·末日机甲"
+    assert refs["skins"]["吕布传说"] == "吕布·吕布传说"
     assert catalog_index(seeded_db, other.id) == ({}, {})
-    refs["values"] = {"孙尚香-末日机甲": {"priority": 9, "id": 27, "quality": "传说"}}
+    assert refs["values"]["孙尚香-末日机甲"] == {"priority": 9, "id": latest, "quality": "传说"}
     item = dict(index=0, box=[0, 0, 900, 900], owned=True, clear=True)
     plan = {"items": [dict(item, name="末日香"), dict(item, name="香香-末日机甲"),
                       dict(item, name="吕布·末日机甲", owned=False), dict(item, name="吕布末日机甲", clear=False)]}
@@ -575,10 +598,117 @@ def test_catalog_shared_by_images_and_listing(seeded_db, picture, monkeypatch):
         task = {"kind": kind, "config": {}, "instructions": ""}
         result, raw = vision.execute(task, [vision.opened(picture)], "", None, lambda _: refs)
         assert bool(raw) == (kind == "GENERATE")
-        assert [(e["name"], e["value_id"]) for e in result["evidence"]] == [("孙尚香·末日机甲", 27)]
+        assert [(e["name"], e["value_id"]) for e in result["evidence"]] == [("孙尚香·末日机甲", latest)]
 
     groups = catalog_index(seeded_db, game.id)[1]
     assert format_listing(["香香", "皮碎"], ["其他", "其他"], catalog=groups) == "💎 皮碎\n💖 香香"
     pages = [{"index": 0, "clear": True, "text": "香香，缺末日香，皮碎，售价300元"}]
     text = image_listing(pages, 1, catalog=groups)["description"]
     assert "💎 皮碎" in text and "💖 香香 · 缺末日香" in text and "💰300元" in text
+    add("hero", "孙尚香", id=hero["id"], revision=1, aliases=["香香"], is_active=False)
+    disabled = dispatch.references(seeded_db, SimpleNamespace(game_id=game.id), 2)
+    assert "末日香" not in disabled["skins"]
+    assert "末日机甲" not in disabled["skins"]
+    assert disabled["skins"]["吕布末日机甲"] == "吕布·末日机甲"
+    assert set(disabled["values"]) == {"吕布·末日机甲", "尚未建档的皮肤"}
+    assert not dispatch.references(seeded_db, SimpleNamespace(game_id=None), 2)["values"]
+
+
+def test_description_specialty_layout_scope_review_and_legacy_tiebreak(client, db, headers):
+    """无模型时专项只学排版。撤回后按同分优先级回到原排版库或通用样本，不回改作品。"""
+    from app.domain.foundation import GameTypeOption
+    from app.shared.ai_training import training_hint
+    from app.workbench.artwork.jobs import game_id
+
+    game = game_id(db)
+    if game is None:
+        db.add(GameTypeOption(name="王者荣耀"))
+        db.flush()
+        game = game_id(db)
+    other = GameTypeOption(name="其他专项游戏")
+    db.add(other)
+    db.flush()
+
+    path = "/api/ai-training/description"
+    source = "V10 2典藏 1无双【荣耀水晶】旧甲,旧乙【无双皮】旧丙"
+    target = "💰5600｜编号：YYW410\n🔥无双：旧丙\n👑荣耀典藏（2）：旧甲，旧乙\n营地：123456789"
+
+    def post(endpoint, key, body):
+        response = client.post("/api/artwork/" + endpoint, headers={**headers, "Idempotency-Key": key}, json=body)
+        assert response.status_code < 300, response.text
+        return response.json()["id"]
+
+    def generate(key):
+        job_id = post("descriptions/text", key, {"text": "V10 2典藏 1无双\n【荣耀水晶】甲,乙\n【无双皮】丙"})
+        return client.get(f"/api/artwork/works/{job_id}", headers=headers).json()
+
+    def add(key, game_id, text, correct=False):
+        body = {"request_id": key, "game_id": game_id, "input": source,
+                "feedback": "correct" if correct else "sample",
+                "output": "待修正" if correct else text, "correction": text if correct else ""}
+        return client.post(path, headers=headers, json=body).json()["id"]
+
+    before = generate("before")["result"]
+    add("other", other.id, target)
+    add("title", game, "纯标题示例")
+    assert generate("irrelevant")["result"] == before
+    generic = add("generic", None, target.replace("🔥", "💎"))
+    assert generate("generic")["result"]["training_sample_id"] == generic
+    legacy = post("description-training", "legacy", {"original": source, "target": target.replace("🔥", "🌟")})
+    assert generate("legacy-active")["result"]["training_id"] == legacy
+    scoped = add("scoped", game, target, correct=True)
+    work = generate("scoped")
+    result = work["result"]
+    assert result["training_sample_id"] == scoped and result["training_sample_version"] == 1
+    assert result["description"].endswith("🔥无双：丙\n👑荣耀典藏（2）：甲，乙")
+    assert all(word not in result["description"] for word in ("旧", "5600", "YYW410", "123456789"))
+    assert client.post(f"{path}/{scoped}/review", headers=headers,
+                       json={"version": 1, "status": "withdrawn"}).status_code == 200
+    assert generate("withdrawn")["result"]["training_id"] == legacy
+    post(f"description-training/{legacy}/state", "disable", {"enabled": False, "expected_revision": 1})
+    assert generate("fallback")["result"]["training_sample_id"] == generic
+    bad = client.post(f"{path}/{generic}/evaluate", headers=headers, json={"version": 1, "accurate": False})
+    assert bad.status_code == 200
+    assert generate("invalid")["result"] == before
+    assert "旧丙" not in training_hint(db, "description", source, None)
+    assert client.get(f'/api/artwork/works/{work["id"]}', headers=headers).json()["result"] == result
+
+
+@pytest.mark.parametrize("feature", ["artwork", "description"])
+def test_visual_task_passes_only_its_reviewed_reference(client, db, headers, picture, monkeypatch, feature):
+    """模拟双端共享的任务领取与视觉调用，不能把训练资料当成账号拥有证据。"""
+    from app.domain.foundation import GameTypeOption
+    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
+    from app.workbench.artwork import jobs
+
+    game = jobs.game_id(db)
+    if not game:
+        row = GameTypeOption(name="王者荣耀")
+        db.add(row)
+        db.flush()
+        game = row.id
+    save_entry(db, game, CatalogDraft(kind="term", name="收藏展示", aliases=["亮藏"]), "admin")
+    config = dict(mode="CLOUD", endpoint="https://api.openai.com/v1", model="test", expected_revision=0, api_key="mock")
+    assert client.put("/api/artwork-settings/configuration", json=config, headers=headers).status_code == 200
+    for key in ("artwork", "description"):
+        path = "/api/ai-training/" + key
+        item = client.post(path, headers=headers, json={"feedback": "sample", "game_id": game,
+            "input": "亮藏", "output": "仅供参考" + key, "request_id": "feedback-" + key}).json()
+        assert item["status"] == "approved" and item["version"] == 1
+    asset = upload(client, picture, purpose="ACCOUNT").json()["id"]
+    path = "/api/artwork/" + ("jobs" if feature == "artwork" else "descriptions")
+    response = client.post(path, headers={**headers, "Idempotency-Key": "render"},
+                           json={"asset_ids": [asset], "instructions": "亮藏"})
+    assert response.status_code == 201, response.text
+    task = dispatch.claim(db, None)
+    assert task["instructions"] == "亮藏"
+    prompts = []
+
+    def simulate(_config, _key, stage, _images, prompt, _report):
+        prompts.append(prompt)
+        return {"items": []}
+
+    monkeypatch.setattr(vision, "vision", simulate)
+    result, output = vision.execute(task, [vision.opened(picture)], "", None, lambda _: {"values": {}, "samples": []})
+    assert "收藏展示" in prompts[0] and "仅供参考" + feature in prompts[0] and prompts[0].count("仅供参考") == 1
+    assert result.get("needs_input") and output is None

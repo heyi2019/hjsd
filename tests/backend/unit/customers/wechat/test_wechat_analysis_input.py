@@ -130,6 +130,8 @@ class AnalysisInputTests(unittest.TestCase):
                     '_owner': lambda *_args: None,
                     'reserve_idempotency': lambda *_args, **_kwargs: (SimpleNamespace(response=None), None),
                     'snapshot_lead_rules': lambda _db: {},
+                    # 本用例验证重复分析的跳过逻辑，固定游戏术语和训练示例为空。
+                    'analysis_context': lambda _db, _rows: {},
                     'record_audit': lambda *_args, **_kwargs: None,
                     '_settings': lambda _db: ('secret', 'model'),
                     'analyze_messages': lambda key, model, rows, **kwargs: calls.append('part') or {'summary': '片段', 'evidence_ids': [1]},

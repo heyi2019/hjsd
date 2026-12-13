@@ -10,7 +10,9 @@ from app.core.input_validation import required_bool
 from app.shared.audit import record_audit
 from app.shared.numbering import MAX_SEQUENCE_VALUE, allocate_number, ensure_sequence
 from app.shared.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
+from app.shared.game_knowledge import attributes, industry_terms
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
+from app.domain.artwork import ArtworkJob, ArtworkValue
 from app.domain.enums import AuditAction
 from app.domain.foundation import DocumentSequence, GameCatalogEntry, GameTypeOption
 from app.domain.options import OptionSet
@@ -221,7 +223,10 @@ def delete_game_type(session: Session, game_type_id: int, *, actor: str) -> None
     item = _get_game_type_or_404(session, game_type_id)
     if item.is_default:
         raise Validation("默认游戏类型不能删除")
-    if session.scalar(select(GameCatalogEntry.id).where(GameCatalogEntry.game_id == game_type_id).limit(1)):
+    if (session.scalar(select(GameCatalogEntry.id).where(GameCatalogEntry.game_id == game_type_id).limit(1))
+            or session.scalar(select(ArtworkJob.id).where(ArtworkJob.game_id == game_type_id).limit(1))
+            or session.scalar(select(ArtworkValue.id).where(ArtworkValue.game_id == game_type_id).limit(1))
+            or industry_terms(attributes(session), game_type_id)):
         raise Validation("已有资料的游戏不能删除，可停用")
     archive_game_references(session, [{"value": item.value, "label": item.name}, *(item.channel_regions or [])], actor=actor)
     record_audit(

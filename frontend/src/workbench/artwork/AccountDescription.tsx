@@ -1,3 +1,4 @@
+import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { useState } from "react";
 import { Alert, Input, Space } from "antd";
 import { PermissionButton } from "@/shared/ui";
@@ -60,5 +61,8 @@ export function AccountDescription({ job, reload }: { job: Detail; reload: () =>
       <span role="status">{message}</span>
     </Space>
     {action.error && <Alert type="error" message={action.error.message} />}
+    {saved && !stale && <AiFeedback key={job.id + ":" + revision} feature="description" gameId={job.game_id ?? undefined}
+      input={job.result.extracted_text || job.instructions || "根据账号截图生成商品描述"} output={saved}
+      correction={text.trim() !== saved ? text : undefined} />}
   </section>;
 }

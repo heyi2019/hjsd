@@ -1,37 +1,40 @@
 """按任务所属游戏构建名称索引。仅用于归一和分组，不提供拥有、品质或价格依据。"""
 from collections import defaultdict
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domain.foundation import GameCatalogEntry, GameTypeOption
+from app.shared.game_terms import catalog_terms
 from .listing_text import catalog_key
 
 
 def catalog_index(db: Session, game_id: int | None) -> tuple[dict[str, str], dict[str, str]]:
     if game_id is None:
         return {}, {}
-    entries = list(db.scalars(
-        select(GameCatalogEntry).join(GameTypeOption, GameTypeOption.id == GameCatalogEntry.game_id)
-        .where(GameCatalogEntry.game_id == game_id, GameTypeOption.is_active.is_(True))
-    ))
-    heroes = {row.id: row for row in entries if row.kind == "hero"}
+    entries = catalog_terms(db, game_id)
+    heroes = defaultdict(set)
+    for row in entries:
+        if row.get("type") == "hero":
+            heroes[row["canonical"]].add(row["alias"])
     matches = defaultdict(set)
     for row in entries:
-        names = {row.name, *row.aliases}
-        if row.kind == "skin":
-            hero = heroes.get(row.hero_id)
+        kind = row.get("type")
+        if kind not in ("hero", "item", "skin"):
+            continue
+        canonical = row["canonical"]
+        names = {canonical, row["alias"]}
+        if kind == "skin":
+            hero = row.get("hero")
             if not hero:
                 continue
-            canonical = f"{hero.name}·{row.name}"
-            names |= {prefix + name for prefix in (hero.name, *hero.aliases) for name in names
+            # 原名本身可能以英雄名开头，不能从带归属的搜索词反向截取。
+            bare = row["name"]
+            canonical = f"{hero}·{bare}"
+            names |= {prefix + name for prefix in (hero, *heroes[hero]) for name in (bare, row["alias"])
                       if not name.startswith(prefix)}
-        else:
-            canonical = row.name
         for name in names:
             key = catalog_key(name)
             if key:
-                matches[key].add((row.kind, canonical))
+                matches[key].add((kind, canonical))
 
     skins, groups = {}, {}
     for key, choices in matches.items():

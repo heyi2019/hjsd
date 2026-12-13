@@ -42,26 +42,6 @@ export interface AiFinderResult {
   notice: string | null;
 }
 
-export interface AiFinderGlossaryEntry {
-  alias: string;
-  canonical: string;
-  game: string;
-  type: string;
-  hero?: string;
-}
-
-export interface AiFinderGlossaryCandidate extends AiFinderGlossaryEntry {
-  hits: number;
-}
-
-export interface AiFinderSupplementResult {
-  entries: AiFinderGlossaryEntry[];
-  added: number;
-  skipped: number;
-}
-
-export interface AiFinderSupplementPreview { proposed: AiFinderGlossaryEntry[]; skipped: number }
-
 export interface AiFinderProperty { name: string; value: string }
 
 export interface AiFinderCollection {
@@ -108,28 +88,4 @@ export const aiFinderApi = {
     ).then((response) => response.data),
   detail: (id: number) =>
     api.get<AiFinderDetail>(`/ai-finder/detail/${id}`, { timeout: 30_000 }).then((response) => response.data),
-  glossary: {
-    get: () => api.get<{ entries: AiFinderGlossaryEntry[] }>("/ai-finder/glossary", { bypassCache: true } as CacheAwareRequestConfig)
-      .then((response) => response.data.entries),
-    save: (entries: AiFinderGlossaryEntry[]) => api.put<{ entries: AiFinderGlossaryEntry[] }>("/ai-finder/glossary", { entries })
-      .then((response) => response.data.entries),
-    supplement: (game: string, scope: "subject" | "skin" = "subject", hero = "", limit = 10) =>
-      api.post<AiFinderSupplementPreview>(
-        "/ai-finder/glossary/supplement", { game, scope, hero, limit }, { timeout: 90_000 },
-      ).then((response) => response.data),
-    confirmSupplement: (game: string, scope: "subject" | "skin", hero: string, entries: AiFinderGlossaryEntry[]) =>
-      api.post<AiFinderSupplementResult>("/ai-finder/glossary/supplement/confirm", { game, scope, hero, entries }).then((response) => response.data),
-    candidates: {
-      list: () => api.get<{ candidates: AiFinderGlossaryCandidate[] }>(
-        "/ai-finder/glossary/candidates", { bypassCache: true } as CacheAwareRequestConfig,
-      ).then((response) => response.data.candidates),
-      suggest: (entry: AiFinderGlossaryEntry) => api.post("/ai-finder/glossary/candidates", entry),
-      accept: (entry: Pick<AiFinderGlossaryEntry, "alias" | "game">) =>
-        api.post<{ entries: AiFinderGlossaryEntry[] }>("/ai-finder/glossary/candidates/accept", entry)
-          .then((response) => response.data.entries),
-      dismiss: (entry: Pick<AiFinderGlossaryEntry, "alias" | "game">) =>
-        api.post<{ candidates: AiFinderGlossaryCandidate[] }>("/ai-finder/glossary/candidates/dismiss", entry)
-          .then((response) => response.data.candidates),
-    },
-  },
 };

@@ -1,4 +1,4 @@
-"""AIFINDER-01 找号简称库：按游戏分类保存、权限保护、双阶段生效与改写候选词学习。
+"""AIFINDER-01 游戏资料中的别名与皮肤归属用于找号解析和检索，话术样本独立启停。
 
 db 标记由 client/db 夹具经 v1_engine 自动派生，不手工声明。
 """
@@ -31,7 +31,7 @@ def test_parse_and_search_use_confirmed_filters(client, headers):
     with patch.object(service.client, "call_api", side_effect=[
         {"data": {"list": [{"id": 1, "title": "王者荣耀"}]}},
         {"data": {"list": []}},
-    ]) as calls, patch.object(service.glossary, "load", return_value=[]):
+    ]) as calls, patch.object(service.glossary, "search_entries", return_value=[]):
         filters, *_ = service.search(None, "全皮", "https://yxjyzh.com/#/game/nnOv?id=1", 10,
                                      FinderFilters(keywords=["全皮"]))
         assert filters.game == "王者荣耀"
@@ -83,23 +83,26 @@ def test_game_resolution_prefers_exact_names_and_rejects_ambiguous_abbreviations
     assert _resolve_game_id(games, '   ') is None
 
 
-URL = "/api/ai-finder/glossary"
-CAND_URL = f"{URL}/candidates"
+def _add_entry(db, game_name, kind, name, aliases, **kwargs):
+    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.game_types import create_game_type, list_game_types
+
+    game = next((row for row in list_game_types(db) if row.name == game_name), None)
+    if game is None:
+        game = create_game_type(db, name=game_name, actor="pytest")
+    draft = CatalogDraft(kind=kind, name=name, aliases=aliases, **kwargs)
+    return save_entry(db, game.id, draft, "pytest")
 
 
-def test_same_alias_can_be_saved_for_different_games_without_cross_matching(client, headers):
+def test_same_alias_can_be_saved_for_different_games_without_cross_matching(db):
     from app.workbench.ai_finder import glossary
 
-    entries = [
-        {"alias": "龙王", "canonical": "王者龙王", "game": "王者荣耀", "type": "hero"},
-        {"alias": "龙王", "canonical": "光遇龙王", "game": "光遇", "type": "item"},
-    ]
-    response = client.put(URL, headers=headers, json={"entries": entries})
-    assert response.status_code == 200, response.text
-    stored = client.get(URL, headers=headers).json()["entries"]
-    assert len(stored) == 2
+    _add_entry(db, "王者荣耀", "hero", "王者龙王", ["龙王"])
+    _add_entry(db, "光遇", "item", "光遇龙王", ["龙王"])
+    stored = glossary.search_entries(db)
     assert "王者龙王" in glossary.expand_term("龙王", glossary.scope_entries(stored, "王者荣耀"))
     assert "光遇龙王" not in glossary.expand_term("龙王", glossary.scope_entries(stored, "王者荣耀"))
+    assert "光遇龙王" in glossary.expand_term("龙王", glossary.scope_entries(stored, "光遇"))
 
 
 def test_ambiguous_alias_is_not_expanded_when_game_is_unknown():
@@ -109,7 +112,7 @@ def test_ambiguous_alias_is_not_expanded_when_game_is_unknown():
         {"alias": "龙王", "canonical": "王者角色", "game": "王者荣耀"},
         {"alias": "龙王", "canonical": "光遇道具", "game": "光遇"},
         {"alias": "猴子", "canonical": "孙悟空", "game": "王者荣耀"},
-        {"alias": "全皮", "canonical": "皮肤", "game": ""},
+        {"alias": "全皮", "canonical": "全皮肤", "game": ""},
     ]
     unknown_game_entries = glossary.scope_entries(entries, None)
     assert glossary.expand_term("龙王", unknown_game_entries) == ["龙王"]
@@ -118,14 +121,11 @@ def test_ambiguous_alias_is_not_expanded_when_game_is_unknown():
     assert "全皮 → 全皮肤" in glossary.prompt_hint(unknown_game_entries)
 
 
-def test_search_does_not_expand_ambiguous_alias_without_game(client, headers):
+def test_search_does_not_expand_ambiguous_alias_without_game(client, headers, db):
     from app.workbench.ai_finder import client as finder_client
 
-    entries = [
-        {"alias": "龙王", "canonical": "王者角色", "game": "王者荣耀"},
-        {"alias": "龙王", "canonical": "光遇道具", "game": "光遇"},
-    ]
-    assert client.put(URL, headers=headers, json={"entries": entries}).status_code == 200
+    _add_entry(db, "王者荣耀", "hero", "王者角色", ["龙王"])
+    _add_entry(db, "光遇", "item", "光遇道具", ["龙王"])
     goods = {"data": {"list": [
         {"id": 1, "title": "王者角色", "price": "100"},
         {"id": 2, "title": "光遇道具", "price": "100"},
@@ -142,52 +142,6 @@ def test_search_does_not_expand_ambiguous_alias_without_game(client, headers):
                              json={"requirement": "龙王", "filters": {"keywords": ["龙王"]}})
     assert result.status_code == 200, result.text
     assert [item["id"] for item in result.json()["items"]] == [3]
-
-
-def test_candidate_with_same_alias_in_another_game_is_not_lost(client, headers):
-    existing = [{"alias": "龙王", "canonical": "王者龙王", "game": "王者荣耀", "type": "hero"}]
-    assert client.put(URL, headers=headers, json={"entries": existing}).status_code == 200
-    candidate = {"alias": "龙王", "canonical": "光遇龙王", "game": "光遇", "type": "item"}
-    assert client.post(CAND_URL, headers=headers, json=candidate).status_code == 200
-    result = client.post(f"{CAND_URL}/accept", headers=headers, json={"alias": "龙王", "game": "光遇"})
-    assert result.status_code == 200, result.text
-    assert {(item["game"], item["canonical"]) for item in result.json()["entries"]} == {
-        ("王者荣耀", "王者龙王"), ("光遇", "光遇龙王"),
-    }
-
-
-def test_common_alias_conflicting_with_game_specific_is_rejected_without_overwrite(client, headers):
-    entries = [{"alias": "龙王", "canonical": "通用龙王", "game": "", "type": "term"}]
-    assert client.put(URL, headers=headers, json={"entries": entries}).status_code == 200
-    conflicting = entries + [{"alias": "龙王", "canonical": "王者龙王", "game": "王者荣耀", "type": "hero"}]
-    assert client.put(URL, headers=headers, json={"entries": conflicting}).status_code == 422
-    assert len(client.get(URL, headers=headers).json()["entries"]) == 1
-
-
-def test_candidate_conflict_stays_pending_for_review(client, headers):
-    existing = [{"alias": "龙王", "canonical": "通用龙王", "game": "", "type": "term"}]
-    assert client.put(URL, headers=headers, json={"entries": existing}).status_code == 200
-    candidate = {"alias": "龙王", "canonical": "游戏龙王", "game": "王者荣耀", "type": "hero"}
-    assert client.post(CAND_URL, headers=headers, json=candidate).status_code == 200
-    response = client.post(f"{CAND_URL}/accept", headers=headers, json={"alias": "龙王", "game": "王者荣耀"})
-    assert response.status_code == 422
-    assert any(item["alias"] == "龙王" for item in client.get(CAND_URL, headers=headers).json()["candidates"])
-
-
-def test_candidate_is_not_removed_when_glossary_is_full(client, headers):
-    from app.workbench.ai_finder.glossary import MAX_ENTRIES
-    assert MAX_ENTRIES >= 5000
-    entries = [{"alias": f"简称{i}", "canonical": f"标准{i}", "game": "王者荣耀"}
-               for i in range(MAX_ENTRIES)]
-    assert client.put(URL, headers=headers, json={"entries": entries}).status_code == 200
-    candidate = {"alias": "新词", "canonical": "新标准", "game": "王者荣耀"}
-    assert client.post(CAND_URL, headers=headers, json=candidate).status_code == 200
-    response = client.post(f"{CAND_URL}/accept", headers=headers,
-                           json={"alias": "新词", "game": "王者荣耀"})
-    assert response.status_code == 422
-    assert client.put(URL, headers=headers, json={"entries": entries + [candidate]}).status_code == 422
-    assert len(client.get(URL, headers=headers).json()["entries"]) == MAX_ENTRIES
-    assert any(item["alias"] == "新词" for item in client.get(CAND_URL, headers=headers).json()["candidates"])
 
 
 def test_sample_suggest_requires_permission_and_does_not_save(client, headers, viewer_headers):
@@ -223,15 +177,15 @@ def test_sample_review_version_and_edit_lifecycle(client, headers, viewer_header
     url = "/api/ai-finder/samples"
     payload = {"requirement": "王者要天鹅", "purpose": "train", "expected": {"game": "王者荣耀"}}
     created = client.post(url, headers=headers, json=payload).json()
-    assert created["status"] == "pending"
+    assert created["status"] == "approved"
     review = f"{url}/{created['id']}/review"
     assert client.post(review, headers=viewer_headers, json={"version": 1, "decision": "approved"}).status_code == 403
-    accepted = client.post(review, headers=headers, json={"version": 1, "decision": "approved"})
-    assert accepted.status_code == 200 and accepted.json()["status"] == "approved"
+    accepted = client.post(review, headers=headers, json={"version": 1, "decision": "rejected"})
+    assert accepted.status_code == 200 and accepted.json()["status"] == "rejected"
     assert accepted.json()["version"] == 2
     assert client.post(review, headers=headers, json={"version": 1, "decision": "rejected"}).status_code == 409
     edited = client.put(f"{url}/{created['id']}", headers=headers, json={**payload, "version": 2})
-    assert edited.status_code == 200 and edited.json()["status"] == "pending"
+    assert edited.status_code == 200 and edited.json()["status"] == "approved"
     rejected = client.post(review, headers=headers, json={"version": 3, "decision": "rejected"})
     assert rejected.status_code == 200 and rejected.json()["status"] == "rejected"
 
@@ -297,7 +251,7 @@ def test_requirement_samples_protect_access_and_keep_individual_versions(client,
     assert first["expected"]["price_max"] == 10000
     assert first["version"] == 1
     assert first["purpose"] == "test"
-    assert first["status"] == "pending"
+    assert first["status"] == "approved"
     assert client.post(url, headers=headers, json={**sample, "purpose": "train"}).status_code == 422
     second = client.post(url, headers=headers, json={**sample, "requirement": "王者要猴子"}).json()
     changed = client.put(f"{url}/{first['id']}", headers=headers,
@@ -385,7 +339,7 @@ def test_search_falls_back_when_ai_repeatedly_returns_invalid_budget():
                  {"id": 12, "title": "账号 B", "price": "3500"}]
         return {"data": {"list": items if params["page"] == 1 else []}}
 
-    with patch.object(service.glossary, "load", return_value=[]), \
+    with patch.object(service.glossary, "search_entries", return_value=[]), \
          patch.object(service, "_load_llm", return_value=("test-key", "test-model", "https://api.deepseek.com")), \
          patch.object(service._LLM_OPENER, "open", side_effect=respond), \
          patch.object(service.client, "call_api", side_effect=website):
@@ -465,9 +419,8 @@ def test_ai_parse_preserves_skin_many_intent_when_model_returns_generic_skin():
     from unittest.mock import MagicMock
     from app.workbench.ai_finder import service
 
-    legacy = [{"alias": "全皮", "canonical": "皮肤", "game": ""}]
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['皮肤'])):
-        full = service.parse_with_ai(None, '王者荣耀全皮', legacy)
+        full = service.parse_with_ai(None, '王者荣耀全皮', [])
     assert full.keywords == ['全皮肤']
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['英雄', '皮肤'])):
         optional = service.parse_with_ai(None, '不要求全英雄和全皮', [])
@@ -488,7 +441,7 @@ def test_ai_parse_preserves_skin_many_intent_when_model_returns_generic_skin():
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['孙悟空全皮'])):
         assert service.parse_with_ai(None, '孙悟空全皮', heroes).keywords == ['孙悟空全皮']
     with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=[])):
-        excluded = service.parse_with_ai(None, '王者不要全皮肤', legacy)
+        excluded = service.parse_with_ai(None, '王者不要全皮肤', [])
     assert excluded.keywords == [] and excluded.exclude_keywords == ['全皮肤']
 
     parsed = FinderFilters(game="王者荣耀", keywords=["皮肤"])
@@ -533,7 +486,6 @@ def test_explicit_skin_count_compares_actual_quantity():
     from app.workbench.ai_finder import service
     from app.workbench.ai_finder.matching import matches, rank_key, requirement_match
 
-    legacy = [{"alias": "全皮", "canonical": "皮肤", "game": ""}]
     both = FinderFilters(keywords=['全英雄', '全皮肤'])
     assert requirement_match({'title': '全英雄全皮'}, both, True)[1] == both.keywords
     complete = {'title': '全英雄全皮', 'price': '3000'}
@@ -551,14 +503,14 @@ def test_explicit_skin_count_compares_actual_quantity():
 
     full = FinderFilters(keywords=['全皮'])
     for title in ('影全皮/空空儿全皮', '【英雄全皮】：刘禅', '全皮瑶-小魔方', '少司缘全皮，戈娅全皮'):
-        assert requirement_match({'title': title}, full, True, legacy)[3] == ['全皮']
-        assert matches({'title': title}, FinderFilters(exclude_keywords=['全皮']), legacy)
+        assert requirement_match({'title': title}, full, True, [])[3] == ['全皮']
+        assert matches({'title': title}, FinderFilters(exclude_keywords=['全皮']), [])
     for title in ('安卓QQ 全皮', '【全皮号】', '全皮全英雄', '王者荣耀全皮肤账号', '全账号全皮'):
-        assert requirement_match({'title': title}, full, True, legacy)[1] == ['全皮']
-    assert requirement_match({'title': '王者全皮肤'}, full, True, legacy)[1] == ['全皮']
-    assert requirement_match({'title': '皮肤数: 780'}, full, True, legacy)[3] == ['全皮']
-    assert not matches({'title': '非全皮 700皮肤'}, full, legacy)
-    assert not matches({'title': '差一款全皮'}, full, legacy)
+        assert requirement_match({'title': title}, full, True, [])[1] == ['全皮']
+    assert requirement_match({'title': '王者全皮肤'}, full, True, [])[1] == ['全皮']
+    assert requirement_match({'title': '皮肤数: 780'}, full, True, [])[3] == ['全皮']
+    assert not matches({'title': '非全皮 700皮肤'}, full, [])
+    assert not matches({'title': '差一款全皮'}, full, [])
     assert matches({'title': '全皮号'}, FinderFilters(keywords=['全皮肤']))
     assert matches({'title': '非全皮'}, FinderFilters(exclude_keywords=['全皮肤']))
 
@@ -747,64 +699,12 @@ def test_fallback_recognizes_minimum_price_without_turning_it_into_maximum():
     assert (lower.price_min, lower.price_max, lower.keywords) == (5000, None, ["天鹅"])
 
 
-def test_glossary_requires_permission_and_seeds_when_empty(client, headers, viewer_headers):
-    assert client.get(URL, headers=viewer_headers).status_code == 403
-    assert client.put(URL, headers=viewer_headers, json={"entries": []}).status_code == 403
-    entries = client.get(URL, headers=headers).json()["entries"]
-    assert any(item["alias"] == "天鹅" and item["canonical"] == "天鹅之梦" for item in entries)
-
-
-def test_glossary_save_persists_scoped_entries_and_audit(client, headers, viewer_headers, db):
-    from sqlalchemy import select
-    from app.domain.foundation import AuditLog
-    from app.domain.options import OptionSet
-    from app.workbench.ai_finder.glossary import CODE
-
-    payload = {"entries": [
-        {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀", "type": "hero"},
-        {"alias": "全皮", "canonical": "皮肤", "game": "", "type": "term"},
-    ]}
-    saved = client.put(URL, headers=headers, json=payload)
-    assert saved.status_code == 200, saved.text
-    assert [item["alias"] for item in saved.json()["entries"]] == ["瑶瑶", "全皮"]
-    assert client.get(URL, headers=headers).json()["entries"] == saved.json()["entries"]
-    row = db.scalar(select(OptionSet).where(OptionSet.code == CODE))
-    assert row.options[0]["canonical"] == "瑶"
-    assert db.scalars(select(AuditLog).where(AuditLog.entity_id == CODE)).all()
-
-    assert client.put(URL, headers=headers, json={"entries": [
-        {"alias": "X", "canonical": "X", "game": "", "type": "term"},
-    ]}).status_code == 422
-    assert client.put(URL, headers=headers, json={"entries": [
-        {"alias": "  ", "canonical": "无效", "game": "", "type": "term"},
-    ]}).status_code == 422
-    assert client.put(URL, headers=headers, json={"entries": [
-        {"alias": "A", "canonical": "B", "game": "", "type": "term"},
-        {"alias": "A", "canonical": "C", "game": "", "type": "term"},
-    ]}).status_code == 422
-
-
-def test_glossary_seed_entries_can_be_saved_back(client, headers):
-    """种子词整表可原样保存：皮肤的同名归属注册（凤求凰→李白）不被自映射校验拦截。"""
-    from app.workbench.ai_finder import glossary
-
-    seeds = glossary.SEED_ENTRIES
-    assert len(seeds) > 50  # 王者荣耀词条已扩充
-    payload = {"entries": seeds}
-    saved = client.put(URL, headers=headers, json=payload)
-    assert saved.status_code == 200, saved.text
-    assert len(saved.json()["entries"]) == len(seeds)
-    stored = client.get(URL, headers=headers).json()["entries"]
-    fenghuang = next(item for item in stored if item["alias"] == "凤求凰")
-    assert fenghuang["canonical"] == "凤求凰" and fenghuang["hero"] == "李白"
-
-
 def test_glossary_scope_and_expand_are_game_aware():
     from app.workbench.ai_finder import glossary
 
     entries = [
         {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀", "type": "hero"},
-        {"alias": "全皮", "canonical": "皮肤", "game": "", "type": "term"},
+        {"alias": "全皮", "canonical": "全皮肤", "game": "", "type": "term"},
     ]
     assert [item["alias"] for item in glossary.scope_entries(entries, "王者荣耀")] == ["瑶瑶", "全皮"]
     assert [item["alias"] for item in glossary.scope_entries(entries, "和平精英")] == ["全皮"]
@@ -834,35 +734,26 @@ def test_ai_parse_prioritizes_requirement_terms_beyond_first_fifty():
     assert "天鹅 → 天鹅之梦（小乔的皮肤，王者荣耀）" in captured["prompt"]
 
 
-def test_glossary_skin_hero_persists_and_prompt_carries_ownership(client, headers):
-    """皮肤所属英雄随保存落库并在 prompt 中体现；非皮肤词的 hero 被归零。"""
+def test_glossary_skin_hero_persists_and_prompt_carries_ownership(db):
+    """游戏资料中皮肤归属直接进入提示词，停用所属英雄后不再引用。"""
     from app.workbench.ai_finder import glossary
 
-    payload = {"entries": [
-        {"alias": "天鹅", "canonical": "天鹅之梦", "game": "王者荣耀", "type": "skin", "hero": "小乔"},
-        {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀", "type": "hero", "hero": "不该保留"},
-    ]}
-    saved = client.put(URL, headers=headers, json=payload)
-    assert saved.status_code == 200, saved.text
-    skin = next(item for item in saved.json()["entries"] if item["alias"] == "天鹅")
-    hero = next(item for item in saved.json()["entries"] if item["alias"] == "瑶瑶")
-    assert skin["hero"] == "小乔"
-    assert hero["hero"] == ""  # 英雄词不挂所属英雄
-
-    # 重新读取确认落库（而非仅回显请求），再验证 prompt 带出归属
-    stored = client.get(URL, headers=headers).json()["entries"]
-    hint = glossary.prompt_hint(stored)
-    assert "小乔的皮肤" in hint
+    hero = _add_entry(db, "王者荣耀", "hero", "小乔", ["乔妹"])
+    _add_entry(db, "王者荣耀", "skin", "天鹅之梦", ["天鹅"], hero_id=hero["id"])
+    stored = glossary.search_entries(db)
+    assert next(item["hero"] for item in stored if item["alias"] == "天鹅") == "小乔"
+    assert next(item["hero"] for item in stored if item["alias"] == "乔妹") == ""
+    hint = glossary.prompt_hint(stored, "天鹅")
     assert "天鹅 → 天鹅之梦（小乔的皮肤，王者荣耀）" in hint
+    _add_entry(db, "王者荣耀", "hero", "小乔", ["乔妹"],
+               id=hero["id"], revision=hero["revision"], is_active=False)
+    assert "天鹅" not in glossary.prompt_hint(glossary.search_entries(db), "天鹅")
 
 
-
-def test_search_expands_synonym_and_respects_game_scope(client, headers):
+def test_search_expands_synonym_and_respects_game_scope(client, headers, db):
     from app.workbench.ai_finder import client as finder_client
 
-    client.put(URL, headers=headers, json={"entries": [
-        {"alias": "瑶瑶", "canonical": "瑶", "game": "王者荣耀", "type": "hero"},
-    ]})
+    _add_entry(db, "王者荣耀", "hero", "瑶", ["瑶瑶"])
     goods = {"data": {"list": [
         {"id": 1, "title": "安卓QQ", "price": "100", "sub_title": "英雄 瑶 皮肤多", "images": []},
     ]}}
@@ -892,243 +783,22 @@ def test_search_expands_synonym_and_respects_game_scope(client, headers):
         assert miss.json()["items"] == []
 
 
-def test_candidate_suggest_dedupe_and_accept(client, headers, viewer_headers):
-    # 用不在种子词里的 alias，避免触发「已存在不覆盖」逻辑，专注验证分组透传
-    candidate = {"alias": "瑶妹妹", "canonical": "瑶", "game": "王者荣耀", "type": "hero"}
-    assert client.post(CAND_URL, headers=headers, json=candidate).status_code == 200
-    first = client.get(CAND_URL, headers=headers).json()["candidates"]
-    assert len(first) == 1 and first[0]["hits"] == 1
-    assert first[0]["type"] == "hero"  # 上报的分组必须保留，不能被吞掉
-
-    # 同 (alias, game) 重复上报只累加次数，不产生新候选；分组/归属以后报的为准
-    client.post(CAND_URL, headers=headers, json={**candidate, "type": "skin", "hero": "小乔"})
-    again = client.get(CAND_URL, headers=headers).json()["candidates"]
-    assert len(again) == 1 and again[0]["hits"] == 2 and again[0]["type"] == "skin"
-    assert again[0]["hero"] == "小乔"  # 皮肤候选的所属英雄必须保留
-
-    decision = {"alias": "瑶妹妹", "game": "王者荣耀"}
-    assert client.post(CAND_URL + "/accept", headers=viewer_headers, json=decision).status_code == 403
-    accepted = client.post(CAND_URL + "/accept", headers=headers, json=decision)
-    assert accepted.status_code == 200, accepted.text
-    assert all(item["alias"] != "瑶妹妹" for item in accepted.json()["candidates"])
-    entries = client.get(URL, headers=headers).json()["entries"]
-    adopted = next(item for item in entries if item["alias"] == "瑶妹妹")
-    assert adopted["canonical"] == "瑶" and adopted["type"] == "skin"  # 采纳后分组仍保留
-    assert adopted["hero"] == "小乔"  # 候选的所属英雄随采纳进入正式词库
-    # 已处理的候选不能重复采纳
-    assert client.post(CAND_URL + "/accept", headers=headers, json=decision).status_code == 422
-
-
-def test_candidate_dismiss_keeps_glossary_unchanged(client, headers):
-    client.post(CAND_URL, headers=headers, json={
-        "alias": "天鹅", "canonical": "天鹅之梦", "game": "王者荣耀",
-    })
-    before = client.get(URL, headers=headers).json()["entries"]
-    dismissed = client.post(CAND_URL + "/dismiss", headers=headers, json={
-        "alias": "天鹅", "game": "王者荣耀",
-    })
-    assert dismissed.status_code == 200, dismissed.text
-    assert dismissed.json()["candidates"] == []
-    assert client.get(URL, headers=headers).json()["entries"] == before
-
-
-SUPPLEMENT_URL = f"{URL}/supplement"
-
-
-def test_ai_supplement_preview_requires_explicit_confirmation(client, headers):
-    from app.workbench.ai_finder import service
-
-    generated = [{"alias": "小兰", "canonical": "兰陵王", "type": "hero"}]
-    with patch.object(service, "supplement_with_ai", return_value=generated):
-        preview = client.post(SUPPLEMENT_URL, headers=headers, json={"game": "王者荣耀"})
-    assert preview.status_code == 200, preview.text
-    assert [item["alias"] for item in preview.json()["proposed"]] == ["小兰"]
-    assert not any(item["alias"] == "小兰" for item in client.get(URL, headers=headers).json()["entries"])
-    confirm = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers,
-                          json={"game": "王者荣耀", "scope": "subject", "entries": preview.json()["proposed"]})
-    assert confirm.status_code == 200, confirm.text
-    assert any(item["alias"] == "小兰" for item in client.get(URL, headers=headers).json()["entries"])
-
-
-def test_ai_supplement_can_preview_same_alias_for_different_game(client, headers):
-    from app.workbench.ai_finder import service
-
-    assert client.put(URL, headers=headers, json={"entries": [{"alias": "小兰", "canonical": "王者角色", "game": "王者荣耀", "type": "hero"}]}).status_code == 200
-    with patch.object(service, "supplement_with_ai", return_value=[{"alias": "小兰", "canonical": "光遇角色", "type": "hero"}]):
-        preview = client.post(SUPPLEMENT_URL, headers=headers, json={"game": "光遇"})
-    assert preview.status_code == 200, preview.text
-    assert [item["alias"] for item in preview.json()["proposed"]] == ["小兰"]
-    confirm = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers, json={"game": "光遇", "entries": preview.json()["proposed"]})
-    assert confirm.status_code == 200, confirm.text
-    assert {(item["game"], item["canonical"]) for item in confirm.json()["entries"]} == {("王者荣耀", "王者角色"), ("光遇", "光遇角色")}
-
-
-def test_ai_supplement_confirmation_rechecks_existing_words(client, headers):
-    from app.workbench.ai_finder import service
-
-    with patch.object(service, "supplement_with_ai", return_value=[{"alias": "青鸾", "canonical": "青鸾皮肤", "type": "skin", "hero": "李白"}]):
-        preview = client.post(SUPPLEMENT_URL, headers=headers, json={"game": "王者荣耀", "scope": "skin", "hero": "李白"}).json()
-    original = client.get(URL, headers=headers).json()["entries"]
-    saved = client.put(URL, headers=headers, json={"entries": original + [{"alias": "青鸾", "canonical": "人工配置", "game": "王者荣耀", "type": "hero"}]})
-    assert saved.status_code == 200, saved.text
-    result = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers, json={"game": "王者荣耀", "scope": "skin", "hero": "李白", "entries": preview["proposed"]})
-    assert result.status_code == 200, result.text
-    assert result.json()["added"] == 0 and result.json()["skipped"] == 1
-    assert next(item for item in result.json()["entries"] if item["alias"] == "青鸾")["canonical"] == "人工配置"
-
-
-def test_ai_supplement_merges_without_overwrite(client, headers, viewer_headers):
-    """AI 补充：非法/重复项跳过，人工词不被覆盖，新增皮肤带归属落库。"""
-    from app.workbench.ai_finder import service
-
-    assert client.post(SUPPLEMENT_URL, headers=viewer_headers,
-                       json={"game": "王者荣耀"}).status_code == 403
-    generated = [
-        {"alias": "老夫子", "canonical": "老夫子", "type": "hero"},  # 自映射 → 跳过
-        {"alias": "孔明", "canonical": "被覆盖", "type": "hero"},      # 已存在 → 跳过且不覆盖
-        {"alias": "小乔", "canonical": "小乔", "type": "skin", "hero": ""},  # 皮肤无归属 → 跳过
-        {"alias": "乱写", "canonical": "X", "type": "bogus"},          # 非法分组 → 跳过
-        {"alias": "青莲", "canonical": "青莲剑仙", "type": "skin", "hero": "李白"},
-        {"alias": "冰霜", "canonical": "冰霜恋舞曲", "type": "skin", "hero": "李白"},
-    ]
-    with patch.object(service, "supplement_with_ai", return_value=generated):
-        result = client.post(SUPPLEMENT_URL, headers=headers,
-                             json={"game": "王者荣耀", "scope": "skin", "hero": "李白", "limit": 20})
-    assert result.status_code == 200, result.text
-    preview = result.json()
-    result = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers, json={"game": "王者荣耀", "scope": "skin", "hero": "李白", "entries": preview["proposed"]})
-    assert result.status_code == 200, result.text
-    body = result.json()
-    assert body["added"] == 2 and preview["skipped"] == 4
-    entries = {item["alias"]: item for item in body["entries"]}
-    assert entries["青莲"]["hero"] == "李白"
-    assert entries["孔明"]["canonical"] == "诸葛亮"  # 人工维护词未被 AI 幻觉覆盖
-    assert "老夫子" not in entries and "小乔" not in entries and "乱写" not in entries
-    stored = client.get(URL, headers=headers).json()["entries"]
-    assert any(item["alias"] == "冰霜" and item["hero"] == "李白" for item in stored)
-
-
-def test_ai_supplement_scope_filters_by_layer(client, headers):
-    """分层口径：subject 只收英雄/道具，skin 只收指定英雄的皮肤（防 AI 串类型）。"""
-    from app.workbench.ai_finder import service
-
-    generated = [
-        {"alias": "新英雄甲", "canonical": "新英雄甲标准", "type": "hero"},
-        {"alias": "新道具乙", "canonical": "新道具乙标准", "type": "item"},
-        {"alias": "串类型皮", "canonical": "串类型皮标准", "type": "skin", "hero": "李白"},
-    ]
-    # subject 范围：英雄/道具收下，皮肤被拒
-    with patch.object(service, "supplement_with_ai", return_value=generated):
-        subject_result = client.post(SUPPLEMENT_URL, headers=headers,
-                                     json={"game": "王者荣耀", "scope": "subject"})
-    assert subject_result.status_code == 200, subject_result.text
-    preview = subject_result.json()
-    body = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers, json={"game": "王者荣耀", "scope": "subject", "entries": preview["proposed"]}).json()
-    assert body["added"] == 2 and preview["skipped"] == 1
-    aliases = {item["alias"] for item in body["entries"]}
-    assert {"新英雄甲", "新道具乙"} <= aliases and "串类型皮" not in aliases
-
-    # skin 范围（限定英雄=瑶）：只收瑶的皮肤，英雄/道具及非瑶皮肤被拒
-    skin_generated = [
-        {"alias": "瑶新皮", "canonical": "瑶新皮肤标准", "type": "skin", "hero": "李白"},  # AI 乱写归属
-        {"alias": "真新皮", "canonical": "真新皮肤标准", "type": "skin", "hero": "瑶"},
-        {"alias": "串英雄", "canonical": "X", "type": "hero"},
-    ]
-    with patch.object(service, "supplement_with_ai", return_value=skin_generated):
-        skin_result = client.post(SUPPLEMENT_URL, headers=headers,
-                                  json={"game": "王者荣耀", "scope": "skin", "hero": "瑶"})
-    assert skin_result.status_code == 200, skin_result.text
-    skin_preview = skin_result.json()
-    skin_body = client.post(f"{SUPPLEMENT_URL}/confirm", headers=headers, json={"game": "王者荣耀", "scope": "skin", "hero": "瑶", "entries": skin_preview["proposed"]}).json()
-    assert skin_body["added"] == 1 and skin_preview["skipped"] == 2
-    added = next(item for item in skin_body["entries"] if item["alias"] == "真新皮")
-    assert added["hero"] == "瑶"  # 归属被强制改为请求的英雄，不信任 AI 返回的李白
-
-
-def test_ai_supplement_skin_scope_requires_hero(client, headers):
-    """skin 范围未指定英雄时 422，不发起生成。"""
-    from app.workbench.ai_finder import service
-
-    with patch.object(service, "supplement_with_ai", return_value=[]) as call:
-        result = client.post(SUPPLEMENT_URL, headers=headers,
-                             json={"game": "王者荣耀", "scope": "skin", "hero": ""})
-    assert result.status_code == 422
-    assert "英雄" in result.json()["message"]
-    call.assert_not_called()
-
-
-def test_ai_supplement_without_llm_returns_validation(client, headers):
-    """AI 未配置或生成失败时返回 422 友好文案，且不改动词库。"""
-    from app.workbench.ai_finder import service
-
-    before = client.get(URL, headers=headers).json()["entries"]
-    with patch.object(service, "supplement_with_ai", return_value=None):
-        result = client.post(SUPPLEMENT_URL, headers=headers, json={"game": "王者荣耀"})
-    assert result.status_code == 422
-    assert "AI" in result.json()["message"]
-    assert client.get(URL, headers=headers).json()["entries"] == before
-
-
-def test_ai_supplement_prompt_keeps_json_example_and_limit(db):
-    """回归锁：prompt 含 JSON 示例花括号，limit 注入不得用 str.format（曾致 500）。"""
-    from app.workbench.ai_finder import service
-
-    captured: dict = {}
-
-    def fake_call(session, system_prompt, user_prompt, max_tokens=500, validate=None):
-        captured.update(system=system_prompt, user=user_prompt, max_tokens=max_tokens)
-        return {"entries": []}
-
-    with patch.object(service, "_call_llm_json", side_effect=fake_call):
-        result = service.supplement_with_ai(db, "王者荣耀", limit=7)
-
-    assert result == []
-    assert '"entries"' in captured["system"]  # JSON 示例花括号未被 format 吞掉
-    assert "最多 7 条" in captured["system"]
-    assert "这些词跳过" in captured["system"]
-    # subject 范围只注入英雄/道具训练词，不注入皮肤（如 天鹅）
-    injected = captured["system"].split("训练库已有训练词")[1]
-    assert "太白" in injected  # 英雄简称
-    assert "皮碎" in injected  # 道具简称
-    assert "天鹅" not in injected  # 皮肤不属 subject 范围
-    # 标准词不算训练词、不跳过：李白只是标准词（alias 是「太白」），不该进跳过列表
-    assert "李白" not in injected
-    assert captured["user"] == "游戏：王者荣耀"
-    assert "不要生成皮肤" in captured["system"]  # 默认 subject 范围
-    assert captured["max_tokens"] == 4000  # 思考型模型需留足 reasoning token，否则 JSON 被截断
-
-
-def test_ai_supplement_skin_prompt_targets_hero(db):
-    """skin 范围：prompt 锁定该英雄皮肤、注入该英雄已有皮肤词，user 带英雄名。"""
-    from app.workbench.ai_finder import service
-
-    captured: dict = {}
-
-    def fake_call(session, system_prompt, user_prompt, max_tokens=500, validate=None):
-        captured.update(system=system_prompt, user=user_prompt, max_tokens=max_tokens)
-        return {"entries": []}
-
-    with patch.object(service, "_call_llm_json", side_effect=fake_call):
-        result = service.supplement_with_ai(db, "王者荣耀", limit=5, scope="skin", hero="瑶")
-
-    assert result == []
-    assert "瑶" in captured["user"]
-    assert "瑶" in captured["system"] and "皮肤" in captured["system"]
-    assert "只生成英雄和道具" not in captured["system"]
-    # 注入的跳过词只含瑶名下皮肤（如 遇见神鹿），不含其他英雄的皮肤（如 凤求凰→李白）
-    injected = captured["system"].split("训练库已有训练词")[1]
-    assert "遇见神鹿" in injected  # 瑶的皮肤训练词
-    assert "凤求凰" not in injected  # 李白的皮肤，不该进瑶的范围
-
-
 def test_catalog_search_tracks_aliases_without_overwriting_glossary(seeded_db):
+    from app.domain.options import OptionSet
     from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
     from app.settings.field_definitions.game_types import list_game_types
     from app.workbench.ai_finder import glossary, matching
 
     db = seeded_db
     game, other = list_game_types(db)
-    original = glossary.load(db)
+    assert glossary.search_entries(db) == []
+    # 旧版本遗留的数据不能成为找号数据源，读取和更新游戏资料也不修改这些历史行。
+    original = [{"game": game.name, "alias": "试晶", "canonical": "过期简称"}]
+    retired = OptionSet(code="AI_FINDER_GLOSSARY", label="历史记录", group="SYSTEM",
+                        editable=False, options=original)
+    db.add(retired)
+    db.flush()
+    assert glossary.search_entries(db) == []
 
     def add(kind, name, **kwargs):
         return save_entry(db, game.id, CatalogDraft(kind=kind, name=name, **kwargs), "pytest")
@@ -1151,4 +821,38 @@ def test_catalog_search_tracks_aliases_without_overwriting_glossary(seeded_db):
     fresh = glossary.scope_entries(glossary.search_entries(db), game.name)
     assert "测试水晶" in glossary.expand_term("晶石", fresh)
     assert "测试水晶" not in glossary.expand_term("试晶", fresh)
-    assert glossary.load(db) == original
+    assert "过期简称" not in glossary.expand_term("试晶", fresh)
+    db.refresh(retired)
+    assert retired.options == original
+
+
+def test_catalog_suggestions_are_scoped_and_only_selected_entries_learned(seeded_client, seeded_db, headers, viewer_headers):
+    """AI 预览不落库，按英雄保存后直接参与检索，旧简称入口保持下线。"""
+    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.game_types import list_game_types
+    from app.workbench.ai_finder import glossary
+
+    game, other = list_game_types(seeded_db)
+    hero = save_entry(seeded_db, game.id, CatalogDraft(kind="hero", name="李白"), "admin")
+    base = f"/api/game-types/{game.id}/catalog"
+    payload = {"kind": "skin", "hero_id": hero["id"], "topic": "补充传说皮肤"}
+    prompt = {"entries": [{"name": "凤求凰", "aliases": ["凤凰", "凤凰", "李白"]},
+                          {"name": "荣耀典藏"}, {"aliases": ["匿名"]}, {"name": "凤求凰"}]}
+    with patch("app.workbench.ai_finder.service._call_llm_json", return_value=prompt) as model:
+        assert seeded_client.post(base + "/suggestions", headers=viewer_headers, json=payload).status_code == 403
+        assert seeded_client.post(f"/api/game-types/{other.id}/catalog/suggestions", headers=headers,
+                                  json=payload).status_code == 422
+        model.assert_not_called()
+        response = seeded_client.post(base + "/suggestions", headers=headers, json=payload)
+        assert response.status_code == 200, response.text
+        assert "李白" in model.call_args.args[2]
+    items = response.json()
+    assert len(items) == 2 and items[0]["aliases"] == ["凤凰"]
+    assert "凤求凰" not in glossary.expand_term("凤凰", glossary.search_entries(seeded_db))
+    saved = seeded_client.post(base + "/learn", headers=headers, json={
+        "request_id": "learn-1", "source": "ai", "entries": items[:1]})
+    assert saved.status_code == 200 and saved.json()["created"] == 1, saved.text
+    entries = glossary.search_entries(seeded_db)
+    assert "凤求凰" in glossary.expand_term("凤凰", entries)
+    assert not any(e["canonical"] == "荣耀典藏" for e in entries)
+    assert seeded_client.get("/api/ai-finder/glossary", headers=headers).status_code == 404

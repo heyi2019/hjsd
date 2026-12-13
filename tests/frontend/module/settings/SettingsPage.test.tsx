@@ -524,3 +524,31 @@ it("业务字典展示账号入库规则：未售出禁止重复，已售出允�
     screen.getByText("取消模型").compareDocumentPosition(screen.getByText("入库规则")) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
 });
+
+it("游戏知识库与四类专项训练按入口加载，保留样图和排版审核路径", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockImplementation(async path => {
+    if (path.startsWith("/ai-training/")) return { data: { items: [], stats: {
+      total: 0, pending: 0, approved: 0, withdrawn: 0, evaluated: 0, accurate: 0, adopted: 0, corrected: 0,
+      accuracy: null, adoption_rate: null, correction_rate: null,
+    } } } as never;
+    return { data: path === "/business-dictionary" ? { overrides: {}, revision: "v1" }
+      : path === "/ai-configuration" ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false }
+      : path === "/ai-finder/samples" ? { items: [] } : [] } as never;
+  });
+  renderLight(<MemoryRouter><SettingsPage /></MemoryRouter>, { user: "admin" });
+  await ui.click(screen.getByRole("tab", { name: "游戏知识库" }));
+  expect(screen.getByRole("tab", { name: "游戏管理" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "价值管理" })).toBeVisible();
+  expect(api.get).not.toHaveBeenCalledWith("/ai-training/finder", expect.anything());
+  await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
+  await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+  for (const name of ["找号", "作图", "描述", "获客"]) {
+    await ui.click(screen.getByRole("tab", { name: name + "训练" }));
+    expect(await screen.findByRole("heading", { name: name + "专项样本" })).toBeVisible();
+    if (name === "作图" || name === "描述") {
+      expect(screen.getByRole("link", { name: /学习库/ })).toHaveAttribute("href",
+        "/workbench/artwork/" + (name === "描述" ? "describe/" : "") + "samples");
+    }
+  }
+});

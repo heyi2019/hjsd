@@ -3,8 +3,9 @@ import re
 
 from sqlalchemy import select
 
-from app.core.errors import Conflict, NotFound, Validation
+from app.core.errors import Validation
 from app.domain.artwork import ArtworkJob
+from app.shared.ai_training import approved_examples
 
 KIND = "DESCRIPTION_SAMPLE"
 # 不能让示例中的数字、商品名、承诺或联系方式成为输出模板。
@@ -73,22 +74,10 @@ def train(db, user, game, source, target):
         raise Validation("请填写纯文本")
     model = fit(source, target)
     sample = ArtworkJob(kind=KIND, status="SUCCEEDED", game_id=game, inputs=[], instructions=source.strip(),
-                        result={"target": target.strip(), "model": model, "enabled": True},
+                        result={"target": target.strip(), "model": model, "enabled": True, "review": "approved"},
                         actor_id=user.id, created_by=user.username, updated_by=user.username)
     db.add(sample)
     db.flush()
-    return sample.id
-
-
-def toggle(db, user, sample_id, expected_revision, enabled):
-    sample = db.get(ArtworkJob, sample_id, with_for_update=True)
-    if not sample or sample.kind != KIND:
-        raise NotFound("未找到描述训练样本")
-    if sample.revision != expected_revision:
-        raise Conflict("样本已更新，请刷新后重试")
-    sample.result = {**sample.result, "enabled": enabled}
-    sample.revision += 1
-    sample.updated_by = user.username
     return sample.id
 
 
@@ -119,6 +108,24 @@ def _apply(text, model):
     return "\n".join(lines)
 
 
+def _layout_candidates(db, job):
+    """同分时，同游戏专项优先，随后为原排版库，最后是通用专项；各组内最新优先。"""
+    if job.kind == "DESCRIBE":
+        for item in approved_examples(db, "description", job.game_id):
+            try:
+                model = fit(item["input"], item["correction"] or item["output"])
+            except Validation:
+                # 专项还包含标题、卖点等纯文案示例，不一定提供了能用于排版的分类和格式。
+                continue
+            trace = {"training_sample_id": item["id"], "training_sample_version": item["version"]}
+            yield model, trace, 2 if item["game_id"] is not None else 0
+    rows = db.execute(select(ArtworkJob.id, ArtworkJob.result["model"]).where(
+        ArtworkJob.kind == KIND, ArtworkJob.game_id == job.game_id,
+        ArtworkJob.result["enabled"].as_boolean().is_(True)).order_by(ArtworkJob.id.desc()))
+    for sample_id, model in rows:
+        yield model, {"training_id": sample_id}, 1
+
+
 def apply_training(db, job):
     text = job.result.get("description")
     if not text:
@@ -126,18 +133,15 @@ def apply_training(db, job):
     features = set(_features(job.result.get("extracted_text") or (text if job.inputs else job.instructions)))
     if not features:
         return
-    candidates = db.execute(select(ArtworkJob.id, ArtworkJob.result["model"]).where(
-        ArtworkJob.kind == KIND, ArtworkJob.game_id == job.game_id,
-        ArtworkJob.result["enabled"].as_boolean().is_(True)).order_by(ArtworkJob.id.desc()))
     available = {_line(line) for line in text.splitlines() if MARK.match(line) or TITLE.match(line)}
-    best, selected = 0, None
-    for sample_id, model in candidates:
+    best, selected = (0, 0), None
+    for model, trace, priority in _layout_candidates(db, job):
         keys = set(model["features"])
         score = len(keys & features) / len(keys | features)
-        if score > best and available.intersection(model["order"]):
-            selected, best = (sample_id, model), score
+        if score and (score, priority) > best and available.intersection(model["order"]):
+            selected, best = (trace, model), (score, priority)
     if selected:
-        sample_id, model = selected
+        trace, model = selected
         formatted = _apply(text, model)
         if len(formatted) <= 2000:
-            job.result = {**job.result, "description": formatted, "training_id": sample_id}
+            job.result = {**job.result, "description": formatted, **trace}

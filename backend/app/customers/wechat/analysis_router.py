@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.time import now_second
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import CurrentUser, PERM_WECHAT_READ, PERM_WECHAT_MANAGE, PERM_WECHAT_EXPORT
-from app.customers.wechat.ai_common import _owner, _settings, analysis_settings
+from app.customers.wechat.ai_common import _owner, _settings, analysis_context, analysis_settings
 from app.customers.wechat.ai_usage import record_usage
 from app.customers.wechat.analysis_input import annotate_senders, model_content
 from app.customers.wechat.deepseek import analyze_messages
@@ -53,7 +53,7 @@ def analyze(conversation_id: int, payload: AnalysisRequest, db: Session = Depend
         key, model, provider = analysis_settings(db, _settings)
         rule_snapshot = snapshot_lead_rules(db)
         with record_usage(db, actor_id=user.id, operation='ANALYZE', model=model, conversation_id=conversation_id):
-            results = [analyze_messages(key, model, annotate_senders(batch, conversation), rules=rule_snapshot, direct_reply=len(batches) == 1, **provider) for batch in batches]
+            results = [analyze_messages(key, model, annotate_senders(batch, conversation), rules=rule_snapshot, direct_reply=len(batches) == 1, **provider, **analysis_context(db, batch)) for batch in batches]
     except (AnalysisError, Validation):
         item = WechatAnalysis(conversation_id=conversation_id, summary='', evidence_ids=[], message_ids=[m.id for m in messages], status='FAILED', created_by=user.username, updated_by=user.username)
         db.add(item); db.flush()

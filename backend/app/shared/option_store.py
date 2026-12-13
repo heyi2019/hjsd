@@ -1,4 +1,4 @@
-"""找号专用系统选项的行锁和首次初始化，事务与审计由调用方负责。"""
+"""专用系统选项的行锁和首次初始化，事务与审计由调用方负责。"""
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -21,5 +21,5 @@ def ensure_locked(db: Session, code: str, label: str, actor: str, *, seed: list[
     ).on_conflict_do_nothing(index_elements=["code"]))
     row = lock_existing(db, code)
     if row is None:
-        raise RuntimeError(f"找号配置初始化后未找到记录 {code}")
+        raise RuntimeError(f"系统选项初始化后未找到记录 {code}")
     return row

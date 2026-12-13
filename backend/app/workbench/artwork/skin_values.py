@@ -1,4 +1,4 @@
-"""按王者荣耀皮肤全名保留展示优先级修订，不参与资产估价。"""
+"""按游戏和皮肤全名保留品质及展示优先级修订，原作图入口默认王者荣耀。"""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -8,19 +8,22 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import Conflict, Validation
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 from app.core.security import CurrentUser, PERM_ARTWORK_USE, PERM_ARTWORK_VALUE_MANAGE
 from app.domain.artwork import ArtworkValue
+from app.domain.foundation import GameTypeOption
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
-from app.workbench.artwork.jobs import game_id
+from app.shared.game_knowledge import latest_skin_values
+from app.workbench.artwork.jobs import game_id as default_game
 
 router = APIRouter(prefix="/artwork/skin-values", tags=["AI作图皮肤价值"])
 DB = Annotated[Session, Depends(get_db)]
 
 
 class Skin(RequestModel):
-    name: str = Field(min_length=1, max_length=100)
+    game_id: DatabaseId | None = None
+    name: str = Field(min_length=1, max_length=201)
     quality: str = Field(min_length=1, max_length=50)
     priority: int = Field(ge=0, le=999)
     source: str = Field(min_length=1, max_length=200)
@@ -32,17 +35,18 @@ def describe(row):
 
 
 @router.get("", response_model=list[dict[str, object]])
-def values(db: DB, user: CurrentUser = require_permissions(PERM_ARTWORK_USE)):
-    rows = db.scalars(select(ArtworkValue).where(ArtworkValue.game_id == game_id(db))
-                      .distinct(ArtworkValue.name).order_by(ArtworkValue.name, ArtworkValue.revision.desc()))
-    return [describe(row) for row in rows]
+def values(db: DB, user: CurrentUser = require_permissions(PERM_ARTWORK_USE), game_id: int | None = None):
+    game = game_id if game_id is not None else default_game(db)
+    return [describe(row) for row in latest_skin_values(db, game)] if game else []
 
 
 @router.put("", response_model=dict[str, object])
 def save(payload: Skin, db: DB, user: CurrentUser = require_permissions(PERM_ARTWORK_USE, PERM_ARTWORK_VALUE_MANAGE)):
-    game = game_id(db)
+    game = payload.game_id or default_game(db)
     if not game:
         raise Validation("请先在游戏类型中启用王者荣耀")
+    if not db.scalar(select(GameTypeOption.is_active).where(GameTypeOption.id == game).with_for_update()):
+        raise Validation("请选择已启用的游戏")
     name = payload.name.strip()
     if not name or not payload.source.strip() or not payload.quality.strip():
         raise Validation("请填写皮肤全名、品质及依据")

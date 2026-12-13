@@ -96,7 +96,13 @@ def train_description(payload: DescriptionPair, db: DB, user: Actor, key: Key):
 @router.post("/description-training/{sample_id}/state", response_model=jobs.Receipt)
 def training_state(sample_id: int, payload: TrainingState, db: DB, user: Actor, key: Key):
     return jobs.write(db, user, key, f"artwork.description.state.{sample_id}", payload,
-                      lambda: description_training.toggle(db, user, sample_id, payload.expected_revision, payload.enabled))
+                      lambda: jobs.review_sample(db, user, sample_id, payload.expected_revision, payload.enabled, layout=False))
+
+
+@router.post("/samples/{sample_id}/state", response_model=jobs.Receipt)
+def sample_state(sample_id: int, payload: TrainingState, db: DB, user: Actor, key: Key):
+    return jobs.write(db, user, key, f"artwork.sample.state.{sample_id}", payload,
+                      lambda: jobs.review_sample(db, user, sample_id, payload.expected_revision, payload.enabled, layout=True))
 
 
 @router.get("/runtime", response_model=dict[str, object])
@@ -160,6 +166,7 @@ def edit_description(job_id: int, payload: DescriptionEdit, db: DB, user: Actor,
 
 def summary(job: ArtworkJob, mode: str | None):
     return {"id": job.id, "kind": job.kind, "mode": mode, "created_at": job.created_at,
+            "review": job.result.get("review") if job.kind == "LEARN" else None,
             "created_by": job.created_by, "status": job.status, "step": job.step, "revision": job.revision,
             "preview_id": job.output_id if job.status == "SUCCEEDED" and job.output_id else (job.inputs[0] if job.inputs else None),
             "description_preview": (job.result.get("description") or "")[:120] if job.kind == "DESCRIBE" and job.status == "SUCCEEDED" else "",
@@ -199,7 +206,7 @@ def detail(job_id: int, db: DB, user: Actor):
         ArtworkJob.series_id == job.series_id, ArtworkJob.kind == job.kind, ArtworkJob.kind != "LEARN",
         ArtworkJob.status == "SUCCEEDED").order_by(ArtworkJob.id)).all()
     return {**summary(job, config.mode if config else None), "inputs": job.inputs,
-            "instructions": job.instructions, "versions": versions, "source_id": job.source_id,
+            "game_id": job.game_id, "instructions": job.instructions, "versions": versions, "source_id": job.source_id,
             "output_id": job.output_id if job.status == "SUCCEEDED" else None,
             "result": job.result if job.status in ("SUCCEEDED", "NEEDS_INPUT") else {}}
 

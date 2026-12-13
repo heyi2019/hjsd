@@ -1,3 +1,4 @@
+import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Input, Space, Typography } from "antd";
 import { useEffect, useState } from "react";
@@ -76,6 +77,9 @@ export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, on
       <Typography.Text type="secondary">{item.manual_summary !== null ? `已人工确认：${item.manual_confirmed_by ?? "未知"}${item.manual_confirmed_at ? ` · ${item.manual_confirmed_at.replace("T", " ")}` : ""}` : "尚未人工确认"}</Typography.Text>
       <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} disabled={!canManage} aria-label={`人工确认 ${item.id}`} value={drafts[item.id] ?? item.manual_summary ?? item.summary} onChange={(event) => setDrafts((old) => ({ ...old, [item.id]: event.target.value }))} />
       {canManage && item.status === "COMPLETE" && <PermissionButton permission="wechat.manage" loading={action.pending} onClick={() => void confirm(item)}>确认分析</PermissionButton>}
+      {canManage && item.status === "COMPLETE" && <AiFeedback feature="acquisition" input="" output={item.summary}
+        correction={(drafts[item.id] ?? item.manual_summary ?? item.summary) !== item.summary
+          ? drafts[item.id] ?? item.manual_summary ?? undefined : undefined} />}
     </article>)}
   </section>;
 }

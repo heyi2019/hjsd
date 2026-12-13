@@ -1,4 +1,4 @@
-"""订单详情附件服务：统一文件索引、权限、软删除与审计。"""
+"""业务附件服务：统一文件索引、权限、软删除与审计。"""
 from __future__ import annotations
 
 import base64
@@ -6,12 +6,15 @@ import binascii
 import hashlib
 import re
 import tempfile
+from io import BytesIO
 from pathlib import Path
 
+from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
+from app.shared.game_knowledge import CATALOG_IMAGE
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.core.time import now_second
 from app.core.security import CurrentUser
@@ -58,6 +61,17 @@ def _validate_file(file_name: str, content_type: str) -> tuple[str, str]:
     if not content:
         raise Validation("附件类型不能为空", details={"field": "content_type"})
     return name, content
+
+
+def _catalog_image_type(payload: bytes) -> str:
+    try:
+        with Image.open(BytesIO(payload), formats=["JPEG", "PNG", "WEBP"]) as image:
+            if image.width * image.height > 40_000_000 or getattr(image, "is_animated", False):
+                raise Validation("仅支持不超过 4000 万像素的静态参考图")
+            image.load()
+            return Image.MIME[image.format]
+    except (Image.DecompressionBombError, OSError, SyntaxError, ValueError) as exc:
+        raise Validation("请选择有效的 JPG、PNG 或 WebP 参考图") from exc
 
 
 def list_attachments(
@@ -114,10 +128,19 @@ def create_attachment(
     assert_visible(session, user, target)
     name, content = _validate_file(file_name, content_type)
     payload = _decode_content(content_base64)
+    if target.entity_type == CATALOG_IMAGE:
+        content = _catalog_image_type(payload)
     digest = hashlib.sha256(payload).hexdigest()
     # Serialize identical uploads so two simultaneous requests cannot both skip the warning.
     lock_key = int.from_bytes(bytes.fromhex(digest[:16]), "big", signed=True)
     session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+    if target.entity_type == CATALOG_IMAGE:
+        existing = session.scalar(select(Attachment).where(
+            Attachment.entity_type == target.entity_type, Attachment.entity_id == target.entity_id,
+            Attachment.deleted_at.is_(None), Attachment.sha256 == digest,
+        ))
+        if existing:
+            return existing
     if not allow_duplicate and _has_visible_duplicate(session, digest, user):
         raise Conflict("已存在相同内容的附件，是否继续上传？", code=ErrorCode.DUPLICATE_ATTACHMENT)
     with tempfile.NamedTemporaryFile(prefix="attachment-", dir=_storage_root(), delete=False) as output:

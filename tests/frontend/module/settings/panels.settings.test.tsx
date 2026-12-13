@@ -9,8 +9,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { aiFinderApi } from "@/shared/api/aiFinder.api";
 import { artworkRead, saveSkin } from "@/shared/api/artwork.api";
+import { gameLearningApi } from "@/shared/api/gameLearning.api";
 import { gameCatalogApi } from "@/shared/api/gameCatalog.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { poolsApi } from "@/shared/api/pools.api";
@@ -21,9 +21,9 @@ import { InventoryAccountSummary } from "@/business/shared/inventory/InventoryAc
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
-vi.mock("@/shared/api/aiFinder.api");
 vi.mock("@/shared/api/artwork.api");
 vi.mock("@/shared/api/gameCatalog.api");
+vi.mock("@/shared/api/gameLearning.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/options.api");
 vi.mock("@/shared/api/orders-api/orders");
@@ -47,7 +47,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   seedOrderFormFields();
   ui = userEvent.setup({ pointerEventsCheck: 0 });
-  vi.mocked(aiFinderApi.glossary.get).mockResolvedValue([]);
   vi.mocked(poolsApi).list.mockResolvedValue(pools);
   vi.mocked(gameTypesApi).list.mockResolvedValue([
     { id: 1, value: "game_01", name: "王者荣耀", sort_order: 10, is_active: true, is_default: true },
@@ -226,24 +225,53 @@ describe("PoolsPanel：失败态与空态", () => {
 });
 
 describe("设置面板：游戏类型", () => {
-  it("从旧简称库带入同一游戏的别名，确认保存前不写入", async () => {
-    const hero = { game_id: 1, id: 7, kind: "hero" as const, name: "孙悟空", hero_id: null, aliases: ["猴子"], revision: 3 };
-    vi.mocked(gameCatalogApi.list).mockResolvedValueOnce([hero]);
-    vi.mocked(aiFinderApi.glossary.get).mockResolvedValueOnce([
-      { game: "王者荣耀", type: "hero", alias: "大圣", canonical: "孙悟空" },
-      { game: "王者荣耀", type: "hero", alias: "猴子", canonical: "孙悟空" },
-      { game: "原神", type: "hero", alias: "外部别名", canonical: "孙悟空" },
-    ]);
-    vi.mocked(gameCatalogApi.save).mockClear().mockResolvedValueOnce({ ...hero, aliases: ["猴子", "大圣"], revision: 4 });
+  it("AI 补充只保存选定的资料，写入失败重试复用请求键并刷新", async () => {
+    const row = { kind: "hero" as const, name: "钟离", hero_id: null, aliases: ["岩王爷"] };
+    vi.mocked(gameCatalogApi.list).mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...row, id: 1, game_id: 2, revision: 1 }]);
+    vi.mocked(gameLearningApi.suggest).mockResolvedValue([row, { ...row, name: "温迪", aliases: [] }]);
+    vi.mocked(gameLearningApi.learn).mockRejectedValueOnce(new Error("保存失败"))
+      .mockResolvedValueOnce({ created: 1, updated: 0, unchanged: 0 });
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "王者荣耀资料库" }));
-    await ui.click(await screen.findByRole("combobox", { name: "从找号简称库带入" }));
-    await ui.click(await screen.findByText("孙悟空（大圣）"));
-    expect(screen.getByLabelText("简称")).toHaveValue("猴子，大圣");
+    await ui.click(await screen.findByRole("button", { name: "原神资料库" }));
+    await ui.click(await screen.findByRole("button", { name: "AI 补充" }));
+    expect(gameLearningApi.suggest).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole("button", { name: "生成预览" }));
+    expect(gameLearningApi.suggest).toHaveBeenCalledWith(2, "hero", null, "");
+    expect(gameLearningApi.learn).not.toHaveBeenCalled();
+    const save = screen.getByRole("button", { name: "保存所选资料" });
+    expect(save).toBeDisabled();
+    await ui.click(await screen.findByRole("checkbox", { name: /钟离/ }));
+    await ui.click(save);
+    await screen.findByText("保存失败");
+    await ui.click(save);
+    expect(gameLearningApi.learn).toHaveBeenCalledTimes(2);
+    expect(gameLearningApi.learn).toHaveBeenCalledWith(2, "ai", [row], expect.any(String));
+    expect(vi.mocked(gameLearningApi.learn).mock.calls[1]).toEqual(vi.mocked(gameLearningApi.learn).mock.calls[0]);
+    expect(await screen.findByText("钟离")).toBeVisible();
+  });
+
+  it("行业术语仅在当前游戏新增或编辑，停用不覆盖别名", async () => {
+    const term = { game_id: 2, id: -1, kind: "term" as const, name: "全皮肤", hero_id: null, aliases: ["满皮", "全皮"], revision: 1 };
+    vi.mocked(gameCatalogApi.list).mockResolvedValueOnce([]);
+    vi.mocked(gameCatalogApi.save).mockResolvedValueOnce(term).mockResolvedValueOnce({ ...term, revision: 2, is_active: false });
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "原神资料库" }));
+    await ui.click(await screen.findByRole("tab", { name: /行业术语/ }));
+    await ui.type(screen.getByLabelText("标准名称"), term.name);
+    await ui.type(screen.getByLabelText("别名"), "满皮、全皮");
+    expect(screen.queryByLabelText("稀有属性")).toBeNull();
     expect(gameCatalogApi.save).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole("button", { name: "新增行业术语" }));
+    expect(gameCatalogApi.save).toHaveBeenCalledWith(2, expect.objectContaining({
+      kind: "term", name: term.name, aliases: term.aliases, revision: 0, is_active: true,
+    }));
+    const row = (await screen.findByText(term.name)).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "编辑" }));
+    await ui.click(screen.getByRole("checkbox", { name: "启用" }));
     await ui.click(screen.getByRole("button", { name: "保存修改" }));
-    await waitFor(() => expect(gameCatalogApi.save).toHaveBeenCalledWith(1,
-      expect.objectContaining({ id: 7, aliases: ["猴子", "大圣"], revision: 3 })));
+    await waitFor(() => expect(gameCatalogApi.save).toHaveBeenLastCalledWith(2,
+      expect.objectContaining({ id: -1, revision: 1, aliases: term.aliases, is_active: false })));
+    expect(await screen.findByText("已停用")).toBeVisible();
   });
 
   it("按英雄打开同名皮肤优先级并沿用旧记录的名称和版本", async () => {
@@ -264,7 +292,8 @@ describe("设置面板：游戏类型", () => {
     expect(screen.getByLabelText("皮肤全名")).toBeDisabled();
     await ui.type(screen.getByLabelText("排序依据"), "复核");
     await ui.click(screen.getByRole("button", { name: "保存优先级" }));
-    await waitFor(() => expect(saveSkin).toHaveBeenCalledWith({ ...current, source: "人工复核" }));
+    expect(artworkRead).toHaveBeenCalledWith("/skin-values?game_id=1");
+    await waitFor(() => expect(saveSkin).toHaveBeenCalledWith({ ...current, game_id: 1, source: "人工复核" }));
   });
 
   it("资料库按游戏查看皮肤归属并新增道具简称", async () => {
@@ -273,7 +302,8 @@ describe("设置面板：游戏类型", () => {
       { ...base, id: 1, kind: "hero", name: "吕布" },
       { ...base, id: 2, kind: "skin", name: "末日机甲", hero_id: 1 },
     ]);
-    vi.mocked(gameCatalogApi.save).mockResolvedValueOnce({ ...base, id: 3, kind: "item", name: "荣耀水晶", aliases: ["水晶"] });
+    const attributes = { rarity: "限定", value_grade: "S", is_active: false };
+    vi.mocked(gameCatalogApi.save).mockResolvedValueOnce({ ...base, id: 3, kind: "item", name: "荣耀水晶", aliases: ["水晶"], ...attributes });
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "王者荣耀资料库" }));
     await ui.click(await screen.findByRole("tab", { name: /皮肤.*1/ }));
@@ -282,9 +312,43 @@ describe("设置面板：游戏类型", () => {
     await ui.click(screen.getByRole("tab", { name: /道具/ }));
     await ui.type(screen.getByLabelText("标准名称"), "荣耀水晶");
     await ui.type(screen.getByLabelText("简称"), "水晶");
+    await ui.type(screen.getByLabelText("稀有属性"), "限定");
+    await ui.type(screen.getByLabelText("价值等级"), "S");
+    await ui.click(screen.getByRole("checkbox", { name: "启用" }));
     await ui.click(screen.getByRole("button", { name: "新增道具" }));
-    expect(gameCatalogApi.save).toHaveBeenCalledWith(1, expect.objectContaining({ kind: "item", name: "荣耀水晶", aliases: ["水晶"] }));
+    expect(gameCatalogApi.save).toHaveBeenCalledWith(1, expect.objectContaining({ kind: "item", name: "荣耀水晶", aliases: ["水晶"], ...attributes }));
     expect(await screen.findByText("荣耀水晶")).toBeVisible();
+    expect(screen.getByText("限定 / S")).toBeVisible();
+    expect(screen.getByText("已停用")).toBeVisible();
+  });
+  it("按资料编号上传多张参考图，重试保留首张已成功的图片", async () => {
+    const files = ["a", "b"].map(text => new File([text], text + ".png", { type: "image/png" }));
+    vi.mocked(gameCatalogApi.list).mockResolvedValueOnce([
+      { game_id: 2, aliases: [], revision: 1, hero_id: null, id: 72, kind: "hero", name: "旅行者" },
+    ]);
+    vi.mocked(gameCatalogApi.image).mockResolvedValue(new Blob(["preview"]));
+    vi.mocked(gameCatalogApi.upload).mockResolvedValueOnce(10).mockRejectedValueOnce(new Error("第二张失败"))
+      .mockResolvedValueOnce(10).mockResolvedValueOnce(11);
+    vi.stubGlobal("URL", class extends URL {
+      static createObjectURL = () => "blob:preview";
+      static revokeObjectURL = vi.fn();
+    });
+    try {
+      renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+      await ui.click(await screen.findByRole("button", { name: "原神资料库" }));
+      await ui.click(await screen.findByRole("button", { name: "旅行者参考图" }));
+      await ui.upload(screen.getByLabelText("选择参考图"), files);
+      await ui.click(screen.getByRole("button", { name: "上传参考图" }));
+      expect(await screen.findByText("第二张失败")).toBeVisible();
+      expect(screen.getByText("旅行者 · 参考图（1）")).toBeVisible();
+      await ui.click(screen.getByRole("button", { name: "上传参考图" }));
+      expect(await screen.findByText("旅行者 · 参考图（2）")).toBeVisible();
+      expect(gameCatalogApi.upload).toHaveBeenLastCalledWith(72, files[1], expect.stringContaining("data:image/png"));
+      expect(gameCatalogApi.image).toHaveBeenCalledWith(11);
+      cleanup();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it("新增游戏类型时隐藏入口并使用保存和取消", async () => {
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });

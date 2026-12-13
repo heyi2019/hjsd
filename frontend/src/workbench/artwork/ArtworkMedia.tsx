@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { artworkImage, type Job } from "@/shared/api/artwork.api";
 
 export function jobLabel(job: Job) {
+  if (job.kind === "LEARN" && job.status === "SUCCEEDED") {
+    return job.review === "withdrawn" ? "已撤回" : job.review === "pending" ? "未启用" : "已启用";
+  }
   const labels: Record<string, string> = { WAITING_CONFIG: "待学习 · 等待配置", WAITING_DEVICE: "等待本地电脑",
     QUEUED: "排队中", RUNNING: job.step || "处理中", NEEDS_INPUT: "待补充", FAILED: "失败",
     SUCCEEDED: job.kind === "LEARN" ? "已学习" : "已完成" };

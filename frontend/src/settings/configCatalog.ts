@@ -29,6 +29,7 @@ interface SettingsItemMeta {
   group: ConfigGroupCode;
   /** 需要的权限；为空表示所有进入设置页的人都能看到（与 SettingsPage 门控保持一致）。 */
   permission?: string;
+  anyPermission?: string[];
   /** 只读项：后端无写入口，设置页里也不可改。 */
   readOnly?: boolean;
   /** 审计 entity_type（可多个，统计时取并集）。 */
@@ -42,6 +43,7 @@ interface SettingsItemMeta {
 /** 设置页独立页签顺序，配置中心内部顺序也从本文件维护。 */
 export const SETTINGS_TAB_ORDER = [
   "business-dictionary",
+  "game-knowledge",
   "ai-configuration",
   "order-import",
   "organization",
@@ -70,12 +72,20 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     entityTypes: [],
   },
   {
+    key: "game-knowledge",
+    label: "游戏知识库",
+    summary: "维护共享游戏资料、术语、参考图片与皮肤展示价值",
+    group: "OPS",
+    anyPermission: ["order-type.manage", "artwork.use"],
+    entityTypes: ["GameCatalogEntry", "game_catalog", "artwork_skin_value"],
+  },
+  {
     key: "ai-configuration",
     label: "AI 配置",
-    summary: "配置 AI 接入和找号网址",
+    summary: "配置 AI 接入、模型、专项训练与用量",
     group: "OPS",
     permission: "option-set.manage",
-    entityTypes: ["ai_configuration", "ai_search_configuration"],
+    entityTypes: ["ai_configuration", "ai_search_configuration", "ai_training_sample"],
   },
   {
     key: "order-types",

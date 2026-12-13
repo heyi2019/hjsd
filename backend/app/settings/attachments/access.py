@@ -10,14 +10,16 @@ from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.security import (
     PERM_DEPOSIT_POST, PERM_FINANCE_ORDER_EVENT_POST, PERM_FINANCE_READ,
     PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, PERM_REPORT_READ,
-    PERM_TRANSFER_POST, CurrentUser,
+    PERM_ORDER_TYPE_MANAGE, PERM_TRANSFER_POST, CurrentUser,
 )
+from app.domain.foundation import GameCatalogEntry
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.scope import owner_scope_filter
+from app.shared.game_knowledge import CATALOG_IMAGE
 
-ENTITY_TYPES = frozenset({"order", "order_event", "cashflow", "installment"})
+ENTITY_TYPES = frozenset({"order", "order_event", "cashflow", "installment", CATALOG_IMAGE})
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,15 @@ def load_target(session: Session, entity_type: str, entity_id: str) -> Attachmen
     identifier = entity_id.strip()
     if not identifier:
         raise Validation("附件关联对象编号不能为空", details={"field": "entity_id"})
+
+    if entity_type == CATALOG_IMAGE:
+        if (not identifier.isascii() or not identifier.isdecimal() or len(identifier) > 10
+                or not 0 < int(identifier) <= 2147483647):
+            raise Validation("游戏资料编号无效")
+        entry = session.get(GameCatalogEntry, int(identifier))
+        if entry is None:
+            raise NotFound("参考图关联的游戏资料不存在")
+        return AttachmentTarget(entity_type, str(entry.id))
 
     if entity_type == "order":
         order = session.scalar(select(Order).where(Order.order_no == identifier))
@@ -78,7 +89,9 @@ def load_target(session: Session, entity_type: str, entity_id: str) -> Attachmen
 def assert_permission(user: CurrentUser, target: AttachmentTarget, *, write: bool) -> None:
     if user.is_admin:
         return
-    if target.entity_type == "cashflow":
+    if target.entity_type == CATALOG_IMAGE:
+        allowed = user.has(PERM_ORDER_TYPE_MANAGE)
+    elif target.entity_type == "cashflow":
         # 资金流水附件「写」不得只凭读权限放行：须持任一资金写权限，
         # 否则 finance.read 的只读角色也能给流水挂/改附件（越权）。
         if write:

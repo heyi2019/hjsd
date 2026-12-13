@@ -1,0 +1,142 @@
+import { useCallback, useState } from "react";
+import { Card, Empty, Input, Pagination, Space, Typography } from "antd";
+import { aiTrainingApi, type TrainingFeature, type TrainingSample, type TrainingStats } from "@/shared/api/aiTraining.api";
+import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useGameReferences } from "@/shared/hooks/useGameReferences";
+import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { useSession } from "@/shared/state/session";
+import { useSettingsResource } from "@/shared/state/useSettingsResource";
+import { ErrorBanner, PermissionButton, Select, StatusTag } from "@/shared/ui";
+import { featureNames, feedbackNames, TrainingEditor } from "@/shared/ui/ai_training/TrainingEditor";
+
+const manage = "option-set.manage";
+const statuses = { pending: "未启用", approved: "已启用", withdrawn: "已撤回" };
+const pageSize = 10;
+
+function TrainingMetrics({ stats }: { stats: TrainingStats }) {
+  const rate = (value: number | null) => value === null ? "—" : value + "%";
+  return <div>
+    <Space wrap size="large">
+      <strong>全部 {stats.total} 条</strong>
+      {stats.pending > 0 && <span>未启用 {stats.pending}</span>}
+      <span>已启用 {stats.approved}</span>
+      <span>已撤回 {stats.withdrawn}</span>
+    </Space>
+    <Typography.Paragraph>
+      准确率 {rate(stats.accuracy)}（{stats.accurate} / {stats.evaluated} 条人工评测）
+      　采纳率 {rate(stats.adoption_rate)}（{stats.adopted} 条）　纠正率 {rate(stats.correction_rate)}（{stats.corrected} 条）
+    </Typography.Paragraph>
+    <Typography.Text type="secondary">统计本专项全部样本，含撤回记录。准确率按原始结果的人工评测计算，采纳率和纠正率以采纳与纠正合计为基数。</Typography.Text>
+  </div>;
+}
+
+export function AiTrainingPanel({ feature }: { feature: TrainingFeature }) {
+  const { can, dataOwnerKey } = useSession();
+  if (!can(manage) || (feature === "acquisition" && !can("wechat.read"))
+    || ((feature === "description" || feature === "artwork") && !can("artwork.use"))) return null;
+  return <TrainingLibrary key={dataOwnerKey + ":" + feature} feature={feature} />;
+}
+
+function TrainingLibrary({ feature }: { feature: TrainingFeature }) {
+  const load = useCallback(() => aiTrainingApi.list(feature), [feature]);
+  const { data, error, loading, reload } = useSettingsResource(load);
+  const games = useGameReferences();
+  const [edit, setEdit] = useState<TrainingSample | "create">();
+  const [busy, setBusy] = useState<string>();
+  const [status, setStatus] = useState("all");
+  const [game, setGame] = useState(-1);
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const action = useAsyncAction();
+  const session = useRequestSession(feature);
+  const locked = loading || action.pending || !!edit;
+  const filtered = (data?.items ?? []).filter(row =>
+    (status === "all" || row.status === status) && (game === -1 || (row.game_id ?? 0) === game)
+    && [row.input, row.output, row.correction].some(text => text.includes(query.trim())));
+  const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const gameLabel = (id: number | null) => id === null ? "通用" : games.data.find(g => g.id === id)?.name ?? "原游戏不可用";
+  const saved = () => {
+    if (edit === "create") { setPage(1); setStatus("all"); setGame(-1); setQuery(""); }
+    setEdit(undefined);
+    void reload();
+  };
+  function run(row: TrainingSample, operation: () => Promise<TrainingSample>) {
+    void action.run(async () => {
+      const token = session.start();
+      setBusy(row.id);
+      await operation();
+      if (session.isCurrent(token)) await reload();
+    });
+  }
+
+  return <Card className="glass" title={<h3 className="ui-card-heading">{featureNames[feature]}专项样本</h3>}
+    extra={<Space wrap>
+      <PermissionButton permission={manage} disabled={locked} onClick={() => { action.clearError(); void reload(); }}>刷新</PermissionButton>
+      <PermissionButton permission={manage} disabled={locked} onClick={() => setEdit("create")}>新增样本</PermissionButton>
+    </Space>}>
+    <div className="ui-stack">
+      <Typography.Text>新增或修改后立即启用并重置评测。原结果标为有误且无纠正内容时暂停引用，撤回后停止引用。</Typography.Text>
+      {feature === "description" && <Typography.Text type="secondary">本地排版还可从同游戏和通用样本学习分类顺序、行首标记与分隔符。</Typography.Text>}
+      <ErrorBanner error={error} onRetry={locked ? undefined : reload} retrying={loading} />
+      <ErrorBanner error={games.error} onRetry={games.reload} retrying={games.loading} />
+      {data && <TrainingMetrics stats={data.stats} />}
+      {edit === "create" && <TrainingEditor permission={manage} feature={feature} feedback="sample" input="" output=""
+        onCancel={() => setEdit(undefined)} onSaved={saved} />}
+      <Space wrap>
+        <Select aria-label="筛选样本状态" value={status} disabled={locked}
+          onChange={value => { setStatus(value); setPage(1); }}
+          options={[{ label: "全部状态", value: "all" }, ...Object.entries(statuses).map(([value, label]) => ({ value, label }))]} />
+        <Select aria-label="筛选样本游戏" value={game} disabled={locked}
+          onChange={value => { setGame(value); setPage(1); }}
+          options={[{ label: "全部游戏", value: -1 }, { label: "通用", value: 0 }, ...games.data.map(g => ({ value: g.id, label: g.name }))]} />
+        <Input aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked} allowClear
+          onChange={e => { setQuery(e.target.value); setPage(1); }} />
+      </Space>
+      {!loading && data && !filtered.length && <Empty description={data.items.length ? "没有符合条件的样本" : "暂无专项样本"} />}
+      {filtered.slice((current - 1) * pageSize, current * pageSize).map(row => {
+        const pending = action.pending && busy === row.id;
+        return <Card key={row.id} size="small">
+          <div className="ui-stack">
+            <Space wrap>
+              <strong>{gameLabel(row.game_id)}</strong>
+              <StatusTag status={row.status} label={statuses[row.status]} color={row.status === "approved" ? "green" : row.status === "pending" ? "orange" : "default"} />
+              {row.status === "approved" && row.accurate === false && !row.correction && <Typography.Text type="warning">暂停引用，请补充纠正结果</Typography.Text>}
+              <span>{feedbackNames[row.feedback]}</span>
+              <span>{row.accurate === null ? "未评测" : row.accurate ? "原结果准确" : "原结果有误"}</span>
+              <Typography.Text type="secondary">{row.updated_by} · {row.updated_at.replace("T", " ").slice(0, 16)}</Typography.Text>
+            </Space>
+            {edit && edit !== "create" && edit.id === row.id ?
+              <TrainingEditor feature={feature} permission={manage} sample={edit} feedback={edit.feedback}
+                input={edit.input} output={edit.output} correction={edit.correction} gameId={edit.game_id}
+                onCancel={() => setEdit(undefined)} onSaved={saved} /> :
+              <>
+                <TrainingText label="输入" text={row.input} />
+                <TrainingText label="原始结果" text={row.output} />
+                {row.correction && <TrainingText label="纠正结果" text={row.correction} />}
+                <Space wrap>
+                  {row.status !== "approved" && <PermissionButton permission={manage} type="primary" disabled={locked} loading={pending}
+                    onClick={() => run(row, () => aiTrainingApi.review(feature, row, "approved"))}>{row.status === "withdrawn" ? "恢复启用" : "启用样本"}</PermissionButton>}
+                  <PermissionButton permission={manage} disabled={locked} onClick={() => { action.clearError(); setEdit(row); }}>编辑样本</PermissionButton>
+                  {row.status !== "withdrawn" && <PermissionButton permission={manage} danger disabled={locked} loading={pending}
+                    onClick={() => run(row, () => aiTrainingApi.review(feature, row, "withdrawn"))}>撤回样本</PermissionButton>}
+                  {[true, false].map(accurate => <PermissionButton permission={manage} key={String(accurate)}
+                    disabled={locked || accurate === row.accurate} loading={pending}
+                    onClick={() => run(row, () => aiTrainingApi.evaluate(feature, row, accurate))}>{accurate ? "标为准确" : "标为有误"}</PermissionButton>)}
+                </Space>
+                {busy === row.id && <ErrorBanner error={action.error} />}
+              </>}
+          </div>
+        </Card>;
+      })}
+      {filtered.length > pageSize && <Pagination current={current} disabled={locked} pageSize={pageSize} showSizeChanger={false}
+        total={filtered.length} onChange={setPage} />}
+    </div>
+  </Card>;
+}
+
+function TrainingText({ label, text }: { label: string; text: string }) {
+  return <Typography.Paragraph>
+    <strong>{label}　</strong>
+    {text.split("\n").map((line, index) => <span key={index}>{index > 0 && <br />}{line}</span>)}
+  </Typography.Paragraph>;
+}

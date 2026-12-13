@@ -379,3 +379,86 @@ def test_game_catalog_ownership_and_revision(seeded_db):
     assert save("hero", "吕布", id=a["id"], revision=1, aliases=["奉先"])["revision"] == 2
     assert len(list_entries(seeded_db, game.id)) == 5
     assert not list_entries(seeded_db, other.id)
+
+
+def test_game_knowledge_scopes_attributes_owner_and_skin_values(seeded_db):
+    from app.core.errors import Conflict
+    from app.core.security import CurrentUser
+    from app.settings.field_definitions.game_catalog import CatalogDraft, list_entries, save_entry
+    from app.shared.game_knowledge import active_entries
+    from app.workbench.artwork import skin_values
+
+    game, other = list_game_types(seeded_db)
+
+    def save(game_id, kind, name, **fields):
+        return save_entry(seeded_db, game_id, CatalogDraft(kind=kind, name=name, **fields), "pytest")
+
+    heroes = {}
+    for current, grade, priority in [(game, "S", 90), (other, "B", 25)]:
+        heroes[current.id] = save(current.id, "hero", "李白")
+        skin = save(current.id, "skin", "凤求凰", hero_id=heroes[current.id]["id"], rarity=" 限定 ", value_grade=grade)
+        assert skin["rarity"] == "限定"
+        assert skin["is_active"]
+        payload = skin_values.Skin(game_id=current.id, name="李白-凤求凰", quality="传说", priority=priority,
+                                   source="人工核对", expected_revision=0)
+        user = CurrentUser(id=1, username="pytest")
+        skin_values.save(payload, seeded_db, user)
+        with pytest.raises(Conflict):
+            skin_values.save(payload, seeded_db, user)
+        latest = payload.model_copy(update={"priority": priority + 1, "expected_revision": 1})
+        skin_values.save(latest, seeded_db, user)
+        assert skin_values.values(seeded_db, user, game_id=current.id)[0]["priority"] == priority + 1
+        # 原简称编辑请求不带扩展属性，不得抹去已保存的知识。
+        updated = save(current.id, "skin", "凤求凰", id=skin["id"], revision=1,
+                       hero_id=skin["hero_id"], aliases=["凤凰"])
+        assert updated["value_grade"] == grade
+        _, item = active_entries(seeded_db, current.id)
+        assert (item.game, item.quality, item.priority, item.rarity, item.value_grade) == (
+            current.name, "传说", priority + 1, "限定", grade
+        )
+
+    hero = heroes[game.id]
+    save(game.id, "hero", "李白", id=hero["id"], revision=1, is_active=False)
+    assert not active_entries(seeded_db, game.id)
+    assert all(not row.is_active for row in active_entries(seeded_db, game.id, include_disabled=True))
+    assert list_entries(seeded_db, game.id)[1]["is_active"]
+    assert [item.game for item in active_entries(seeded_db)] == [other.name, other.name]
+    save(game.id, "hero", "李白", id=hero["id"], revision=2, is_active=True)
+    set_game_type_active(seeded_db, other.id, False, actor="pytest")
+    assert [item.game for item in active_entries(seeded_db)] == [game.name, game.name]
+
+
+def test_industry_terms_isolate_games_and_prevent_stale_overwrite(seeded_db):
+    from app.core.errors import Conflict
+    from app.settings.field_definitions.game_catalog import CatalogDraft, list_entries, save_entry
+    from app.shared.game_knowledge import active_entries
+
+    game, other = list_game_types(seeded_db)
+
+    def term(game_id, **fields):
+        return save_entry(seeded_db, game_id, CatalogDraft(kind="term", name="全皮肤", **fields), "pytest")
+
+    first = term(game.id, aliases=["满皮", "全皮", "满皮"])
+    second = term(other.id, aliases=["满皮"])
+    assert first["id"] != second["id"] and first["aliases"] == ["满皮", "全皮"]
+    assert list_entries(seeded_db, game.id) == [first]
+    assert active_entries(seeded_db, other.id)[0].aliases == ["满皮"]
+    with pytest.raises(Validation, match="已存在"):
+        term(game.id)
+    with pytest.raises(Validation, match="本游戏没有对应术语"):
+        term(game.id, id=second["id"], revision=1)
+    with pytest.raises(Validation, match="行业术语"):
+        term(game.id, rarity="限定")
+    with pytest.raises(Conflict):
+        term(game.id, id=first["id"], revision=0)
+    term(game.id, id=first["id"], revision=1, aliases=["全皮"], is_active=False)
+    assert not active_entries(seeded_db, game.id)
+    assert active_entries(seeded_db, game.id, include_disabled=True)[0].aliases == ["全皮"]
+    set_game_type_active(seeded_db, other.id, False, actor="pytest")
+    assert not active_entries(seeded_db)
+    with pytest.raises(Validation, match="已有资料"):
+        delete_game_type(seeded_db, other.id, actor="pytest")
+    hero = save_entry(seeded_db, game.id, CatalogDraft(kind="hero", name="李白", rarity="稀有"), "pytest")
+    term(game.id, id=first["id"], revision=2, aliases=["全皮"], is_active=True)
+    assert list_entries(seeded_db, game.id)[0] == hero
+    assert [item.kind for item in active_entries(seeded_db)] == ["hero", "term"]

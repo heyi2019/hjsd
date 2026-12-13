@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TrainingTabs } from "../ai_training/TrainingTabs";
 import { AiModelSelection } from "./AiModelSelection";
 import { ArtworkSettings, ArtworkUsage } from "./ArtworkSettings";
 import { useSession } from "@/shared/state/session";
@@ -11,8 +12,6 @@ import { WechatAiUsagePanel } from "../ai_acquisition/WechatAiUsagePanel";
 import { OptionDictionarySection } from "../config_center/shared/OptionDictionarySection";
 import { AiConfigurationPanel } from "./AiConfigurationPanel";
 import { AiSearchConfigurationPanel } from "../ai_search_configuration/AiSearchConfigurationPanel";
-import { AiFinderGlossaryPanel } from "../ai_finder_glossary/AiFinderGlossaryPanel";
-import { AiFinderSamplesPanel } from "../ai_finder_glossary/AiFinderSamplesPanel";
 
 function AiAccess() {
   const { can } = useSession();
@@ -35,10 +34,8 @@ export function AiSettingsPanel() {
   return <Tabs destroyOnHidden items={[
     { key: "access", label: "AI 接入", children: <AiAccess key={dataOwnerKey} /> },
     { key: "acquisition", label: "AI 获客", children: <div className="ui-stack"><Card className="glass" title={<h3 className="ui-card-heading">AI 获客</h3>}><div className="ui-stack"><WechatCollectorSessionSettings /><WechatRecognitionSettings /><WechatAutoAnalysisSettings /><WechatLeadRulesSettings /></div></Card><OptionDictionarySection code="WECHAT_FOLLOWUP_STATUS" title="微信跟进状态" description="状态可停用，已有跟进记录保留当时名称。" allowDisable allowReorder allowDelete={false} /></div> },
-    { key: "search", label: "AI 找号", children: <Tabs destroyOnHidden items={[
-      { key: "configuration", label: "找号配置", children: <AiSearchConfigurationPanel /> },
-      { key: "glossary", label: "模型训练", children: <div className="ui-stack"><AiFinderSamplesPanel /><AiFinderGlossaryPanel /></div> },
-    ]} /> },
+    { key: "search", label: "AI 找号", children: <AiSearchConfigurationPanel /> },
+    { key: "training", label: "专项训练", children: <TrainingTabs /> },
     { key: "usage", label: "AI 用量", children: <div className="ui-stack" key={dataOwnerKey}>
       <Card className="glass"><WechatAiUsagePanel /></Card>
       {can("artwork.usage.read") && <Card className="glass" title="AI 作图与描述用量"><ArtworkUsage /></Card>}

@@ -3,17 +3,23 @@ import type { CacheAwareRequestConfig } from "./getCache";
 
 export type Runtime = { provider: string | null; status: string; mode: string | null; game_id: number | null; game: string };
 export type Job = {
+  review?: "pending" | "approved" | "withdrawn" | null;
   id: number; kind: "LEARN" | "GENERATE" | "DESCRIBE"; status: string; preview_id: number | null; description_preview?: string;
   created_by: string; created_at: string; step: string; revision: number; error: string; recovery: string;
 };
 export type ListingDetails = Partial<Record<"price" | "code" | "server" | "camp" | "closing", string>>;
 export type DescriptionSample = {
-  id: number; revision: number; created_by: string; original: string; target: string; enabled: boolean;
+  id: number; revision: number; created_by: string; original: string; target: string; enabled: boolean; review?: Job["review"];
   model: { order: string[]; marks: Record<string, string>; separators: Record<string, string> };
 };
 export type Detail = Job & {
+  game_id?: number | null;
   inputs: number[]; instructions: string; versions: number[]; output_id?: number;
-  result: { training_id?: number; extracted_text?: string; text_indices?: number[]; listing_details?: ListingDetails; summary?: string; description?: string; description_editor?: string; techniques?: string[]; warnings?: string[]; references?: number[] };
+  result: {
+    style?: { columns?: number; featured?: number; background?: string; gap?: number };
+    evidence?: { name?: string }[];
+    training_sample_id?: string; training_sample_version?: number;
+    training_id?: number; extracted_text?: string; text_indices?: number[]; listing_details?: ListingDetails; summary?: string; description?: string; description_editor?: string; techniques?: string[]; warnings?: string[]; references?: number[] };
 };
 export type Library = {items: Job[]; total: number};
 export type UploadPurpose = "ACCOUNT" | "REFERENCE" | "PAIRED";
@@ -65,7 +71,7 @@ export async function artworkSettings<T>(path: string, data?: unknown, method = 
     bypassCache: true } as CacheAwareRequestConfig)).data;
 }
 
-export type SkinValue = { name: string; quality: string; priority: number; source: string; revision: number };
+export type SkinValue = { game_id?: number; name: string; quality: string; priority: number; source: string; revision: number };
 export async function saveSkin(row: SkinValue) {
   const { revision, ...values } = row;
   await api.put("/artwork/skin-values", { ...values, expected_revision: revision });

@@ -14,7 +14,7 @@ from app.domain.options import OptionSet
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
 from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE
-from app.workbench.ai_finder.option_store import ensure_locked
+from app.shared.option_store import ensure_locked
 
 CODE = AI_SEARCH_WEBSITE_CODE
 router = APIRouter(tags=["AI search configuration"])

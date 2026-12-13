@@ -1,25 +1,32 @@
-import { CatalogAliasPicker } from "./CatalogAliasPicker";
+import { CatalogSuggestions } from "./CatalogSuggestions";
+import { CatalogImages } from "./CatalogImages";
 import { CatalogSkinPriority } from "./CatalogSkinPriority";
 import { useSession } from "@/shared/state/session";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { Drawer, Input, Space, Tabs } from "antd";
+import { Checkbox, Drawer, Input, Space, Tabs } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { gameCatalogApi, type CatalogEntry, type CatalogKind } from "../../../../shared/api/gameCatalog.api";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
-import { DataTable, ErrorBanner, PermissionButton, Select } from "../../../../shared/ui";
+import { DataTable, ErrorBanner, PermissionButton, Select, StatusTag } from "../../../../shared/ui";
 
-const labels = { hero: "英雄", skin: "皮肤", item: "道具" };
+const labels = { hero: "英雄", skin: "皮肤", item: "道具", term: "行业术语" };
 
 export function GameCatalogPanel({ game, close }: { game: { id: number; name: string; is_active: boolean }; close: () => void }) {
   const { can } = useSession();
   const [priority, setPriority] = useState("");
+  const [imageEntry, setImageEntry] = useState<number>();
   const session = useRequestSession(game.id);
+  const [suggest, setSuggest] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState<CatalogEntry[]>([]);
   const [kind, setKind] = useState<CatalogKind>("hero");
   const [editing, setEditing] = useState<CatalogEntry>();
   const [name, setName] = useState("");
   const [aliases, setAliases] = useState("");
+  const [rarity, setRarity] = useState("");
+  const [grade, setGrade] = useState("");
+  const [active, setActive] = useState(true);
   const [hero, setHero] = useState<number>();
   const [query, setQuery] = useState("");
   const [error, setError] = useState<NormalizedError | null>(null);
@@ -36,12 +43,15 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     }).finally(() => {
       if (session.isCurrent(token)) setLoading(false);
     });
-  }, [game.id, session]);
+  }, [game.id, session, refresh]);
 
   function edit(row?: CatalogEntry) {
     setEditing(row);
     setName(row?.name ?? "");
     setAliases(row?.aliases.join("，") ?? "");
+    setRarity(row?.rarity ?? "");
+    setGrade(row?.value_grade ?? "");
+    setActive(row?.is_active ?? true);
     setHero(row?.hero_id ?? undefined);
     setError(null);
   }
@@ -56,6 +66,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       const saved = await gameCatalogApi.save(game.id, {
         id: editing?.id, revision: editing?.revision ?? 0, kind, name: name.trim(),
         aliases: aliases.split(/[,，、]/).map(a => a.trim()).filter(Boolean), hero_id: hero ?? null,
+        rarity: rarity.trim(), value_grade: grade.trim(), is_active: active,
       });
       if (!session.isCurrent(token)) return;
       setRows(old => editing ? old.map(r => r.id === saved.id ? saved : r) : [saved, ...old]);
@@ -69,58 +80,88 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   }
 
   const heroes = new Map(rows.filter(r => r.kind === "hero").map(r => [r.id, r.name]));
+  const inactiveHeroes = new Set(rows.filter(r => r.kind === "hero" && r.is_active === false).map(r => r.id));
+  const fullName = (row: CatalogEntry) => row.hero_id ? heroes.get(row.hero_id) + "·" + row.name : row.name;
+  const imageRow = rows.find(r => r.id === imageEntry);
   const filtered = rows.filter(r => r.kind === kind &&
-    [r.name, ...r.aliases, heroes.get(r.hero_id ?? 0)].some(v => v?.toLowerCase().includes(query.trim().toLowerCase())));
-  const canPrioritize = kind === "skin" && game.name === "王者荣耀" && game.is_active &&
+    [r.name, ...r.aliases, r.rarity, r.value_grade, heroes.get(r.hero_id ?? 0)].some(v => v?.toLowerCase().includes(query.trim().toLowerCase())));
+  const canPrioritize = kind === "skin" && game.is_active &&
     can("artwork.use") && can("artwork.value.manage");
-  const drafting = !!editing || !!name || !!aliases || !!hero;
-  return <Drawer open title={game.name + "资料库"} width={820} onClose={() => { if (!saving) close(); }}>
-    <div hidden={!!priority}>
+  const drafting = !!editing || !!name || !!aliases || !!hero || !!rarity || !!grade || !active;
+  return <Drawer open title={game.name + "资料库"} width={960} onClose={() => { if (!saving) close(); }}>
+    {suggest && <CatalogSuggestions game={game.id} kind={kind} hero={hero} onPending={setSaving}
+      title={[game.name, hero && heroes.get(hero), labels[kind]].filter(Boolean).join(" · ")}
+      close={saved => {
+        setSuggest(false);
+        if (saved) { setLoading(true); setQuery(""); setError(null); setRefresh(n => n + 1); }
+      }} />}
+    <div hidden={!!priority || !!imageRow || suggest}>
     <Space direction="vertical" className="game-catalog__body">
       <Tabs activeKey={kind} onChange={k => { setKind(k as CatalogKind); setQuery(""); edit(); }}
         items={Object.entries(labels).map(([key, label]) => ({
           key, disabled: saving, label: label + " (" + rows.filter(r => r.kind === key).length + ")",
         }))} />
       <ErrorBanner error={error} />
-      {can("option-set.manage") && !loading && !error && <CatalogAliasPicker game={game.name}
-        rows={rows} kind={kind} disabled={saving || drafting}
-        select={entry => {
-          edit(entry.existing);
-          setName(entry.name);
-          setHero(entry.heroId);
-          setAliases([...(entry.existing?.aliases ?? []), ...entry.aliases].join("，"));
-        }} />}
       <Space wrap>
         {kind === "skin" && <Select showSearch optionFilterProp="label" placeholder="所属英雄" aria-label="所属英雄"
           className="game-catalog__hero" disabled={saving} value={hero} onChange={setHero}
           options={Array.from(heroes, ([value, label]) => ({ value, label }))} />}
-        <Input aria-label="标准名称" placeholder={labels[kind] + "名称"} value={name} disabled={saving}
+        <Input aria-label="标准名称" placeholder={kind === "term" ? "标准词，如全皮肤" : labels[kind] + "名称"} value={name} disabled={saving}
           maxLength={100} onChange={e => setName(e.target.value)} />
-        <Input aria-label="简称" placeholder="多个简称用逗号分隔" value={aliases} disabled={saving}
+        <Input aria-label={kind === "term" ? "别名" : "简称"} placeholder={kind === "term" ? "别名，如全皮、满皮" : "多个简称用逗号分隔"} value={aliases} disabled={saving}
           onChange={e => setAliases(e.target.value)} />
+      </Space>
+      <Space wrap>
+        {kind !== "term" && <>
+          <Input aria-label="稀有属性" placeholder="稀有属性，如限定" value={rarity} disabled={saving}
+            maxLength={50} onChange={e => setRarity(e.target.value)} />
+          <Input aria-label="价值等级" placeholder="价值等级，如 S 级" value={grade} disabled={saving}
+            maxLength={30} onChange={e => setGrade(e.target.value)} />
+        </>}
+        <Checkbox disabled={saving} checked={active} onChange={e => setActive(e.target.checked)}>启用</Checkbox>
         <PermissionButton permission="order-type.manage" type="primary" loading={saving}
           disabled={loading || !name.trim() || (kind === "skin" && !hero)} onClick={save}>
           {editing ? "保存修改" : "新增" + labels[kind]}
         </PermissionButton>
+        {!editing && game.is_active && <PermissionButton permission="order-type.manage"
+          disabled={loading || saving || !!name || !!aliases || !!rarity || !!grade || !active ||
+            (kind === "skin" && (!hero || inactiveHeroes.has(hero)))}
+          title={kind === "skin" ? "先选择所属英雄，再生成皮肤预览" : "预览当前类别的新资料或新别名"}
+          onClick={() => setSuggest(true)}>AI 补充</PermissionButton>}
         {drafting && <PermissionButton permission="order-type.manage" disabled={saving} onClick={() => edit()}>取消编辑</PermissionButton>}
       </Space>
-      <Input allowClear placeholder="搜索名称、简称或所属英雄" value={query} onChange={e => setQuery(e.target.value)} />
+      {kind === "term" ? <small>行业术语仅在本游戏生效。多个别名可用逗号分隔，英雄、皮肤和道具的简称请在对应分类维护。</small>
+        : <small>停用游戏或英雄后，所属资料暂停用于 AI。保存资料后可添加参考图{canPrioritize ? "，并设置皮肤品质和展示优先级" : ""}。</small>}
+      <Input allowClear placeholder={kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级"}
+        value={query} onChange={e => setQuery(e.target.value)} />
       <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={12} total={filtered.length} onPageChange={() => undefined} pagination={{ pageSize: 12, showSizeChanger: false }} emptyText="暂无匹配资料"
         columns={[
-          { key: "name", title: "名称", dataIndex: "name" },
+          { key: "name", title: kind === "term" ? "标准词" : "名称", render: (_, row) => <Space wrap>
+            <span>{row.name}</span>
+            {row.is_active === false ? <StatusTag status="DISABLED" label="已停用" />
+              : !game.is_active ? <StatusTag status="DISABLED" label="游戏已停用" />
+              : row.hero_id && inactiveHeroes.has(row.hero_id) ? <StatusTag status="DISABLED" label="英雄已停用" /> : null}
+          </Space> },
           ...(kind === "skin" ? [{ key: "hero", title: "所属英雄", render: (_: unknown, row: CatalogEntry) => heroes.get(row.hero_id!) }] : []),
-          { key: "aliases", title: "简称", render: (_, row) => row.aliases.join("、") || "—" },
+          { key: "aliases", title: kind === "term" ? "别名" : "简称", render: (_, row) => row.aliases.join("、") || "—" },
+          ...(kind !== "term" ? [{ key: "grade", title: "稀有属性 / 价值等级", render: (_: unknown, row: CatalogEntry) =>
+            [row.rarity, row.value_grade].filter(Boolean).join(" / ") || "—" }] : []),
           { key: "edit", title: "操作", render: (_, row) => <Space wrap>
             <PermissionButton permission="order-type.manage" disabled={saving} onClick={() => edit(row)}>编辑</PermissionButton>
+            {kind !== "term" && <PermissionButton permission="order-type.manage" disabled={saving || drafting}
+              aria-label={fullName(row) + "参考图"} onClick={() => setImageEntry(row.id)}>参考图 ({row.reference_images?.length ?? 0})</PermissionButton>}
             {canPrioritize && row.hero_id && heroes.has(row.hero_id) &&
               <PermissionButton permission="artwork.value.manage" disabled={saving || drafting}
-                aria-label={heroes.get(row.hero_id) + "·" + row.name + "展示优先级"}
-                onClick={() => setPriority(heroes.get(row.hero_id!) + "·" + row.name)}>展示优先级</PermissionButton>}
+                aria-label={fullName(row) + "展示优先级"}
+                onClick={() => setPriority(fullName(row))}>品质与展示优先级</PermissionButton>}
           </Space> },
         ]} />
     </Space>
     </div>
-    {priority && canPrioritize && <CatalogSkinPriority key={priority} name={priority} onPending={setSaving}
+    {imageRow && <CatalogImages key={imageRow.id} entry={imageRow} title={fullName(imageRow)}
+      onPending={setSaving} back={() => setImageEntry(undefined)}
+      changed={ids => setRows(old => old.map(row => row.id === imageRow.id ? { ...row, reference_images: ids } : row))} />}
+    {priority && canPrioritize && <CatalogSkinPriority key={priority} gameId={game.id} name={priority} onPending={setSaving}
       back={() => setPriority("")} saved={() => { setPriority(""); appMessage.success("展示优先级已保存"); }} />}
   </Drawer>;
 }

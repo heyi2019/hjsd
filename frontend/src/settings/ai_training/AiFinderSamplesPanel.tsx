@@ -14,7 +14,7 @@ type Values = { requirement: string; purpose: "train" | "validation" | "test"; g
 const words = (value?: string) => (value ?? "").split(/[，,、\n]/).map((x) => x.trim()).filter(Boolean);
 const text = (value?: string) => value?.trim() || null;
 const group = (purpose: AiFinderSample["purpose"]) => purpose === "train" ? "训练集" : purpose === "validation" ? "验证集" : "测试集";
-const status = (value: AiFinderSample["status"]) => value === "approved" ? "已审核" : value === "pending" ? "待审核" : value === "rejected" ? "已拒绝" : "历史沿用";
+const status = (value: AiFinderSample["status"]) => value === "approved" ? "已启用" : value === "pending" ? "未启用" : value === "rejected" ? "已停用" : "历史沿用";
 type SimilarPair = { first: AiFinderSample; second: AiFinderSample; score: number };
 
 function findCrossGroupSimilar(samples: AiFinderSample[]): SimilarPair[] {
@@ -84,7 +84,7 @@ export function AiFinderSamplesPanel() {
       const result = await aiFinderApi.samples.suggest(value);
       if (!session.isCurrent(token)) return;
       form.setFieldsValue({ game: result.game ?? "", platform: result.platform ?? "", region: result.region ?? "", price_min: result.price_min, price_max: result.price_max, keywords: result.keywords.join("，"), exclude_keywords: result.exclude_keywords.join("，") });
-      appMessage.success("AI 已填写建议，请核对后保存并审核");
+      appMessage.success("AI 已填写建议，请核对后保存");
     });
   };
   const exportSamples = async (purpose: "train" | "validation" | "test", label: string) => {
@@ -94,7 +94,7 @@ export function AiFinderSamplesPanel() {
       const fresh = await aiFinderApi.samples.list();
       if (!session.isCurrent(token)) return;
       const selected = fresh.filter((sample) => sample.purpose === purpose && sample.status === "approved");
-      if (!selected.length) { appMessage.warning(`当前${label}没有已审核样本`); return; }
+      if (!selected.length) { appMessage.warning(`当前${label}没有已启用样本`); return; }
       const jsonl = selected.map(({ id, version, purpose: samplePurpose, requirement, expected }) => JSON.stringify({ id, version, purpose: samplePurpose, requirement, expected })).join("\n") + "\n";
       downloadBlob(new Blob([jsonl], { type: "application/x-ndjson;charset=utf-8" }), `AI找号_${label}.jsonl`);
     });
@@ -109,7 +109,7 @@ export function AiFinderSamplesPanel() {
       if (session.isCurrent(token)) setSimilar(findCrossGroupSimilar(fresh));
     });
   };
-  return <Card className="glass" title={<h3 className="ui-card-heading">找号话术样本<HelpHint label="找号话术样本">记录真实找号原话和正确条件。训练样本审核通过后用于识别时提供参考，不改变模型参数；评测时使用词库，不引用训练样本。新增或修改样本须重新审核。按组导出已审核样本为 JSONL，历史沿用样本需先审核；导出后仍需按训练工具要求转换格式，并人工复核跨组近似话术。</HelpHint></h3>} extra={<PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning} onClick={() => open(null)}>新增话术样本</PermissionButton>}>
+  return <Card className="glass" title={<h3 className="ui-card-heading">找号话术样本<HelpHint label="找号话术样本">记录真实找号原话和正确条件。训练样本保存后用于识别时提供参考，不改变模型参数；评测时使用词库，不引用训练样本。修改后立即生效。按组导出已启用样本为 JSONL，历史沿用样本需先启用；导出后仍需按训练工具要求转换格式，并人工复核跨组近似话术。</HelpHint></h3>} extra={<PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning} onClick={() => open(null)}>新增话术样本</PermissionButton>}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <ErrorBanner error={action.error} />
     <Space wrap>{([ ["train", "训练集"], ["validation", "验证集"], ["test", "测试集"] ] as const).map(([purpose, label]) => <PermissionButton key={purpose} permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning || editing !== undefined || !data?.some((item) => item.purpose === purpose && item.status === "approved")} onClick={() => void exportSamples(purpose, label)}>导出{label}</PermissionButton>)}</Space>
@@ -129,8 +129,8 @@ export function AiFinderSamplesPanel() {
       <p>{sample.requirement} · {group(sample.purpose)} · {status(sample.status)}</p>
       <p>游戏：{sample.expected.game || "不限"}；平台：{sample.expected.platform || "不限"}；区服：{sample.expected.region || "不限"}；预算：{sample.expected.price_min ?? "不限"} 至 {sample.expected.price_max ?? "不限"}；需要包含：{sample.expected.keywords.join("、") || "无"}；需要排除：{sample.expected.exclude_keywords.join("、") || "无"}</p>
       <Space wrap><PermissionButton permission="option-set.manage" disabled={action.pending || batchRunning} onClick={() => open(sample)}>编辑样本</PermissionButton>
-        {sample.status !== "approved" && <PermissionButton permission="option-set.manage" disabled={action.pending || batchRunning} onClick={() => { if (action.isPending()) return; const token = session.start(); void action.run(async () => { await aiFinderApi.samples.review(sample.id, sample.version, "approved"); if (session.isCurrent(token)) await reload(); }); }}>审核通过</PermissionButton>}
-        {sample.status !== "rejected" && <PermissionButton permission="option-set.manage" disabled={action.pending || batchRunning} onClick={() => { if (action.isPending()) return; const token = session.start(); void action.run(async () => { await aiFinderApi.samples.review(sample.id, sample.version, "rejected"); if (session.isCurrent(token)) await reload(); }); }}>审核拒绝</PermissionButton>}
+        {sample.status !== "approved" && <PermissionButton permission="option-set.manage" disabled={action.pending || batchRunning} onClick={() => { if (action.isPending()) return; const token = session.start(); void action.run(async () => { await aiFinderApi.samples.review(sample.id, sample.version, "approved"); if (session.isCurrent(token)) await reload(); }); }}>启用话术</PermissionButton>}
+        {sample.status !== "rejected" && <PermissionButton permission="option-set.manage" disabled={action.pending || batchRunning} onClick={() => { if (action.isPending()) return; const token = session.start(); void action.run(async () => { await aiFinderApi.samples.review(sample.id, sample.version, "rejected"); if (session.isCurrent(token)) await reload(); }); }}>停用话术</PermissionButton>}
         <ConfirmButton permission="option-set.manage" disabled={action.pending || batchRunning} danger title="删除话术样本"
           description="删除后无法恢复，该样本将不再用于训练或评测。" okText="确认删除"
           onConfirm={async () => { if (action.isPending()) return; const token = session.start(); await action.run(async () => { await aiFinderApi.samples.remove(sample); if (!session.isCurrent(token)) return; setEditing(undefined); setEvaluation(null); await reload(); }); }}>删除样本</ConfirmButton>

@@ -360,3 +360,43 @@ def test_duplicate_warning_respects_existing_attachment_visibility(seeded_db, mo
     # An administrator can see the same content across distinct business objects.
     with pytest.raises(Conflict):
         svc.create_attachment(seeded_db, **{**kwargs, "user": ADMIN})
+
+
+def test_catalog_reference_images_are_private_validated_and_deduplicated(seeded_db, monkeypatch, tmp_path):
+    from io import BytesIO
+
+    from PIL import Image
+    from app.core.security import PERM_ORDER_TYPE_MANAGE
+    from app.settings.field_definitions.game_catalog import CatalogDraft, list_entries, save_entry
+    from app.settings.field_definitions.game_types import list_game_types
+    from app.shared.game_knowledge import active_entries
+
+    monkeypatch.setattr(svc, "get_settings", lambda: _Settings(tmp_path))
+    game, other = list_game_types(seeded_db)
+    entry = save_entry(seeded_db, game.id, CatalogDraft(kind="item", name="水晶"), "pytest")
+    manager = _user(perms=(PERM_ORDER_TYPE_MANAGE,))
+    outsider = _user(perms=(PERM_ORDER_UPDATE, PERM_ORDER_CREATE, PERM_FINANCE_READ))
+    args = dict(entity_type="game_catalog", entity_id=str(entry["id"]), file_name="sample.png",
+                content_type="image/png", allow_duplicate=True)
+
+    def upload(color):
+        image = BytesIO()
+        Image.new("RGB", (5, 5), color).save(image, "PNG")
+        content = base64.b64encode(image.getvalue()).decode()
+        return svc.create_attachment(seeded_db, user=manager, content_base64=content, **args)
+
+    with pytest.raises(PermissionDenied):
+        svc.create_attachment(seeded_db, user=outsider, content_base64="QUFB", **args)
+    with pytest.raises(Validation, match="参考图"):
+        svc.create_attachment(seeded_db, user=manager, content_base64="QUFB", **args)
+    a, b = upload("red"), upload("blue")
+    assert upload("red").id == a.id
+    assert active_entries(seeded_db, game.id)[0].reference_images == [a.id, b.id]
+    assert not active_entries(seeded_db, other.id)
+    assert list_entries(seeded_db, game.id)[0]["reference_images"] == [a.id, b.id]
+    with pytest.raises(PermissionDenied):
+        svc.get_attachment(seeded_db, a.id, outsider)
+    with pytest.raises(PermissionDenied):
+        svc.delete_attachment(seeded_db, a.id, user=outsider)
+    svc.delete_attachment(seeded_db, a.id, user=manager)
+    assert active_entries(seeded_db)[0].reference_images == [b.id]

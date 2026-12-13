@@ -497,3 +497,43 @@ def test_export_analysis_includes_manual_confirmation_and_enforces_permissions(s
         AuditLog.actor == 'viewer', AuditLog.entity_id == str(cid)).order_by(AuditLog.id.desc()))
     assert audit is not None
     assert '模型摘要' not in str(audit.after_json) and '人工确认' not in str(audit.after_json)
+
+
+def test_acquisition_uses_public_terms_and_only_reviewed_suggestions(seeded_client, seeded_db, headers, monkeypatch):
+    """实际分析请求只把释义与专项示例作为参考，不写进消息或证据。"""
+    import json
+    from app.customers.wechat import analysis_router, deepseek
+    from app.settings.field_definitions.game_types import list_game_types
+    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
+
+    game = list_game_types(seeded_db)[0]
+    save_entry(seeded_db, game.id, CatalogDraft(kind="term", name="全皮肤", aliases=["满图鉴"]), "admin")
+    question = game.name + "满图鉴怎么卖"
+    data = {"account": "wx-context", "conversation": "lead", "name": "测试", "kind": "PRIVATE",
+            "messages": [{"server_id": "7", "sent_at": 123, "sender": "a", "kind": "text", "content": question}]}
+    cid = post_wechat_import(seeded_client, json=data, headers=headers).json()["id"]
+    mid = seeded_db.scalar(select(WechatMessage.id).where(WechatMessage.conversation_id == cid))
+    path = "/api/ai-training/acquisition"
+    sample = seeded_client.post(path, headers=headers, json={"feedback": "correct", "game_id": game.id,
+        "input": question, "output": "错误意向", "correction": "先问区服", "request_id": "lead-feedback"}).json()
+    monkeypatch.setattr(analysis_router, "_settings", lambda _: ("unused", "test"))
+    prompts = []
+
+    def simulate(req, opener):
+        system, user = json.loads(req.data)["messages"]
+        prompts.append(system["content"])
+        assert "先问区服" not in user["content"] and "全皮肤" not in user["content"]
+        return {"choices": [{"message": {"content": json.dumps({"summary": "询价", "evidence_ids": [mid]})}}]}
+
+    monkeypatch.setattr(deepseek, "request_model", simulate)
+    for version, status in enumerate((None, "withdrawn", "approved")):
+        if status:
+            response = seeded_client.post(f'{path}/{sample["id"]}/review', headers=headers,
+                                          json={"version": version, "status": status})
+            assert response.status_code == 200, response.text
+        response = seeded_client.post(f"/api/wechat/conversations/{cid}/analyses",
+                                      json={"message_ids": [mid]}, headers=headers)
+        assert response.status_code == 201, response.text
+        assert response.json()["evidence_ids"] == [mid]
+        assert "全皮肤" in prompts[-1] and "错误意向" not in prompts[-1]
+        assert ("先问区服" in prompts[-1]) == (status != "withdrawn")

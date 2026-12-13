@@ -1,0 +1,85 @@
+import { Image, Space } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { captureApiSession } from "@/shared/api/client";
+import { gameCatalogApi, type CatalogEntry } from "@/shared/api/gameCatalog.api";
+import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { readImageDataUrl } from "@/shared/lib/readImageDataUrl";
+import { useSettingsResource } from "@/shared/state/useSettingsResource";
+import { ConfirmButton, ErrorBanner, PermissionButton } from "@/shared/ui";
+
+function CatalogPreview({ id }: { id: number }) {
+  const load = useCallback(() => gameCatalogApi.image(id), [id]);
+  const { data, error, loading, reload } = useSettingsResource(load);
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    if (!data) return;
+    const url = URL.createObjectURL(data);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [data]);
+  if (error) return <ErrorBanner error={error} retrying={loading} onRetry={() => void reload()} />;
+  return src ? <Image src={src} width={144} alt={`参考图 ${id}`} /> : <small>加载参考图…</small>;
+}
+
+export function CatalogImages({ entry, title, onPending, back, changed }: {
+  entry: CatalogEntry; title: string; onPending: (busy: boolean) => void;
+  back: () => void; changed: (images: number[]) => void;
+}) {
+  const session = useRequestSession(entry.id);
+  const action = useAsyncAction();
+  const input = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const images = entry.reference_images ?? [];
+
+  async function write(remove?: number) {
+    await action.run(async () => {
+      const token = session.start();
+      const auth = captureApiSession();
+      onPending(true);
+      try {
+        if (remove !== undefined) {
+          await gameCatalogApi.removeImage(remove);
+          if (session.isCurrent(token) && auth()) changed(images.filter(id => id !== remove));
+          return;
+        }
+        const saved = new Set(images);
+        for (const file of files) {
+          if (file.size > 20 * 1024 * 1024) throw new Error("单张参考图不能超过 20 MB");
+          const dataUrl = await readImageDataUrl(file);
+          if (!session.isCurrent(token) || !auth()) return;
+          const id = await gameCatalogApi.upload(entry.id, file, dataUrl);
+          if (!session.isCurrent(token) || !auth()) return;
+          saved.add(id);
+          changed([...saved]);
+        }
+        if (session.isCurrent(token) && auth()) {
+          setFiles([]);
+          if (input.current) input.current.value = "";
+        }
+      } finally {
+        if (session.isCurrent(token)) onPending(false);
+      }
+    });
+  }
+
+  return <div className="ui-stack">
+    <strong>{title} · 参考图（{images.length}）</strong>
+    <small>支持多张 JPG、PNG、WebP 静态图片，单张不超过 20 MB。同一资料的重复图片只保留一份。</small>
+    <Space wrap>
+      <input type="file" ref={input} disabled={action.pending} aria-label="选择参考图" multiple
+        accept="image/jpeg,image/png,image/webp" onChange={e => setFiles(Array.from(e.target.files ?? []))} />
+      <PermissionButton permission="order-type.manage" type="primary" loading={action.pending}
+        disabled={!files.length} onClick={() => void write()}>上传参考图</PermissionButton>
+      <PermissionButton permission="order-type.manage" disabled={action.pending} onClick={back}>返回资料库</PermissionButton>
+    </Space>
+    <ErrorBanner error={action.error} />
+    <Space wrap align="start">
+      {images.map(id => <Space key={id} direction="vertical">
+        <CatalogPreview id={id} />
+        <ConfirmButton permission="order-type.manage" title="移除这张参考图？" danger
+          disabled={action.pending} onConfirm={() => write(id)}>移除参考图</ConfirmButton>
+      </Space>)}
+    </Space>
+  </div>;
+}

@@ -63,6 +63,7 @@ export const quickTests = [
   "tests/frontend/module/settings/auth/LoginPage.test.tsx",
   "tests/frontend/module/settings/auth/UserCenterPage.test.tsx",
   "tests/frontend/module/settings/SettingsPage.test.tsx",
+  "tests/frontend/module/settings/ai_configuration/OpenAINetworkSettings.test.tsx",
   "tests/frontend/module/settings/order-import/OrderImportPanel.test.tsx",
   "tests/frontend/module/business/shared/order-create/CreateBusinessModal.test.tsx",
   "tests/frontend/module/business/shared/order-create/CreateBusinessModal.submit.test.tsx",

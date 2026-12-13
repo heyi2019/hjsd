@@ -252,6 +252,7 @@ GROUPS = {
         "tests/backend/integration/settings/options/test_option_sets_api.py",
         "tests/backend/integration/settings/options/test_business_dictionary_contract.py",
         "tests/backend/integration/settings/test_ai_configuration.py",
+        "tests/backend/integration/settings/test_openai_network_authorization.py",
         "tests/backend/integration/settings/options/test_option_sets_concurrency.py",
         "tests/backend/unit/settings/test_product_account_fields.py",
     ],
@@ -392,6 +393,7 @@ GROUPS = {
         "tests/backend/unit/customers/wechat/test_collector.py",
         "tests/backend/unit/customers/wechat/test_login_session.py",
         "tests/backend/unit/customers/wechat/test_web_bridge.py",
+        "tests/backend/unit/customers/wechat/test_openai_network.py",
         "tests/backend/unit/customers/wechat/test_web_controller.py",
         "tests/backend/integration/customers/wechat/test_wechat_ai.py",
         "tests/backend/integration/customers/wechat/test_wechat_batch_ai.py",
@@ -431,6 +433,7 @@ GROUPS = {
         "tests/backend/integration/workbench/notifications/test_overdue_notifications.py",
         "tests/backend/integration/workbench/notifications/test_profit_notifications_settings.py",
         "tests/backend/integration/workbench/artwork/test_artwork.py",
+        "tests/backend/integration/shared/test_openai_network_transport.py",
         "tests/backend/integration/workbench/ai_finder/test_ai_finder_glossary.py",
         "tests/backend/integration/workbench/ai_finder/test_ai_finder_evaluation.py",
     ],
@@ -560,6 +563,8 @@ def _groups_for_source_path(path: str) -> set[str]:
         "backend/app/business/shared/order_detail/view/lifecycle.py",
     ):
         selected.add("platform")
+    if path == "desktop/customers/wechat_collector/openai_network.py":
+        selected.add("governance")  # 桌面转发同时覆盖共享 TLS 链路
     if any(t in path for t in ("customers", "parties", "leads")):
         selected.add("parties")
     if "report" in path:

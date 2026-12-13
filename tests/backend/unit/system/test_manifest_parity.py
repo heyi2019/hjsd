@@ -307,10 +307,17 @@ import catalog as tc  # noqa: E402 — 必须先调整 sys.path
 
 
 def _area_of(path: Path) -> str:
-    """功能编号维持原样；系统功能测试可随 settings 代码归位。"""
+    """功能编号维持原样；跨域迁移必须匹配登记的完整路径和原功能编号。"""
     func = tc.BACKEND_FILE_TO_FUNC.get(path.name) or GUARD_AREA.get(path.name)
     assert func, f"{path.name} 既不在 BACKEND_FILE_TO_FUNC 也无守卫区域登记"
-    area = path.relative_to(BE_TESTS).parts[1]
+    relative = path.relative_to(BE_TESTS)
+    area = relative.parts[1]
+    binding = _manifest()["layers"]["backend"]["featurePaths"].get(path.name)
+    if binding:
+        assert binding["feature"] == func, path
+        assert binding["path"] == relative.as_posix(), path
+        assert area in _manifest()["regions"], path
+        return area
     if area == "settings" and func in {"SYS01", "SYS05", "SYS06", "SYS08"}:
         return area
     code = func[0] if func[0] in "ABCDEF" else "SYS"
@@ -348,6 +355,10 @@ def test_backend_catalog_covers_disk_files_and_regions() -> None:
     """按路径核对发现结果，每个文件都必须有功能编号并归入对应区域。"""
     files = _test_files()
     assert files, "后端测试目录未发现文件"
+    bindings = _manifest()["layers"]["backend"]["featurePaths"]
+    for name, binding in bindings.items():
+        assert Path(binding["path"]).name == name
+        assert (BE_TESTS / binding["path"]) in files, name
     assert {path.relative_to(BE_TESTS).as_posix() for path in files} == set(tc.all_backend_test_files())
     for path in files:
         kind, region, *_ = path.relative_to(BE_TESTS).parts

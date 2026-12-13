@@ -92,6 +92,14 @@ def test_contact_directory_includes_unselected_contacts_without_current_session(
     assert not _foreground_wechat([main, chat], {'业务群'}, title_only=True)
     unnamed = {k: v for k, v in main.items() if k != 'kCGWindowName'}
     assert _foreground_wechat([unnamed]) == [(0, 0, 900, 700)]
+    settings = dict(unnamed, kCGWindowBounds=dict(X=438, Y=264, Width=640, Height=560))
+    protected = dict(unnamed, kCGWindowSharingState=0, kCGWindowOwnerPID=42)
+    assert not _foreground_wechat([settings])
+    assert not _foreground_wechat([dict(settings, kCGWindowOwnerPID=42), protected])
+    assert _foreground_wechat([protected, settings]) == [(0, 0, 900, 700)]
+    preview = dict(protected, kCGWindowSharingState=1, kCGWindowBounds=dict(X=0, Y=0, Width=1200, Height=900))
+    assert not _foreground_wechat([preview, protected])
+    assert not _foreground_wechat([dict(settings, kCGWindowName='Settings')], {'Settings'})
     overlay = dict(unnamed, kCGWindowOwnerName='Control Center')
     assert _foreground_wechat([overlay, unnamed]) == [(0, 0, 900, 700)]
     assert not _foreground_wechat([overlay, dict(unnamed, kCGWindowOwnerName='Other'), main])
@@ -129,12 +137,12 @@ def test_mac_wechat_header_joins_fragments_and_excludes_toolbar(monkeypatch):
     monkeypatch.setattr(title_reader.subprocess, 'Popen', launch)
     monkeypatch.setattr(title_reader, 'select', lambda *args: ([proc.stdout], [], []))
     monkeypatch.setattr(title_reader, 'screen_capture_allowed', lambda: False)
-    text, notice = title_reader.TitleReader().read()
+    reader = title_reader.TitleReader()
+    text, notice = reader.read()
     assert text is None and '手动匹配' in notice
     launch.assert_not_called()
 
     monkeypatch.setattr(title_reader, 'screen_capture_allowed', lambda: True)
-    reader = title_reader.TitleReader()
     assert reader.read() == ('QXM | 小周', 0.92)
     frame['blocks'] = [block('周', 365)]
     assert reader.read() == ('周', 0.92)

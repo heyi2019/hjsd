@@ -89,6 +89,17 @@ def _foreground_wechat(rows, known_titles=(), *, title_only=False):
     # 独立安装包未获录屏权限时，系统会省略其他应用的窗口名称。
     # 仅允许定位，不将无标题窗口当作已确认的聊天对象。
     if not title and not title_only and 'kCGWindowName' not in front:
+        # 缺少标题时，排除已知尺寸的设置面板。同进程受保护主窗在后时，
+        # 不把前方的可共享预览窗口当作主窗，也不穿透它去跟随后台窗口。
+        if front.get('kCGWindowSharingState') == 1:
+            pid = front.get('kCGWindowOwnerPID')
+            if (bounds['Width'], bounds['Height']) == (640, 560):
+                return missing
+            if pid and any(row.get('kCGWindowOwnerPID') == pid
+                           and row.get('kCGWindowSharingState') == 0
+                           and row['kCGWindowBounds']['Width'] >= 600
+                           and row['kCGWindowBounds']['Height'] >= 400 for row in visible):
+                return missing
         main = True
     if not main:
         if (not title or title in ('Photos and Videos', 'WeChat (Window)', 'Settings', '图片和视频',

@@ -6,10 +6,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { CustomersPage } from "@/customers/CustomersPage";
 
+import * as sessionApi from "@/shared/api/client";
 import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { pageResponse } from "@fixtures/api-responses";
+import { customerDetail, pageResponse } from "@fixtures/api-responses";
 
 async function changeAndFlushMergeSearch(input: HTMLElement, value: string) {
   vi.useFakeTimers();
@@ -365,6 +366,50 @@ describe("CustomersPage：行内动作", () => {
       expect(reason).toBe("重复建档合并");
     });
 
+    it("客户详情和编辑只读展示多个微信 UID，修改微信号不会提交 UID", async () => {
+      const uids = ["wxid_first", "wxid_second"];
+      vi.mocked(customersApi.detail).mockResolvedValueOnce(customerDetail({ ...customers[0], wechat_uids: uids }));
+      renderLight(<CustomersPage />, { user: "admin" });
+      await ui.click((await screen.findAllByRole("button", { name: "详情" }))[0]);
+      const drawer = within(await screen.findByRole("dialog"));
+      expect(await drawer.findByText("微信 UID")).toBeVisible();
+      for (const uid of uids) expect(drawer.getByText(uid)).toBeVisible();
+      await ui.click(drawer.getByRole("button", { name: "编辑" }));
+      const modal = within((await screen.findByText("编辑客户 · CUS-0001")).closest(".ant-modal-content") as HTMLElement);
+      expect(modal.getByText("微信 UID")).toBeVisible();
+      expect(modal.queryByRole("textbox", { name: "微信 UID" })).toBeNull();
+      for (const uid of uids) expect(modal.getByText(uid)).toBeVisible();
+      const wechat = modal.getByLabelText("微信号");
+      expect(wechat).toHaveValue("z");
+      await ui.clear(wechat);
+      await ui.type(wechat, "new_id");
+      await ui.click(modal.getByRole("button", { name: "保存" }));
+      await waitFor(() => expect(customersApi.patch).toHaveBeenCalledTimes(1));
+      const [, payload] = vi.mocked(customersApi.patch).mock.calls[0];
+      expect(payload.wechat).toBe("new_id");
+      expect(payload).not.toHaveProperty("wechat_uids");
+      expect(payload.extra_values).not.toHaveProperty("wechat_uids");
+    });
+
+    it("无微信查看权限时，客户详情和编辑隐藏微信 UID 并保留微信号", async () => {
+      const profile = vi.spyOn(sessionApi, "currentUser").mockResolvedValue({
+        id: 1, username: "operator", role: "operator", display_name: "经办人", permissions: ["customer.read", "customer.update"],
+      });
+      try {
+        vi.mocked(customersApi.detail).mockResolvedValueOnce(customerDetail({ ...customers[0], wechat_uids: ["wxid_hidden"] }));
+        renderLight(<CustomersPage />, { user: "operator", syncDevUser: true });
+        await ui.click((await screen.findAllByRole("button", { name: "详情" }))[0]);
+        const drawer = within(await screen.findByRole("dialog"));
+        expect(await drawer.findByText("z")).toBeVisible();
+        expect(drawer.queryByText(/微信 UID|wxid_hidden/)).toBeNull();
+        await ui.click(drawer.getByRole("button", { name: "编辑" }));
+        expect(await screen.findByLabelText("微信号")).toHaveValue("z");
+        expect(screen.queryByText(/微信 UID|wxid_hidden/)).toBeNull();
+      } finally {
+        profile.mockRestore();
+      }
+    });
+
     it("编辑客户：详情抽屉内编辑入口修改名字后提交 patch", async () => {
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
@@ -372,6 +417,7 @@ describe("CustomersPage：行内动作", () => {
       const drawer = await screen.findByRole("dialog");
       await ui.click(within(drawer).getByRole("button", { name: /编\s*辑/ }));
       await screen.findByText("编辑客户 · CUS-0001");
+      expect(screen.getByText("暂无可见 UID")).toBeVisible();
       await ui.clear(screen.getByLabelText("名字"));
       await ui.type(screen.getByLabelText("名字"), "张三新");
       await ui.click(screen.getByRole("button", { name: /保\s*存/ }));

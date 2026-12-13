@@ -1,10 +1,21 @@
 """在本机将微信标题与已同步会话比对，不把 OCR 文本当成身份凭证。"""
 import re
 import unicodedata
+from typing import NamedTuple
 
 
 def title_key(name):
     return ''.join(unicodedata.normalize('NFKC', name).split())
+
+
+def contact_uid(row):
+    """仅使用已确认私信的对方标识，账号目录名可能带四位后缀。"""
+    source, account = row.get('source_id'), row.get('account')
+    if (row.get('kind') == 'PRIVATE' and isinstance(account, str) and account
+            and isinstance(source, str) and re.fullmatch(r'wxid_[a-zA-Z0-9]+', source)
+            and source != re.sub(r'_[a-fA-F0-9]{4}$', '', account) and source != account):
+        return source
+    return None
 
 
 def candidates(title, rows):
@@ -12,6 +23,31 @@ def candidates(title, rows):
     group = re.fullmatch(r'(.+)\([0-9]+\)', key)
     return [row for row in rows if key and (title_key(row['name']) == key or
             (group and row['kind'] == 'GROUP' and title_key(row['name']) == group[1]))]
+
+
+class ChatMatch(NamedTuple):
+    rows: list
+    uid: str | None = None
+    ambiguous: bool = False
+
+
+def resolve_chat(title, rows, directories):
+    """先用本机已加载的私信核对来源账号和 UID，重名时保留人工选择。"""
+    named = candidates(title, rows)
+    key = title_key(title)
+    sources = {(account, item.get('username'), bool(item.get('is_group')))
+               for account, sessions in directories if account
+               for item in sessions if key and title_key(item.get('display_name') or '') == key}
+    if len(sources) > 1:
+        return ChatMatch(named, ambiguous=True)
+    if not sources:
+        return ChatMatch(named)
+    account, source, group = sources.pop()
+    uid = contact_uid(dict(account=account, source_id=source, kind='GROUP' if group else 'PRIVATE'))
+    if not uid:
+        return ChatMatch([row for row in named if (row['kind'] == 'GROUP') == group])
+    exact = [row for row in rows if row.get('account') == account and contact_uid(row) == uid]
+    return ChatMatch(exact, uid, len(named) > 1 or any(row not in exact for row in named))
 
 
 def title_directory(client):
@@ -30,12 +66,14 @@ def title_directory(client):
 
 
 def pasted_matches(client, rows, text) -> tuple[list, bool]:
-    """返回可维护会话和唯一性。先按名称判重，再过滤权限，未命中才查正文。"""
+    """粘贴完整 UID 时仅匹配私信标识。其余文字先按名称判重，未命中才查正文。"""
     text = text.strip()
     if not text or len(text) > 2048:
         return [], False
-    named = candidates(text, rows) if text.isprintable() else []
-    if named:
+    uid = re.fullmatch(r'wxid_[a-zA-Z0-9]+', text)
+    named = ([row for row in rows if contact_uid(row) == text] if uid
+             else candidates(text, rows) if text.isprintable() else [])
+    if uid or named:
         allowed = [row for row in named if row['can_manage']]
         return allowed, len(named) == len(allowed) == 1
     matches = message_matches(client, rows, text)

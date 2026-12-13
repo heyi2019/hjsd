@@ -87,8 +87,28 @@ def test_contact_directory_includes_unselected_contacts_without_current_session(
     chat = dict(kCGWindowOwnerName='WeChat', kCGWindowLayer=0, kCGWindowName='业务群',
                 kCGWindowSharingState=1, kCGWindowBounds=dict(X=1, Y=2, Width=480, Height=360))
     main = dict(chat, kCGWindowName='Weixin', kCGWindowBounds=dict(X=0, Y=0, Width=900, Height=700))
+    assert _foreground_wechat([chat, main], None, title_only=True) == '业务群'
+    assert not _foreground_wechat([dict(chat, kCGWindowSharingState=0)], None, title_only=True)
+    # macOS 微信独立聊天可能没有可共享的像素，窗口列表仍可提供完整标题。
+    root = dict(main, kCGWindowOwnerPID=42, kCGWindowNumber=100, kCGWindowSharingState=0)
+    named = dict(chat, kCGWindowOwnerPID=42, kCGWindowNumber=101, kCGWindowSharingState=0)
+    assert _foreground_wechat([named, root], None, title_only=True) == '业务群'
+    assert _foreground_wechat([named, root], None) == [(1, 2, 480, 360)]
+    assert not _foreground_wechat([named, root], require_shared_main=True)
+    assert not _foreground_wechat([named, root], ())
+    assert not _foreground_wechat([named, dict(root, kCGWindowOwnerPID=43)], None, title_only=True)
+    assert not _foreground_wechat([named, dict(root, kCGWindowNumber=101)], None, title_only=True)
+    assert not _foreground_wechat([root, named], None, title_only=True)
+    for name in ('', '业务群…', '业务...', '设置', 'WeixinStart Group Chat', 'Chat History'):
+        assert not _foreground_wechat([dict(named, kCGWindowName=name), root], None, title_only=True)
+    for tool in ('Settings', 'Search', 'Chat Files', '朋友圈', '通讯录', '收藏', '搜索', 'Weixin (Window)',
+                 'WeixinStart Group Chat', 'Start Group Chat', '发起群聊'):
+        assert not _foreground_wechat([dict(chat, kCGWindowName=tool)], None, title_only=True)
     assert _foreground_wechat([chat, main], {'业务群'}) == [(1, 2, 480, 360)]
     assert _foreground_wechat([chat, main], {'业务群'}, title_only=True) == '业务群'
+    assert not _foreground_wechat([chat, main], require_shared_main=True)
+    assert not _foreground_wechat([dict(main, kCGWindowSharingState=0)], require_shared_main=True)
+    assert _foreground_wechat([dict(main, kCGWindowSharingState=1)], require_shared_main=True)
     assert not _foreground_wechat([main, chat], {'业务群'}, title_only=True)
     unnamed = {k: v for k, v in main.items() if k != 'kCGWindowName'}
     assert _foreground_wechat([unnamed]) == [(0, 0, 900, 700)]
@@ -104,6 +124,15 @@ def test_contact_directory_includes_unselected_contacts_without_current_session(
     assert _foreground_wechat([overlay, unnamed]) == [(0, 0, 900, 700)]
     assert not _foreground_wechat([overlay, dict(unnamed, kCGWindowOwnerName='Other'), main])
     assert not _foreground_wechat([dict(overlay, kCGWindowBounds=chat['kCGWindowBounds']), main])
+    # 系统操作提示在其他窗口之前出现，不应打断当前会话的连续两帧检测。
+    pointer = dict(unnamed, kCGWindowOwnerName='ChatGPT Computer Use',
+                   kCGWindowBounds=dict(X=491, Y=495, Width=126, Height=126))
+    assert _foreground_wechat([pointer, main]) == [(0, 0, 900, 700)]
+    assert _foreground_wechat([pointer, pointer, chat, main], None, title_only=True) == '业务群'
+    assert not _foreground_wechat([pointer, dict(unnamed, kCGWindowOwnerName='Other'), main])
+    assert not _foreground_wechat([dict(pointer, kCGWindowOwnerName='Other'), main])
+    assert not _foreground_wechat([dict(pointer, kCGWindowBounds=main['kCGWindowBounds']), main])
+    assert not _foreground_wechat([pointer, protected], require_shared_main=True)
     assert not _foreground_wechat([unnamed], {'业务群'}, title_only=True)
     assert not _foreground_wechat([dict(unnamed, kCGWindowOwnerName='Other')])
     assert not _foreground_wechat([dict(chat, kCGWindowSharingState=0)], {'业务群'})
@@ -150,6 +179,12 @@ def test_mac_wechat_header_joins_fragments_and_excludes_toolbar(monkeypatch):
     assert not reader.read()[0]
     frame['blocks'] = [block('客户', 365), block('另一个客户', 520)]
     assert not reader.read()[0]
+    proc.stdout.readline.side_effect = [b'not_main', b'solid', b'no_text', b'blank', json.dumps(frame).encode()]
+    for clue in ('聊天主窗', '纯色', '未识别出文字', '未读到', '完整'):
+        text, notice = reader.read()
+        assert text == '' and clue in notice
+    proc.stdout.readline.side_effect = [json.dumps(dict(width=1000, blocks=[block('小周', 365)])).encode()]
+    assert reader.read() == ('小周', 0.92)
     launch.assert_called_once()
     assert launch.call_args.args[0][-1] == '--auto'
     reader.close()
@@ -166,8 +201,326 @@ def test_mac_wechat_header_joins_fragments_and_excludes_toolbar(monkeypatch):
     assert all(call.args[0][-1] == '--auto' for call in launch.call_args_list)
     monkeypatch.setattr(title_reader, 'select', lambda *args: ([], [], []))
     reader = title_reader.TitleReader()
-    assert reader.read() == (None, '标题读取超时，已切换到手动匹配。')
+    text, notice = reader.read()
+    assert text is None and '超时' in notice and '重试' in notice
     assert reader.read()[0] is None and launch.call_count == 6
+
+
+@pytest.mark.parametrize('interruption', [b'hidden', BrokenPipeError(), b'invalid-frame'])
+def test_wechat_title_recovers_only_when_main_is_shareable(monkeypatch, interruption):
+    from unittest.mock import Mock
+    from desktop.customers.wechat_collector import title_reader
+
+    launch = Mock()
+    proc = launch.return_value
+    proc.stdout.readline.side_effect = [interruption, b'blank']
+    monkeypatch.setattr(title_reader.subprocess, 'Popen', launch)
+    monkeypatch.setattr(title_reader, 'select', lambda *args: ([proc.stdout], [], []))
+    monkeypatch.setattr(title_reader, 'screen_capture_allowed', lambda: True)
+    monkeypatch.setattr(title_reader, 'shared_main_visible', Mock(side_effect=[False, True]))
+    clock = Mock(return_value=0)
+    monkeypatch.setattr(title_reader, 'monotonic', clock)
+    reader = title_reader.TitleReader()
+    assert reader.read()[0] is None
+    clock.return_value = 4
+    assert reader.read()[0] is None and launch.call_count == 1
+    clock.return_value = 8
+    assert reader.read()[0] == '' and launch.call_count == 2
+    reader.close()
+    clock.return_value = 12
+    assert reader.read()[0] is None and launch.call_count == 2
+
+
+def _reply_window_for_title_test(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from desktop.customers.wechat_collector import reply_window
+
+    monkeypatch.setattr(reply_window, 'sys', SimpleNamespace(platform='darwin'))
+    w = object.__new__(reply_window.ReplyWindow)
+    w.master = SimpleNamespace(sessions_account=None, web_controller=None)
+    for name in ('mode switch notice combo message_button empty sync_label details register card '
+                 'customer_search link_existing '
+                 'identity profile editor reply_timer reset_trades controls load_card refresh_titles').split():
+        setattr(w, name, Mock())
+    w.recognize = reply_window.tk.BooleanVar(reply_window.tk.Tcl(), True)
+    w.title_reader = reply_window.TitleReader()
+    w.title_epoch = w.generation = 0
+    w.waiting_for_wechat = False
+    w.selected = w.resume_draft = None
+    w.toggle_titles()
+    w.title_results = reply_window.Queue()
+    w.body, w.after = Mock(), Mock()
+    w.follow_hidden = False
+    w.combo.current.return_value = 0
+    return w
+
+
+def test_reply_customer_search_without_chat_is_read_only_and_requires_explicit_choice(monkeypatch):
+    """无会话也能按姓名或编号查询 ERP 客户，重名不默认选中，改词清空旧选择。"""
+    from unittest.mock import Mock
+    from urllib.parse import parse_qs, urlsplit
+    from desktop.customers.wechat_collector.reply_customer_search import CustomerSearch
+
+    w = _reply_window_for_title_test(monkeypatch)
+    w.client = Mock()
+    w.client.get.return_value = {'items': [
+        dict(id=i, display_name='甲 & 乙', customer_no=f'CUS00{i}') for i in (10, 20)]}
+    w.run = lambda task, done: done(task())
+    search = object.__new__(CustomerSearch)
+    search.window = w
+    for key in ('keyword', 'table', 'hint', 'confirm', 'open'):
+        setattr(search, key, Mock())
+    search.busy = False
+    search.table.get_children.return_value = ()
+    search.table.selection.return_value = ()
+    search.keyword.get.return_value = '  '
+    search.search()
+    w.client.get.assert_not_called()
+    for keyword in ('甲 & 乙', 'CUS0020'):
+        search.keyword.get.return_value = f' {keyword} '
+        search.search()
+        parsed = urlsplit(w.client.get.call_args.args[0])
+        assert parsed.path == '/wechat/customer-options' and parse_qs(parsed.query) == {'keyword': [keyword]}
+        assert search.selected_id() is None
+        search.table.selection.return_value = ('20',)
+        assert search.selected_id() == 20
+        assert search.confirm.configure.call_args.kwargs['state'] == 'disabled'
+        search.changed()
+        assert search.selected_id() is None
+        search.table.selection.return_value = ()
+    w.client.request.assert_not_called()
+
+
+def test_reply_customer_link_confirms_unchanged_empty_binding_and_rejects_stale_chat(monkeypatch):
+    """只允许给未关联会话绑定明确选择的客户，切窗、切账号或已有隐藏关联均不得写入。"""
+    from unittest.mock import Mock
+    from desktop.customers.wechat_collector import reply_window
+    from desktop.customers.wechat_collector.window_dock import ChatWindow
+
+    w = _reply_window_for_title_test(monkeypatch)
+    w.master = Mock()
+    w.client = w.master.client
+    w.selected = dict(id=15, kind='PRIVATE', account='demo', source_id='wxid_test', can_manage=True, customer_ids=[])
+    w.chat_window = ChatWindow(8, 9, '甲', False)
+    current = Mock(return_value=w.chat_window)
+    monkeypatch.setattr(reply_window, 'current_chat_window', current)
+    w.switch.instate.return_value = False
+    w.title_fallback = False
+    w.run = Mock()
+    w.customer_search.selected_id.return_value = 22
+    w.show_card(dict(linked=True, items=[], can_register=False))
+    w.save_customer()
+    w.run.assert_not_called()
+    w.show_card(dict(linked=False, items=[], can_register=False))
+    w.save_customer(create=True)
+    w.run.assert_not_called()
+    w.save_customer()
+    task, done = w.run.call_args.args
+    w.generation += 1
+    current.return_value = ChatWindow(8, 10, '甲', False)
+    with pytest.raises(CollectorError, match='切换'):
+        task()
+    current.return_value = w.chat_window
+    w.master.client = Mock()
+    with pytest.raises(CollectorError, match='切换'):
+        task()
+    w.master.client = w.client
+    w.client.request.assert_not_called()
+    w.client.request.return_value = {'id': 15, 'customer_ids': [22]}
+    done(task())
+    w.client.request.assert_called_once_with('/wechat/conversations/15/customers',
+        {'customer_ids': [22], 'expected_customer_ids': []}, method='PUT')
+    assert w.selected['customer_ids'] == [22] and w.load_card.called
+    w.save_customer()
+    assert w.run.call_count == 1
+
+
+def test_reply_customer_uid_is_from_private_source_and_suggestions_do_not_write(monkeypatch):
+    """私信 UID 取自对方标识，重名、本人、群和隐藏客户不能错绑或误建档。"""
+    from unittest.mock import Mock
+    from desktop.customers.wechat_collector.title_match import contact_uid, pasted_matches
+
+    w = _reply_window_for_title_test(monkeypatch)
+    w.client = Mock()
+    w.run = Mock()
+    w.title_fallback = False
+    row = dict(id=91, account='wxid_self_ab12', name='微信同名', kind='PRIVATE',
+               source_id='wxid_A123', can_manage=True, customer_ids=[])
+    w.selected = row
+    other = dict(row, id=92, source_id='wxid_B567', name='wxid_A123')
+    assert contact_uid(row) == 'wxid_A123'
+    from desktop.customers.wechat_collector.title_match import resolve_chat
+    local = dict(username=row['source_id'], display_name='新备注', is_group=False)
+    cache = [(row['account'], [local])]
+    assert resolve_chat('新备注', [row], cache).rows == [row]
+    assert resolve_chat('新备注', [dict(row, account='other')], cache).rows == []
+    assert resolve_chat('新备注', [dict(other, name='新备注')], cache).rows == []
+    assert resolve_chat('新备注', [], cache).uid == row['source_id']
+    assert resolve_chat('新备注', [row], cache + [('other', [local])]).ambiguous
+    assert resolve_chat('新备注', [row], [('acct', [dict(local, is_group=True)])]).uid is None
+    for invalid in (dict(row, kind='GROUP'), dict(row, source_id='wxid_self'), dict(row, source_id='demo')):
+        assert not contact_uid(invalid)
+    assert pasted_matches(w.client, [other, row], ' wxid_A123 ') == ([row], True)
+    assert pasted_matches(w.client, [other], 'wxid_A123') == ([], False)
+    w.client.get.assert_not_called()
+    w.match_message = Mock()
+    w.message_button.winfo_ismapped.return_value = True
+    w.paste_match(Mock(widget=w.customer_search.entry))
+    w.match_message.assert_not_called()
+    matched = dict(id=1, display_name='已改名', customer_no='CUS0001')
+    card = dict(linked=False, items=[], uid_matches=[matched], can_register=True)
+    w.show_card(card)
+    label = w.card.configure.call_args.kwargs['text']
+    assert '微信 UID' in label and 'wxid_A123' in label and '已改名' in label
+    assert 'wxid_self' not in label and w.can_link and not w.can_register
+    assert 'CUS0001' in w.link_existing.configure.call_args.kwargs['text']
+    w.show_card(dict(card, uid_matches=[matched, dict(matched, id=2, customer_no='CUS0002')]))
+    w.review_customer()
+    assert w.customer_search.show_results.called and not w.run.called
+    w.show_card(dict(card, linked=True))
+    assert not w.can_link and not w.uid_matches and '已改名' not in w.card.configure.call_args.kwargs['text']
+    w.client.request.assert_not_called()
+
+
+@pytest.mark.parametrize('strict_two_frames', [True, False])
+def test_mac_wechat_manual_picker_returns_to_auto_without_switching_customers(monkeypatch, strict_two_frames):
+    """临时手选可直接退出；过期标题不能重选旧客户，草稿只跟随同一客户。"""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from desktop.customers.wechat_collector import reply_window
+
+    w = _reply_window_for_title_test(monkeypatch)
+    a = dict(id=1, name='甲客户', account='demo', can_manage=True, kind='PRIVATE')
+    b = dict(a, id=2, name='乙客户')
+    w.title_rows, w.complete = [a, b], True
+    w.apply_title(None, '主窗不可读')
+    assert w.recognize.get() and not w.manual_picker and not w.rows
+    assert '主窗不可读' in w.empty.configure.call_args.kwargs['text']
+    assert '自动匹配' in w.empty.configure.call_args.kwargs['text']
+    w.switch_conversation()
+    assert w.manual_picker and w.rows == [a, b]
+    w.combo.current.return_value = 0
+    w.select(None)
+    w.editor.get.return_value = '甲客户的草稿'
+    epoch = w.title_epoch
+    w.switch_conversation()
+    assert w.title_epoch > epoch and w.recognize.get() and not w.manual_picker
+    assert not w.title_fallback and w.selected is None and not w.rows
+    w.title_reader.strict_two_frames = strict_two_frames
+    w.title_rows, w.complete = [a, b], True
+    w.combo.current.return_value = 0
+    w.apply_title('乙客户', 1)
+    assert w.selected is None
+    w.apply_title('乙客户', 1)
+    assert w.selected == b
+    w.editor.insert.assert_not_called()
+
+    # 旧版连续两次识别到同名就显示，但低置信度不自动加载客户。
+    w.apply_title('甲客户', .5)
+    w.apply_title('甲客户', .5)
+    assert w.selected is None
+    if strict_two_frames:
+        assert w.matched_title == '甲客户' and w.rows == [a]
+    w.apply_title('甲客户', .5)
+    assert w.selected == (None if strict_two_frames else a)
+    if strict_two_frames:
+        w.title_rows = [b] + [dict(a, id=i + 3) for i in range(500)]
+        w.apply_title('乙客户', 1)
+        w.apply_title('乙客户', 1)
+        assert w.matched_title == '乙客户' and w.selected is None
+
+    # 读线程中断后仍要重试。切回自动时不能被旧任务阻塞或被它选回甲客户。
+    jobs = []
+    monkeypatch.setattr(reply_window, 'Thread', lambda target, daemon: SimpleNamespace(start=lambda: jobs.append(target)))
+    monkeypatch.setattr(reply_window, 'current_chat_window', lambda: SimpleNamespace(title=None))
+    monkeypatch.setattr(reply_window.TitleReader, 'read', Mock(side_effect=[
+        OSError(), ('甲客户', 1.0), ('乙客户', 1.0), ('乙客户', 1.0)]))
+    w.retry_matching()
+    w.scan_title()
+    jobs.pop(0)()
+    w.next_scan = 0
+    w.scan_title()
+    assert '重试' in w.last_title_error and len(jobs) == 1
+    w.switch_conversation()
+    w.switch_conversation()
+    w.title_rows, w.complete = [a, b], True
+    w.scan_title()
+    assert len(jobs) == 2
+    jobs.pop(0)()
+    w.next_scan = 0
+    w.scan_title()
+    assert w.previous_title is None and len(jobs) == 1
+    for _ in range(2):
+        jobs.pop(0)()
+        w.next_scan = 0
+        w.scan_title()
+    assert w.selected == b
+
+
+def test_mac_detached_chat_switch_ignores_stale_ocr_and_ambiguous_titles(monkeypatch):
+    """独立聊天切换不沿用旧窗口结果，同名须确认，未同步仍显示名称。"""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from desktop.customers.wechat_collector import reply_window, window_dock
+
+    w = _reply_window_for_title_test(monkeypatch)
+    a = dict(id=1, name='甲客户', account='demo', can_manage=True, kind='PRIVATE')
+    b = dict(a, id=2, name='乙客户')
+    w.title_rows, w.complete = [a, b], True
+    w.title_reader.strict_two_frames = True
+    w.title_reader.read = Mock(return_value=('甲客户', 1.0))
+    jobs = []
+    monkeypatch.setattr(reply_window, 'Thread', lambda target, daemon: SimpleNamespace(start=lambda: jobs.append(target)))
+    root = dict(kCGWindowOwnerName='WeChat', kCGWindowOwnerPID=42, kCGWindowLayer=0,
+                kCGWindowName='Weixin', kCGWindowNumber=10, kCGWindowSharingState=0,
+                kCGWindowBounds=dict(X=0, Y=0, Width=1041, Height=850))
+    first = dict(root, kCGWindowName='甲客户', kCGWindowNumber=11)
+    second = dict(root, kCGWindowName='乙客户', kCGWindowNumber=12)
+    active = [root]
+    monkeypatch.setattr(window_dock, '_mac_rows', lambda: active)
+    monkeypatch.setattr(window_dock, 'sys', SimpleNamespace(platform='darwin'))
+
+    def frame(*windows):
+        active[:] = [*windows, root]
+        w.next_scan = 0
+        w.scan_title()
+
+    # 主窗口 OCR 的第二帧到达前，已切换到另一个独立窗口。
+    frame()
+    jobs.pop()()
+    frame()
+    assert w.previous_title[0] == '甲客户'
+    jobs.pop()()
+    frame(second)
+    assert w.selected is None and not w.load_card.called
+    frame(second)
+    assert w.selected == b
+    frame(first, second)
+    assert w.selected is None
+    frame(first, second)
+    assert w.selected == a and w.load_card.call_count == 2
+    frame(dict(first, kCGWindowBounds=dict(X=20, Y=15, Width=750, Height=600)))
+    assert w.selected == a and w.load_card.call_count == 2
+
+    other = dict(first, kCGWindowName='甲 客户', kCGWindowNumber=13)
+    frame(first, other)
+    frame(first, other)
+    assert not w.selected and w.rows == [a]
+    assert '同名' in w.notice.configure.call_args.kwargs['text']
+    w.switch_conversation()
+    w.select(None)
+    frame(first, other)
+    assert w.selected == a
+    frame(other, first)
+    assert w.selected is None
+    unknown = dict(first, kCGWindowName='未同步对象', kCGWindowNumber=14)
+    frame(unknown)
+    frame(unknown)
+    assert w.matched_title == '未同步对象' and not w.selected
+    assert w.title_reader.read.call_count == 2 and not jobs
+    frame()
+    assert not w.matched_title and not w.selected and len(jobs) == 1
 
 
 def test_mac_wechat_message_match_is_exact_local_and_scoped():

@@ -15,7 +15,11 @@ from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser, PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ, PERM_WECHAT_READ, PERM_WECHAT_EXPORT, PERM_WECHAT_MANAGE
 from app.customers.profiles.customer_ops.queries import get_customer
 from app.customers.profiles.customer_detail import get_customer_detail
+from app.customers.profiles.customer_schemas import CustomerOptionOut
+from app.customers.profiles.customers_router import _limit_customer_access
+from app.customers.wechat.contact_identity import is_contact_uid
 from app.customers.wechat.customer_registration import eligible_contact, register_private_contact
+from app.customers.wechat.customer_search import customer_options
 from app.customers.wechat.schemas import CustomerLinks
 from app.customers.wechat.service import get_conversation, link_customers, output
 from app.domain.enums import AuditAction
@@ -213,6 +217,19 @@ def export_messages(conversation_id: int, db: Session = Depends(get_db), user: C
     return JSONResponse(content={"conversation": output(db, item), "messages": [{"id": r.id, "source_id": r.source_id, "sent_at": r.sent_at, "sender": r.sender, "kind": r.kind, "content": r.content} for r in rows]}, headers={"Content-Disposition": f"attachment; filename=wechat-{item.id}.json", "Cache-Control": "no-store"})
 
 
+@router.get("/wechat/customer-options")
+def search_customer_options(
+    keyword: str = Query(min_length=1, max_length=128, pattern=r"^[^\x00]+$"),
+    db: Session = Depends(get_db),
+    user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_CUSTOMER_READ),
+) -> dict[str, list[CustomerOptionOut]]:
+    keyword = keyword.strip()
+    if not keyword:
+        raise Validation("请输入客户姓名、编号或微信 UID")
+    _limit_customer_access(user, "options", 120)
+    return {"items": customer_options(db, user, keyword, owner_id=user.id)}
+
+
 @router.get("/wechat/conversations/{conversation_id}/customer-cards")
 def customer_cards(conversation_id: int, db: Session = Depends(get_db),
                    user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_CUSTOMER_READ)) -> dict:
@@ -229,12 +246,24 @@ def customer_cards(conversation_id: int, db: Session = Depends(get_db),
             continue
         card = dict(customer_no=customer.customer_no, name=customer.display_name)
         if len(ids) == 1:
-            overview = get_customer_detail(db, customer_id, user)['overview']
+            detail = get_customer_detail(db, customer_id, user)
+            overview = detail['overview']
+            card['transactions'] = [
+                {key: order[key] for key in ('order_no', 'trade_date', 'status')}
+                for order in detail['business']
+            ]
             card.update(tags=customer.tags or [], source=customer.source, orders=overview['order_count'],
                         active=overview['active_order_count'], last_trade=overview['last_trade_date'])
         cards.append(card)
-    return {'items': cards, 'linked': bool(ids), 'can_register': not ids and
-            PERM_WECHAT_MANAGE in user.permissions and eligible_contact(item, user)}
+    result = {'items': cards, 'linked': bool(ids), 'can_register': False}
+    if (not ids and PERM_WECHAT_MANAGE in user.permissions and item.kind == 'PRIVATE'
+            and is_contact_uid(item.account, item.source_id)):
+        matches = customer_options(db, user, item.source_id, owner_id=item.owner_id)
+        if matches:
+            result['uid_matches'] = matches
+        else:
+            result['can_register'] = eligible_contact(item, user)
+    return result
 
 
 @router.post("/wechat/conversations/{conversation_id}/customer-cards")

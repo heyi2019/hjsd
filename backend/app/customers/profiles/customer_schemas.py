@@ -72,6 +72,7 @@ class CustomerOut(BaseModel):
     contact_name: str | None = None
     phone: str | None = None
     wechat: str | None = None
+    wechat_uids: list[str] = Field(default_factory=list, json_schema_extra={"readOnly": True})
     qq: str | None = None
     source: str | None = None
     owner_id: int | None = None

@@ -159,6 +159,7 @@ def test_selected_conversation_import_is_idempotent_and_can_link_multiple_custom
     assert created.status_code == 200, created.text
     assert seeded_client.post(cards, headers=headers).json() == created.json()
     card = created.json()['items'][0]
+    assert card['transactions'] == []
     assert card['orders'] == 0 and card['name'] == '小窗建档' and 'phone' not in card
     from desktop.customers.wechat_collector.title_match import pasted_matches, title_directory
 

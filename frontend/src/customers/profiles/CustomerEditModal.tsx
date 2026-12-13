@@ -7,7 +7,9 @@ import type { OrderFormField } from "../../shared/api/types/forms";
 import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { useOptionSetResource } from "../../shared/lib/optionSets";
+import { useSession } from "../../shared/state/session";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
+import { CustomerWechatUids } from "./CustomerWechatUids";
 
 export function CustomerEditModal({
   editTarget,
@@ -29,6 +31,8 @@ export function CustomerEditModal({
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
   const mobile = useH5Viewport();
+  const { can } = useSession();
+  const showWechatUids = can("wechat.read");
   const formId = useId();
   const sources = useOptionSetResource("CUSTOMER_SOURCE");
   const saveAction = (
@@ -41,7 +45,7 @@ export function CustomerEditModal({
         h5Card
         wrapClassName="customer-form-modal"
         title={editTarget ? `编辑客户 · ${editTarget.customer_no}` : "编辑客户"}
-        fieldCount={7 + activeDefs.length}
+        fieldCount={(showWechatUids ? 8 : 7) + activeDefs.length}
         open={Boolean(editTarget)}
         closable={!pending}
         maskClosable={!pending}
@@ -100,6 +104,11 @@ export function CustomerEditModal({
         <Form.Item name="wechat" label="微信号">
           <Input />
         </Form.Item>
+        {showWechatUids && (
+          <Form.Item label="微信 UID" tooltip="从关联的微信私信自动获取">
+            <CustomerWechatUids uids={editTarget?.wechat_uids} />
+          </Form.Item>
+        )}
         <Form.Item name="qq" label="QQ">
           <Input />
         </Form.Item>

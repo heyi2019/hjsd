@@ -63,6 +63,16 @@ class ErpClient:
                 raise CollectorError('ERP 登录已过期，请重新登录', code='auth_expired') from exc
             if exc.code in (502, 503, 504):
                 raise CollectorError('ERP 服务暂时不可用', code='erp_unavailable') from exc
+            if path.startswith('/wechat/customer-options?'):
+                if exc.code == 403:
+                    raise CollectorError('没有查看微信或客户的权限。') from exc
+                if exc.code == 429:
+                    raise CollectorError('查询过于频繁，请稍后再搜索。') from exc
+            if path.startswith('/wechat/conversations/'):
+                if exc.code == 409 and path.endswith('/customers'):
+                    raise CollectorError('客户关联已变化。', code='customer_link_conflict') from exc
+                if exc.code == 422 and path.endswith('/customer-cards'):
+                    raise CollectorError('未能建档。请先同步对方消息，或搜索已有客户并核对关联。') from exc
             if exc.code == 409 and path == '/wechat/batch-analyses':
                 try:
                     body = json.loads(exc.read(65536))

@@ -43,7 +43,13 @@ from app.customers.profiles.customer_merge import (
     duplicate_candidates,
     merge_customers as parties_merge_customers,
 )
-from app.customers.profiles.customer_ops.queries import count_customers, get_customer as parties_get_customer, list_customers as parties_list_customers, summarize_customers as parties_summarize_customers
+from app.customers.profiles.customer_ops.queries import (
+    count_customers,
+    get_customer as parties_get_customer,
+    get_customer_wechat_uids,
+    list_customers as parties_list_customers,
+    summarize_customers as parties_summarize_customers,
+)
 from app.customers.profiles.customer_ops.writes import create_customer as parties_create_customer, set_customer_status, update_customer as parties_update_customer
 from app.customers.profiles.customer_detail import get_customer_detail as parties_get_customer_detail
 
@@ -62,9 +68,10 @@ def _limit_customer_access(user: CurrentUser, action: str, limit: int) -> None:
         raise RateLimited("请求过于频繁，请稍后重试")
 
 
-def _customer_output(db: Session, customer) -> dict:
+def _customer_output(db: Session, customer: Customer, user: CurrentUser) -> dict:
     names = actor_display_names(db, [customer.created_by] if customer.created_by else [])
-    return to_customer_out(customer, creator_names=names)
+    uids = get_customer_wechat_uids(db, [customer.id], user)
+    return {**to_customer_out(customer, creator_names=names), "wechat_uids": uids.get(customer.id, [])}
 
 
 def _customer_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
@@ -86,12 +93,17 @@ def list_customers(
     customers = parties_list_customers(
         db, **filters, user=user, limit=limit, offset=offset, sort_desc=sort_desc
     )
+    customer_ids = [item.id for item in customers]
     links = select(OrderCustomerRole.customer_id, Order.id).join(
         Order, Order.id == OrderCustomerRole.order_id
-    ).where(OrderCustomerRole.customer_id.in_([item.id for item in customers]))
+    ).where(OrderCustomerRole.customer_id.in_(customer_ids))
     profits = list_profits(db, links, user)
+    uids = get_customer_wechat_uids(db, customer_ids, user)
     return PageOut(
-        items=[{**row, "cumulative_profit": profits.get(row["id"], 0)} for row in _customer_rows(db, customers, user)],
+        items=[
+            {**row, "cumulative_profit": profits.get(row["id"], 0), "wechat_uids": uids.get(row["id"], [])}
+            for row in _customer_rows(db, customers, user)
+        ],
         total=count_customers(db, **filters, user=user),
         limit=limit,
         offset=offset,
@@ -203,7 +215,7 @@ def create_customer(
         user=user,
     )
     return CustomerWithCandidates(
-        customer=_customer_output(db, customer),
+        customer=_customer_output(db, customer, user),
         duplicate_candidates=candidates,
     )
 
@@ -216,7 +228,7 @@ def get_customer(
 ) -> CustomerOut:
     _limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
-    return _customer_output(db, customer)
+    return _customer_output(db, customer, user)
 
 
 @router.get("/customers/{customer_id}/detail", response_model=CustomerDetailOut)
@@ -228,7 +240,7 @@ def get_customer_detail(
     _limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
     return CustomerDetailOut(
-        customer=_customer_output(db, customer),
+        customer=_customer_output(db, customer, user),
         **parties_get_customer_detail(db, customer_id, user),
     )
 
@@ -247,7 +259,7 @@ def update_customer(
         user=user,
         **payload.model_dump(exclude_unset=True),
     )
-    return _customer_output(db, customer)
+    return _customer_output(db, customer, user)
 
 
 @router.patch("/customers/{customer_id}/status", response_model=CustomerOut)
@@ -265,7 +277,7 @@ def update_customer_status(
         user=user,
         extra_values=payload.extra_values,
     )
-    return _customer_output(db, customer)
+    return _customer_output(db, customer, user)
 
 
 @router.post("/customers/{customer_id}/merge", response_model=CustomerOut)
@@ -283,4 +295,4 @@ def merge_customer(
         actor=_actor(user),
         user=user,
     )
-    return _customer_output(db, target)
+    return _customer_output(db, target, user)

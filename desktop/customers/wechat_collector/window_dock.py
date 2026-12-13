@@ -4,6 +4,25 @@ from functools import lru_cache
 import os
 import plistlib
 import sys
+from typing import NamedTuple
+
+from desktop.customers.wechat_collector.title_match import title_key
+
+
+_MAIN_TITLES = ('Weixin', 'WeChat', '微信')
+_TOOL_WINDOWS = frozenset({
+    'Photos and Videos', '图片和视频', 'WeChat (Window)', 'Weixin (Window)', '微信（窗口）',
+    'Settings', '设置', 'Chat History', '聊天记录', 'Search', '搜索', 'Chat Files', '聊天文件',
+    '文件管理', 'Contacts', '通讯录', 'Moments', '朋友圈', 'Favorites', '收藏',
+    'WeixinStart Group Chat', 'WeChatStart Group Chat', 'Start Group Chat', '发起群聊', '微信发起群聊',
+})
+
+
+class ChatWindow(NamedTuple):
+    pid: int
+    number: int
+    title: str | None
+    ambiguous: bool
 
 
 def dock_geometry(bounds, screen, width, folded):
@@ -49,7 +68,7 @@ def screen_capture_allowed():
         return False
 
 
-def _mac_windows(known_titles=(), *, title_only=False):
+def _mac_rows():
     cg, cf = _mac_api()
     windows = cg.CGWindowListCopyWindowInfo(17, 0)
     if not windows:
@@ -65,27 +84,48 @@ def _mac_windows(known_titles=(), *, title_only=False):
     finally:
         cf.CFRelease(windows)
 
-    return _foreground_wechat(rows, known_titles, title_only=title_only)
+    return rows
 
 
-def _foreground_wechat(rows, known_titles=(), *, title_only=False):
+def _has_wechat_main(window, visible):
+    """核对系统已列出名称的独立窗口与主窗归属，不请求该窗口的画面。"""
+    pid, number = window.get('kCGWindowOwnerPID'), window.get('kCGWindowNumber')
+    if not pid or not number:
+        return False
+    return any(row.get('kCGWindowOwnerPID') == pid
+               and row.get('kCGWindowNumber') not in (None, number)
+               and row.get('kCGWindowOwnerName') == window.get('kCGWindowOwnerName')
+               and row.get('kCGWindowName') in _MAIN_TITLES
+               and row['kCGWindowBounds']['Width'] >= 600
+               and row['kCGWindowBounds']['Height'] >= 400 for row in visible)
+
+
+def _foreground_wechat(rows, known_titles=(), *, title_only=False, require_shared_main=False, as_window=False):
     # CoreGraphics 按从前到后排列，排除菜单、浮层和透明窗口。
     visible = [row for row in rows if row.get('kCGWindowLayer') == 0
                and row.get('kCGWindowAlpha', 1) > 0
                and row['kCGWindowBounds']['Width'] > 1 and row['kCGWindowBounds']['Height'] > 1]
     external = (row for row in visible if row.get('kCGWindowOwnerPID') != os.getpid())
     front = next(external, None)
+    # Mac 桌面操作时的指针提示也是第 0 层。只排除已确认的提示，保留普通应用的小窗口。
+    while front and front.get('kCGWindowOwnerName') == 'ChatGPT Computer Use':
+        bounds = front['kCGWindowBounds']
+        if (bounds['Width'], bounds['Height']) != (126, 126):
+            break
+        front = next(external, None)
     # 系统共享选择器会在目标上方放一层同位置、同尺寸的高亮。只跳过这层。
     if front and front.get('kCGWindowOwnerName') in ('Control Center', '控制中心'):
         target = next(external, None)
         if target and target['kCGWindowBounds'] == front['kCGWindowBounds']:
             front = target
-    missing = None if title_only else []
-    if not front or front.get('kCGWindowOwnerName') not in ('WeChat', '微信', 'Weixin'):
+    missing = None if title_only or as_window else []
+    if not front or front.get('kCGWindowOwnerName') not in _MAIN_TITLES:
         return missing
     title = front.get('kCGWindowName') or ''
     bounds = front['kCGWindowBounds']
-    main = title in ('Weixin', 'WeChat', '微信')
+    main = title in _MAIN_TITLES
+    if require_shared_main and (not main or front.get('kCGWindowSharingState') != 1):
+        return missing
     # 独立安装包未获录屏权限时，系统会省略其他应用的窗口名称。
     # 仅允许定位，不将无标题窗口当作已确认的聊天对象。
     if not title and not title_only and 'kCGWindowName' not in front:
@@ -102,21 +142,58 @@ def _foreground_wechat(rows, known_titles=(), *, title_only=False):
                 return missing
         main = True
     if not main:
-        if (not title or title in ('Photos and Videos', 'WeChat (Window)', 'Settings', '图片和视频',
-                                   '设置', '微信（窗口）', 'Chat History', '聊天记录')
-                or front.get('kCGWindowSharingState') != 1 or title not in known_titles):
+        if (not title.strip() or not title.isprintable() or '…' in title or '...' in title
+                or title in _TOOL_WINDOWS
+                or (known_titles is not None and title not in known_titles)):
+            return missing
+        # 共享标志描述图像。即使图像不可用，系统仍可能公开独立聊天的窗口名称。
+        sharing = front.get('kCGWindowSharingState')
+        if sharing != 1 and not (sharing == 0 and _has_wechat_main(front, visible)):
             return missing
     if bounds['Width'] < (600 if main else 320) or bounds['Height'] < (400 if main else 300):
         return missing
+    if as_window:
+        pid, number = front.get('kCGWindowOwnerPID'), front.get('kCGWindowNumber')
+        if not pid or not number:
+            return None
+        key = title_key(title)
+        ambiguous = not main and any(
+            row.get('kCGWindowOwnerName') in _MAIN_TITLES
+            and row.get('kCGWindowNumber') not in (None, number)
+            and row['kCGWindowBounds']['Width'] >= 320 and row['kCGWindowBounds']['Height'] >= 300
+            and title_key(row.get('kCGWindowName') or '') == key for row in visible
+        )
+        return ChatWindow(pid, number, None if main else title, ambiguous)
     if title_only:
         return None if main else title
     return [tuple(int(bounds[key]) for key in ('X', 'Y', 'Width', 'Height'))]
 
 
-def detached_title(known_titles):
-    if sys.platform == 'darwin' and known_titles:
+def current_chat_window():
+    """用进程和窗口编号区分聊天。移动、调整窗口大小不会改变会话。"""
+    if sys.platform == 'darwin':
         try:
-            return _mac_windows(known_titles, title_only=True)
+            return _foreground_wechat(_mac_rows(), None, as_window=True)
+        except (OSError, AttributeError, ValueError, plistlib.InvalidFileException):
+            pass
+    return None
+
+
+def shared_main_visible():
+    """仅检查前台微信主窗元数据，未恢复共享时不重新启动 OCR。"""
+    if sys.platform != 'darwin':
+        return False
+    try:
+        return bool(_foreground_wechat(_mac_rows(), require_shared_main=True))
+    except (OSError, AttributeError, ValueError, plistlib.InvalidFileException):
+        return False
+
+
+def detached_title(known_titles=None):
+    """自动识别时先读前台窗口标题，ERP 目录仅用于后续匹配。"""
+    if sys.platform == 'darwin':
+        try:
+            return _foreground_wechat(_mac_rows(), known_titles, title_only=True)
         except (OSError, AttributeError, ValueError, plistlib.InvalidFileException):
             return None
     return None
@@ -164,7 +241,7 @@ def _windows_rects():
 def wechat_bounds(known_titles=()):
     try:
         if sys.platform == 'darwin':
-            rects = _mac_windows(known_titles) if known_titles else _mac_windows()
+            rects = _foreground_wechat(_mac_rows(), known_titles)
             return rects[0] if rects else None
         elif sys.platform == 'win32':
             rects = _windows_rects()

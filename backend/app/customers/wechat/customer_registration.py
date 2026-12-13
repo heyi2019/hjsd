@@ -1,5 +1,4 @@
 """按已授权私信的来源标识建档，识别到的窗口标题不参与匹配。"""
-import re
 from typing import Literal
 
 from sqlalchemy import func, select
@@ -8,6 +7,8 @@ from sqlalchemy.exc import OperationalError
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.security import PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ
 from app.customers.profiles.customer_ops.writes import create_customer
+from app.customers.wechat.contact_identity import is_contact_uid
+from app.customers.wechat.customer_search import linked_private_customer_ids
 from app.customers.wechat.service import link_customers
 from app.domain.enums import AuditAction, CustomerStatus
 from app.domain.foundation import AuditLog
@@ -28,14 +29,9 @@ def registration_mode(db):
 
 
 def eligible_contact(conversation, user):
-    source = conversation.source_id
-    if (conversation.kind != 'PRIVATE' or user.id != conversation.owner_id
-            or not {PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ} <= user.permissions
-            or not re.fullmatch(r'wxid_[a-zA-Z0-9]+', source)
-            or re.sub(r'_[a-fA-F0-9]{4}$', '', conversation.account) == source
-            or conversation.account == source):
-        return False
-    return True
+    return (conversation.kind == 'PRIVATE' and user.id == conversation.owner_id
+            and {PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ} <= user.permissions
+            and is_contact_uid(conversation.account, conversation.source_id))
 
 
 def register_private_contact(db, conversation, user, summary=None, *, manual=False):
@@ -91,10 +87,7 @@ def _register(db, conversation, user, can_create, manual):
     # 同一员工的多个来源账号可能同时同步同一好友。
     db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f'wechat-customer:{user.id}'))))
     # 人工关联的客户可能没有填写微信号，换号时优先核对历史私信绑定。
-    linked = set(db.scalars(select(WechatConversationCustomer.customer_id)
-        .join(WechatConversation, WechatConversation.id == WechatConversationCustomer.conversation_id)
-        .where(WechatConversation.owner_id == user.id, WechatConversation.kind == 'PRIVATE',
-               WechatConversation.source_id == item.source_id).distinct()))
+    linked = set(db.scalars(linked_private_customer_ids(user.id, item.source_id)))
     linked.update(db.scalars(select(Customer.id).where(Customer.owner_id == user.id,
                                                        Customer.wechat == item.source_id)))
     if linked:

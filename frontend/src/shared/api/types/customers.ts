@@ -16,6 +16,8 @@ export interface Customer {
   contact_name?: string | null;
   phone?: string | null;
   wechat?: string | null;
+  /** 从当前用户可见的关联私信自动获取，不参与客户资料提交。 */
+  readonly wechat_uids?: string[];
   qq?: string | null;
   source?: string | null;
   note?: string | null;

@@ -13,8 +13,10 @@ import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
+import { useSession } from "../../shared/state/session";
 import { DataTable, ErrorBanner, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import { CustomerWechatUids } from "./CustomerWechatUids";
 import "@h5/customers/H5CustomerDetail.css";
 
 export type CustomerDetailSelection = { id: number; row?: Customer };
@@ -39,6 +41,9 @@ export function CustomerDetailDrawer({
   onRequestEdit: (target: Customer) => void;
 }) {
   const mobile = useH5Viewport();
+  const { can } = useSession();
+  const showWechatUids = can("wechat.read");
+  const columns = inline || !mobile ? 2 : 1;
   const navigate = useNavigate();
   const request = useRecoverableQuery(Boolean(selection));
   const [state, setState] = useState<{
@@ -81,18 +86,23 @@ export function CustomerDetailDrawer({
           <div role="status" aria-label="正在加载客户详情"><Spin /></div>
         ) : customer ? (
           <>
-            <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
+            <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={columns} bordered size="small">
               <Descriptions.Item label="客户编号">{customer.customer_no}</Descriptions.Item>
               <Descriptions.Item label="名字">{customer.display_name}</Descriptions.Item>
               <Descriptions.Item label="联系人">{customer.contact_name || "-"}</Descriptions.Item>
               <Descriptions.Item label="手机">{customer.phone || "-"}</Descriptions.Item>
               <Descriptions.Item label="微信">{customer.wechat || "-"}</Descriptions.Item>
+              {showWechatUids && (
+                <Descriptions.Item label="微信 UID">
+                  <CustomerWechatUids uids={customer.wechat_uids} />
+                </Descriptions.Item>
+              )}
               <Descriptions.Item label="QQ">{customer.qq || "-"}</Descriptions.Item>
               <Descriptions.Item label="状态">
                 <StatusTag status={customer.status} optionSet="CUSTOMER_STATUS" />
               </Descriptions.Item>
-              <Descriptions.Item label="创建操作人">{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
-              <Descriptions.Item label="备注" span={inline ? 2 : mobile ? 1 : 2}>{customer.note || "-"}</Descriptions.Item>
+              <Descriptions.Item label="创建操作人" span={showWechatUids ? columns : 1}>{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
+              <Descriptions.Item label="备注" span={columns}>{customer.note || "-"}</Descriptions.Item>
             </Descriptions>
             <PermissionGate permission="customer.read"><PermissionButton permission="wechat.read" onClick={() => { request.invalidate(); setState(null); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}`); }}>查看关联微信</PermissionButton></PermissionGate>
             <h3 className="ui-title-spaced customer-detail__section-title">
@@ -110,7 +120,7 @@ export function CustomerDetailDrawer({
                 );
               }
               return (
-                <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
+                <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={columns} bordered size="small">
                   {items.map((it) => (
                     <Descriptions.Item
                       key={it.key}

@@ -5,13 +5,41 @@ from collections.abc import Sequence
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 from app.core.like_pattern import like_contains
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_READ
 from app.shared.scope import owner_scope_filter, owner_scope_ids
 from app.core.errors import NotFound
 from app.domain.parties import Customer
+from app.domain.wechat import WechatConversation, WechatConversationCustomer
 from app.shared.order_filters import order_customer_ids
 from app.shared.user_identity import actor_names
 from app.customers._common import apply_created_range
+from app.customers.wechat.contact_identity import is_contact_uid
+
+
+def get_customer_wechat_uids(
+    session: Session, customer_ids: Sequence[int], user: CurrentUser,
+) -> dict[int, list[str]]:
+    """按当前可见的客户和私信关联批量取 UID，不使用手填微信号或聊天正文。"""
+    if not customer_ids or not {PERM_CUSTOMER_READ, PERM_WECHAT_READ} <= user.permissions:
+        return {}
+    links = WechatConversationCustomer
+    chat = WechatConversation
+    stmt = (
+        select(links.customer_id, chat.account, chat.source_id)
+        .join(chat, chat.id == links.conversation_id)
+        .where(links.customer_id.in_(customer_ids), chat.kind == "PRIVATE")
+    )
+    if not user.is_admin:
+        stmt = stmt.where(chat.owner_id == user.id)
+    scope = owner_scope_filter(Customer.owner_id, user, session)
+    if scope is not None:
+        stmt = stmt.join(Customer, Customer.id == links.customer_id).where(scope)
+    grouped: dict[int, set[str]] = {}
+    for customer_id, account, source_id in session.execute(stmt):
+        if is_contact_uid(account, source_id):
+            grouped.setdefault(customer_id, set()).add(source_id)
+    return {customer_id: sorted(uids) for customer_id, uids in grouped.items()}
+
 
 def _customer_list_stmt(
     *, keyword: str | None, status: str | None, created_by: Sequence[str] | None,

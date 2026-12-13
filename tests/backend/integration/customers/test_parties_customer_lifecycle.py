@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 import re
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.shared.audit import record_audit
 from app.core.errors import Conflict, NotFound, Validation
@@ -25,6 +25,7 @@ from app.domain.enums import (
     ScheduleStatus)
 from app.domain.foundation import AuditLog
 from app.domain.users import User
+from app.domain.wechat import WechatConversation, WechatConversationCustomer
 from app.domain.parties import (
     OrderCustomerRole)
 from app.domain.trade_models.installment import InstallmentSchedule
@@ -55,6 +56,18 @@ def _scoped_user() -> CurrentUser:
 
 def _customer(seeded_db, name: str, **kwargs):
     return create_customer(seeded_db, display_name=name, actor="pytest", **kwargs)
+
+
+def _link_wechat(db, customer, source, *, account="wxid_Staff", owner_id=9, kind="PRIVATE"):
+    conversation = WechatConversation(
+        owner_id=owner_id, account=account, source_id=source, name="会话备注", kind=kind,
+    )
+    db.add(conversation)
+    db.flush()
+    db.add(WechatConversationCustomer(conversation_id=conversation.id, customer_id=customer.id))
+    db.flush()
+    return conversation
+
 
 def _audit_actions(seeded_db, action: AuditAction) -> list[str]:
     rows = seeded_db.scalars(
@@ -168,6 +181,68 @@ class TestCreateCustomerGuards:
         )
 
 class TestListAndGetCustomers:
+    def test_customer_wechat_uids_are_scoped_private_and_read_only(self, seeded_db, seeded_client, headers, monkeypatch):
+        """客户列表批量展示可见私信 UID，排除自己的账号、群聊和手填微信号。"""
+        from app.settings.auth.session import get_current_user
+
+        customer = _customer(seeded_db, "关联客户", owner_id=9, wechat="wxid_Manual")
+        other = _customer(seeded_db, "未关联客户", owner_id=9, wechat="wxid_Another")
+        hidden = _customer(seeded_db, "他人客户", owner_id=1)
+        _link_wechat(seeded_db, customer, "wxid_B2")
+        _link_wechat(seeded_db, customer, "wxid_A1")
+        _link_wechat(seeded_db, customer, "wxid_A1", account="wxid_Other")
+        _link_wechat(seeded_db, customer, "wxid_Staff")
+        _link_wechat(seeded_db, customer, "wxid_Staff", account="wxid_Staff_aB09")
+        _link_wechat(seeded_db, customer, "wxid_Group", kind="GROUP")
+        _link_wechat(seeded_db, customer, "wxid_bad-value")
+        _link_wechat(seeded_db, customer, "wxid_C3", owner_id=1)
+        _link_wechat(seeded_db, hidden, "wxid_Hidden")
+        mine = {"Authorization": f"Bearer {build_access_token(_scoped_user())}"}
+        path = f"{CUSTOMERS}/{customer.id}"
+        expected = ["wxid_A1", "wxid_B2"]
+        reads = []
+
+        def count_links(_conn, _cursor, statement, _parameters, _context, _many):
+            if "wechat_conversation_customers" in statement:
+                reads.append(statement)
+
+        bind = seeded_db.get_bind()
+        event.listen(bind, "before_cursor_execute", count_links)
+        try:
+            listing = seeded_client.get(CUSTOMERS, headers=mine)
+        finally:
+            event.remove(bind, "before_cursor_execute", count_links)
+        assert listing.status_code == 200, listing.text
+        by_id = {row["id"]: row for row in listing.json()["items"]}
+        assert by_id[customer.id].get("wechat_uids") == expected
+        assert by_id[other.id]["wechat_uids"] == [] and hidden.id not in by_id
+        assert len(reads) == 1
+        assert seeded_client.get(path, headers=mine).json()["wechat_uids"] == expected
+        assert seeded_client.get(path + "/detail", headers=mine).json()["customer"]["wechat_uids"] == expected
+        editable = seeded_client.patch(path, json={"wechat": "新微信号"}, headers=headers).json()
+        assert editable["wechat"] == "新微信号" and editable["wechat_uids"] == [*expected, "wxid_C3"]
+        assert seeded_client.patch(path, json={"wechat_uids": ["wxid_Fake"]}, headers=headers).status_code == 422
+        assert "wxid_A1" not in seeded_client.get(CUSTOMERS + "/export.csv", headers=headers).text
+        limited = CurrentUser(id=9, username="limited", permissions=frozenset({"customer.read"}))
+        monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: limited)
+        assert seeded_client.get(path, headers=mine).json()["wechat_uids"] == []
+
+    def test_customer_wechat_uids_follow_merge_and_unlink(self, seeded_client, seeded_db, headers):
+        """客户合并迁移 UID，解除会话关联后不留缓存或改写微信号。"""
+        first = _customer(seeded_db, "归并前")
+        target = _customer(seeded_db, "归并后", wechat="原微信号")
+        chat = _link_wechat(seeded_db, first, "wxid_Customer")
+        merged = seeded_client.post(f"{CUSTOMERS}/{first.id}/merge", headers=headers,
+                                    json={"target_customer_id": target.id, "reason": "合并重复客户"})
+        assert merged.status_code == 200, merged.text
+        assert merged.json().get("wechat_uids") == ["wxid_Customer"]
+        assert seeded_client.get(f"{CUSTOMERS}/{first.id}", headers=headers).json()["wechat_uids"] == []
+        detached = seeded_client.put(f"/api/wechat/conversations/{chat.id}/customers", headers=headers,
+                                    json={"customer_ids": [], "expected_customer_ids": [target.id]})
+        assert detached.status_code == 200, detached.text
+        item = seeded_client.get(f"{CUSTOMERS}/{target.id}", headers=headers).json()
+        assert item["wechat_uids"] == [] and item["wechat"] == "原微信号"
+
     def test_list_filters_by_created_by(self, seeded_db):
         mine = create_customer(seeded_db, display_name="创建人甲", actor="alice")
         create_customer(seeded_db, display_name="创建人乙", actor="bob")

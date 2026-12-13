@@ -8,6 +8,152 @@ from desktop.customers.wechat_collector import media_collector
 pytestmark = pytest.mark.db
 
 
+@pytest.fixture
+def collector_options_account(seeded_db):
+    from app.core.security import CurrentUser
+    from app.core.tokens import build_access_token
+    from app.domain.users import CustomRole, User
+
+    permissions = ['wechat.read', 'customer.read']
+    role = CustomRole(code='CUSTOM_WECHAT_OPTIONS', name='查询候选客户', permissions=permissions,
+                      is_active=True, is_deleted=False)
+    owner = User(username='options_owner', display_name='员工', password_hash='x', role=role.code,
+                 owner_scope='SELF', pool_ids=[], team_ids=[], is_active=True, must_change_password=False)
+    seeded_db.add_all([role, owner])
+    seeded_db.flush()
+    token = build_access_token(CurrentUser(id=owner.id, username=owner.username, roles=(role.code,)),
+                               password_hash=owner.password_hash, client='wechat_collector')
+    return owner, role, {'Authorization': 'Bearer ' + token}
+
+
+def test_collector_customer_options_limit_search_to_visible_active_names_and_numbers(
+        seeded_client, seeded_db, headers, collector_options_account):
+    from app.domain.parties import Customer
+
+    owner, role, auth = collector_options_account
+    own = Customer(customer_no='CUS8101', display_name='候选甲', owner_id=owner.id,
+                   phone='13700000123', wechat='synthetic-private', qq='9988765')
+    seeded_db.add_all([own, Customer(customer_no='CUS8102', display_name='候选乙'),
+                       Customer(customer_no='CUS8103', display_name='候选丙', owner_id=owner.id, status='DISABLED'),
+                       Customer(customer_no='CUS8104', display_name='候选丁', owner_id=owner.id, status='MERGED')])
+    seeded_db.commit()
+    assert seeded_client.get('/api/customers/options', headers=auth).status_code == 403
+    path = '/api/wechat/customer-options'
+    for keyword in (' 候选 ', 'CUS8101'):
+        response = seeded_client.get(path, headers=auth, params={'keyword': keyword})
+        assert response.status_code == 200, response.text
+        assert response.json() == {'items': [{'id': own.id, 'customer_no': 'CUS8101', 'display_name': '候选甲'}]}
+    for keyword in ('13700000123', 'synthetic-private', '9988765', '%', '_'):
+        assert seeded_client.get(path, headers=auth, params={'keyword': keyword}).json() == {'items': []}
+    assert len(seeded_client.get(path, headers=headers, params={'keyword': '候选'}).json()['items']) == 2
+    permissions = role.permissions
+    for missing in permissions:
+        role.permissions = [permission for permission in permissions if permission != missing]
+        seeded_db.commit()
+        assert seeded_client.get(path, headers=auth, params={'keyword': '候选'}).status_code == 403
+
+
+def test_collector_customer_options_require_keyword_and_limit_results(seeded_client, seeded_db, headers, monkeypatch):
+    from app.customers.profiles.customers_router import customer_access_limiter
+    from app.domain.parties import Customer
+
+    seeded_db.add(Customer(customer_no='CUS8200', display_name='批量候选'))
+    seeded_db.add_all([Customer(customer_no=f'CUS{8200 + i}', display_name=f'批量候选{i}') for i in range(1, 22)])
+    seeded_db.commit()
+    path = '/api/wechat/customer-options'
+    for params in ({}, {'keyword': '   '}, {'keyword': 'a' * 129}, {'keyword': 'a\x00b'}):
+        assert seeded_client.get(path, headers=headers, params=params).status_code == 422
+    params = {'keyword': '批量候选'}
+    items = seeded_client.get(path, headers=headers, params=params).json()['items']
+    assert len(items) == 20
+    assert items[0]['customer_no'] == 'CUS8200'
+    monkeypatch.setattr(customer_access_limiter, 'is_allowed', lambda *args: False)
+    assert seeded_client.get(path, headers=headers, params=params).status_code == 429
+
+
+def test_collector_customer_options_search_exact_uid_and_same_employee_private_links(
+        seeded_client, seeded_db, collector_options_account):
+    from app.domain.parties import Customer
+    from app.domain.wechat import WechatConversation, WechatConversationCustomer
+
+    owner, _, auth = collector_options_account
+    uid = 'wxid_Friend01'
+    direct = Customer(customer_no='CUS8310', display_name='同名客户', owner_id=owner.id, wechat=uid)
+    manual = Customer(customer_no='CUS8311', display_name='同名客户', owner_id=owner.id)
+    unrelated = Customer(customer_no='CUS8312', display_name=uid, owner_id=owner.id, wechat=uid + 'x')
+    hidden = Customer(customer_no='CUS8313', display_name='不可见', wechat=uid)
+    seeded_db.add_all([direct, manual, unrelated, hidden,
+                       Customer(customer_no='CUS8314', display_name='停用', owner_id=owner.id, wechat=uid, status='DISABLED'),
+                       Customer(customer_no='CUS8315', display_name='本人', owner_id=owner.id, wechat='wxid_me')])
+    seeded_db.flush()
+    for customer, employee_id, account, kind in (
+        (manual, owner.id, 'wxid_me_012A', 'PRIVATE'),
+        (direct, owner.id, 'wxid_other', 'PRIVATE'),
+        (unrelated, owner.id, 'wxid_group', 'GROUP'),
+        (unrelated, owner.id + 1, 'wxid_colleague', 'PRIVATE'),
+        (hidden, owner.id, 'wxid_old', 'PRIVATE'),
+    ):
+        chat = WechatConversation(owner_id=employee_id, account=account, kind=kind, source_id=uid, name='合成会话')
+        seeded_db.add(chat)
+        seeded_db.flush()
+        seeded_db.add(WechatConversationCustomer(conversation_id=chat.id, customer_id=customer.id))
+    seeded_db.commit()
+    path = '/api/wechat/customer-options'
+    items = seeded_client.get(path, headers=auth, params={'keyword': uid}).json()['items']
+    assert len(items) == 2 and {item['id'] for item in items} == {direct.id, manual.id}
+    for keyword in ('wxid_Friend', 'wxid_me'):
+        assert seeded_client.get(path, headers=auth, params={'keyword': keyword}).json() == {'items': []}
+
+
+def test_collector_customer_cards_suggest_uid_only_for_unlinked_manageable_private_chats(
+        seeded_client, seeded_db, collector_options_account, headers):
+    from app.domain.parties import Customer
+    from app.domain.wechat import WechatConversation
+
+    owner, role, auth = collector_options_account
+    uid = 'wxid_Friend02'
+    customer = Customer(customer_no='CUS8320', display_name='甲', owner_id=owner.id, wechat=uid)
+    seeded_db.add(customer)
+    chats = [WechatConversation(owner_id=owner.id, name=uid, account=account, source_id=source, kind=kind)
+             for account, source, kind in (('wxid_owner', uid, 'PRIVATE'), ('wxid_group', uid, 'GROUP'),
+                                            ('wxid_owner', 'wxid_missing', 'PRIVATE'),
+                                            ('wxid_owner', 'not-a-uid', 'PRIVATE'),
+                                            ('wxid_self_AB34', 'wxid_self', 'PRIVATE'))]
+    seeded_db.add_all(chats)
+    seeded_db.commit()
+    paths = [f'/api/wechat/conversations/{chat.id}/customer-cards' for chat in chats]
+    assert not seeded_client.get(paths[0], headers=auth).json().get('uid_matches')
+    role.permissions = ['wechat.read', 'wechat.manage', 'customer.read']
+    seeded_db.commit()
+    options = [{'id': customer.id, 'customer_no': 'CUS8320', 'display_name': '甲'}]
+    assert seeded_client.get(paths[0], headers=auth).json()['uid_matches'] == options
+    role.permissions = [*role.permissions, 'customer.create']
+    seeded_db.commit()
+    cards = seeded_client.get(paths[0], headers=auth).json()
+    assert not cards['linked'] and not cards['items'] and not cards['can_register']
+    assert cards['uid_matches'] == options
+    assert seeded_client.get(paths[2], headers=auth).json()['can_register']
+    for path in paths[1:]:
+        assert not seeded_client.get(path, headers=auth).json().get('uid_matches')
+    linked = seeded_client.put(f'/api/wechat/conversations/{chats[0].id}/customers', headers=auth,
+                               json={'customer_ids': [customer.id], 'expected_customer_ids': []})
+    assert linked.status_code == 200, linked.text
+    cards = seeded_client.get(paths[0], headers=auth).json()
+    assert cards['linked'] and not cards.get('uid_matches')
+    assert cards['items'][0]['customer_no'] == customer.customer_no
+    detail = f'/api/customers/{customer.id}/detail'
+    assert seeded_client.get(detail, headers=headers).json()['customer']['wechat_uids'] == [uid]
+    # 改昵称后再打开独立窗口，仍按原私信标识回显同一客户。
+    from desktop.customers.wechat_collector.title_match import candidates, contact_uid
+    chats[0].name = '新备注'
+    seeded_db.commit()
+    directory = seeded_client.get('/api/wechat/conversations', headers=auth).json()
+    (current,) = candidates('新备注', directory['items'])
+    assert contact_uid(current) == uid and current['customer_ids'] == [customer.id]
+    assert seeded_client.get(f"/api/wechat/conversations/{current['id']}/customer-cards",
+                             headers=auth).json()['items'] == cards['items']
+
+
 def test_sync_task_replays_lost_response_against_erp(seeded_client, headers, tmp_path):
     from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
     from desktop.customers.wechat_collector.sync_task_reporting import ensure_task, report_item

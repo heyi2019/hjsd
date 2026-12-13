@@ -40,7 +40,7 @@ struct WechatTitle {
                     let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
                     let windows = content.windows.filter(isMain)
                     guard windows.count == 1, let window = windows.first else {
-                        respond("blank")
+                        respond("not_main")
                         continue
                     }
                     chosen = (window, SCContentFilter(desktopIndependentWindow: window))
@@ -55,7 +55,7 @@ struct WechatTitle {
                       let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
                       let width = bounds["Width"], width >= 600, (bounds["Height"] ?? 0) >= 400 else {
                     chosen = nil
-                    respond("blank")
+                    respond("not_main")
                     continue
                 }
                 guard info[kCGWindowSharingState as String] as? Int == 1 else { return respond("hidden") }
@@ -90,12 +90,29 @@ struct WechatTitle {
             guard let bytes = image.dataProvider?.data else { return "blank" }
             let pixels = bytes as Data
             if width == previousWidth && previous == pixels { return result }
-            let blocks = try WechatTitle.recognizeTitle(image, rect)
-            let data = try JSONSerialization.data(withJSONObject: ["width": width, "blocks": blocks])
+            if isSolid(image) {
+                result = "solid"
+            } else {
+                let blocks = try WechatTitle.recognizeTitle(image, rect)
+                let data = try JSONSerialization.data(withJSONObject: ["width": width, "blocks": blocks])
+                result = blocks.isEmpty ? "no_text" : String(decoding: data, as: UTF8.self)
+            }
             previous = pixels
             previousWidth = width
-            result = blocks.isEmpty ? "blank" : String(decoding: data, as: UTF8.self)
             return result
+        }
+
+        // Compare rendered pixels, ignoring row padding and differences in the source bitmap format.
+        private func isSolid(_ image: CGImage) -> Bool {
+            let w = image.width, h = image.height
+            guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                                          bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  let data = context.data else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let pixels = UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt32.self), count: w * h)
+            guard let first = pixels.first else { return false }
+            return pixels.allSatisfy { $0 == first }
         }
     }
 

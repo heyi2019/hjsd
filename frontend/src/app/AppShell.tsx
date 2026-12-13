@@ -22,6 +22,8 @@ import { useAppRoute } from "./useAppRoute";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { VersionUpdateNotice } from "./VersionUpdateNotice";
 
+const ArtworkPage = lazyPage(() => import("../workbench/artwork/ArtworkPage").then(module => ({ default: module.ArtworkPage })));
+
 const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span>;
 
 const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").then(({ UserCenterPage }) => ({ default: UserCenterPage })));
@@ -65,6 +67,8 @@ function SignedInShell() {
   const { displayName, username, dataOwnerKey, can } = useSession();
   const { mode, setMode } = useTheme();
   const item = navigation.find((entry) => entry.key === active);
+  const artworkRoute = active === "workbench" && matchPath("/workbench/artwork/*", location.pathname);
+  const artworkTitle = artworkRoute && (artworkRoute.params["*"]?.split("/")[0] === "describe" ? "AI描述" : "AI作图");
   const timingRootRef = useRef<HTMLElement>(null);
   const initialTiming = useRef(true);
   useLayoutEffect(() => {
@@ -164,8 +168,8 @@ function SignedInShell() {
             <h2 className="ui-page-header__title">经营中心</h2>
           </div>}
           <div className="topbar__title">
-            <span className="app-brand topbar__brand">{brandMark}宜游轩</span>
-            {!mobile && <h1 className="topbar__page-title">{item?.label ?? "工作台"}</h1>}
+            {(!mobile || !artworkTitle) && <span className="app-brand topbar__brand">{brandMark}宜游轩</span>}
+            {(!mobile || artworkTitle) && <h1 className="topbar__page-title">{artworkTitle || item?.label || "工作台"}</h1>}
           </div>
           <Space size="small" className="topbar-actions">
             <div className="theme-switch" role="radiogroup" aria-label="主题切换">
@@ -232,6 +236,9 @@ function SignedInShell() {
           <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
             {[...visited, active].filter((k, i, a) => a.indexOf(k) === i).map((key) => {
               const isActive = key === active;
+              if (isActive && artworkRoute) {
+                return <div key="artwork" ref={pageRef} className="page-slot page-enter"><ArtworkPage /></div>;
+              }
               const PageComponent = key === "workbench" ? WorkbenchPage : PAGES[key];
               if (!PageComponent) return null;
               return (

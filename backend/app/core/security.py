@@ -39,6 +39,10 @@ def configured_role_name(code: str, name: str) -> str:
 OWNER_SCOPE_ORDER: tuple[str, ...] = ("SELF", "TEAM", "ALL")
 OWNER_SCOPES: frozenset[str] = frozenset(OWNER_SCOPE_ORDER)
 
+PERM_ARTWORK_USE = "artwork.use"
+PERM_ARTWORK_VALUE_MANAGE = "artwork.value.manage"
+PERM_ARTWORK_CONFIGURE = "artwork.configure"
+PERM_ARTWORK_USAGE_READ = "artwork.usage.read"
 PERM_WECHAT_READ = "wechat.read"
 PERM_WECHAT_EXPORT = "wechat.export"
 PERM_WECHAT_MANAGE = "wechat.manage"
@@ -74,6 +78,10 @@ PERM_OPTION_SET_MANAGE = "option-set.manage"
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(
     {
+        PERM_ARTWORK_USE,
+        PERM_ARTWORK_VALUE_MANAGE,
+        PERM_ARTWORK_CONFIGURE,
+        PERM_ARTWORK_USAGE_READ,
         PERM_WECHAT_READ,
         PERM_WECHAT_EXPORT,
         PERM_WECHAT_MANAGE,

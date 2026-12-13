@@ -26,6 +26,10 @@ from app.settings.field_definitions.router import router as foundation_router
 from app.business.inventory.router import router as stocks_router
 from app.settings.audit.router import router as audit_router
 from app.business.profit_allocation.router import router as profit_allocation_router
+from app.settings.artwork_configuration import router as artwork_settings_router
+from app.workbench.artwork.executor_router import router as artwork_executor_router
+from app.workbench.artwork.skin_values import router as artwork_values_router
+from app.workbench.artwork.router import router as artwork_router
 from app.workbench.notifications.router import router as notifications_router
 from app.operations.router import router as reporting_router
 from app.finance.router import router as finance_router
@@ -126,13 +130,14 @@ def install_exception_handlers(app: FastAPI) -> None:
         )
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, lifespan=None) -> FastAPI:
     _register_finance_operations()
     settings = settings or get_settings()
     docs_url = "/docs" if settings.is_development else None
     redoc_url = "/redoc" if settings.is_development else None
     openapi_url = "/openapi.json" if settings.is_development else None
     app = FastAPI(
+        lifespan=lifespan,
         title=settings.app_name,
         version=settings.app_version,
         description="宜游轩 ERP 当前实现。",
@@ -186,6 +191,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(stocks_router, prefix=settings.api_prefix)
     app.include_router(reporting_router, prefix=settings.api_prefix)
     app.include_router(profit_allocation_router, prefix=settings.api_prefix)
+    app.include_router(artwork_settings_router, prefix=settings.api_prefix)
+    app.include_router(artwork_executor_router, prefix=settings.api_prefix)
+    app.include_router(artwork_values_router, prefix=settings.api_prefix)
+    app.include_router(artwork_router, prefix=settings.api_prefix)
     app.include_router(notifications_router, prefix=settings.api_prefix)
     app.include_router(audit_router, prefix=settings.api_prefix)
     app.include_router(auth_router, prefix=settings.api_prefix)

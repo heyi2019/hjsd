@@ -275,7 +275,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     {filterCustomerError && <Alert type="error" showIcon message={filterCustomerError} />}
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
     <DataTable<WechatConversation> className="wechat-conversation-records" rowKey="id" rows={rows} loading={loading} page={page} pageSize={pageSize} total={total}
-      onPageChange={(next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); }} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} scroll={mobile ? undefined : {}} columns={wechatConversationColumns({
+      onPageChange={(next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); }} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} scroll={mobile ? undefined : { x: "max-content" }} columns={wechatConversationColumns({
         mobile, selectedConversations, setSelectedConversations, open,
       })} />
     </div>

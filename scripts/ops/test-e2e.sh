@@ -16,5 +16,21 @@ else
   export PYTHONPATH="$ROOT_DIR/backend${PYTHONPATH:+:$PYTHONPATH}"
   export ERP_E2E_PYTHON="$PY"
 fi
+# 每个分片单独分配助手端口，供 Vite 和 Mac GUI 测试子进程共用。
+VITE_E2E_WECHAT_PORT=$("$PY" - <<'PYTHON'
+import os
+import socket
+
+excluded = {28761, int(os.getenv("ERP_E2E_FRONTEND_PORT", "5181")), int(os.getenv("ERP_E2E_BACKEND_PORT", "8124"))}
+while True:
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        port = server.getsockname()[1]
+        if port not in excluded:
+            print(port)
+            break
+PYTHON
+)
+export VITE_E2E_WECHAT_PORT
 cd "$ROOT_DIR/frontend"
 exec "$PY" "$ROOT_DIR/backend/scripts/ephemeral_test_db.py" e2e -- npx playwright test "$@"

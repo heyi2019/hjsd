@@ -39,7 +39,7 @@ sys.path.insert(0, str(ROOT))
 from desktop.customers.wechat_collector import app
 from desktop.customers.wechat_collector import media_collector
 original_bridge = app.WebBridge
-app.WebBridge = lambda identity, dispatch: original_bridge(identity, dispatch, port=int(os.environ.get('ERP_E2E_FRONTEND_PORT', '5181')) + 10000)
+app.WebBridge = lambda identity, dispatch: original_bridge(identity, dispatch, port=int(os.environ['VITE_E2E_WECHAT_PORT']))
 from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
 from desktop.customers.wechat_collector.collector import CollectorError
 from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
@@ -220,6 +220,16 @@ test("同步历史显示持久化的会话范围和失败类别", async ({ page,
   await expect(history).toContainText("同步历史客户");
   await expect(history).toContainText("附件未完成");
   await expect(history).toContainText("已提交 2 条");
+  await page.setViewportSize({ width: 820, height: 900 });
+  const row = history.getByRole("row").filter({ hasText: "同步历史客户" });
+  await expect(row.getByRole("cell").last()).toHaveCSS("white-space", "nowrap");
+  const scroller = history.locator(".ant-table-content");
+  await expect.poll(() => scroller.evaluate((node) => {
+    node.scrollLeft = node.scrollWidth;
+    return node.scrollLeft;
+  })).toBeGreaterThan(0);
+  await scroller.evaluate((node) => { node.scrollLeft = 0; });
+  await row.getByRole("button").click();
   await expect(history).toContainText("synthetic-account");
 });
 
@@ -423,6 +433,15 @@ test("真实私信会话可查看并关联客户", async ({ page, request }) => 
   await expect(page.getByRole("tab", { name: "会话管理" })).toHaveAttribute("aria-selected", "true");
   const row = page.getByRole("row").filter({ hasText: "微信联测私信" });
   await expect(row.getByRole("button", { name: "查看聊天" })).toBeInViewport({ ratio: 1 });
+  const selection = row.getByRole("cell").first();
+  await expect.poll(() => selection.evaluate((cell) => cell.clientWidth)).toBeLessThan(70);
+  await expect(row.getByRole("cell").filter({ hasText: "微信联测私信" })).toHaveCSS("white-space", "nowrap");
+  await page.setViewportSize({ width: 740, height: 980 });
+  const list = page.locator(".wechat-conversation-records .ant-table-content");
+  await expect.poll(() => list.evaluate((node) => {
+    node.scrollLeft = node.scrollWidth;
+    return node.scrollLeft;
+  })).toBeGreaterThan(0);
   await row.locator("summary").click();
   await expect(row.getByText(/来源账号/)).toBeVisible();
   await row.locator("summary").click();
@@ -738,7 +757,7 @@ from scripts.ephemeral_test_db import MARKER, ROOT, validate_owned_database
 sys.path.insert(0, str(ROOT))
 from desktop.customers.wechat_collector import app
 original_bridge = app.WebBridge
-app.WebBridge = lambda identity, dispatch: original_bridge(identity, dispatch, port=int(os.environ.get('ERP_E2E_FRONTEND_PORT', '5181')) + 10000)
+app.WebBridge = lambda identity, dispatch: original_bridge(identity, dispatch, port=int(os.environ['VITE_E2E_WECHAT_PORT']))
 from desktop.customers.wechat_collector.transport import ErpClient
 url = make_url(os.environ['E2E_DATABASE_URL'])
 if os.environ.get('HEIJIN_EPHEMERAL_E2E') != '1' or not validate_owned_database(url.database or '', 'e2e'):

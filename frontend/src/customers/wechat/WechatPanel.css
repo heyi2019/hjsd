@@ -174,21 +174,31 @@
 .wechat-workspace:has(.wechat-directory:not([hidden])) > [aria-label="批量分析任务"] {
   padding: 0;
 }
-.wechat-directory .wechat-conversation-records:not(.ui-datatable--records) .ant-table table {
-  table-layout: fixed !important;
-  width: 100%;
-}
 .wechat-directory .wechat-conversation-records:not(.ui-datatable--records) .ant-table-cell {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  vertical-align: top;
-  padding: 12px 8px;
+  white-space: nowrap;
+  vertical-align: middle;
+  padding: 8px 10px;
+  font: var(--font-caption);
 }
-.wechat-contact { display: grid; gap: 5px; }
+.wechat-directory .wechat-conversation-records .ant-table-thead > tr > th { font: var(--font-table-header); }
+.wechat-contact { display: flex; align-items: center; gap: 10px; }
+.wechat-contact .ant-typography { font: inherit; }
 .wechat-insight summary { color: var(--color-primary-text); cursor: pointer; list-style: none; }
 .wechat-insight summary::after { content: " ▾"; }
 .wechat-insight details[open] summary::after { content: " ▴"; }
-.wechat-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--color-text-primary); margin-bottom: 6px; }
-.wechat-insight details[open] .wechat-preview { display: block; }
+.wechat-preview { display: inline-block; max-width: 22em; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); margin-right: 10px; }
+.wechat-insight details[open] { width: 30em; white-space: normal; overflow-wrap: anywhere; }
+.wechat-insight details[open] .wechat-preview { display: block; max-width: none; white-space: normal; }
 .wechat-insight details[open] > strong { display: block; margin-top: 8px; }
 .wechat-insight details[open] .wechat-conversation-records__text-content { max-height: none; }
+
+.wechat-task-history .ant-table-thead > tr > th { font: var(--font-table-header); }
+.wechat-task-history .ant-table-tbody > tr > td,
+.wechat-task-history .ant-table-cell .ant-typography { font: var(--font-caption); }
+.wechat-task-history > .ant-typography-secondary,
+.wechat-task-history .ant-table-cell .ant-typography-secondary,
+.wechat-task-history .wechat-sync-history__detail { font: var(--font-caption-2); }
+.wechat-task-history,
+.wechat-task-history .ui-table-wrap { min-width: 0; max-width: 100%; }
+.wechat-task-history .ant-table .ant-table-cell { white-space: nowrap; }
+.wechat-sync-history__detail { display: flex; gap: 20px; width: max-content; white-space: nowrap; }

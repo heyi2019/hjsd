@@ -18,7 +18,7 @@ export function wechatConversationColumns({ mobile, selectedConversations, setSe
   const customers = (row: WechatConversation) => row.customer_ids.length ? `已关联 ${row.customer_ids.length} 位客户` : "待关联";
   const lastMessage = (row: WechatConversation) => row.last_message_at != null ? new Date(row.last_message_at * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) : "无消息";
   const business = (row: WechatConversation) => row.latest_analysis ? row.latest_analysis.business_types.map((value) => row.latest_analysis?.business_type_labels?.[value] ?? BUSINESS_LABELS[value] ?? value).join("、") || "待确认" : "待分析";
-  const intention = (row: WechatConversation) => row.latest_analysis ? <Space direction="vertical" size={0}><span>{INTENTION_LABELS[row.latest_analysis.intention] ?? row.latest_analysis.intention}</span>{row.latest_analysis.has_new_messages && <Typography.Text type="warning">有新消息待分析</Typography.Text>}{row.latest_analysis.has_updated_recognition && <Typography.Text type="warning">识别结果可能已更新，请核对分析</Typography.Text>}</Space> : "—";
+  const intention = (row: WechatConversation) => row.latest_analysis ? <Space direction={mobile ? "vertical" : "horizontal"} size={mobile ? 0 : 8}><span>{INTENTION_LABELS[row.latest_analysis.intention] ?? row.latest_analysis.intention}</span>{row.latest_analysis.has_new_messages && <Typography.Text type="warning">有新消息待分析</Typography.Text>}{row.latest_analysis.has_updated_recognition && <Typography.Text type="warning">识别结果可能已更新，请核对分析</Typography.Text>}</Space> : "—";
   const followup = (row: WechatConversation) => row.latest_followup ? row.latest_followup.status_label ?? row.latest_followup.status_code ?? "未设置状态" : "未记录";
   const summary = (row: WechatConversation) => <div className="wechat-conversation-records__text-content" tabIndex={0} aria-label="AI 分析摘要">{row.latest_analysis?.summary || "—"}</div>;
   const manual = (row: WechatConversation) => <div className="wechat-conversation-records__text-content" tabIndex={0} aria-label="人工判断">{row.latest_manual_confirmation ? <Space direction="vertical" size={0}><Typography.Text type="secondary">{row.latest_manual_confirmation.is_latest_analysis ? "最新分析已确认" : "历史人工确认"}</Typography.Text><span>{row.latest_manual_confirmation.summary}</span><Typography.Text type="secondary">{row.latest_manual_confirmation.confirmed_by} · {row.latest_manual_confirmation.confirmed_at.replace("T", " ")}</Typography.Text></Space> : "未确认"}</div>;
@@ -43,13 +43,13 @@ export function wechatConversationColumns({ mobile, selectedConversations, setSe
       { title: "分析时间", key: "analyzed_at", className: "ui-col-mobile-hide", render: (_, row) => analyzedAt(row) },
       { title: "操作", key: "action", render: (_, row) => action(row) },
     ] : [
-      { title: "选择", key: "select", width: 58, render: (_, row) => selectRow(row) },
-      { title: "会话与客户", key: "name", width: "28%", render: (_, row) => <div className="wechat-contact">
+      { title: "选择", key: "select", width: 54, align: "center", render: (_, row) => selectRow(row) },
+      { title: "会话与客户", key: "name", render: (_, row) => <div className="wechat-contact">
         <strong>{row.name}</strong>
         <span>{row.kind === "GROUP" ? "交易群" : "私信"} · <span>{customers(row)}</span></span>
         <span>{lastMessage(row)}</span>
       </div> },
-      { title: "意向与跟进", key: "intention", width: "21%", render: (_, row) => <div className="wechat-contact">
+      { title: "意向与跟进", key: "intention", render: (_, row) => <div className="wechat-contact">
         {intention(row)}
         <span>{business(row)}</span>
         <span>跟进 · <span>{followup(row)}</span></span>
@@ -64,6 +64,6 @@ export function wechatConversationColumns({ mobile, selectedConversations, setSe
           <strong>建议跟进</strong>{advice(row)}
         </details>
       </div> },
-      { title: "操作", key: "action", width: 112, render: (_, row) => action(row) },
+      { title: "操作", key: "action", width: 112, fixed: "right", render: (_, row) => action(row) },
     ];
 }

@@ -1,4 +1,4 @@
-import { HelpHint, PermissionButton } from "@/shared/ui";
+import { DataTable, HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -6,6 +6,17 @@ import { wechatApi, type WechatBatch } from "../../shared/api/wechat.api";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+
+const ITEM_STATUS: Record<string, string> = {
+  COMPLETE: "完成", SKIPPED: "无变化，未调用模型", STALE: "内容已变化，请重新发起",
+  FAILED: "失败", SYNTHESIZING: "综合分析中", PENDING: "待处理", RUNNING: "处理中",
+};
+
+function batchStatus(task: WechatBatch) {
+  if (task.status === "COMPLETE") return "已完成";
+  if (task.status !== "PARTIAL") return "处理中";
+  return task.items.some((item) => item.status === "STALE") ? "部分未完成" : "部分失败";
+}
 
 export function WechatBatchAnalysis({ conversationIds, enabled, onComplete, view = "all", onStarted }: { view?: "selection" | "tasks" | "all"; onStarted?: () => void; conversationIds: number[]; enabled: boolean; onComplete?: () => void }) {
   const [tasks, setTasks] = useState<WechatBatch[]>([]); const [error, setError] = useState("");
@@ -51,16 +62,43 @@ export function WechatBatchAnalysis({ conversationIds, enabled, onComplete, view
     await action.run(async () => { const task = await wechatApi.batchCreate([...conversationIds].sort((a, b) => a - b), draft.get().key); draft.reset(); if (!session.isCurrent(token)) return; update(task); onStarted?.(); await process(task, false, token); });
   };
   const resume = async (task: WechatBatch) => { const token = session.current(); await action.run(() => process(task, task.status === "PARTIAL", token)); };
-  return <section className="ui-stack" aria-label="批量分析任务">
+  const rows = view === "selection" ? [] : tasks.flatMap((task) =>
+    (task.items.length ? task.items : [null]).map((item, index) => ({
+      key: `${task.id}-${item?.conversation_id ?? "empty"}`, task, item,
+      rowSpan: index === 0 ? Math.max(1, task.items.length) : 0,
+    })),
+  );
+  const taskCell = ({ rowSpan }: (typeof rows)[number]) => ({ rowSpan });
+  return <section className="ui-stack wechat-task-history" aria-label="批量分析任务">
     {view === "tasks" ? <strong>批量分析任务</strong> : <Space wrap>{view === "all" && <Typography.Text>已选 {conversationIds.length} 个会话</Typography.Text>}<PermissionButton permission="wechat.manage" disabled={!conversationIds.length || conversationIds.length > 1000} loading={action.pending} onClick={() => void start()}>批量分析所选会话</PermissionButton><HelpHint label="批量分析">将所选会话内容发送 DeepSeek，可能产生费用；任务可中断后继续。关闭自动分析时仍可手动发起或继续批量分析。</HelpHint></Space>}
     {!enabled && <Typography.Text type="secondary">自动分析已关闭</Typography.Text>}
     {error && <Alert type="error" showIcon message={error} />}{action.error && <Alert type="error" showIcon message={action.error.message} />}{pageAction.error && <Alert type="error" showIcon message={pageAction.error.message} />}
     {view !== "selection" && <>
     {view === "tasks" && !tasks.length && !error && <Typography.Text type="secondary">暂无批量分析任务</Typography.Text>}
-    {tasks.map((task) => <div key={task.id}><Typography.Text strong>任务 {task.id}：{task.status === "COMPLETE" ? "已完成" : task.status === "PARTIAL" ? (task.items.some((item) => item.status === "STALE") ? "部分未完成" : "部分失败") : "处理中"}</Typography.Text>
-      {task.items.map((item) => <div key={item.conversation_id}>会话 {item.conversation_id}：已处理 {item.processed} / {item.total}（{item.status === "COMPLETE" ? "完成" : item.status === "SKIPPED" ? "无变化，未调用模型" : item.status === "STALE" ? "内容已变化，请重新发起" : item.status === "FAILED" ? "失败" : item.status === "SYNTHESIZING" ? "综合分析中" : "待处理"}）</div>)}
-      {(task.status !== "COMPLETE" && (task.status !== "PARTIAL" || task.items.some((item) => item.status === "FAILED"))) && <PermissionButton permission="wechat.manage" loading={action.pending} onClick={() => void resume(task)}>{task.status === "PARTIAL" ? "重试失败项" : "继续处理"}</PermissionButton>}
-    </div>)}
+    {rows.length > 0 && <DataTable<(typeof rows)[number]>
+      rows={rows} rowKey="key" page={1} pageSize={rows.length} total={rows.length}
+      pagination={false} onPageChange={() => {}} scroll={{ x: "max-content" }}
+      columns={[
+        { key: "task", title: "任务状态", onCell: taskCell, render: (_, { task, rowSpan }) => rowSpan ? (
+          <Typography.Text strong type={task.status === "COMPLETE" ? "success" : task.status === "PARTIAL" ? "warning" : undefined}>
+            任务 {task.id}：{batchStatus(task)}
+          </Typography.Text>
+        ) : null },
+        { key: "chat", title: "会话", render: (_, { item }) => item ? `会话 ${item.conversation_id}` : "暂无会话" },
+        { key: "progress", title: "处理进度", render: (_, { item }) => item ? `已处理 ${item.processed} / ${item.total}` : "—" },
+        { key: "result", title: "分析结果", render: (_, { item }) => item ? (
+          <Typography.Text type={item.status === "FAILED" ? "danger" : item.status === "STALE" ? "warning" : undefined}>
+            {ITEM_STATUS[item.status] ?? item.status}
+          </Typography.Text>
+        ) : "—" },
+        { key: "action", title: "操作", onCell: taskCell, render: (_, { task, rowSpan }) => {
+          if (!rowSpan || task.status === "COMPLETE" || (task.status === "PARTIAL" && !task.items.some((item) => item.status === "FAILED"))) return null;
+          return <PermissionButton permission="wechat.manage" loading={action.pending} onClick={() => void resume(task)}>
+            {task.status === "PARTIAL" ? "重试失败项" : "继续处理"}
+          </PermissionButton>;
+        } },
+      ]}
+    />}
     {nextBeforeId !== null && <PermissionButton permission="wechat.read" loading={pageAction.pending} onClick={() => void loadMore()}>加载更早任务</PermissionButton>}
     </>}
   </section>;

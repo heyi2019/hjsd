@@ -1,4 +1,4 @@
-import { PermissionButton } from "@/shared/ui";
+import { DataTable, PermissionButton } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -24,17 +24,54 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
     finally { if (request.isCurrent(token)) setLoading(false); }
   }, [page, request]);
   useEffect(() => { if (open) void load(); else request.invalidate(); }, [open, load, request]);
-  return <section className="ui-stack" aria-label="同步历史">
+  const rows = (tasks ?? []).flatMap((task) => {
+    const owner = employees.find((employee) => employee.id === task.owner_id)?.display_name ?? `员工 #${task.owner_id}`;
+    return (task.items.length ? task.items : [null]).map((item) => ({
+      key: `${task.id}-${item?.id ?? "empty"}`, task, owner, item,
+    }));
+  });
+  return <section className="ui-stack wechat-task-history" aria-label="同步历史">
     <Space wrap><PermissionButton permission="wechat.read" onClick={() => setOpen((value) => !value)}>{open ? "收起同步历史" : "查看同步历史"}</PermissionButton>
       {open && <PermissionButton permission="wechat.read" loading={loading} onClick={() => void load()}>刷新同步历史</PermissionButton>}</Space>
     {open && <>
       <Typography.Text type="secondary">提交数量包含重复同步；时间范围以本机实际读取为准。</Typography.Text>
       {error && <Alert type="error" showIcon message={error} />}
-      {tasks?.length === 0 && <Typography.Text>暂无同步任务。</Typography.Text>}
-      {tasks?.map((task) => <div key={task.id}>
-        <Typography.Text strong>任务 {task.id} · {STATUS[task.status] ?? task.status} · {employees.find((employee) => employee.id === task.owner_id)?.display_name ?? `员工 #${task.owner_id}`} · 账号 {task.account} · 设备 {task.device_id} · 发起于 {task.created_at.replace("T", " ")}</Typography.Text>
-        {task.items.map((item) => <div key={item.id}>{item.name}（{item.kind === "GROUP" ? "群聊" : "私信"}）：{STATUS[item.status] ?? item.status}；{item.requested_since} 至 {new Date(item.requested_until).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}；已提交 {item.submitted_count} 条；{item.first_message_at === null ? (item.status === "COMPLETE" ? "未读取到消息" : "消息时间未知") : `消息时间 ${time(item.first_message_at)} 至 ${time(item.last_message_at)}`}{item.error_code ? `；${ERRORS[item.error_code] ?? item.error_code}` : ""}</div>)}
-      </div>)}
+      {!error && <DataTable<(typeof rows)[number]>
+        rows={rows} rowKey="key" loading={loading} emptyText="暂无同步任务。"
+        page={1} pageSize={Math.max(1, rows.length)} total={rows.length} pagination={false}
+        onPageChange={() => {}} scroll={{ x: "max-content" }}
+        expandable={{
+          expandedRowRender: ({ task, item }) => <div className="wechat-sync-history__detail">
+            <div>任务 {task.id} · {STATUS[task.status] ?? task.status} · 发起于 {task.created_at.replace("T", " ")}</div>
+            {item && <div>同步范围：{item.requested_since} 至 {new Date(item.requested_until).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}</div>}
+            <div>账号：{task.account}</div>
+            <div>设备：{task.device_id}</div>
+          </div>,
+        }}
+        columns={[
+          { key: "task", title: "任务", render: (_, { task, owner }) => <>
+            <strong>#{task.id}</strong> <Typography.Text type="secondary">{owner}</Typography.Text>
+          </> },
+          { key: "chat", title: "会话", render: (_, { item }) => item ? <>
+            <strong>{item.name}</strong> <Typography.Text type="secondary">{item.kind === "GROUP" ? "群聊" : "私信"}</Typography.Text>
+          </> : "暂无会话" },
+          { key: "status", title: "同步状态", render: (_, { task, item }) => {
+            const status = item?.status ?? task.status;
+            return <>
+              <Typography.Text type={status === "COMPLETE" ? "success" : status === "FAILED" ? "danger" : status === "PARTIAL" ? "warning" : undefined}>
+                {STATUS[status] ?? status}
+              </Typography.Text>
+              {item?.error_code && <span> · {ERRORS[item.error_code] ?? item.error_code}</span>}
+            </>;
+          } },
+          { key: "count", title: "提交数量", align: "right", render: (_, { item }) => item ? `已提交 ${item.submitted_count} 条` : "—" },
+          { key: "messages", title: "消息时间范围", render: (_, { item }) => {
+            if (!item) return "—";
+            if (item.first_message_at === null) return item.status === "COMPLETE" ? "未读取到消息" : "消息时间未知";
+            return `${time(item.first_message_at)} 至 ${time(item.last_message_at)}`;
+          } },
+        ]}
+      />}
       <Space><PermissionButton permission="wechat.read" disabled={loading || page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>上一页</PermissionButton>
         <Typography.Text>第 {page + 1} 页</Typography.Text><PermissionButton permission="wechat.read" disabled={loading || !tasks || tasks.length < PAGE_SIZE} onClick={() => setPage((value) => value + 1)}>下一页</PermissionButton></Space>
     </>}

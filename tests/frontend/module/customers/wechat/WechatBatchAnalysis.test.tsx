@@ -95,6 +95,8 @@ it("跳过无变化会话并提示内容变化的任务需重新发起", async (
   ] } as never);
   renderLight(<WechatBatchAnalysis conversationIds={[3]} enabled />, { user: "admin" });
   expect(await screen.findByText(/无变化，未调用模型/)).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "处理进度" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: /部分未完成/ })).toBeInTheDocument();
   expect(screen.getByText(/内容已变化，请重新发起/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "重试失败项" })).not.toBeInTheDocument();
 });
@@ -107,6 +109,7 @@ it("一次恢复任务中的多个失败会话", async () => {
     .mockResolvedValueOnce({ id: 12, status: "PARTIAL", items: [item(1, "COMPLETE"), item(2, "FAILED")] } as never)
     .mockResolvedValueOnce({ id: 12, status: "COMPLETE", items: [item(1, "COMPLETE"), item(2, "COMPLETE")] } as never);
   renderLight(<WechatBatchAnalysis conversationIds={[]} enabled />, { user: "admin" });
+  expect(await screen.findByRole("cell", { name: /任务 12：部分失败/ })).toHaveAttribute("rowspan", "2");
   fireEvent.click(await screen.findByRole("button", { name: "重试失败项" }));
   expect(await screen.findByText(/任务 12：已完成/)).toBeInTheDocument();
   expect(wechatApi.batchProcess).toHaveBeenCalledTimes(2);

@@ -13,7 +13,12 @@ it("按员工展示同步范围、消息数量和附件失败状态", async () =
   renderLight(<WechatSyncHistory employees={[{ id: 7, display_name: "员工甲" }]} />, { user: "viewer" });
   fireEvent.click(screen.getByRole("button", { name: "查看同步历史" }));
   expect(await screen.findByText(/员工甲/)).toBeInTheDocument();
-  expect(screen.getByText(/测试客户/)).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "同步状态" })).toBeInTheDocument();
+  const row = screen.getByRole("row", { name: /测试客户/ });
+  expect(screen.queryByText(/device-test/)).not.toBeInTheDocument();
+  fireEvent.click(row.querySelector("button")!);
+  expect(await screen.findByText(/device-test/)).toBeInTheDocument();
+  expect(screen.getByText(/2026-12-01/)).toBeInTheDocument();
   expect(screen.getByText(/附件未完成/)).toBeInTheDocument();
   expect(screen.getByText(/已提交 2 条/)).toBeInTheDocument();
   expect(wechatApi.syncTaskList).toHaveBeenCalledWith({ limit: 10, offset: 0 });

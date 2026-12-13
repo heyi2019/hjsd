@@ -76,6 +76,28 @@ def test_party_source_required_follows_configuration(seeded_client, seeded_db, h
         "counterparty_input" if order_type == "TH" else "customer_input": party}
     missing = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
     assert missing.status_code == 422, missing.text
+    if order_type == "TH":
+        from app.customers.counterparty.counterparties import create_counterparty
+
+        supplier = create_counterparty(seeded_db, display_name="历史同行", type="PEER", actor="pytest")
+        seeded_db.commit()
+        selected = {**payload, "counterparty_input": {
+            **party, "display_name": supplier.display_name, "resolution": {"action": "USE", "record_id": supplier.id},
+        }}
+        reused = seeded_client.post("/api/orders", json=selected, headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert reused.status_code == 201, reused.text
+        field.required_when = {"field": "trade_date", "op": "filled"}
+        seeded_db.commit()
+        linked = seeded_client.post("/api/orders", json={
+            "order_type": "TH", "trade_date": D.isoformat(),
+            "counterparty_roles": [{"counterparty_id": supplier.id, "role": "PEER"}],
+        }, headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert linked.status_code == 201, linked.text
+        seeded_db.refresh(supplier)
+        assert supplier.source is None
+        conditional = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert conditional.status_code == 422 and conditional.json()["details"]["field_key"] == key
+        field.required_when = None
     field.required = False
     seeded_db.commit()
     saved = seeded_client.post("/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex})

@@ -88,11 +88,21 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
         party = db.get(Counterparty if normalized_order_type == "TH" else Customer, party_id)
         if party is not None:
             form_context[source_key] = party.source
+        # 直接关联或明确选用已有同行时保留档案原值，其他字段仍可依赖真实来源。
+        draft = payload.counterparty_input
+        existing_supplier = normalized_order_type == "TH" and (
+            any(role.role == "PEER" and role.counterparty_id == party_id for role in payload.counterparty_roles)
+            or (party_id == counterparty_id and draft is not None
+                and draft.resolution is not None and draft.resolution.action == "USE")
+        )
+        if existing_supplier:
+            form_context["_existing_supplier"] = True
         source_field = db.scalar(select(OrderFormField).where(
             OrderFormField.order_type_code == normalized_order_type, OrderFormField.field_key == source_key))
         context = {**(payload.account_snapshot.model_dump(exclude_none=True) if payload.account_snapshot else {}),
                    **(payload.form_extra or {}), **form_context}
-        if source_field and source_field.is_active and field_is_required(source_field, context) and not has_field_value(form_context.get(source_key)):
+        if (not existing_supplier and source_field and source_field.is_active
+                and field_is_required(source_field, context) and not has_field_value(form_context.get(source_key))):
             raise Validation(f"字段 {source_field.label} 必填", details={"field_key": source_key})
     order = create_order(
         db,

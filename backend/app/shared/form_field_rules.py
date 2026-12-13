@@ -269,6 +269,8 @@ def validate_form_extra(
         )
     ))
     for definition in preset_conditional:
+        if scope == "TH" and definition.field_key == "supplier_source" and (context or {}).get("_existing_supplier"):
+            continue
         condition = definition.required_when
         if not (isinstance(condition, Mapping) and condition.get("field")):
             continue

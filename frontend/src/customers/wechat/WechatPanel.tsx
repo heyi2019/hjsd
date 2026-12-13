@@ -213,7 +213,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
 
   const moreFilterCount = [kind, ownerId, customerId, linked, businessType, followupState, followupStatus, messagePeriod].filter((value) => value !== undefined && value !== null).length;
 
-  return <section className="ui-stack" aria-label="微信线索">
+  return <section className="ui-stack" aria-label="AI获客分析">
     {active && can("wechat.read") && can("wechat.manage") && (mobile
       ? <Alert type="info" showIcon message="请在电脑端（PC）连接微信并获取聊天记录，手机端可查看已同步的会话。" />
       : <WechatCollectorControls onComplete={() => void load()} onSenderNamesChange={setSenderNames} senderLookup={senderLookup} />)}

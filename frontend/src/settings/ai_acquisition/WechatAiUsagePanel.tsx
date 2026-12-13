@@ -55,7 +55,7 @@ export function WechatAiUsagePanel() {
         expandedRowKeys: expandedRows,
         expandedRowRender: (item) => <div className="wechat-ai-usage-details">{item.attempts?.map((attempt) => <div key={attempt.id}>{attempt.created_at.replace("T", " ")} · {labels[attempt.operation] ?? attempt.operation} · {attempt.model} · {attempt.tokens ? `${number(attempt.tokens.total)} Token` : "用量待核对"} · {attempt.estimated_yuan != null ? `预估 ${money(attempt.estimated_yuan)}` : "费用待核对"}</div>)}</div>,
       }} columns={[
-        { title: "项目", key: "project", fixed: "left", render: (_, item) => item.project === "FINDER" ? "AI 找号" : "AI 获客分析" },
+        { title: "项目", key: "project", fixed: "left", render: (_, item) => item.project === "FINDER" ? "AI 找号" : "AI获客分析" },
         { title: "操作人", key: "actor", render: (_, item) => item.actor_name ?? "未知" },
         { title: "操作时间", key: "time", render: (_, item) => item.created_at.replace("T", " ") },
         { title: "任务", key: "task", render: (_, item) => item.batch_id != null ? `任务 ${item.batch_id}` : labels[item.operation] ?? item.operation },

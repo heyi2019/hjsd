@@ -19,7 +19,7 @@ it("显示已记录用量、估算费用和待核对的调用", async () => {
   expect(screen.getByText(/已计量预估 ¥0\.01/)).toBeInTheDocument();
   expect(screen.getByText(/1 次调用待核对/)).toBeInTheDocument();
   expect(screen.getByText(/任务 9/)).toBeInTheDocument();
-  expect(screen.getByRole("cell", { name: "AI 获客分析" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "AI获客分析" })).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "何一" })).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "2026-12-11 12:00:00" })).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "2 次" })).toBeInTheDocument();

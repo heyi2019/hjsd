@@ -1004,6 +1004,13 @@ Running 3 tests using 2 workers
     plan = {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': ['scripts/ops/local_release.py'], 'reason': '关键路径'}
     production = {'commit': base, 'version': '1.4.2'}
     evidence = module.resume_evidence(report, log, current, '1.4.3', production)
+    original_log = log.read_text()
+    log.write_text(original_log.replace("3617 passed in", "3617 passed, 36 subtests passed in"))
+    assert module.resume_evidence(report, log, current, '1.4.3', production)['commit'] == previous
+    log.write_text(original_log.replace("3617 passed in", "3617 passed, 1 subtest failed in"))
+    with pytest.raises(ValueError, match="缺少完整前后端测试结果"):
+        module.resume_evidence(report, log, current, '1.4.3', production)
+    log.write_text(original_log)
     assert evidence['commit'] == previous
     assert evidence['e2e_paths'] == ['tests/e2e/cross/orders-lifecycle.spec.ts', 'tests/e2e/system/visual.spec.ts']
     resumed = {**plan, 'resume': evidence}

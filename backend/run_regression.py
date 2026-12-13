@@ -252,6 +252,7 @@ GROUPS = {
         "tests/backend/integration/settings/options/test_option_sets_api.py",
         "tests/backend/integration/settings/options/test_business_dictionary_contract.py",
         "tests/backend/integration/settings/test_ai_configuration.py",
+        "tests/backend/integration/settings/ai_training/test_ai_training.py",
         "tests/backend/integration/settings/test_openai_network_authorization.py",
         "tests/backend/integration/settings/options/test_option_sets_concurrency.py",
         "tests/backend/unit/settings/test_product_account_fields.py",

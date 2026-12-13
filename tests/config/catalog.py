@@ -194,6 +194,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_option_sets_api.py": "F04",
     "test_business_dictionary_contract.py": "F04",
     "test_ai_configuration.py": "F04",
+    "test_ai_training.py": "F04",
     "test_openai_network_authorization.py": "A01",
     "test_option_sets_concurrency.py": "F04",
     "test_order_customer_source_fixtures.py": "C03",

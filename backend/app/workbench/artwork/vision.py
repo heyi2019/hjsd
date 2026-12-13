@@ -31,8 +31,13 @@ def invoke(config, key, stage, body, report):
     request = Request(endpoint, data=payload, headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
     report(call, stage, model, "PENDING", {})
     try:
-        with build_opener(NoRedirect).open(request, timeout=100) as response:
+        direct = build_opener(NoRedirect).open
+        route = config.get("open_model")
+        with (route(request, direct, timeout=100) if route else direct(request, timeout=100)) as response:
             result = json.loads(response.read(30 * 1024 * 1024))
+    except ServiceError:
+        report(call, stage, model, "FAILED", {})
+        raise
     except HTTPError as e:
         report(call, stage, model, "FAILED" if e.code < 500 else "UNKNOWN", {})
         raise ServiceError({401: "模型密钥无效", 402: "模型额度不足", 403: "模型服务拒绝访问",

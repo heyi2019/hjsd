@@ -10,6 +10,7 @@ from desktop.customers.wechat_collector.collector import Collector, CollectorErr
 from desktop.customers.wechat_collector.reply_window import ReplyWindow
 from desktop.customers.wechat_collector.analysis import run_batch_analysis, resume_batch_analysis
 from desktop.customers.wechat_collector.drafts import DraftStore
+from desktop.customers.wechat_collector.openai_network import OpenAINetwork, preference
 from desktop.customers.wechat_collector.transport import ErpClient, run_wxkit
 from desktop.customers.wechat_collector.secure_store import SecureVault
 from desktop.customers.wechat_collector.login_session import remember_login, restore_login, server_from_launch
@@ -45,6 +46,7 @@ class Application(tk.Tk):
         self.events = queue.Queue()
         self.client = None
         self.web_bridge = None
+        self.openai_network = None
         self.web_controller = None
         self.accounts = []
         self.sessions = []
@@ -118,7 +120,33 @@ class Application(tk.Tk):
             server, self.pending_launch_server = self.pending_launch_server, None
             self.apply_launch_server(server)
 
+    def set_network(self, client, enabled=None):
+        if self.openai_network:
+            self.openai_network.stop.set()
+            self.openai_network = None
+        self.network_enabled.set(False)
+        self.network_status.set("")
+        if client is None or not client.draft_scope:
+            self.network_toggle.configure(state="disabled")
+            return
+        self.network_toggle.configure(state="normal")
+        try:
+            identity = preference(client, enabled)
+        except (OSError, CollectorError):
+            self.network_status.set("本机授权设置读写失败")
+            return
+        if identity:
+            self.network_enabled.set(True)
+            network = self.openai_network = OpenAINetwork(client, identity)
+
+            def refresh():
+                if self.openai_network is network:
+                    self.network_status.set(network.status)
+                    self.after(1000, refresh)
+            refresh()
+
     def stop_web_bridge(self):
+        self.set_network(None)
         if self.web_controller:
             self.web_controller.close()
         if self.web_bridge:
@@ -189,6 +217,7 @@ class Application(tk.Tk):
             self.web_bridge = WebBridge(BridgeIdentity(client, username), dispatch)
             self.web_controller = controller
             self.web_bridge.start()
+            self.set_network(client)
         except OSError:
             self.web_bridge = None
             self.web_controller = None
@@ -215,6 +244,15 @@ class Application(tk.Tk):
         self.login_controls = ttk.Frame(frame); self.login_controls.pack(fill='x', pady=(8, 2))
         self.web_login_button = ttk.Button(self.login_controls, text='使用 ERP 网页登录', command=self.web_login); self.web_login_button.pack(side='left')
         self.logout_button = ttk.Button(self.login_controls, text='退出登录', command=self.logout); self.logout_button.pack(side='left', padx=5)
+        network = ttk.Frame(frame)
+        network.pack(fill="x", pady=3)
+        self.network_enabled = tk.BooleanVar(value=False)
+        self.network_status = tk.StringVar()
+        self.network_toggle = ttk.Checkbutton(network, text="允许 ERP 经本机网络连接 OpenAI（仅加密流量）",
+                                              state="disabled", variable=self.network_enabled,
+                                              command=lambda: self.set_network(self.client, self.network_enabled.get()))
+        self.network_toggle.pack(side="left")
+        ttk.Label(network, textvariable=self.network_status).pack(side="left", padx=8)
         controls = ttk.Frame(frame); controls.pack(fill='x', pady=(2, 8))
         self.account_button = ttk.Button(controls, text='读取微信账号', command=self.load_accounts); self.account_button.pack(side='left', padx=5)
         self.account = ttk.Combobox(controls, state='readonly', width=28); self.account.pack(side='left', padx=5)

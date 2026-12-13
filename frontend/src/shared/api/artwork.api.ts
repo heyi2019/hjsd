@@ -70,3 +70,9 @@ export async function saveSkin(row: SkinValue) {
   const { revision, ...values } = row;
   await api.put("/artwork/skin-values", { ...values, expected_revision: revision });
 }
+
+export interface OpenAINetwork {
+  revision: number;
+  mode: "AUTO" | "CLOUD" | "DEVICE";
+  devices: { id: string; name: string; approved: boolean; online: boolean }[];
+}

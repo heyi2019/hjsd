@@ -31,6 +31,7 @@ from app.settings.field_definitions.catalog_seed import accounting_attribute_opt
 from app.settings.options import schemas
 from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
 from app.settings.ai_model_selection import SELECTION_CODE
+from app.shared.openai_network import CODE as OPENAI_NETWORK_CODE
 from app.settings.ai_configuration import CODE as AI_CONFIGURATION_CODE
 from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE as AI_SEARCH_CONFIGURATION_CODE
 from app.shared.fixed_option_codes import AI_FINDER_INTERNAL_CODES, WECHAT_INTERNAL_CODES, WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
@@ -92,7 +93,7 @@ def _audit_snapshot(row: OptionSet) -> dict:
 
 
 def _locked_option_set(db: Session, code: str) -> OptionSet:
-    if code in AI_FINDER_INTERNAL_CODES or code in WECHAT_INTERNAL_CODES or code in {AI_CONFIGURATION_CODE, SELECTION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
+    if code in AI_FINDER_INTERNAL_CODES or code in WECHAT_INTERNAL_CODES or code in {AI_CONFIGURATION_CODE, OPENAI_NETWORK_CODE, SELECTION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
         raise Validation("AI 配置请通过专用接口维护")
     db.flush()
     row = db.scalar(select(OptionSet).where(OptionSet.code == code)
@@ -109,7 +110,7 @@ def create_option_set(
     user: CurrentUser = _write_access,
 ) -> schemas.OptionSetOut:
     _check_wechat_followup_settings_access(payload.code, user)
-    if payload.code in AI_FINDER_INTERNAL_CODES or payload.code in WECHAT_INTERNAL_CODES or payload.code in {BUSINESS_DICTIONARY_TEXT, AI_CONFIGURATION_CODE, SELECTION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
+    if payload.code in AI_FINDER_INTERNAL_CODES or payload.code in WECHAT_INTERNAL_CODES or payload.code in {BUSINESS_DICTIONARY_TEXT, AI_CONFIGURATION_CODE, OPENAI_NETWORK_CODE, SELECTION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
         raise Validation("业务字典说明请通过专用入口维护")
     if payload.code == COMPANY_PROFIT_CODE:
         raise Validation("请通过公司分润设置修改")

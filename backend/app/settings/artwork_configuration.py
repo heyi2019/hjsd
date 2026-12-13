@@ -23,9 +23,11 @@ from app.settings.ai_model_selection import (
     catalog, describe_selection, disabled_models, model_key, resolve, save_version, selection, set_model_enabled,
 )
 from app.settings.auth.session import require_permissions
+from app.settings.openai_network import router as network_router
 from app.shared.audit import record_audit
 
 router = APIRouter(prefix="/artwork-settings", tags=["AI作图配置"])
+router.include_router(network_router)
 DB = Annotated[Session, Depends(get_db)]
 Manager = Annotated[CurrentUser, require_permissions(PERM_OPTION_SET_MANAGE, PERM_ARTWORK_CONFIGURE)]
 Reader = Annotated[CurrentUser, require_permissions(PERM_OPTION_SET_MANAGE, PERM_ARTWORK_USAGE_READ)]

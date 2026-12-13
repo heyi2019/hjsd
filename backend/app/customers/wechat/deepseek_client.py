@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from urllib.request import HTTPSHandler, ProxyHandler, build_opener
 
+from app.shared.openai_network import open_model
+
 
 _context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 _context.load_default_certs()
@@ -29,7 +31,9 @@ class AnalysisError(ValueError):
 
 
 def request_model(request, open_request):
-    if open_request is None: open_request = _OPENER.open
+    if open_request is None:
+        def open_request(req, timeout):
+            return open_model(req, _OPENER.open, timeout=timeout)
     observer = _usage_observer.get()
     if observer: observer('start', None)
     try:

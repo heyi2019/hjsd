@@ -27,6 +27,7 @@ from app.business.inventory.router import router as stocks_router
 from app.settings.audit.router import router as audit_router
 from app.business.profit_allocation.router import router as profit_allocation_router
 from app.settings.artwork_configuration import router as artwork_settings_router
+from app.settings.openai_network import assistant_router as openai_assistant_router
 from app.workbench.artwork.executor_router import router as artwork_executor_router
 from app.workbench.artwork.skin_values import router as artwork_values_router
 from app.workbench.artwork.router import router as artwork_router
@@ -192,6 +193,7 @@ def create_app(settings: Settings | None = None, *, lifespan=None) -> FastAPI:
     app.include_router(reporting_router, prefix=settings.api_prefix)
     app.include_router(profit_allocation_router, prefix=settings.api_prefix)
     app.include_router(artwork_settings_router, prefix=settings.api_prefix)
+    app.include_router(openai_assistant_router, prefix=settings.api_prefix)
     app.include_router(artwork_executor_router, prefix=settings.api_prefix)
     app.include_router(artwork_values_router, prefix=settings.api_prefix)
     app.include_router(artwork_router, prefix=settings.api_prefix)

@@ -25,6 +25,8 @@ APP = BACKEND / "app"
 
 # 归位理由简表：新增模块必须在此登记，否则门禁红。
 REGISTRY: dict[str, str] = {
+    "openai_channel": "settings 助手交换与 workbench、customers 模型调用共用的 TLS 密文通道",
+    "openai_network": "settings 出口授权、workbench 作图和找号、customers 微信分析共用的连接策略",
     "ai_usage": "AI 用量观察与费用口径，customers 微信获客和 workbench 找号共用",
     "amount_search": "金额区间检索纯函数，business(订单/库存)与 finance(资金中心)共用",
     "audit": "写路径审计留痕，被全部写域共用",

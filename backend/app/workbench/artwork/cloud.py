@@ -5,9 +5,17 @@ from threading import Event, Thread
 from app.core.database import get_session_factory
 from app.domain.artwork import ArtworkAsset, ArtworkConfig
 from app.settings.ai_configuration import cipher
+from app.shared.openai_network import NetworkUnavailable, open_model
 from app.workbench.artwork import assets, dispatch, vision
 
 log = logging.getLogger(__name__)
+
+
+def _open_cloud(request, direct, *, timeout):
+    try:
+        return open_model(request, direct, timeout=timeout)
+    except NetworkUnavailable as exc:
+        raise vision.ServiceError(str(exc)) from exc
 
 
 def run_once():
@@ -35,6 +43,7 @@ def run_once():
             key = cipher().decrypt(config.secret).decode()
             files = [assets.root() / db.get(ArtworkAsset, i).storage_key for i in task["inputs"]]
         images = [vision.opened(p.read_bytes()) for p in files]
+        task["config"]["open_model"] = _open_cloud
         result, output = vision.execute(task, images, key, report, references)
     except vision.ServiceError as exc:
         error = str(exc)

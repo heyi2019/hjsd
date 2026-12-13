@@ -1,3 +1,4 @@
+import { OpenAINetworkSettings } from "./OpenAINetworkSettings";
 import { isAxiosError } from "axios";
 import { HelpHint, PermissionButton, Select } from "@/shared/ui";
 import { useEffect, useState } from "react";
@@ -12,6 +13,7 @@ type ModelSettingsProps = { onChanged?: () => void; deepseekModel?: string };
 export function ArtworkSettings(props: ModelSettingsProps) {
   const { can, dataOwnerKey } = useSession();
   return <div className="ui-stack" key={dataOwnerKey}>
+    {can("artwork.configure") && <OpenAINetworkSettings />}
     {can("artwork.configure") && <Configuration {...props} />}
     {can("artwork.configure") && <PendingCalls />}
   </div>;

@@ -18,6 +18,7 @@ from typing import Any, Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.shared.openai_network import URLS, open_model
 from app.domain.options import OptionSet
 from app.shared.ai_usage import finder_event
 from app.settings.ai_configuration import cipher
@@ -116,10 +117,12 @@ def _call_llm_json(
         )
         finder_event('start', model=model)
         try:
-            with _LLM_OPENER.open(request, timeout=20) as response:
+            with open_model(request, _LLM_OPENER.open, timeout=20) as response:
                 payload = json.loads(response.read(65536))
         except Exception:
             finder_event('unknown')
+            if request.full_url in URLS:
+                break
             continue
         finder_event('response', payload)
         try:

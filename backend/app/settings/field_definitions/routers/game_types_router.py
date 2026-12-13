@@ -106,12 +106,12 @@ def delete_game_type(
     return Response(status_code=204)
 
 
-@router.get("/game-types/{game_type_id}/catalog")
+@router.get("/game-types/{game_type_id}/catalog", response_model=list[game_catalog.CatalogEntryOut])
 def game_catalog_list(game_type_id: int, db: Session = Depends(get_db), _user: CurrentUser = manage_game_types):
     return game_catalog.list_entries(db, game_type_id)
 
 
-@router.post("/game-types/{game_type_id}/catalog")
+@router.post("/game-types/{game_type_id}/catalog", response_model=game_catalog.CatalogEntryOut)
 def game_catalog_save(
     game_type_id: int, payload: game_catalog.CatalogDraft,
     db: Session = Depends(get_db), user: CurrentUser = manage_game_types,

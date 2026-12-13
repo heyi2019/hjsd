@@ -1,7 +1,7 @@
 """游戏资料维护，按游戏隔离，允许不同英雄拥有同名皮肤。"""
 from typing import Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,16 @@ class CatalogDraft(RequestModel):
     name: str = Field(min_length=1, max_length=100)
     hero_id: int | None = Field(default=None, gt=0)
     aliases: list[str] = Field(default_factory=list, max_length=100)
+
+
+class CatalogEntryOut(BaseModel):
+    id: int
+    game_id: int
+    kind: Literal["hero", "skin", "item"]
+    name: str
+    hero_id: int | None
+    aliases: list[str]
+    revision: int
 
 
 def snapshot(row: Entry) -> dict:

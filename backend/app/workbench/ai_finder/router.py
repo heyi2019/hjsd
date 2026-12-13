@@ -5,18 +5,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_ORDER_CREATE
-from app.domain.options import OptionSet
-from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE as AI_SEARCH_CODE
 from app.shared.ai_usage import finder_usage
 from app.settings.auth.session import require_permissions
 from app.workbench.ai_finder import client, glossary, image_proxy, samples, service
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderSearchIn, FinderSearchOut
+from app.workbench.ai_finder.website_configuration import load_website_url
 
 router = APIRouter(tags=["AI 找号"])
 access = require_permissions(PERM_ORDER_CREATE)
@@ -164,8 +162,7 @@ def ai_finder_search(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = access,
 ) -> FinderSearchOut:
-    row = db.scalar(select(OptionSet).where(OptionSet.code == AI_SEARCH_CODE))
-    website_url = (row.description or "") if row else ""
+    website_url = load_website_url(db)
     try:
         with finder_usage(db, user.id):
             filters, items, scanned, matched, ai_parsed, notice = service.search(
@@ -206,10 +203,8 @@ def ai_finder_detail(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser = access,
 ) -> FinderDetailOut:
-    row = db.scalar(select(OptionSet).where(OptionSet.code == AI_SEARCH_CODE))
-    website_url = (row.description or "") if row else ""
+    website_url = load_website_url(db)
     try:
         return service.get_detail(item_id, website_url)
     except client.FinderUpstreamError as error:
-        from app.core.errors import Validation
         raise Validation(str(error)) from None

@@ -1,6 +1,7 @@
 import { Alert, Empty, Input, Modal, Spin, Typography } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { aiFinderApi, type AiFinderFilters, type AiFinderResult } from "../../shared/api/aiFinder.api";
+import { aiFinderApi, type AiFinderCollection, type AiFinderDetail as Detail, type AiFinderItem, type AiFinderFilters, type AiFinderResult } from "../../shared/api/aiFinder.api";
+import { AI_FINDER_TRAINING_TYPES } from "../../shared/lib/labels";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { ErrorBanner, PermissionButton, Select } from "../../shared/ui";
@@ -10,12 +11,6 @@ import { AiFinderConditions } from "./AiFinderConditions";
 import "./AiFinderModal.css";
 
 const EXAMPLES = ["王者荣耀 安卓QQ 3000以内 皮肤多", "和平精英 苹果微信 段位高", "光遇 1000以内"];
-const TRAINING_TYPES = [
-  { value: "game", label: "游戏" },
-  { value: "hero", label: "英雄" },
-  { value: "skin", label: "皮肤" },
-  { value: "item", label: "道具" },
-];
 
 type LastSearch = { requirement: string; matched: number; game: string | null };
 
@@ -34,10 +29,37 @@ function diffSingleToken(before: string, after: string): { alias: string; canoni
   return { alias, canonical };
 }
 
+function verifiedItem(item: AiFinderItem, groups?: AiFinderCollection[]): AiFinderItem {
+  if (!groups?.length) return item;
+  const matched: string[] = [];
+  const missed: string[] = [];
+  const pending: string[] = [];
+  const classify = (label: string, original: string[]) => {
+    const word = label.replace(/^(必须|排除):/, "");
+    const group = groups.find((entry) => entry.terms.includes(word));
+    if (!group) original.push(label);
+    else if (group.complete === null) pending.push(label);
+    else if (group.complete !== label.startsWith("排除:")) matched.push(label);
+    else missed.push(label);
+  };
+  item.matched_conditions.forEach((label) => classify(label, matched));
+  item.missed_conditions.forEach((label) => classify(label, missed));
+  item.unverified_conditions?.forEach((label) => classify(label, pending));
+  const total = matched.length + missed.length;
+  return {
+    ...item, matched_conditions: matched, missed_conditions: missed, unverified_conditions: pending,
+    match_score: pending.length ? null : total ? Math.round(100 * matched.length / total) : item.match_score,
+  };
+}
+
 export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [requirement, setRequirement] = useState("");
   const [result, setResult] = useState<AiFinderResult | null>(null);
   const [editingConditions, setEditingConditions] = useState(false);
+  const [verified, setVerified] = useState<Record<number, AiFinderCollection[]>>({});
+  const onVerified = useCallback((detail: Detail) => {
+    setVerified((previous) => ({ ...previous, [detail.id]: detail.collections ?? [] }));
+  }, []);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
@@ -81,6 +103,7 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
           .catch(() => undefined);
       }
       lastSearch.current = { requirement: value, matched: data.matched, game: data.filters.game };
+      setVerified({});
       setResult(data);
       setEditingConditions(false);
       setExpandedId(null);
@@ -236,7 +259,8 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
               <Empty description="没有符合条件的账号，试试放宽要求" />
             ) : (
               <div className="ai-finder__results">
-                {result.items.map((item) => {
+                {result.items.map((original) => {
+                  const item = verifiedItem(original, verified[original.id]);
                   const expanded = expandedId === item.id;
                   return (
                     <div key={item.id} className={`ai-finder__card${expanded ? " ai-finder__card--expanded" : ""}`}>
@@ -294,7 +318,7 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
                                 <Select
                                   value={learning.type}
                                   onChange={(value) => setLearning((prev) => ({ ...prev, type: value }))}
-                                  options={TRAINING_TYPES}
+                                  options={AI_FINDER_TRAINING_TYPES}
                                   className="ai-finder__learn-type"
                                   aria-label="训练词分组"
                                 />
@@ -307,7 +331,7 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
                           )}
                         </div>
                       </div>
-                      {expanded && <AiFinderDetail itemId={item.id} fullscreen={fullscreen} />}
+                      {expanded && <AiFinderDetail onVerified={onVerified} itemId={item.id} fullscreen={fullscreen} />}
                     </div>
                   );
                 })}

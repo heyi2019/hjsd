@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -20,6 +19,7 @@ from app.core.errors import Validation
 from app.domain.options import OptionSet
 from app.shared.audit import record_audit
 from app.shared.fixed_option_codes import AI_FINDER_GLOSSARY_CODE, AI_FINDER_GLOSSARY_CANDIDATES_CODE
+from app.workbench.ai_finder.option_store import ensure_locked
 
 CODE = AI_FINDER_GLOSSARY_CODE
 CANDIDATE_CODE = AI_FINDER_GLOSSARY_CANDIDATES_CODE
@@ -31,7 +31,7 @@ PROMPT_LIMIT = 50
 # 按「英雄 / 道具 / 皮肤」分组，皮肤用 hero 记录所属英雄，供三级联动与 prompt 归属使用。
 SEED_ENTRIES: list[dict] = [
     # —— 通用词（不限游戏）——
-    {"alias": "全皮", "canonical": "皮肤", "game": "", "type": "term", "hero": ""},
+    {"alias": "全皮", "canonical": "全皮肤", "game": "", "type": "term", "hero": ""},
     {"alias": "荣耀贵族", "canonical": "贵族", "game": "", "type": "term", "hero": ""},
     {"alias": "典藏", "canonical": "荣耀典藏", "game": "", "type": "term", "hero": ""},
     {"alias": "段位高", "canonical": "段位", "game": "", "type": "term", "hero": ""},
@@ -148,22 +148,9 @@ class SupplementConfirmIn(BaseModel):
     entries: list[GlossaryEntry] = Field(max_length=50)
 
 
-def _option_row(db: Session, code: str, label: str, actor: str) -> OptionSet:
-    """取并锁定 option_set 行，不存在则先插入空行。"""
-    db.execute(insert(OptionSet).values(
-        code=code, label=label, group="SYSTEM", editable=False,
-        options=[], created_by=actor, updated_by=actor,
-    ).on_conflict_do_nothing(index_elements=["code"]))
-    return db.scalar(select(OptionSet).where(OptionSet.code == code)
-                     .with_for_update().execution_options(populate_existing=True))
-
-
 def _locked_glossary(db: Session, actor: str) -> OptionSet:
     """首次落库保留种子词，后续修改在读取前锁定当前词库。"""
-    db.execute(insert(OptionSet).values(code=CODE, label="AI 找号简称库", group="SYSTEM",
-               editable=False, options=SEED_ENTRIES, created_by=actor, updated_by=actor)
-               .on_conflict_do_nothing(index_elements=["code"]))
-    return _option_row(db, CODE, "AI 找号简称库", actor)
+    return ensure_locked(db, CODE, "AI 找号简称库", actor, seed=SEED_ENTRIES)
 
 
 def _normalize(entries: list[GlossaryEntry]) -> list[dict]:
@@ -200,7 +187,7 @@ def save(db: Session, entries: list[GlossaryEntry], actor: str) -> list[dict]:
     """全量替换词库并留审计。"""
     validate_payload(GlossaryIn(entries=entries))
     value = _normalize(entries)
-    row = _option_row(db, CODE, "AI 找号简称库", actor)
+    row = ensure_locked(db, CODE, "AI 找号简称库", actor)
     before = list(row.options or [])
     row.options = value
     row.updated_by = actor
@@ -296,6 +283,14 @@ def scope_entries(entries: list[dict], game: str | None) -> list[dict]:
     ]
 
 
+def _search_canonical(item: dict) -> str:
+    """兼容旧版通用种子词，不改写已保存的词库。"""
+    value = str(item.get("canonical") or "").strip()
+    if item.get("alias") == "全皮" and not item.get("game") and value == "皮肤":
+        return "全皮肤"
+    return value
+
+
 def prompt_hint(entries: list[dict], requirement: str = "") -> str:
     """优先提示需求中出现的词，再用其他词补足提示额度。"""
     usable = [item for item in entries if item.get("alias") and item.get("canonical")]
@@ -315,7 +310,7 @@ def prompt_hint(entries: list[dict], requirement: str = "") -> str:
         "皮肤归属：某英雄的皮肤可以用「英雄名+皮肤名」描述，请用标准词输出。",
     ]
     for item in usable:
-        line = f"- {item['alias']} → {item['canonical']}"
+        line = f"- {item['alias']} → {_search_canonical(item)}"
         tags: list[str] = []
         if str(item.get("type") or "") == "skin" and item.get("hero"):
             tags.append(f"{item['hero']}的皮肤")
@@ -335,7 +330,7 @@ def expand_term(keyword: str, entries: list[dict]) -> list[str]:
     forms = [needle]
     for item in entries:
         alias = str(item.get("alias") or "").strip().lower()
-        canonical = str(item.get("canonical") or "").strip().lower()
+        canonical = _search_canonical(item).lower()
         if not alias or not canonical:
             continue
         if needle == alias:
@@ -394,7 +389,7 @@ def suggest(db: Session, payload: CandidateIn, actor: str) -> list[dict]:
     hero = payload.hero.strip() if type_ == "skin" else ""
     if not alias or not canonical or alias == canonical:
         raise Validation("候选简称与标准词不能为空且不能相同")
-    row = _option_row(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
+    row = ensure_locked(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
     items = [item for item in (row.options or []) if isinstance(item, dict)]
     exists = False
     for item in items:
@@ -426,7 +421,7 @@ def _candidate_key(payload: CandidateDecision) -> tuple[str, str]:
 def accept(db: Session, payload: CandidateDecision, actor: str) -> dict:
     """采纳候选：写入正式词库并从候选移除；alias 已存在时不覆盖人工维护的词。"""
     alias, game = _candidate_key(payload)
-    row = _option_row(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
+    row = ensure_locked(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
     items = [item for item in (row.options or []) if isinstance(item, dict)]
     target = next((item for item in items
                    if (str(item.get("alias") or ""), str(item.get("game") or "")) == (alias, game)), None)
@@ -460,7 +455,7 @@ def accept(db: Session, payload: CandidateDecision, actor: str) -> dict:
 def dismiss(db: Session, payload: CandidateDecision, actor: str) -> list[dict]:
     """忽略候选：只从候选移除，不动正式词库。"""
     alias, game = _candidate_key(payload)
-    row = _option_row(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
+    row = ensure_locked(db, CANDIDATE_CODE, "AI 找号简称候选", actor)
     items = [item for item in (row.options or []) if isinstance(item, dict)]
     remaining = [
         item for item in items

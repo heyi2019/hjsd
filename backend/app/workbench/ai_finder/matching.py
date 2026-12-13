@@ -5,7 +5,37 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from app.workbench.ai_finder import glossary
-from app.workbench.ai_finder.schemas import FinderFilters
+from app.workbench.ai_finder.schemas import CollectionEvidence, FinderFilters, PropertyPair
+
+
+FULL_HERO_TERMS = ("全英雄", "全部英雄", "英雄全齐", "英雄齐全")
+FULL_SKIN_TERMS = ("全皮", "全皮肤", "全部皮肤")
+COLLECTION_TERMS = FULL_SKIN_TERMS + FULL_HERO_TERMS
+
+
+def collection_evidence(groups: list, properties: list[PropertyPair], description: str) -> list[CollectionEvidence]:
+    """图鉴总量随商品变化。只比较同一分组的拥有量与总量，基础属性冲突时不下结论。"""
+    result = []
+    for name, terms in (("英雄", FULL_HERO_TERMS), ("皮肤", FULL_SKIN_TERMS)):
+        rows = [g for g in groups if isinstance(g, dict) and g.get("title") == name and g.get("countType") == "ALL"]
+        if len(rows) != 1:
+            continue
+        counts = [str(rows[0].get(key)).strip() for key in ("hasNum", "total")]
+        if not all(re.fullmatch(r"[0-9]{1,8}", value) for value in counts):
+            continue
+        owned, total = map(int, counts)
+        if total == 0 or owned > total:
+            continue
+        reported = {int(pair.value) for pair in properties
+                    if pair.name.strip() in (name + "数", name + "数量", name + "总数")
+                    and re.fullmatch(r"[0-9]{1,8}", pair.value.strip())}
+        # 部分商品只在描述中列总数，不能把典藏皮肤数等子类当作全部皮肤。
+        reported.update(int(value) for value in re.findall(
+            rf"(?:^|[^\u3400-\u9fff]){name}(?:数量|总数|数)\s*[:：]\s*([0-9]{{1,8}})(?!\d)", description,
+        ))
+        complete = None if reported - {owned} else owned == total
+        result.append(CollectionEvidence(name=name, owned=owned, total=total, complete=complete, terms=list(terms)))
+    return result
 
 
 def keyword_forms(keyword: str, entries: list[dict] | None = None) -> list[str]:
@@ -13,6 +43,10 @@ def keyword_forms(keyword: str, entries: list[dict] | None = None) -> list[str]:
     value = keyword.strip().lower()
     if not value:
         return []
+    if value in FULL_HERO_TERMS:
+        return list(FULL_HERO_TERMS)
+    if value in FULL_SKIN_TERMS:
+        return list(FULL_SKIN_TERMS)
     forms = [value]
     for prefix in ("拥有", "带有", "有", "带"):
         if value.startswith(prefix) and len(value) > len(prefix):
@@ -50,9 +84,49 @@ def _face_status(haystack: str) -> bool | None:
     return None if positive == negative else positive
 
 
+def hero_before_full_skin(prefix: str, entries: list[dict] | None) -> bool:
+    heroes = {str(item.get(key) or "").strip().lower() for item in entries or []
+              if item.get("type") == "hero" for key in ("alias", "canonical")}
+    return any(hero and prefix.removesuffix("的").rstrip().endswith(hero) for hero in heroes)
+
+
+def _account_skin_claim(prefix: str, suffix: str) -> bool:
+    """商品常列出词库外的「英雄名全皮」或「全皮英雄名」，不能据此确认整号。"""
+    if re.search(r"[\u3400-\u9fff]$", prefix) and not prefix.endswith((
+        "王者", "王者荣耀", "账号", "整号", "全号", "全英雄", "全部英雄", "英雄齐全",
+        "英雄全齐", "安卓", "苹果", "微信", "国服", "拥有", "集齐",
+    )):
+        return False
+    return not re.match(r"[\u3400-\u9fff]", suffix) or suffix.startswith((
+        "号", "账号", "全英雄", "全部英雄", "英雄齐全", "英雄全齐", "已集齐", "齐全",
+    ))
+
+
+def _collection_status(text: str, keyword: str, entries: list[dict] | None) -> bool | None:
+    """只认明确的齐全声明，数量、限免和单英雄全皮均不能证明齐全。"""
+    heroes = keyword in FULL_HERO_TERMS
+    pattern = r"全(?:部)?英雄|英雄(?:全齐|齐全)" if heroes else r"(?<!安)全皮(?:肤)?|全部皮肤|皮肤全齐"
+    states: set[bool] = set()
+    if heroes and re.search(r"英雄不(?:齐)?全|英雄未集齐|(?:缺|(?<!至)少|差)\s*[一二两三四五六七八九十几\d]+\s*(?:个|位)?英雄", text):
+        states.add(False)
+    for match in re.finditer(pattern, text):
+        prefix = text[:match.start()].rstrip()
+        suffix = text[match.end():].lstrip()
+        if not heroes and hero_before_full_skin(prefix, entries):
+            continue
+        if re.search(r"(?:非|不是|不算|没有|未达|无|差\s*[一二两三四五六七八九十几\d]+\s*[款个套位]?(?:就|到|才)?)$", prefix):
+            states.add(False)
+        elif not re.search(r"(?:接近|近乎|近|准|伪|几乎|快|基本|接近于|限免|试用|体验)$", prefix) and not re.match(r"碎片|体验|试用|限免|免费体验", suffix):
+            if heroes or _account_skin_claim(text[:match.start()], text[match.end():]):
+                states.add(True)
+    return states.pop() if len(states) == 1 else None
+
+
 def _keyword_present(haystack: str, keyword: str, entries: list[dict] | None = None) -> bool | None:
     """判断可核实条件；模糊要求或缺少数量时返回 None。"""
     keyword = keyword.removeprefix('必须:')
+    if keyword.strip() in COLLECTION_TERMS:
+        return _collection_status(haystack, keyword.strip(), entries)
     if keyword.strip() == '二次人脸':
         return _face_status(haystack)
     if keyword.strip() in ('实名可改', '实名可以改', '实名可修改', '实名可以修改'):
@@ -78,6 +152,8 @@ def _keyword_present(haystack: str, keyword: str, entries: list[dict] | None = N
 
 def _explicitly_absent(haystack: str, keyword: str, entries: list[dict] | None = None) -> bool:
     """仅在商品明确否认该条件时，认为排除条件已核实。"""
+    if keyword.strip() in COLLECTION_TERMS:
+        return _keyword_present(haystack, keyword, entries) is False
     if keyword.strip() == '二次人脸':
         return _face_status(haystack) is False
     for form in keyword_forms(keyword, entries):
@@ -114,7 +190,7 @@ def matches(item: dict, filters: FinderFilters, entries: list[dict] | None = Non
         # 期望关键词按「任一命中」：用户说"皮肤多"时描述里是"皮肤数: 780"，
         # 要求全部字面命中会误杀。命中数在排序阶段进一步拉开差距。
         hits = [_keyword_present(haystack, keyword, entries) for keyword in filters.keywords]
-        if any((keyword.startswith('必须:') or _skin_minimum(keyword) is not None) and hit is False
+        if any((keyword.startswith('必须:') or keyword in COLLECTION_TERMS or _skin_minimum(keyword) is not None) and hit is False
                for keyword, hit in zip(filters.keywords, hits)):
             return False
         required_hits = [hit for keyword, hit in zip(filters.keywords, hits)
@@ -180,11 +256,12 @@ def requirement_match(item: dict, filters: FinderFilters, game_resolved: bool, e
 
 def rank_key(item: dict, filters: FinderFilters, game_resolved: bool, entries: list[dict] | None = None) -> tuple:
     """要求命中度越高越靠前；其次按价格从低到高。"""
-    score, _, _, unverified = requirement_match(item, filters, game_resolved, entries)
+    score, matched, _, unverified = requirement_match(item, filters, game_resolved, entries)
     try:
         price = Decimal(str(item.get("price") or "0"))
         if not price.is_finite():
             price = Decimal(0)
     except InvalidOperation:
         price = Decimal(0)
-    return (bool(unverified), -(score or 0), price)
+    # 待核实项不计算百分比，同组优先展示已确认条件更多的账号。
+    return (bool(unverified), -(score if score is not None else len(matched)), price)

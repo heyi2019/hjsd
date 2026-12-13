@@ -373,3 +373,10 @@ export const ACCOUNT_STATUS_LABEL: Record<string, string> = {
   SOLD: "已售",
   VOID: "失效",
 };
+
+export const AI_FINDER_TRAINING_TYPES = [
+  { value: "game", label: "游戏" },
+  { value: "hero", label: "英雄" },
+  { value: "skin", label: "皮肤" },
+  { value: "item", label: "道具" },
+];

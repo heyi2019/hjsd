@@ -50,7 +50,16 @@ class PropertyPair(BaseModel):
     value: str
 
 
+class CollectionEvidence(BaseModel):
+    name: str
+    owned: int
+    total: int
+    complete: bool | None
+    terms: list[str]
+
+
 class FinderDetailOut(BaseModel):
+    collections: list[CollectionEvidence] = Field(default_factory=list)
     id: int
     game: str
     area: str

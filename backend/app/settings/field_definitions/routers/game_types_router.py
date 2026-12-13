@@ -121,5 +121,5 @@ def game_catalog_save(
 
 @router.post("/game-types/{game_type_id}/catalog/import")
 def import_catalog(game_type_id: int, payload: catalog_import.CatalogImport,
-                   db: Session = Depends(get_db), user: CurrentUser = manage_game_types):
+                   db: Session = Depends(get_db), user: CurrentUser = manage_game_types) -> dict[str, int]:
     return catalog_import.import_entries(db, game_type_id, payload, _actor(user))

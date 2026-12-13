@@ -1,0 +1,8 @@
+@media (max-width: 640px) {
+  .art-page { padding: 8px; }
+  .art-gallery, .art-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .art-page .ant-card-body { padding: 12px; }
+}
+@media (max-width: 640px) {
+  .art-page .art-compose { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}

@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0014"
+EXPECTED_HEAD = "0015"
 
 
 def test_wechat_option_snapshot_matches_actual_migration(migration_db):
@@ -414,7 +414,7 @@ def test_active_migration_chain_is_single_current_baseline():
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py", "0013_consolidated_query_indexes.py", "0014_wechat_archive.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py", "0013_consolidated_query_indexes.py", "0014_wechat_archive.py", "0015_artwork.py"]
 
 
 @pytest.mark.parametrize(("old_label", "expected_label"), [("未结算", "待跟进"), ("自定义待处理", "自定义待处理")])
@@ -679,12 +679,21 @@ def test_0014_creates_sync_task_tables_without_changing_existing_messages(migrat
     with engine.connect() as connection:
         assert {'wechat_sync_tasks', 'wechat_sync_task_items'} <= set(inspect(engine).get_table_names())
         assert connection.scalar(text('SELECT content FROM wechat_messages WHERE conversation_id=:cid'), {'cid': cid}) == '原消息'
-        assert connection.scalar(text('SELECT version_num FROM alembic_version')) == '0014'
+        assert connection.scalar(text('SELECT version_num FROM alembic_version')) == EXPECTED_HEAD
 
 
-def test_local_sync_task_repair_is_idempotent_and_preserves_data(migration_db, tmp_path, monkeypatch):
+@pytest.fixture()
+def wechat_0014_db(migration_db):
+    """旧微信补丁只接受 0014，在隔离库还原该历史前提。"""
+    engine, _, _ = migration_db
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num = '0014'"))
+    return migration_db
+
+
+def test_local_sync_task_repair_is_idempotent_and_preserves_data(wechat_0014_db, tmp_path, monkeypatch):
     from scripts import ensure_wechat_sync_tasks as repair
-    engine, _target, _env = migration_db
+    engine, _target, _env = wechat_0014_db
     monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _value: None)
     backup = tmp_path / 'backup.dump'; backup.write_bytes(b'PGDMP-test-only')
     with engine.begin() as connection:
@@ -698,9 +707,9 @@ def test_local_sync_task_repair_is_idempotent_and_preserves_data(migration_db, t
         assert connection.scalar(text('SELECT name FROM wechat_conversations WHERE id=:cid'), {'cid': cid}) == '保留'
 
 
-def test_local_sync_task_repair_rejects_incompatible_table_without_changes(migration_db, tmp_path, monkeypatch):
+def test_local_sync_task_repair_rejects_incompatible_table_without_changes(wechat_0014_db, tmp_path, monkeypatch):
     from scripts import ensure_wechat_sync_tasks as repair
-    engine, _target, _env = migration_db
+    engine, _target, _env = wechat_0014_db
     monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _value: None)
     backup = tmp_path / 'backup.dump'; backup.write_bytes(b'PGDMP-test-only')
     with engine.begin() as connection:
@@ -841,9 +850,9 @@ def test_0014_adds_batch_input_snapshot_without_changing_existing_progress(migra
                    and fk['options'].get('ondelete') == 'SET NULL' for fk in fks)
 
 
-def test_local_batch_snapshot_repair_checks_then_adds_columns_without_changing_tasks(migration_db, monkeypatch, tmp_path):
+def test_local_batch_snapshot_repair_checks_then_adds_columns_without_changing_tasks(wechat_0014_db, monkeypatch, tmp_path):
     from scripts import ensure_wechat_batch_snapshot as repair
-    engine, _target, _env = migration_db
+    engine, _target, _env = wechat_0014_db
     monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _url: None)
     backup = tmp_path / 'test.dump'
     backup.write_bytes(b'PGDMP-test-marker')  # 仅测试门禁，实际备份须单独验证恢复。
@@ -862,9 +871,9 @@ def test_local_batch_snapshot_repair_checks_then_adds_columns_without_changing_t
         assert connection.scalar(text('SELECT version_num FROM alembic_version')) == '0014'
 
 
-def test_local_batch_snapshot_repair_rejects_incompatible_existing_column(migration_db, monkeypatch, tmp_path):
+def test_local_batch_snapshot_repair_rejects_incompatible_existing_column(wechat_0014_db, monkeypatch, tmp_path):
     from scripts import ensure_wechat_batch_snapshot as repair
-    engine, _target, _env = migration_db
+    engine, _target, _env = wechat_0014_db
     monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _url: None)
     backup = tmp_path / 'test.dump'
     backup.write_bytes(b'PGDMP-test-marker')

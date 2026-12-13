@@ -6,6 +6,10 @@ import type { ReactNode } from "react";
 import { ACCESS_TOKEN_KEY, clearApiCache, changePassword as changePasswordApi, changeUsername as changeUsernameApi, currentDevUser, currentUser as currentUserApi, login as loginApi, logout as logoutApi, setDevUser as persistDevUser } from "../api/client";
 
 export const ALL_PERMISSIONS = [
+  "artwork.use",
+  "artwork.value.manage",
+  "artwork.configure",
+  "artwork.usage.read",
   "wechat.read",
   "wechat.manage",
   "wechat.export",

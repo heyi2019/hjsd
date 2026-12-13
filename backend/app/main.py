@@ -11,8 +11,21 @@ $PY -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8123
 
 运行时契约以应用自身路由和响应模型为准。
 """
-from app.api import create_app
+from contextlib import asynccontextmanager
 
-app = create_app()
+from app.api import create_app
+from app.workbench.artwork.cloud import start_worker
+
+
+@asynccontextmanager
+async def _lifespan(application):
+    stop = start_worker()
+    try:
+        yield
+    finally:
+        stop.set()
+
+
+app = create_app(lifespan=_lifespan)
 
 __all__ = ["app", "create_app"]

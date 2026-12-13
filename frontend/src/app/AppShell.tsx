@@ -22,6 +22,8 @@ import { useAppRoute } from "./useAppRoute";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { VersionUpdateNotice } from "./VersionUpdateNotice";
 
+const ArtworkPage = lazyPage(() => import("../workbench/artwork/ArtworkPage").then(module => ({ default: module.ArtworkPage })));
+
 const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span>;
 
 const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").then(({ UserCenterPage }) => ({ default: UserCenterPage })));
@@ -232,6 +234,9 @@ function SignedInShell() {
           <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
             {[...visited, active].filter((k, i, a) => a.indexOf(k) === i).map((key) => {
               const isActive = key === active;
+              if (key === "workbench" && isActive && /^\/workbench\/artwork(\/|$)/.test(location.pathname)) {
+                return <div key="artwork" ref={pageRef} className="page-slot page-enter"><ArtworkPage /></div>;
+              }
               const PageComponent = key === "workbench" ? WorkbenchPage : PAGES[key];
               if (!PageComponent) return null;
               return (

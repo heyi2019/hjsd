@@ -49,6 +49,10 @@ export const USER_ROLE_LABEL: Record<string, string> = {
 
 /** 用户中心展示用权限名称：权限编码只保留在鉴权和接口层，不直接展示给用户。 */
 export const PERMISSION_LABEL: Record<string, string> = {
+  "artwork.use": "使用 AI作图",
+  "artwork.value.manage": "维护皮肤价值",
+  "artwork.configure": "配置 AI作图",
+  "artwork.usage.read": "查看作图用量",
   "wechat.read": "查看微信聊天",
   "wechat.manage": "管理微信业务记录",
   "wechat.export": "导出微信聊天",

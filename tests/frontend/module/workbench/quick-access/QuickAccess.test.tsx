@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
+import { ROLE_PERMISSIONS } from "@/shared/state/session";
 import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
 import { AiFinderConditions } from "@/workbench/quick-access/AiFinderConditions";
 import { poolsApi } from "@/shared/api/pools.api";
@@ -45,6 +46,21 @@ beforeEach(() => {
 });
 
 describe("QuickAccess 快捷入口", () => {
+  it("只有 AI作图 权限时工具分组可用，其他工具保持隐藏", () => {
+    const onWorkbenchNavigate = vi.fn();
+    const prior = ROLE_PERMISSIONS.viewer;
+    try {
+      ROLE_PERMISSIONS.viewer = ["artwork.use"];
+      renderLight(<QuickAccess onWorkbenchNavigate={onWorkbenchNavigate} />, { user: "viewer" });
+      fireEvent.click(screen.getByRole("button", { name: "AI作图" }));
+      expect(onWorkbenchNavigate).toHaveBeenCalledWith("/workbench/artwork");
+      expect(screen.queryByRole("button", { name: "AI 找号" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "AI 获客分析" })).not.toBeInTheDocument();
+    } finally {
+      ROLE_PERMISSIONS.viewer = prior;
+    }
+  });
+
   it("仅有微信查看权限也能从工具进入 AI 获客分析", async () => {
     const onWorkbenchNavigate = vi.fn();
     renderLight(<QuickAccess onWorkbenchNavigate={onWorkbenchNavigate} />, { user: "viewer" });

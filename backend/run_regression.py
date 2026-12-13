@@ -430,6 +430,7 @@ GROUPS = {
         "tests/backend/integration/workbench/notifications/test_profit_notifications.py",
         "tests/backend/integration/workbench/notifications/test_overdue_notifications.py",
         "tests/backend/integration/workbench/notifications/test_profit_notifications_settings.py",
+        "tests/backend/integration/workbench/artwork/test_artwork.py",
         "tests/backend/integration/workbench/ai_finder/test_ai_finder_glossary.py",
         "tests/backend/integration/workbench/ai_finder/test_ai_finder_evaluation.py",
     ],

@@ -27,6 +27,12 @@ it("连接后不展示附件失败记录入口", async () => {
     return { status: "IDLE", message: "" } as never;
   });
   render(<WechatCollectorControls onComplete={() => {}} />);
+  expect(screen.getByText("同步设置")).toBeVisible();
+  expect(screen.getByText("连接微信，选择业务会话")).toBeVisible();
+  expect(screen.getByRole("button", { name: "同步选中会话（0）" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "收起同步面板" }));
+  expect(screen.getByText("同步设置")).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "展开同步面板" }));
   await connect();
   expect(await screen.findByText("助手已连接")).toBeInTheDocument();
   expect(collectorBridge.waitUntilAvailable).toHaveBeenCalledTimes(1);
@@ -151,9 +157,10 @@ it("按私聊和群聊筛选业务会话，并排除公众号", async () => {
   vi.mocked(collectorBridge.command).mockImplementation(async (_session, command) => {
     if (command === "accounts") return { accounts: [{ wxid: "wx-a" }] } as never;
     if (command === "auto_state") return { enabled: false, minutes: null } as never;
+    if (command === "restore_scope") return { chats: ["friend", "older"], remaining: 1 } as never;
     if (command === "sessions") return { unsupported_count: 1, sessions: [
-      { username: "friend", display_name: "客户甲", is_group: false, contact_only: false, labels: [] },
-      { username: "group", display_name: "交易群", is_group: true, contact_only: false, labels: [] },
+      { username: "friend", last_timestamp: 1797033600, synced_until: "2026-12-01T00:00:00Z", display_name: "客户甲", is_group: false, contact_only: false, labels: [] },
+      { username: "group", last_timestamp: 1797033600, synced_until: null, display_name: "交易群", is_group: true, contact_only: false, labels: [] },
       { username: "gh_news", display_name: "公众号", is_group: false, contact_only: false, labels: [] },
       { username: "brandservicesessionholder", display_name: "公众号入口", is_group: false, contact_only: false, labels: [] },
       { username: "@placeholder_foldgroup", display_name: "折叠的群聊", is_group: false, contact_only: false, labels: [] },
@@ -170,12 +177,38 @@ it("按私聊和群聊筛选业务会话，并排除公众号", async () => {
   expect(screen.queryByRole("checkbox", { name: /公众号/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: /折叠的群聊|QQ邮箱提醒/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: /招商银行信用卡/ })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByRole("combobox", { name: "会话类型" }), { target: { value: "group" } });
+  expect(screen.getByText(/本次列表最近同步至 2026-12-01/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "有新消息" }));
+  expect(screen.getByRole("checkbox", { name: /客户甲.*已同步至/ })).toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: /交易群/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "未同步" }));
+  expect(screen.getByRole("checkbox", { name: /交易群.*本机未同步/ })).toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: /客户甲/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "群聊" }));
   expect(screen.getByRole("checkbox", { name: /交易群/ })).toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: /客户甲/ })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByRole("combobox", { name: "会话类型" }), { target: { value: "private" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /交易群/ }));
+  fireEvent.click(screen.getByRole("button", { name: "全部" }));
+  fireEvent.click(screen.getByRole("button", { name: "取消当前筛选结果" }));
+  expect(screen.getByRole("checkbox", { name: /交易群/ })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: /交易群/ }));
+  fireEvent.click(screen.getByRole("button", { name: "私聊" }));
+  expect(screen.getByText(/另有 1 个已选会话/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "全选当前结果" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "全选当前结果" }));
+  fireEvent.click(screen.getByRole("button", { name: "已选 1" }));
+  expect(screen.getByRole("checkbox", { name: /交易群/ })).toBeChecked();
+  expect(screen.queryByRole("checkbox", { name: /客户甲/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("返回筛选结果"));
+  expect(screen.getByRole("checkbox", { name: /客户甲/ })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: /客户甲/ })).toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: /交易群/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("恢复未完成范围"));
+  await screen.findByText(/已恢复 2 个会话/);
+  fireEvent.click(screen.getByText("查看全部已选"));
+  fireEvent.click(screen.getByRole("checkbox", { name: /older · 本次未读取/ }));
+  expect(screen.queryByRole("checkbox", { name: /older/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: /客户甲/ })).toBeChecked();
 });
 
 it("网页只同步员工选中的业务会话", async () => {
@@ -191,7 +224,7 @@ it("网页只同步员工选中的业务会话", async () => {
   await connect();
   fireEvent.click(await screen.findByRole("button", { name: "读取微信会话" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: /客户甲/ }));
-  fireEvent.click(screen.getByRole("button", { name: "同步选中会话" }));
+  fireEvent.click(screen.getByRole("button", { name: "同步选中会话（1）" }));
   await waitFor(() => expect(collectorBridge.command).toHaveBeenCalledWith("session", "sync", expect.objectContaining({ account: "wx-a", chats: ["chat-a"] })));
 });
 

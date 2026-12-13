@@ -152,6 +152,7 @@ class Application(tk.Tk):
                 collector.retry_attachment(entry)
         controller = WebController(run_wxkit, lambda account, chosen, since, incremental, progress: self.web_sync(client, account, chosen, since, incremental, progress),
                                    on_busy=lambda value: self.events.put(('web-busy', value, None)), is_busy=lambda: self.busy, pending_scope=pending_scope,
+                                   sync_progress=lambda account: SyncCheckpointStore.for_client(client).progress(account),
                                    attachments=lambda: AttachmentLedger.for_client(client).list_entries(), retry_attachment=retry_attachment)
         updating = threading.Event()
         dispatch_lock = threading.Lock()

@@ -10,8 +10,8 @@ const STATUS: Record<string, string> = { RUNNING: "处理中", PENDING: "待同�
 const ERRORS: Record<string, string> = { ATTACHMENT_INCOMPLETE: "附件未完成", READ_FAILED: "读取失败", UPLOAD_FAILED: "上传失败", SYNC_FAILED: "同步失败" };
 const time = (seconds: number | null) => seconds === null ? "无消息" : new Date(seconds * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" });
 
-export function WechatSyncHistory({ employees }: { employees: { id: number; display_name: string }[] }) {
-  const [open, setOpen] = useState(false);
+export function WechatSyncHistory({ employees, initiallyOpen = false }: { initiallyOpen?: boolean; employees: { id: number; display_name: string }[] }) {
+  const [open, setOpen] = useState(initiallyOpen);
   const [page, setPage] = useState(0);
   const [tasks, setTasks] = useState<WechatSyncTask[] | null>(null);
   const [error, setError] = useState("");

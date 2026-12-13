@@ -2,6 +2,7 @@
 from datetime import date
 import re
 import secrets
+import sqlite3
 import threading
 
 from desktop.customers.wechat_collector.collector import CollectorError
@@ -10,7 +11,7 @@ from desktop.customers.wechat_collector.version import COLLECTOR_VERSION
 
 
 class WebController:
-    def __init__(self, runner, sync, on_busy=None, timer_factory=threading.Timer, is_busy=None, pending_scope=None, attachments=None, retry_attachment=None):
+    def __init__(self, runner, sync, on_busy=None, timer_factory=threading.Timer, is_busy=None, pending_scope=None, attachments=None, retry_attachment=None, sync_progress=None):
         self.runner, self.sync, self.on_busy = runner, sync, on_busy or (lambda _value: None)
         self.timer_factory, self.is_busy = timer_factory, is_busy or (lambda: False)
         self.accounts, self.account, self.sessions = set(), None, {}
@@ -21,6 +22,7 @@ class WebController:
         self.pending_scope = pending_scope or (lambda: None)
         self.attachments = attachments or (lambda: [])
         self.retry_attachment = retry_attachment
+        self.sync_progress = sync_progress
         self.auto_scope, self.auto_minutes, self.auto_timer = None, None, None
 
     def close(self):
@@ -61,6 +63,15 @@ class WebController:
             self.pending_confirmation = None
             self.job = {'status': 'RUNNING', 'message': '正在同步'}
         return bool(current and current[2] and current[2][0])
+
+    def _sync_times(self, account, chats):
+        if not self.sync_progress:
+            return {}
+        try:
+            progress = self.sync_progress(account)
+        except (OSError, sqlite3.Error, CollectorError):
+            return {}
+        return {chat: progress.get(chat, {}).get('completed_until') for chat in chats}
 
     def dispatch(self, command, data):
         if command == 'version' and not data:
@@ -137,8 +148,11 @@ class WebController:
             if len(by_id) != len(rows): raise CollectorError('微信会话标识重复')
             with self.lock:
                 self.account, self.sessions = account, by_id
+            times = self._sync_times(account, by_id)
             return {'unsupported_count': unsupported_count, 'sessions': [{'username': row['username'], 'display_name': row.get('display_name') or row['username'],
                                   'is_group': bool(row.get('is_group') or row.get('kind') == 'group'), 'contact_only': bool(row.get('contact_only')),
+                                  'last_timestamp': row.get('last_timestamp') if type(row.get('last_timestamp')) is int else None,
+                                  **({'synced_until': times[row['username']]} if row['username'] in times else {}),
                                   'labels': labels.get(row['username'], [])} for row in rows]}
         if command == 'job' and not data:
             with self.lock: return dict(self.job)
@@ -251,7 +265,8 @@ class WebController:
                 try:
                     result = self.sync(data['account'], chosen, since, incremental, progress)
                     errors = result.get('errors', [])
-                    with self.lock: self.job = {'status': 'PARTIAL' if errors else 'COMPLETE', 'message': '；'.join(errors) if errors else '同步完成', 'count': result.get('count', 0)}
+                    times = self._sync_times(data['account'], chats)
+                    with self.lock: self.job = {'account': data['account'], 'sync_times': times, 'status': 'PARTIAL' if errors else 'COMPLETE', 'message': '；'.join(errors) if errors else '同步完成', 'count': result.get('count', 0)}
                 except Exception as exc:
                     with self.lock: self.job = {'status': 'FAILED', 'message': str(exc) if isinstance(exc, CollectorError) else '同步失败，请检查助手状态'}
                 finally:

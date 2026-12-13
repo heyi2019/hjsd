@@ -1,6 +1,7 @@
+import { BUSINESS_LABELS, INTENTION_LABELS, wechatConversationColumns } from "./WechatConversationColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { HelpHint, DataTable, PermissionButton, Select } from "@/shared/ui";
-import { Alert, Checkbox, DatePicker, Input, Modal, Space, Typography } from "antd";
+import { Alert, Checkbox, DatePicker, Input, Modal, Space, Tabs, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,11 +28,12 @@ import "@h5/customers/H5WechatRecords.css";
 import "./WechatPanel.css";
 
 type Props = { active?: boolean; initialCustomerId?: number };
-const BUSINESS_LABELS: Record<WechatBusinessType, string> = { BUY: "买号", SELL: "卖号", CONSIGN: "代挂", COOP: "合作", OTHER: "其他" };
-const INTENTION_LABELS: Record<WechatIntention, string> = { HIGH: "高意向", MEDIUM: "中意向", LOW: "低意向", UNKNOWN: "待确认" };
 export function WechatPanel({ active = true, initialCustomerId }: Props) {
-  const mobile = useH5Viewport();
   const { can } = useSession();
+  const mobile = useH5Viewport();
+  const [section, setSection] = useState("conversations");
+  const canSync = !mobile && can("wechat.manage") && can("wechat.read");
+  const view = section === "sync" && !canSync ? "conversations" : section;
   const [autoEnabled, setAutoEnabled] = useState(false);
   const [settingsError, setSettingsError] = useState("");
   const settingsRequest = useRecoverableQuery(active);
@@ -229,14 +231,22 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const moreFilterCount = [kind, ownerId, customerId, linked, businessType, followupState, followupStatus, messagePeriod].filter((value) => value !== undefined && value !== null).length;
 
   return <section className="ui-stack" aria-label="AI获客分析">
-    {active && can("wechat.read") && can("wechat.manage") && (mobile
-      ? <Alert type="info" showIcon message="请在电脑端（PC）连接微信并获取聊天记录，手机端可查看已同步的会话。" />
-      : <WechatCollectorControls onSession={setAssistantSession} onComplete={() => void load()} onSenderNamesChange={setSenderNames} senderLookup={senderLookup} />)}
+    <Tabs className="wechat-workspace-tabs" activeKey={view} onChange={setSection} items={[
+      { key: "conversations", label: "会话管理" },
+      ...(canSync ? [{ key: "sync", label: "微信同步" }] : []),
+      { key: "tasks", label: "任务记录" },
+    ]} />
+    {active && mobile && can("wechat.manage") && <Alert type="info" showIcon message="请在电脑端（PC）连接微信并获取聊天记录，手机端可查看已同步的会话。" />}
+    {active && canSync && <div hidden={view !== "sync"}>
+      <WechatCollectorControls onSession={setAssistantSession} onComplete={() => void load()} onSenderNamesChange={setSenderNames} senderLookup={senderLookup} />
+    </div>}
+    {active && view === "tasks" && <WechatSyncHistory employees={employees} initiallyOpen />}
+    <div className="wechat-workspace" hidden={view === "sync"}>
+    <div className="wechat-directory" hidden={view !== "conversations"}>
     {settingsError && <Alert type="error" showIcon message={settingsError} action={<PermissionButton permission="wechat.read" onClick={() => void loadSettings()}>重新加载设置</PermissionButton>} />}
     {rulesError && <Alert type="error" showIcon message={`业务分类加载失败：${rulesError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadRules()}>重新加载分类</PermissionButton>} />}
     {followupStatusError && <Alert type="error" showIcon message={`跟进状态加载失败：${followupStatusError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadFollowupStatuses()}>重新加载状态</PermissionButton>} />}
-    {active && <WechatBatchAnalysis conversationIds={selectedConversations} enabled={autoEnabled} onComplete={() => void load()} />}
-    {active && <WechatSyncHistory employees={employees} />}
+    <div className="wechat-directory-title"><strong>已同步会话</strong><span>共 {total} 个</span></div>
     <Space wrap>
       <Input aria-label="搜索会话" value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} onPressEnter={() => { setPage(1); setKeyword(keywordInput.trim()); setMessageKeyword(messageKeywordInput.trim()); }} placeholder="搜索会话名称" maxLength={128} />
       <Input aria-label="搜索聊天内容" value={messageKeywordInput} onChange={(event) => setMessageKeywordInput(event.target.value)} onPressEnter={() => { setPage(1); setKeyword(keywordInput.trim()); setMessageKeyword(messageKeywordInput.trim()); }} placeholder="聊天内容关键词" maxLength={128} />
@@ -257,27 +267,19 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     </Space>}
     {selectionAction.error && <Alert type="error" showIcon message={selectionAction.error.message} />}
     <Space wrap><PermissionButton permission="wechat.read" loading={selectionAction.pending} onClick={() => void selectFiltered()}>选中筛选结果</PermissionButton><PermissionButton permission="wechat.read" onClick={() => setSelectedConversations([])}>清空选择</PermissionButton><Typography.Text>已选 {selectedConversations.length} 个可维护会话</Typography.Text></Space>
+    </div>
+    {active && <WechatBatchAnalysis conversationIds={selectedConversations} enabled={autoEnabled} onComplete={() => void load()}
+      view={view === "tasks" ? "tasks" : "selection"} onStarted={() => setSection("tasks")} />}
+    <div className="wechat-directory" hidden={view !== "conversations"}>
     {Boolean(employeesError) && <Alert type="error" showIcon message="员工目录加载失败" />}
     {filterCustomerError && <Alert type="error" showIcon message={filterCustomerError} />}
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
     <DataTable<WechatConversation> className="wechat-conversation-records" rowKey="id" rows={rows} loading={loading} page={page} pageSize={pageSize} total={total}
-      onPageChange={(next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); }} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} columns={[
-      { title: "选择", key: "select", render: (_, row) => <Checkbox disabled={!row.can_manage} aria-label={`选择会话 ${row.name}`} checked={selectedConversations.includes(row.id)} onChange={(event) => setSelectedConversations((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /> },
-      { title: "会话", dataIndex: "name", className: "wechat-conversation-records__name" },
-      { title: "类型", dataIndex: "kind", render: (value: string) => value === "GROUP" ? "交易群" : "私信" },
-      { title: "来源账号", dataIndex: "account", className: "ui-col-mobile-hide wechat-conversation-records__account" },
-      { title: "客户", key: "customers", render: (_, row) => row.customer_ids.length ? `已关联 ${row.customer_ids.length} 位客户` : "待关联" },
-      { title: "最近沟通", key: "last_message_at", className: "ui-col-mobile-hide", render: (_, row) => row.last_message_at != null ? new Date(row.last_message_at * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) : "无消息" },
-      { title: "业务类型", key: "business_type", render: (_, row) => row.latest_analysis ? row.latest_analysis.business_types.map((value) => row.latest_analysis?.business_type_labels?.[value] ?? BUSINESS_LABELS[value] ?? value).join("、") || "待确认" : "待分析" },
-      { title: "合作意向", key: "intention", render: (_, row) => row.latest_analysis ? <Space direction="vertical" size={0}><span>{INTENTION_LABELS[row.latest_analysis.intention] ?? row.latest_analysis.intention}</span>{row.latest_analysis.has_new_messages && <Typography.Text type="warning">有新消息待分析</Typography.Text>}{row.latest_analysis.has_updated_recognition && <Typography.Text type="warning">识别结果可能已更新，请核对分析</Typography.Text>}</Space> : "—" },
-      { title: "人工跟进状态", key: "followup", render: (_, row) => row.latest_followup ? row.latest_followup.status_label ?? row.latest_followup.status_code ?? "未设置状态" : "未记录" },
-      { title: "AI 分析摘要", key: "summary", className: "ui-col-mobile-hide wechat-conversation-records__text", render: (_, row) => <div className="wechat-conversation-records__text-content" tabIndex={0} aria-label="AI 分析摘要">{row.latest_analysis?.summary || "—"}</div> },
-      { title: "人工判断", key: "manual_summary", className: "ui-col-mobile-hide wechat-conversation-records__text", render: (_, row) => <div className="wechat-conversation-records__text-content" tabIndex={0} aria-label="人工判断">{row.latest_manual_confirmation ? <Space direction="vertical" size={0}><Typography.Text type="secondary">{row.latest_manual_confirmation.is_latest_analysis ? "最新分析已确认" : "历史人工确认"}</Typography.Text><span>{row.latest_manual_confirmation.summary}</span><Typography.Text type="secondary">{row.latest_manual_confirmation.confirmed_by} · {row.latest_manual_confirmation.confirmed_at.replace("T", " ")}</Typography.Text></Space> : "未确认"}</div> },
-      { title: "需求摘要", key: "demand", className: "ui-col-mobile-hide wechat-conversation-records__text", render: (_, row) => <div className="wechat-conversation-records__text-content" tabIndex={0} aria-label="需求摘要">{row.latest_analysis?.demand || (row.latest_analysis ? "待确认" : "—")}</div> },
-      { title: "建议跟进", key: "follow_up", className: "ui-col-mobile-hide wechat-conversation-records__text", render: (_, row) => <div className="wechat-conversation-records__text-content" tabIndex={0} aria-label="建议跟进">{row.latest_analysis?.follow_up || (row.latest_analysis ? "待确认" : "—")}</div> },
-      { title: "分析时间", key: "analyzed_at", className: "ui-col-mobile-hide", render: (_, row) => row.latest_analysis?.analyzed_at ? new Date(row.latest_analysis.analyzed_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) : "—" },
-      { title: "操作", key: "action", render: (_, row) => <PermissionButton permission="wechat.read" onClick={() => open(row)}>查看聊天</PermissionButton> },
-    ]} />
+      onPageChange={(next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); }} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} scroll={mobile ? undefined : {}} columns={wechatConversationColumns({
+        mobile, selectedConversations, setSelectedConversations, open,
+      })} />
+    </div>
+    </div>
     <Modal className={`wechat-chat-dialog${chatFullscreen ? " wechat-chat-dialog--fullscreen" : ""}`} width={chatFullscreen ? "100vw" : 1100} open={Boolean(target)} title={<div className="wechat-chat-dialog__title"><span>{target?.name}</span>{can("wechat.read") && <button type="button" className="wechat-chat-dialog__fullscreen" aria-label={chatFullscreen ? "退出全屏" : "放大到全屏"} title={chatFullscreen ? "退出全屏" : "放大到全屏"} onClick={() => setChatFullscreen((value) => !value)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={chatFullscreen ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"} /></svg></button>}</div>} onCancel={close} footer={<Space><PermissionButton permission="wechat.read" disabled={followupPending} onClick={close}>关闭</PermissionButton>{target?.can_manage && <PermissionButton permission="wechat.manage" type="primary" disabled={followupPending} loading={action.pending} onClick={() => void save()}>保存关联</PermissionButton>}</Space>} destroyOnHidden>
       {action.error && <Alert type="error" showIcon message={action.error.message} />}
       {replyAction.error && <Alert type="error" showIcon message={replyAction.error.message} />}

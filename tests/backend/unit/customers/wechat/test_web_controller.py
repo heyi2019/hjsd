@@ -40,15 +40,20 @@ def test_recent_session_limit_uses_message_time_and_excludes_public_accounts():
     def sync(_account, items, _since, _incremental, _progress):
         chosen.extend(items)
         return {'count': 0, 'errors': []}
-    controller = WebController(runner, sync)
+    progress = {'friend': {'completed_until': '2026-12-01T01:00:00+00:00'}}
+    controller = WebController(runner, sync, sync_progress=lambda account: progress if account == 'acct' else {})
     controller.dispatch('accounts', {})
     rows = controller.dispatch('sessions', {'account': 'acct', 'limit': 2})['sessions']
     assert [item['username'] for item in rows] == ['group@chatroom', 'friend']
     assert rows[0]['is_group'] is True
+    assert rows[0]['last_timestamp'] == 9 and rows[0]['synced_until'] is None
+    assert rows[1]['synced_until'] == '2026-12-01T01:00:00+00:00'
+    progress['group@chatroom'] = {'completed_until': '2026-12-02T00:00:00+00:00'}
     controller.dispatch('sync', {'account': 'acct', 'chats': ['group@chatroom'], 'since': '2026-12-01', 'incremental': False})
     deadline = time.monotonic() + 3
     while controller.dispatch('job', {})['status'] == 'RUNNING' and time.monotonic() < deadline: time.sleep(.01)
     assert chosen[0]['is_group'] is True
+    assert controller.dispatch('job', {})['sync_times'] == {'group@chatroom': '2026-12-02T00:00:00+00:00'}
 
 
 @pytest.mark.parametrize('limit', [0, -1, 1001, True, '100'])

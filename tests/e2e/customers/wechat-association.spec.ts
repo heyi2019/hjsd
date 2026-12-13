@@ -197,8 +197,8 @@ with tempfile.TemporaryDirectory(prefix='wechat-e2e-sync-') as folder:
   await row.getByRole("button", { name: "查看聊天" }).click();
   await expect(page.getByRole("dialog").getByText("合成助手同步：咨询长期合作")).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
+  await page.getByRole("tab", { name: "任务记录" }).click();
   const history = page.getByRole("region", { name: "同步历史" });
-  await history.getByRole("button", { name: "查看同步历史" }).click();
   await expect(history).toContainText("助手同步测试客户");
   await expect(history).toContainText("已提交 1 条");
   await expect(history).toContainText("已完成");
@@ -215,8 +215,8 @@ test("同步历史显示持久化的会话范围和失败类别", async ({ page,
   } });
   expect(updated.status(), await updated.text()).toBe(200);
   await page.goto("/#/workbench/acquisition");
+  await page.getByRole("tab", { name: "任务记录" }).click();
   const history = page.getByRole("region", { name: "同步历史" });
-  await history.getByRole("button", { name: "查看同步历史" }).click();
   await expect(history).toContainText("同步历史客户");
   await expect(history).toContainText("附件未完成");
   await expect(history).toContainText("已提交 2 条");
@@ -419,7 +419,13 @@ test("真实私信会话可查看并关联客户", async ({ page, request }) => 
   await expect(page.getByRole("tab", { name: "微信线索" })).toHaveCount(0);
   await page.goto("/#/customers/wechat");
   await expect(page).toHaveURL(/#\/workbench\/acquisition/);
+  await page.setViewportSize({ width: 915, height: 980 });
+  await expect(page.getByRole("tab", { name: "会话管理" })).toHaveAttribute("aria-selected", "true");
   const row = page.getByRole("row").filter({ hasText: "微信联测私信" });
+  await expect(row.getByRole("button", { name: "查看聊天" })).toBeInViewport({ ratio: 1 });
+  await row.locator("summary").click();
+  await expect(row.getByText(/来源账号/)).toBeVisible();
+  await row.locator("summary").click();
   await row.getByRole("button", { name: "查看聊天" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("合成私信：有合作需求")).toBeVisible();
@@ -668,6 +674,7 @@ test("采集助手有效期在 AI 获客设置中保存且网页提供启动入�
   await page.getByRole("tab", { name: "AI 获客", exact: true }).click();
   await expect(page.getByRole("spinbutton", { name: "微信助手登录有效期（小时）" })).toHaveValue("36");
   await page.goto("/#/workbench/acquisition");
+  await page.getByRole("tab", { name: "微信同步" }).click();
   await expect(page.getByRole("button", { name: "连接微信", exact: true })).toBeVisible();
 });
 
@@ -789,14 +796,19 @@ window.stop_web_bridge(); window.destroy(); folder.cleanup()
       };
     });
     await page.goto("/#/workbench/acquisition");
+    await page.getByRole("tab", { name: "微信同步" }).click();
     await page.getByRole("button", { name: "连接微信", exact: true }).click();
     await expect(page.getByText("助手已连接")).toBeVisible();
     expect(launches).toBe(1);
     await page.getByRole("button", { name: "读取微信会话" }).click();
+    await expect(page.getByText("本机未同步", { exact: true })).toBeVisible();
     await page.getByRole("checkbox", { name: /网页合成客户/ }).check();
     await page.getByRole("button", { name: "同步选中会话" }).click();
     await expect(page.getByText("同步完成", { exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText(/^已同步至 /)).toBeVisible();
+    await page.getByRole("tab", { name: "会话管理" }).click();
     await expect(page.getByRole("row").filter({ hasText: "网页合成客户" })).toBeVisible();
+    await page.getByRole("tab", { name: "微信同步" }).click();
     const stopped = new Promise<void>((resolve) => child.once("exit", () => resolve()));
     child.kill();
     await stopped;
@@ -808,6 +820,7 @@ window.stop_web_bridge(); window.destroy(); folder.cleanup()
 
 test("网页提供可下载的 Mac 和 Windows 采集助手安装包", async ({ page, request }) => {
   await page.goto("/#/workbench/acquisition");
+  await page.getByRole("tab", { name: "微信同步" }).click();
   await page.getByRole("button", { name: "下载微信助手" }).click();
   await expect(page.getByRole("link", { name: "Mac（Apple 芯片）" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Windows（64 位）" })).toBeVisible();

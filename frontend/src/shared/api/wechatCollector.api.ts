@@ -4,8 +4,8 @@ import { wechatApi } from "./wechat.api";
 const e2ePort = Number(window.location.port) + 10_000;
 const bridgePort = import.meta.env.MODE === "e2e" && e2ePort > 10_000 && e2ePort <= 65_535 ? e2ePort : 28_761;
 const BRIDGE = `http://127.0.0.1:${bridgePort}`;
-export type CollectorSession = { username: string; display_name: string; is_group: boolean; contact_only: boolean; labels: string[] };
-export type CollectorJob = { status: "IDLE" | "RUNNING" | "WAITING_CONFIRMATION" | "COMPLETE" | "PARTIAL" | "FAILED"; message: string; count?: number; confirmation?: { id: string; chat: string; source: string; filename: string } };
+export type CollectorSession = { username: string; display_name: string; is_group: boolean; contact_only: boolean; labels: string[]; last_timestamp?: number | null; synced_until?: string | null };
+export type CollectorJob = { status: "IDLE" | "RUNNING" | "WAITING_CONFIRMATION" | "COMPLETE" | "PARTIAL" | "FAILED"; message: string; count?: number; account?: string; sync_times?: Record<string, string | null>; confirmation?: { id: string; chat: string; source: string; filename: string } };
 
 class CollectorUnavailableError extends Error {}
 export class CollectorOfflineError extends Error {}

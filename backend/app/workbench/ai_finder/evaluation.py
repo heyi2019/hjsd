@@ -15,7 +15,7 @@ from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
 from app.domain.options import OptionSet
 from app.shared.ai_usage import finder_usage
-from app.settings.ai_configuration import CODE as AI_CONFIG_CODE
+from app.settings.ai_model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
 from app.settings.auth.session import require_permissions
 from app.workbench.ai_finder import glossary, samples, service
 from app.workbench.ai_finder.schemas import FinderFilters
@@ -33,13 +33,17 @@ def _comparable(value: object) -> object:
 
 
 def _evaluation_context(db: Session, entries: list[dict]) -> str:
-    """指纹仅包含模型名称、配置更新时间与词库内容，绝不读取密钥。"""
+    """指纹记录模型版本和词库内容，不包含密钥。"""
     model = None
     updated = None
     if isinstance(db, Session):
-        row = db.execute(select(OptionSet.label, OptionSet.updated_at).where(OptionSet.code == AI_CONFIG_CODE)).first()
-        if row is not None:
-            model, updated = row
+        selected = resolve(db, "finder")
+        if selected and selected.endpoint != DEEPSEEK:
+            model, updated = selected.model, selected.id
+        else:
+            row = db.execute(select(OptionSet.label, OptionSet.updated_at).where(OptionSet.code == AI_CONFIG_CODE)).first()
+            if row is not None:
+                model, updated = row
     payload = {"model": model, "updated": str(updated) if updated else None, "glossary": entries}
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 

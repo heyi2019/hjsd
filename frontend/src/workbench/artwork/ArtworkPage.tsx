@@ -33,7 +33,7 @@ function Page() {
   const describe = parts[0] === "describe";
   const [tab = "", id] = describe ? parts.slice(1) : parts;
   const section = describe ? base + "/describe" : base;
-  const runtime = useArtworkData<Runtime>("/runtime", 0, true);
+  const runtime = useArtworkData<Runtime>(describe ? "/runtime?describe=true" : "/runtime", 0, true);
   const [refresh, setRefresh] = useState(0);
   const route = (key: string) => section + (key ? "/" + key : "");
   const data = runtime.data;

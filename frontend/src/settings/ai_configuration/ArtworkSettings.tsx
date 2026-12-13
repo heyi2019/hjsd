@@ -1,24 +1,29 @@
-import { PermissionButton, Select } from "@/shared/ui";
+import { isAxiosError } from "axios";
+import { HelpHint, PermissionButton, Select } from "@/shared/ui";
 import { useEffect, useState } from "react";
-import { Alert, Input, Space } from "antd";
+import { Alert, Checkbox, Input, Space } from "antd";
 import { artworkSettings as request, type Connection, type Device, type ModelConfig, type Settings, type Usage } from "@/shared/api/artwork.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useSession } from "@/shared/state/session";
 
-export function ArtworkSettings() {
+type ModelSettingsProps = { onChanged?: () => void; deepseekModel?: string };
+
+export function ArtworkSettings(props: ModelSettingsProps) {
   const { can, dataOwnerKey } = useSession();
   return <div className="ui-stack" key={dataOwnerKey}>
-    {can("artwork.configure") && <Configuration />}
+    {can("artwork.configure") && <Configuration {...props} />}
     {can("artwork.configure") && <PendingCalls />}
-    {can("artwork.usage.read") && <Meter />}
   </div>;
 }
 
-function Configuration() {
+function Configuration({ onChanged, deepseekModel }: ModelSettingsProps) {
   const [settings, setSettings] = useState<Settings>();
   const [devices, setDevices] = useState<Device[]>([]);
   const [mode, setMode] = useState<ModelConfig["mode"]>("CLOUD");
+  const [editing, setEditing] = useState<ModelConfig | "new">();
+  const [changing, setChanging] = useState<number>();
+  const [testing, setTesting] = useState<number>();
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [message, setMessage] = useState("");
@@ -31,7 +36,7 @@ function Configuration() {
       const [config, list] = await Promise.all([request<Settings>("configuration"), request<Device[]>("devices")]);
       if (!session.isCurrent(token)) return;
       setSettings(config);
-      setMode(config.mode);
+      setMode("CLOUD");
       setDevices(list);
     });
   }
@@ -41,12 +46,38 @@ function Configuration() {
     return () => { live = false; };
   }, [session, run]);
 
-  function update(path: string, data: object) {
+  function toggleModel(item: ModelConfig) {
+    if (pending || editing) return;
+    const token = session.start();
+    void run(async () => {
+      setMessage("");
+      setTesting(undefined);
+      setChanging(item.id);
+      const next = await request<Settings>("models/" + item.id + "/status", { enabled: !item.enabled }, "PUT");
+      if (!session.isCurrent(token)) return;
+      setSettings(next);
+      onChanged?.();
+      setMessage(item.model + (item.enabled ? " 已停用" : " 已恢复"));
+    });
+  }
+
+  function refreshDevices() {
+    if (pending) return;
+    const token = session.start();
+    void run(async () => {
+      const list = await request<Device[]>("devices");
+      if (session.isCurrent(token)) setDevices(list);
+    });
+  }
+
+  function update(path: string, data: object, model?: ModelConfig) {
     const token = session.start();
     void run(async () => {
       setMessage("");
       setCode("");
-      const result = await request<{ code?: string; id?: number }>(path, data);
+      setChanging(undefined);
+      setTesting(model?.id);
+      const result = await request<{ code?: string; id?: number }>(model ? "tests?config_id=" + model.id : path, data);
       if (!session.isCurrent(token)) return;
       if (path === "tests") {
         for (let n = 0; n < 60; n++) {
@@ -62,66 +93,135 @@ function Configuration() {
       }
       if (result.code) setCode(result.code);
       const list = await request<Device[]>("devices");
-      if (session.isCurrent(token)) setDevices(list);
+      if (session.isCurrent(token)) { setDevices(list); onChanged?.(); }
     });
   }
   return <div className="ui-stack">
-    <Space wrap><strong>执行方式</strong>
-      <Select value={mode} disabled={pending} onChange={value => { setMode(value); setMessage(""); }} options={[
-        { label: "云端服务器", value: "CLOUD" }, { label: "本地电脑", value: "LOCAL" },
-      ]} />
-      <PermissionButton permission="artwork.configure" disabled={pending} onClick={load}>刷新配置与设备</PermissionButton>
-    </Space>
-    {settings && <ConfigForm key={mode + settings.revision} mode={mode} devices={devices} settings={settings}
-      onSaved={value => { setSettings(value); setMessage("保存成功"); }} />}
-    <PermissionButton permission="artwork.configure" disabled={!settings?.revision || settings.mode !== mode} loading={pending} onClick={() => update("tests", {})}>测试已保存的连接</PermissionButton>
-    {message && <Alert message={message} />}
-    {mode === "LOCAL" && <>
-      <h3>执行电脑</h3>
+    {settings?.models?.map(item => <div className="ai-model-row" key={item.id}>
+      <strong>{settings.providers[item.endpoint]}</strong>
+      <span>{item.model}{item.image_model && " · 背景 " + item.image_model}
+        {item.device_id && " · " + devices.find(device => device.id === item.device_id)?.name}</span>
+      <span>{!item.enabled ? "已停用" : item.id === settings.default_id ? "作图与描述默认" : "已配置"}</span>
+      <Space wrap>
+        <PermissionButton permission="artwork.configure" disabled={pending || !!editing || !item.enabled}
+          onClick={() => { setEditing(item); setMode(item.mode); setMessage(""); }}>编辑</PermissionButton>
+        <PermissionButton permission="artwork.configure" disabled={pending || !!editing || !item.enabled}
+          loading={pending && testing === item.id} onClick={() => update("tests", {}, item)}>测试连接</PermissionButton>
+        <HelpHint label={item.model + " 测试连接"}>测试连接会调用所选模型，可能产生费用。</HelpHint>
+        {item.id !== settings.default_id && <PermissionButton permission="artwork.configure"
+          loading={pending && changing === item.id} disabled={pending || !!editing}
+          onClick={() => toggleModel(item)}>{item.enabled ? "停用" : "恢复"}</PermissionButton>}
+      </Space>
+    </div>)}
+    {message && <Alert message={[settings?.models?.find(item => item.id === testing)?.model, message].filter(Boolean).join(" · ")} />}
+    {!editing && <Space wrap>
+      <PermissionButton permission="artwork.configure" disabled={!settings || pending}
+        onClick={() => { setEditing("new"); setMessage(""); }}>新增模型</PermissionButton>
+    </Space>}
+    {editing === "new" && <Checkbox checked={mode === "LOCAL"} disabled={pending}
+      onChange={event => { setMode(event.target.checked ? "LOCAL" : "CLOUD"); setMessage(""); setCode(""); }}>
+      使用本地电脑执行
+    </Checkbox>}
+    {editing && mode === "LOCAL" && <>
+      <Space wrap>
+        <strong>执行电脑</strong>
+        <PermissionButton permission="artwork.configure" loading={pending} onClick={refreshDevices}>刷新设备</PermissionButton>
+      </Space>
       {devices.map(device => <Space key={device.id}>{device.name} · {device.online ? "在线" : device.paired ? "离线" : "待配对"}
         <PermissionButton permission="artwork.configure" disabled={pending} onClick={() => update("devices/" + device.id + "/revoke", {})}>撤销授权</PermissionButton></Space>)}
       <Input placeholder="电脑名称" value={name} onChange={e => setName(e.target.value)} />
       <PermissionButton permission="artwork.configure" loading={pending} disabled={!name.trim()} onClick={() => update("devices", { name })}>生成配对码</PermissionButton>
       {code && <Alert message="十分钟内在执行电脑上输入配对码" description={code} />}
     </>}
+    {settings && editing && <ConfigForm key={mode} mode={mode} devices={devices}
+      settings={deepseekModel ? { ...settings, deepseek_model: deepseekModel } : settings}
+      onRefresh={value => { setSettings(value); onChanged?.(); }}
+      existing={editing === "new" ? undefined : editing}
+      onCancel={() => { setEditing(undefined); setMode("CLOUD"); setCode(""); }}
+      onSaved={value => { setSettings(value); setTesting(undefined); setEditing(undefined); setMode("CLOUD"); setCode(""); onChanged?.(); setMessage("保存成功"); }} />}
     {error && <Alert type="error" message={error.message} />}
   </div>;
 }
 
-function ConfigForm({ settings, mode, devices, onSaved }: {
+function ConfigForm({ settings, mode, devices, onSaved, existing, onCancel, onRefresh }: {
+  existing?: ModelConfig; onCancel: () => void; onRefresh: (value: Settings) => void;
   settings: Settings; mode: ModelConfig["mode"]; devices: Device[]; onSaved: (value: Settings) => void;
 }) {
-  const existing = settings[mode];
-  const [endpoint, setEndpoint] = useState(existing?.endpoint ?? Object.keys(settings.providers)[0]);
+  const latest = existing && settings.models.find(item => existing.reference
+    ? item.reference === existing.reference : item.id === existing.id);
+  const unavailable = !!existing && !latest?.enabled;
+  const [reviewedId, setReviewedId] = useState(existing?.id);
+  const [refreshed, setRefreshed] = useState(false);
+  const review = !!latest && latest.id !== reviewedId;
+  const isDefault = !settings.default_id || latest?.id === settings.default_id;
+  const [activate, setActivate] = useState(isDefault);
+  const [endpoint, setEndpoint] = useState(existing?.endpoint ?? Object.keys(settings.providers).find(url => settings.providers[url] === "OpenAI") ?? Object.keys(settings.providers)[0]);
   const [model, setModel] = useState(existing?.model ?? "");
   const [image, setImage] = useState(existing?.image_model ?? "");
   const [key, setKey] = useState("");
+  const deepseek = settings.providers[endpoint] === "DeepSeek";
+  const textOnly = deepseek && model === "deepseek-v4-pro";
   const [device, setDevice] = useState(existing?.device_id);
   const session = useRequestSession(mode);
   const action = useAsyncAction();
   return <div className="ui-stack">
-    <Select aria-label="服务商" value={endpoint} onChange={v => { setKey(""); setEndpoint(v); }} options={
-      Object.entries(settings.providers).map(([value, label]) => ({ value, label }))} />
+    {unavailable ? <Alert type="warning" message="该模型已停用或无法使用。请取消编辑并检查模型列表。" />
+      : review ? <Alert type="warning" message="该模型已被修改，请核对最新配置"
+        description={<div className="ui-stack">
+          <span>最新模型 {latest.model} · 背景 {latest.image_model || "未配置"} · {latest.id === settings.default_id ? "默认模型" : "非默认模型"}</span>
+          <span>保留草稿后仍需手动保存。密钥留空会沿用最新密钥。</span>
+          <Space wrap>
+            <PermissionButton permission="artwork.configure" onClick={() => {
+              setModel(latest.model); setImage(latest.image_model); setDevice(latest.device_id);
+              setKey(""); setActivate(isDefault); setReviewedId(latest.id); setRefreshed(false);
+            }}>采用最新配置</PermissionButton>
+            <PermissionButton permission="artwork.configure" onClick={() => setReviewedId(latest.id)}>保留我的草稿</PermissionButton>
+          </Space>
+        </div>} />
+      : refreshed && <Alert type="info" message="模型列表已刷新，草稿已保留。请核对后再保存。" />}
+    <Select disabled={!!existing || action.pending} aria-label="服务商" value={endpoint} onChange={v => { setKey(""); setImage(""); setModel(""); setEndpoint(v); }} options={
+      Object.entries(settings.providers).map(([value, label]) => {
+        const needsKey = label === "DeepSeek" && !settings.deepseek_model && mode === "CLOUD" && !existing;
+        return { value, label: needsKey ? "DeepSeek（请先编辑列表中的 DeepSeek）" : label, disabled: needsKey };
+      })} />
     <small>{endpoint}</small>
-    <Input placeholder="视觉模型名称" value={model} onChange={e => setModel(e.target.value)} />
-    <Input placeholder="背景生图模型（选填）" value={image} onChange={e => setImage(e.target.value)} />
+    {deepseek ? <Select aria-label="DeepSeek 模型" placeholder="请选择模型" disabled={action.pending} value={model || undefined}
+      options={["deepseek-flash", "deepseek-v4-pro"].map(value => ({ value, label: value,
+        disabled: (mode === "CLOUD" && value === settings.deepseek_model && existing?.model !== value)
+          || (value === "deepseek-v4-pro" && latest?.id === settings.default_id && !!latest) }))}
+      onChange={setModel} /> : <>
+      <Input disabled={action.pending} placeholder="视觉模型名称" value={model} onChange={e => setModel(e.target.value)} />
+      <Input disabled={action.pending} placeholder="背景生图模型（选填）" value={image} onChange={e => setImage(e.target.value)} />
+    </>}
     {mode === "LOCAL" ? <>
       <Select placeholder="选择已配对电脑" value={device} onChange={setDevice} options={devices.filter(d => d.paired).map(d => ({ value: d.id, label: d.name }))} />
       <small>本地密钥由执行电脑保管。</small>
-    </> : <Input.Password autoComplete="new-password" value={key} onChange={e => setKey(e.target.value)}
-      placeholder={existing?.has_api_key && existing.endpoint === endpoint ? "已配置密钥，留空保留" : "请输入 API Key"} />}
-    <small>保存并启用后，待配置的学习样图将发给所选模型。请先确认图片可外发。</small>
+    </> : <Input.Password disabled={action.pending} autoComplete="new-password" value={key} onChange={e => setKey(e.target.value)}
+      placeholder={(deepseek && settings.deepseek_model) || settings.models?.some(item => item.enabled && item.endpoint === endpoint && item.has_api_key) ? "留空复用该服务商的密钥" : "请输入 API Key"} />}
+    {textOnly ? <small>纯文本模型可用于获客分析和找号。</small> : <Checkbox checked={isDefault || activate} disabled={isDefault || action.pending} onChange={e => setActivate(e.target.checked)}>设为作图和描述默认模型</Checkbox>}
+    <small>编辑会同步更新使用该模型的功能，历史任务保留原配置。请先确认图片可外发。</small>
     {action.error && <Alert type="error" message={action.error.message} />}
-    <PermissionButton permission="artwork.configure" type="primary" loading={action.pending} disabled={!model.trim()} onClick={() => void action.run(async () => {
+    <PermissionButton permission="artwork.configure" type="primary" loading={action.pending} disabled={!model.trim() || review || unavailable} onClick={() => void action.run(async () => {
       const token = session.start();
-      const result = await request<Settings>("configuration", { mode, endpoint, expected_revision: settings.revision,
-        model, image_model: image, device_id: device, api_key: key || undefined }, "PUT");
-      if (session.isCurrent(token)) onSaved(result);
-    })}>保存并启用</PermissionButton>
+      try {
+        const result = await request<Settings>("configuration", { mode, endpoint, expected_revision: settings.revision,
+          model, activate: !textOnly && (isDefault || activate), edit_id: latest?.id, image_model: image, device_id: device, api_key: key || undefined }, "PUT");
+        if (session.isCurrent(token)) onSaved(result);
+      } catch (cause) {
+        if (!session.isCurrent(token)) return;
+        if (!isAxiosError(cause) || cause.response?.status !== 409) throw cause;
+        const next = await request<Settings>("configuration");
+        if (!session.isCurrent(token)) return;
+        if (next.default_id !== settings.default_id) setActivate(false);
+        setRefreshed(true);
+        onRefresh(next);
+      }
+    })}>保存模型</PermissionButton>
+    <PermissionButton permission="artwork.configure" disabled={action.pending} onClick={onCancel}>取消</PermissionButton>
   </div>;
 }
 
-function Meter() {
+export function ArtworkUsage() {
   type UsagePage = {items: Usage[]; unknown: number; totals: Record<string, string>};
   const [rows, setRows] = useState<UsagePage>();
   const session = useRequestSession("usage");

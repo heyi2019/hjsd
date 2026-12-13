@@ -47,9 +47,11 @@ export async function artworkImage(id: number, preview = false, signal?: AbortSi
 }
 
 export interface ModelConfig {
+  id: number; enabled: boolean; reference?: string;
   mode: "CLOUD" | "LOCAL"; endpoint: string; model: string; image_model: string; device_id?: number; has_api_key?: boolean;
 }
 export interface Settings {
+  models: ModelConfig[]; deepseek_model?: string; default_id: number | null;
   revision: number; mode: ModelConfig["mode"]; providers: Record<string, string>; CLOUD?: ModelConfig; LOCAL?: ModelConfig;
 }
 export interface Device { id: number; name: string; paired: boolean; online: boolean }

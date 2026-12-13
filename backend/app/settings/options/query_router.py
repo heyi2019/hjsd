@@ -11,6 +11,7 @@ from app.settings.auth.session import get_current_user
 from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
 from app.settings.options import schemas
 from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
+from app.settings.ai_model_selection import SELECTION_CODE
 from app.settings.ai_configuration import CODE as AI_CONFIGURATION_CODE
 from app.shared.fixed_option_codes import AI_SEARCH_WEBSITE_CODE as AI_SEARCH_CONFIGURATION_CODE
 from app.shared.fixed_option_codes import AI_FINDER_INTERNAL_CODES, WECHAT_INTERNAL_CODES, WECHAT_FOLLOWUP_STATUS_CODE
@@ -30,7 +31,7 @@ def list_option_sets(
 ) -> schemas.OptionSetListOut:
     """列出全部选项词典；可按分组 / 是否可编辑过滤。前端缓存后按 code 取用。"""
     del user
-    private_codes = AI_FINDER_INTERNAL_CODES | WECHAT_INTERNAL_CODES | {BUSINESS_DICTIONARY_TEXT, AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}
+    private_codes = AI_FINDER_INTERNAL_CODES | WECHAT_INTERNAL_CODES | {BUSINESS_DICTIONARY_TEXT, AI_CONFIGURATION_CODE, SELECTION_CODE, AI_SEARCH_CONFIGURATION_CODE}
     stmt = select(OptionSet).where(OptionSet.code.not_in(private_codes)).order_by(OptionSet.group, OptionSet.code)
     if group is not None:
         stmt = stmt.where(OptionSet.group == group)
@@ -53,7 +54,7 @@ def get_option_set(
     user: CurrentUser = _read_access,
 ) -> schemas.OptionSetOut:
     del user
-    if code in AI_FINDER_INTERNAL_CODES or code in WECHAT_INTERNAL_CODES or code in {AI_CONFIGURATION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
+    if code in AI_FINDER_INTERNAL_CODES or code in WECHAT_INTERNAL_CODES or code in {AI_CONFIGURATION_CODE, SELECTION_CODE, AI_SEARCH_CONFIGURATION_CODE}:
         raise HTTPException(status_code=404, detail="选项词典不存在")
     row = db.scalars(select(OptionSet).where(OptionSet.code == code)).first()
     if row is None:

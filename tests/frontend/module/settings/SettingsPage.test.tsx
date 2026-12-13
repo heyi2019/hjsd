@@ -13,7 +13,7 @@ import projectVersion from "../../../../VERSION?raw";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),
-  api: { get: vi.fn(), put: vi.fn(), post: vi.fn() },
+  api: { request: vi.fn(), get: vi.fn(), put: vi.fn(), post: vi.fn() },
 }));
 
 afterEach(async () => {
@@ -85,9 +85,52 @@ it("AI 配置下可切换 AI 接入和 AI 找号", async () => {
   vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
     ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false }
     : path === "/ai-search-configuration" ? { website_url: "" } : { overrides: {}, revision: "v1" } }) as never);
+  let refreshed = false;
+  vi.mocked(api.request).mockImplementation(async ({ url }) => ({ data: url?.endsWith("/model-selection")
+    ? { revision: refreshed ? "2" : "1", values: { acquisition: refreshed ? "cloud" : "", artwork: "", description: "", finder: "" }, choices: [{ value: "cloud", label: "OpenAI · test", features: ["acquisition", "artwork", "description", "finder"] }], default_model: "未配置" }
+    : url?.endsWith("/configuration") ? { revision: 0, mode: "CLOUD", providers: { "https://api.openai.com/v1": "OpenAI" }, models: [] } : [] }) as never);
   renderLight(<SettingsPage />, { user: "admin" });
   await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
   expect(await screen.findByLabelText("API Key")).toBeInTheDocument();
+  expect(await screen.findByText("功能模型")).toBeVisible();
+  for (const name of ["AI获客分析", "AI作图", "AI描述", "AI找号"]) expect(await screen.findByRole("combobox", { name })).toBeDisabled();
+  await ui.click(screen.getByRole("button", { name: "编辑功能模型" }));
+  await ui.click(screen.getByRole("combobox", { name: "AI描述" }));
+  await ui.click(await screen.findByText("OpenAI · test"));
+  await ui.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.getByRole("combobox", { name: "AI描述" })).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "AI描述" }).closest(".ant-select")).toHaveTextContent("跟随默认配置 · 未配置");
+  await ui.click(screen.getByRole("button", { name: "编辑功能模型" }));
+  await ui.click(screen.getByRole("combobox", { name: "AI描述" }));
+  await ui.click(await screen.findByText("OpenAI · test"));
+  await ui.click(screen.getByRole("button", { name: "新增模型" }));
+  await ui.type(screen.getByPlaceholderText("视觉模型名称"), "new-model");
+  vi.mocked(api.request).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409 } })
+    .mockResolvedValueOnce({ data: { revision: 2, default_id: 2, mode: "CLOUD",
+      providers: { "https://api.openai.com/v1": "OpenAI" }, models: [] } } as never);
+  await ui.click(screen.getByRole("button", { name: "保存模型" }));
+  expect(await screen.findByText(/模型列表已刷新，草稿已保留/)).toBeVisible();
+  expect(screen.getByPlaceholderText("视觉模型名称")).toHaveValue("new-model");
+  refreshed = true;
+  await ui.click(screen.getByRole("button", { name: "保存模型" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "AI获客分析" }).closest(".ant-select")).toHaveTextContent("OpenAI · test"));
+  expect(screen.getByRole("combobox", { name: "AI描述" }).closest(".ant-select")).toHaveTextContent("OpenAI · test");
+  vi.mocked(api.request).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409 } })
+    .mockResolvedValueOnce({ data: {
+      revision: "3", values: { acquisition: "cloud", artwork: "", description: "other", finder: "" },
+      choices: ["cloud", "other"].map(value => ({ value, label: value, features: ["acquisition", "description"] })),
+      default_model: "未配置",
+    } } as never);
+  await ui.click(screen.getByRole("button", { name: "保存功能模型" }));
+  expect(await screen.findByText(/这项配置已被修改，当前使用 other/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "保存功能模型" })).toBeDisabled();
+  await ui.click(screen.getByRole("button", { name: "保留我的选择" }));
+  await ui.click(screen.getByRole("button", { name: "保存功能模型" }));
+  await waitFor(() => expect(api.request).toHaveBeenCalledWith(expect.objectContaining({
+    method: "PUT", url: "/artwork-settings/model-selection",
+    data: { acquisition: "cloud", artwork: "", description: "cloud", finder: "", revision: "3" },
+  })));
+  expect(screen.queryByRole("tab", { name: "AI作图" })).toBeNull();
   await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
   expect(await screen.findByLabelText("选号网址")).toBeInTheDocument();
 });
@@ -166,15 +209,25 @@ it("管理员可以填写 DeepSeek 密钥并保存，保存后不回显密钥", 
     ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false }
     : { overrides: {}, revision: "v1" } }) as never);
   vi.mocked(api.put).mockResolvedValue({ data: { provider: "deepseek", model: "deepseek-flash", has_api_key: true } });
+  vi.mocked(api.request).mockImplementation(async ({ url }) => ({ data: url?.endsWith("/configuration")
+    ? { revision: 1, mode: "CLOUD", models: [], providers: { "https://api.openai.com/v1": "OpenAI" } }
+    : url?.endsWith("/model-selection") ? { values: {}, choices: [], revision: "1" } : [] }) as never);
   renderLight(<SettingsPage />, { user: "admin" });
   await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
   expect(await screen.findByText("未配置 API Key")).toBeInTheDocument();
+  await ui.click(await screen.findByRole("button", { name: "新增模型" }));
+  await ui.type(screen.getByPlaceholderText("视觉模型名称"), "other-model");
+  await ui.type(screen.getByPlaceholderText("请输入 API Key"), "other-test-key");
   await ui.click(screen.getByRole("button", { name: "编辑" }));
   await ui.type(screen.getByLabelText("API Key"), "sk-example");
   await ui.click(screen.getByRole("button", { name: "保存配置" }));
   await waitFor(() => expect(api.put).toHaveBeenCalledWith("/ai-configuration", { api_key: "sk-example", model: "deepseek-flash" }));
   expect(await screen.findByText("已配置 API Key")).toBeInTheDocument();
   expect(screen.getByLabelText("API Key")).toHaveValue("");
+  expect(screen.getByPlaceholderText("视觉模型名称")).toHaveValue("other-model");
+  expect(screen.getByPlaceholderText("请输入 API Key")).toHaveValue("other-test-key");
+  await ui.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.queryByDisplayValue("other-test-key")).toBeNull();
 });
 
 it("AI 配置保存期间防重复提交，失败时在页面显示错误", async () => {

@@ -28,7 +28,7 @@ def test_wechat_settings_do_not_break_public_option_list(client, headers, db):
 
 
 def test_wechat_internal_option_codes_cannot_be_created_or_accessed_generically(client, headers):
-    codes = ['WECHAT_RECOGNITION_SETTINGS', 'WECHAT_BATCH_ANALYSIS_SETTINGS', 'WECHAT_LEAD_RULES']
+    codes = ['AI_MODEL_SELECTION', 'WECHAT_RECOGNITION_SETTINGS', 'WECHAT_BATCH_ANALYSIS_SETTINGS', 'WECHAT_LEAD_RULES']
     for code in codes:
         create = client.post('/api/option-sets', headers=headers, json={'code':code, 'label':'抢占内部配置'})
         assert create.status_code == 422

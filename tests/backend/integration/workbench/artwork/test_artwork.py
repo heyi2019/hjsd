@@ -86,6 +86,41 @@ def test_generation_review_versions_and_learning(client, db, picture, headers, m
     config = dict(mode="CLOUD", endpoint="https://api.openai.com/v1", model="test", expected_revision=0, api_key="private-test")
     response = client.put("/api/artwork-settings/configuration", json=config, headers=headers)
     assert response.status_code == 200 and "private-test" not in response.text
+    from app.customers.wechat.ai_common import analysis_settings
+    from app.settings.ai_model_selection import resolve
+
+    assert client.put("/api/ai-configuration", headers=headers,
+                      json={"model": "deepseek-flash", "api_key": "deep-test"}).status_code == 200
+    path = "/api/artwork-settings/model-selection"
+    state = client.get(path, headers=headers).json()
+    assert "private-test" not in str(state) and "deep-test" not in str(state)
+    cloud = next(c["value"] for c in state["choices"] if c["label"] == "OpenAI · test")
+    choice = dict(revision=state["revision"], acquisition=cloud, finder=cloud, artwork=cloud, description="deepseek:deepseek-flash")
+    assert client.put(path, headers=headers, json=dict(choice, artwork="unknown")).status_code == 422
+    assert client.put(path, headers=headers, json=choice).status_code == 200
+    assert client.put(path, headers=headers, json=choice).status_code == 409
+    from app.workbench.ai_finder import service as finder
+    from unittest.mock import patch
+    with patch.object(finder._LLM_OPENER, "open") as opened:
+        opened.return_value.__enter__.return_value.read.return_value = b'{"choices":[{"message":{"content":"{}"}}]}'
+        assert finder._call_llm_json(db, "JSON", "test") == {}
+        request = opened.call_args.args[0]
+        assert request.full_url == config["endpoint"] + "/chat/completions"
+        assert b'max_completion_tokens' in request.data
+        assert request.get_header("Authorization") == "Bearer private-test"
+    assert analysis_settings(db) == ("private-test", "test", {"endpoint": config["endpoint"]})
+    from app.customers.wechat import deepseek
+    def simulate(request, _):
+        assert request.full_url == config["endpoint"] + "/chat/completions"
+        assert request.get_header("Authorization") == "Bearer private-test"
+        return {"choices": [{"message": {"content": '{"summary":"ok","evidence_ids":[1]}'}}]}
+    monkeypatch.setattr(deepseek, "request_model", simulate)
+    key, model, options = analysis_settings(db)
+    deepseek.analyze_messages(key, model, [{"id": 1, "content": "test"}], **options)
+    assert resolve(db, "description", "admin").model == "deepseek-flash"
+    assert client.get("/api/artwork/runtime?describe=true", headers=headers).json()["provider"] == "https://api.deepseek.com"
+    assert client.get("/api/artwork/runtime", headers=headers).json()["provider"] == config["endpoint"]
+    assert client.get("/api/artwork-settings/configuration", headers=headers).json()["revision"] == response.json()["revision"]
     asset = upload(client, picture, purpose="ACCOUNT").json()["id"]
     saved = client.post("/api/artwork/jobs", headers={**headers, "Idempotency-Key": "gen"},
                         json={"asset_ids": [asset]})
@@ -108,6 +143,58 @@ def test_generation_review_versions_and_learning(client, db, picture, headers, m
         assert response.status_code == 201, response.text
         assert response.json()["id"] != job.id
     assert client.get(path, headers=headers).json()["output_id"] == job.output_id
+
+    from app.domain.artwork import ArtworkJob
+    base = "/api/artwork-settings"
+    url = base + "/configuration"
+    old_id = job.config_id
+    add = dict(mode="CLOUD", endpoint=config["endpoint"], model="second", activate=False, expected_revision=old_id)
+    added = client.put(url, headers=headers, json=add)
+    assert added.status_code == 200, added.text
+    assert added.json()["default_id"] == old_id
+    assert len(added.json()["models"]) == 2 and "private-test" not in added.text
+    second = added.json()["revision"]
+    for selected in (old_id, second):
+        test = client.post(base + f"/tests?config_id={selected}", headers=headers, json={})
+        assert test.status_code == 201, test.text
+        assert db.get(ArtworkJob, test.json()["id"]).config_id == selected
+    edit = dict(add, edit_id=old_id, expected_revision=second, model="updated")
+    edited = client.put(url, headers=headers, json=edit)
+    assert edited.status_code == 200, edited.text
+    assert next(item["reference"] for item in edited.json()["models"] if item["model"] == "updated") == cloud
+    assert client.put(url, headers=headers, json=edit).status_code == 409
+    assert sorted(item["model"] for item in edited.json()["models"]) == ["second", "updated"]
+    assert analysis_settings(db) == ("private-test", "updated", {"endpoint": config["endpoint"]})
+    assert resolve(db, "artwork").id == edited.json()["default_id"]
+    assert db.get(ArtworkJob, job.id).config_id == old_id
+    assert client.post(base + f"/tests?config_id={old_id}", headers=headers, json={}).status_code == 409
+
+    pro = dict(add, endpoint="https://api.deepseek.com/v1", model="deepseek-v4-pro",
+               expected_revision=edited.json()["revision"])
+    assert client.put(url, headers=headers, json=dict(pro, activate=True)).status_code == 422
+    extra = client.put(url, headers=headers, json=pro)
+    assert extra.status_code == 200, extra.text
+    state = client.get(base + "/model-selection", headers=headers).json()
+    text_model = next(c for c in state["choices"] if "deepseek-v4-pro" in c["label"])
+    assert text_model["features"] == ["acquisition", "finder"]
+    updated = dict(state["values"], acquisition=text_model["value"], revision=state["revision"])
+    assert client.put(base + "/model-selection", headers=headers, json=updated).status_code == 200
+    assert analysis_settings(db) == ("deep-test", "deepseek-v4-pro", {"endpoint": pro["endpoint"]})
+    assert resolve(db, "artwork").model == "updated"
+    monkeypatch.setattr(vision, "invoke", lambda *args: {"ok": True})
+    result, _ = vision.execute({"kind": "TEST", "config": pro}, [], "", None, None)
+    assert "文本连接" in result["summary"]
+
+    status_path = base + f"/models/{second}/status"
+    for protected in [edited.json()["default_id"], extra.json()["revision"]]:
+        assert client.put(base + f"/models/{protected}/status", headers=headers, json={"enabled": False}).status_code == 422
+    disabled = client.put(status_path, headers=headers, json={"enabled": False})
+    assert disabled.status_code == 200, disabled.text
+    assert not next(item["enabled"] for item in disabled.json()["models"] if item["id"] == second)
+    assert "second" not in client.get(base + "/model-selection", headers=headers).text
+    assert client.post(base + f"/tests?config_id={second}", headers=headers, json={}).status_code == 409
+    assert client.put(status_path, headers=headers, json={"enabled": True}).status_code == 200
+    assert "second" in client.get(base + "/model-selection", headers=headers).text
 
 
 def test_artwork_conflicts_and_priority(picture, monkeypatch):

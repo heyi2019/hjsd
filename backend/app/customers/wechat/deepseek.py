@@ -1,4 +1,4 @@
-"""微信业务对话的 DeepSeek 分析与证据验证。"""
+"""微信业务对话的模型分析与证据验证。"""
 from __future__ import annotations
 
 import json
@@ -62,7 +62,7 @@ def _lead_data(payload, evidence, rules=None):
     return result
 
 
-def analyze_messages(api_key, model, rows, *, rules=None, open_request=None):
+def analyze_messages(api_key, model, rows, *, endpoint="https://api.deepseek.com", rules=None, open_request=None):
     if not rows or len(rows) > 500:
         raise AnalysisError("分析消息数量无效")
     if sum(len(str(x.get('content', ''))) for x in rows) > 50000:
@@ -78,7 +78,7 @@ def analyze_messages(api_key, model, rows, *, rules=None, open_request=None):
     kind = next(iter(kinds)) if len(kinds) == 1 and next(iter(kinds)) in ('PRIVATE', 'GROUP') else 'UNKNOWN'
     model_input = {'conversation_kind': kind, 'messages': [{key: value for key, value in row.items() if key != 'conversation_kind'} for row in rows]}
     body = json.dumps({'model':model,'messages':[{'role':'system','content':prompt},{'role':'user','content':json.dumps(model_input, ensure_ascii=False)}], 'response_format':{'type':'json_object'},'stream':False}, ensure_ascii=False).encode()
-    req = Request('https://api.deepseek.com/chat/completions', data=body, headers={'Authorization':f'Bearer {api_key}','Content-Type':'application/json'}, method='POST')
+    req = Request(endpoint + '/chat/completions', data=body, headers={'Authorization':f'Bearer {api_key}','Content-Type':'application/json'}, method='POST')
     result = request_model(req, open_request)
     try:
         choice = result['choices'][0]
@@ -89,10 +89,10 @@ def analyze_messages(api_key, model, rows, *, rules=None, open_request=None):
         if any(type(i) is not int or i not in ids for i in evidence): raise ValueError('evidence')
         return {'summary': summary, 'evidence_ids': evidence, 'lead_data': _lead_data(payload, evidence, rules)}
     except (KeyError, IndexError, TypeError, ValueError) as exc:
-        raise AnalysisError('DeepSeek 返回的分析或证据无效') from exc
+        raise AnalysisError('模型返回的分析或证据无效') from exc
 
 
-def synthesize_analyses(api_key, model, parts, *, rules=None, open_request=None):
+def synthesize_analyses(api_key, model, parts, *, endpoint="https://api.deepseek.com", rules=None, open_request=None):
     """综合各段结论，证据仅允许引用原消息 ID。"""
     if not parts or len(parts) > 5000 or sum(len(str(p.get('summary', ''))) for p in parts) > 200000:
         raise AnalysisError('分段结论数量或长度超过综合限制')
@@ -100,7 +100,7 @@ def synthesize_analyses(api_key, model, parts, *, rules=None, open_request=None)
     valid_ids = {i for part in parts for i in part.get('evidence_ids', []) if type(i) is int}
     system = '综合有时间顺序的微信业务分析，识别需求变化与合作机会，冲突时优先后续有效表述，保留不确定性。conversation_kind 的 PRIVATE 是私信、GROUP 是群聊，不能混淆；不得把员工自己的需求当成对方意向，也不能将群聊结论归给某个客户。返回 JSON：summary 字符串、evidence_ids 整数数组；仅引用输入 evidence_ids，不得编造。' + _lead_prompt(rules)
     body = json.dumps({'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':json.dumps(parts,ensure_ascii=False)}],'response_format':{'type':'json_object'},'stream':False},ensure_ascii=False).encode()
-    req = Request('https://api.deepseek.com/chat/completions',data=body,headers={'Authorization':f'Bearer {api_key}','Content-Type':'application/json'},method='POST')
+    req = Request(endpoint + '/chat/completions',data=body,headers={'Authorization':f'Bearer {api_key}','Content-Type':'application/json'},method='POST')
     response = request_model(req, open_request)
     try:
         choice=response['choices'][0]

@@ -52,7 +52,7 @@ it("AI描述入口上传账号图后直接进入文案详情，不展示成品�
     static revokeObjectURL = vi.fn();
   });
   vi.mocked(artworkRead).mockImplementation(async path => (
-    path === "/runtime" ? { mode: "CLOUD", provider: "模拟服务" } : job
+    path === "/runtime?describe=true" ? { mode: "CLOUD", provider: "模拟服务" } : job
   ) as never);
   vi.mocked(uploadImage).mockResolvedValue(1);
   vi.mocked(artworkWrite).mockResolvedValue(18);
@@ -69,7 +69,7 @@ it("AI描述入口上传账号图后直接进入文案详情，不展示成品�
 
 it("无模型时可粘贴原文并追加 TXT，保存后进入纯文字作品", async () => {
   vi.mocked(artworkRead).mockImplementation(async path => (
-    path === "/runtime" ? { mode: null } :
+    path === "/runtime?describe=true" ? { mode: null } :
     path.startsWith("/jobs?") ? { total: 1, items: [{ ...job, preview_id: null, description_preview: "已保存的描述摘要" }] } : {
       ...job, inputs: [], preview_id: null, instructions: "苹果QQ\n瑶差无双", result: { description: "✨ 苹果QQ\n💖 瑶差无双" },
     }
@@ -106,7 +106,7 @@ it("图片清单提取后可校对原文并从同一作品生成新版本", asyn
     static revokeObjectURL = vi.fn();
   });
   vi.mocked(artworkRead).mockImplementation(async path => (
-    path === "/runtime" ? { mode: "CLOUD", provider: "模拟服务" } : {
+    path === "/runtime?describe=true" ? { mode: "CLOUD", provider: "模拟服务" } : {
       ...job, result: { extracted_text: "【传说皮】无双飞将", text_indices: [0], description: "传说：无双飞将" },
     }
   ) as never);
@@ -124,7 +124,7 @@ it("图片清单提取后可校对原文并从同一作品生成新版本", asyn
 it("描述训练保留切换前草稿，提交成对样本并停用", async () => {
   const pair = { original: "V10 1无双", target: "🔥无双：时之魔女" };
   let enabled = true;
-  vi.mocked(artworkRead).mockImplementation(async path => (path === "/runtime" ? { mode: null } :
+  vi.mocked(artworkRead).mockImplementation(async path => (path === "/runtime?describe=true" ? { mode: null } :
     { total: 1, items: [{ id: 7, revision: 1, ...pair, enabled, created_by: "测试",
       model: { order: ["无双"], marks: { 无双: "🔥" }, separators: {} } }] }) as never);
   vi.mocked(artworkWrite).mockImplementation(async path => {

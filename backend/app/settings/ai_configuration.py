@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, SecretStr
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -19,11 +19,10 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
 from app.core.settings import get_settings
 from app.domain.options import OptionSet
+from app.settings.ai_model_selection import CODE, DEFAULT_MODEL, update_deepseek_references
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
 
-CODE = "AI_DEEPSEEK_CONFIGURATION"
-DEFAULT_MODEL = "deepseek-flash"
 router = APIRouter(tags=["AI configuration"])
 access = require_permissions(PERM_OPTION_SET_MANAGE)
 
@@ -52,6 +51,8 @@ def save_configuration(payload: ConfigurationIn, db: Annotated[Session, Depends(
     api_key = payload.api_key.get_secret_value() if payload.api_key is not None else None
     if api_key is not None and (not api_key or len(api_key) > 512 or any(char.isspace() for char in api_key)):
         raise Validation("API Key 格式无效")
+    db.execute(select(func.pg_advisory_xact_lock(15004061)))
+    update_deepseek_references(db, payload.model, user.username)
     db.execute(insert(OptionSet).values(code=CODE, label=payload.model, group="SYSTEM", editable=False, options=[], created_by=user.username, updated_by=user.username).on_conflict_do_nothing(index_elements=["code"]))
     row = db.scalar(select(OptionSet).where(OptionSet.code == CODE).with_for_update().execution_options(populate_existing=True))
     if api_key is None and not row.description:

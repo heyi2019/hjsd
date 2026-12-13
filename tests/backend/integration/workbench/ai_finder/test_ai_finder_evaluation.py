@@ -154,7 +154,7 @@ def test_evaluation_rejects_invalid_model_budget_as_failure():
 
     with patch.object(evaluation.samples, "load", return_value=[sample]), \
          patch.object(evaluation.glossary, "load", return_value=[]), \
-         patch.object(service, "_load_llm", return_value=("test-key", "test-model")), \
+         patch.object(service, "_load_llm", return_value=("test-key", "test-model", "https://api.deepseek.com")), \
          patch.object(service._LLM_OPENER, "open", side_effect=respond):
         result = evaluation.evaluate_saved_sample(None, "s1")
     assert result["status"] == "model_failed"

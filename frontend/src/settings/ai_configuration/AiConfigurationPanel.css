@@ -1,8 +1,3 @@
-.ai-configuration-panel__content {
-  width: 100%;
-  max-width: 560px;
-}
-
 .ai-configuration-panel__form .ant-form-item-row {
   flex-wrap: nowrap;
 }
@@ -13,4 +8,18 @@
 
 .ai-configuration-panel__model .ant-form-item-control {
   max-width: 220px;
+}
+
+.ai-model-row {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1.5fr minmax(210px, auto);
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .ai-model-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
 }

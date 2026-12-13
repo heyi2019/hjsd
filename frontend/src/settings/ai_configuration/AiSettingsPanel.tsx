@@ -1,4 +1,6 @@
-import { ArtworkSettings } from "./ArtworkSettings";
+import { useState } from "react";
+import { AiModelSelection } from "./AiModelSelection";
+import { ArtworkSettings, ArtworkUsage } from "./ArtworkSettings";
 import { useSession } from "@/shared/state/session";
 import { Card, Tabs } from "antd";
 import { WechatCollectorSessionSettings } from "../ai_acquisition/WechatCollectorSessionSettings";
@@ -12,14 +14,34 @@ import { AiSearchConfigurationPanel } from "../ai_search_configuration/AiSearchC
 import { AiFinderGlossaryPanel } from "../ai_finder_glossary/AiFinderGlossaryPanel";
 import { AiFinderSamplesPanel } from "../ai_finder_glossary/AiFinderSamplesPanel";
 
-export function AiSettingsPanel() {
+function AiAccess() {
   const { can } = useSession();
+  const [version, setVersion] = useState(0);
+  const [deepseekModel, setDeepseekModel] = useState<string>();
+  const refresh = () => setVersion(value => value + 1);
+  return <div className="ui-stack">
+    {can("artwork.configure") && <AiModelSelection version={version} />}
+    <Card className="glass" title="模型管理">
+      <div className="ui-stack">
+        <AiConfigurationPanel onSaved={model => { setDeepseekModel(model); refresh(); }} />
+        {can("artwork.configure") && <ArtworkSettings deepseekModel={deepseekModel} onChanged={refresh} />}
+      </div>
+    </Card>
+  </div>;
+}
+
+export function AiSettingsPanel() {
+  const { can, dataOwnerKey } = useSession();
   return <Tabs destroyOnHidden items={[
-    { key: "access", label: "AI 接入", children: <AiConfigurationPanel /> },
-    ...(can("artwork.configure") || can("artwork.usage.read") ? [{ key: "artwork", label: "AI作图", children: <ArtworkSettings /> }] : []),
+    { key: "access", label: "AI 接入", children: <AiAccess key={dataOwnerKey} /> },
     { key: "acquisition", label: "AI 获客", children: <div className="ui-stack"><Card className="glass" title={<h3 className="ui-card-heading">AI 获客</h3>}><div className="ui-stack"><WechatCollectorSessionSettings /><WechatRecognitionSettings /><WechatAutoAnalysisSettings /><WechatLeadRulesSettings /></div></Card><OptionDictionarySection code="WECHAT_FOLLOWUP_STATUS" title="微信跟进状态" description="状态可停用，已有跟进记录保留当时名称。" allowDisable allowReorder allowDelete={false} /></div> },
-    { key: "usage", label: "AI 用量", children: <Card className="glass"><WechatAiUsagePanel /></Card> },
-    { key: "search", label: "AI 找号", children: <AiSearchConfigurationPanel /> },
-    { key: "glossary", label: "模型训练", children: <div className="ui-stack"><AiFinderSamplesPanel /><AiFinderGlossaryPanel /></div> },
+    { key: "search", label: "AI 找号", children: <Tabs destroyOnHidden items={[
+      { key: "configuration", label: "找号配置", children: <AiSearchConfigurationPanel /> },
+      { key: "glossary", label: "模型训练", children: <div className="ui-stack"><AiFinderSamplesPanel /><AiFinderGlossaryPanel /></div> },
+    ]} /> },
+    { key: "usage", label: "AI 用量", children: <div className="ui-stack" key={dataOwnerKey}>
+      <Card className="glass"><WechatAiUsagePanel /></Card>
+      {can("artwork.usage.read") && <Card className="glass" title="AI 作图与描述用量"><ArtworkUsage /></Card>}
+    </div> },
   ]} />;
 }

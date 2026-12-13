@@ -37,6 +37,6 @@ def request_model(request, open_request):
             result = json.loads(response.read(1024 * 1024))
     except Exception as exc:
         if observer: observer('unknown', None)
-        raise AnalysisError("DeepSeek 请求失败，请检查配置后重试") from exc
+        raise AnalysisError("模型请求失败，请检查配置后重试") from exc
     if observer: observer('response', result)
     return result

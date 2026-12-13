@@ -108,6 +108,7 @@ describe("AI 找号简称库", () => {
     vi.mocked(aiFinderApi.samples.list).mockResolvedValue([{ id: "one", requirement: "王者找号", purpose: "test", status: "approved", version: 1, expected }]);
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await ui.click(await screen.findByRole("button", { name: "删除样本" }));
     expect(screen.getByText(/删除后无法恢复/)).toBeInTheDocument();
@@ -118,6 +119,7 @@ describe("AI 找号简称库", () => {
   it("话术样本预算超过两位小数时提示并阻止保存", async () => {
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await ui.click(await screen.findByRole("button", { name: "新增话术样本" }));
     await ui.type(screen.getByLabelText("找号原话"), "测试预算");
@@ -173,6 +175,7 @@ describe("AI 找号简称库", () => {
     vi.mocked(aiFinderApi.samples.suggest).mockResolvedValue(suggested);
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await ui.click(await screen.findByRole("button", { name: "新增话术样本" }));
     await ui.type(screen.getByLabelText("找号原话"), "王者安卓QQ三千以内要猴子不要封号");
@@ -192,6 +195,7 @@ describe("AI 找号简称库", () => {
     ]);
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await screen.findByText(/王者安卓QQ三千内要猴子天鹅 ·/);
     await ui.click(screen.getByRole("button", { name: "检查跨组相似话术" }));
@@ -207,6 +211,7 @@ describe("AI 找号简称库", () => {
     ]);
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await screen.findByText(/王者安卓QQ三千内要猴子 ·/);
     await ui.click(screen.getByRole("button", { name: "检查跨组相似话术" }));
@@ -226,6 +231,7 @@ describe("AI 找号简称库", () => {
     ]);
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await screen.findByText(/王者找猴子/);
     await ui.click(screen.getByRole("button", { name: "导出训练集" }));
@@ -243,6 +249,7 @@ describe("AI 找号简称库", () => {
     vi.mocked(aiFinderApi.samples.list).mockResolvedValueOnce([sample]).mockResolvedValueOnce([{ ...sample, status: "pending", version: 2 }]);
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await screen.findByText(/王者找号/);
     await ui.click(screen.getByRole("button", { name: "导出训练集" }));
@@ -255,6 +262,7 @@ describe("AI 找号简称库", () => {
     vi.mocked(aiFinderApi.samples.evaluate).mockResolvedValue({ sample_id: "one", success: true, elapsed_ms: 100, expected, actual: { ...expected, price_max: 2000 }, fields: { game: true, price_max: false }, notice: null, status: "success", sample_version: 1, purpose: "test", whole_match: false, model_signature: "snapshot-one" });
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await ui.click(await screen.findByRole("checkbox", { name: "选择评测 =王者找猴子" }));
     await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
@@ -279,6 +287,7 @@ describe("AI 找号简称库", () => {
     vi.mocked(aiFinderApi.samples.review).mockResolvedValue({ id: "one", requirement: "王者找猴子", purpose: "train", status: "approved", version: 2, expected });
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     expect(await screen.findByText(/王者找猴子/)).toBeInTheDocument();
     expect(screen.getByText(/历史评测 · 测试集 · 历史沿用/)).toBeInTheDocument();
@@ -297,12 +306,13 @@ describe("AI 找号简称库", () => {
     vi.mocked(aiFinderApi.samples.evaluate).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await ui.click(await screen.findByRole("checkbox", { name: "选择评测 测试一" }));
     await ui.click(screen.getByRole("checkbox", { name: "选择评测 测试二" }));
     await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
     expect(aiFinderApi.samples.evaluate).not.toHaveBeenCalled();
-    expect(await screen.findByText(/将逐条发送 2 条样本及相关词库至 DeepSeek/)).toBeInTheDocument();
+    expect(await screen.findByText(/将逐条发送 2 条样本及相关词库至所选找号模型/)).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "确认开始评测" }));
     await waitFor(() => expect(aiFinderApi.samples.evaluate).toHaveBeenCalledTimes(1));
     expect(aiFinderApi.samples.evaluate).toHaveBeenCalledWith("one", 1);
@@ -317,6 +327,7 @@ describe("AI 找号简称库", () => {
     vi.mocked(aiFinderApi.samples.evaluate).mockResolvedValue({ sample_id: "one", success: true, elapsed_ms: 100, expected, actual: expected, fields: { game: true }, notice: null, status: "success", sample_version: 1, purpose: "test", whole_match: true, model_signature: "same" });
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await ui.click(await screen.findByRole("checkbox", { name: "选择评测 重复评测样本" }));
     await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
@@ -339,6 +350,7 @@ describe("AI 找号简称库", () => {
       .mockResolvedValueOnce({ ...response("3", "second"), success: false, status: "stale", notice: "样本已变更" });
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await ui.click(await screen.findByRole("button", { name: "选择本组未完成" }));
     await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
@@ -350,6 +362,7 @@ describe("AI 找号简称库", () => {
   it("模型训练中可录入完整找号话术及期望条件", async () => {
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await ui.hover(screen.getByRole("button", { name: "找号话术样本说明" }));
     expect(await screen.findByText(/评测时使用词库，不引用训练样本/)).toBeVisible();
@@ -376,6 +389,7 @@ describe("AI 找号简称库", () => {
     vi.mocked(aiFinderApi.samples.evaluate).mockResolvedValue({ sample_id: "eval1", success: true, elapsed_ms: 100, expected, actual: { ...expected, price_max: 1000 }, fields: { price_max: false }, notice: null });
     renderLight(<AiSettingsPanel />, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     expect(await screen.findByText(/王者要猴子/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "测试识别" })).toHaveLength(1);
@@ -412,9 +426,10 @@ describe("AI 找号简称库", () => {
 
   it("AI 设置中提供简称库页签", async () => {
     renderLight(<AiSettingsPanel />, { user: "admin" });
-    const panel = screen.getByRole("tab", { name: "模型训练" });
+    expect(screen.queryByRole("tab", { name: "模型训练" })).toBeNull();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
-    await ui.click(panel);
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
+    await ui.click(screen.getByRole("tab", { name: "模型训练" }));
     await ui.click(screen.getByRole("button", { name: "找号模型训练说明" }));
     expect(await screen.findByText(/训练样本按「游戏 → 英雄\/道具 → 皮肤」分级配置/)).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "批量评测说明" }));

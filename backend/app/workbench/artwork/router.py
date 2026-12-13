@@ -8,6 +8,7 @@ from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.settings.ai_model_selection import resolve
 from app.core.database import get_db
 from app.core.errors import Conflict, NotFound
 from app.core.schemas import RequestModel
@@ -99,8 +100,8 @@ def training_state(sample_id: int, payload: TrainingState, db: DB, user: Actor, 
 
 
 @router.get("/runtime", response_model=dict[str, object])
-def runtime(db: DB, user: Actor):
-    config = jobs.active_config(db)
+def runtime(db: DB, user: Actor, describe: bool = False):
+    config = resolve(db, "description" if describe else "artwork")
     return {"provider": config.endpoint if config else None, "game_id": jobs.game_id(db), "game": "王者荣耀", "max_bytes": assets.MAX_BYTES,
             "mode": config.mode if config else None, "status": jobs.initial_status(db, config)}
 

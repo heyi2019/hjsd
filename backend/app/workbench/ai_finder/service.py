@@ -1,6 +1,6 @@
 """AI 找号编排：自然语言 → 结构化条件 → 拉商品 → 过滤 → 结果。
 
-分层：依赖 settings.ai_configuration 读取 DeepSeek 密钥（workbench → settings 合法），
+分层：依赖 settings.ai_configuration 读取找号模型配置（workbench → settings 合法），
 依赖本域 client 调外部接口。不写库、不产生审计（纯查询）。
 """
 from __future__ import annotations
@@ -20,11 +20,12 @@ from sqlalchemy.orm import Session
 
 from app.domain.options import OptionSet
 from app.shared.ai_usage import finder_event
-from app.settings.ai_configuration import CODE as AI_CONFIG_CODE, cipher
+from app.settings.ai_configuration import cipher
+from app.settings.ai_model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
 from app.workbench.ai_finder import client, glossary, image_proxy, matching, samples
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderFilters, FinderItem, PropertyPair
 
-DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
+
 LLM_MAX_ATTEMPTS = 3
 MAX_PAGES = 8
 PAGE_SIZE = 20
@@ -61,8 +62,14 @@ FILTER_SYSTEM_PROMPT = """你是游戏账号选号助手。把用户的找号要
 只输出 JSON，不要解释。“全英雄全皮”拆为“全英雄”和“全皮肤”，全英雄不能简化为英雄。“全皮”表示“全皮肤”，不能简化为“皮肤”。保留“皮肤多”等模糊要求，不要自行添加数量门槛；用户明确说至少 500 个皮肤时写成“皮肤至少500个”。示例：输入"王者安卓QQ 3000以内 皮肤多 不要实名可改" → {"game":"王者荣耀","platform":"安卓QQ","region":null,"price_min":null,"price_max":3000,"keywords":["皮肤多"],"exclude_keywords":["实名可改"]}"""
 
 
-def _load_llm(db: Session) -> tuple[str, str] | None:
-    """读取已配置的 DeepSeek 密钥与模型；未配置返回 None。"""
+def _load_llm(db: Session) -> tuple[str, str, str] | None:
+    """找号、样本识别和评测复用同一配置，未指定时沿用 DeepSeek。"""
+    selected = resolve(db, "finder")
+    if selected:
+        try:
+            return cipher().decrypt(selected.secret).decode(), selected.model, selected.endpoint
+        except Exception:
+            return None
     row = db.scalar(select(OptionSet).where(OptionSet.code == AI_CONFIG_CODE))
     if row is None or not row.description:
         return None
@@ -70,7 +77,7 @@ def _load_llm(db: Session) -> tuple[str, str] | None:
         api_key = cipher().decrypt(row.description.encode()).decode()
     except Exception:
         return None
-    return api_key, row.label or "deepseek-flash"
+    return api_key, row.label or "deepseek-flash", DEEPSEEK
 
 
 def _call_llm_json(
@@ -80,7 +87,7 @@ def _call_llm_json(
     max_tokens: int = 500,
     validate: Callable[[dict], Any] | None = None,
 ) -> Any | None:
-    """调用 DeepSeek 返回 JSON 对象；未配置或最终失败返回 None。
+    """调用所选模型 返回 JSON 对象；未配置或最终失败返回 None。
 
     DeepSeek 偶发返回空 content（实测 5 次中 2 次），故对空响应/JSON 异常做
     短重试，最多 LLM_MAX_ATTEMPTS 次。validate 在循环内执行，格式不合格也重试。
@@ -88,20 +95,21 @@ def _call_llm_json(
     llm = _load_llm(db)
     if llm is None:
         return None
-    api_key, model = llm
+    api_key, model, endpoint = llm
+    limit_key = "max_completion_tokens" if endpoint == "https://api.openai.com/v1" else "max_tokens"
     payload_body = {
         "model": model,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        "max_tokens": max_tokens,
+        limit_key: max_tokens,
         "stream": False,
         "response_format": {"type": "json_object"},
     }
     for _ in range(LLM_MAX_ATTEMPTS):
         request = urllib.request.Request(
-            DEEPSEEK_URL,
+            endpoint + "/chat/completions",
             data=json.dumps(payload_body).encode(),
             method="POST",
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
@@ -116,8 +124,8 @@ def _call_llm_json(
         finder_event('response', payload)
         try:
             if payload['choices'][0].get('finish_reason') == 'length':
-                current_limit = payload_body['max_tokens']
-                payload_body['max_tokens'] = max(current_limit, min(current_limit * 2, 4000))
+                current_limit = payload_body[limit_key]
+                payload_body[limit_key] = max(current_limit, min(current_limit * 2, 4000))
                 continue
             content = payload["choices"][0]["message"]["content"]
             if not content or not content.strip():
@@ -274,7 +282,7 @@ def _validate_ai_filters(payload: dict) -> FinderFilters:
 
 
 def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = None, *, include_training_examples: bool = True) -> FinderFilters | None:
-    """调用 DeepSeek 解析要求；失败返回 None 由调用方降级。"""
+    """调用所选模型 解析要求；失败返回 None 由调用方降级。"""
     system_prompt = FILTER_SYSTEM_PROMPT
     hint = glossary.prompt_hint(entries or [], requirement)
     if hint:

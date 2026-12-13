@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE
-from app.customers.wechat.ai_common import _owner, _settings
+from app.customers.wechat.ai_common import _owner, _settings, analysis_settings
 from app.customers.wechat.ai_usage import record_usage
 from app.customers.wechat.analysis_input import annotate_senders, model_content
 from app.customers.wechat.batch_snapshot import conversation_snapshot, conversation_snapshots
@@ -215,11 +215,11 @@ def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, d
             inputs.append({'summary':part.summary,'evidence_ids':part.evidence_ids,'lead_data':part.lead_data,'start_time':times[0],'end_time':times[1], 'conversation_kind': conversation.kind})
         inputs.sort(key=lambda part: (part['end_time'] or 0, part['start_time'] or 0))
         try:
-            key, model=_settings(db)
+            key, model, provider = analysis_settings(db, _settings)
             if not _accept_batch_model(item, model): return _mark_stale(db, task, item, compact)
             with record_usage(db, actor_id=task.owner_id, operation='SYNTHESIS', model=model, conversation_id=item.conversation_id, batch_id=task.id):
-                result = (synthesize_analyses(key, model, inputs, rules=task.rule_snapshot) if task.rule_snapshot is not None
-                          else synthesize_analyses(key, model, inputs))
+                result = (synthesize_analyses(key, model, inputs, rules=task.rule_snapshot, **provider) if task.rule_snapshot is not None
+                          else synthesize_analyses(key, model, inputs, **provider))
         except (AnalysisError, Validation):
             item.status='FAILED'; db.flush()
             return JSONResponse(status_code=502,content={'code':'WECHAT_ANALYSIS_FAILED','message':'会话综合失败，可重试','details':{'status':'FAILED'}})
@@ -253,12 +253,12 @@ def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, d
         if not isinstance(segments, list) or index >= len(segments) or not segment_matches(rows, segments[index]):
             return _mark_stale(db, task, item, compact)
     try:
-        key, model=_settings(db)
+        key, model, provider = analysis_settings(db, _settings)
         if not _accept_batch_model(item, model): return _mark_stale(db, task, item, compact)
         with record_usage(db, actor_id=task.owner_id, operation='SEGMENT', model=model, conversation_id=item.conversation_id, batch_id=task.id):
             model_rows = annotate_senders(rows, conversation)
-            result = (analyze_messages(key, model, model_rows, rules=task.rule_snapshot) if task.rule_snapshot is not None
-                      else analyze_messages(key, model, model_rows))
+            result = (analyze_messages(key, model, model_rows, rules=task.rule_snapshot, **provider) if task.rule_snapshot is not None
+                      else analyze_messages(key, model, model_rows, **provider))
     except (AnalysisError, Validation):
         item.status='FAILED'; db.flush()
         record_audit(db,action=AuditAction.WECHAT_ANALYZE,entity_type='wechat_batch_analysis',entity_id=task.id,actor=user.username,after={'conversation_id':item.conversation_id,'status':'FAILED'})

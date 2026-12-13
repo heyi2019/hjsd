@@ -11,6 +11,7 @@ from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.artwork import ArtworkAsset, ArtworkConfig, ArtworkDevice, ArtworkJob
 from app.domain.foundation import GameTypeOption
+from app.settings.ai_model_selection import resolve
 from app.shared.audit import record_audit
 from app.workbench.artwork.description_training import apply_training
 from app.workbench.artwork.listing_sections import grouped_listing, with_details
@@ -37,10 +38,6 @@ def write(db: Session, user: CurrentUser, key: str, scope: str, payload: BaseMod
 def game_id(db: Session) -> int | None:
     return db.scalar(select(GameTypeOption.id).where(
         GameTypeOption.is_active.is_(True), GameTypeOption.name == "王者荣耀"))
-
-
-def active_config(db: Session) -> ArtworkConfig | None:
-    return db.scalar(select(ArtworkConfig).where(ArtworkConfig.active.is_(True)))
 
 
 def online(device: ArtworkDevice | None) -> bool:
@@ -76,9 +73,9 @@ def attach(db: Session, user: CurrentUser, ids: list[int], kind: str) -> None:
 
 def create_job(db: Session, user: CurrentUser, kind: str, ids: list[int], instructions: str = "",
                source: ArtworkJob | None = None) -> int:
-    config = active_config(db)
+    config = resolve(db, "description" if kind == "DESCRIBE" else "artwork", user.username)
     if kind in ("GENERATE", "DESCRIBE") and not config:
-        raise Validation("请先在设置 → AI 配置 → AI作图中配置模型")
+        raise Validation("请先在设置 → AI 配置 → AI 接入中配置模型")
     attach(db, user, ids, kind)
     job = ArtworkJob(kind=kind, game_id=game_id(db), inputs=ids, instructions=instructions,
                      actor_id=user.id, created_by=user.username, updated_by=user.username,
@@ -155,7 +152,7 @@ def create_text_job(db: Session, user: CurrentUser, text: str, use_model: bool, 
     description = with_details(description, details)
     if len(description) > 2000:
         raise Validation("整理后的描述超过 2000 字，请精简原文")
-    config = active_config(db) if use_model else None
+    config = resolve(db, "description", user.username) if use_model else None
     if use_model and not config:
         raise Validation("请先配置模型或取消 AI 辅助")
     result = {"listing_details": details}

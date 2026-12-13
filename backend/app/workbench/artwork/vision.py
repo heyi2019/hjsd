@@ -64,6 +64,12 @@ def vision(config, key, stage, images, prompt, report):
 def execute(task, images, key, report, references):
     config = task["config"]
     if task["kind"] == "TEST":
+        if config["model"] == "deepseek-v4-pro":
+            response = invoke(config, key, "TEST", {"messages": [
+                {"role": "user", "content": '只返回 JSON：{"ok":true}'}]}, report)
+            if response.get("ok") is not True:
+                raise ServiceError("文本模型未通过连接校验")
+            return {"summary": "文本连接验证通过"}, None
         test = Image.new("RGB", (128, 128), "#dd1100")
         response = vision(config, key, "TEST", [test], '识别图片主色，格式 {"color":"红或蓝或绿"}', report)
         if "红" not in response.get("color", ""):

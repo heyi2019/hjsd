@@ -336,7 +336,7 @@ def test_ai_retries_invalid_budget_before_accepting_result(invalid_budget):
         payload = {"choices": [{"finish_reason": "stop", "message": {"content": content}}]}
         return io.BytesIO(json.dumps(payload).encode())
 
-    with patch.object(service, "_load_llm", return_value=("test-key", "test-model")), \
+    with patch.object(service, "_load_llm", return_value=("test-key", "test-model", "https://api.deepseek.com")), \
          patch.object(service._LLM_OPENER, "open", side_effect=respond):
         filters = service.parse_with_ai(None, "王者荣耀3000以内", [])
     assert filters is not None
@@ -360,7 +360,7 @@ def test_search_falls_back_when_ai_repeatedly_returns_invalid_budget():
         return {"data": {"list": items if params["page"] == 1 else []}}
 
     with patch.object(service.glossary, "load", return_value=[]), \
-         patch.object(service, "_load_llm", return_value=("test-key", "test-model")), \
+         patch.object(service, "_load_llm", return_value=("test-key", "test-model", "https://api.deepseek.com")), \
          patch.object(service._LLM_OPENER, "open", side_effect=respond), \
          patch.object(service.client, "call_api", side_effect=website):
         filters, items, _, _, ai_parsed, notice = service.search(None, "王者荣耀3000以内", "", 20)
@@ -483,7 +483,7 @@ def test_ai_parse_preserves_skin_many_intent_when_model_returns_generic_skin():
         response.__enter__.return_value.read.return_value = json.dumps(payload).encode()
         return response
 
-    with patch.object(service, '_load_llm', return_value=('test-key', 'test-model')), \
+    with patch.object(service, '_load_llm', return_value=('test-key', 'test-model', 'https://api.deepseek.com')), \
          patch.object(service._LLM_OPENER, 'open', side_effect=respond):
         result = service.parse_with_ai(None, '王者荣耀皮肤多', [])
     assert result is not None and result.keywords == ['皮肤多']

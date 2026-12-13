@@ -37,7 +37,7 @@ def test_finder_retries_are_recorded_as_one_business_operation(seeded_db, monkey
     from app.domain.wechat_ai import WechatAiUsage
     from app.shared.ai_usage import finder_usage
     from app.workbench.ai_finder import service
-    monkeypatch.setattr(service, '_load_llm', lambda db: ('secret', 'deepseek-flash'))
+    monkeypatch.setattr(service, '_load_llm', lambda db: ('secret', 'deepseek-flash', 'https://api.deepseek.com'))
     class Reply:
         def __enter__(self): return self
         def __exit__(self, *_args): pass

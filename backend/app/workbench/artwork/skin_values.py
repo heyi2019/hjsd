@@ -31,14 +31,14 @@ def describe(row):
     return {key: getattr(row, key) for key in ("name", "quality", "priority", "source", "revision")}
 
 
-@router.get("")
+@router.get("", response_model=list[dict[str, object]])
 def values(db: DB, user: CurrentUser = require_permissions(PERM_ARTWORK_USE)):
     rows = db.scalars(select(ArtworkValue).where(ArtworkValue.game_id == game_id(db))
                       .distinct(ArtworkValue.name).order_by(ArtworkValue.name, ArtworkValue.revision.desc()))
     return [describe(row) for row in rows]
 
 
-@router.put("")
+@router.put("", response_model=dict[str, object])
 def save(payload: Skin, db: DB, user: CurrentUser = require_permissions(PERM_ARTWORK_USE, PERM_ARTWORK_VALUE_MANAGE)):
     game = game_id(db)
     if not game:

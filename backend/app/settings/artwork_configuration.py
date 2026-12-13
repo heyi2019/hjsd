@@ -6,7 +6,7 @@ from secrets import token_urlsafe
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -29,6 +29,24 @@ ENDPOINTS = {
     "https://ark.cn-beijing.volces.com/api/v3": "火山引擎",
     "https://api.openai.com/v1": "OpenAI",
 }
+
+
+class ProviderOut(BaseModel):
+    id: int
+    mode: Literal["LOCAL", "CLOUD"]
+    endpoint: str
+    model: str
+    image_model: str
+    device_id: int | None
+    has_api_key: bool
+
+
+class ConfigurationOut(BaseModel):
+    revision: int
+    mode: Literal["LOCAL", "CLOUD"]
+    providers: dict[str, str]
+    LOCAL: ProviderOut | None
+    CLOUD: ProviderOut | None
 
 
 class Configuration(RequestModel):
@@ -59,7 +77,7 @@ def describe(row):
             "image_model": row.image_model, "device_id": row.device_id, "has_api_key": bool(row.secret)}
 
 
-@router.get("/configuration")
+@router.get("/configuration", response_model=ConfigurationOut)
 def read(db: DB, user: Manager):
     last = current(db)
     return {"revision": last.id if last else 0, "mode": last.mode if last else "CLOUD",
@@ -67,7 +85,7 @@ def read(db: DB, user: Manager):
             "CLOUD": describe(current(db, "CLOUD"))}
 
 
-@router.put("/configuration")
+@router.put("/configuration", response_model=ConfigurationOut)
 def configure(payload: Configuration, db: DB, user: Manager):
     db.execute(select(func.pg_advisory_xact_lock(15004061)))
     last = current(db)
@@ -108,14 +126,14 @@ def configure(payload: Configuration, db: DB, user: Manager):
     return read(db, user)
 
 
-@router.get("/devices")
+@router.get("/devices", response_model=list[dict[str, object]])
 def devices(db: DB, user: Manager):
     return [{"id": d.id, "name": d.name, "paired": not d.pair_until,
              "online": bool(d.seen_at and d.seen_at >= now_second() - timedelta(seconds=90))}
             for d in db.scalars(select(ArtworkDevice).where(ArtworkDevice.revoked.is_(False)))]
 
 
-@router.post("/devices", status_code=201)
+@router.post("/devices", status_code=201, response_model=dict[str, object])
 def pair(payload: DeviceIn, db: DB, user: Manager):
     code = token_urlsafe(32)
     device = ArtworkDevice(name=payload.name, token_hash=sha256(code.encode()).hexdigest(),
@@ -127,7 +145,7 @@ def pair(payload: DeviceIn, db: DB, user: Manager):
     return {"code": code, "expires": device.pair_until}
 
 
-@router.post("/devices/{device_id}/revoke")
+@router.post("/devices/{device_id}/revoke", response_model=dict[str, int])
 def revoke(device_id: int, db: DB, user: Manager):
     device = db.get(ArtworkDevice, device_id, with_for_update=True)
     if not device:
@@ -141,7 +159,7 @@ def revoke(device_id: int, db: DB, user: Manager):
     return {"id": device.id}
 
 
-@router.post("/tests", status_code=201)
+@router.post("/tests", status_code=201, response_model=dict[str, int])
 def test(db: DB, user: Manager):
     config = current(db)
     if not config:
@@ -156,7 +174,7 @@ def test(db: DB, user: Manager):
     return {"id": job.id}
 
 
-@router.get("/tests/{job_id}")
+@router.get("/tests/{job_id}", response_model=dict[str, object])
 def test_status(job_id: int, db: DB, user: Manager):
     job = db.get(ArtworkJob, job_id)
     if not job or job.kind != "TEST":
@@ -164,7 +182,7 @@ def test_status(job_id: int, db: DB, user: Manager):
     return {"status": job.status, "error": job.error, "result": job.result}
 
 
-@router.get("/usage")
+@router.get("/usage", response_model=dict[str, object])
 def usage(db: DB, user: Reader, offset: int = Query(0, ge=0)):
     rows = db.execute(select(ArtworkCall, ArtworkJob.kind, ArtworkConfig.mode)
                       .join(ArtworkJob, ArtworkCall.job_id == ArtworkJob.id)
@@ -185,7 +203,7 @@ def usage(db: DB, user: Reader, offset: int = Query(0, ge=0)):
     return {"items": items, "unknown": unknown, "totals": {k: format(v, "f") for k, v in totals.items()}}
 
 
-@router.get("/calls/pending")
+@router.get("/calls/pending", response_model=list[dict[str, object]])
 def pending(db: DB, user: Manager):
     jobs = db.scalars(select(ArtworkJob).where(ArtworkJob.recovery == "RECONCILE").order_by(ArtworkJob.id.desc()))
     return [{"id": j.id, "error": j.error, "kind": j.kind, "attempt": j.attempt, "revision": j.revision,
@@ -200,7 +218,7 @@ class Reconcile(RequestModel):
     reason: str = Field(min_length=2, max_length=300)
 
 
-@router.post("/jobs/{job_id}/reconcile")
+@router.post("/jobs/{job_id}/reconcile", response_model=dict[str, int])
 def reconcile(job_id: int, payload: Reconcile, db: DB, user: Manager):
     job = db.get(ArtworkJob, job_id, with_for_update=True)
     if not job or job.recovery != "RECONCILE" or job.revision != payload.expected_revision:

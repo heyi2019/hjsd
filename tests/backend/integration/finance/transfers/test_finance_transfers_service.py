@@ -489,3 +489,56 @@ class TestTransferApi:
         )
         assert response.status_code == 200, response.text
         assert len(response.json()["cashflows"]) == 2
+
+
+def test_transfer_rollback_after_audit_allows_same_key_retry(seeded_client, seeded_db, headers, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core import database
+    from app.domain.foundation import AuditLog, IdempotencyRecord
+
+    # 保留夹具外层事务，每次请求使用真实 get_db 和独立的会话保存点。
+    sessions = sessionmaker(bind=seeded_db.connection(), join_transaction_mode="create_savepoint", autoflush=False)
+    monkeypatch.delitem(seeded_client.app.dependency_overrides, database.get_db)
+    monkeypatch.setattr(database, "get_session_factory", lambda: sessions)
+    key = uuid4().hex
+    keyed = {**headers, "Idempotency-Key": key}
+    payload = {"source_pool_id": 1, "target_pool_id": 2, "amount": "10", "occurred_on": "2026-11-17"}
+
+    def snapshot(db):
+        balances = tuple(pool_balance(db, pool)["cash_balance"] for pool in (1, 2))
+        flows = set(db.execute(select(Cashflow.source_id, Cashflow.pool_id, Cashflow.direction,
+                                      Cashflow.amount, Cashflow.id).where(Cashflow.source_type == "TRANSFER")))
+        audits = set(db.execute(select(AuditLog.entity_id, AuditLog.id).where(AuditLog.action == "TRANSFER_CREATE")))
+        keys = db.scalars(select(IdempotencyRecord.id).where(IdempotencyRecord.key == key)).all()
+        return balances, flows, audits, keys
+
+    before = snapshot(seeded_db)
+
+    def fail_after_audit(db, *, entity_id, **kwargs):
+        db.flush()
+        _, flows, audits, _ = snapshot(db)
+        assert sum(row.source_id == entity_id for row in flows) == 2
+        assert any(row.entity_id == entity_id for row in audits)
+        raise Validation("模拟划转操作人写入失败")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(transfer_create, "upsert_operation_operators", fail_after_audit)
+        failed = seeded_client.post("/api/transfers", headers=keyed, json=payload)
+        assert failed.status_code == 422 and "模拟划转操作人写入失败" in failed.text
+    with sessions() as reader:
+        assert snapshot(reader) == before
+
+    saved = seeded_client.post("/api/transfers", headers=keyed, json=payload)
+    assert saved.status_code == 201, saved.text
+    replay = seeded_client.post("/api/transfers", headers=keyed, json=payload)
+    assert replay.status_code == 201 and replay.json() == saved.json()
+    transfer_id = saved.json()["transfer_id"]
+    with sessions() as reader:
+        balances, flows, audits, keys = snapshot(reader)
+    assert balances == (before[0][0] - 10, before[0][1] + 10)
+    assert sorted(tuple(row[:4]) for row in flows - before[1]) == [
+        (transfer_id, 1, "OUT", Decimal("10.00")), (transfer_id, 2, "IN", Decimal("10.00")),
+    ]
+    assert [row.entity_id for row in audits - before[2]] == [transfer_id]
+    assert len(keys) == 1

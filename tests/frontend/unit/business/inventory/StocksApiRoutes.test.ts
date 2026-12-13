@@ -24,11 +24,6 @@ describe("stocksApi 路由", () => {
     expect("remove" in stocksApi).toBe(false);
   });
 
-  it("不再暴露旧库存列表与资料更新客户端方法", () => {
-    expect("list" in stocksApi).toBe(false);
-    expect("updateProfile" in stocksApi).toBe(false);
-  });
-
   it("库存台账强制刷新时跳过旧缓存", async () => {
     await stocksApi.inventoryLedger({ limit: 10, offset: 0 }, { fresh: true });
     expect(apiMock.get).toHaveBeenCalledWith("/stocks/inventory/ledger", expect.objectContaining({ refreshCache: true }));

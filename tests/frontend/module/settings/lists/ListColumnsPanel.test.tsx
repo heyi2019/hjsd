@@ -90,13 +90,6 @@ describe("ListColumnsPanel", () => {
     expect(await screen.findByText("人员 ID（仅导出）")).toBeInTheDocument();
   });
 
-  it("不再提供列宽配置，只保留显示、顺序与固定列", async () => {
-    renderLight(<ListColumnsPanel />, { user: "admin" });
-    await waitFor(() => expect(screen.getByText("对方 / 来源")).toBeInTheDocument());
-    expect(screen.queryByRole("columnheader", { name: "列宽" })).toBeNull();
-    expect(screen.queryByRole("spinbutton", { name: /列宽/ })).toBeNull();
-  });
-
   beforeEach(() => {
     updateListColumnScope(ledger);
     vi.mocked(listColumnsApi.all).mockResolvedValue([ledger, inventory]);

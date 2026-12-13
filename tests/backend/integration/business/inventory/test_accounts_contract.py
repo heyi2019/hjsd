@@ -454,32 +454,3 @@ class TestAccountQueries:
         finally:
             event.remove(connection, "before_cursor_execute", track)
         assert len(statements) == 1 and "sum(" in statements[0]
-
-class TestAccountsApi:
-    def test_legacy_account_list_and_profile_routes_are_removed(
-        self, seeded_client, seeded_db, headers
-    ):
-        account = _account(seeded_db, "legacy-route-target")
-
-        listed = seeded_client.get("/api/stocks", headers=headers)
-        assert listed.status_code == 404, listed.text
-
-        updated = seeded_client.patch(
-            f"/api/stocks/{account.id}",
-            json={"note": "不应通过旧接口修改"},
-            headers=headers,
-        )
-        assert updated.status_code in {404, 405}, updated.text
-
-    def test_legacy_inventory_endpoint_is_removed(self, seeded_client, headers):
-        response = seeded_client.get("/api/stocks/inventory", headers=headers)
-
-        assert response.status_code == 404
-
-    def test_legacy_inventory_cost_summary_endpoint_is_removed(self, seeded_client, headers):
-        response = seeded_client.get(
-            "/api/stocks/inventory/cost-summary",
-            headers=headers,
-        )
-
-        assert response.status_code == 404

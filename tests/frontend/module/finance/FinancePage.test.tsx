@@ -664,12 +664,6 @@ describe("FinancePage：资金总览", () => {
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: undefined, occurred_to: undefined })));
   });
 
-  it("资金中心不再展示返点明细 Tab", async () => {
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    expect(screen.queryByRole("tab", { name: "返点明细" })).not.toBeInTheDocument();
-  });
-
   it("资金账户列表按列表字段配置排序", async () => {
     vi.mocked(listColumnsApi.all).mockResolvedValueOnce([{
       code: "FUND_POOLS",

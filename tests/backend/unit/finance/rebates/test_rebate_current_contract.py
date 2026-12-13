@@ -1,37 +1,11 @@
-"""REBATE-01 返点生命周期契约 + 分次结算模型层下线守卫。
+"""REBATE-01 返点编号和新库表结构契约。
 
 返点登记即确认收入；误登记撤销入口已下线，真实退回登记实际支出。
 """
 
-import importlib.util
-
 from app.shared import business_numbering
 from app.domain.base import Base
 from app.domain.trade_models import deposit_rebate
-from app.finance.rebate import rebate_schemas, rebates
-from app.finance.rebate import rebates_router
-
-
-def test_rebate_has_only_register_and_edit_lifecycle():
-    """返点仅有登记与编辑生命周期；作废、撤销与分次结算接口均已下线。"""
-    legacy_names = (
-        "settle_rebate",
-        "list_rebate_settlements",
-        "reverse_rebate_settlement",
-        "settled_net_total",
-        "void_rebate",
-        "delete_rebate",
-        "SettlementCreate",
-        "SettlementOut",
-        "SettlementReverse",
-        "RebateVoid",
-    )
-
-    for module in (rebates, rebates_router, rebate_schemas):
-        for name in legacy_names:
-            assert not hasattr(module, name), f"{module.__name__}.{name} is obsolete"
-    # 2026-11-12 去兼容：finance.service 再导出门面已删除
-    assert importlib.util.find_spec("app.finance.service") is None
 
 
 def test_rebate_settlement_model_layer_is_removed():

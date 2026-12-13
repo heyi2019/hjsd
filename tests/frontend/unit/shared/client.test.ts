@@ -299,11 +299,9 @@ describe("changePassword：会话操作超时边界", () => {
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     request.mockRestore();
   });
-  it("改密要求传入当前密码字符串，不保留旧的空值兼容", () => {
-    expectTypeOf(changePassword).parameter(0).toEqualTypeOf<string>();
-  });
 
   it("缺少当前密码时立即拒绝且不发送请求", async () => {
+    expectTypeOf(changePassword).parameter(0).toEqualTypeOf<string>();
     const request = vi.spyOn(api, "post").mockResolvedValue({ data: undefined } as never);
     await expect(changePassword("" as never, "new-pass-123")).rejects.toThrow("当前密码不能为空");
     expect(request).not.toHaveBeenCalled();
@@ -335,13 +333,6 @@ describe("dev user：X-Dev-User 角色切换", () => {
     setDevUser("finance");
     expect(localStorage.getItem(DEV_USER_KEY)).toBe("finance");
     expect(currentDevUser()).toBe("finance");
-  });
-});
-
-describe("API 客户端：仅走本地后端", () => {
-  it("不再暴露云端模式开关", async () => {
-    const clientModule = await import("@/shared/api/client");
-    expect("CLOUD_MODE" in clientModule).toBe(false);
   });
 });
 

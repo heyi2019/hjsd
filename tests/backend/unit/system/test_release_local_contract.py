@@ -867,6 +867,8 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'selected' and plan['severity'] == 'P1'
     assert plan['base'] == base and plan['paths'] == ['frontend/src/workbench/example.tsx', 'VERSION']
+    assert set(module._SMOKE) <= set(plan['e2e_paths'])
+    assert len(plan['e2e_paths']) == len(set(plan['e2e_paths']))
     assert 'VERSION' not in plan['frontend_paths']
     monkeypatch.setattr(module, 'backend_selection_understood', lambda paths: True)
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: [
@@ -879,7 +881,16 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     assert 'frontend/H5/VERSION' not in plan['frontend_paths']
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['docs/example.md', 'VERSION'])
     plan = module.release_test_plan(candidate, {'commit': base})
-    assert plan['mode'] == 'unit' and plan['severity'] == 'P2'
+    assert plan['mode'] == 'static' and plan['severity'] == 'P3'
+    gates = module.required_gates(plan)
+    assert '前端类型检查' in gates and '迁移基线' in gates and '线上结构恢复演练' in gates
+    assert '浏览器 E2E' not in gates and not any('单元测试' in gate for gate in gates)
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['tests/backend/unit/customers/test_search.py'])
+    assert module.release_test_plan(candidate, {'commit': base})['mode'] == 'unit'
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['frontend/src/customers/shared/CustomerListSearch.tsx'])
+    plan = module.release_test_plan(candidate, {'commit': base})
+    assert plan['mode'] == 'selected' and plan['severity'] == 'P2'
+    assert plan['e2e_paths'] == ['tests/e2e/customers/wechat-association.spec.ts']
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/nginx.conf'])
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'full' and plan['severity'] == 'P0'
@@ -895,7 +906,43 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     assert module.release_test_plan(candidate, {'commit': base})['reason'] == '前端测试路径无法归类'
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['backend/app/business/orders/example.py'])
     monkeypatch.setattr(module, 'backend_selection_understood', lambda paths: False)
+    assert module.release_test_plan(candidate, {'commit': base})['severity'] == 'P0'
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['backend/app/customers/unknown.py'])
     assert module.release_test_plan(candidate, {'commit': base})['reason'] == '后端测试归属无法确认'
+
+
+def test_release_presentation_requires_only_literal_changes(monkeypatch):
+    import importlib.util
+    from types import SimpleNamespace
+
+    spec = importlib.util.spec_from_file_location('release_style', PROJECT_ROOT / 'scripts/ops/local_release.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    base, commit = 'b' * 40, 'a' * 40
+    monkeypatch.setattr(module, 'backend_selection_understood', lambda _: True)
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['backend/app/customers/_filters.py'])
+    with monkeypatch.context() as patch:
+        for text, expected in (('# 新注释', 'P3'), ('limit = 1', 'P2')):
+            blobs = iter(('# 旧注释', text))
+            patch.setattr(module.subprocess, 'run', lambda *a, **kw: SimpleNamespace(stdout=next(blobs).encode()))
+            assert module.release_test_plan(commit, {'commit': base})['severity'] == expected
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['docs/说明.md', 'backend/app/finance/balances.py'])
+    assert module.release_test_plan(commit, {'commit': base})['severity'] == 'P0'
+    for path, before, after, expected in (
+        ('Title.tsx', '<h2>资金</h2>', '<h2>资金中心</h2>', 'P3'),
+        ('Title.tsx', '<h2>资金</h2>', '<h2>{amount}</h2>', 'P0'),
+        ('Card.css', 'gap: 8px;', 'gap: 12px;', 'P3'),
+        ('Card.css', 'gap: 8px;', 'display: none;', 'P0'),
+        ('Card.css', 'gap: 8px;', 'gap: 9px;\ndisplay: none;', 'P0'),
+    ):
+        monkeypatch.setattr(module, 'release_diff_paths', lambda *_, name=path: ['frontend/src/finance/' + name])
+        blobs = iter((before, after))
+        monkeypatch.setattr(module.subprocess, 'run', lambda *a, **kw: SimpleNamespace(stdout=next(blobs).encode()))
+        plan = module.release_test_plan(commit, {'commit': base})
+        assert plan['severity'] == expected
+        if expected == 'P3':
+            assert 'tests/e2e/system/visual.spec.ts' in plan['e2e_paths']
+            assert '浏览器 E2E' in module.required_gates(plan)
 
 
 def test_release_plan_rejects_changed_manifest(monkeypatch):
@@ -933,6 +980,8 @@ def test_release_report_keeps_full_fallback_reason_and_known_base(tmp_path, monk
     assert f"| 基准提交 | `{'b' * 40}` |" in report
     assert '| 全量原因 | 包含不支持选测的路径 |' in report
     assert '| 变更文件 | backend/alembic/0013.py |' in report
+    static = {'mode': 'static', 'severity': 'P3', 'base': 'b' * 40, 'paths': ['docs/example.md']}
+    assert module.run_gates('a' * 40, '1.0.2', static)[0] == module.required_gates(static)[:-1]
 
 
 def test_selected_release_gates_use_same_complete_diff():

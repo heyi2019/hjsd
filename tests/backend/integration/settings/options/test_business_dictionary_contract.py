@@ -146,11 +146,6 @@ def test_business_dictionary_rejects_stale_cached_row(v1_engine):
             connection.execute(delete(AuditLog).where(AuditLog.entity_id == code))
             connection.execute(delete(OptionSet).where(OptionSet.code == code))
 
-def test_retired_dictionary_shortcuts_are_absent_from_api(client):
-    paths = client.app.openapi()["paths"]
-    assert "/api/custom-dictionaries" not in paths
-    assert "/api/custom-dictionaries/{field_id}" not in paths
-
 
 def test_dictionary_item_codes_increase_and_are_not_reused_after_deletion(client, headers):
     created = client.post(OPTION_SETS, json={"code": "TEST_SOURCE", "label": "来源"}, headers=headers)

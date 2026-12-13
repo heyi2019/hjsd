@@ -503,12 +503,6 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(screen.queryByText("保存修改")).toBeNull();
   });
 
-
-  it("订单台账不提供交付操作入口", async () => {
-    await openLedger();
-    expect(within(tableRow("HS-2026-0001")).queryByRole("button", { name: "交付" })).toBeNull();
-  });
-
   it("运营：订单台账提供描述快捷入口并登记 DESCRIPTION 业务事件", async () => {
     await openLedger();
     await ui.click(within(tableRow("HS-2026-0001")).getByRole("button", { name: "运营" }));

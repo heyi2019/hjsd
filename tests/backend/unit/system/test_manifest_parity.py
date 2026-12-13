@@ -234,6 +234,161 @@ def test_case_library_rejects_silent_reclassification(tmp_path, monkeypatch):
     assert generator._check_published_classifications([case]) == {"tests/a.test.ts::case a": "IT-B02-004"}
 
 
+def test_case_priority_follows_failure_impact_across_layers():
+    from scripts.gen_test_case_library import case_priority, checks_access_denial, checks_critical_result, uses_default_priority
+
+    assert uses_default_priority("IT-X-007", "未归类场景", "scenario")
+    assert not uses_default_priority("IT-X-007", "重试后恢复", "scenario")
+
+    for title, expected in (
+        ("客户列表关键词搜索", "P2"),
+        ("押金退还", "P1"),
+        ("押金和对账末页减少时回到有效页", "P2"),
+        ("金额与笔数都取服务端，不与当页相加", "P0"),
+        ("test_summary_paginates_items_without_changing_totals", "P0"),
+        ("test_pending_payment_reserves_capacity_until_cancelled", "P0"),
+        ("奖金登记失败后重试沿用同一请求键", "P0"),
+        ("test_ten_users_sell_one_stock_only_once", "P0"),
+        ("test_sale_and_inventory_offsale_compete_on_same_order", "P0"),
+        ("知识库保存重试复用请求键", "P1"),
+        ("test_partial_waiver_retry_does_not_reduce_receivable_twice", "P0"),
+        ("分润详情连续重试只发一次请求", "P2"),
+        ("拖动：超过位移阈值更新位置", "P2"),
+        ("员工资料保存时焦点跟随编辑区", "P1"),
+        ("撤权后不能返回旧缓存", "P0"),
+        ("工资期次不匹配时隐藏错误期次的工资", "P0"),
+        ("仅向本机回传一次性授权码", "P0"),
+        ("右滑关闭弹窗", "P2"),
+        ("亮色模式使用白底容器", "P3"),
+        ("用户切换后不显示旧数据", "P1"),
+        ("保存失败时显示加载状态", "P1"),
+        ("库存加载时先显示表头", "P2"),
+        ("按正负自动上色", "P3"),
+        ("终态为青", "P3"),
+        ("支出合计保留分位精度", "P0"),
+        ("下拉刷新时保持滚动位置", "P2"),
+        ("空数据渲染空态与自定义文案", "P3"),
+        ("客户详情标题层级和金额右对齐", "P3"),
+        ("空态文案及筛选交互", "P2"),
+        ("客户搜索后提交建档", "P1"),
+        ("权限校验失败显示空态文案", "P1"),
+        ("列表关键词搜索时账户余额显示", "P0"),
+    ):
+        assert case_priority("IT-X-007", "C01", title, "scenario") == expected, title
+    assert checks_critical_result("assert total_out == 10", javascript=False)
+    assert checks_critical_result("assert in_transit_cost_by_entry_date(db) == 42", javascript=False)
+    assert checks_critical_result("assert ready\nassert row.amount == 100", javascript=False)
+    assert checks_critical_result("assert transition(ORDER_TRANSITIONS, state, action) == expected", javascript=False)
+    assert not checks_critical_result("row.amount = 100\nassert row.title == 'ok'", javascript=False)
+    assert case_priority("E2E-X-001", "B01", "回执丢失后重试只扣一次款", "retry") == "P0"
+    assert case_priority("IT-X-006", "B08", "提前结清", "test_settle_early_collects_remaining") == "P0"
+    for feature in ("SYS01", "B01", "D01", "E03", "SYS09"):
+        assert case_priority("IT-X-001", feature, "标记逾期失败时提示错误且允许重试", "retry") == "P1"
+        assert case_priority("IT-X-002", feature, "取消：打开详情失败时提示错误", "detail") == "P2"
+        assert case_priority("IT-X-003", feature, "手机提号订单提示缺失的供货方", "hint") == "P2"
+        assert case_priority("IT-X-004", feature, "按钮颜色", "appearance") == "P3"
+        assert case_priority("IT-X-005", feature, "明细查询", "detail", critical_result=True) == "P0"
+    assert case_priority("UT-SYS02-001", "SYS02", "金额精度", "rounding") == "P0"
+    assert case_priority("IT-A01-001", "A01", "账户余额显示", "summary") == "P0"
+    assert case_priority("IT-C01-001", "C01", "新建客户", "create") == "P1"
+    assert case_priority("IT-C01-002", "C01", "客户分页", "list") == "P2"
+    assert case_priority("IT-A01-002", "A01", "卡片间距", "spacing") == "P3"
+    denied = checks_access_denial("assert total == 1\nassert resp.status_code in (401, 403)", javascript=False)
+    assert denied and case_priority("IT-C01-999", "C01", "客户分页", "list", denied) == "P0"
+    for example in ("assert total == 403", "assert resp.status_code != 403", "text = 'assert resp.status_code == 403'",
+                    "assert resp.status_code in (200, 403)", "# assert resp.status_code == 401"):
+        assert not checks_access_denial(example, javascript=False)
+    assert checks_access_denial("with pytest.raises(PermissionDenied): read()", javascript=False)
+    assert checks_access_denial("expect(response.status()).toBe(403)", javascript=True)
+    assert case_priority("IT-D01-999", "D01", "资金筛选", "test_pool_scope_filter") == "P0"
+    assert case_priority("IT-E01-999", "E01", "月报", "TestMonthlyPnl::test_reversal_filters") == "P0"
+    assert case_priority("IT-E01-998", "E01", "分润对账翻页", "next_page") == "P2"
+    assert case_priority("IT-B01-998", "B01", "取消分期订单遇到分页缺失", "stop") == "P0"
+    assert case_priority("E2E-SYS12-010", "SYS12", "分润消息已读", "read") == "P2"
+
+
+def test_case_library_grades_new_cases_without_annotations(tmp_path, monkeypatch):
+    from scripts import gen_test_case_library as generator
+
+    frontend = "tests/frontend/module/customers/CustomersPage.test.tsx"
+    sources = {
+        "tests/backend/unit/system/test_manifest_parity.py": "def test_profit_rounding(): assert True",
+        "tests/backend/integration/customers/test_parties_customer_lifecycle.py": "def test_create_customer(): assert True",
+        frontend: 'it("客户列表分页", () => { expect(true).toBe(true) })',
+        "tests/e2e/system/visual.spec.ts": 'test("卡片间距", async () => { expect(true).toBe(true) })',
+    }
+    for rel, source in sources.items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+    for key, name in (("REPO", "."), ("REPORT_DIR", "reports"), ("OUT_CSV", "cases.csv"),
+                      ("OUT_MD", "cases.md"), ("CASE_MAP", "map.json"), ("CASE_INDEX", "index.json")):
+        monkeypatch.setattr(generator, key, str(tmp_path / name))
+    monkeypatch.setattr(generator, "frontend_test_files", lambda: [frontend])
+    md = tmp_path / "cases.md"
+    md.write_text(f"{generator.AUTO_BEGIN}\n{generator.AUTO_END}\n", encoding="utf-8")
+    generator.main()
+    with open(generator.OUT_CSV, encoding="utf-8-sig") as stream:
+        rows = list(csv.DictReader(stream))
+    assert {r["自动化测试文件及函数"]: r["优先级"] for r in rows} == dict(zip(sources, ("P0", "P1", "P2", "P3")))
+    assert all("默认P1待复核" not in row["备注"] for row in rows)
+    snapshot = md.read_text(encoding="utf-8")
+    for row in rows:
+        assert any(row["测试编号"] in line and row["优先级"] in line for line in snapshot.splitlines())
+    generator.main()
+    assert md.read_text(encoding="utf-8") == snapshot
+    with (tmp_path / frontend).open("a", encoding="utf-8") as stream:
+        stream.write('\nit("未识别的独立场景", () => { expect(true).toBe(true) })')
+    generator.main()
+    with open(generator.OUT_CSV, encoding="utf-8-sig") as stream:
+        pending = [row for row in csv.DictReader(stream) if "默认P1待复核" in row["备注"]]
+    assert [(row["测试名称"], row["优先级"]) for row in pending] == [("未识别的独立场景", "P1")]
+    snapshot = md.read_text(encoding="utf-8")
+    assert "默认 P1 待复核：1 条" in snapshot
+    # 只认可本次复核的编号和内容，同名场景改写后恢复自动判断。
+    case_id = pending[0]["测试编号"]
+    title, _, body = list(generator.scan_ts(str(tmp_path / frontend)))[-1]
+    key = generator.case_review_key(title, body)
+    monkeypatch.setattr(generator, "load_case_reviews", lambda: {case_id: (key, "P2", "辅助交互")})
+    generator.main()
+    with open(generator.OUT_CSV, encoding="utf-8-sig") as stream:
+        reviewed = next(row for row in csv.DictReader(stream) if row["测试编号"] == case_id)
+    assert reviewed["优先级"] == "P2" and reviewed["备注"] == "已复核（辅助交互）"
+    path = tmp_path / frontend
+    original = path.read_text(encoding="utf-8")
+    for assertion, level in (("expect(2).toBe(2)", "P1"), ("expect(response.status()).toBe(403)", "P0")):
+        path.write_text(original.rsplit("expect(true).toBe(true)", 1)[0] + assertion + " })", encoding="utf-8")
+        generator.main()
+        with open(generator.OUT_CSV, encoding="utf-8-sig") as stream:
+            changed = next(row for row in csv.DictReader(stream) if row["测试编号"] == case_id)
+        assert changed["优先级"] == level
+        assert ("默认P1待复核" in changed["备注"]) == (level == "P1")
+    # 后端与 E2E 同样只复用未改写的复核结论。
+    reviews = {}
+    for rel, source, scanner in (
+        ("tests/backend/unit/system/test_manifest_parity.py", "def test_misc_flow(): assert True", generator.scan_py),
+        ("tests/e2e/system/visual.spec.ts", 'test("独立场景", async () => { expect(true).toBe(true) })', generator.scan_ts),
+    ):
+        target = tmp_path / rel
+        target.write_text(source, encoding="utf-8")
+        identifier, _, callback = list(scanner(str(target)))[0]
+        generator.main()
+        with open(generator.OUT_CSV, encoding="utf-8-sig") as stream:
+            row = next(item for item in csv.DictReader(stream) if item["自动化测试文件及函数"] == rel)
+        assert "默认P1待复核" in row["备注"]
+        reviews[row["测试编号"]] = (generator.case_review_key(identifier, callback), "P1", "业务流程")
+    monkeypatch.setattr(generator, "load_case_reviews", lambda: reviews)
+    generator.main()
+    with open(generator.OUT_CSV, encoding="utf-8-sig") as stream:
+        checked = {item["测试编号"]: item["备注"] for item in csv.DictReader(stream) if item["测试编号"] in reviews}
+    assert checked == dict.fromkeys(reviews, "已复核（业务流程）")
+    snapshot = md.read_text(encoding="utf-8")
+    monkeypatch.setattr(generator, "case_priority", lambda *_, **kwargs: "")
+    with pytest.raises(ValueError, match="测试优先级"):
+        generator.main()
+    assert md.read_text(encoding="utf-8") == snapshot
+
+
 def test_case_library_regenerates_only_automated_section(tmp_path, monkeypatch):
     from scripts import gen_test_case_library as generator
 

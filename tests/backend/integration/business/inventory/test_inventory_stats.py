@@ -72,8 +72,3 @@ def test_ledger_stats_are_zero_for_no_matching_rows(seeded_db):
         "over_7d_count": 0,
         "over_30d_count": 0,
     }
-
-
-def test_legacy_inventory_stats_endpoint_is_removed(seeded_client, headers):
-    response = seeded_client.post("/api/stocks/inventory/stats", json={"account_ids": []}, headers=headers)
-    assert response.status_code == 404

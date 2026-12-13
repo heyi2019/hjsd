@@ -341,6 +341,50 @@ def backend_selection_understood(paths: list[str]) -> bool:
         return False
 
 
+# 只允许局部样式值或纯标题替换，下调前检查两个提交的实际内容。
+_STYLE = re.compile(
+    r"\s*(?:(color|background-color|border-color):\s*#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})"
+    r"|(gap|padding|margin|border-radius):\s*\d{1,2}px);\s*"
+)
+_TITLE = re.compile(r"(\s*<h[1-6]>)[\u4e00-\u9fff ，。]{1,40}(</h[1-6]>\s*)")
+_SMOKE = ('tests/e2e/system/auth-login.spec.ts', 'tests/e2e/cross/business-write.spec.ts',
+          'tests/e2e/cross/finance-write-ui.spec.ts')
+
+
+def presentation_only(base: str, commit: str, path: str) -> bool:
+    comment = path.startswith('backend/app/') and path.endswith('.py')
+    if not comment and (not path.startswith(('frontend/src/', 'frontend/H5/')) or not path.endswith(('.css', '.tsx'))):
+        return False
+    pattern = _STYLE if path.endswith('.css') else _TITLE
+    try:
+        before, after = [
+            subprocess.run(['git', 'show', f'{rev}:{path}'], cwd=ROOT, check=True,
+                           capture_output=True, timeout=10).stdout.decode().split('\n')
+            for rev in (base, commit)
+        ]
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return False
+    if len(before) != len(after) or before == after:
+        return False
+    if comment:
+        # 注释可能位于多行字符串中，须同时确认语法树和类型注释完全一致。
+        try:
+            trees = [ast.dump(ast.parse('\n'.join(lines), type_comments=True)) for lines in (before, after)]
+        except (SyntaxError, ValueError):
+            return False
+        return trees[0] == trees[1] and all(
+            old == new or (old.lstrip().startswith('# ') and new.lstrip().startswith('# '))
+            for old, new in zip(before, after)
+        )
+    for old, new in zip(before, after):
+        if old == new:
+            continue
+        left, right = pattern.fullmatch(old), pattern.fullmatch(new)
+        if not left or not right or left.groups() != right.groups():
+            return False
+    return True
+
+
 def release_test_plan(commit: str, production: dict) -> dict:
     full = {'mode': 'full', 'severity': 'P0', 'base': None, 'paths': [], 'reason': '线上提交无法确认'}
     base = production.get('commit')
@@ -354,7 +398,10 @@ def release_test_plan(commit: str, production: dict) -> dict:
 
     # 发布基础设施、权限、共享层、数据结构和全站入口不可由调用方降级。
     critical = ('scripts/', 'deploy/', 'backend/alembic/', 'backend/app/core/', 'backend/app/domain/', 'backend/app/auth/',
-                'backend/app/shared/', 'backend/app/finance/', 'frontend/src/app/', 'frontend/src/shared/',
+                'backend/app/shared/', 'backend/app/finance/', 'backend/app/settings/auth/',
+                'backend/app/settings/users/', 'backend/app/business/orders/', 'backend/app/business/installments/',
+                'backend/app/business/profit_allocation/', 'backend/app/business/shared/', 'backend/app/business/inventory/',
+                'backend/app/operations/reports/', 'backend/app/operations/finance_overview.py', 'frontend/src/app/', 'frontend/src/shared/',
                 'frontend/src/settings/auth/',
                 'frontend/H5/app/', 'frontend/H5/shared/', 'tests/config/', 'tests/fixtures/',
                 'tests/backend/unit/system/', 'tests/frontend/module/system/', 'tests/frontend/module/shared/', 'tests/frontend/unit/system/')
@@ -377,6 +424,11 @@ def release_test_plan(commit: str, production: dict) -> dict:
             parts = path.split('/')
             if len(parts) < 5 or parts[2] not in ('unit', 'module'):
                 return fallback('前端测试路径无法归类')
+    ordinary = [path for path in paths if path not in {'VERSION', 'frontend/H5/VERSION'}
+                and not (path.startswith('docs/') and path.endswith(('.md', '.txt')))]
+    cosmetic = all(presentation_only(base, commit, path) for path in ordinary)
+    if cosmetic and all(path.startswith('backend/app/') for path in ordinary):
+        return {'mode': 'static', 'severity': 'P3', 'base': base, 'paths': paths}
     unit_only = all(path in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} or path.startswith(('docs/', 'tests/backend/unit/', 'tests/frontend/unit/')) for path in paths)
     if unit_only:
         return {'mode': 'unit', 'severity': 'P2', 'base': base, 'paths': paths}
@@ -406,7 +458,28 @@ def release_test_plan(commit: str, production: dict) -> dict:
     e2e_mode, e2e_paths = module.select(material, False)
     if e2e_mode == 'all':
         return fallback('浏览器测试影响范围无法收窄')
-    return {'mode': 'selected', 'severity': 'P1', 'base': base, 'paths': paths,
+    if cosmetic:
+        severity = 'P3'
+        extra = (module.VISUAL_SPEC,)
+    elif any(path.startswith(('frontend/src/finance/', 'frontend/H5/finance/',
+                              'frontend/src/business/shared/operations/', 'frontend/H5/business/shared/operations/',
+                              'frontend/src/business/shared/sale/', 'frontend/src/business/shared/rebate/',
+                              'frontend/src/business/shared/cancellation/', 'frontend/src/business/installments/',
+                              'frontend/H5/business/installments/'))
+             for path in material):
+        return fallback('核心资金或订单操作变更')
+    elif all(path in {'backend/app/customers/_filters.py', 'frontend/src/customers/shared/CustomerListSearch.tsx',
+                      'frontend/src/customers/leads/useLeadCustomerSearch.ts'} for path in material):
+        severity = 'P2'
+        extra = ('tests/e2e/customers/wechat-association.spec.ts',)
+    else:
+        severity = 'P1'
+        extra = _SMOKE
+    if not all((ROOT / spec).is_file() for spec in extra):
+        return fallback('必要浏览器规格缺失')
+    e2e_paths = list(dict.fromkeys([*e2e_paths, *extra]))
+    e2e_mode = 'selected'
+    return {'mode': 'selected', 'severity': severity, 'base': base, 'paths': paths,
             'backend_paths': sorted(set(backend_paths)), 'frontend_paths': sorted(set(frontend_paths)),
             'e2e_mode': e2e_mode, 'e2e_paths': e2e_paths}
 
@@ -632,7 +705,10 @@ def gate_commands(plan: dict | None = None) -> list[tuple[str, Path, list[str]]]
         ("前端类型检查", frontend, ["npm", "run", "check"]),
         frontend_test,
     ]
-    if not unit:
+    if plan and plan.get('mode') == 'static':
+        commands.remove(backend_test)
+        commands.remove(frontend_test)
+    elif not unit:
         e2e_mode = plan.get('e2e_mode', 'all') if selected else 'all'
         if plan and plan.get('resume'):
             specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['resume']['e2e_paths']]
@@ -878,10 +954,16 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
     test_locations: dict[str, list[str]] = {}
     by_title = {title: (cwd, args) for title, cwd, args in commands}
     mode = plan['mode'] if plan else 'full'
-    backend_test = {'selected': '后端选测', 'unit': '后端单元测试', 'full': '后端全量'}[mode]
-    frontend_test = {'selected': '前端选测', 'unit': '前端单元测试', 'full': '前端全量'}[mode]
-    backend_titles = ["后端静态检查", "导入分层", "共享层检查", "迁移基线", backend_test]
-    frontend_titles = ["前端类型检查", frontend_test, *(["浏览器 E2E"] if "浏览器 E2E" in by_title else [])]
+    backend_titles = ["后端静态检查", "导入分层", "共享层检查", "迁移基线"]
+    frontend_titles = ["前端类型检查"]
+    backend_test = None
+    if mode != 'static':
+        backend_test = {'selected': '后端选测', 'unit': '后端单元测试', 'full': '后端全量'}[mode]
+        backend_titles.append(backend_test)
+        frontend_titles.append({'selected': '前端选测', 'unit': '前端单元测试', 'full': '前端全量'}[mode])
+    scope = '、'.join((backend_titles[-1], frontend_titles[-1]))
+    if "浏览器 E2E" in by_title:
+        frontend_titles.append("浏览器 E2E")
     reused = {"后端全量", "前端全量"} if plan and plan.get('resume') else set()
 
     def check_candidate() -> None:
@@ -1031,13 +1113,14 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             f"| 复用提交 | `{plan['resume']['commit']}` |" if plan and plan.get('resume') else "| 复用提交 | 无 |",
             f"| 复用报告 SHA256 | `{plan['resume']['report_sha256']}` |" if plan and plan.get('resume') else "| 复用报告 SHA256 | 无 |",
             f"| 复用日志 SHA256 | `{plan['resume']['log_sha256']}` |" if plan and plan.get('resume') else "| 复用日志 SHA256 | 无 |",
+            f"| 选测浏览器规格 | {', '.join(plan.get('e2e_paths', [])) or '无单独指定'} |" if plan else "| 选测浏览器规格 | 无单独指定 |",
             f"| 浏览器复测规格 | {', '.join(plan['resume']['e2e_paths'])} |" if plan and plan.get('resume') else "| 浏览器复测规格 | 按测试计划 |",
             f"| 浏览器复用提交 | `{plan['resume']['browser']['commit']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器复用提交 | 无 |",
             f"| 浏览器报告 SHA256 | `{plan['resume']['browser']['report_sha256']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器报告 SHA256 | 无 |",
             f"| 浏览器日志 SHA256 | `{plan['resume']['browser']['log_sha256']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器日志 SHA256 | 无 |",
             f"| 浏览器结果 SHA256 | `{plan['resume']['browser']['result_sha256']}` |" if plan and plan.get('resume', {}).get('browser') else "| 浏览器结果 SHA256 | 无 |",
             "| 通道 | 本地发布 |",
-            f"| 范围 | {backend_test}、{frontend_test}、{'浏览器 E2E' if '浏览器 E2E' in by_title else '无浏览器 E2E'}及发布预检 |",
+            f"| 范围 | {scope}、{'浏览器 E2E' if '浏览器 E2E' in by_title else '无浏览器 E2E'}及发布预检 |",
             f"| 基准提交 | `{plan.get('base') or '线上提交无法确认' if plan else '未提供'}` |",
             f"| 全量原因 | {(plan.get('reason') or ('线上提交无法确认' if plan.get('mode') == 'full' and not plan.get('base') else '无')) if plan else '未提供'} |",
             f"| 变更文件 | {', '.join(path.replace('|', '&#124;') for path in plan.get('paths', [])) or '无法确认或无变更' if plan else '未提供'} |",

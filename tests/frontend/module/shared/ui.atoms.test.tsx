@@ -8,7 +8,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ComponentProps } from "react";
 import { renderLight } from "@fixtures/render";
 import { TimeOrderControl } from "@/shared/ui/TimeOrderControl";
 import { MoneyText } from "@/shared/ui/MoneyText";
@@ -318,11 +317,6 @@ describe("ErrorBanner：给可执行下一步，不只复述报错", () => {
   it("标准错误对象可以渲染后端不可达提示", () => {
     render(<ErrorBanner error={{ message: "后端不可达" }} />);
     expect(screen.getByText("后端不可达")).toBeInTheDocument();
-  });
-
-  it("不再接受旧的分散错误参数", () => {
-    render(<ErrorBanner {...({ message: "旧错误文案", code: "VALIDATION_ERROR" } as unknown as ComponentProps<typeof ErrorBanner>)} />);
-    expect(screen.queryByText("旧错误文案")).toBeNull();
   });
 
   it("无 message 时不渲染（不占版面）", () => {

@@ -22,7 +22,7 @@
 - **资金中心**：`finance/balances.py` 按收入 IN / 支出 OUT 汇总；业务名词全是「其中项」。内部划转 = 划出 OUT + 划入 IN（同 transfer_id）。`available = cash_balance`（押金占用已进 expense，不二次减）。工作室手工收支误录可确认删除，保留原凭证及删除审计，明细、笔数和汇总按有效流水计算。
 - **押金一套逻辑**：净额 = 收入 − 支出，+ 利润 / − 损失（**损失 = −利润，不是第二笔现金流出**）。交押金 OUT(DEPOSIT_HOLD)、实际退回 IN；误登记取消冲正入口已下线；判定用 `shared/order_amounts.py::business_cashflow_filter()`。
 - **押金两类账簿**：`deposits.ledger_type` 区分 `BUSINESS`（业务押金，来源订单选填）与 `STUDIO`（工作室运营押金，**禁挂 source_order_id**）。两类合作方均遵循表单配置，缺失合作方时待关联；两类押金均可选填客户，客户与合作方可同时填写。派生流水 HOLD/RELEASE/LOSS 及历史 CANCEL 同账簿；关联订单的业务押金，其占用和退回按收支计入订单利润及月度损益；未挂订单的押金不计入订单损益，**STUDIO 押金不进工作室收支面板**。两类押金均不二次扣可用余额。加押金列表列须三点联动：前端 tsx + `settings/lists/scopes.py` DEPOSITS registry + parity 测试。
-- **返点与退款**：登记即确认收入；误登记可撤销（`REBATE_DELETE`）：保留原返点/事件/收入流水并生成等额反向冲销流水（`source_type='REVERSAL'` 回指原流水），不物理删除。真实退回登记实际退款流水（`POST /cashflows` 或 `POST /orders/{id}/cashflows`）。金额唯一取 `rebate_records.amount`；没有独立 `rate` 字段，不按费率反推金额。
+- **返点与退款**：登记即确认收入；误登记撤销和流水冲销入口已下线，不再生成反向冲销流水。历史 `REBATE_DELETE` 审计和 `REVERSAL` 流水保留展示。真实退回保留原业务事件关联，按实际支出登记退款。完整订单导入拒绝已撤销返点和冲销流水。金额唯一取 `rebate_records.amount`；没有独立 `rate` 字段，不按费率反推金额。
 - **售出返点不限订单类型**：DG 代挂同样有售出返点；仅买号返点 BUY 限 HS/TH。
 - **DFQ 已下线**：仅 HS/TH/DG；零本金以 `OrderTypeDef.is_zero_principal` 布尔字段标记（当前仅 DG=true），不设 CapitalType 枚举；编号 HS/TH/DG+4、流水 ZC/SR+5、NTF≤9999。
 - **核算属性 13 值**：以 `domain/enums.py::AccountingAttribute` 为准；前端文案唯一源 `frontend/src/shared/lib/labels.ts::ACCOUNTING_ATTRIBUTE_LABEL`。「附加收入/支出」「自营」「代挂成本」概念已废弃。改枚举必须四库原地 DROP → 回填 → ADD。工作室收入锚 SELF_REVENUE。
@@ -39,6 +39,7 @@
 - **迁移/发布**：活动链为 0001 基线、0002 字典编码、0003 分润有效期、0004 分润编码、0005 押金部分损失、0006 旧表单清理、0007 资金收支入口、0008 合并字典和历史修复、0009 工作室流水删除时间、0010 需求状态文案、0011 合并尚未上线的字典、资金账户、押金客户、工资及核算属性清理、0012 保存自定义角色并补充工作室收入科目、0013 合并库存台账查询优化（btree 索引 + 快照 jsonb + 编号/中文标签 trgm）、0014 微信业务会话归档、0015 AI作图。0011 检查旧核算属性流水，存在则停止并先核对；改 ORM 仍需维护基线，落后库绝不 stamp，回退需恢复迁移前备份。旧本地 0021 须先备份并用专用过渡程序执行剩余步骤，不能重放会改写配置的旧步骤。`push origin/main` = 上线，须单独确认；分支只留 main/dev；发布记录维护于 `docs/版本管理.md`。
 - **迁移编号规则**：先核实线上数据库版本；**每次升级只 +1 个数据库迁移版本**——本轮所有尚未上线的迁移合并为线上版本加一的单个版本。2026-12-13 只读核验线上为 0014，本轮 AI作图目标 0015。后续升级须重新核实。合并时保留数据、校验与已升级开发库的安全衔接；已 stamp 到开发库的旧迁移合并时，先手动 `UPDATE alembic_version` 回退到线上版本，再 `alembic upgrade head` 幂等补 stamp（旧迁移 downgrade 是 RuntimeError，不能自动降级；且旧迁移文件删除后 `alembic stamp` 会报「Can't locate revision」，必须直接改表）。
 - **分层**：`core`(L0，零 ORM) → `domain`(L1) → `shared`(L2，跨域原语) → 业务域(L3)。`backend/.importlinter` 的 6 条契约必须全绿（core↛domain、shared↛业务域、business↛finance、settings↛business、settings↛workbench、customers↛business；以文件内 `[importlinter:contract:*]` 段为准）；改 import 前先查 `app/shared/`；环检测必须用 AST，正则会漏。
+- **新增测试自动分级**：新增或修改后端、前端、E2E 自动化用例后，交付前运行 `python3 backend/scripts/gen_test_case_library.py`，核对新用例编号和 P0～P3 等级。由 `tests/config/case_priority.py` 自动判定，无需手填等级。误判按冻结编号修正后重新生成，禁止手改生成区。
 - **拆分纪律**：文件数与用例数按运行器实际收集结果统计。拆测试文件须同步分组和功能元数据（`tests/config/catalog.py::BACKEND_FILE_TO_FUNC`、`docs/testing/测试元数据台账.csv`、`backend/run_regression.py::GROUPS`）。
 - 前端：antd Modal 禁嵌受控 Modal children；`.login-card` 固定浅色；≤640px 按列 key 打标 `ui-col-mobile-hide`，禁 nth-child；控件高 36px；`useSession()` user→role+username。
 - 前端异步竞态：弹窗目标/开关变化后旧请求不得回写新表单——用 `useRequestSession(key)`（11 处在用，含 hook 透传），且**必须在每个 async 回写前检查 `session.isCurrent(token)`**；只建会话不检查等于没防。卸载/切目标由 hook 失效，调用方负责守卫回写。新建弹窗若漏配会导致"切目标后旧响应覆盖新数据"，测试难捕获。
@@ -51,5 +52,5 @@
 
 - `.github/workflows/`：`backend-gate` / `frontend-gate` / `lint-gate` / `main-ci-cd` / `deploy-production` / `rollback`。
 - main 的 push 由 `main-ci-cd` 调用三道门禁，均检出同一个 release sha，全部成功后调用生产部署。
-- 日常先本地按影响测试；`dev` 推送和 PR 不自动触发云端门禁，必要时可手动触发。**本地发布前（准备 push main 上线）必跑全量：lint + 后端全量（`pytest -n auto` xdist 并行，每 worker 独立库）+ 前端全量（`test:full:all` 分层，约 10 分钟）**；E2E 全量按改动范围决定——改了 UI/交互/写路径才本地跑 E2E 全量（约 13 分钟），纯后端逻辑改动交给云端 `main-ci-cd` 自动兜底。
+- 日常先本地按影响测试；`dev` 推送和 PR 不自动触发云端门禁，必要时可手动触发。本地发布包按[测试规范](docs/testing/测试规范.md)独立判定 P0～P3，P0 全量、P1 板块加核心冒烟、P2 专项或单元、P3 静态及必要的界面验证，基准或范围不明按 P0。**直接 push main 上线前仍必跑全量：lint + 后端全量（`pytest -n auto` xdist 并行，每 worker 独立库）+ 前端全量（`test:full:all` 分层，约 10 分钟）**；E2E 全量按改动范围决定——改了 UI/交互/写路径才本地跑 E2E 全量（约 13 分钟），纯后端逻辑改动交给云端 `main-ci-cd` 自动兜底。
 - CI 能拦语法、pyflakes、测试回归；**拦不住业务语义跑偏**——第 1 节的口径必须靠 agent 自觉遵守。

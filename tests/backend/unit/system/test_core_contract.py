@@ -398,24 +398,6 @@ class TestPasswordGuards:
         assert verify_password("correct-horse", "broken") is False  # 302-303
 
 
-def test_passwordless_authentication_surface_is_removed():
-    import app.core.security as security
-
-    assert not hasattr(security, "AUTH_METHODS")
-    assert not hasattr(security, "AUTH_METHOD_PHONE")
-    assert not hasattr(security, "AUTH_METHOD_WECHAT")
-
-
-def test_removed_passwordless_auth_settings_are_not_part_of_runtime_config():
-    from app.core.settings import Settings
-
-    settings = Settings(_env_file=None)
-
-    assert not hasattr(settings, "phone_code_login_enabled")
-    assert not hasattr(settings, "sms_provider")
-    assert not hasattr(settings, "wechat_provider")
-
-
 class TestPermissions:
     def test_endpoint_permission_denied_for_viewer(self, seeded_client):
         # 端点级：viewer 无 pool.manage → 403

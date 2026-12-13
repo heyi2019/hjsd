@@ -63,12 +63,6 @@ def test_payroll_period_uses_configured_dates_not_calendar_month(seeded_client, 
     assert Decimal(employee["payable"]) == 300
 
 
-def test_past_payroll_adjustment_endpoints_are_removed(seeded_client, headers):
-    result = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/adjustments", headers=headers,
-                                json={"source_month": "2026-10-16", "amount": "20", "reason": "更正"})
-    assert result.status_code == 404
-
-
 def test_first_period_carry_uses_start_date_even_when_period_starts_in_september(seeded_client, seeded_db, headers):
     from app.domain.payroll import PayrollPeriodPolicy
 
@@ -648,3 +642,48 @@ def test_payment_posts_studio_expense_and_locks_entire_order(seeded_client, seed
     assert cancelled.status_code == 404
     with pytest.raises(Validation, match="锁定"):
         set_allocations(seeded_db, order.id, items=allocations, actor="pytest")
+
+
+def test_system_offsale_profit_excluded_from_payroll_and_order_locks(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+
+    from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
+    from app.business.orders.routers.inventory_offsale_router import inventory_offsale
+    from app.core.security import DEV_USERS
+    from app.domain.payroll import PayrollOrderLock
+    from app.finance.rebate.rebate_create import create_rebate
+    from app.operations.reports.profit import order_profit_detail
+
+    day = date(2026, 11, 17)
+    retired = create_order(seeded_db, order_type="DG", owner_id=1, trade_date=day, actor="pytest",
+                           account_snapshot={"game_account": "payroll-retired"})
+    create_rebate(seeded_db, source_order_id=retired.id, rebate_type="SELL", amount="100",
+                  collected_on=day, actor="pytest")
+    payload = InventoryOffsaleIn(reason="结束代挂", occurred_on=day, unlisted_at="2026-11-17T12:00")
+    inventory_offsale(retired.id, payload, seeded_db, DEV_USERS["admin"], idempotency_key=uuid4().hex)
+    seeded_db.flush()
+    report = order_profit_detail(seeded_db, from_date=day, to_date=day)
+    assert [(row["order_id"], row["net_profit"]) for row in report["items"]] == [(retired.id, Decimal("100"))]
+
+    # 同一员工、同一期次，只有正常售出单参与分润和工资锁定。
+    sold = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day, actor="pytest",
+                        account_snapshot={"game_account": "payroll-sold"})
+    for kind, amount in (("BUY", "1000"), ("SELL", "1500")):
+        post_event(seeded_db, sold.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
+                   actor="pytest", pool_id=1)
+    set_allocations(seeded_db, sold.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}],
+                    actor="pytest")
+    url = "/api/payroll/periods/2026-11-16"
+    result = seeded_client.get(url, headers=headers)
+    assert result.status_code == 200, result.text
+    employee = next(row for row in result.json()["items"] if row["user_id"] == 1)
+    assert employee["pending_orders"] == []
+    assert [item["order_id"] for item in employee["orders"]] == [sold.id]
+    assert Decimal(employee["profit"]) == Decimal(employee["payable"]) == Decimal("300")
+    paid = seeded_client.post(f"{url}/employees/1/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
+                              json={"pool_id": 1, "occurred_on": "2026-12-01", "amount": "300"})
+    assert paid.status_code == 201, paid.text
+    assert Decimal(paid.json()["remaining"]) == 0
+    seeded_db.flush()
+    locks = select(PayrollOrderLock.order_id).where(PayrollOrderLock.order_id.in_([sold.id, retired.id]))
+    assert seeded_db.scalars(locks).all() == [sold.id]

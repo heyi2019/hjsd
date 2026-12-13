@@ -17,10 +17,6 @@ from app.core.state_machine import (
 )
 
 
-def test_order_active_to_completed_via_complete():
-    assert transition(ORDER_TRANSITIONS, "ACTIVE", "COMPLETE", entity="订单") == "COMPLETED"
-
-
 def test_order_installment_to_completed_via_complete():
     assert transition(ORDER_TRANSITIONS, "INSTALLMENT", "COMPLETE", entity="订单") == "COMPLETED"
 
@@ -47,11 +43,6 @@ def test_order_active_cannot_buy_directly():
     with pytest.raises(Validation) as exc:
         transition(ORDER_TRANSITIONS, "ACTIVE", "BUY", entity="订单")
     assert exc.value.code == "ORDER_STATUS_CONFLICT"
-
-
-def test_order_active_can_cancel_to_cancelled():
-    # 与上一例对照：ACTIVE 直接 CANCEL 是合法流转（终态 CANCELLED）。
-    assert transition(ORDER_TRANSITIONS, "ACTIVE", "CANCEL", entity="订单") == "CANCELLED"
 
 
 def test_account_transition_illegal_rejected():

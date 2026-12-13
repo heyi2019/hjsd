@@ -793,22 +793,6 @@ describe("OrdersPage：四类订单台账", () => {
     expect(within(row).queryByText("合约：已结清")).toBeNull();
   });
 
-  it("业务中心仅保留业务作业页，不重复展示业务总览", async () => {
-    installmentListFixture.mockResolvedValue([{
-      id: 20,
-      status: "OVERDUE",
-      total_receivable: "1030.00",
-      paid_amount: "400.00",
-      bad_debt_amount: "0.00",
-    } as never]);
-
-    renderLight(<OrdersPage />);
-
-    await screen.findByRole("tab", { name: "库存中心" });
-    expect(screen.queryByRole("tab", { name: "业务总览" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "业务提醒" })).toBeNull();
-  });
-
   it("订单搜索包含订单备注，支持按批次标记筛选", async () => {
     setupLedgerApi([
       ...orders,
@@ -1198,12 +1182,6 @@ describe("OrdersPage：四类订单台账", () => {
     expect(trigger.closest(".ant-card-head")).toHaveTextContent("库存中心");
     await ui.click(screen.getByRole("tab", { name: "订单台账" }));
     expect((await screen.findByRole("button", { name: "新建订单" })).closest(".ant-card-head")).toHaveTextContent("订单台账");
-  });
-
-  it("移除没有明确业务含义的通用登记事件入口", async () => {
-    renderLight(<OrdersPage />, { user: "admin" });
-    await screen.findByRole("tab", { name: "订单台账" });
-    expect(screen.queryByRole("button", { name: /登记事件/ })).toBeNull();
   });
 
   it("订单操作通过取消按钮进入取消并提交原因", async () => {

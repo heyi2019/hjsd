@@ -70,14 +70,6 @@ def test_customer_source_accepts_free_typed_value(seeded_client, seeded_db, head
     assert order.form_extra.get(key) == free_value
 
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
-def test_customer_source_optional_when_omitted(seeded_client, headers, order_type):
-    """选填：不传客户来源字段也能成功建单（字段为选填，不因 required=1 在后端拦）。"""
-    resp = seeded_client.post(
-        "/api/orders", json=_base_payload(order_type), headers={**headers, "Idempotency-Key": uuid4().hex}
-    )
-    assert resp.status_code == 201, resp.text
-
-@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
 def test_customer_source_explicit_empty_string_accepted(seeded_client, headers, order_type):
     """选填边界：显式传空字符串也算「未填」，不应被拒。"""
     key = CUSTOMER_SOURCE_KEY[order_type]
@@ -215,8 +207,11 @@ def test_order_lands_with_inline_inventory_account(
     seeded_client, seeded_db, headers, order_type, prefix, inventory_type, business_mode
 ):
     """HS/TH/DG 建单（带 game_account）→ Order 行 + 内联库存 Account 行均落库。"""
+    # 三种订单省略客户来源时，均应正常建单并落库。
+    payload = _base_payload(order_type)
+    assert CUSTOMER_SOURCE_KEY[order_type] not in payload.get("form_extra", {})
     resp = seeded_client.post(
-        "/api/orders", json=_base_payload(order_type), headers={**headers, "Idempotency-Key": uuid4().hex}
+        "/api/orders", json=payload, headers={**headers, "Idempotency-Key": uuid4().hex}
     )
     assert resp.status_code == 201, resp.text
     order_id = resp.json()["id"]

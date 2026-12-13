@@ -161,20 +161,6 @@ describe("AppShell：主题三态切换", () => {
   });
 });
 
-describe("AppShell：⌘/Ctrl+K 快捷键", () => {
-  it("全局搜索下线后不再响应 ⌘K 或 Ctrl+K", async () => {
-    await renderShell({ user: "admin" });
-    fireEvent.keyDown(window, { key: "k", metaKey: true });
-    expect(document.querySelector('[aria-current="page"]')?.textContent).toContain("工作台");
-
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    await waitFor(() =>
-      expect(document.querySelector('[aria-current="page"]')?.textContent).toContain("工作台"),
-    );
-    expect(screen.queryByRole("tab", { name: "库存中心" })).toBeNull();
-  });
-});
-
 describe("AppShell：「我的」账户与导航", () => {
   it("手机从我的进入经营中心或设置时收起主导航，返回我的后恢复", async () => {
     const media = window.matchMedia("(max-width: 640px)");

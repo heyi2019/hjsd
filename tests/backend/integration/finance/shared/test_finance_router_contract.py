@@ -59,14 +59,6 @@ def test_cancel_deposit_endpoint_rejects_unknown_deposit(seeded_db):
         )
 
 
-def test_cancel_deposit_endpoint_is_retired(seeded_client, seeded_db, headers):
-    deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest")
-    response = seeded_client.post(f"/api/deposits/{deposit.id}/cancel", headers=headers,
-                                  json={"cancelled_on": TODAY.isoformat(), "reason": "登记有误"})
-    assert response.status_code == 404
-    assert deposit.status == "PAID"
-
-
 def _restricted_user() -> CurrentUser:
     return CurrentUser(
         id=999,

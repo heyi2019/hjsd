@@ -42,6 +42,10 @@ CASE_MIGRATIONS = os.path.join(REPO, "tests", "config", "case_classification_mig
 
 # 统一目录（单一事实源）
 sys.path.insert(0, os.path.join(REPO, "tests", "config"))
+from case_priority import (  # noqa: E402
+    case_priority, checks_access_denial, checks_critical_result, uses_default_priority,
+    case_review_key, load_case_reviews,
+)
 from catalog import (  # noqa: E402
     BACKEND_FILE_TO_FUNC,
     CROSS_FLOW_LABEL,
@@ -248,8 +252,6 @@ CALL_PATTERNS = [
      lambda m: m.group(1) + "()"),
 ]
 
-PRIORITY_HIGH = re.compile(r'contract|guard|security|auth|state_machine|ratelimit|public_release|critical', re.I)
-PRIORITY_LOW = re.compile(r'\.deep\.|write\.|\.regression\.', re.I)
 EXPECT_KW = re.compile(r'应|必须|返回|等于|拒绝|raise|正确|一致|不变|为\b|→|校验|不\b|仅', re.I)
 NUM_LIT = re.compile(r'\b(?:Decimal\()?["\']?(\d{1,9}(?:\.\d{1,4})?)["\']?\)?')
 RAISES_RE = re.compile(
@@ -458,17 +460,6 @@ def extract_criteria(doc: str | None, body: str, *, frontend: bool = False) -> t
     return expected, WEAK_CRITERIA
 
 
-def extract_priority(test_type: str, relpath: str, fname: str, func_id: str) -> str:
-    if test_type == "UT":
-        return "P2"
-    hay = f"{relpath} {func_id} {fname}"
-    if PRIORITY_HIGH.search(hay):
-        return "P0"
-    if PRIORITY_LOW.search(hay):
-        return "P1"
-    return "P1"
-
-
 def extract_precond(relpath: str, body: str) -> str:
     if relpath.startswith("tests/e2e/"):
         return ("vite build+preview(5181) + uvicorn(8124) + PostgreSQL 每轮独立临时库"
@@ -597,7 +588,7 @@ def main() -> None:
         ttype = "UT" if rel.startswith("tests/backend/unit/") else "IT"
         flow = CROSS_FLOW_LABEL.get(fname, "")
         for tname, doc, body in scan_py(full_path):
-            cases.append(_stage(ttype, func, rel, tname, doc, body, fname, primary, related, flow))
+            cases.append(_stage(ttype, func, rel, tname, doc, body, primary, related, flow))
 
     # ---- 前端 ----
     # 单一根：tests/frontend/<unit|module>/<区域>/（2026-11-04 整体迁入）。
@@ -605,11 +596,10 @@ def main() -> None:
     # 内部自带「扫不到就炸」的断言。
     for rel in frontend_test_files():
         full = os.path.join(REPO, rel)
-        fn = os.path.basename(rel)
         func = frontend_func_for(rel)
         primary, related = frontend_file_modules(rel)
         for tname, doc, body in scan_ts(full):
-            cases.append(_stage("IT", func, rel, tname, doc, body, fn, primary, related, ""))
+            cases.append(_stage("IT", func, rel, tname, doc, body, primary, related, ""))
 
     # ---- E2E（Playwright：真实浏览器 + 每轮独立临时库）----
     # 递归扫 tests/e2e/<区域>/：规格按区域分目录（2026-11-04 迁出包内 e2e/）。
@@ -627,10 +617,11 @@ def main() -> None:
         func = e2e_func_for(fn)
         primary, related = e2e_file_modules(fn)
         for tname, doc, body in scan_ts(full, exclude_methods=E2E_STRUCTURAL):
-            cases.append(_stage("E2E", func, rel, tname, doc, body, fn, primary, related, ""))
+            cases.append(_stage("E2E", func, rel, tname, doc, body, primary, related, ""))
 
     expected_migrations = _check_published_classifications(cases)
 
+    case_reviews = load_case_reviews()
     # ---- 稳定分配序号 ----
     cases.sort(key=lambda c: (c["功能编号"], c["测试层级"], c["自动化测试文件及函数"], c["测试函数标识"]))
 
@@ -657,6 +648,20 @@ def main() -> None:
             number_map[map_key] = n
         case_no = f"{c['测试层级']}-{c['功能编号']}-{n:03d}"
         c["测试编号"] = case_no
+        c["优先级"] = case_priority(
+            case_no, c["功能编号"], c["测试名称"], func_id, c.pop("_denies_access"),
+            critical_result=c.pop("_critical_result"),
+        )
+        if c["优先级"] == "P1" and uses_default_priority(case_no, c["测试名称"], func_id):
+            review = case_reviews.get(case_no)
+            if review and review[0] == c["_review_key"]:
+                c["优先级"] = review[1]
+                note = f"已复核（{review[2]}）"
+            else:
+                note = "默认P1待复核"
+            c["备注"] = "；".join(filter(None, (c["备注"], note)))
+        if c["优先级"] not in {"P0", "P1", "P2", "P3"}:
+            raise ValueError(f"{case_no} 未获得有效的测试优先级")
         rel = c["自动化测试文件及函数"]
         # nodeid 必须与 pytest 真实 nodeid 逐字一致。rootdir 是仓库根（pytest.ini 在根），
         # pytest 归一化后即 tests/backend/<file>.py::<func>，与 rel 完全同形。
@@ -717,7 +722,7 @@ def _assert_unique(label: str, values: list) -> None:
     )
 
 
-def _stage(ttype, func, rel, tname, doc, body, fname, primary, related, flow) -> dict:
+def _stage(ttype, func, rel, tname, doc, body, primary, related, flow) -> dict:
     is_fe = is_frontend_test(rel)
     # 合格标准按「源码语言」分流，不按目录：E2E 同样是 TS/JS，断言写的是 expect(...)。
     # 旧口径只认 tests/frontend/，tests/e2e/ 被当后端去搜 Python assert / pytest.raises，
@@ -740,7 +745,10 @@ def _stage(ttype, func, rel, tname, doc, body, fname, primary, related, flow) ->
         "输入数据": extract_input_data(meta_body),
         "预期结果": expected,
         "合格标准": criteria,
-        "优先级": extract_priority(ttype, rel, fname, tname),
+        # 合格标准只摘录部分断言，后续拒绝访问的校验同样影响优先级。
+        "_review_key": case_review_key(tname, body),
+        "_critical_result": checks_critical_result(body, javascript=is_js),
+        "_denies_access": checks_access_denial(body, javascript=is_js),
         "自动化测试文件及函数": rel,
         "测试函数标识": tname,
         "流程编号": flow,
@@ -768,6 +776,8 @@ def _write_md(cases: list[dict], reg: dict) -> None:
         by_type[c["测试层级"]] = by_type.get(c["测试层级"], 0) + 1
     lines.append(f"- 用例定义数：**{len(cases)}**（UT={by_type.get('UT',0)} / "
                  f"IT={by_type.get('IT',0)} / E2E={by_type.get('E2E',0)}）")
+    fallback_count = sum("默认P1待复核" in c.get("备注", "") for c in cases)
+    lines.append(f"- 默认 P1 待复核：{fallback_count} 条，可在 CSV 的备注列筛选。")
     lines.append("- 参数化及循环用例按定义统计，实际运行数量以测试运行器收集结果为准。")
     lines.append(f"- 覆盖功能：**{len(groups)}** 个（A/B/C/D/E/F/SYS）")
     lines.append("")

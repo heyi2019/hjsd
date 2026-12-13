@@ -246,11 +246,16 @@ describe("ReportsPage：经营中心报表", () => {
   it("分润待调整订单不显示自动缩减后的金额", async () => {
     resolveMockOnce(vi.mocked(reportsApi.commission), commissionResponse([{
       order_id: 10, order_no: "HS0001", inventory_date: "2026-10-02", outbound_date: "2026-10-04",
-      profit_base: null, personnel_profit_base: null, needs_adjustment: true,
-      orders: [{ user_id: 1, user_name: "张三", order_id: 10, order_no: "HS0001", profit_base: null, rate: "55.00", needs_adjustment: true }],
+      profit_base: "159.75", personnel_profit_base: "159.75", needs_adjustment: true,
+      orders: [{ user_id: 1, user_name: "张三", order_id: 10, order_no: "HS0001", profit_base: "159.75", rate: "55.00", needs_adjustment: true }],
     }], { order_count: 1, profit_base: "0.00" }));
     renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
     expect(await screen.findByText("待调整")).toBeInTheDocument();
+    await ui.click(await screen.findByRole("button", { name: /展开.*HS0001/ }));
+    const detail = within(document.querySelector(".commission-detail-table") as HTMLElement);
+    expect(detail.getByText("待调整")).toBeInTheDocument();
+    expect(detail.queryByText("55.00%")).not.toBeInTheDocument();
+    expect(screen.queryAllByText(/159\.75/)).toHaveLength(0);
   });
   it.each([
     ["月度损益", MonthlyPnl, "monthly-pnl"],

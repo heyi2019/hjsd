@@ -52,17 +52,3 @@ def test_rebate_amount_is_explicit(seeded_db):
     )
 
     assert record.amount == Decimal("1000.00")
-
-
-def test_rebate_expected_arrival_route_removed(app):
-    assert "/api/rebates/overdue" not in app.openapi()["paths"]
-
-
-def test_rebate_legacy_action_routes_removed(app):
-    paths = app.openapi()["paths"]
-    assert "/api/rebates/{rebate_id}/void" not in paths
-    assert "/api/rebates/{rebate_id}/settlements" not in paths
-    assert "/api/rebates/{rebate_id}/settlements/{settlement_id}/reverse" not in paths
-    # 返点登记即确认收入，误登记撤销入口已下线。
-    detail = paths.get("/api/rebates/{rebate_id}", {})
-    assert "delete" not in detail

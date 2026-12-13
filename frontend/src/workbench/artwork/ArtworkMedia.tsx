@@ -5,7 +5,7 @@ export function jobLabel(job: Job) {
   const labels: Record<string, string> = { WAITING_CONFIG: "待学习 · 等待配置", WAITING_DEVICE: "等待本地电脑",
     QUEUED: "排队中", RUNNING: job.step || "处理中", NEEDS_INPUT: "待补充", FAILED: "失败",
     SUCCEEDED: job.kind === "LEARN" ? "已学习" : "已完成" };
-  return labels[job.status] ?? job.status;
+  return (job.kind === "DESCRIBE" ? "AI描述 · " : "") + (labels[job.status] ?? job.status);
 }
 
 export function AssetImage({ id, preview = false }: { id: number; preview?: boolean }) {

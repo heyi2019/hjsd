@@ -10,7 +10,12 @@ from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.time import now_second
 from app.domain.artwork import ArtworkCall, ArtworkConfig, ArtworkJob, ArtworkValue
 from app.shared.audit import record_audit
+from app.workbench.artwork.description_training import apply_training
+from app.workbench.artwork.description import account_description, profile_facts
 from app.workbench.artwork.assets import save_asset
+from app.workbench.artwork.listing_images import image_listing
+from app.workbench.artwork.listing_sections import with_details
+from app.workbench.artwork.listing_text import format_listing, listing_parts
 from app.workbench.artwork.usage import metrics
 
 
@@ -88,7 +93,7 @@ def report(db, job, key, stage, model, status, usage):
     call.status = status
     call.usage = metrics(usage)
     job.step = {"TEST": "测试连接", "LEARN": "学习样图", "RECOGNIZE": "识别皮肤", "BACKGROUND": "生成背景",
-                "REVIEW": "复核成品"}.get(stage, "处理中")
+                "LISTING": "整理文字", "REVIEW": "复核成品"}.get(stage, "处理中")
 
 
 def finish(db, job, result, output, error=""):
@@ -105,17 +110,43 @@ def finish(db, job, result, output, error=""):
         job.status = "FAILED"
         job.error = error or "请核对模型调用"
         job.recovery = "RECONCILE" if pending else "RETRY"
-    elif job.kind == "GENERATE" and result.get("needs_input"):
+    elif job.kind == "DESCRIBE" and not job.inputs:
+        parts = listing_parts(job.instructions)
+        tags = result.get("tags")
+        valid = isinstance(tags, list) and len(tags) == len(parts) and all(
+            tag in ("基本", "配置", "英雄", "装扮", "其他") for tag in tags)
+        details = job.result.get("listing_details", {})
+        prefix = details["server"] + "\n" if details.get("server") else ""
+        text = with_details(prefix + format_listing(parts, tags if valid else None), details)
+        if len(text) > 2000:
+            valid = False
+            text = with_details(prefix + format_listing(parts), details)
+        job.result = {"listing_details": details, "description": text, "summary": "已按原文整理" if valid else "分类不完整，已按本地规则整理"}
+        job.status = "SUCCEEDED"
+    elif job.kind == "DESCRIBE" and result.get("listing_pages"):
+        listing = image_listing(result["listing_pages"], len(job.inputs))
+        if output:
+            raise Validation("描述任务不能上传成品图")
+        job.result = listing or {"needs_input": True, "warnings": ["清单文字或来源不清，请补充清晰完整的截图"]}
+        job.status = "NEEDS_INPUT" if job.result.get("needs_input") else "SUCCEEDED"
+    elif job.kind in ("GENERATE", "DESCRIBE") and result.get("needs_input"):
         job.status = "NEEDS_INPUT"
         job.result = result
     else:
-        if job.kind == "GENERATE":
+        if job.kind in ("GENERATE", "DESCRIBE"):
             evidence = result.get("evidence")
-            if not output or not isinstance(evidence, list) or not evidence:
+            if not isinstance(evidence, list) or (job.kind == "GENERATE" and (not output or not evidence)):
                 raise Validation("缺少成品或原图依据")
             for entry in evidence:
                 if not isinstance(entry, dict) or type(entry.get("index")) is not int or not 0 <= entry["index"] < len(job.inputs):
                     raise Validation("无效的原图引用")
+            profile = result.get("profile") or {}
+            if profile and (not isinstance(profile, dict) or profile_facts({**profile, "clear": True}, len(job.inputs)) != profile):
+                raise Validation("账号资料缺少有效的截图依据")
+            result["description"] = account_description(profile, evidence)
+            if job.kind == "DESCRIBE" and (output or not result["description"]):
+                raise Validation("描述任务需要有效的账号资料且不能上传成品图")
+        if job.kind == "GENERATE":
             asset = save_asset(db, output, "OUTPUT", job.actor_id, job.created_by)
             asset.shared = True
             job.output_id = asset.id
@@ -126,6 +157,8 @@ def finish(db, job, result, output, error=""):
             result["style"] = layout_parameters(result["style"])
         job.result = result
         job.status = "SUCCEEDED"
+    if job.status == "SUCCEEDED" and job.kind in ("GENERATE", "DESCRIBE"):
+        apply_training(db, job)
     job.revision += 1
     job.lease_until = None
     job.step = ""

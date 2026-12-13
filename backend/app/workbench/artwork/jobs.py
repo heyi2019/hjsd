@@ -12,6 +12,9 @@ from app.core.time import now_second
 from app.domain.artwork import ArtworkAsset, ArtworkConfig, ArtworkDevice, ArtworkJob
 from app.domain.foundation import GameTypeOption
 from app.shared.audit import record_audit
+from app.workbench.artwork.description_training import apply_training
+from app.workbench.artwork.listing_sections import grouped_listing, with_details
+from app.workbench.artwork.listing_text import format_listing, listing_parts
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 
 
@@ -64,7 +67,7 @@ def attach(db: Session, user: CurrentUser, ids: list[int], kind: str) -> None:
         asset = assets.get(asset_id)
         if not asset or (not asset.shared and asset.owner_id != user.id):
             raise NotFound("图片不存在")
-        allowed = {"ACCOUNT"} if kind == "GENERATE" else (
+        allowed = {"ACCOUNT"} if kind in ("GENERATE", "DESCRIBE") else (
             {"REFERENCE", "OUTPUT"} if index == 0 else {"PAIRED", "ACCOUNT"})
         if asset.purpose not in allowed or (asset.purpose == "OUTPUT" and not asset.shared):
             raise Validation("图片用途与提交内容不一致")
@@ -74,14 +77,14 @@ def attach(db: Session, user: CurrentUser, ids: list[int], kind: str) -> None:
 def create_job(db: Session, user: CurrentUser, kind: str, ids: list[int], instructions: str = "",
                source: ArtworkJob | None = None) -> int:
     config = active_config(db)
-    if kind == "GENERATE" and not config:
+    if kind in ("GENERATE", "DESCRIBE") and not config:
         raise Validation("请先在设置 → AI 配置 → AI作图中配置模型")
     attach(db, user, ids, kind)
     job = ArtworkJob(kind=kind, game_id=game_id(db), inputs=ids, instructions=instructions,
                      actor_id=user.id, created_by=user.username, updated_by=user.username,
                      config_id=config.id if config else None, status=initial_status(db, config),
                      source_id=source.id if source else None,
-                     series_id=source.series_id if source and kind == "GENERATE" else None)
+                     series_id=source.series_id if source and kind in ("GENERATE", "DESCRIBE") else None)
     db.add(job)
     db.flush()
     if not job.series_id:
@@ -91,7 +94,7 @@ def create_job(db: Session, user: CurrentUser, kind: str, ids: list[int], instru
 
 def get_job(db: Session, job_id: int, lock: bool = False) -> ArtworkJob:
     job = db.get(ArtworkJob, job_id, with_for_update=lock)
-    if not job or job.kind not in ("GENERATE", "LEARN"):
+    if not job or job.kind not in ("GENERATE", "DESCRIBE", "LEARN"):
         raise NotFound("未找到作图记录")
     return job
 
@@ -101,7 +104,7 @@ def resume(db: Session, user: CurrentUser, job_id: int, revision: int, ids: list
     if job.revision != revision:
         raise Conflict("记录已更新，请刷新")
     if ids is not None:
-        if job.status != "NEEDS_INPUT" or job.kind != "GENERATE":
+        if job.status != "NEEDS_INPUT" or job.kind not in ("GENERATE", "DESCRIBE"):
             raise Conflict("当前任务无需补图")
         attach(db, user, ids, job.kind)
         job.previous_inputs = [*job.previous_inputs, job.inputs]
@@ -113,4 +116,60 @@ def resume(db: Session, user: CurrentUser, job_id: int, revision: int, ids: list
     job.error = job.recovery = job.step = ""
     job.revision += 1
     job.updated_by = user.username
+    return job.id
+
+
+def save_description(db: Session, user: CurrentUser, job_id: int, revision: int, text: str) -> int:
+    job = get_job(db, job_id, True)
+    if job.kind not in ("GENERATE", "DESCRIBE") or job.status != "SUCCEEDED":
+        raise Conflict("仅可编辑已完成作品的账号描述")
+    if job.revision != revision:
+        raise Conflict("账号描述已更新，请保留草稿并核对最新内容")
+    if not text.strip():
+        raise Validation("账号描述不能为空")
+    job.result = {**job.result, "description": text.strip(), "description_editor": user.username}
+    job.updated_by = user.username
+    job.revision += 1
+    return job.id
+
+
+def create_text_job(db: Session, user: CurrentUser, text: str, use_model: bool, source: ArtworkJob | None, details: dict) -> int:
+    text = text.strip()
+    if any(ord(c) < 32 and c not in "\n\t\r" for c in text):
+        raise Validation("请使用纯文本")
+    details = {key: value.strip() for key, value in details.items() if value.strip()}
+    if any(any(ord(c) < 32 for c in v) for v in details.values()):
+        raise Validation("请检查补充资料中的换行或控制字符")
+    grouped = grouped_listing(text, details)
+    parts = listing_parts(text)
+    if not parts:
+        raise Validation("请填写账号配置或卖点")
+    if grouped:
+        description, warnings = grouped
+        use_model = False
+    else:
+        description = format_listing(parts)
+        warnings = []
+        if details.get("server"):
+            description = details["server"] + "\n" + description
+    description = with_details(description, details)
+    if len(description) > 2000:
+        raise Validation("整理后的描述超过 2000 字，请精简原文")
+    config = active_config(db) if use_model else None
+    if use_model and not config:
+        raise Validation("请先配置模型或取消 AI 辅助")
+    result = {"listing_details": details}
+    if not config:
+        result.update(description=description, summary="已按原文整理", warnings=warnings)
+    job = ArtworkJob(kind="DESCRIBE", game_id=game_id(db), inputs=[], instructions=text,
+                     actor_id=user.id, created_by=user.username, updated_by=user.username,
+                     config_id=config.id if config else None, status=initial_status(db, config) if config else "SUCCEEDED",
+                     result=result,
+                     source_id=source.id if source else None, series_id=source.series_id if source else None)
+    if not config:
+        apply_training(db, job)
+    db.add(job)
+    db.flush()
+    if not job.series_id:
+        job.series_id = job.id
     return job.id

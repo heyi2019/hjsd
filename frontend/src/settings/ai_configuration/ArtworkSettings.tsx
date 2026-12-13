@@ -135,7 +135,7 @@ function Meter() {
     {action.error && <Alert type="error" message={action.error.message} />}
     {rows && <div>共 {rows.items.length} 次 · {rows.unknown} 次费用未知
       {Object.entries(rows.totals).map(([group, value]) => <span key={group}> · {group} {value}</span>)}</div>}
-    {rows?.items.map((r, i) => <div key={i}>#{r.job_id} · {r.kind === "TEST" ? "连接测试" : r.kind === "LEARN" ? "样图学习" : "作图"} · {r.mode === "LOCAL" ? "本地" : "云端"} · {r.model} · {r.usage.total_tokens ?? "未知"} tokens · {r.usage.cost ? r.usage.source + " " + r.usage.cost + " " + r.usage.currency : "费用未知"}</div>)}
+    {rows?.items.map((r, i) => <div key={i}>#{r.job_id} · {r.kind === "TEST" ? "连接测试" : r.kind === "LEARN" ? "样图学习" : r.kind === "DESCRIBE" ? "AI描述" : "作图"} · {r.mode === "LOCAL" ? "本地" : "云端"} · {r.model} · {r.usage.total_tokens ?? "未知"} tokens · {r.usage.cost ? r.usage.source + " " + r.usage.cost + " " + r.usage.currency : "费用未知"}</div>)}
   </div>;
 }
 

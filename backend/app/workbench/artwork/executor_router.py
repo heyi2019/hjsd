@@ -89,7 +89,7 @@ def picture(db: DB, job_id: int, asset_id: int, device: Device, token: Lease):
 @router.post("/jobs/{job_id}/references")
 def styles(db: DB, job_id: int, device: Device, token: Lease, count: int):
     job = dispatch.lease(db, device, job_id, token)
-    if job.kind != "GENERATE":
+    if job.kind not in ("GENERATE", "DESCRIBE"):
         raise PermissionDenied("当前任务不能调用作图资料")
     return dispatch.references(db, job, count)
 

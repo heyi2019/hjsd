@@ -6,3 +6,8 @@
 @media (max-width: 640px) {
   .art-page .art-compose { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
+@media (max-width: 640px) {
+  .art-training-pair { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .art-page > .ant-tabs .ant-tabs-tab { margin: 0; padding-inline: 8px; }
+  .art-mode .ant-segmented-item-label { padding-inline: 4px; }
+}

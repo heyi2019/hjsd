@@ -7,9 +7,9 @@ import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 
 type Pick = { file: File; key: string; purpose: UploadPurpose; url: string; id?: number; error?: string; saved?: boolean };
-type Props = { learning?: boolean; disabled?: boolean; supplement?: { id: number; revision: number; keep: number[] }; onSaved: (id: number) => void };
+type Props = { describe?: boolean; learning?: boolean; disabled?: boolean; supplement?: { id: number; revision: number; keep: number[] }; onSaved: (id: number) => void };
 
-export function ArtworkUpload({ learning, disabled, supplement, onSaved }: Props) {
+export function ArtworkUpload({ describe, learning, disabled, supplement, onSaved }: Props) {
   const [items, setItems] = useState<Pick[]>([]);
   const [paired, setPaired] = useState(false);
   const [note, setNote] = useState("");
@@ -78,7 +78,7 @@ export function ArtworkUpload({ learning, disabled, supplement, onSaved }: Props
           ? await artworkWrite(`jobs/${supplement.id}/supplement`, { expected_revision: supplement.revision, asset_ids: [...keep, ...ids] }, key)
           : learning
             ? await artworkWrite("samples", { reference_asset_id: ids[0], paired_asset_ids: ids.slice(1) }, key)
-            : await artworkWrite("jobs", { asset_ids: ids, instructions: note }, key);
+            : await artworkWrite(describe ? "descriptions" : "jobs", { asset_ids: ids, instructions: note }, key);
         if (!current()) return;
         setItems([]);
         onSaved(id);
@@ -105,11 +105,11 @@ export function ArtworkUpload({ learning, disabled, supplement, onSaved }: Props
     </div>
     <div className="ui-stack">
     {!learning && !supplement && <Input.TextArea value={note} maxLength={1000} rows={3} disabled={action.pending}
-      placeholder="默认生成长图。需要 16∶9 封面时，请以“横版封面”开头，例如“横版封面，典藏优先”" onChange={e => setNote(e.target.value)} />}
+      placeholder={describe ? "优先展示的皮肤（选填），例如典藏优先。售价和缺款说明可在生成后补充。" : "默认生成长图。需要 16∶9 封面时，请以“横版封面”开头，例如“横版封面，典藏优先”"} onChange={e => setNote(e.target.value)} />}
     {progress && <div role="status">{progress}</div>}
     {action.error && <Alert type="error" message={action.error.message} />}
     <PermissionButton permission="artwork.use" type="primary" loading={action.pending} disabled={disabled || (!waiting.length && !supplement?.keep.length) || (paired && waiting.length < 2)}
-      onClick={submit}>{supplement ? "继续作图" : learning ? "上传学习样图" : "AI 一键作图"}</PermissionButton>
+      onClick={submit}>{supplement ? "提交补图" : learning ? "上传学习样图" : describe ? "生成账号描述" : "AI 一键作图"}</PermissionButton>
     <small>JPG、PNG 或 WebP，单张最大 19 MB。提交后有权限的员工共享。</small>
     </div>
   </div>;

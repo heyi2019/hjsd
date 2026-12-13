@@ -54,6 +54,8 @@ describe("QuickAccess 快捷入口", () => {
       renderLight(<QuickAccess onWorkbenchNavigate={onWorkbenchNavigate} />, { user: "viewer" });
       fireEvent.click(screen.getByRole("button", { name: "AI作图" }));
       expect(onWorkbenchNavigate).toHaveBeenCalledWith("/workbench/artwork");
+      fireEvent.click(screen.getByRole("button", { name: "AI描述" }));
+      expect(onWorkbenchNavigate).toHaveBeenCalledWith("/workbench/artwork/describe");
       expect(screen.queryByRole("button", { name: "AI 找号" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "AI 获客分析" })).not.toBeInTheDocument();
     } finally {

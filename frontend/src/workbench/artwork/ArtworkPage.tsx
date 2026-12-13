@@ -1,19 +1,25 @@
 import { Select } from "@/shared/ui";
 import { useState } from "react";
-import { Alert, Card, Empty, Pagination, Spin, Tabs } from "antd";
+import { Alert, Card, Empty, Pagination, Segmented, Spin, Tabs } from "antd";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "@/shared/state/session";
 import { type Library, type Runtime } from "@/shared/api/artwork.api";
 import { AssetImage, jobLabel } from "./ArtworkMedia";
 import { SkinValues } from "./SkinValues";
 import { ArtworkUpload } from "./ArtworkUpload";
+import { DescriptionTraining } from "./DescriptionTraining";
+import { ListingText } from "./ListingText";
 import { ArtworkDetail } from "./ArtworkDetail";
 import { useArtworkData } from "./useArtworkData";
 import "./ArtworkPage.css";
 import "@h5/workbench/artwork/ArtworkPage.css";
 
 const base = "/workbench/artwork";
-const tabs = [{ key: "", label: "智能作图" }, { key: "samples", label: "学习库" }, { key: "works", label: "作品库" }];
+const tabs = [{ key: "", label: "AI作图" }, { key: "describe", label: "AI描述" }];
+const libraryModes = [
+  { value: "samples", label: "学习库" },
+  { value: "works", label: "作品库" },
+];
 
 export function ArtworkPage() {
   const { can, dataOwnerKey } = useSession();
@@ -23,42 +29,64 @@ export function ArtworkPage() {
 function Page() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const [tab = "", id] = pathname.slice(base.length + 1).split("/");
+  const parts = pathname.slice(base.length + 1).split("/");
+  const describe = parts[0] === "describe";
+  const [tab = "", id] = describe ? parts.slice(1) : parts;
+  const section = describe ? base + "/describe" : base;
   const runtime = useArtworkData<Runtime>("/runtime", 0, true);
   const [refresh, setRefresh] = useState(0);
-  const route = (key: string) => base + (key ? "/" + key : "");
+  const route = (key: string) => section + (key ? "/" + key : "");
   const data = runtime.data;
-  const learning = tab === "samples";
+  const input = new URLSearchParams(search).get("input");
+  const [visitedTraining, setVisitedTraining] = useState(false);
+  const [lastInput, setLastInput] = useState("");
+  const mode = input === "images" || input === "text" ? input : data?.mode ? "images" : "text";
+  const learning = !describe && tab === "samples";
+  const training = describe && tab === "samples";
+  const modes = [{ value: "", label: describe ? "生成描述" : "截图作图" }, ...libraryModes];
+  if (describe && !tab && input === "training") return <Navigate to={route("samples")} replace />;
   const config = data?.mode === "LOCAL" ? "本地电脑" : "云端";
-  if (!tabs.some(item => item.key === tab) || (id && !/^[1-9]\d*$/.test(id))) {
+  if (!modes.some(item => item.value === tab) || (id && tab !== "works" && !learning) || (id && !/^[1-9]\d*$/.test(id))) {
     return <Navigate to={base} replace />;
   }
   return <section className="art-page ui-stack">
     <Link to={id ? route(tab) + search : "/workbench"}>‹ 返回{!id ? "工作台" : learning ? "学习库" : "作品库"}</Link>
-    <h2>AI作图</h2>
-    <Tabs activeKey={tab} items={tabs} onChange={key => navigate(route(key))} />
+    <Tabs activeKey={describe ? "describe" : ""} items={tabs} onChange={key => navigate(key ? base + "/describe" : base)} />
     {runtime.error && <Alert type="error" message={runtime.error} />}
-    {!id && tab !== "works" && <Card title={learning ? "王者荣耀 · 上传样图" : "王者荣耀 · 账号截图"}>
+    {!id && <Segmented block className="art-mode" aria-label={describe ? "AI描述功能" : "AI作图功能"}
+      value={tab} options={modes} onChange={value => {
+        if (describe && (training || value === "samples")) setVisitedTraining(true);
+        if (describe && !tab) setLastInput(mode);
+        navigate(route(value) + (describe && !value && lastInput ? "?input=" + lastInput : ""));
+      }} />}
+    {describe && !tab && <Segmented aria-label="描述来源" value={mode}
+      options={[{ label: "文字输入", value: "text" }, { label: "图片提炼", value: "images" }]}
+      onChange={value => navigate(section + "?input=" + value, { replace: true })} />}
+    {!id && (describe || tab !== "works") && <div hidden={describe && (!!tab || mode !== "images")}><Card title={learning ? "王者荣耀 · 上传样图" : describe ? "图片提炼描述" : "王者荣耀 · 账号截图"}>
       <div className="ui-stack">
-        {data && (!data.mode ? <Alert type="info" message="模型尚未配置，可先上传学习样图。配置后自动安排学习。" />
+        {data && (!data.mode ? <Alert type="info" message="模型尚未配置，仍可用文字转描述或上传学习样图。" />
           : <div>{config}执行{data.status === "WAITING_DEVICE" ? " · 电脑离线，任务将等待上线" : ""}。图片将发送至 {data.provider}。</div>)}
-        <ArtworkUpload key={tab} learning={learning} disabled={!learning && !data?.mode}
-          onSaved={job => learning ? setRefresh(value => value + 1) : navigate(base + "/works/" + job)} />
+        {!learning && <small>{describe ? "上传同一账号的游戏主页、皮肤截图或卖号清单图。多张清单按上传顺序提取，可在作品详情校对原文。" : "生成图片时同步附上可编辑的账号描述。"}</small>}
+        <ArtworkUpload describe={describe} key={describe ? "describe" : tab} learning={learning} disabled={!learning && !data?.mode}
+          onSaved={job => learning ? setRefresh(value => value + 1) : navigate(route("works") + "/" + job)} />
       </div>
-    </Card>}
+    </Card></div>}
+    {describe && !id && <div hidden={!!tab || mode !== "text"}><Card title="文字转描述"><ListingText runtime={data} /></Card></div>}
+    {describe && !id && (visitedTraining || training) &&
+      <div hidden={!training}><DescriptionTraining /></div>}
     {learning && !id && <SkinValues />}
-    {id ? <ArtworkDetail key={id} id={Number(id)} /> : tab && <Gallery learning={learning} refresh={refresh} key={tab} />}
+    {id ? <ArtworkDetail key={id} id={Number(id)} runtime={data} /> : (learning || tab === "works") && <Gallery learning={learning} describe={describe} refresh={refresh} key={pathname} />}
   </section>;
 }
 
-function Gallery({ learning, refresh }: { learning: boolean; refresh: number }) {
+function Gallery({ learning, describe, refresh }: { learning: boolean; describe: boolean; refresh: number }) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const query = new URLSearchParams(search);
   const status = query.get("status") ?? "";
   const page = Math.max(1, Number(query.get("page")) || 1);
-  const path = learning ? "samples" : "jobs";
-  const { data, error } = useArtworkData<Library>(`/${path}?status=${encodeURIComponent(status)}&offset=${(page - 1) * 24}`, refresh, true);
+  const path = learning ? "samples?" : describe ? "jobs?kind=DESCRIBE&" : "jobs?kind=GENERATE&";
+  const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * 24}`, refresh, true);
   const change = (value: string, index = 1) => navigate(pathname + "?" + new URLSearchParams({ status: value, page: String(index) }));
   return <>
     <Select aria-label="状态筛选" value={status} onChange={value => change(value)} options={[
@@ -67,9 +95,12 @@ function Gallery({ learning, refresh }: { learning: boolean; refresh: number }) 
       { value: "FAILED", label: "失败" }, ...(!learning ? [{ value: "NEEDS_INPUT", label: "待补充" }] : []),
     ]} />
     {error ? <Alert type="error" message={error} /> : !data ? <Spin /> : <>
-      {!data.items.length && <Empty description={learning ? "暂无匹配的学习样图" : "暂无匹配的作品"} />}
+      {!data.items.length && <Empty description={learning ? "暂无匹配的学习样图" : describe ? "暂无匹配的描述" : "暂无匹配的作品"} />}
       <div className="art-gallery">{data.items.map(item => <Link key={item.id} to={pathname + "/" + item.id + search}>
-        <AssetImage id={item.preview_id} preview />
+        {describe ? <>
+          <strong>{item.preview_id ? "图片提炼" : "文字转描述"} · #{item.id}</strong>
+          {item.description_preview && <span className="art-description-preview">{item.description_preview}</span>}
+        </> : item.preview_id && <AssetImage id={item.preview_id} preview />}
         <strong>{jobLabel(item)}</strong>
         <small>{item.created_by} · {item.created_at.slice(0,16).replace("T"," ")}</small>
       </Link>)}</div>

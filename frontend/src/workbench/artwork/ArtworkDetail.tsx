@@ -1,23 +1,32 @@
 import { PermissionButton } from "@/shared/ui";
 import { useState } from "react";
 import { Alert, Checkbox, Input, Space, Spin } from "antd";
-import { Link, useNavigate } from "react-router-dom";
-import { artworkImage, artworkWrite, type Detail } from "@/shared/api/artwork.api";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { artworkImage, artworkWrite, type Detail, type Runtime } from "@/shared/api/artwork.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { TrainingPair } from "./DescriptionTraining";
+import { ListingText } from "./ListingText";
+import { AccountDescription } from "./AccountDescription";
 import { ArtworkUpload } from "./ArtworkUpload";
 import { AssetImage, jobLabel } from "./ArtworkMedia";
 import { useArtworkData } from "./useArtworkData";
 
-export function ArtworkDetail({ id }: { id: number }) {
+export function ArtworkDetail({ id, runtime }: { id: number; runtime?: Runtime }) {
+  const { pathname, search } = useLocation();
   const [refresh, setRefresh] = useState(0);
   const { data, error } = useArtworkData<Detail>("/jobs/" + id, refresh, true);
   if (error) return <Alert type="error" message={error} />;
-  return data ? <Actions key={data.revision} job={data} reload={() => setRefresh(n => n + 1)} /> : <Spin />;
+  if (data?.kind === "DESCRIBE" && !pathname.includes("/describe/")) {
+    return <Navigate replace to={"/workbench/artwork/describe/works/" + id + search} />;
+  }
+  return data ? <Actions key={data.id + ":" + (data.status === "SUCCEEDED" ? data.status : data.revision)} job={data} runtime={runtime} reload={() => setRefresh(n => n + 1)} /> : <Spin />;
 }
 
-function Actions({ job, reload }: { job: Detail; reload: () => void }) {
+function Actions({ job, reload, runtime }: { job: Detail; runtime?: Runtime; reload: () => void }) {
+  const extracted = job.result.extracted_text;
+  const fromText = job.kind === "DESCRIBE" && job.inputs.length === 0;
   const [instructions, setInstructions] = useState(job.instructions);
   const [keep, setKeep] = useState(job.inputs);
   const action = useAsyncAction();
@@ -25,6 +34,8 @@ function Actions({ job, reload }: { job: Detail; reload: () => void }) {
   const session = useRequestSession(job.id);
   const navigate = useNavigate();
   const base = "/workbench/artwork/";
+  const works = base + (job.kind === "DESCRIBE" ? "describe/works/" : "works/");
+  const { search } = useLocation();
   function submit(kind: "learn" | "regenerate" | "retry") {
     void action.run(async () => {
       const token = session.start();
@@ -34,7 +45,7 @@ function Actions({ job, reload }: { job: Detail; reload: () => void }) {
       if (!session.isCurrent(token)) return;
       draft.reset();
       if (kind === "retry") reload();
-      else navigate(base + (kind === "learn" ? "samples/" : "works/") + id);
+      else navigate((kind === "learn" ? base + "samples/" : works) + id);
     });
   }
   function download() {
@@ -56,17 +67,29 @@ function Actions({ job, reload }: { job: Detail; reload: () => void }) {
     {job.result.techniques?.map((text, index) => <div key={index}>{text}</div>)}
     {job.result.warnings?.map((text, index) => <Alert type="warning" message={text} key={index} />)}
     {job.result.references?.map(id => <Link key={id} to={base + "samples/" + id}>参考案例 #{id}</Link>)}
-    {job.output_id && <>
-      <Space wrap>{job.versions.map((id, i) => <Link key={id} to={base + "works/" + id}>{job.id === id ? "当前 · " : ""}版本 {i + 1}</Link>)}</Space>
-      <AssetImage id={job.output_id} />
+    {job.kind !== "LEARN" && job.status === "SUCCEEDED" && <>
+      {job.result.training_id && <Link to={base + "describe/samples"}>使用描述样本 #{job.result.training_id}</Link>}
+      <AccountDescription job={job} reload={reload} />
+      {job.result.description && <details>
+        <summary>加入描述学习库</summary>
+        <TrainingPair key={job.revision} source={extracted ?? (fromText ? job.instructions : "")} finalText={job.result.description} />
+      </details>}
+      <Space wrap>{job.versions.map((id, i) => <Link key={id} to={works + id + search}>{job.id === id ? "当前 · " : ""}版本 {i + 1}</Link>)}</Space>
+      {job.output_id && <><AssetImage id={job.output_id} />
       <Space wrap><PermissionButton permission="artwork.use" type="primary" loading={action.pending} onClick={download}>下载原图</PermissionButton>
-        <PermissionButton permission="artwork.use" loading={action.pending} onClick={() => submit("learn")}>加入学习库</PermissionButton></Space>
-      <Input.TextArea aria-label="作图要求" value={instructions} disabled={action.pending} onChange={event => { setInstructions(event.target.value); draft.reset(); }} />
-      <PermissionButton permission="artwork.use" loading={action.pending} onClick={() => submit("regenerate")}>重新生成</PermissionButton>
+        <PermissionButton permission="artwork.use" loading={action.pending} onClick={() => submit("learn")}>加入学习库</PermissionButton></Space></>}
+      {(fromText || extracted) && <details>
+        <summary>{extracted ? "核对图片提取的原文，补充资料" : "查看原文或重新整理"}</summary>
+        {extracted && <p>来自第 {job.result.text_indices?.map(index => index + 1).join("、")} 张图。修改原文后可生成新版本，原图和旧描述会保留。</p>}
+        <ListingText initialDetails={job.result.listing_details} runtime={runtime} original={extracted ?? job.instructions} sourceId={job.id} />
+      </details>}
+      {!fromText && <>
+      <Input.TextArea aria-label={job.kind === "DESCRIBE" ? "描述要求" : "作图要求"} maxLength={1000} value={instructions} disabled={action.pending} onChange={event => { setInstructions(event.target.value); draft.reset(); }} />
+      <PermissionButton permission="artwork.use" loading={action.pending} onClick={() => submit("regenerate")}>{job.kind === "DESCRIBE" ? "重新生成描述" : "重新生成图文"}</PermissionButton></>}
     </>}
     {job.recovery === "RETRY" && <PermissionButton permission="artwork.use" loading={action.pending} onClick={() => submit("retry")}>重试</PermissionButton>}
     {action.error && <Alert type="error" message={action.error.message} />}
-    <h3>{job.kind === "LEARN" ? "学习素材" : "账号截图"}</h3>
+    {!fromText && <h3>{job.kind === "LEARN" ? "学习素材" : "账号截图"}</h3>}
     {job.inputs.map(id => <div key={id}>
       {job.status === "NEEDS_INPUT" && <Checkbox checked={keep.includes(id)} onChange={event =>
         setKeep(event.target.checked ? [...keep, id] : keep.filter(x => x !== id))}>保留此图</Checkbox>}

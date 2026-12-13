@@ -3,12 +3,17 @@ import type { CacheAwareRequestConfig } from "./getCache";
 
 export type Runtime = { provider: string | null; status: string; mode: string | null; game_id: number | null; game: string };
 export type Job = {
-  id: number; kind: "LEARN" | "GENERATE"; status: string; preview_id: number;
+  id: number; kind: "LEARN" | "GENERATE" | "DESCRIBE"; status: string; preview_id: number | null; description_preview?: string;
   created_by: string; created_at: string; step: string; revision: number; error: string; recovery: string;
+};
+export type ListingDetails = Partial<Record<"price" | "code" | "server" | "camp" | "closing", string>>;
+export type DescriptionSample = {
+  id: number; revision: number; created_by: string; original: string; target: string; enabled: boolean;
+  model: { order: string[]; marks: Record<string, string>; separators: Record<string, string> };
 };
 export type Detail = Job & {
   inputs: number[]; instructions: string; versions: number[]; output_id?: number;
-  result: { summary?: string; techniques?: string[]; warnings?: string[]; references?: number[] };
+  result: { training_id?: number; extracted_text?: string; text_indices?: number[]; listing_details?: ListingDetails; summary?: string; description?: string; description_editor?: string; techniques?: string[]; warnings?: string[]; references?: number[] };
 };
 export type Library = {items: Job[]; total: number};
 export type UploadPurpose = "ACCOUNT" | "REFERENCE" | "PAIRED";

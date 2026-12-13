@@ -24,13 +24,13 @@ export function CollectorAuthorizePage({ onRedirect = (url) => window.location.a
       onRedirect(callback.toString());
     });
   };
-  return <main className="ui-page"><Card title="连接微信采集助手" className="glass">
-    {!valid ? <Alert type="error" showIcon message="授权请求无效，请从采集助手重新发起。" /> : <div className="ui-stack">
+  return <main className="ui-page"><Card title="连接微信助手" className="glass">
+    {!valid ? <Alert type="error" showIcon message="授权请求无效，请从微信助手重新发起。" /> : <div className="ui-stack">
       <Typography.Text>当前 ERP 账号：{username}</Typography.Text>
-      <Typography.Text>确认后将为本机采集助手建立登录，不会向助手提供 ERP 密码。</Typography.Text>
+      <Typography.Text>确认后将为本机微信助手建立登录，不会向助手提供 ERP 密码。</Typography.Text>
       {(!can("wechat.read") || !can("wechat.manage")) && <Alert type="error" message="当前账号没有微信采集权限。" />}
       {action.error && <Alert type="error" showIcon message={action.error.message} />}
-      <PermissionButton permission="wechat.manage" disabled={!can("wechat.read")} type="primary" loading={action.pending} onClick={() => void confirm()}>确认连接采集助手</PermissionButton>
+      <PermissionButton permission="wechat.manage" disabled={!can("wechat.read")} type="primary" loading={action.pending} onClick={() => void confirm()}>确认连接微信助手</PermissionButton>
     </div>}
   </Card></main>;
 }

@@ -104,6 +104,7 @@ class AttachmentResult(Output):
 
 class BatchSettings(Output):
     auto_enabled: bool
+    registration_mode: str
 
 
 class BatchItem(Output):

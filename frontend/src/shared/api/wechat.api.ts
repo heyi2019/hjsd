@@ -3,6 +3,8 @@ import { idempotencyConfig } from "./idempotency";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
 
+export type WechatRegistrationMode = "OFF" | "ALL" | "LOW" | "MEDIUM" | "HIGH";
+type AutoSettings = { auto_enabled: boolean; registration_mode?: WechatRegistrationMode };
 export type WechatBusinessType = string;
 export type WechatIntention = "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN";
 export type WechatBusinessRule = { code: string; label: string; enabled: boolean; keywords: string[] };
@@ -16,7 +18,7 @@ export type WechatFollowupState = "UNRECORDED" | "UNSET" | "SET";
 export type WechatManualConfirmation = { analysis_id: number; summary: string; confirmed_by: string; confirmed_at: string; is_latest_analysis: boolean };
 export type WechatConversation = { id: number; name: string; kind: "PRIVATE" | "GROUP"; account: string; source_id?: string; owner_id: number; can_manage: boolean; customer_ids: number[]; latest_analysis?: WechatLeadAnalysis | null; latest_manual_confirmation?: WechatManualConfirmation | null; last_message_at?: number | null; latest_followup?: WechatFollowupSummary | null };
 export type WechatMessage = { id: number; sent_at: number; sender: string; kind: string; content: string };
-export type WechatAnalysis = { kind?: "SINGLE" | "BATCH_SEGMENT" | "BATCH_SUMMARY"; id: number; summary: string; evidence_ids: number[]; message_ids: number[]; manual_summary: string | null; manual_confirmed_by?: string | null; manual_confirmed_at?: string | null; status: string };
+export type WechatAnalysis = { lead_data?: { reply_draft?: string | null } | null; kind?: "SINGLE" | "BATCH_SEGMENT" | "BATCH_SUMMARY"; id: number; summary: string; evidence_ids: number[]; message_ids: number[]; manual_summary: string | null; manual_confirmed_by?: string | null; manual_confirmed_at?: string | null; status: string };
 export type RecognitionSettings = { voice_enabled: boolean; image_enabled: boolean };
 export type WechatAiUsage = {
   price_version: string;
@@ -51,8 +53,8 @@ export const wechatApi = {
   image: (id: number) => api.get<Blob>(`/wechat/messages/${id}/image`, { responseType: "blob", bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   downloadVoice: (id: number) => api.get<Blob>(`/wechat/messages/${id}/voice/download`, { responseType: "blob", bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   downloadImage: (id: number) => api.get<Blob>(`/wechat/messages/${id}/image/download`, { responseType: "blob", bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
-  autoSettings: () => api.get<{ auto_enabled: boolean }>("/wechat/analysis-settings", { bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
-  saveAutoSettings: (value: boolean, expected: boolean) => api.put<{ auto_enabled: boolean }>("/wechat/analysis-settings", { auto_enabled: value, expected_auto_enabled: expected }).then((r) => r.data),
+  autoSettings: () => api.get<AutoSettings>("/wechat/analysis-settings", { bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
+  saveAutoSettings: (value: boolean, expected: boolean, mode: WechatRegistrationMode, expectedMode: WechatRegistrationMode) => api.put<AutoSettings>("/wechat/analysis-settings", { auto_enabled: value, expected_auto_enabled: expected, registration_mode: mode, expected_registration_mode: expectedMode }).then((r) => r.data),
   batchList: (params?: { before_id?: number }) => api.get<{ items: WechatBatch[]; next_before_id?: number | null }>("/wechat/batch-analyses", { params, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   batchCreate: (ids: number[], key: string) => api.post<WechatBatch>("/wechat/batch-analyses", { conversation_ids: ids }, idempotencyConfig(key)).then((r) => r.data),
   batchProcess: (id: number, retry: boolean) => api.post<WechatBatch>(`/wechat/batch-analyses/${id}/process`, { retry_failed: retry }, { timeout: 120000 }).then((r) => r.data),

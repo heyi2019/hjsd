@@ -14,7 +14,7 @@ it("经用户确认后仅向本机回传一次性授权码", async () => {
   render(<MemoryRouter initialEntries={[`/collector/authorize?port=34567&challenge=${challenge}&state=${state}`]}><CollectorAuthorizePage onRedirect={redirect} /></MemoryRouter>);
   expect(screen.getByText(/alice/)).toBeInTheDocument();
   expect(wechatApi.issueCollectorGrant).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "确认连接采集助手" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认连接微信助手" }));
   await waitFor(() => expect(wechatApi.issueCollectorGrant).toHaveBeenCalledWith(challenge));
   await waitFor(() => expect(redirect).toHaveBeenCalledWith(`http://127.0.0.1:34567/callback?code=temporary-code&state=${state}`));
 });
@@ -22,5 +22,5 @@ it("经用户确认后仅向本机回传一次性授权码", async () => {
 it("拒绝无效的回传端口和验证信息", () => {
   render(<MemoryRouter initialEntries={["/collector/authorize?port=80&challenge=invalid&state=invalid"]}><CollectorAuthorizePage onRedirect={vi.fn()} /></MemoryRouter>);
   expect(screen.getByText(/授权请求无效/)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "确认连接采集助手" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "确认连接微信助手" })).not.toBeInTheDocument();
 });

@@ -111,11 +111,12 @@ class AnalysisInputTests(unittest.TestCase):
         from sqlalchemy.orm import Session
         from app.core.errors import Conflict
         from app.customers.wechat import batch_router as router
+        from app.domain.options import OptionSet
         from app.domain.wechat import WechatConversation, WechatMessage
         from app.domain.wechat_ai import WechatAnalysis, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatImage, WechatVoice
 
         engine = create_engine('sqlite://')
-        tables = [WechatConversation, WechatMessage, WechatAnalysis, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatVoice, WechatImage]
+        tables = [OptionSet, WechatConversation, WechatMessage, WechatAnalysis, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatVoice, WechatImage]
         for model in tables:
             model.__table__.create(engine)
         calls = []
@@ -136,7 +137,7 @@ class AnalysisInputTests(unittest.TestCase):
                 }
                 for name, replacement in replacements.items():
                     stack.enter_context(patch.object(router, name, replacement))
-                user = SimpleNamespace(id=1, username='test', is_admin=True)
+                user = SimpleNamespace(id=1, username='test', is_admin=True, permissions=frozenset())
                 payload = router.BatchCreate(conversation_ids=[1])
                 task = router.create_batch(payload, db=db, user=user, idempotency_key='first', automatic=True)
                 task_id = task['id']

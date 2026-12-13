@@ -26,11 +26,11 @@ export function WechatCollectorSessionSettings() {
     const token = request.current();
     await action.run(async () => { const result = await wechatApi.saveCollectorSettings(hours, saved); if (request.isCurrent(token)) { setSaved(result.hours); setHours(result.hours); } });
   };
-  return <section aria-label="采集助手登录设置" className="ui-stack">
-    <span><Typography.Text strong>采集助手登录有效期</Typography.Text><HelpHint label="采集助手登录有效期">仅影响之后新登录的采集助手；ERP 网页登录期限不变。已签发的登录凭证按原期限到期。</HelpHint></span>
+  return <section aria-label="微信助手登录设置" className="ui-stack">
+    <span><Typography.Text strong>微信助手登录有效期</Typography.Text><HelpHint label="微信助手登录有效期">仅影响之后新登录的微信助手；ERP 网页登录期限不变。已签发的登录凭证按原期限到期。</HelpHint></span>
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
-    <Space wrap><InputNumber aria-label="采集助手登录有效期（小时）" min={1} max={720} precision={0} value={hours} disabled={saved === null || !canConfigure || action.pending} onChange={setHours} /> <Typography.Text>小时（1–720）</Typography.Text>
+    <Space wrap><InputNumber aria-label="微信助手登录有效期（小时）" min={1} max={720} precision={0} value={hours} disabled={saved === null || !canConfigure || action.pending} onChange={setHours} /> <Typography.Text>小时（1–720）</Typography.Text>
       <PermissionButton permission="option-set.manage" disabled={saved === null || hours === null || hours < 1 || hours > 720 || !canConfigure} loading={action.pending} onClick={() => void save()}>保存登录有效期</PermissionButton></Space>
   </section>;
 }

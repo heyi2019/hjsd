@@ -656,8 +656,8 @@ test("采集助手有效期在 AI 获客设置中保存且网页提供启动入�
   await page.goto("/#/settings");
   await page.getByRole("tab", { name: "AI 配置", exact: true }).click();
   await page.getByRole("tab", { name: "AI 获客", exact: true }).click();
-  const section = page.getByRole("region", { name: "采集助手登录设置" });
-  const hours = section.getByRole("spinbutton", { name: "采集助手登录有效期（小时）" });
+  const section = page.getByRole("region", { name: "微信助手登录设置" });
+  const hours = section.getByRole("spinbutton", { name: "微信助手登录有效期（小时）" });
   await expect(hours).toHaveValue("72");
   await hours.fill("36");
   const saved = page.waitForResponse((response) => response.url().endsWith("/auth/collector-settings") && response.request().method() === "PUT");
@@ -666,7 +666,7 @@ test("采集助手有效期在 AI 获客设置中保存且网页提供启动入�
   await page.reload();
   await page.getByRole("tab", { name: "AI 配置", exact: true }).click();
   await page.getByRole("tab", { name: "AI 获客", exact: true }).click();
-  await expect(page.getByRole("spinbutton", { name: "采集助手登录有效期（小时）" })).toHaveValue("36");
+  await expect(page.getByRole("spinbutton", { name: "微信助手登录有效期（小时）" })).toHaveValue("36");
   await page.goto("/#/workbench/acquisition");
   await expect(page.getByRole("button", { name: "连接微信", exact: true })).toBeVisible();
 });
@@ -709,7 +709,7 @@ print('LOGIN_OK:' + username, flush=True)
     const url = await authorizationUrl;
     await page.goto(url);
     await expect(page.getByText(/当前 ERP 账号：seeduser1/)).toBeVisible();
-    await page.getByRole("button", { name: "确认连接采集助手" }).click();
+    await page.getByRole("button", { name: "确认连接微信助手" }).click();
     await expect(page.getByText("授权请求已送达，请返回 ERP 页面等待自动连接。")).toBeVisible();
     expect(await exited, stderr).toBe(0);
     expect(stdout).toContain("LOGIN_OK:seeduser1");
@@ -808,7 +808,7 @@ window.stop_web_bridge(); window.destroy(); folder.cleanup()
 
 test("网页提供可下载的 Mac 和 Windows 采集助手安装包", async ({ page, request }) => {
   await page.goto("/#/workbench/acquisition");
-  await page.getByRole("button", { name: "下载采集助手" }).click();
+  await page.getByRole("button", { name: "下载微信助手" }).click();
   await expect(page.getByRole("link", { name: "Mac（Apple 芯片）" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Windows（64 位）" })).toBeVisible();
   const response = await request.get(`/downloads/yiyouxuan-wechat-collector-macos-arm64.tar.xz`, { headers: { Range: "bytes=0-3" } });

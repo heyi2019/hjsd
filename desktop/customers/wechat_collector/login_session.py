@@ -11,8 +11,7 @@ def remember_login(vault, client, username):
     vault.save({'server': validate_server_url(client.server), 'username': username, 'token': client.token})
 
 
-def restore_login(vault, client_factory):
-    value = vault.load()
+def restore_login(vault, client_factory, *, value):
     if value is None:
         return None
     if (not isinstance(value, dict) or set(value) != {'server', 'username', 'token'}

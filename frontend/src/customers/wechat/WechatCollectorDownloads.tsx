@@ -69,7 +69,7 @@ export function WechatCollectorDownloads({ currentVersion, onUpdate, blocked }: 
     });
   };
   return <>
-    <PermissionButton permission="wechat.manage" disabled={install.pending} loading={action.pending} onClick={() => void toggle()}>下载采集助手</PermissionButton>
+    <PermissionButton permission="wechat.manage" disabled={install.pending} loading={action.pending} onClick={() => void toggle()}>下载微信助手</PermissionButton>
     {update && !open && <Space wrap>
       {automatic && !queued && <PermissionButton permission="wechat.manage" disabled={blocked}
         loading={install.pending} onClick={() => void startUpdate()}>立即更新 v{latest}</PermissionButton>}

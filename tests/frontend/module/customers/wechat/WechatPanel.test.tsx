@@ -75,12 +75,14 @@ it("聊天详情支持全屏和还原，关闭后重新打开恢复普通窗口"
 it("打开历史聊天时按发送人查询名称，无需先读取全部会话", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "历史会话", kind: "PRIVATE", account: "wxid_self_1234", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
   vi.mocked(wechatApi.messages).mockResolvedValue({ items: [{ id: 1, sent_at: 1, sender: "wxid_friend", kind: "text", content: "你好" }], total: 1, limit: 100, offset: 0 } as never);
-  vi.mocked(collectorBridge.command).mockImplementation(async (_token, name) => name === "accounts" ? { accounts: [{ wxid: "wxid_self_1234", display_name: "本人" }] } as never : name === "sender_names" ? { names: { wxid_friend: "客户备注" } } as never : name === "auto_state" ? { enabled: false, minutes: null } as never : { status: "IDLE", message: "" } as never);
+  vi.mocked(collectorBridge.command).mockImplementation(async (_token, name) => name === "open_reply" ? { queued: true } as never : name === "accounts" ? { accounts: [{ wxid: "wxid_self_1234", display_name: "本人" }] } as never : name === "sender_names" ? { names: { wxid_friend: "客户备注" } } as never : name === "auto_state" ? { enabled: false, minutes: null } as never : { status: "IDLE", message: "" } as never);
   render(<WechatPanel active />);
   fireEvent.click(await screen.findByRole("button", { name: "连接微信" }));
   await screen.findByText("助手已连接");
   fireEvent.click(await screen.findByRole("button", { name: "查看聊天" }));
   expect(await within(await screen.findByRole("dialog")).findByText("客户备注")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "打开 AI 小窗" }));
+  await waitFor(() => expect(collectorBridge.command).toHaveBeenCalledWith("session", "open_reply", { conversation_id: 7 }));
   expect(collectorBridge.command).not.toHaveBeenCalledWith(expect.anything(), "sessions", expect.anything());
 });
 
@@ -395,13 +397,28 @@ it("分析依据在当前消息页之外时不显示企业微信内部标识", a
 it("仅将选中消息发送分析并展示建议和依据", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "分析测试", kind: "GROUP", account: "wx_a", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
   vi.mocked(wechatApi.messages).mockResolvedValue({ items: [{ id: 99, sent_at: 1796928090, sender: "客户", kind: "text", content: "预算五千" }], total: 1, limit: 100, offset: 0 } as never);
-  vi.mocked(wechatApi.analyze).mockResolvedValue({ id: 42, summary: "买号需求，预算五千", evidence_ids: [99], message_ids: [99], manual_summary: null, status: "PENDING" } as never);
+  vi.mocked(wechatApi.analyze).mockResolvedValue({ id: 42, summary: "买号需求，预算五千", lead_data: { reply_draft: "哪个区服？" }, evidence_ids: [99], message_ids: [99], manual_summary: null, status: "COMPLETE" } as never);
   render(<WechatPanel active />);
   fireEvent.click(await screen.findByRole("button", { name: "查看聊天" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: "选择消息 99" }));
   fireEvent.click(screen.getByRole("button", { name: "分析选中消息" }));
   await waitFor(() => expect(wechatApi.analyze).toHaveBeenCalledWith(7, [99]));
   expect(await screen.findByRole("textbox", { name: "人工确认 42" })).toHaveValue("买号需求，预算五千");
+  const reply = screen.getByRole("textbox", { name: "建议回复" });
+  expect(reply).toHaveValue("哪个区服？");
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    fireEvent.change(reply, { target: { value: "您想看哪个区服？" } });
+    fireEvent.click(screen.getByRole("button", { name: "复制回复" }));
+    expect(await screen.findByText(/已复制，请在微信/)).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith("您想看哪个区服？");
+    expect(wechatApi.analyze).toHaveBeenCalledTimes(1);
+  } finally {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
   vi.mocked(wechatApi.message).mockResolvedValue({ id: 99, sent_at: 1796928090, sender: "客户甲", kind: "text", content: "我想买号预算五千" } as never);
   fireEvent.click(screen.getByRole("button", { name: "查看依据 99" }));
   expect(await screen.findByText("我想买号预算五千")).toBeInTheDocument();
@@ -654,5 +671,5 @@ it("提供统一的微信连接入口", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 } as never);
   render(<WechatPanel active />);
   expect(await screen.findByRole("button", { name: "连接微信" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "打开微信采集助手" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "打开微信助手" })).not.toBeInTheDocument();
 });

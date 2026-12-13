@@ -20,6 +20,7 @@ import { WechatMedia } from "./WechatMedia";
 import { WechatBatchAnalysis } from "./WechatBatchAnalysis";
 import { WechatSyncHistory } from "./WechatSyncHistory";
 import { WechatFollowupPanel } from "./WechatFollowupPanel";
+import { collectorBridge } from "../../shared/api/wechatCollector.api";
 import { WechatCollectorControls } from "./WechatCollectorControls";
 import { useWechatSenderNames } from "./useWechatSenderNames";
 import "@h5/customers/H5WechatRecords.css";
@@ -101,6 +102,20 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const optionsRequest = useLatestRequest();
   const knownCustomersRequest = useLatestRequest();
   const action = useAsyncAction();
+  const [assistantSession, setAssistantSession] = useState("");
+  const replyAction = useAsyncAction();
+  const openReply = () => {
+    if (!target?.can_manage || !assistantSession) return;
+    const token = detailSession.current();
+    void replyAction.run(async () => {
+      try {
+        const result = await collectorBridge.command<{ queued: boolean }>(assistantSession, "open_reply", { conversation_id: target.id });
+        if (!result?.queued) throw new Error("助手未响应");
+      } catch {
+        if (detailSession.isCurrent(token)) throw new Error("未能打开 AI 小窗，请更新微信助手并重新连接。");
+      }
+    });
+  };
   const exportAction = useAsyncAction();
 
   const load = useCallback(async () => {
@@ -184,7 +199,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     catch (err) { if (filterCustomerRequest.isCurrent(token)) setFilterCustomerError(normalizeError(err).message); }
   };
   const open = (row: WechatConversation) => {
-    optionsRequest.invalidate(); const token = knownCustomersRequest.start(); action.clearError(); exportAction.clearError(); setCustomerError(""); setOptions([]); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setMessageTotal(0); setMessages([]); setMessageError(""); setTarget(row);
+    optionsRequest.invalidate(); const token = knownCustomersRequest.start(); action.clearError(); replyAction.clearError(); exportAction.clearError(); setCustomerError(""); setOptions([]); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setMessageTotal(0); setMessages([]); setMessageError(""); setTarget(row);
     if (can("customer.read")) {
       void searchCustomers("");
       void (row.customer_ids.length ? customersApi.optionsByIds(row.customer_ids) : Promise.resolve([])).then((loaded) => {
@@ -193,7 +208,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       }).catch((err: unknown) => { if (knownCustomersRequest.isCurrent(token)) setCustomerError(normalizeError(err).message); });
     }
   };
-  const close = () => { if (action.isPending() || exportAction.isPending() || followupPendingRef.current) return; optionsRequest.invalidate(); knownCustomersRequest.invalidate(); detailSession.invalidate(); messageRequest.invalidate(); setTarget(null); setChatFullscreen(false); };
+  const close = () => { if (replyAction.isPending() || action.isPending() || exportAction.isPending() || followupPendingRef.current) return; optionsRequest.invalidate(); knownCustomersRequest.invalidate(); detailSession.invalidate(); messageRequest.invalidate(); setTarget(null); setChatFullscreen(false); };
   const save = async () => {
     if (!target) return;
     const id = target.id; const token = detailSession.current();
@@ -216,7 +231,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   return <section className="ui-stack" aria-label="AI获客分析">
     {active && can("wechat.read") && can("wechat.manage") && (mobile
       ? <Alert type="info" showIcon message="请在电脑端（PC）连接微信并获取聊天记录，手机端可查看已同步的会话。" />
-      : <WechatCollectorControls onComplete={() => void load()} onSenderNamesChange={setSenderNames} senderLookup={senderLookup} />)}
+      : <WechatCollectorControls onSession={setAssistantSession} onComplete={() => void load()} onSenderNamesChange={setSenderNames} senderLookup={senderLookup} />)}
     {settingsError && <Alert type="error" showIcon message={settingsError} action={<PermissionButton permission="wechat.read" onClick={() => void loadSettings()}>重新加载设置</PermissionButton>} />}
     {rulesError && <Alert type="error" showIcon message={`业务分类加载失败：${rulesError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadRules()}>重新加载分类</PermissionButton>} />}
     {followupStatusError && <Alert type="error" showIcon message={`跟进状态加载失败：${followupStatusError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadFollowupStatuses()}>重新加载状态</PermissionButton>} />}
@@ -265,9 +280,12 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     ]} />
     <Modal className={`wechat-chat-dialog${chatFullscreen ? " wechat-chat-dialog--fullscreen" : ""}`} width={chatFullscreen ? "100vw" : 1100} open={Boolean(target)} title={<div className="wechat-chat-dialog__title"><span>{target?.name}</span>{can("wechat.read") && <button type="button" className="wechat-chat-dialog__fullscreen" aria-label={chatFullscreen ? "退出全屏" : "放大到全屏"} title={chatFullscreen ? "退出全屏" : "放大到全屏"} onClick={() => setChatFullscreen((value) => !value)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={chatFullscreen ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"} /></svg></button>}</div>} onCancel={close} footer={<Space><PermissionButton permission="wechat.read" disabled={followupPending} onClick={close}>关闭</PermissionButton>{target?.can_manage && <PermissionButton permission="wechat.manage" type="primary" disabled={followupPending} loading={action.pending} onClick={() => void save()}>保存关联</PermissionButton>}</Space>} destroyOnHidden>
       {action.error && <Alert type="error" showIcon message={action.error.message} />}
+      {replyAction.error && <Alert type="error" showIcon message={replyAction.error.message} />}
       {exportAction.error && <Alert type="error" showIcon message={exportAction.error.message} />}
       {customerError && <Alert type="error" showIcon message={customerError} />}
-      <div className="wechat-chat-dialog__toolbar"><Space wrap><PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportChat()}>导出聊天 JSON</PermissionButton><PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportAnalyses()}>导出分析 JSON</PermissionButton><HelpHint label="导出">导出不含附件原文件。</HelpHint></Space>
+      <div className="wechat-chat-dialog__toolbar"><Space wrap>
+        {assistantSession && target?.can_manage && <PermissionButton permission="wechat.manage" loading={replyAction.pending} onClick={openReply}>打开 AI 小窗</PermissionButton>}
+        <PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportChat()}>导出聊天 JSON</PermissionButton><PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportAnalyses()}>导出分析 JSON</PermissionButton><HelpHint label="导出">导出不含附件原文件。</HelpHint></Space>
         <div className="wechat-chat-dialog__customers"><Typography.Text>关联客户</Typography.Text><Select disabled={!target?.can_manage} mode="multiple" aria-label="关联客户" showSearch filterOption={false} value={customerIds} options={[...new Map([...knownCustomers.filter((customer) => customerIds.includes(customer.id)), ...options].map((customer) => [customer.id, customer])).values()].map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))} onSearch={(value) => void searchCustomers(value)} onChange={(value) => setCustomerIds(value as number[])} /></div>
       </div>
       {messageError && <Alert type="error" showIcon message={messageError} action={<PermissionButton permission="wechat.read" onClick={loadMessages}>重新加载聊天</PermissionButton>} />}

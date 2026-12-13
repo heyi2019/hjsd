@@ -1,5 +1,5 @@
 Unicode true
-Name "宜游轩微信采集助手（测试版）"
+Name "宜游轩 ERP · 微信助手（测试版）"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\宜游轩\微信采集助手"
 RequestExecutionLevel user

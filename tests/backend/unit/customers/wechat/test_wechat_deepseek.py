@@ -92,6 +92,11 @@ def test_structured_opportunity_requires_valid_classification_and_evidence():
     with pytest.raises(AnalysisError): invoke({**payload, 'intention': 'certain'})
     with pytest.raises(AnalysisError): invoke({**payload, 'evidence_ids': []})
     # Older outputs have no structure; retain the summary without inventing a classification.
+    assert invoke(dict(payload, reply_draft=' 请问哪个区服？ '))['lead_data']['reply_draft'] == '请问哪个区服？'
+    for invalid in (None, 123, ' ', '长' * 301):
+        assert 'reply_draft' not in invoke(dict(payload, reply_draft=invalid))['lead_data']
+    empty = dict(payload, evidence_ids=[], business_types=[], intention='UNKNOWN', demand=None, follow_up=None)
+    assert 'reply_draft' not in invoke(dict(empty, reply_draft='错误建议'))['lead_data']
     assert invoke({'summary': '旧结果', 'evidence_ids': []})['lead_data'] is None
 
 

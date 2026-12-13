@@ -12,8 +12,10 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.like_pattern import like_contains
-from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_READ, PERM_WECHAT_EXPORT, PERM_WECHAT_MANAGE
+from app.core.security import CurrentUser, PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ, PERM_WECHAT_READ, PERM_WECHAT_EXPORT, PERM_WECHAT_MANAGE
 from app.customers.profiles.customer_ops.queries import get_customer
+from app.customers.profiles.customer_detail import get_customer_detail
+from app.customers.wechat.customer_registration import eligible_contact, register_private_contact
 from app.customers.wechat.schemas import CustomerLinks
 from app.customers.wechat.service import get_conversation, link_customers, output
 from app.domain.enums import AuditAction
@@ -34,6 +36,7 @@ manage_wechat = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)
 def list_conversations(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    conversation_id: int | None = Query(default=None, gt=0, le=9223372036854775807),
     keyword: str | None = Query(default=None, max_length=128),
     message_keyword: str | None = Query(default=None, min_length=1, max_length=128, pattern=r"^[^\x00]+$"),
     last_message_from: int | None = Query(default=None, ge=0, le=253402300799),
@@ -49,7 +52,16 @@ def list_conversations(
     db: Session = Depends(get_db),
     user: CurrentUser = read_wechat,
 ) -> dict:
-    filters = []
+    # 旧助手已导入的公众号和系统会话不再进入线索列表，保留历史记录。
+    source = func.lower(WechatConversation.source_id)
+    filters = [
+        ~source.startswith('gh_', autoescape=True),
+        source.not_in(('brandsessionholder', 'brandservicesessionholder', '@placeholder_foldgroup',
+                       'filehelper', 'weixin', 'fmessage', 'newsapp', 'medianote', 'floatbottle',
+                       'qmessage', 'tmessage', 'qqmail', 'mphelper', 'cmb4008205555')),
+    ]
+    if conversation_id is not None:
+        filters.append(WechatConversation.id == conversation_id)
     if last_message_from is not None and last_message_to is not None and last_message_from > last_message_to:
         raise Validation('最近沟通时间起点不能晚于终点')
     if followup_status is not None and followup_state in ('UNRECORDED', 'UNSET'):
@@ -199,6 +211,44 @@ def export_messages(conversation_id: int, db: Session = Depends(get_db), user: C
     rows = db.scalars(select(WechatMessage).where(WechatMessage.conversation_id == item.id).order_by(WechatMessage.sent_at, WechatMessage.id)).all()
     record_audit(db, action=AuditAction.WECHAT_EXPORT, entity_type="wechat_conversation", entity_id=item.id, actor=user.username, after={"export": True, "count": len(rows)})
     return JSONResponse(content={"conversation": output(db, item), "messages": [{"id": r.id, "source_id": r.source_id, "sent_at": r.sent_at, "sender": r.sender, "kind": r.kind, "content": r.content} for r in rows]}, headers={"Content-Disposition": f"attachment; filename=wechat-{item.id}.json", "Cache-Control": "no-store"})
+
+
+@router.get("/wechat/conversations/{conversation_id}/customer-cards")
+def customer_cards(conversation_id: int, db: Session = Depends(get_db),
+                   user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_CUSTOMER_READ)) -> dict:
+    item = get_conversation(db, conversation_id)
+    if not user.is_admin and item.owner_id != user.id:
+        raise PermissionDenied("只能查看自己的会话档案")
+    ids = db.scalars(select(WechatConversationCustomer.customer_id).where(
+        WechatConversationCustomer.conversation_id == item.id).order_by(WechatConversationCustomer.customer_id)).all()
+    cards = []
+    for customer_id in ids:
+        try:
+            customer = get_customer(db, customer_id, user)
+        except (NotFound, PermissionDenied):
+            continue
+        card = dict(customer_no=customer.customer_no, name=customer.display_name)
+        if len(ids) == 1:
+            overview = get_customer_detail(db, customer_id, user)['overview']
+            card.update(tags=customer.tags or [], source=customer.source, orders=overview['order_count'],
+                        active=overview['active_order_count'], last_trade=overview['last_trade_date'])
+        cards.append(card)
+    return {'items': cards, 'linked': bool(ids), 'can_register': not ids and
+            PERM_WECHAT_MANAGE in user.permissions and eligible_contact(item, user)}
+
+
+@router.post("/wechat/conversations/{conversation_id}/customer-cards")
+def register_customer_card(conversation_id: int, db: Session = Depends(get_db),
+                           user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE,
+                                                                   PERM_CUSTOMER_READ, PERM_CUSTOMER_CREATE)) -> dict:
+    item = get_conversation(db, conversation_id)
+    if not eligible_contact(item, user):
+        raise PermissionDenied("仅支持本人已同步的微信好友私信")
+    register_private_contact(db, item, user, manual=True)
+    result = customer_cards(conversation_id, db, user)
+    if not result['linked']:
+        raise Validation("无法建档，请确认已同步对方消息，或在 ERP 核对同名客户及微信绑定。")
+    return result
 
 
 @router.put("/wechat/conversations/{conversation_id}/customers")

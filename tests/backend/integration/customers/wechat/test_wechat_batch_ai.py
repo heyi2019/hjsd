@@ -152,11 +152,15 @@ def test_latest_whole_conversation_analysis_can_be_filtered_without_promoting_se
     monkeypatch.setattr(ai, 'analyze_messages', lambda key, model, rows, **_kwargs: {'summary': '片段', 'evidence_ids': [rows[0]['id']]})
     lead = {'business_types': ['BUY'], 'intention': 'HIGH', 'demand': '预算五千', 'follow_up': '确认区服'}
     monkeypatch.setattr(ai, 'synthesize_analyses', lambda key, model, parts, **_kwargs: {'summary': '整体需求', 'evidence_ids': parts[0]['evidence_ids'], 'lead_data': lead})
+    config = {'auto_enabled': False, 'expected_auto_enabled': False, 'registration_mode': 'HIGH', 'expected_registration_mode': 'OFF'}
+    assert seeded_client.put('/api/wechat/analysis-settings', json=config, headers=headers).status_code == 200
     def create(name):
-        body = {'account': 'wx-filter', 'conversation': name, 'name': name, 'kind': 'PRIVATE',
-                'messages': [{'server_id': '1', 'sent_at': 123, 'sender': '客户', 'kind': 'text', 'content': '预算五千'}]}
+        source = 'wxid_filter1' if name == '已分析' else 'wxid_filter2'
+        body = {'account': 'wx-filter', 'conversation': source, 'name': name, 'kind': 'PRIVATE',
+                'messages': [{'server_id': '1', 'sent_at': 123, 'sender': source, 'kind': 'text', 'content': '预算五千'}]}
         result = post_wechat_import(seeded_client, json=body, headers=headers)
         assert result.status_code == 201
+        assert not result.json()['customer_ids']
         return result.json()['id']
     analyzed, pending = create('已分析'), create('待分析')
     seeded_client.put('/api/wechat/analysis-settings', json={'auto_enabled': True, 'expected_auto_enabled': False}, headers=headers)
@@ -169,6 +173,7 @@ def test_latest_whole_conversation_analysis_can_be_filtered_without_promoting_se
     result = seeded_client.get('/api/wechat/conversations', params={'intention': 'HIGH', 'business_type': 'BUY'}, headers=headers)
     assert result.status_code == 200, result.text
     assert [x['id'] for x in result.json()['items']] == [analyzed]
+    assert len(result.json()['items'][0]['customer_ids']) == 1
     assert result.json()['items'][0]['latest_analysis']['intention'] == 'HIGH'
     assert result.json()['items'][0]['latest_analysis']['demand'] == '预算五千'
     all_items = seeded_client.get('/api/wechat/conversations', headers=headers).json()['items']

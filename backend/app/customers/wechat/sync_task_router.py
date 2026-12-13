@@ -13,6 +13,7 @@ from app.core.database import get_db
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_WECHAT_MANAGE, PERM_WECHAT_READ
 from app.customers.wechat.schemas import ImportIn
+from app.customers.wechat.customer_registration import register_private_contact
 from app.customers.wechat.service import import_conversation, output
 from app.domain.enums import AuditAction
 from app.domain.wechat import WechatMessage, WechatSyncTask, WechatSyncTaskItem
@@ -178,6 +179,8 @@ def upload_batch(task_id: int, item_id: int, payload: ImportIn, db: Session = De
     if any(message.sent_at < start or message.sent_at > end for message in payload.messages):
         raise Validation('消息时间超出同步任务范围')
     conversation = import_conversation(db, payload, task.owner_id, user.username)
+    if payload.messages:
+        register_private_contact(db, conversation, user)
     source_ids = [message.server_id for message in payload.messages]
     rows = db.execute(select(WechatMessage.source_id, WechatMessage.id).where(
         WechatMessage.conversation_id == conversation.id, WechatMessage.source_id.in_(source_ids))).all()

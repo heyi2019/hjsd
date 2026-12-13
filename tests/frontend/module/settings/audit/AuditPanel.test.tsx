@@ -91,13 +91,13 @@ describe("AuditPanel：审计记录", () => {
     vi.mocked(auditApi.entityTypes).mockResolvedValue(["wechat_collector_authorization"]);
     renderLight(<AuditPanel />, { user: "admin" });
     const row = (await screen.findByText("wx-auth-1")).closest("tr") as HTMLElement;
-    expect(within(row).getByText("授权微信采集助手")).toBeVisible();
-    expect(within(row).getByText("微信采集助手授权")).toBeVisible();
+    expect(within(row).getByText("授权微信助手")).toBeVisible();
+    expect(within(row).getByText("微信助手授权")).toBeVisible();
     await ui.click(document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement);
-    await ui.click(await screen.findByText("授权微信采集助手", { selector: ".ant-select-item-option-content" }));
+    await ui.click(await screen.findByText("授权微信助手", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ action: "WECHAT_AUTHORIZATION" })));
     await ui.click(document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement);
-    await ui.click(await screen.findByText("微信采集助手授权", { selector: ".ant-select-item-option-content" }));
+    await ui.click(await screen.findByText("微信助手授权", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "wechat_collector_authorization" })));
   });
   it("操作人可搜索历史账号并按账号筛选", async () => {

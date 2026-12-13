@@ -34,6 +34,9 @@ def import_conversation(db: Session, payload: ImportIn, user_id: int, actor: str
     item = db.scalar(select(WechatConversation).where(WechatConversation.owner_id == user_id, WechatConversation.account == payload.account, WechatConversation.source_id == payload.conversation).with_for_update())
     if item.kind != payload.kind:
         raise Conflict("微信会话类型不一致")
+    if payload.name.strip() and payload.name != item.source_id and item.name != payload.name:
+        item.name = payload.name
+        item.updated_by = actor
     source_ids = [msg.server_id for msg in payload.messages]
     existing_by_id = {row.source_id: row for row in db.scalars(select(WechatMessage).where(WechatMessage.conversation_id == item.id, WechatMessage.source_id.in_(source_ids))).all()}
     for msg in payload.messages:

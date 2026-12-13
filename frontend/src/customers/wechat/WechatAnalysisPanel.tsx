@@ -6,6 +6,34 @@ import { wechatApi, type WechatAnalysis, type WechatMessage } from "../../shared
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
 
+function ReplyDraft({ initial }: { initial: string }) {
+  const [text, setText] = useState(initial);
+  const [copied, setCopied] = useState(false);
+  const action = useAsyncAction();
+  const session = useRequestSession(initial);
+  const copy = () => {
+    const token = session.current();
+    void action.run(async () => {
+      await navigator.clipboard.writeText(text.trim());
+      if (session.isCurrent(token)) setCopied(true);
+    });
+  };
+  return <section className="ui-stack" aria-label="AI 辅助回复">
+    <Typography.Text strong>建议回复</Typography.Text>
+    <Input.TextArea aria-label="建议回复" autoSize={{ minRows: 2, maxRows: 6 }} value={text}
+      disabled={action.pending} onChange={(event) => {
+        setText(event.target.value);
+        setCopied(false);
+        action.clearError();
+      }} />
+    <Space wrap>
+      <PermissionButton permission="wechat.manage" loading={action.pending} disabled={!text.trim()} onClick={copy}>复制回复</PermissionButton>
+      <Typography.Text type="secondary" role="status">{copied ? "已复制，请在微信核对收件人后粘贴发送" : "请核对内容，修改仅在当前窗口有效"}</Typography.Text>
+    </Space>
+    {action.error && <Alert type="warning" showIcon message="无法访问剪贴板，请手动选中回复并复制" />}
+  </section>;
+}
+
 type Props = { conversationId: number; selectedIds: number[]; canManage: boolean; onConfirmed: () => void; displaySender: (sender: string) => string };
 export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, onConfirmed, displaySender }: Props) {
   const [items, setItems] = useState<WechatAnalysis[]>([]);
@@ -42,6 +70,7 @@ export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, on
     {evidenceError && <Alert type="error" showIcon message={evidenceError} />}
     {items.filter((item) => item.kind !== "BATCH_SEGMENT").sort((a, b) => Number(b.kind === "BATCH_SUMMARY") - Number(a.kind === "BATCH_SUMMARY")).map((item) => <article key={item.id} className="wechat-analysis-card">
       <Typography.Text strong>{item.kind === "BATCH_SUMMARY" ? "整会话综合分析" : "AI 建议"}{item.status === "FAILED" ? " · 分析失败" : ""}</Typography.Text><p className="wechat-analysis-card__summary">{item.summary}</p>
+      {canManage && item.status === "COMPLETE" && item.lead_data?.reply_draft && <ReplyDraft initial={item.lead_data.reply_draft} />}
       <div className="wechat-analysis-card__evidence"><Typography.Text type="secondary">依据消息（{item.evidence_ids.length}）</Typography.Text><Space wrap size={[4, 4]}>{item.evidence_ids.slice(0, expandedEvidence.includes(item.id) ? undefined : 5).map((id) => <PermissionButton permission="wechat.read" key={id} size="small" onClick={() => void showEvidence(item.id, id)}>查看依据 {id}</PermissionButton>)}{item.evidence_ids.length > 5 && <PermissionButton permission="wechat.read" size="small" onClick={() => setExpandedEvidence((ids) => ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id])}>{expandedEvidence.includes(item.id) ? "收起依据" : `展开其余 ${item.evidence_ids.length - 5} 条依据`}</PermissionButton>}</Space></div>
       {evidence?.analysisId === item.id && <div className="wechat-analysis-card__source"><Typography.Text type="secondary">{new Date(evidence.message.sent_at * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })} {displaySender(evidence.message.sender)}</Typography.Text><p>{evidence.message.content}</p></div>}
       <Typography.Text type="secondary">{item.manual_summary !== null ? `已人工确认：${item.manual_confirmed_by ?? "未知"}${item.manual_confirmed_at ? ` · ${item.manual_confirmed_at.replace("T", " ")}` : ""}` : "尚未人工确认"}</Typography.Text>

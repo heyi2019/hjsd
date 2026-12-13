@@ -5,9 +5,11 @@ from desktop.customers.wechat_collector.login_session import remember_login, res
 
 
 class MemoryVault:
-    def __init__(self): self.value = None
+    def __init__(self): self.value = None; self.reads = 0
     def save(self, value): self.value = value
-    def load(self): return self.value
+    def load(self):
+        self.reads += 1
+        return self.value
     def clear(self): self.value = None
 
 
@@ -62,7 +64,7 @@ def test_saved_session_restores_only_after_server_validates_identity():
     vault = MemoryVault()
     client = Client('https://erp.example.com'); client.token = 'synthetic-token'
     remember_login(vault, client, 'alice')
-    restored, username = restore_login(vault, Client)
+    restored, username = restore_login(vault, Client, value=vault.load())
     assert username == 'alice' and restored.token == 'synthetic-token'
     assert restored.draft_scope
 
@@ -83,17 +85,17 @@ def test_expired_session_is_removed_but_network_failure_preserves_it():
     vault = MemoryVault(); vault.save({'server': 'https://erp.example.com', 'username': 'alice', 'token': 'synthetic-token'})
     class Offline(Client):
         def get(self, path): raise CollectorError('网络不可用', code='network')
-    with pytest.raises(CollectorError): restore_login(vault, Offline)
+    with pytest.raises(CollectorError): restore_login(vault, Offline, value=vault.load())
     assert vault.value is not None
     class Expired(Client):
         def get(self, path): raise CollectorError('已过期', code='auth_expired')
-    with pytest.raises(CollectorError): restore_login(vault, Expired)
+    with pytest.raises(CollectorError): restore_login(vault, Expired, value=vault.load())
     assert vault.value == {'server': 'https://erp.example.com', 'username': 'alice', 'token': ''}
 
 
 def test_mismatched_identity_is_not_restored():
     vault = MemoryVault(); vault.save({'server': 'https://erp.example.com', 'username': 'bob', 'token': 'synthetic-token'})
-    with pytest.raises(CollectorError): restore_login(vault, Client)
+    with pytest.raises(CollectorError): restore_login(vault, Client, value=vault.load())
     assert vault.value == {'server': 'https://erp.example.com', 'username': 'bob', 'token': ''}
 
 
@@ -126,6 +128,7 @@ def test_application_fills_saved_account_when_token_expired(monkeypatch):
     monkeypatch.setattr(app, 'SecureVault', lambda: vault)
     monkeypatch.setattr(app, 'ErpClient', Expired)
     app.Application.restore_saved_login(fake)
+    assert vault.reads == 1
     assert fake.url.value == 'https://erp.example.com' and fake.user.value == 'alice'
     assert fake.client is None and '过期' in fake.status.value
     assert vault.value['token'] == ''
@@ -157,6 +160,7 @@ def test_macos_protocol_registration_preserves_existing_plist(tmp_path):
     register_protocol(plist); register_protocol(plist)
     data = plistlib.loads(plist.read_bytes())
     assert data['CFBundleIdentifier'] == 'com.example.collector'
+    assert data['CFBundleDisplayName'] == '宜游轩 ERP · 微信助手'
     assert data['CFBundleShortVersionString'] == COLLECTOR_VERSION
     assert data['CFBundleVersion'] == COLLECTOR_VERSION
     assert [scheme for item in data['CFBundleURLTypes'] for scheme in item['CFBundleURLSchemes']].count('yiyouxuan-wechat') == 1

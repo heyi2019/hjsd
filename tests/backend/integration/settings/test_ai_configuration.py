@@ -44,7 +44,7 @@ def test_wechat_internal_option_codes_cannot_be_created_or_accessed_generically(
         assert client.post(f'/api/option-sets/{code}/items', headers=headers, json={'label':'篡改'}).status_code == 422
         assert client.delete(f'/api/option-sets/{code}', headers=headers).status_code == 422
     assert client.get('/api/wechat/recognition-settings', headers=headers).json() == {'voice_enabled':True, 'image_enabled':False}
-    assert client.get('/api/wechat/analysis-settings', headers=headers).json() == {'auto_enabled':True}
+    assert client.get('/api/wechat/analysis-settings', headers=headers).json() == {'auto_enabled':True, 'registration_mode':'OFF'}
 
 
 def test_ai_finder_detail_url_matches_site_native_route():

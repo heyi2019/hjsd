@@ -105,6 +105,11 @@ def test_direct_import_cannot_bypass_sync_task_scope(seeded_client, headers):
 
 
 def test_selected_conversation_import_is_idempotent_and_can_link_multiple_customers(seeded_client, seeded_db, headers):
+    setting = {'auto_enabled': False, 'expected_auto_enabled': False, 'registration_mode': 'ALL',
+               'expected_registration_mode': 'OFF'}
+    endpoint = '/api/wechat/analysis-settings'
+    assert seeded_client.put(endpoint, json=setting, headers=headers).status_code == 200
+    assert seeded_client.put(endpoint, json=setting, headers=headers).status_code == 409
     first = create_customer(seeded_db, display_name="客户甲", actor="pytest")
     second = create_customer(seeded_db, display_name="客户乙", actor="pytest")
     seeded_db.commit()
@@ -132,6 +137,65 @@ def test_selected_conversation_import_is_idempotent_and_can_link_multiple_custom
     assert set(link.json()['customer_ids']) == {first.id, second.id}
     seeded_db.expire_all()
     assert seeded_db.scalar(select(func.count()).select_from(Customer).where(Customer.id.in_([first.id, second.id]))) == 2
+
+    def sync(account, source, name):
+        private = dict(payload, account=account, conversation=source, name=name, kind='PRIVATE',
+                       messages=[dict(payload['messages'][0], sender=source)])
+        result = post_wechat_import(seeded_client, json=private, headers=headers)
+        assert result.status_code == 201, result.text
+        return result.json()
+
+    cards = f'/api/wechat/conversations/{cid}/customer-cards'
+    group = seeded_client.get(cards, headers=headers).json()
+    assert {c['name'] for c in group['items']} == {'客户甲', '客户乙'}
+    assert not group['can_register'] and seeded_client.post(cards, headers=headers).status_code == 403
+    off = dict(setting, registration_mode='OFF', expected_registration_mode='ALL')
+    assert seeded_client.put(endpoint, json=off, headers=headers).status_code == 200
+    waiting = sync('wxid_old', 'wxid_manualnew', '小窗建档')
+    cards = f"/api/wechat/conversations/{waiting['id']}/customer-cards"
+    assert seeded_client.get(cards, headers=headers).json()['can_register']
+    assert seeded_client.post(cards, headers={'X-Dev-User': 'employee'}).status_code == 403
+    created = seeded_client.post(cards, headers=headers)
+    assert created.status_code == 200, created.text
+    assert seeded_client.post(cards, headers=headers).json() == created.json()
+    card = created.json()['items'][0]
+    assert card['orders'] == 0 and card['name'] == '小窗建档' and 'phone' not in card
+    from desktop.customers.wechat_collector.title_match import pasted_matches, title_directory
+
+    class ReplyClient:
+        def get(self, path):
+            response = seeded_client.get('/api' + path, headers=headers)
+            assert response.status_code == 200, response.text
+            return response.json()
+
+    client = ReplyClient()
+    page = title_directory(client)
+    assert page['total'] == len(page['items'])
+    (matched,), unique = pasted_matches(client, page['items'], '小窗建档')
+    assert unique
+    assert matched['id'] == waiting['id']
+    assert client.get(f"/wechat/conversations/{matched['id']}/customer-cards")['items'] == [card]
+    assert seeded_client.put(endpoint, json=setting, headers=headers).status_code == 200
+    old = sync('wxid_old', 'wxid_client', '微信客户')
+    assert len(old['customer_ids']) == 1
+    customer = seeded_db.get(Customer, old['customer_ids'][0])
+    assert customer.wechat == 'wxid_client' and customer.source == '微信' and '微信' in customer.tags
+    assert sync('wxid_old', 'wxid_client', '新备注')['name'] == '新备注'
+    changed = sync('wxid_new', 'wxid_client', '不同备注')
+    assert changed['id'] != old['id'] and changed['customer_ids'] == old['customer_ids']
+    assert sync('wxid_old', 'wxid_other', '微信客户')['customer_ids'] == []
+    assert sync('wxid_old', 'gh_demo', '公众号')['customer_ids'] == []
+    assert sync('wxid_old', 'wxid_old', '自己')['customer_ids'] == []
+    path = f"/api/wechat/conversations/{changed['id']}/customers"
+    assert seeded_client.put(path, headers=headers, json={'customer_ids': [], 'expected_customer_ids': old['customer_ids']}).status_code == 200
+    assert sync('wxid_new', 'wxid_client', '不同备注')['customer_ids'] == []
+    manual = create_customer(seeded_db, display_name='手工客户', owner_id=customer.owner_id, actor='pytest')
+    seeded_db.commit()
+    waiting = sync('wxid_old', 'wxid_manual', '手工客户')
+    assert waiting['customer_ids'] == []
+    path = f"/api/wechat/conversations/{waiting['id']}/customers"
+    assert seeded_client.put(path, headers=headers, json={'customer_ids': [manual.id], 'expected_customer_ids': []}).status_code == 200
+    assert sync('wxid_new', 'wxid_manual', '另一个备注')['customer_ids'] == [manual.id]
 
 
 def test_unauthenticated_import_is_rejected(client):
@@ -176,6 +240,9 @@ def test_conversation_list_is_paginated_and_available_to_all_roles(seeded_client
     for i in range(3):
         payload = {"account": "wx-list", "conversation": f"chat-{i}", "name": f"客户{i}", "kind": "PRIVATE", "messages": []}
         assert post_wechat_import(seeded_client, json=payload, headers=headers).status_code == 201
+    for account in ('cmb4008205555', 'gh_news', 'brandservicesessionholder'):
+        legacy = dict(payload, conversation=account, name='旧版公众号')
+        assert post_wechat_import(seeded_client, json=legacy, headers=headers).status_code == 201
     result = seeded_client.get('/api/wechat/conversations', params={'limit': 2, 'offset': 2}, headers=viewer_headers)
     assert result.status_code == 200, result.text
     assert result.json()['total'] == 3
@@ -185,6 +252,10 @@ def test_conversation_list_is_paginated_and_available_to_all_roles(seeded_client
     assert result.json()['items'][0]['can_manage'] is False
     own = seeded_client.get('/api/wechat/conversations', params={'limit': 2, 'offset': 2}, headers=headers)
     assert own.json()['items'][0]['can_manage'] is True
+    target = own.json()['items'][0]['id']
+    exact = seeded_client.get('/api/wechat/conversations', params={'conversation_id': target}, headers=viewer_headers)
+    assert exact.json()['items'] == result.json()['items']
+    assert exact.json()['total'] == 1
 
 
 def test_conversation_message_keyword_and_latest_message_time_filters(seeded_client, headers, viewer_headers):
@@ -309,6 +380,40 @@ def test_customer_merge_migrates_wechat_links_without_duplicate_or_losing_histor
         assert set(audit.after_json['customer_ids']) == expected and audit.actor == 'admin'
     reverse = seeded_client.get('/api/wechat/conversations', params={'customer_id':target_id}, headers=headers)
     assert {row['id'] for row in reverse.json()['items']} == set(ids)
+
+    from app.domain.wechat_ai import WechatAnalysis
+
+    settings = {'auto_enabled': False, 'expected_auto_enabled': False,
+                'registration_mode': 'ALL', 'expected_registration_mode': 'OFF'}
+    assert seeded_client.put('/api/wechat/analysis-settings', json=settings, headers=headers).status_code == 200
+
+    def sync_private(account, wxid):
+        private = dict(payload, account=account, conversation=wxid, kind='PRIVATE', name='客户' + account + wxid,
+                       messages=[dict(payload['messages'][0], sender=wxid)])
+        response = post_wechat_import(seeded_client, json=private, headers=headers)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    chats = [sync_private('wxid_first', key) for key in ('wxid_alpha', 'wxid_beta')]
+    old, kept = [chat['customer_ids'][0] for chat in chats]
+    for chat in chats:
+        mid = seeded_db.scalar(select(WechatMessage.id).where(WechatMessage.conversation_id == chat['id']))
+        seeded_db.add(WechatAnalysis(conversation_id=chat['id'], summary=f'分析{mid}', kind='BATCH_SUMMARY',
+                                     evidence_ids=[mid], message_ids=[mid], created_by='pytest', updated_by='pytest'))
+    seeded_db.commit()
+    merged = seeded_client.post(f'/api/customers/{old}/merge',
+                                json={'target_customer_id': kept, 'reason': '同一人多个微信'}, headers=headers)
+    assert merged.status_code == 200, merged.text
+    seeded_db.expire_all()
+    for chat, key in zip(chats, ('wxid_alpha', 'wxid_beta')):
+        assert seeded_db.get(WechatConversation, chat['id']).source_id == key
+        analysis = seeded_db.scalar(select(WechatAnalysis).where(WechatAnalysis.conversation_id == chat['id']))
+        message = seeded_db.get(WechatMessage, analysis.evidence_ids[0])
+        assert message.content == '保留原文' and message.conversation_id == chat['id']
+        assert analysis.summary == f'分析{message.id}'
+        assert sync_private('wxid_second', key)['customer_ids'] == [kept]
+    history = seeded_client.get('/api/wechat/conversations', params={'customer_id': kept}, headers=headers)
+    assert history.json()['total'] == 4
 
 
 def test_customer_merge_wechat_links_rollback_when_audit_fails(seeded_db, monkeypatch):

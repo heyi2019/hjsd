@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE
+from app.customers.wechat.customer_registration import RegistrationMode, register_private_contact, registration_mode
 from app.customers.wechat.ai_common import _owner, _settings, analysis_settings
 from app.customers.wechat.ai_usage import record_usage
 from app.customers.wechat.analysis_input import annotate_senders, model_content
@@ -33,6 +34,8 @@ BATCH_CONFIG = WECHAT_BATCH_ANALYSIS_SETTINGS_CODE
 class BatchSettingsUpdate(BaseModel):
     auto_enabled: bool
     expected_auto_enabled: bool
+    registration_mode: RegistrationMode | None = None
+    expected_registration_mode: RegistrationMode | None = None
 
 class BatchCreate(BaseModel):
     conversation_ids: list[int] = Field(min_length=1, max_length=1000)
@@ -46,7 +49,7 @@ def _batch_enabled(db):
 
 @router.get('/wechat/analysis-settings', response_model=BatchSettings, response_model_exclude_unset=True)
 def get_batch_settings(db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
-    return {'auto_enabled':_batch_enabled(db)}
+    return {'auto_enabled':_batch_enabled(db), 'registration_mode':registration_mode(db)}
 
 @router.put('/wechat/analysis-settings', response_model=BatchSettings, response_model_exclude_unset=True)
 def put_batch_settings(payload: BatchSettingsUpdate, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
@@ -54,9 +57,13 @@ def put_batch_settings(payload: BatchSettingsUpdate, db: Session = Depends(get_d
     row=db.scalar(select(OptionSet).where(OptionSet.code==BATCH_CONFIG).with_for_update().execution_options(populate_existing=True))
     before=_batch_enabled(db)
     if before != payload.expected_auto_enabled: raise Conflict('设置已更改，请重新读取')
-    row.options=[{'auto_enabled':payload.auto_enabled}]; row.updated_by=user.username
-    record_audit(db, action=AuditAction.OPTION_SET_UPDATE, entity_type='wechat_batch_settings', entity_id=BATCH_CONFIG, actor=user.username, before={'auto_enabled':before}, after={'auto_enabled':payload.auto_enabled})
-    return {'auto_enabled':payload.auto_enabled}
+    previous = registration_mode(db)
+    if payload.registration_mode is not None and payload.expected_registration_mode != previous:
+        raise Conflict('建档设置已更改，请重新读取')
+    updated = {'auto_enabled':payload.auto_enabled, 'registration_mode':payload.registration_mode or previous}
+    row.options=[updated]; row.updated_by=user.username
+    record_audit(db, action=AuditAction.OPTION_SET_UPDATE, entity_type='wechat_batch_settings', entity_id=BATCH_CONFIG, actor=user.username, before={'auto_enabled':before, 'registration_mode':previous}, after=updated)
+    return updated
 
 def _batch_item_output(item):
     return {'conversation_id':item.conversation_id,'status':item.status,'processed':item.processed,'total':item.total,'cursor':item.cursor,'max_message_id':item.max_message_id}
@@ -227,6 +234,7 @@ def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, d
         all_ids=[mid for part in parts for mid in part.message_ids]
         summary = WechatAnalysis(conversation_id=item.conversation_id,summary=result['summary'],evidence_ids=result['evidence_ids'],message_ids=all_ids,lead_data=result.get('lead_data'),kind='BATCH_SUMMARY',created_by=user.username,updated_by=user.username)
         db.add(summary); db.flush()
+        register_private_contact(db, conversation, user, summary)
         item.summary_analysis_id = summary.id
         item.status='COMPLETE'; db.flush()
         record_audit(db,action=AuditAction.WECHAT_ANALYZE,entity_type='wechat_batch_analysis',entity_id=task.id,actor=user.username,after={'conversation_id':item.conversation_id,'status':'COMPLETE'})

@@ -16,8 +16,12 @@ const insecureOrigin = window.location.protocol === "http:"
 const SESSION_LIMIT_KEY = "wechatCollector.sessionLimit";
 const SESSION_LIMITS = ["100", "200", "500", "1000", "all"];
 
-export function WechatCollectorControls({ onComplete, onSenderNamesChange, senderLookup }: { onComplete: () => void; onSenderNamesChange?: (value: CollectorSenderNames | null) => void; senderLookup?: CollectorSenderLookup | null }) {
+export function WechatCollectorControls({ onComplete, onSenderNamesChange, senderLookup, onSession }: { onSession?: (session: string) => void; onComplete: () => void; onSenderNamesChange?: (value: CollectorSenderNames | null) => void; senderLookup?: CollectorSenderLookup | null }) {
   const [session, setSession] = useState("");
+  useEffect(() => {
+    onSession?.(session);
+    return () => onSession?.("");
+  }, [session, onSession]);
   const [canUpdate, setCanUpdate] = useState(false);
   const [collectorVersion, setCollectorVersion] = useState("");
   const [accounts, setAccounts] = useState<CollectorAccount[]>([]);
@@ -176,7 +180,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
       try {
         result = await command(session, "sessions", sessionLimit === "all" ? { account } : { account, limit: Number(sessionLimit) });
       } catch (error) {
-        if (sessionLimit !== "all" && error instanceof Error && error.message === "不支持的操作") throw new Error("当前助手版本不支持按数量读取，请更新采集助手后重试。");
+        if (sessionLimit !== "all" && error instanceof Error && error.message === "不支持的操作") throw new Error("当前助手版本不支持按数量读取，请更新微信助手后重试。");
         throw error;
       }
       if (!generation.isCurrent(version)) return;
@@ -275,7 +279,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         const result = await command<{ queued: boolean }>(session, "update", { version: target });
         if (!result?.queued) throw new Error("助手未接受更新，请手动下载。");
       } : undefined} /><Typography.Text>{recovering ? "正在自动重连" : session ? "助手已连接" : availability === "checking" ? "正在检测助手" : "助手未连接"}</Typography.Text>{session && <Typography.Text type="secondary">{collectorVersion ? `助手版本 ${collectorVersion}` : "助手版本未知"}</Typography.Text>}<HelpHint label="连接微信">点击连接微信，首次使用按提示授权。</HelpHint></Space>
-    {waiting && !pollError && <Alert type="info" showIcon message="正在打开助手并等待授权；首次使用请在弹出的网页确认。若尚未安装，请选择下载采集助手。" action={<PermissionButton permission="wechat.manage" onClick={cancelConnect}>取消等待</PermissionButton>} />}
+    {waiting && !pollError && <Alert type="info" showIcon message="正在打开助手并等待授权；首次使用请在弹出的网页确认。若尚未安装，请选择下载微信助手。" action={<PermissionButton permission="wechat.manage" onClick={cancelConnect}>取消等待</PermissionButton>} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     {connectionFailed && <Alert type="info" showIcon message="无法连接本机助手。若尚未安装，请下载并打开后重试；若已安装，请检查助手是否运行及 ERP 账号是否一致。" />}
     {pollError && <Alert type="error" showIcon message={pollError} action={waiting ? <PermissionButton permission="wechat.manage" onClick={cancelConnect}>取消等待</PermissionButton> : session && <PermissionButton permission="wechat.manage" onClick={() => void poll()}>重试</PermissionButton>} />}

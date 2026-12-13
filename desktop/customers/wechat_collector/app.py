@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from desktop.customers.wechat_collector.collector import Collector, CollectorError
+from desktop.customers.wechat_collector.reply_window import ReplyWindow
 from desktop.customers.wechat_collector.analysis import run_batch_analysis, resume_batch_analysis
 from desktop.customers.wechat_collector.drafts import DraftStore
 from desktop.customers.wechat_collector.transport import ErpClient, run_wxkit
@@ -39,7 +40,7 @@ def _selected_sessions(application):
 class Application(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(f'宜游轩 · 微信采集助手 v{COLLECTOR_VERSION}')
+        self.title(f'宜游轩 ERP · 微信助手 v{COLLECTOR_VERSION}')
         self.geometry('600x180')
         self.events = queue.Queue()
         self.client = None
@@ -161,6 +162,12 @@ class Application(tk.Tk):
                     raise CollectorError('助手正在更新，请稍后重新连接')
                 if command == 'version' and not data:
                     return {'version': COLLECTOR_VERSION, 'can_update': bool(getattr(sys, 'frozen', False))}
+                if command == 'open_reply':
+                    target = data.get('conversation_id')
+                    if set(data) != {'conversation_id'} or type(target) is not int or not 0 < target <= 2**53 - 1:
+                        raise CollectorError('会话编号无效')
+                    self.events.put(('open-reply', (client, target), None))
+                    return {'queued': True}
                 if command == 'update' and set(data) == {'version'}:
                     if self.busy or self.auto_controller.enabled or self.web_job_active() or controller.dispatch('auto_state', {})['enabled']:
                         raise CollectorError('请先完成任务并停止自动同步')
@@ -184,17 +191,20 @@ class Application(tk.Tk):
         except OSError:
             self.web_bridge = None
             self.web_controller = None
-            self.status.set('无法启动网页连接，请检查是否已打开其他采集助手。')
+            self.status.set('无法启动网页连接，请检查是否已打开其他微信助手。')
 
     def build(self):
         root = ttk.Frame(self, padding=16)
         root.pack(fill='both', expand=True)
-        ttk.Label(root, text='微信采集助手', font=('TkDefaultFont', 16, 'bold')).pack(anchor='w')
+        ttk.Label(root, text='宜游轩 ERP · 微信助手', font=('TkDefaultFont', 16, 'bold')).pack(anchor='w')
         ttk.Label(root, text='请在宜游轩 ERP 网页选择微信会话并操作同步。').pack(anchor='w', pady=(6, 2))
         self.status = tk.StringVar(value='请在 ERP 网页的「微信线索」点击「连接微信」。')
         ttk.Label(root, textvariable=self.status, wraplength=760).pack(anchor='w', pady=4)
-        self.advanced_button = ttk.Button(root, text='高级设置', command=self.toggle_advanced)
-        self.advanced_button.pack(anchor='w')
+        toolbar = ttk.Frame(root)
+        toolbar.pack(anchor='w')
+        ttk.Button(toolbar, text='AI 回复小窗', command=self.open_reply_window).pack(side='left')
+        self.advanced_button = ttk.Button(toolbar, text='高级设置', command=self.toggle_advanced)
+        self.advanced_button.pack(side='left', padx=6)
         frame = ttk.Frame(root)
         self.advanced_frame = frame
         self.url = tk.StringVar()
@@ -246,6 +256,19 @@ class Application(tk.Tk):
         self.buttons = [self.web_login_button, self.logout_button, self.account_button, self.key_button, self.load_button, self.preview_button, self.sync_button, self.resume_button, self.failures_button, self.results_button, self.restore_scope_button, self.select_visible_button, self.clear_selection_button]
         self.auto_controller = AutoSyncController(self.after, self.after_cancel, self.current_auto_scope,
                                                   lambda: self.busy, self.sync, self.auto_state_changed)
+
+    def open_reply_window(self, conversation_id=None):
+        if not self.client:
+            self.status.set('请先在 ERP 微信线索页面点击「连接微信」。')
+            return
+        window = getattr(self, 'reply_window', None)
+        if window and window.winfo_exists() and window.client is self.client:
+            window.deiconify()
+            window.lift()
+            if conversation_id is not None:
+                window.focus_conversation(conversation_id)
+        else:
+            self.reply_window = ReplyWindow(self, conversation_id)
 
     def toggle_advanced(self):
         if self.advanced_frame.winfo_manager():
@@ -317,6 +340,17 @@ class Application(tk.Tk):
         try:
             while True:
                 done, value, error = self.events.get_nowait()
+                if done == 'reply-refresh':
+                    window = getattr(self, 'reply_window', None)
+                    client, ids = value
+                    if client is self.client and window and window.winfo_exists():
+                        window.refresh_titles(ids)
+                    continue
+                if done == 'open-reply':
+                    client, target = value
+                    if client is self.client:
+                        self.open_reply_window(target)
+                    continue
                 if done == 'update':
                     client, version, updating = value
                     if client is not self.client or self.busy or self.auto_controller.enabled or self.web_job_active():
@@ -369,6 +403,8 @@ class Application(tk.Tk):
 
     def restore_saved_login(self):
         if self.busy: return
+        if sys.platform == 'darwin':
+            self.status.set('正在恢复 ERP 登录。如系统提示访问钥匙串，请核对应用后点「允许」。')
         def action():
             try:
                 vault = SecureVault()
@@ -376,7 +412,7 @@ class Application(tk.Tk):
                 if not isinstance(saved, dict): return None, None, '', True
                 if self.launch_server and saved.get('server') != self.launch_server:
                     return None, None, '', True
-                try: restored = restore_login(vault, ErpClient)
+                try: restored = restore_login(vault, ErpClient, value=saved)
                 except CollectorError as exc:
                     if exc.code == 'erp_unavailable':
                         return saved, None, exc, False
@@ -416,7 +452,7 @@ class Application(tk.Tk):
         if not getattr(self, 'web_bridge', None):
             self.client = None
             self.account_changed()
-        self.status.set('请在打开的 ERP 网页确认连接采集助手。')
+        self.status.set('请在打开的 ERP 网页确认连接微信助手。')
         def action():
             client = ErpClient(server)
             username = login_via_browser(client)
@@ -664,6 +700,8 @@ class Application(tk.Tk):
             collector = self.make_collector(client, voice_cache, recognition, AttachmentLedger.for_client(client))
             result = sync_selected(client, SyncTaskDraftStore.for_client(client), SyncCheckpointStore.for_client(client),
                                    account, chosen, since, incremental, collector, on_progress=progress)
+        if result['conversation_ids']:
+            self.events.put(('reply-refresh', (client, result['conversation_ids']), None))
         errors.extend(result['errors'])
         try:
             analysis = run_batch_analysis(client, result['conversation_ids'], draft_store=DraftStore.for_client(client))
@@ -795,6 +833,8 @@ class Application(tk.Tk):
                 synced = sync_selected(client, SyncTaskDraftStore.for_client(client), checkpoints, account, chosen, since,
                     incremental, collector, on_progress=lambda message: self.events.put(('status', message, None)))
             ids, count, details = synced['conversation_ids'], synced['count'], synced['details']
+            if ids:
+                self.events.put(('reply-refresh', (client, ids), None))
             errors.extend(synced['errors'])
             task = None
             try:
@@ -832,6 +872,15 @@ def main():
         inbox = WindowsLaunchInbox(Path(os.environ['LOCALAPPDATA']) / 'YiyouxuanWechat' / 'launch')
         if not inbox.acquire(sys.argv[1:]):
             return
+    if sys.platform == 'darwin' and getattr(sys, 'frozen', False):
+        # Finder supplies /dev/null as stdin. Tk 9 treats this as a console
+        # launch and can abort while constructing the macOS console menu.
+        import os
+        read_fd, write_fd = os.pipe()
+        os.close(write_fd)
+        if read_fd != 0:
+            os.dup2(read_fd, 0)
+            os.close(read_fd)
     window = Application()
     if inbox:
         window.after(250, inbox.poll, window)

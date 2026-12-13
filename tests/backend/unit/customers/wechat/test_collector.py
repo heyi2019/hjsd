@@ -3,7 +3,7 @@ import pytest
 from desktop.customers.wechat_collector.collector import Collector, CollectorError, validate_server_url
 
 
-def test_collect_selected_session_paginates_and_maps_only_that_session():
+def test_collect_selected_session_paginates_and_maps_only_that_session(tmp_path, monkeypatch):
     calls = []
     def runner(args):
         calls.append(args)
@@ -18,6 +18,33 @@ def test_collect_selected_session_paginates_and_maps_only_that_session():
     assert result == 1 and len(posted) == 1
     assert posted[0]['conversation'] == 'selected' and posted[0]['messages'][0]['server_id'] == '15'
     assert all(a[a.index('--chat') + 1] == 'selected' for a in calls)
+
+    from desktop.customers.wechat_collector.reply_sync import sync_reply
+    from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
+    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
+    drafts = SyncTaskDraftStore(tmp_path / 'tasks.json', 'employee')
+    checkpoints = SyncCheckpointStore(tmp_path / 'progress.db', 'employee')
+    checkpoints.select('acct', ['other'])
+    monkeypatch.setattr(SyncTaskDraftStore, 'for_client', lambda _: drafts)
+    monkeypatch.setattr(SyncCheckpointStore, 'for_client', lambda _: checkpoints)
+
+    class Client:
+        def request(self, path, payload, **kwargs):
+            if path == '/wechat/sync-tasks':
+                assert [item['source_id'] for item in payload['items']] == ['selected']
+                return dict(payload, id=2, items=[dict(id=3, source_id='selected')])
+            if path.endswith('/batches'):
+                return {'id': 1, 'message_ids': {'15': 15}}
+            assert kwargs['method'] == 'PUT'
+            return dict(id=2, item=dict(payload, id=3, source_id='selected'))
+
+    row = dict(id=1, name='客户', account='acct', source_id='selected', kind='PRIVATE', can_manage=True)
+    assert sync_reply(Client(), row, lambda: True, runner) == 1800000000
+    assert checkpoints.selected('acct') == ['other']
+    with pytest.raises(CollectorError, match='会话已切换'):
+        sync_reply(Client(), row, lambda: False, runner)
+    with pytest.raises(CollectorError, match='未调用 AI'):
+        sync_reply(Client(), row, lambda: True, lambda _: {'messages': []})
 
 
 def test_preview_reads_selected_session_without_upload():
@@ -50,7 +77,128 @@ def test_contact_directory_includes_unselected_contacts_without_current_session(
     sessions, labels = session_directory('acct', [{'username': 'chat'}], runner, page_size=1)
     assert [s['username'] for s in sessions] == ['chat', 'other'] and sessions[1]['contact_only'] is True
     assert labels == {'chat': ['合作客户'], 'other': ['个人']}
+    from desktop.customers.wechat_collector.title_match import candidates
+    rows = [dict(id=1, kind='PRIVATE', name='F | 客户'), dict(id=2, kind='PRIVATE', name='F｜客户'),
+            dict(id=3, kind='GROUP', name='业务群'), dict(id=4, kind='PRIVATE', name='业务群')]
+    assert candidates('F|客户', rows) == rows[:2]
+    assert candidates('业务群（15）', rows) == [rows[2]]
+    assert not candidates('客户', rows)
+    from desktop.customers.wechat_collector.window_dock import _foreground_wechat
+    chat = dict(kCGWindowOwnerName='WeChat', kCGWindowLayer=0, kCGWindowName='业务群',
+                kCGWindowSharingState=1, kCGWindowBounds=dict(X=1, Y=2, Width=480, Height=360))
+    main = dict(chat, kCGWindowName='Weixin', kCGWindowBounds=dict(X=0, Y=0, Width=900, Height=700))
+    assert _foreground_wechat([chat, main], {'业务群'}) == [(1, 2, 480, 360)]
+    assert _foreground_wechat([chat, main], {'业务群'}, title_only=True) == '业务群'
+    assert not _foreground_wechat([main, chat], {'业务群'}, title_only=True)
+    unnamed = {k: v for k, v in main.items() if k != 'kCGWindowName'}
+    assert _foreground_wechat([unnamed]) == [(0, 0, 900, 700)]
+    overlay = dict(unnamed, kCGWindowOwnerName='Control Center')
+    assert _foreground_wechat([overlay, unnamed]) == [(0, 0, 900, 700)]
+    assert not _foreground_wechat([overlay, dict(unnamed, kCGWindowOwnerName='Other'), main])
+    assert not _foreground_wechat([dict(overlay, kCGWindowBounds=chat['kCGWindowBounds']), main])
+    assert not _foreground_wechat([unnamed], {'业务群'}, title_only=True)
+    assert not _foreground_wechat([dict(unnamed, kCGWindowOwnerName='Other')])
+    assert not _foreground_wechat([dict(chat, kCGWindowSharingState=0)], {'业务群'})
+    assert not _foreground_wechat([dict(chat, kCGWindowName='Photos and Videos')], {'Photos and Videos'})
+    from desktop.customers.wechat_collector.title_match import title_directory
+    pages = {'0': rows[:2], '2': rows[2:]}
+    class Directory:
+        def get(self, url):
+            return {'items': pages[url.split('offset=')[1]], 'total': 4}
+    assert title_directory(Directory())['items'] == rows
+    pages['2'] = rows[:2]
+    incomplete = title_directory(Directory())
+    assert len(incomplete['items']) < incomplete['total']
     assert len(calls) == 4 and all(args[args.index('--wxid') + 1] == 'acct' for args in calls)
+
+
+def test_mac_wechat_header_joins_fragments_and_excludes_toolbar(monkeypatch):
+    import json
+    from unittest.mock import Mock
+    from desktop.customers.wechat_collector import title_reader
+
+    def block(text, x, y=15, width=34):
+        return dict(text=text, x=x, y=y, width=width, height=16, confidence=0.92)
+
+    frame = dict(width=1000, blocks=[block('搜索', 245), block('小周', 422),
+                                    block('QXM |', 365, width=48), block('工具', 805),
+                                    block('折叠聊天', 360, y=37)])
+    launch = Mock()
+    proc = launch.return_value
+    proc.stdout.readline.side_effect = lambda size: json.dumps(frame).encode() + b'\n'
+    monkeypatch.setattr(title_reader.subprocess, 'Popen', launch)
+    monkeypatch.setattr(title_reader, 'select', lambda *args: ([proc.stdout], [], []))
+    monkeypatch.setattr(title_reader, 'screen_capture_allowed', lambda: False)
+    text, notice = title_reader.TitleReader().read()
+    assert text is None and '手动匹配' in notice
+    launch.assert_not_called()
+
+    monkeypatch.setattr(title_reader, 'screen_capture_allowed', lambda: True)
+    reader = title_reader.TitleReader()
+    assert reader.read() == ('QXM | 小周', 0.92)
+    frame['blocks'] = [block('周', 365)]
+    assert reader.read() == ('周', 0.92)
+    frame['blocks'] = [block('小周…', 365), block('12:35', 520)]
+    assert not reader.read()[0]
+    frame['blocks'] = [block('客户', 365), block('另一个客户', 520)]
+    assert not reader.read()[0]
+    launch.assert_called_once()
+    assert launch.call_args.args[0][-1] == '--auto'
+    reader.close()
+    proc.terminate.assert_called_once()
+    assert reader.read()[0] is None
+
+    for status in (b'permission', b'hidden', b'unavailable', b''):
+        proc.stdout.readline.side_effect = [status]
+        reader = title_reader.TitleReader()
+        text, notice = reader.read()
+        assert text is None and '手动匹配' in notice
+        assert reader.read()[0] is None
+    assert launch.call_count == 5
+    assert all(call.args[0][-1] == '--auto' for call in launch.call_args_list)
+    monkeypatch.setattr(title_reader, 'select', lambda *args: ([], [], []))
+    reader = title_reader.TitleReader()
+    assert reader.read() == (None, '标题读取超时，已切换到手动匹配。')
+    assert reader.read()[0] is None and launch.call_count == 6
+
+
+def test_mac_wechat_message_match_is_exact_local_and_scoped():
+    from desktop.customers.wechat_collector import title_match
+
+    rows = [dict(id=i, can_manage=i != 3, last_message_at=i) for i in range(1, 9)]
+    line = '周五下午确认新订单的明细'
+    calls = []
+    class Client:
+        def get(self, path):
+            calls.append(path)
+            assert line not in path
+            content = line if path.startswith('/wechat/conversations/7/') else line + '和金额'
+            return {'items': [{'kind': 'text', 'content': content}, {'kind': 'image', 'content': line}]}
+
+    assert title_match.message_matches(Client(), rows, ' 好的 ') == [] and not calls
+    assert title_match.message_matches(Client(), rows, line + '\n') == [rows[6]]
+    assert [path.split('/')[3] for path in calls] == ['8', '7', '6', '5', '4']
+    rows[6]['can_manage'] = False
+    assert not title_match.message_matches(Client(), rows, line)
+    assert not any('/3/' in path for path in calls)
+    names = [dict(row, name=f'会话{row["id"]}', kind='PRIVATE') for row in rows]
+    names[0]['name'] = '小周'
+    names[1]['name'] = '小周业务合作沟通群'
+    names[1]['kind'] = 'GROUP'
+    names[2]['name'] = '无权维护的业务会话'
+    calls.clear()
+    assert title_match.pasted_matches(Client(), names, ' 小周 ') == (names[:1], True)
+    assert title_match.pasted_matches(Client(), names, '小周业务合作沟通群（12）') == (names[1:2], True)
+    assert title_match.pasted_matches(Client(), names, '无权维护的业务会话') == ([], False)
+    names[4]['name'] = '小 周'
+    assert title_match.pasted_matches(Client(), names, '小周') == ([names[0], names[4]], False)
+    names[4]['can_manage'] = False
+    assert title_match.pasted_matches(Client(), names, '小周') == (names[:1], False)
+    assert title_match.pasted_matches(Client(), names, '小') == ([], False)
+    assert not calls
+    names[6]['can_manage'] = True
+    assert title_match.pasted_matches(Client(), names, line) == (names[6:7], True)
+    assert len(calls) == 5
 
 
 def test_contact_labels_reject_malformed_results():
@@ -1316,3 +1464,30 @@ def test_media_collector_does_not_upload_raw_attachments(monkeypatch):
     collector.image_handler('acct', 'chat', '7', 4)
     assert calls == ['image']
     assert collector._handler('file') is None
+
+
+def test_reply_activity_only_recommends_new_authorized_synced_conversations():
+    from desktop.customers.wechat_collector.reply_activity import activity_label, recent_activity
+    row = dict(id=1, owner_id=3, account='a', source_id='wxid_1', name='同名', kind='PRIVATE',
+               can_manage=True, last_message_at=100)
+    other = dict(row, id=2, account='b', last_message_at=101)
+    rows = [row, other, dict(row, id=3, can_manage=False), dict(row, id=4),
+            dict(row, id=5, last_message_at=80), dict(row, id=6, source_id='')]
+    assert recent_activity([row], rows, {1, 2, 3, 5, 6}, 90) == [other]
+    assert recent_activity(rows, rows, {1, 2}, 90) == []
+    assert recent_activity([], rows, {1, 2}, 90) == [other, row]
+    assert '待关联' in activity_label(other, dict(items=[], linked=False))
+    assert '已关联' in activity_label(other, dict(items=[], linked=True))
+    assert 'CUS01' in activity_label(row, dict(items=[dict(customer_no='CUS01', name='客户')]))
+    from desktop.customers.wechat_collector.reply_activity import recent_label, preview_key
+    linked = dict(row, customer_ids=[17])
+    assert preview_key(linked) != preview_key(dict(other, customer_ids=[17]))
+    assert preview_key(linked) != preview_key(dict(linked, customer_ids=[18]))
+    assert preview_key(dict(linked, can_manage=False)) is None
+    assert preview_key(dict(linked, customer_ids=[])) is None
+    assert '待关联' in recent_label(dict(row, customer_ids=[]))
+    assert '已关联' in recent_label(linked, dict(items=[], linked=True))
+    cards = dict(items=[dict(customer_no='CUS01', name='客户甲')], linked=True)
+    assert '客户甲' in recent_label(linked, cards) and 'CUS01' in recent_label(linked, cards)
+    assert '#1' in recent_label(linked, cards) and '#2' in recent_label(other, cards)
+    assert '客户甲' not in recent_label(dict(linked, can_manage=False), cards)

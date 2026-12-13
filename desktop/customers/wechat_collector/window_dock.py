@@ -1,0 +1,165 @@
+"""微信主窗口定位和侧边布局。只查询窗口元数据。"""
+import ctypes as ct
+from functools import lru_cache
+import os
+import plistlib
+import sys
+
+
+def dock_geometry(bounds, screen, width, folded):
+    x, y, w, h = bounds
+    left, top, right, bottom = screen
+    width = 96 if folded else max(320, width)
+    width = min(width, right - left)
+    height = min(48 if folded else max(420, h - 30), bottom - top - 32)
+    target = x + w + 4
+    if target + width > right and x - width - 4 >= left:
+        target = x - width - 4
+    target = max(left, min(target, right - width))
+    y = max(top, min(y, bottom - height - 32))
+    return f'{width}x{height}+{target}+{y}'
+
+
+@lru_cache(maxsize=1)
+def _mac_api():
+    cg = ct.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
+    cf = ct.CDLL('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation')
+    ptr = ct.c_void_p
+    for fn, args, result in (
+        (cg.CGWindowListCopyWindowInfo, [ct.c_uint32, ct.c_uint32], ptr),
+        (cf.CFPropertyListCreateData, [ptr, ptr, ct.c_long, ct.c_ulong, ptr], ptr),
+        (cf.CFDataGetLength, [ptr], ct.c_long),
+        (cf.CFDataGetBytePtr, [ptr], ptr),
+        (cf.CFRelease, [ptr], None),
+    ):
+        fn.argtypes, fn.restype = args, result
+    return cg, cf
+
+
+def screen_capture_allowed():
+    """只查询当前助手的权限，未获授权时不启动识别进程。"""
+    if sys.platform != 'darwin':
+        return False
+    try:
+        cg, _ = _mac_api()
+        check = cg.CGPreflightScreenCaptureAccess
+        check.argtypes, check.restype = [], ct.c_bool
+        return check()
+    except (AttributeError, OSError):
+        return False
+
+
+def _mac_windows(known_titles=(), *, title_only=False):
+    cg, cf = _mac_api()
+    windows = cg.CGWindowListCopyWindowInfo(17, 0)
+    if not windows:
+        return []
+    try:
+        data = cf.CFPropertyListCreateData(None, windows, 200, 0, None)
+        if not data:
+            return []
+        try:
+            rows = plistlib.loads(ct.string_at(cf.CFDataGetBytePtr(data), cf.CFDataGetLength(data)))
+        finally:
+            cf.CFRelease(data)
+    finally:
+        cf.CFRelease(windows)
+
+    return _foreground_wechat(rows, known_titles, title_only=title_only)
+
+
+def _foreground_wechat(rows, known_titles=(), *, title_only=False):
+    # CoreGraphics 按从前到后排列，排除菜单、浮层和透明窗口。
+    visible = [row for row in rows if row.get('kCGWindowLayer') == 0
+               and row.get('kCGWindowAlpha', 1) > 0
+               and row['kCGWindowBounds']['Width'] > 1 and row['kCGWindowBounds']['Height'] > 1]
+    external = (row for row in visible if row.get('kCGWindowOwnerPID') != os.getpid())
+    front = next(external, None)
+    # 系统共享选择器会在目标上方放一层同位置、同尺寸的高亮。只跳过这层。
+    if front and front.get('kCGWindowOwnerName') in ('Control Center', '控制中心'):
+        target = next(external, None)
+        if target and target['kCGWindowBounds'] == front['kCGWindowBounds']:
+            front = target
+    missing = None if title_only else []
+    if not front or front.get('kCGWindowOwnerName') not in ('WeChat', '微信', 'Weixin'):
+        return missing
+    title = front.get('kCGWindowName') or ''
+    bounds = front['kCGWindowBounds']
+    main = title in ('Weixin', 'WeChat', '微信')
+    # 独立安装包未获录屏权限时，系统会省略其他应用的窗口名称。
+    # 仅允许定位，不将无标题窗口当作已确认的聊天对象。
+    if not title and not title_only and 'kCGWindowName' not in front:
+        main = True
+    if not main:
+        if (not title or title in ('Photos and Videos', 'WeChat (Window)', 'Settings', '图片和视频',
+                                   '设置', '微信（窗口）', 'Chat History', '聊天记录')
+                or front.get('kCGWindowSharingState') != 1 or title not in known_titles):
+            return missing
+    if bounds['Width'] < (600 if main else 320) or bounds['Height'] < (400 if main else 300):
+        return missing
+    if title_only:
+        return None if main else title
+    return [tuple(int(bounds[key]) for key in ('X', 'Y', 'Width', 'Height'))]
+
+
+def detached_title(known_titles):
+    if sys.platform == 'darwin' and known_titles:
+        try:
+            return _mac_windows(known_titles, title_only=True)
+        except (OSError, AttributeError, ValueError, plistlib.InvalidFileException):
+            return None
+    return None
+
+
+def _windows_rects():
+    from ctypes import wintypes as wt
+    import ntpath
+    user, kernel = ct.windll.user32, ct.windll.kernel32
+    kernel.OpenProcess.restype = wt.HANDLE
+    found = []
+    user.GetForegroundWindow.restype = wt.HWND
+    foreground = user.GetForegroundWindow()
+    foreground_pid = wt.DWORD()
+    user.GetWindowThreadProcessId(wt.HWND(foreground), ct.byref(foreground_pid))
+
+    @ct.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+    def visit(handle, _):
+        if foreground_pid.value != os.getpid() and handle != foreground:
+            return True
+        hwnd = wt.HWND(handle)
+        if not user.IsWindowVisible(hwnd) or user.IsIconic(hwnd):
+            return True
+        rect = wt.RECT()
+        if not user.GetWindowRect(hwnd, ct.byref(rect)) or rect.right - rect.left < 600:
+            return True
+        pid = wt.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ct.byref(pid))
+        process = kernel.OpenProcess(0x1000, False, pid)
+        if process:
+            try:
+                path = ct.create_unicode_buffer(1024)
+                size = wt.DWORD(len(path))
+                if kernel.QueryFullProcessImageNameW(wt.HANDLE(process), 0, path, ct.byref(size)):
+                    if ntpath.basename(path.value).lower() in ('wechat.exe', 'weixin.exe'):
+                        found.append((rect.left, rect.top, rect.right-rect.left, rect.bottom-rect.top))
+            finally:
+                kernel.CloseHandle(wt.HANDLE(process))
+        return True
+
+    user.EnumWindows(visit, 0)
+    return found
+
+
+def wechat_bounds(known_titles=()):
+    try:
+        if sys.platform == 'darwin':
+            rects = _mac_windows(known_titles) if known_titles else _mac_windows()
+            return rects[0] if rects else None
+        elif sys.platform == 'win32':
+            rects = _windows_rects()
+        else:
+            return None
+        return max((r for r in rects if r[2] >= 600 and r[3] >= 400),
+                   key=lambda r: r[2] * r[3], default=None)
+    except (OSError, AttributeError, ValueError, plistlib.InvalidFileException):
+        return None

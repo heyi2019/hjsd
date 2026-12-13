@@ -67,6 +67,26 @@ def test_ai_finder_detail_title_uses_area_and_server():
     with patch("app.workbench.ai_finder.client.call_api", return_value={"data": raw}):
         detail = service.get_detail(27057428, "https://yxjyzh.com/#/game/nnOv?id=1")
     assert detail.title == "安卓QQ 默认服"
+    assert detail.collections == []
+    raw["propertyDetail"] = {
+        "basePropertyPairs": [{"name": "英雄数", "value": "127"}, {"name": "典藏皮肤数", "value": "2"}],
+        "propertiesInfo": {"fps": [
+            {"title": "英雄", "countType": "ALL", "hasNum": 125, "total": 134},
+            {"title": "皮肤", "countType": "ALL", "hasNum": "972", "total": "972"},
+            {"title": "小兵皮肤", "countType": "ALL", "hasNum": 2, "total": 13},
+        ]},
+    }
+    with patch.object(service.client, "call_api", return_value={"data": raw}):
+        hero, skin = service.get_detail(raw["id"], "").collections
+        assert (hero.name, hero.owned, hero.total, hero.complete) == ("英雄", 125, 134, None)
+        assert skin.name == "皮肤" and skin.complete is True
+        raw["propertyDetail"]["basePropertyPairs"][0]["value"] = "125"
+        assert service.get_detail(raw["id"], "").collections[0].complete is False
+        raw["sub_title"] = "英雄数: 131 典藏皮肤数: 2"
+        hero, skin = service.get_detail(raw["id"], "").collections
+        assert hero.complete is None and skin.complete is True
+        raw["propertyDetail"]["propertiesInfo"]["fps"][0]["total"] = 0
+        assert [row.name for row in service.get_detail(raw["id"], "").collections] == ["皮肤"]
 
 
 def test_ai_search_website_configuration(client, headers, viewer_headers, db):

@@ -64,7 +64,16 @@ export interface AiFinderSupplementPreview { proposed: AiFinderGlossaryEntry[]; 
 
 export interface AiFinderProperty { name: string; value: string }
 
+export interface AiFinderCollection {
+  name: string;
+  owned: number;
+  total: number;
+  complete: boolean | null;
+  terms: string[];
+}
+
 export interface AiFinderDetail {
+  collections?: AiFinderCollection[];
   id: number;
   game: string;
   area: string;

@@ -58,7 +58,7 @@ FILTER_SYSTEM_PROMPT = """你是游戏账号选号助手。把用户的找号要
 - keywords: 账号描述中期望出现的关键词数组（如 ["皮肤多","有武则天","实名不可修改"]），最多 6 项
 - exclude_keywords: 账号描述中不希望出现的关键词数组，最多 4 项
 找号语境中单独说“二次”指二次人脸验证，与实名是否可改分别理解；不要二次应排除“二次人脸”，可以二次或二次无所谓表示不限制，明确提到二次实名时按原意保留。
-只输出 JSON，不要解释。保留“皮肤多”等模糊要求，不要自行添加数量门槛；用户明确说至少 500 个皮肤时写成“皮肤至少500个”。示例：输入"王者安卓QQ 3000以内 皮肤多 不要实名可改" → {"game":"王者荣耀","platform":"安卓QQ","region":null,"price_min":null,"price_max":3000,"keywords":["皮肤多"],"exclude_keywords":["实名可改"]}"""
+只输出 JSON，不要解释。“全英雄全皮”拆为“全英雄”和“全皮肤”，全英雄不能简化为英雄。“全皮”表示“全皮肤”，不能简化为“皮肤”。保留“皮肤多”等模糊要求，不要自行添加数量门槛；用户明确说至少 500 个皮肤时写成“皮肤至少500个”。示例：输入"王者安卓QQ 3000以内 皮肤多 不要实名可改" → {"game":"王者荣耀","platform":"安卓QQ","region":null,"price_min":null,"price_max":3000,"keywords":["皮肤多"],"exclude_keywords":["实名可改"]}"""
 
 
 def _load_llm(db: Session) -> tuple[str, str] | None:
@@ -131,7 +131,39 @@ def _call_llm_json(
     return None
 
 
-def _preserve_skin_intent(result: FinderFilters, requirement: str) -> None:
+_OPTIONAL_COLLECTION = r"(?:不要求|不用|无需|不需要|不必|接近|差一点)"
+_COLLECTION_WORD = r"(?:全(?:部)?英雄|英雄全齐|英雄齐全|全皮(?:肤)?|全部皮肤)"
+
+
+def _preserve_collection_intent(result: FinderFilters, requirement: str, entries: list[dict] | None) -> None:
+    heroes = re.search(r"全(?:部)?英雄|英雄全齐|英雄齐全", requirement)
+    full = re.search(r"(?<!安)全皮(?:肤)?|全部皮肤", requirement)
+    if full and matching.hero_before_full_skin(requirement[:full.start()].rstrip(), entries):
+        full = None
+    combined = set()
+    if heroes and full:
+        for hero in matching.FULL_HERO_TERMS:
+            for skin in matching.FULL_SKIN_TERMS:
+                combined.update((hero + skin, skin + hero))
+    for found, condition, aliases in (
+        (heroes, "全英雄", {*matching.FULL_HERO_TERMS, "英雄", "非全英雄"}),
+        (full, "全皮肤", {*matching.FULL_SKIN_TERMS, "皮肤", "非全皮", "非全皮肤"}),
+    ):
+        if not found:
+            continue
+        prefix = requirement[:found.start()].rstrip()
+        # 并列条件沿用前面的限定词，出现新的“要/不要”时独立判断。
+        prefix = re.sub(rf"{_COLLECTION_WORD}\s*(?:和|以及|、)?$", "", prefix).rstrip()
+        negative = re.search(r"(?:不要|排除|非|不是)$", prefix)
+        optional = re.search(rf"{_OPTIONAL_COLLECTION}$", prefix)
+        if condition == "全皮肤" and "皮肤多" not in requirement:
+            aliases.add("皮肤多")
+        aliases.update(combined)
+        for words in (result.keywords, result.exclude_keywords):
+            words[:] = [word for word in words if word.removeprefix("必须:").removesuffix("号") not in aliases]
+        if not optional:
+            target = result.exclude_keywords if negative else result.keywords
+            target.append(condition)
     flexible = re.search(
         r"皮肤(?:数量|总数|数)?\s*(?:至少|不少于|不低于)\s*(\d+)\s*个?"
         r"\s*[，,、;；]\s*(也可以|也接受|最好)\s*(?:皮肤)?\s*(\d+)\s*个?\s*(?:以上|及以上)",
@@ -252,7 +284,7 @@ def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = No
         system_prompt = f"{system_prompt}\n\n{examples}"
     result = _call_llm_json(db, system_prompt, requirement, validate=_validate_ai_filters)
     if isinstance(result, FinderFilters):
-        _preserve_skin_intent(result, requirement)
+        _preserve_collection_intent(result, requirement, entries)
         _preserve_face_intent(result, requirement)
         _preserve_required_intent(result, requirement, entries)
     return result if isinstance(result, FinderFilters) else None
@@ -404,6 +436,8 @@ def parse_fallback(requirement: str) -> FinderFilters:
         part = part.strip()
         if not part:
             continue
+        # “不要求全皮”没有排除含义，避免把“不要”切出后留下“求全皮”。
+        part = re.sub(rf"^{_OPTIONAL_COLLECTION}(?={_COLLECTION_WORD})", "", part)
         if part.startswith(("不要", "排除")):
             negative = True
             part = part[2:]
@@ -470,7 +504,8 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
     filters = confirmed_filters if confirmed_filters is not None else (parsed or parse_fallback(requirement))
     notice = None if ai_parsed or confirmed_filters is not None else "AI 未配置或解析失败，已改用关键词匹配"
 
-    games_payload = client.call_api("/api/misc/home/game", {"account_id": client.account_id_from_url(website_url) or "nnOv"})
+    account_id = client.account_id_from_url(website_url) or "nnOv"
+    games_payload = client.call_api("/api/misc/home/game", {"account_id": account_id})
     games = list((games_payload.get("data") or {}).get("list") or [])
     game_id = _resolve_game_id(games, filters.game)
     if filters.game and filters.game.strip() and game_id is None:
@@ -478,14 +513,13 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
         return filters, [], 0, 0, ai_parsed, f"{notice}；{message}" if notice else message
     canonical_game = next((str(game.get("title") or "") for game in games
                            if str(game.get("id")) == str(game_id)), "") if game_id is not None else ""
-    if confirmed_filters is None:
-        _preserve_skin_intent(filters, requirement)
+    if confirmed_filters is None and parsed is None:
+        _preserve_collection_intent(filters, requirement, all_entries)
         _preserve_face_intent(filters, requirement)
         _preserve_required_intent(filters, requirement, all_entries)
     match_filters = filters.model_copy(update={"game": canonical_game or filters.game})
     entries = glossary.scope_entries(all_entries, match_filters.game)
 
-    account_id = client.account_id_from_url(website_url) or "nnOv"
     raw_items: list[dict] = []
     scanned = 0
     for page in range(1, MAX_PAGES + 1):
@@ -524,19 +558,25 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
     account_id = client.account_id_from_url(website_url) or "nnOv"
     payload = client.call_api("/api/account/goods/detail", {"id": item_id, "account_id": account_id})
     data = payload.get("data") or {}
-    if not isinstance(data, dict) or not data.get("id"):
+    if not isinstance(data, dict) or str(data.get("id")) != str(item_id):
         raise client.FinderUpstreamError("选号站未返回该账号详情，可能已下架")
 
+    detail = data.get("propertyDetail")
+    detail = detail if isinstance(detail, dict) else {}
+    info = detail.get("propertiesInfo")
+    groups = info.get("fps") if isinstance(info, dict) else []
+    groups = groups if isinstance(groups, list) else []
+
     def pairs(key: str) -> list[PropertyPair]:
-        raw = (data.get("propertyDetail") or {}).get(key) or []
+        raw = detail.get(key) or []
         result: list[PropertyPair] = []
         for pair in raw if isinstance(raw, list) else []:
             if isinstance(pair, dict) and pair.get("name"):
-                result.append(PropertyPair(name=str(pair["name"]), value=str(pair.get("value") or "-")))
+                result.append(PropertyPair(name=str(pair["name"]), value=str(pair["value"] if pair.get("value") is not None else "-")))
         return result
 
     screenshots: list[str] = []
-    for group in ((data.get("propertyDetail") or {}).get("propertiesInfo") or {}).get("fps") or []:
+    for group in groups:
         if not isinstance(group, dict):
             continue
         for image in ((group.get("gameImage") or {}).get("screenshots") or []):
@@ -545,14 +585,17 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
             elif isinstance(image, str):
                 screenshots.append(image)
     # 部分账号把截图放在顶层 gameImage
-    top_images = ((data.get("propertyDetail") or {}).get("gameImage") or {}).get("screenshots") or []
+    top_images = (detail.get("gameImage") or {}).get("screenshots") or []
     for image in top_images:
         value = image.get("url") if isinstance(image, dict) else image
         if value and value not in screenshots:
             screenshots.append(str(value))
 
     screenshots = [signed for url in screenshots if (signed := image_proxy.signed_url(url))]
+    properties = pairs("basePropertyPairs")
+    description = str(data.get("sub_title") or "")
     return FinderDetailOut(
+        collections=matching.collection_evidence(groups, properties, description),
         id=int(data["id"]),
         game=str(data.get("game_title") or ""),
         area=str(data.get("area") or ""),
@@ -561,10 +604,10 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
         status=str(data.get("status_desc") or ""),
         # 选号站详情接口无 game_nickname 字段；账号名与站点详情页/列表卡片一致，取 area + server。
         title=" ".join(part for part in (str(data.get("area") or ""), str(data.get("server") or "")) if part),
-        description=str(data.get("sub_title") or ""),
+        description=description,
         cover=image_proxy.signed_url(data.get("first_image") or data.get("image")),
         screenshots=screenshots[:9],
-        properties=pairs("basePropertyPairs"),
+        properties=properties,
         safety=pairs("safePropertyPairs"),
         listed_at=data.get("upper_at"),
         source_url=_detail_url(website_url, int(data["id"]), account_id),

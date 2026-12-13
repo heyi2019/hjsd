@@ -91,7 +91,8 @@ def test_ambiguous_alias_is_not_expanded_when_game_is_unknown():
     unknown_game_entries = glossary.scope_entries(entries, None)
     assert glossary.expand_term("龙王", unknown_game_entries) == ["龙王"]
     assert "孙悟空" in glossary.expand_term("猴子", unknown_game_entries)
-    assert "皮肤" in glossary.expand_term("全皮", unknown_game_entries)
+    assert glossary.expand_term("全皮", unknown_game_entries) == ["全皮", "全皮肤"]
+    assert "全皮 → 全皮肤" in glossary.prompt_hint(unknown_game_entries)
 
 
 def test_search_does_not_expand_ambiguous_alias_without_game(client, headers):
@@ -438,6 +439,32 @@ def test_ai_parse_preserves_skin_many_intent_when_model_returns_generic_skin():
     from unittest.mock import MagicMock
     from app.workbench.ai_finder import service
 
+    legacy = [{"alias": "全皮", "canonical": "皮肤", "game": ""}]
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['皮肤'])):
+        full = service.parse_with_ai(None, '王者荣耀全皮', legacy)
+    assert full.keywords == ['全皮肤']
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['英雄', '皮肤'])):
+        optional = service.parse_with_ai(None, '不要求全英雄和全皮', [])
+    assert optional.keywords == [] and optional.exclude_keywords == []
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['英雄', '皮肤'])):
+        mixed = service.parse_with_ai(None, '不要全皮，要全英雄', [])
+    assert mixed.keywords == ['全英雄'] and mixed.exclude_keywords == ['全皮肤']
+    for keywords in (['英雄', '皮肤'], ['全英雄全皮'], ['全皮全英雄号'], []):
+        with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=keywords)):
+            both = service.parse_with_ai(None, '王者全英雄全皮', [])
+        assert sorted(both.keywords) == ['全皮肤', '全英雄']
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['英雄'])):
+        negative = service.parse_with_ai(None, '不要全英雄', [])
+    assert negative.keywords == [] and negative.exclude_keywords == ['全英雄']
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=[])):
+        assert service.parse_with_ai(None, '必须全皮', []).keywords == ['必须:全皮肤']
+    heroes = [{"alias": "猴子", "canonical": "孙悟空", "type": "hero"}]
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=['孙悟空全皮'])):
+        assert service.parse_with_ai(None, '孙悟空全皮', heroes).keywords == ['孙悟空全皮']
+    with patch.object(service, '_call_llm_json', return_value=FinderFilters(keywords=[])):
+        excluded = service.parse_with_ai(None, '王者不要全皮肤', legacy)
+    assert excluded.keywords == [] and excluded.exclude_keywords == ['全皮肤']
+
     parsed = FinderFilters(game="王者荣耀", keywords=["皮肤"])
     with patch.object(service, '_call_llm_json', return_value=parsed):
         result = service.parse_with_ai(None, '王者荣耀皮肤多', [])
@@ -479,6 +506,35 @@ def test_qualitative_skin_request_stays_unverified_without_fixed_threshold():
 def test_explicit_skin_count_compares_actual_quantity():
     from app.workbench.ai_finder import service
     from app.workbench.ai_finder.matching import matches, rank_key, requirement_match
+
+    legacy = [{"alias": "全皮", "canonical": "皮肤", "game": ""}]
+    both = FinderFilters(keywords=['全英雄', '全皮肤'])
+    assert requirement_match({'title': '全英雄全皮'}, both, True)[1] == both.keywords
+    complete = {'title': '全英雄全皮', 'price': '3000'}
+    partial = {'title': '全英雄 600皮肤', 'price': '2000'}
+    unknown = {'title': '120英雄 600皮肤', 'price': '1000'}
+    assert rank_key(complete, both, True) < rank_key(partial, both, True) < rank_key(unknown, both, True)
+    assert requirement_match({'title': '全皮 120英雄'}, both, True)[3] == ['全英雄']
+    assert requirement_match({'title': '限免全英雄'}, both, True)[1] == []
+    assert requirement_match({'title': '至少120英雄'}, both, True)[3] == both.keywords
+    assert not matches({'title': '全皮 非全英雄'}, both)
+    assert not matches({'title': '差一个全英雄 全皮'}, both)
+    assert not matches({'title': '英雄不全 全皮'}, both)
+    assert requirement_match({'title': '全英雄限免'}, both, True)[1] == []
+    assert not matches({'title': '英雄全齐'}, FinderFilters(exclude_keywords=['全英雄']))
+
+    full = FinderFilters(keywords=['全皮'])
+    for title in ('影全皮/空空儿全皮', '【英雄全皮】：刘禅', '全皮瑶-小魔方', '少司缘全皮，戈娅全皮'):
+        assert requirement_match({'title': title}, full, True, legacy)[3] == ['全皮']
+        assert matches({'title': title}, FinderFilters(exclude_keywords=['全皮']), legacy)
+    for title in ('安卓QQ 全皮', '【全皮号】', '全皮全英雄', '王者荣耀全皮肤账号', '全账号全皮'):
+        assert requirement_match({'title': title}, full, True, legacy)[1] == ['全皮']
+    assert requirement_match({'title': '王者全皮肤'}, full, True, legacy)[1] == ['全皮']
+    assert requirement_match({'title': '皮肤数: 780'}, full, True, legacy)[3] == ['全皮']
+    assert not matches({'title': '非全皮 700皮肤'}, full, legacy)
+    assert not matches({'title': '差一款全皮'}, full, legacy)
+    assert matches({'title': '全皮号'}, FinderFilters(keywords=['全皮肤']))
+    assert matches({'title': '非全皮'}, FinderFilters(exclude_keywords=['全皮肤']))
 
     filters = FinderFilters(game='王者荣耀', keywords=['皮肤至少500个'])
     assert matches({'title': '500皮肤'}, filters)
@@ -543,6 +599,17 @@ def test_search_returns_reported_skin_count_without_claiming_vague_match(client,
     item, = response.json()['items']
     assert item['skin_count'] == 499
     assert item['match_score'] is None and item['unverified_conditions'] == ['皮肤多']
+    with patch.object(service.client, 'call_api', side_effect=upstream), patch.object(service, 'parse_with_ai', return_value=None):
+        fallback = client.post('/api/ai-finder/search', headers=headers, json={'requirement': '王者全皮'})
+        combined = client.post('/api/ai-finder/search', headers=headers, json={'requirement': '王者全英雄全皮号'})
+        budget = client.post('/api/ai-finder/search', headers=headers, json={'requirement': '王者安卓QQ 3000以内 全英雄，不要求全皮'})
+    filters = budget.json()['filters']
+    assert filters['platform'] == '安卓QQ' and filters['price_max'] == 3000
+    assert filters['keywords'] == ['全英雄'] and filters['exclude_keywords'] == []
+    assert sorted(combined.json()['filters']['keywords']) == ['全皮肤', '全英雄']
+    assert fallback.status_code == 200, fallback.text
+    assert fallback.json()['filters']['keywords'] == ['全皮肤']
+    assert fallback.json()['items'][0]['unverified_conditions'] == ['全皮肤']
 
 
 def test_search_uses_subtitle_for_platform_and_region_consistently():

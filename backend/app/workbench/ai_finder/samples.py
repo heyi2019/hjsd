@@ -10,13 +10,13 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.options import OptionSet
 from app.shared.audit import record_audit
 from app.shared.fixed_option_codes import AI_FINDER_SAMPLES_CODE as CODE
+from app.workbench.ai_finder.option_store import ensure_locked, lock_existing
 from app.workbench.ai_finder.schemas import FinderFilters
 
 MAX_SAMPLES = 500
@@ -82,11 +82,8 @@ def load(db: Session) -> list[dict]:
 
 def _locked(db: Session, actor: str, *, create: bool = False) -> OptionSet:
     if create:
-        db.execute(insert(OptionSet).values(code=CODE, label="AI 找号识别样本", group="SYSTEM",
-                   editable=False, options=[], created_by=actor, updated_by=actor)
-                   .on_conflict_do_nothing(index_elements=["code"]))
-    row = db.scalar(select(OptionSet).where(OptionSet.code == CODE)
-                    .with_for_update().execution_options(populate_existing=True))
+        return ensure_locked(db, CODE, "AI 找号识别样本", actor)
+    row = lock_existing(db, CODE)
     if row is None:
         raise NotFound("样本不存在")
     return row

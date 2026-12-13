@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { aiFinderApi, type AiFinderGlossaryCandidate, type AiFinderGlossaryEntry } from "../../shared/api/aiFinder.api";
 import { getBackendVersion } from "../../shared/api/client";
 import type { GameTypeOption } from "../../shared/api/types/org";
+import { AI_FINDER_TRAINING_TYPES } from "../../shared/lib/labels";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useGameReferences } from "../../shared/hooks/useGameReferences";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
@@ -15,12 +16,6 @@ import "./AiFinderGlossaryPanel.css";
 type Row = AiFinderGlossaryEntry & { key: string };
 type Draft = AiFinderGlossaryEntry;
 const EMPTY_DRAFT: Draft = { alias: "", canonical: "", game: "", type: "item", hero: "" };
-const TYPE_OPTIONS = [
-  { value: "game", label: "游戏" },
-  { value: "hero", label: "英雄" },
-  { value: "skin", label: "皮肤" },
-  { value: "item", label: "道具" },
-];
 const ALL_GAMES = "__all__";
 const ALL_TYPES = "__all__";
 const ALL_SUBJECT = "__all_subject__";
@@ -95,7 +90,7 @@ export function AiFinderGlossaryPanel() {
       })
       .map((row) => ({
         value: subjectValue(row.type, row.canonical),
-        label: `${TYPE_OPTIONS.find((item) => item.value === row.type)?.label ?? row.type}·${row.canonical}`,
+        label: `${AI_FINDER_TRAINING_TYPES.find((item) => item.value === row.type)?.label ?? row.type}·${row.canonical}`,
       }));
   }, [gameScopedRows]);
 
@@ -300,7 +295,7 @@ export function AiFinderGlossaryPanel() {
           disabled={!heroSelected} options={[{ value: ALL_SKIN, label: "全部皮肤" }, ...skinOptions]}
           aria-label="按皮肤筛选" />
         <Select className="ai-glossary__type-filter" value={typeFilter} onChange={setTypeFilter}
-          options={[{ value: ALL_TYPES, label: "全部分组" }, ...TYPE_OPTIONS]} aria-label="按分组筛选" />
+          options={[{ value: ALL_TYPES, label: "全部分组" }, ...AI_FINDER_TRAINING_TYPES]} aria-label="按分组筛选" />
         <Typography.Text type="secondary">共 {visibleRows.length} 条</Typography.Text>
       </div>
 
@@ -317,7 +312,7 @@ export function AiFinderGlossaryPanel() {
             placeholder="游戏类型" aria-label="游戏类型" />
         </Form.Item>
         <Form.Item label="分组" name="type">
-          <Select className="ai-glossary__draft-type" options={TYPE_OPTIONS} aria-label="分组" />
+          <Select className="ai-glossary__draft-type" options={AI_FINDER_TRAINING_TYPES} aria-label="分组" />
         </Form.Item>
         {watchedType === "skin" && <Form.Item label="所属英雄" name="hero">
           <Input className="ai-glossary__draft-hero" placeholder="所属英雄，如：瑶" aria-label="所属英雄" />
@@ -337,7 +332,7 @@ export function AiFinderGlossaryPanel() {
           { title: "训练词", dataIndex: "alias", width: 140 },
           { title: "标准词", dataIndex: "canonical", width: 180 },
           { title: "游戏类型", dataIndex: "game", width: 160, render: (value: string) => value || "通用" },
-          { title: "分组", dataIndex: "type", width: 100, render: (value: string) => TYPE_OPTIONS.find((item) => item.value === value)?.label ?? (value === "term" ? "通用词" : value) },
+          { title: "分组", dataIndex: "type", width: 100, render: (value: string) => AI_FINDER_TRAINING_TYPES.find((item) => item.value === value)?.label ?? (value === "term" ? "通用词" : value) },
           { title: "所属英雄", dataIndex: "hero", width: 120, render: (value: string) => value || "-" },
           {
             title: "操作", key: "actions", width: 180,

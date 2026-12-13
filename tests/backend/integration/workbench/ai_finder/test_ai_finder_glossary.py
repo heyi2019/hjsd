@@ -28,6 +28,29 @@ def test_parse_and_search_use_confirmed_filters(client, headers):
     assert result.json()['filters']['keywords'] == ['天鹅']
     assert result.json()['matched'] == 1
 
+    with patch.object(service.client, "call_api", side_effect=[
+        {"data": {"list": [{"id": 1, "title": "王者荣耀"}]}},
+        {"data": {"list": []}},
+    ]) as calls, patch.object(service.glossary, "load", return_value=[]):
+        filters, *_ = service.search(None, "全皮", "https://yxjyzh.com/#/game/nnOv?id=1", 10,
+                                     FinderFilters(keywords=["全皮"]))
+        assert filters.game == "王者荣耀"
+        assert calls.call_args.args[1]["game_id"] == "1"
+
+    import ssl
+    from urllib.error import URLError
+    from app.workbench.ai_finder import macos_transport
+    with patch("urllib.request.build_opener") as opener, patch.object(macos_transport.sys, "platform", "darwin"), \
+         patch.object(macos_transport.socket, "gethostbyname", return_value="198.18.0.79"), \
+         patch.object(macos_transport, "read_public_query", return_value=b'{"data":{"list":[]}}') as retry:
+        opener.return_value.open.side_effect = URLError(ssl.SSLEOFError())
+        assert service.client.call_api("/api/misc/home/game", {})["data"]["list"] == []
+        retry.assert_called_once()
+        opener.return_value.open.side_effect = URLError(ssl.SSLCertVerificationError())
+        with pytest.raises(service.client.FinderUpstreamError):
+            service.client.call_api("/api/misc/home/game", {})
+        retry.assert_called_once()
+
 
 def test_search_does_not_recommend_other_games_when_game_is_unknown(client, headers):
     from app.workbench.ai_finder import service

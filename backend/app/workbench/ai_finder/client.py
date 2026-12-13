@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import socket
+import http.client
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
+
+from . import macos_transport
 
 SIGN_OS = "webapp"
 SIGN_VERSION = "2.10.11"
@@ -88,11 +91,18 @@ def call_api(path: str, params: dict, api_origin: str = DEFAULT_API_ORIGIN) -> d
     # socks5）对该域名的 TLS 握手会 EOF；且代理环境不应决定业务接口的可用性。
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
-            raw = response.read(MAX_RESPONSE_BYTES)
+        try:
+            with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+                raw = response.read(MAX_RESPONSE_BYTES)
+        except OSError as error:
+            if not macos_transport.eligible(request, error):
+                raise
+            raw = macos_transport.read_public_query(request, MAX_RESPONSE_BYTES)
         data = json.loads(raw)
-    except (urllib.error.HTTPError, urllib.error.URLError, socket.timeout, TimeoutError, OSError) as error:
-        raise FinderUpstreamError(f"选号站连接失败：{error}") from None
+    except urllib.error.HTTPError as error:
+        raise FinderUpstreamError(f"选号站返回 HTTP {error.code}，请稍后重试") from None
+    except (OSError, http.client.HTTPException, subprocess.SubprocessError):
+        raise FinderUpstreamError("连接中断，请检查网络或代理设置后重试") from None
     except (ValueError, UnicodeError):
         raise FinderUpstreamError("选号站返回的数据异常，请稍后重试") from None
     if not isinstance(data, dict):

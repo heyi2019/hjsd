@@ -517,6 +517,15 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
     games_payload = client.call_api("/api/misc/home/game", {"account_id": account_id})
     games = list((games_payload.get("data") or {}).get("list") or [])
     game_id = _resolve_game_id(games, filters.game)
+    if not (filters.game or "").strip():
+        url = urllib.parse.urlsplit(website_url or "")
+        query = url.fragment.partition("?")[2] or url.query
+        configured = urllib.parse.parse_qs(query).get("id", [])
+        if len(configured) == 1 and configured[0].isascii() and configured[0].isdigit():
+            game = next((item for item in games if str(item.get("id")) == configured[0]), None)
+            if game and game.get("title"):
+                game_id = int(configured[0])
+                filters = filters.model_copy(update={"game": game["title"]})
     if filters.game and filters.game.strip() and game_id is None:
         message = f"无法确认游戏“{filters.game}”，名称可能不存在或对应多个游戏，请修改后重试"
         return filters, [], 0, 0, ai_parsed, f"{notice}；{message}" if notice else message
@@ -536,6 +545,10 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
         if game_id is not None:
             params["game_id"] = str(game_id)
         payload = client.call_api("/api/account/goods/lists", params)
+        if payload.get("success") is False or payload.get("status") not in (None, 0, "0"):
+            if game_id is None and str(payload.get("status")) == "131100120":
+                return filters, [], 0, 0, ai_parsed, "请在找号要求中填写游戏名称，或在修改条件中选择游戏。"
+            raise client.FinderUpstreamError("选号站未能返回商品列表，请稍后重试")
         batch = list((payload.get("data") or {}).get("list") or [])
         scanned += len(batch)
         raw_items.extend(item for item in batch if matching.matches(item, match_filters, entries))

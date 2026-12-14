@@ -1,4 +1,7 @@
 .operations-desktop .ant-card h3 { font: var(--font-card-title); }
+.operations-desktop .report-data-center .ui-stat-row:has(+ .desktop-visuals) {
+  margin-bottom: 0;
+}
 .operations-desktop .report-data-center :is(.ui-entry-card__title, .ui-stat__label) {
   font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
 }

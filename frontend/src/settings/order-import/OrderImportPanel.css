@@ -18,7 +18,13 @@
 }
 .order-import-mapping-row { display: contents; }
 
+/* 行编辑弹窗限定 680px，按正文实际可用宽度在两列和单列之间切换。 */
+.ant-modal-content:has(.desktop-overlay-icon) .ant-modal-body:has(.order-import-edit) {
+  container-type: inline-size;
+}
 .ant-modal-content:has(.desktop-overlay-icon) .order-import-edit {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  @container (max-width: 520px) { grid-template-columns: minmax(0, 1fr); }
   gap: var(--space-4);
   padding-block: var(--space-2);
 }

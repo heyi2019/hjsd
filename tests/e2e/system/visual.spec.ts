@@ -1183,9 +1183,9 @@ test.describe("UI visual baseline", () => {
 
   test("回收页响应式表单：五种视口下弹窗可用且不溢出", async ({ page }) => {
     for (const { columns, ...viewport } of [
-      { width: 1920, height: 1080, columns: 2 },
-      { width: 1440, height: 900, columns: 2 },
-      { width: 900, height: 900, columns: 2 },
+      { width: 1920, height: 1080, columns: 4 },
+      { width: 1440, height: 900, columns: 4 },
+      { width: 900, height: 900, columns: 3 },
       // 768 是 max-width:767px 规则的上边界，覆盖 641–960 横栏区间与 767 断点的过渡带。
       { width: 768, height: 900, columns: 2 },
       { width: 390, height: 844, columns: 1 },
@@ -1206,6 +1206,18 @@ test.describe("UI visual baseline", () => {
       expect(passwordWidth).toBeGreaterThanOrEqual(viewport.width <= 900 ? 110 : 140);
       expect(await accountFieldColumns(modal), `账号字段列数（视口 ${viewport.width}px）`).toBe(columns);
       if (viewport.width > 640) {
+        const geometry = await form.evaluate((node) => {
+          const item = (id: string) => node.querySelector("#" + id)!.closest(".ant-form-item")!;
+          const width = (id: string) => item(id).querySelector(".ant-form-item-control")!.getBoundingClientRect().width;
+          return {
+            widths: ["game_type", "channel_region", "recovery_price", "payment_pool_id"].map(width),
+            channelHeight: item("channel_region").querySelector("label")!.getBoundingClientRect().height,
+            noteWidth: width("game_account_note"),
+          };
+        });
+        expect(Math.max(...geometry.widths) - Math.min(...geometry.widths)).toBeLessThanOrEqual(1);
+        expect(geometry.channelHeight).toBeLessThanOrEqual(36);
+        expect(geometry.noteWidth).toBeGreaterThan(geometry.widths[0]);
         const footer = modal.locator(".ant-modal-footer");
         const cancel = await footer.getByRole("button", { name: "取消" }).boundingBox();
         const create = await footer.getByRole("button", { name: "创建订单" }).boundingBox();
@@ -1288,8 +1300,8 @@ test.describe("UI visual baseline", () => {
     await expect
       .poll(() => modal.evaluate((node) => (node as HTMLElement).offsetWidth), { timeout: 8000 })
       .toBeGreaterThan(1000);
-    // 回收建单的分区上下排列；账号字段按弹窗容器宽度在 520px 降为单列。
-    for (const [targetWidth, expectCols] of [[1120, 2], [640, 2], [520, 1]] as const) {
+    // 分区保持上下排列，账号字段随分区内容宽度依次显示四、三、二、一列。
+    for (const [targetWidth, expectCols] of [[1150, 4], [930, 3], [640, 2], [520, 1]] as const) {
       const handle = page.locator(".resizable-modal__resize-handle--se");
       // 全量负载下 headless 偶发把 pointerdown 落在 18px 角手柄「外侧」，退化成移动弹窗
       // （width 保持初始 1200），导致缩放断言失败。故最多重试 2 次：每次先等手柄几何稳定、
@@ -1307,7 +1319,7 @@ test.describe("UI visual baseline", () => {
           y: point.y - 200,
         }, 16);
         const afterWidth = await modal.evaluate((node) => (node as HTMLElement).offsetWidth);
-        resized = afterWidth < beforeWidth - 50;
+        resized = Math.abs(afterWidth - targetWidth) < 20;
       }
       expect(resized, "SE 角缩放未生效（width 未减小，疑似 pointerdown 未命中角手柄）").toBe(true);
       // 强信号：缩放后列数必须回落到该容器宽度对应的档位。

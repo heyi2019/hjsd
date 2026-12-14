@@ -154,7 +154,24 @@ class FinanceOverviewPoolOut(BaseModel):
     available: Decimal
 
 
+class FinancePeriodOut(BaseModel):
+    start: date
+    end: date
+    as_of: date
+    opening: Decimal
+    inflow: Decimal
+    outflow: Decimal
+    net: Decimal
+    transfer_in: Decimal
+    transfer_out: Decimal
+
+
 class FinanceOverviewOut(BaseModel):
+    period: FinancePeriodOut
+    open_count: int
+    open_difference: Decimal
+    inventory_occupied: Decimal
+    deposit_overlap: Decimal
     items: list[FinanceOverviewPoolOut]
     available: Decimal
     deposit_held: Decimal

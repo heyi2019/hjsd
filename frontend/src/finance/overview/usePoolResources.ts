@@ -26,7 +26,14 @@ export function usePoolResources(active = true) {
     setFundsError(null);
     try {
       const result = await poolsApi.overview();
-      if (!result || !Array.isArray(result.items) || ![result.available, result.deposit_held, result.in_transit_cost, result.total_funds].every(isDecimalString)
+      const period = result?.period;
+      if (!result || !Array.isArray(result.items) || !period
+        || ![period.start, period.end, period.as_of].every(day => /^\d{4}-\d{2}-\d{2}$/.test(day))
+        || period.start > period.as_of || period.as_of > period.end
+        || !Number.isSafeInteger(result.open_count) || result.open_count < 0
+        || ![result.available, result.deposit_held, result.in_transit_cost, result.total_funds,
+          result.inventory_occupied, result.deposit_overlap, result.open_difference,
+          period.opening, period.inflow, period.outflow, period.net, period.transfer_in, period.transfer_out].every(isDecimalString)
         || new Set(result.items.map((item) => item?.pool_id)).size !== result.items.length
         || !result.items.every((item) => item && Number.isSafeInteger(item.pool_id) && item.pool_id > 0
           && typeof item.pool_code === "string" && item.pool_code.trim() !== ""

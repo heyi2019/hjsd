@@ -2,7 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, vi } from "vitest";
 import { within } from "@testing-library/react";
 import { resolveMock } from "@fixtures/mock-api";
-import { cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtures/api-responses";
+import { overviewMetrics, cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtures/api-responses";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
@@ -77,7 +77,7 @@ beforeEach(() => {
       return { ...item, pool_name: pool.name, pool_type: pool.pool_type, status: pool.status,
         is_default: pool.is_default ?? false, note: pool.note ?? null };
     }), available: result.totals.available, deposit_held: result.totals.deposit_held,
-    in_transit_cost: "0.00", total_funds: result.totals.cash_balance };
+    ...overviewMetrics("0.00"), in_transit_cost: "0.00", total_funds: result.totals.cash_balance };
   });
   vi.mocked(counterpartiesApi.options).mockResolvedValue([{ id: 99, counterparty_no: "CP0016", display_name: "合作平台" }]);
   resolveMock(vi.mocked(depositRows), deposits);

@@ -1,30 +1,59 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { MetricBars, MetricRing } from "../../shared/ui/MetricCharts";
 /** 资金账户总览 Tab：各资金池余额与收支汇总。 */
-import { Card } from "antd";
+import { Card, Flex } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { POOL_STATUS_LABEL } from "../../shared/lib/labels";
-import { formatHundredths, hundredths } from "../../shared/lib/money";
+import { money } from "../../shared/lib/format";
 import type { FinanceOverview, Pool } from "../../shared/api/types/finance";
 
-function FundsComposition({ overview }: { overview: FinanceOverview }) {
-  const { total_funds, available, deposit_held, in_transit_cost } = overview;
-  const [total, cash, held, cost] = [total_funds, available, deposit_held, in_transit_cost]
-    .map(value => typeof value === "string" ? hundredths(value) : null);
-  if (total == null || cash == null || held == null || cost == null) return null;
-  // 以服务端已扣重的资金总额切分扇区，保留押金全额。原始在途成本仍展示在顶部。
-  const transit = total - cash - held;
-  const overlap = cost - transit;
-  return <MetricRing title="资金构成" total={total_funds} caption="资金总额（元）" money items={[
+function FundsComposition({ overview, mobile = false }: { overview: FinanceOverview; mobile?: boolean }) {
+  const { total_funds, available, deposit_held, inventory_occupied, deposit_overlap, in_transit_cost } = overview;
+  const items = [
     { label: "可用余额", value: available },
-    { label: "在途成本", value: formatHundredths(transit) },
+    { label: "库存占用", value: inventory_occupied },
     { label: "押金占用", value: deposit_held },
-  ]}>
-    {overlap > 0n && <p className="muted">图中在途成本已剔除重复计入的押金 {formatHundredths(overlap)} 元。</p>}
+  ];
+  const note = Number(deposit_overlap) > 0 && <p className="muted">
+    在途成本 {money(in_transit_cost)} 元，库存占用已剔除重复计入的押金 {money(deposit_overlap)} 元。
+  </p>;
+  if (mobile) {
+    const shares = Number(total_funds) > 0 && items.every(item => Number(item.value) >= 0);
+    return <>
+      <p className="muted">{shares ? items.map(item =>
+        item.label + " " + (Number(item.value) / Number(total_funds) * 100).toFixed(1) + "%"
+      ).join(" · ") : "资金总额为零或含负数，仅展示金额"}</p>
+      {note}
+    </>;
+  }
+  return <MetricRing title="资金构成" total={total_funds} caption="资金总额（元）" money items={items}>
+    {note}
   </MetricRing>;
+}
+
+function PeriodSummary({ overview }: { overview: FinanceOverview }) {
+  const { period, open_count, open_difference } = overview;
+  return <section aria-label="本期资金变化">
+    <Flex vertical gap="small">
+      <h3 className="ui-card-heading">本期资金变化</h3>
+      <p className="muted">{period.start} 至 {period.end} · 统计至 {period.as_of} · 收支不含内部划转</p>
+      <StatRow illustrations={["wallet", "coins", "list", "chart"]} items={[
+        { label: "期初余额", amount: period.opening },
+        { label: "本期流入", amount: period.inflow },
+        { label: "本期流出", amount: period.outflow },
+        { label: "本期净流入", amount: period.net },
+      ]} />
+      <Flex wrap gap="middle">
+        <strong>本期内部划转</strong>
+        <span>转入 <MoneyText value={period.transfer_in} /> 元</span>
+        <span>转出 <MoneyText value={period.transfer_out} /> 元</span>
+      </Flex>
+      <p><strong>累计待核销对账差异</strong>　{open_count} 笔{open_count > 0 && <>，逐笔绝对值合计 <MoneyText value={open_difference} strong /> 元</>}</p>
+    </Flex>
+  </section>;
 }
 
 export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
@@ -53,7 +82,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
           { label: "资金总额", amount: overview?.total_funds ?? unavailable },
           { label: "可用余额合计", amount: totalAvailable },
           { label: "押金占用", amount: totalDeposit },
-          { label: "在途成本", amount: overview?.in_transit_cost ?? unavailable },
+          { label: "库存占用", amount: overview?.inventory_occupied ?? unavailable },
         ]}
       />
   );
@@ -72,7 +101,14 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
         </PermissionButton>
       }
     >
-      {mobile && stats}
+      <Flex vertical gap="small">
+        {mobile && stats}
+        {overview && <>
+          {mobile && <FundsComposition overview={overview} mobile />}
+          <PeriodSummary overview={overview} />
+        </>}
+        <p className="muted">各账户收入、支出累计至今天，含内部划转。</p>
+      </Flex>
       <DataTable<Pool>
         className="finance-overview-records"
         h5Summary={["pool_code", "status", "available", "deposit_held", "income", "expense"]}

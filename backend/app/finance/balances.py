@@ -19,17 +19,28 @@ from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.order_amounts import business_cashflow_filter
 
 
-def cashflow_totals_query(pool_ids, *, as_of: date | None = None):
+def cashflow_totals_query(pool_ids, *, as_of: date | None = None, period_start: date | None = None):
     """按账户聚合业务流水；余额与总览共用此查询口径。"""
-    def amount(direction: str, source: str | None = None):
+    def amount(direction: str, source: str | None = None, *, since: date | None = None):
         condition = Cashflow.direction == direction
+        if since is not None:
+            condition = condition & (Cashflow.occurred_on >= since)
         if source is not None:
             condition = condition & (Cashflow.source_type == source)
         return func.coalesce(func.sum(case((condition, Cashflow.amount), else_=0)), 0)
 
+    period_columns = []
+    if period_start is not None:
+        # 同一组有效流水按发生日切出本期，划转为其中项。
+        for direction, name in ((Direction.IN.value, "income"), (Direction.OUT.value, "expense")):
+            for source, prefix in ((None, "period"), (CashflowSourceType.TRANSFER.value, "transfer_period")):
+                period_columns.append(
+                    amount(direction, source, since=period_start).label(f"{prefix}_{name}")
+                )
     return (
         select(
             Cashflow.pool_id.label("pool_id"),
+            *period_columns,
             amount(Direction.IN.value).label("income"),
             amount(Direction.OUT.value).label("expense"),
             amount(Direction.IN.value, CashflowSourceType.TRANSFER.value).label("transfer_in"),

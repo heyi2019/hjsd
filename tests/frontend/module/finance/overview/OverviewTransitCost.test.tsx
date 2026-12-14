@@ -1,10 +1,11 @@
+import { overviewMetrics } from "@fixtures/api-responses";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { usePoolResources } from "@/finance/overview/usePoolResources";
 import { poolsApi } from "@/shared/api/pools.api";
 
 vi.mock("@/shared/api/pools.api", () => ({ poolsApi: { overview: vi.fn() } }));
-const summary = { items: [], available: "1100.10", deposit_held: "200.20", in_transit_cost: "1234.50", total_funds: "2534.80" };
+const summary = { items: [], available: "1100.10", deposit_held: "200.20", ...overviewMetrics("1234.50"), in_transit_cost: "1234.50", total_funds: "2534.80" };
 
 describe("资金总览汇总", () => {
   it("显示服务端统一返回的各项金额", async () => {

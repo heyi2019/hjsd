@@ -34,6 +34,21 @@ export interface FinanceOverviewItem extends PoolBalance {
 }
 
 export interface FinanceOverview {
+  period: {
+    start: string;
+    end: string;
+    as_of: string;
+    opening: string;
+    inflow: string;
+    outflow: string;
+    net: string;
+    transfer_in: string;
+    transfer_out: string;
+  };
+  inventory_occupied: string;
+  deposit_overlap: string;
+  open_count: number;
+  open_difference: string;
   items: FinanceOverviewItem[];
   available: string;
   deposit_held: string;

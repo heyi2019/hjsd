@@ -260,6 +260,7 @@ def test_deposit_held_uses_today_cutoff_for_accounts_and_overview(seeded_client,
     assert balances["totals"]["deposit_held"] == overview["deposit_held"] == "240.00"
     # 在库的押金 40 已含在成本 340 中，资金总额为 440 + 240 + 340 − 40。
     assert (overview["in_transit_cost"], overview["total_funds"]) == ("340.00", "980.00")
+    assert (overview["inventory_occupied"], overview["deposit_overlap"]) == ("300.00", "40.00")
 
     return_deposit(seeded_db, linked.id, amount="30", released_on=tomorrow, actor="pytest")
     after = get("/api/finance/overview")
@@ -368,3 +369,46 @@ def test_finance_overview_transfer_matches_balances_and_visible_scope(seeded_cli
     visible = limited_response.json()
     assert [item["pool_id"] for item in visible["items"]] == [source.id]
     assert visible["available"] == visible["total_funds"] == "875.00"
+
+
+def test_overview_configured_period_and_open_differences(seeded_client, seeded_db, headers, monkeypatch):
+    """自定义跨月当期只统计截至今天的流水，内部划转单列，未核销差异不抵消。"""
+    from app.domain.options import OptionSet
+    from app.domain.trade_models.cashflow import Reconciliation
+    from app.finance.transfers.transfer_create import create_transfer
+    from app.operations import finance_overview
+
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 12, 15)
+
+    monkeypatch.setattr(finance_overview, "date", FixedDate)
+    config = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_PERIOD"))
+    if config is None:
+        config = OptionSet(code="BUSINESS_PERIOD", label="当期设置", group="BUSINESS", editable=False,
+                           created_by="pytest", updated_by="pytest")
+        seeded_db.add(config)
+    config.options = [{"value": "start_day", "label": "21"}]
+    source, target = seeded_db.scalars(select(Pool).order_by(Pool.id).limit(2))
+    for day, direction, amount in [
+        (date(2026, 11, 20), "IN", "500"), (date(2026, 11, 21), "IN", "120.10"),
+        (date(2026, 12, 15), "OUT", "30"), (date(2026, 12, 16), "IN", "90"),
+    ]:
+        create_cashflow(seeded_db, pool_id=source.id, occurred_on=day, direction=direction,
+                        category="OPERATING", amount=Decimal(amount), actor="pytest")
+    create_transfer(seeded_db, source_pool_id=source.id, target_pool_id=target.id,
+                    amount="45", occurred_on=date(2026, 12, 1), actor="pytest")
+    for day, difference, status in [(1, 10, "OPEN"), (2, -6, "OPEN"), (3, 2, "RESOLVED"), (16, 3, "OPEN")]:
+        seeded_db.add(Reconciliation(pool_id=source.id, reconciled_on=date(2026, 12, day),
+                                     account_label=source.name, status=status, system_balance=Decimal(100),
+                                     statement_balance=Decimal(100 + difference), difference=Decimal(difference),
+                                     created_by="pytest", updated_by="pytest"))
+    seeded_db.commit()
+    data = seeded_client.get("/api/finance/overview", headers=headers).json()
+    assert data["period"] == {
+        "start": "2026-11-21", "end": "2026-12-20", "as_of": "2026-12-15",
+        "opening": "500.00", "inflow": "120.10", "outflow": "30.00", "net": "90.10",
+        "transfer_in": "45.00", "transfer_out": "45.00",
+    }
+    assert (data["available"], data["open_count"], data["open_difference"]) == ("590.10", 2, "16.00")

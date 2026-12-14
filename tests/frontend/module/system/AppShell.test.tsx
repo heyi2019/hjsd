@@ -48,7 +48,7 @@ vi.mock("@/shared/api/transfers.api");
 // 导航测试不覆盖后台库存预取；闲时动态导入可能在本文件卸载后才完成。
 vi.mock("@/shared/prefetch/businessData", () => ({ prefetchBusinessData: vi.fn() }));
 import { renderApp } from "@fixtures/render";
-import { cashflowPage, customerSummary, workbenchSummary, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse, reportResponse } from "@fixtures/api-responses";
+import { overviewMetrics, cashflowPage, customerSummary, workbenchSummary, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse, reportResponse } from "@fixtures/api-responses";
 import { AppShell } from "@/app/AppShell";
 import { navigation } from "@/app/navigation";
 import { MemoryRouter } from "react-router-dom";
@@ -216,7 +216,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     await waitFor(() => expect(poolsApi.overview).toHaveBeenCalled(), { timeout: 15_000 });
     expect(await screen.findByRole("columnheader", { name: "资金账户" }, { timeout: 15_000 })).toBeVisible();
     expect(screen.getByRole("status", { name: "正在加载数据" })).toBeVisible();
-    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", in_transit_cost: "0", total_funds: "0" }); await pending; });
+    await act(async () => { finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), in_transit_cost: "0", total_funds: "0" }); await pending; });
   });
 
   it("资金明细等待周期配置时显示表头和加载状态", async () => {

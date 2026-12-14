@@ -65,6 +65,20 @@ async function waitStableGeometry(locator: Locator) {
     .toBe(true);
 }
 
+// 窄窗中标签与输入框可共享两条网格轨道。按同一行可见的完整字段计列，忽略独占一行的备注。
+function accountFieldColumns(modal: Locator) {
+  return modal.locator(".account-section > .business-registration-section__fields").evaluate((section) => {
+    const rows = new Map<number, number>();
+    for (const field of section.querySelectorAll(":scope > .ant-form-item")) {
+      const { top, width, height } = field.getBoundingClientRect();
+      if (!width || !height) continue;
+      const row = Math.round(top);
+      rows.set(row, (rows.get(row) ?? 0) + 1);
+    }
+    return Math.max(0, ...rows.values());
+  });
+}
+
 /**
  * 逐帧拖拽：headless Chrome 会把 mousemove 合并进 rAF，全量套件负载下帧率下降，
  * 即便 steps 拆分也可能被合并丢帧，拖拽位移随机缩水（实测 +120px 只生效 78px）。
@@ -1086,12 +1100,12 @@ test.describe("UI visual baseline", () => {
 
       await main.getByRole("link", { name: "配置中心", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings\/config-center$/);
-      await expect(main.getByRole("link", { name: "业务提醒", exact: true })).toBeHidden();
-      await main.getByRole("link", { name: "业务规则", exact: true }).tap();
-      await expect(page).toHaveURL(/#\/settings\/config-center\/business$/);
+      await expect(main.getByRole("link", { name: "消息通知", exact: true })).toBeHidden();
+      await main.getByRole("link", { name: "工作台与偏好", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings\/config-center\/preferences$/);
       await expect(main.getByRole("button", { name: "保存配置", exact: true })).toBeHidden();
-      await main.getByRole("link", { name: "业务提醒", exact: true }).tap();
-      await expect(page).toHaveURL(/#\/settings\/config-center\/business\/business-reminders$/);
+      await main.getByRole("link", { name: "消息通知", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings\/config-center\/preferences\/business-reminders$/);
       await main.getByRole("button", { name: "编辑", exact: true }).tap();
       await expect(main.getByRole("button", { name: "保存配置", exact: true })).toBeVisible();
       await page.setViewportSize({ width: 844, height: 390 });
@@ -1099,8 +1113,8 @@ test.describe("UI visual baseline", () => {
       await main.getByRole("button", { name: "编辑", exact: true }).tap();
       await expect(main.getByRole("button", { name: "保存配置", exact: true })).toBeVisible();
       await expect(nav).toBeHidden();
-      await main.getByRole("button", { name: "返回业务规则", exact: true }).tap();
-      await expect(page).toHaveURL(/#\/settings\/config-center\/business$/);
+      await main.getByRole("button", { name: "返回工作台与偏好", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/settings\/config-center\/preferences$/);
       await main.getByRole("button", { name: "返回配置中心", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings\/config-center$/);
       await main.getByRole("button", { name: "返回设置", exact: true }).tap();
@@ -1168,13 +1182,13 @@ test.describe("UI visual baseline", () => {
   });
 
   test("回收页响应式表单：五种视口下弹窗可用且不溢出", async ({ page }) => {
-    for (const viewport of [
-      { width: 1920, height: 1080 },
-      { width: 1440, height: 900 },
-      { width: 900, height: 900 },
+    for (const { columns, ...viewport } of [
+      { width: 1920, height: 1080, columns: 2 },
+      { width: 1440, height: 900, columns: 2 },
+      { width: 900, height: 900, columns: 2 },
       // 768 是 max-width:767px 规则的上边界，覆盖 641–960 横栏区间与 767 断点的过渡带。
-      { width: 768, height: 900 },
-      { width: 390, height: 844 },
+      { width: 768, height: 900, columns: 2 },
+      { width: 390, height: 844, columns: 1 },
     ]) {
       await page.setViewportSize(viewport);
       await page.goto("/");
@@ -1188,16 +1202,9 @@ test.describe("UI visual baseline", () => {
       await expect(modal.getByText("游戏账号信息")).toBeVisible();
       await expect(modal.getByText("资金明细")).toBeVisible();
 
-      const metrics = await form.evaluate((node) => {
-        const password = node.querySelector<HTMLInputElement>("input#game_password");
-        const fields = node.querySelector<HTMLElement>(".account-section .business-registration-section__fields");
-        return {
-          passwordWidth: password ? password.offsetWidth : 0,
-          columns: fields ? getComputedStyle(fields).gridTemplateColumns.trim().split(/\s+/).length : 0,
-        };
-      });
-      expect(metrics.passwordWidth).toBeGreaterThanOrEqual(viewport.width <= 900 ? 110 : 140);
-      expect(metrics.columns).toBe(viewport.width <= 640 ? 1 : 2);
+      const passwordWidth = await form.evaluate((node) => node.querySelector<HTMLInputElement>("input#game_password")?.offsetWidth ?? 0);
+      expect(passwordWidth).toBeGreaterThanOrEqual(viewport.width <= 900 ? 110 : 140);
+      expect(await accountFieldColumns(modal), `账号字段列数（视口 ${viewport.width}px）`).toBe(columns);
       if (viewport.width > 640) {
         const footer = modal.locator(".ant-modal-footer");
         const cancel = await footer.getByRole("button", { name: "取消" }).boundingBox();
@@ -1304,11 +1311,7 @@ test.describe("UI visual baseline", () => {
       }
       expect(resized, "SE 角缩放未生效（width 未减小，疑似 pointerdown 未命中角手柄）").toBe(true);
       // 强信号：缩放后列数必须回落到该容器宽度对应的档位。
-      await expect
-        .poll(() => modal.locator(".account-section .business-registration-section__fields").evaluate((node) => {
-          return getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/).length;
-        }), { timeout: 8000 })
-        .toBe(expectCols);
+      await expect.poll(() => accountFieldColumns(modal), { timeout: 8000 }).toBe(expectCols);
     }
   });
 

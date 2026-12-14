@@ -1,4 +1,5 @@
-import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, DesktopOutlined, SunOutlined, MoonOutlined } from "@ant-design/icons";
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, DesktopOutlined, SunOutlined, MoonOutlined, UserOutlined } from "@ant-design/icons";
 import { Modal, Space } from "antd";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -293,7 +294,7 @@ function SignedInShell() {
       </div>
       <Modal
         open={userCenterOpen}
-        title="用户中心"
+        title={<OverlayTitle icon={<UserOutlined />}>用户中心</OverlayTitle>}
         footer={null}
         destroyOnHidden
         onCancel={() => setUserCenterOpen(false)}

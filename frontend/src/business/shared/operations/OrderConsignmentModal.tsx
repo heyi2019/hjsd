@@ -1,4 +1,5 @@
 import { activeEmployeeList } from "@/shared/lib/referenceOptions";
+import { TagOutlined } from "@ant-design/icons";
 import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号寄售：每次只登记一个中介平台及其实际上架时间。 */
 import { Form, Space } from "antd";
@@ -245,6 +246,9 @@ export function OrderConsignmentModal(props: {
       width={900}
       h5Card
       title="登记寄售"
+      desktopPresentation={{ icon: <TagOutlined aria-hidden />, addCancel: !editTarget }}
+      cancelText="取消"
+      cancelButtonProps={{ disabled: submitting }}
       open={open && !offsaleTarget}
       destroyOnHidden
       onCancel={close}

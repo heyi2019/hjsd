@@ -1,3 +1,4 @@
+import { TransactionOutlined } from "@ant-design/icons";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { Form, Input } from "antd";
 import { useState } from "react";
@@ -79,6 +80,7 @@ export function CashflowModal({
   return (
     <BusinessRegistrationModal
       h5Card
+      desktopPresentation={{ icon: <TransactionOutlined aria-hidden /> }}
       title={target ? `资金收支 · ${target.orderNo}` : "资金收支"}
       wrapClassName="cashflow-modal"
       width={modalWidth}

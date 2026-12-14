@@ -1,4 +1,5 @@
 import { countCustomFields } from "@/shared/lib/formExtra";
+import { StopOutlined } from "@ant-design/icons";
 import type { FormInstance } from "antd/es/form";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Form, Input } from "antd";
@@ -96,6 +97,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const width = fieldCount <= 10 ? (props.summary ? 900 : 720) : fieldCount <= 15 ? 900 : fieldCount < 20 ? 1080 : 1200;
   return (
     <BusinessRegistrationModal width={width} fieldCount={fieldCount} wrapClassName="inventory-void-modal"
+      desktopPresentation={{ icon: <StopOutlined aria-hidden /> }}
       title={props.title}
       open={props.open}
       okText={props.okText}

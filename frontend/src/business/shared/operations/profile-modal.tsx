@@ -1,3 +1,4 @@
+import { FileTextOutlined, PictureOutlined } from "@ant-design/icons";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { Button, Form, Input, Space, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
@@ -154,6 +155,12 @@ export function OrderProfileModal({
       h5Card
       open={Boolean(target)}
       title={target.mode === "images" ? "作图" : "描述"}
+      desktopPresentation={{
+        icon: target.mode === "images" ? <PictureOutlined aria-hidden /> : <FileTextOutlined aria-hidden />,
+        addCancel: !(hasExisting && editing),
+      }}
+      cancelText={hasExisting ? "关闭" : "取消"}
+      cancelButtonProps={{ disabled: saving }}
       okText={hasExisting && !editing ? "编辑" : "保存"}
       footer={(_, { OkBtn }) => <>
         {hasExisting && editing ? <Button disabled={saving} onClick={cancelEdit}>取消</Button> : null}

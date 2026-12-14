@@ -2,3 +2,34 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.ui-datatable--desktop-details .wechat-ai-usage-details {
+  position: sticky;
+  left: 0;
+  width: calc(100cqi - 2 * var(--space-4));
+  max-width: 100%;
+  background: var(--color-antd-bg-container);
+  border: 1px solid var(--detail-line);
+  border-radius: var(--radius-md);
+  font: var(--font-body-s);
+  font-variant-numeric: tabular-nums;
+}
+.ui-datatable--desktop-details .wechat-ai-usage-details > div {
+  padding: var(--space-3) var(--space-4);
+}
+.ui-datatable--desktop-details .wechat-ai-usage-details > div + div {
+  border-top: 1px solid var(--hairline-soft);
+}
+.wechat-ai-usage-totals.ant-space {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--space-3);
+}
+.wechat-ai-usage-totals .ant-space-item {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--desk-line);
+  border-radius: var(--radius-md);
+  background: var(--desk-fill);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}

@@ -436,10 +436,14 @@ describe("工资发放", () => {
       balances={{ 1: { pool_id: 1, pool_code: "P1", income: "0.00", expense: "0.00", transfer_in: "0.00", transfer_out: "0.00", cash_balance: "0.00", available: "0.00", deposit_held: "0.00" } }} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("小王");
     await user.click(screen.getByRole("button", { name: "登记发放" }));
+    const dialog = within(screen.getByRole("dialog", { name: "登记工资发放" }));
+    expect(dialog.getByText("2026-10-16 至 2026-11-15")).toBeVisible();
+    expect(dialog.getByText("待发金额")).toBeVisible();
+    expect(dialog.getByText("仅登记发放，不自动转账")).toBeVisible();
     await user.click(screen.getByRole("combobox", { name: "付款账户" }));
     await user.click(await screen.findByText("工资账户"));
     expect(screen.getByText("该账户可用余额不足，登记后余额可能为负。")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "确认" }));
+    await user.click(screen.getByRole("button", { name: "确认登记发放" }));
     await waitFor(() => expect(payrollApi.pay).toHaveBeenCalledWith(expect.any(String), 1,
       expect.objectContaining({ pool_id: 1, amount: "100.00" }), expect.any(String)));
   });
@@ -469,7 +473,7 @@ describe("工资发放", () => {
     if (amount === "100.00") {
       view.rerender(<PayrollPanel pools={pools.map(pool => ({ ...pool, status: "DISABLED" }))} fundsReady reloadFunds={reloadFunds} />);
     }
-    await user.click(screen.getByRole("button", { name: "确认" }));
+    await user.click(screen.getByRole("button", { name: "确认登记发放" }));
     expect(await screen.findByText(error)).toBeVisible();
     expect(payrollApi.pay).not.toHaveBeenCalled();
   });
@@ -492,10 +496,10 @@ describe("工资发放", () => {
     await user.click(screen.getByRole("button", { name: "登记发放" }));
     view.rerender(<PayrollPanel pools={pools} fundsReady={false} reloadFunds={reloadFunds} />);
     expect(await screen.findByText("资金账户或余额未就绪，请重新加载后再登记发放。")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "确认" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "确认登记发放" })).toBeDisabled();
     expect(payrollApi.pay).not.toHaveBeenCalled();
     view.rerender(<PayrollPanel pools={pools} fundsReady reloadFunds={reloadFunds} />);
-    expect(screen.getByRole("button", { name: "确认" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "确认登记发放" })).toBeEnabled();
   });
 
   it("切换页面后工资发放成功仍刷新资金余额", async () => {
@@ -516,7 +520,7 @@ describe("工资发放", () => {
     await user.click(screen.getByRole("button", { name: "登记发放" }));
     await user.click(screen.getByRole("combobox", { name: "付款账户" }));
     await user.click(await screen.findByText("工资账户"));
-    await user.click(screen.getByRole("button", { name: "确认" }));
+    await user.click(screen.getByRole("button", { name: "确认登记发放" }));
     await waitFor(() => expect(payrollApi.pay).toHaveBeenCalled());
     view.unmount();
     await act(async () => { finish({} as never); });

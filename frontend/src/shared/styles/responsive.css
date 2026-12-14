@@ -188,10 +188,11 @@
 @media (max-width: 767px) {
   /* rc-table 的 measure-row 会按原列数占位（实测每列 ~42px，8 列约 336px 虚高）。
      列宽已交给下面的 auto 规则按内容自适应，无需再测。 */
-  .ant-table-measure-row { display: none; }
+  .ant-table-measure-row:where(:not(.desktop-form-dialog *, .ui-datatable--desktop-details *)) { display: none; }
   /* <col> 上的 inline 固定宽度（如审核追溯 190 / 操作 170）会把表格撑出屏外，
      移动端统一放开按内容自适应（inline style 只能被 !important 覆盖）。 */
-  .ant-table col[style] { width: auto !important; }
+  /* 桌面登记弹窗和展开明细仍使用后台列宽和固定列，保留 rc-table 的测量行。 */
+  .ant-table col[style]:where(:not(.desktop-form-dialog *, .ui-datatable--desktop-details *)) { width: auto !important; }
   /* 操作列一排按钮会把列撑到 600px+；移动端允许换行，换取横向大幅收窄（纵向排布可接受）。 */
   .ant-table-tbody .ant-space { flex-wrap: wrap; }
   /* 全站表格默认 white-space: nowrap（legacy 基础样式），长文本列会按 max-content 把表撑宽

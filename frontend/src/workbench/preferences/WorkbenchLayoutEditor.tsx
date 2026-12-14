@@ -1,3 +1,4 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { ArrowDownOutlined, ArrowUpOutlined, SettingOutlined } from "@ant-design/icons";
 import { Alert, Checkbox, Drawer, Space, Typography } from "antd";
 import { ShortcutIcon } from "../quick-access/ShortcutIcon";
@@ -42,7 +43,7 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
       onClick={() => { setError(""); setDraft(layout); }}>
       <SettingOutlined aria-hidden />{!mobile && <span className="workbench-layout-label"> 自定义工作台</span>}
     </button>
-    <Drawer title="自定义工作台" rootClassName={mobile ? undefined : "desktop-layout-editor"}
+    <Drawer title={<OverlayTitle icon={<SettingOutlined />}>自定义工作台</OverlayTitle>} rootClassName={mobile ? undefined : "desktop-layout-editor"}
       width={mobile ? undefined : 480} open={!!draft} onClose={() => setDraft(null)} destroyOnClose
       footer={<div className="workbench-layout-line">
         <button type="button" className="workbench-layout-button" onClick={() => setDraft(defaultLayout)}>恢复默认</button>

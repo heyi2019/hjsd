@@ -17,3 +17,23 @@
   max-width: 52rem;
 }
 .order-import-mapping-row { display: contents; }
+
+.ant-modal-content:has(.desktop-overlay-icon) .order-import-edit {
+  gap: var(--space-4);
+  padding-block: var(--space-2);
+}
+.ant-modal-content:has(.desktop-overlay-icon) .order-import-edit > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: var(--space-1-half);
+  font: var(--font-body-s);
+}
+.ant-modal-content:has(.desktop-overlay-icon) .order-import-edit > div:has(textarea) { grid-column: 1 / -1; }
+.settings-desktop .order-import-mapping {
+  max-width: none;
+  padding: var(--space-4);
+  background: var(--desk-fill);
+  border-radius: var(--radius-md);
+}
+.settings-desktop .order-import-mapping-row > * { min-width: 0; }

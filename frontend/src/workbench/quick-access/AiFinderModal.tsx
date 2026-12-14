@@ -1,3 +1,5 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { FileSearchOutlined } from "@ant-design/icons";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { Alert, Empty, Input, Modal, Spin, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
@@ -92,26 +94,28 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
     <Modal
       wrapClassName={mobile ? undefined : "desktop-ai-finder"}
       title={
-        <div className="ai-finder__title">
-          <span>AI 找号</span>
-          <button
-            type="button"
-            className="ai-finder__fullscreen"
-            aria-label={fullscreen ? "退出全屏" : "放大到全屏"}
-            title={fullscreen ? "退出全屏" : "放大到全屏"}
-            onClick={() => setFullscreen((value) => !value)}
-          >
-            {fullscreen ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />
-              </svg>
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-              </svg>
-            )}
-          </button>
-        </div>
+        <OverlayTitle icon={<FileSearchOutlined />}>
+          <div className="ai-finder__title">
+            <span>AI 找号</span>
+            <button
+              type="button"
+              className="ai-finder__fullscreen"
+              aria-label={fullscreen ? "退出全屏" : "放大到全屏"}
+              title={fullscreen ? "退出全屏" : "放大到全屏"}
+              onClick={() => setFullscreen((value) => !value)}
+            >
+              {fullscreen ? (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />
+                </svg>
+              ) : (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                </svg>
+              )}
+            </button>
+          </div>
+        </OverlayTitle>
       }
       open={open}
       onCancel={onClose}

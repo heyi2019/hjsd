@@ -1,3 +1,5 @@
+import { OverlayTitle } from "./OverlayTitle";
+import { ExclamationCircleOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import { appMessage } from "./appFeedback";
 /** Modal 级统一确认组件：与 ConfirmButton（Popover 级）构成「两级确认」标准的两端。
  *
@@ -50,7 +52,7 @@ export function ConfirmDialog(props: {
   return (
     <Modal
       open={open}
-      title={title}
+      title={<OverlayTitle icon={danger ? <ExclamationCircleOutlined className="confirm-dialog__warning" /> : <QuestionCircleOutlined />}>{title}</OverlayTitle>}
       onCancel={() => {
         if (!pending) onCancel();
       }}

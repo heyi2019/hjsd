@@ -1,3 +1,4 @@
+import { MergeOutlined } from "@ant-design/icons";
 import { Alert, Form, Input } from "antd";
 import { useEffect, useId, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -59,10 +60,12 @@ export function CounterpartyMergeModal({ source, onCancel, onMerged }: {
   return (
     <BusinessRegistrationModal
       h5Card open wrapClassName="customer-form-modal customer-merge-modal"
+      desktopPresentation={{ icon: <MergeOutlined aria-hidden /> }}
+      fieldCount={mobile ? undefined : 2}
       title={`合并合作方 · ${source.counterparty_no}`}
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (!write.isPending()) onCancel(); }}
-      footer={null} h5FooterAction={actions}
+      footer={actions} h5FooterAction={actions}
       formProps={{ id: formId, form, scope: "COUNTERPARTY", disabled: write.pending, colon: false, onFinish: submit }}
       renderContent={content => <>
         <InlineError error={write.error} />
@@ -81,7 +84,6 @@ export function CounterpartyMergeModal({ source, onCancel, onMerged }: {
           <Input.TextArea rows={2} maxLength={500} />
         </Form.Item>
       </BusinessRegistrationSection>
-      {!mobile && actions}
     </BusinessRegistrationModal>
   );
 }

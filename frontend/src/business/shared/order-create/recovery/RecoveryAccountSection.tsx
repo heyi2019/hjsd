@@ -1,3 +1,5 @@
+import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ConfigProvider, Form, Input, Typography, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import type { ReactNode } from "react";
@@ -135,6 +137,7 @@ export function RecoveryAccountSection(props: {
     ...props.fieldNames,
   };
   const form = Form.useFormInstance();
+  const mobile = useH5Viewport();
   const { componentDisabled } = ConfigProvider.useConfig();
   const accountTitle = sectionLabel("ACCOUNT_PRODUCT", "游戏账号信息");
   const selectedGameType = Form.useWatch(fieldNames.gameType, form);
@@ -153,7 +156,11 @@ export function RecoveryAccountSection(props: {
       form.setFieldValue(fieldNames.channelRegion, undefined);
     }
   }, [channelRegions, fieldNames.channelRegion, form, selectedChannelRegion]);
-  return (
+  const details = <>
+    {props.children}
+    <DeliveryInfoSection showIntermediary={props.showIntermediaryDelivery} employees={props.employees} active={props.active} onDefault={props.onDeliveryDefault} />
+  </>;
+  const account = (
     <BusinessRegistrationSection className="account-section" title={accountTitle}>
       <CfgItem name={fieldNames.gameType} label="游戏类型" rules={[{ required: true, message: "游戏类型必填" }]}>
         <Select
@@ -171,7 +178,14 @@ export function RecoveryAccountSection(props: {
         <Input maxLength={128} placeholder="请输入游戏账号" />
       </CfgItem>
       <CfgItem name={fieldNames.gamePassword} label="账号密码" rules={[{ required: true, message: "账号密码必填" }]}>
-        <Input maxLength={256} placeholder="请输入账号密码" />
+        {!mobile ? (
+          <Input.Password maxLength={256} placeholder="请输入账号密码" autoComplete="new-password"
+            iconRender={(visible) => (
+              <button type="button" aria-label={visible ? "隐藏密码" : "显示密码"} disabled={componentDisabled}>
+                {visible ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+              </button>
+            )} />
+        ) : <Input maxLength={256} placeholder="请输入账号密码" />}
       </CfgItem>
       <CfgItem name={fieldNames.campAccount} label="营地账号">
         <Input maxLength={128} placeholder="可选填，如绑定营地的账号" autoComplete="off" />
@@ -212,8 +226,8 @@ export function RecoveryAccountSection(props: {
         <Input placeholder="可选填" />
       </CfgItem>
       {props.accountExtras}
-      {props.children}
-      <DeliveryInfoSection showIntermediary={props.showIntermediaryDelivery} employees={props.employees} active={props.active} onDefault={props.onDeliveryDefault} />
+      {mobile && details}
     </BusinessRegistrationSection>
   );
+  return mobile ? account : <>{account}{details}</>;
 }

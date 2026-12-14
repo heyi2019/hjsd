@@ -154,6 +154,7 @@ export function OrderTypesPanel() {
       {!can("order-type.manage") && <Typography.Paragraph type="secondary">当前角色无主数据维护权限，仅可查看。</Typography.Paragraph>}
       </Card>
       <BusinessRegistrationModal title={editTarget ? `编辑业务类型 · ${editTarget.name}` : "编辑业务类型"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editTarget)} onCancel={() => { if (!editAction.isPending()) { setEditTarget(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} okText="保存"
+        desktopPresentation={{ icon: <ProductOutlined aria-hidden /> }}
         formProps={{
           form: editForm,
           onFinish: update,

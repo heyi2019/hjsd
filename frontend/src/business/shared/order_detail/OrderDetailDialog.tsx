@@ -1,3 +1,5 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { FileTextOutlined } from "@ant-design/icons";
 import { Modal, Spin } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { OrderDetail } from "./OrderDetail";
@@ -58,7 +60,7 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
   }, [orderId, attempt, session]);
 
   return (
-    <Modal open wrapClassName={mobile ? "order-detail-dialog h5-order-detail" : "order-detail-dialog"} title="订单详情" onCancel={onClose} footer={null} width={mobile ? "100%" : 1200} destroyOnHidden>
+    <Modal open wrapClassName={mobile ? "order-detail-dialog h5-order-detail" : "order-detail-dialog"} title={<OverlayTitle icon={<FileTextOutlined />}>订单详情</OverlayTitle>} onCancel={onClose} footer={null} width={mobile ? "100%" : 1200} destroyOnHidden>
       {loading || resolvedOrderId !== orderId ? <div className="order-detail-dialog__loading"><Spin /></div> : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
         <ErrorBanner error={{ message: error ?? "订单详情加载失败" }} onRetry={() => setAttempt((n) => n + 1)} />
       ) : <OrderDetail onCashflowChanged={() => {

@@ -1,3 +1,5 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { EditOutlined } from "@ant-design/icons";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { Select } from "@/shared/ui";
 import { useState } from "react";
@@ -23,7 +25,7 @@ export function OrderImportRowEditor({ index, row, values, choices, disabled, on
 
   return <>
     <PermissionButton permission="order.create" type="link" size="small" disabled={disabled} onClick={() => setPatch({})}>{label === "订单" ? "编辑" : `编辑${label}`}</PermissionButton>
-    {patch && <Modal open title={`编辑${label} · 第 ${row.row} 行`} width={680}
+    {patch && <Modal open title={<OverlayTitle icon={<EditOutlined />}>{`编辑${label} · 第 ${row.row} 行`}</OverlayTitle>} width={680}
       onCancel={() => setPatch(null)} okText="保存并重新预检" cancelText="取消"
       okButtonProps={{ disabled: disabled || !Object.keys(patch).length }}
       onOk={() => { onApply(index, patch); setPatch(null); }}>

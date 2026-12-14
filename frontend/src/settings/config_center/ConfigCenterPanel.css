@@ -122,3 +122,35 @@
 .config-center .pool-create-form > .ant-form-item .ant-form-item-label {
   flex: 0 0 auto !important;
 }
+
+/* 字段编辑与列表配置和同级业务卡片共用桌面表面。 */
+.settings-desktop .config-center :is(.settings-subpanel, .list-columns-panel) {
+  padding: var(--space-px20);
+  background: var(--color-antd-bg-container);
+  border: 1px solid var(--desk-line);
+  border-radius: var(--desk-card-radius);
+  box-shadow: var(--desk-shadow);
+}
+.settings-desktop .config-center .order-form-fields__container:first-child { margin-block-start: 0; }
+.settings-desktop .config-center .settings-list-header {
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+.settings-desktop .config-center .settings-list-header > .ant-typography:first-child {
+  font: var(--font-card-title);
+}
+.settings-desktop .config-center .order-form-fields__edit-container {
+  background: var(--color-antd-bg-container);
+  border: 1px solid var(--detail-line);
+  padding: var(--space-4);
+}
+.settings-desktop .config-center :is(.order-form-fields__toolbar, .list-columns__toolbar, .reminder-config-tools) {
+  padding: var(--space-3) var(--space-4);
+  background: var(--desk-fill);
+  border-radius: var(--radius-md);
+}
+.settings-desktop .reminder-config-tools .muted {
+  margin: var(--space-2) 0 0;
+  font: var(--font-caption);
+}
+.settings-desktop .reminder-config-tools > section { margin-top: var(--space-3); }

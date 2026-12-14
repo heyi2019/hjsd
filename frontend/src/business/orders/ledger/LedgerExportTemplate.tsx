@@ -1,3 +1,5 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { ExportOutlined } from "@ant-design/icons";
 import { Alert, Checkbox, Drawer, Input, Space, Typography } from "antd";
 import { useState } from "react";
 import { NamedTemplatePicker } from "../../../shared/forms/NamedTemplatePicker";
@@ -35,7 +37,7 @@ export function LedgerExportTemplate({ close, pending, download }: {
     [next[index], next[index + delta]] = [next[index + delta], next[index]];
     change(next);
   };
-  return <Drawer title="自定义导出模板（CSV）" open width={620} onClose={close} closable={!pending}
+  return <Drawer title={<OverlayTitle icon={<ExportOutlined />}>自定义导出模板（CSV）</OverlayTitle>} open width={620} onClose={close} closable={!pending}
     maskClosable={!pending} keyboard={!pending} footer={<Space wrap>
       <PermissionButton permission="report.export" disabled={pending || !ready} onClick={() => change(available)}>全选</PermissionButton>
       <PermissionButton permission="report.export" disabled={pending} onClick={() => change([])}>清空选择</PermissionButton>

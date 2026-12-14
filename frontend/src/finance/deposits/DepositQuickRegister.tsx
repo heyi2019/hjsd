@@ -1,3 +1,4 @@
+import { SafetyCertificateOutlined } from "@ant-design/icons";
 import { useEffect, useRef } from "react";
 import { poolsApi } from "../../shared/api/pools.api";
 import { normalizeError } from "../../shared/api/client";
@@ -24,7 +25,7 @@ export function DepositQuickRegister({ onClose, onCreated }: { onClose: () => vo
     started.current = true;
     actions.openDepositCreate({ freshForm: true });
   }, [pools.settled, pools.loading, pools.error, actions]);
-  if (!started.current) return <BusinessActionModal open title="新增押金占用" footer={null} onCancel={onClose}>
+  if (!started.current) return <BusinessActionModal open title="新增押金占用" desktopPresentation={{ icon: <SafetyCertificateOutlined aria-hidden /> }} footer={null} onCancel={onClose}>
     {Boolean(pools.error) ? <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} /> : <div role="status">正在加载资金账户…</div>}
   </BusinessActionModal>;
   return <DepositModal ctrl={{ ...actions, write, pools: pools.items, fundsReady: !pools.loading && !pools.error,

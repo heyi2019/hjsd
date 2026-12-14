@@ -1,3 +1,6 @@
+import { AccountBookOutlined, EditOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useId } from "react";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { Input, Segmented } from "antd";
 import type { Pool } from "../../shared/api/types/finance";
@@ -48,6 +51,8 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   pools: Pool[]; expenseItems: OptionItem[]; incomeItems: OptionItem[]; actions: ReturnType<typeof useStudioActions>;
   fundsReady?: boolean; onClose?: () => void; initialValues?: Record<string, unknown>;
 }) {
+  const mobile = useH5Viewport();
+  const formId = useId();
   const { registerOpen, editTarget, registerDirection, setRegisterDirection, registerForm, write, submitRegister, closeRegister } = actions;
   const { activeEmployees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
@@ -55,10 +60,17 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const fieldConfig = useOrderFormConfig(registerOpen ? "STUDIOEXP" : undefined);
   const { labels } = useOrderFormSectionLabels(registerOpen ? "STUDIOEXP" : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
+  const submitButton = (
+    <PermissionButton permission="deposit.post" type="primary" htmlType="submit" form={mobile ? undefined : formId}
+      loading={write.pending} disabled={!employeesReady || !fundsReady}>
+      {editTarget ? "保存修改" : "登记入账"}
+    </PermissionButton>
+  );
   return (
       <BusinessRegistrationModal
         h5Card
-        size="compact"
+        desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <AccountBookOutlined aria-hidden />, addCancel: true }}
+        size={mobile ? "compact" : "full"}
         fieldCount={7 + customFieldCount}
         wrapClassName="studio-ledger-modal"
         title={editTarget ? "编辑工作室收支" : REGISTER_TITLE}
@@ -66,9 +78,11 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         closable={!write.pending}
         maskClosable={!write.pending}
         onCancel={() => { if (!write.isPending()) { closeRegister(); onClose?.(); } }}
-        footer={null}
+        cancelButtonProps={{ disabled: write.pending }}
+        footer={mobile ? null : submitButton}
         formProps={{
-          className: "studio-ledger-form",
+          id: mobile ? undefined : formId,
+          className: mobile ? "studio-ledger-form" : undefined,
           labelAlign: "right",
           labelCol: { flex: "76px" },
           scope: "STUDIOEXP",
@@ -125,9 +139,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />
         </BusinessRegistrationSection>
         <CustomFieldSections testIdSuffix="studio-expense" />
-        <PermissionButton permission="deposit.post" type="primary" htmlType="submit" loading={write.pending} disabled={!employeesReady || !fundsReady}>
-          {editTarget ? "保存修改" : "登记入账"}
-        </PermissionButton>
+        {mobile && submitButton}
         </SectionLabelsContext.Provider></FieldConfigContext.Provider>
       </BusinessRegistrationModal>
   );

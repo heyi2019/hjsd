@@ -1,4 +1,5 @@
 import "@h5/shared/ui/H5ActionCard.css";
+import { FormOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import { Modal, type ModalProps } from "antd";
 import {
   createContext,
@@ -11,7 +12,9 @@ import {
   type ReactNode,
 } from "react";
 import { ResizableModal } from "./AdaptiveFormGrid/ResizableModal";
+import { OverlayTitle } from "./OverlayTitle";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import "./BusinessActionModal.css";
 
 /** Esc 时若这些浮层处于展开态，应先让它们自己处理（关浮层），不关闭弹窗。 */
 const NESTED_OVERLAY_SELECTOR =
@@ -44,12 +47,14 @@ export type BusinessActionModalProps = ModalProps & {
   fieldCount?: number;
   h5FooterAction?: ReactNode;
   h5Card?: boolean;
+  /** 仅桌面登记弹窗使用，保留业务自定义按钮和 antd 默认按钮的行为。 */
+  desktopPresentation?: { icon: ReactNode; hint?: string; addCancel?: boolean };
 };
 
 /**
  * 弹窗宽度优先按 fieldCount 取标准档位，无法统计字段数时再使用 size 默认值：
  *  - 1~5：520px；6~10：720px；11~15：900px；16~19：1080px；20+：1200px。
- *  - full（默认）：建单/售出/返点等完整表单。1200 宽，页脚为满宽大按钮。
+ *  - full（默认）：建单/售出/返点等完整表单。默认 1200 宽，PC 端操作靠右排列。
  *  - compact：只有 1~3 个字段的操作弹窗（重置密码、关闭工单、锁定账期 …）。
  *    520 宽，页脚按钮恢复语义宽度与标准控件高度——字段少的弹窗用满宽大按钮
  *    会出现「两个又长又高的按钮」，与表单体量严重不匹配。
@@ -90,13 +95,24 @@ export function BusinessActionModal({
   modalRender,
   h5FooterAction,
   h5Card = false,
+  desktopPresentation,
   footer,
   ...props
 }: BusinessActionModalProps) {
   const { children, onCancel, ...restProps } = props;
   const mobile = useH5Viewport();
+  const desktop = mobile ? undefined : desktopPresentation;
   const styleExistingFooter = useContext(H5ActionFooterContext);
-  const resolvedFooter = mobile && h5FooterAction != null ? h5FooterAction : footer;
+  let resolvedFooter = mobile && h5FooterAction != null ? h5FooterAction : footer;
+  if ((desktop?.hint || desktop?.addCancel) && footer !== null) {
+    resolvedFooter = (origin, controls) => (
+      <>
+        {desktop.hint && <span className="desktop-form-dialog__hint"><InfoCircleOutlined aria-hidden />{desktop.hint}</span>}
+        {desktop.addCancel && footer !== undefined && <controls.CancelBtn />}
+        {typeof footer === "function" ? footer(origin, controls) : footer ?? origin}
+      </>
+    );
+  }
   const hasH5Footer = mobile && (h5FooterAction != null || ((styleExistingFooter || h5Card) && footer !== null));
   // 每个实例一个稳定标记类，用于在 Esc 处理器里定位「本弹窗自己的 .ant-modal-wrap」。
   // 不能用内容根 ref 反查：antd 的弹窗内容要等入场后才挂载，effect 首次执行时 ref 还是空的，
@@ -109,7 +125,7 @@ export function BusinessActionModal({
   const mergedWrapClassName = [
     "adaptive-business-modal",
     "business-registration-modal",
-    !mobile ? "desktop-business-modal" : null,
+    !mobile ? "desktop-business-modal desktop-form-dialog" : null,
     hasH5Footer ? "h5-action-footer" : null,
     mobile && h5Card ? "h5-action-card" : null,
     instanceClass,
@@ -220,7 +236,7 @@ export function BusinessActionModal({
         keyboard={false}
         footer={resolvedFooter}
         onCancel={onCancel}
-        title={titleNode}
+        title={titleNode == null ? titleNode : <OverlayTitle icon={desktop?.icon ?? <FormOutlined />}>{titleNode}</OverlayTitle>}
         width={resolvedWidth}
         wrapClassName={mergedWrapClassName}
         modalRender={renderModal}

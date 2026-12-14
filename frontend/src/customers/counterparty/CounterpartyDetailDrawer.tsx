@@ -1,3 +1,5 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { SolutionOutlined } from "@ant-design/icons";
 import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -30,6 +32,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   onRequestEdit: (target: Counterparty) => void;
 }) {
   const mobile = useH5Viewport();
+  const desktop = !mobile && !inline;
   useOptionSetWithHistory("SUPPLIER_SOURCE");
   const request = useRecoverableQuery(Boolean(selection));
   const [state, setState] = useState<{
@@ -71,9 +74,10 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           <div role="status" aria-label="正在加载合作方详情"><Spin /></div>
         ) : detailData ? (
           <>
+          {desktop && <h3 className="customer-detail__section-title">基本信息</h3>}
           <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
             <Descriptions.Item label="合作方编号">{detailData.counterparty_no}</Descriptions.Item>
-            <Descriptions.Item label="名称">{detailData.display_name}</Descriptions.Item>
+            <Descriptions.Item label="名称">{desktop ? <strong>{detailData.display_name}</strong> : detailData.display_name}</Descriptions.Item>
             <Descriptions.Item label="类型">{configurableLabel("COUNTERPARTY_TYPE", detailData.type)}</Descriptions.Item>
             <Descriptions.Item label="合作方来源">{configurableLabel("SUPPLIER_SOURCE", detailData.source)}</Descriptions.Item>
             <Descriptions.Item label="联系人">{detailData.contact_name || "-"}</Descriptions.Item>
@@ -85,6 +89,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             <Descriptions.Item label="创建操作人">{operatorDisplayName(detailData.creator_display_name)}</Descriptions.Item>
             <Descriptions.Item label="备注" span={inline ? 2 : mobile ? 1 : 2}>{detailData.note || "-"}</Descriptions.Item>
           </Descriptions>
+          {desktop && detailData.overview && <h3 className="ui-title-spaced customer-detail__section-title">经营概览</h3>}
           {detailData.overview ? (
             <StatRow
               className={`counterparty-detail-stats${inline ? " h5-customer-detail__overview" : ""}`}
@@ -145,7 +150,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   return (
       <Drawer
         rootClassName={mobile ? undefined : "customer-detail-drawer"}
-        title={detailTarget ? `合作方档案 · ${detailTarget.counterparty_no}` : "合作方档案"}
+        title={<OverlayTitle icon={<SolutionOutlined />}>{detailTarget ? `合作方档案 · ${detailTarget.counterparty_no}` : "合作方档案"}</OverlayTitle>}
         open={selection !== null}
         onClose={() => { request.invalidate(); setState(null); onClose(); }}
         width="min(640px, 100%)"

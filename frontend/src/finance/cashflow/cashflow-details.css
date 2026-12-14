@@ -63,6 +63,20 @@
   grid-template-columns: minmax(0, min(112px, 45%)) minmax(0, 1fr);
 }
 
+.desktop-form-dialog.cashflow-modal {
+  & .cashflow-form-grid .ant-form-item .ant-form-item-row {
+    grid-template-columns: minmax(0, min(112px, 45%)) minmax(0, 1fr);
+  }
+  & .cashflow-details > .ant-typography:first-child {
+    font: var(--font-card-title);
+  }
+  & .cashflow-details-table {
+    margin-block-start: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+  }
+}
+
 .cashflow-details-table .ant-form-item {
   margin-bottom: 0;
 }

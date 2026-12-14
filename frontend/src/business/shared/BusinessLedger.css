@@ -175,13 +175,6 @@
   border-bottom-color: var(--desk-line);
   padding-block: var(--desk-compact-cell-padding-y) !important;
 }
-.desktop-ledger .inventory-table .ant-table-row-expand-icon {
-  border-radius: 50%;
-  border-color: color-mix(in srgb, var(--color-text-secondary) 45%, transparent);
-  color: var(--color-text-secondary);
-}
-.desktop-ledger .inventory-table .ant-table-row-expand-icon::before { inset-inline: 5px; }
-.desktop-ledger .inventory-table .ant-table-row-expand-icon::after { inset-block: 5px; }
 @container (max-width: 967px) {
   .desktop-ledger .ledger-metrics { gap: 10px; }
 }

@@ -243,7 +243,6 @@
   overflow-wrap: anywhere;
   color: var(--color-text-primary);
 }
-.desktop-business-modal:not(.desktop-form-dialog) .ant-modal-header { padding-inline-end: 32px; }
 .desktop-business-modal .ant-modal-body { scroll-padding-block: var(--space-4); }
 .desktop-business-modal .ant-modal-footer { flex-shrink: 0; }
 .desktop-business-modal .ant-modal-footer .ant-btn { white-space: normal; overflow-wrap: anywhere; }

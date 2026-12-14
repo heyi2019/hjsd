@@ -1,4 +1,5 @@
 import { activeEmployeeList } from "@/shared/lib/referenceOptions";
+import { ExportOutlined, StopOutlined } from "@ant-design/icons";
 import { Form, Input, type FormInstance } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
@@ -186,6 +187,9 @@ export function OrderPlatformOffsaleModal(props: {
       wrapClassName="inventory-operation-modal"
       fieldCount={4 + customFieldCount} width={customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
       title={selectedMode === "SYSTEM" ? "出库" : "下架"}
+      desktopPresentation={{ icon: selectedMode === "SYSTEM" ? <ExportOutlined aria-hidden /> : <StopOutlined aria-hidden />, addCancel: true }}
+      cancelText="取消"
+      cancelButtonProps={{ disabled: submitting }}
       open={open}
       destroyOnHidden
       onCancel={close}

@@ -14,6 +14,59 @@
   background: transparent !important;
   border-bottom: 0;
 }
+
+/* 宽表横移时，明细的可用宽度由主表视口决定；子表仍保留自己的列宽与滚动。 */
+.ui-datatable--desktop-details {
+  container-type: inline-size;
+  min-width: 0;
+  --detail-line: color-mix(in srgb, var(--color-primary) 17%, var(--color-border));
+  --detail-fill: color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container));
+  & .ant-table .ant-table-row-expand-icon {
+    border: 1px solid var(--detail-line);
+    color: var(--color-primary-text);
+    background: var(--detail-fill);
+    border-radius: var(--radius-xs);
+  }
+  & .ant-table .ant-table-row-expand-icon::before { inset-inline: 5px; }
+  & .ant-table .ant-table-row-expand-icon::after { inset-block: 5px; }
+  & .ant-table .ant-table-row-expand-icon:hover { border-color: var(--color-primary); }
+  & .ant-table .ant-table-row-expand-icon[aria-expanded="true"] {
+    color: var(--color-antd-bg-container);
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+  }
+  & .ant-table .ant-table-row-expand-icon:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  & .ant-table-row:not(.ant-table-row-selected):has(> td .ant-table-row-expand-icon-expanded) > td {
+    background: var(--detail-fill) !important;
+    border-bottom-color: var(--detail-line);
+  }
+  & .ant-table-tbody > tr.ant-table-expanded-row > td {
+    padding: var(--space-3) var(--space-4) !important;
+    background: var(--detail-fill) !important;
+    border-bottom: 1px solid var(--detail-line);
+    color: var(--color-text-primary);
+    white-space: normal;
+    text-align: start;
+  }
+  & .ant-table-expanded-row .ui-datatable {
+    min-width: 0;
+    border-radius: var(--radius-md);
+    background: var(--color-antd-bg-container);
+    font-variant-numeric: tabular-nums;
+  }
+  & .ant-table-expanded-row .ui-datatable .ant-table {
+    /* antd 默认按展开按钮列再缩进一次，自带外框的子表会被挤出容器。 */
+    margin: 0 !important;
+  }
+  & .ant-table-expanded-row .ui-datatable .ant-table-thead > tr > th {
+    font: var(--font-table-header);
+    color: var(--color-text-secondary);
+    background: var(--detail-fill) !important;
+  }
+}
 @media (max-width: 640px) {
   .ui-datatable--expandable .ant-table-tbody > tr.ant-table-expanded-row > td {
     padding: var(--space-2) var(--space-3) !important;

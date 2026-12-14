@@ -23,6 +23,11 @@
 .inventory-consignment-records-table {
   margin-top: -4px;
 }
+.desktop-form-dialog .inventory-consignment-records-table {
+  margin-top: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
 
 .inventory-consignment-records-table .ant-table-content > table {
   min-width: 0 !important;

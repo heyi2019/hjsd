@@ -1,9 +1,4 @@
-/* 非必填字段也预留必填星号的位置，保证所有标签文字从同一纵线开始。 */
-.inventory-rebate-modal .ant-modal {
-  --resizable-modal-width: min(900px, calc(100vw - 48px));
-}
-
-/* 返点类型独占第一行；金额、日期、操作人三个核心字段统一落在下一行。 */
+/* 返点类型独占第一行，金额和操作人并列。 */
 .business-registration-modal .inventory-rebate-form .business-registration-section__fields > .ant-form-item:first-child,
 .business-registration-modal .business-registration-form .rebate-core-fields {
   grid-column: 1 / -1;
@@ -22,7 +17,7 @@
 .business-registration-modal .inventory-rebate-form .business-registration-section__fields > .ant-form-item:first-child .ant-form-item-row,
 .business-registration-modal .inventory-rebate-form .rebate-core-fields > .ant-form-item .ant-form-item-row {
   display: grid;
-  grid-template-columns: minmax(0, min(108px, 45%)) minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(var(--rebate-label-width, 108px), 45%)) minmax(0, 1fr);
   align-items: center;
   column-gap: var(--space-2);
 }
@@ -60,4 +55,43 @@
 
 .inventory-rebate-table .ant-form-item {
   margin-bottom: 0;
+}
+
+/* PC 对话框只给账号摘要加底色，表单和历史明细以标题分区。 */
+.desktop-form-dialog.inventory-rebate-modal {
+  --rebate-label-width: 96px;
+  --rebate-fill: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
+
+  & .inventory-rebate-form,
+  & .inventory-rebate-details { margin-block-start: var(--space-px20); }
+  & .inventory-rebate-form .business-registration-section {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  & .inventory-rebate-details { gap: var(--space-3); }
+  & .rebate-core-fields { gap: var(--space-3) var(--space-px28); }
+  & .inventory-rebate-table {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+  }
+  & .inventory-rebate-table :is(.ant-table-thead, .ant-table-tbody) > tr > .ant-table-cell {
+    padding-inline: var(--space-2) !important;
+  }
+  & .inventory-rebate-table :is(.ant-table-cell-fix-left, .ant-table-cell-fix-right) {
+    --sticky-table-cell-base: var(--color-antd-bg-container);
+    background-color: var(--sticky-table-cell-base);
+  }
+  & .inventory-rebate-table .ant-form-item :is(.money-input, .ant-picker, .ant-select) {
+    width: 100%;
+    min-width: 0;
+  }
+  & .inventory-rebate-table .ant-table-thead > tr > th {
+    font-size: var(--fs-footnote);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    background: var(--rebate-fill) !important;
+  }
+  & .inventory-rebate-table .ant-table-thead > tr > th::before { display: none; }
+  & .inventory-rebate-table .ant-table-tbody > tr:last-child > td { border-bottom: 0; }
 }

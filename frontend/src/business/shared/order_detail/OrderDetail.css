@@ -397,12 +397,81 @@
 .order-detail__party-row .ant-select { flex: 1; min-width: 0; }
 .order-detail__party-create { border-top: 1px solid var(--color-border, #eee); padding: var(--space-1) var(--space-2); }
 
-/* 桌面台账行内编辑与订单详情弹窗共用字号层级。 */
-.desktop-ledger .order-detail--editing,
+/* 详情弹窗由弹窗正文滚动，展开行仍保留自身的滚动区域。 */
+.desktop-form-dialog .inventory-detail-modal .order-detail,
 .order-detail-dialog:not(.h5-order-detail) .order-detail {
-  .order-detail__meta-group-title,
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+/* 订单、库存展开与独立详情共用分区层级，保留编辑表格原有列宽。 */
+.desktop-ledger .order-detail,
+.desktop-form-dialog .inventory-detail-modal .order-detail,
+.order-detail-dialog:not(.h5-order-detail) .order-detail {
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--color-antd-bg-container);
+
+  :is(.order-detail__section, .order-detail__editable),
+  .order-detail__editable > .business-registration-form {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .order-detail__editable > .business-registration-form {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .order-detail__editable > :is(.business-registration-form, .inventory-execution-list, .order-finance-list),
+  .order-detail__footer,
+  .order-detail__section > .ui-table-wrap,
+  & > .ui-table-wrap {
+    margin-block-start: 0;
+  }
+  .order-detail__section-heading {
+    flex-wrap: wrap;
+  }
+  .order-detail__section-heading .order-detail__section-heading {
+    padding-inline-start: 0;
+    border: 0;
+  }
+  & > .ant-typography:has(> strong) {
+    padding-inline-start: var(--space-3);
+    border-inline-start: var(--border-w-3) solid var(--color-primary);
+    font: var(--font-card-title);
+  }
   .order-detail__section-heading .ant-typography {
     font: var(--font-card-title);
+  }
+  :is(.order-detail__meta, .order-detail__data-table, .ant-descriptions-view) {
+    border-color: var(--color-border);
+  }
+  .order-detail__meta-group-title {
+    color: var(--color-text-primary);
+    background: var(--desk-fill, color-mix(in srgb, var(--color-primary) 7%, var(--color-antd-bg-container)));
+    font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
+  }
+  .ant-descriptions-bordered .ant-descriptions-item-label {
+    background: color-mix(in srgb, var(--color-primary) 3%, var(--color-antd-bg-container));
+  }
+  .order-detail__copy-value {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+    padding-inline-end: 0;
+  }
+  .order-detail__copy-button {
+    position: static;
+    flex: none;
+    width: var(--ui-control-height-sm);
+    height: var(--ui-control-height-sm);
+    font-size: var(--fs-footnote);
   }
   .ant-input-suffix {
     font-size: var(--fs-subheadline);
@@ -415,6 +484,12 @@
   }
   .ant-table-tbody :is(td, .ui-money) {
     font-size: var(--fs-subheadline);
+  }
+  &:not(.order-detail--editing) .inventory-execution-table .ant-table-content {
+    overflow-x: auto !important;
+  }
+  &:not(.order-detail--editing) .inventory-execution-table .ant-table-content > table {
+    min-width: 760px !important;
   }
   .order-finance-summary__item {
     font: var(--font-caption);

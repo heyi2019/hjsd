@@ -1,3 +1,4 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined, InboxOutlined } from "@ant-design/icons";
 import { Card, List, Modal, Spin, Tabs, Typography } from "antd";
 import { useOptionSet } from "@/shared/lib/optionSets";
@@ -86,7 +87,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         onClose={() => setSelected(null)}
         onPartyNavigate={props.onPartyNavigate ? (path) => { setSelected(null); props.onPartyNavigate?.(path); } : undefined}
       />}
-      {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <Modal open wrapClassName={props.mobile ? undefined : "desktop-notification-detail"} title={selected.title} onCancel={() => setSelected(null)} footer={null}>
+      {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <Modal open wrapClassName={props.mobile ? undefined : "desktop-notification-detail"} title={<OverlayTitle icon={<BellOutlined />}>{selected.title}</OverlayTitle>} onCancel={() => setSelected(null)} footer={null}>
         {!props.mobile && <div className="notification-meta">通知时间 {formatDateTimeMinute(selected.created_at)}</div>}
         {displayMessage(selected)}
         {historicalReminder(selected.notification_type) && <p className="muted">提醒生成时的记录，当前状态可能已变化</p>}

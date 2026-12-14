@@ -1,4 +1,8 @@
 import { countCustomFields } from "@/shared/lib/formExtra";
+import {
+  CheckCircleOutlined, ExportOutlined, FieldTimeOutlined, PercentageOutlined,
+  RollbackOutlined, SwapOutlined, WalletOutlined, WarningOutlined,
+} from "@ant-design/icons";
 import "@h5/business/installments/InstallmentActionModal.css";
 import { BusinessRegistrationModal, BusinessActionModal, BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
@@ -14,16 +18,15 @@ import type { ContractTableController } from "../useContractTableController";
 
 export const Modal = BusinessActionModal;
 
-const contractActionScopes = new Set(["INSTPAY", "INSTSETTLE", "INSTWAIVE", "INSTEXTEND", "INSTRECOVER", "INSTDELIVER", "INSTCANCEL", "INSTDEFAULT"]);
-const actionFieldCounts: Record<string, number> = {
-  INSTPAY: 5,
-  INSTSETTLE: 4,
-  INSTWAIVE: 4,
-  INSTEXTEND: 3,
-  INSTRECOVER: 4,
-  INSTDELIVER: 5,
-  INSTCANCEL: 5,
-  INSTDEFAULT: 2,
+const contractActions = {
+  INSTPAY: { fieldCount: 5, icon: <WalletOutlined aria-hidden /> },
+  INSTSETTLE: { fieldCount: 4, icon: <CheckCircleOutlined aria-hidden /> },
+  INSTWAIVE: { fieldCount: 4, icon: <PercentageOutlined aria-hidden /> },
+  INSTEXTEND: { fieldCount: 3, icon: <FieldTimeOutlined aria-hidden /> },
+  INSTRECOVER: { fieldCount: 4, icon: <RollbackOutlined aria-hidden /> },
+  INSTDELIVER: { fieldCount: 5, icon: <ExportOutlined aria-hidden /> },
+  INSTCANCEL: { fieldCount: 5, icon: <SwapOutlined aria-hidden /> },
+  INSTDEFAULT: { fieldCount: 2, icon: <WarningOutlined aria-hidden /> },
 };
 
 export type WriteState = { error: NormalizedError | null; pending: boolean };
@@ -32,7 +35,7 @@ export interface InstallmentActionModalProps {
   title: string;
   open: boolean;
   onCancel: () => void;
-  scope: string;
+  scope: keyof typeof contractActions;
   form: FormInstance;
   onFinish: (values: Record<string, unknown>) => void;
   write: WriteState;
@@ -87,13 +90,16 @@ export function InstallmentActionModal({
   return (
     <BusinessRegistrationModal
       title={title}
-      fieldCount={(actionFieldCounts[scope] ?? 0) + customFieldCount}
+      desktopPresentation={{ icon: contractActions[scope].icon, addCancel: true }}
+      cancelText="取消"
+      cancelButtonProps={{ disabled: write.pending }}
+      fieldCount={contractActions[scope].fieldCount + customFieldCount}
       open={open}
       onCancel={onCancel}
       footer={mobile || !fieldConfig.ready ? null : submitButton}
       h5FooterAction={submitButton}
-      h5Card={contractActionScopes.has(scope)}
-      wrapClassName={mobile ? (contractActionScopes.has(scope) ? "h5-installment-action" : undefined) : "installment-action-modal"}
+      h5Card
+      wrapClassName={mobile ? "h5-installment-action" : "installment-action-modal"}
       formProps={{
         id: formId,
         name: formId,

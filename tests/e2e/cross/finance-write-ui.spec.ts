@@ -177,7 +177,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const { customer } = await customerResponse.json();
     await page.goto("/");
     await navItem(page, "资金中心").click();
-    await page.getByRole("tab", { name: "押金" }).click();
+    await page.getByRole("tab", { name: "押金", exact: true }).click();
     await page.getByRole("button", { name: "新增占用" }).click();
     const depositDialog = page.getByRole("dialog", { name: "新增押金占用" });
     await depositDialog.getByRole("combobox", { name: /资金(池|账户)/ }).locator("xpath=ancestor::div[contains(@class,'ant-select-selector')]").click();
@@ -241,7 +241,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     try {
       await page.reload();
       await navItem(page, "资金中心").click();
-      await page.getByRole("tab", { name: "押金" }).click();
+      await page.getByRole("tab", { name: "押金", exact: true }).click();
       const historicalRow = page.getByRole("row").filter({ hasText: hold.flow_no });
       await expect(historicalRow).toBeVisible();
       await historicalRow.getByRole("button", { name: "释放" }).click();

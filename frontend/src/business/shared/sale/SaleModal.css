@@ -4,6 +4,8 @@
   margin-top: var(--space-4);
   container-type: inline-size;
 }
+.desktop-form-dialog .inventory-sale-cashflow,
+.desktop-form-dialog .inventory-sale-plan { margin-top: 0; }
 .inventory-sale-cashflow .ant-form-item { margin-bottom: 0; min-width: 0; }
 .inventory-sale-cashflow > .business-registration-section__fields > .adaptive-form-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));

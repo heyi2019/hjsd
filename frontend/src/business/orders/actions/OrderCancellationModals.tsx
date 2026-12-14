@@ -1,4 +1,5 @@
 import { countCustomFields } from "@/shared/lib/formExtra";
+import { StopOutlined } from "@ant-design/icons";
 import { Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
@@ -103,6 +104,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
   return (
       <BusinessRegistrationModal
         wrapClassName="order-cancellation-modal"
+        desktopPresentation={{ icon: <StopOutlined aria-hidden /> }}
         title={cancelInstallmentTarget ? `取消 · ${cancelInstallmentTarget.inst_no}` : cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
         fieldCount={2 + (cancelInstallmentTarget ? 2 : hasEvents ? 4 : 0) + customFieldCount}
         open={open}

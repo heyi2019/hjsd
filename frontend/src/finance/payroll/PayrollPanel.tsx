@@ -2,10 +2,11 @@ import { useSession } from "@/shared/state/session";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
+import { CalendarOutlined, DollarCircleOutlined, FormOutlined, WalletOutlined } from "@ant-design/icons";
 import { Alert, Form, Input, InputNumber, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { payrollApi, type PayrollProject, type PayrollRow } from "../../shared/api/payroll.api";
 import type { Pool, PoolBalance } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
@@ -14,8 +15,9 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { compareMoney, hundredths, sumMoney } from "../../shared/lib/money";
+import { formatDateTimeMinute } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
-import { StatRow, DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { StatRow, StatusTag, DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { validatePayrollResources } from "./payrollResources";
 
@@ -27,6 +29,15 @@ type Values = { user_id: number; project_id: number; amount: string; note?: stri
 const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAID: "待发放", PARTIAL: "部分发放", PAID: "已发放", SETTLED: "无需发放" };
 function total(rows: PayrollRow[], key: "payable" | "paid" | "remaining"): string {
   return sumMoney(rows.map((row) => row[key]));
+}
+
+function PayrollDetailGroup({ title, mobile, children }: { title: string; mobile: boolean; children: ReactNode[] }) {
+  const heading = <Typography.Title level={3} className="ui-section-heading">{title}</Typography.Title>;
+  if (mobile) return <>{heading}{children}</>;
+  return <section className="payroll-detail__group">
+    <header>{heading}<span>{children.length} 笔</span></header>
+    {children.length ? children : <div className="payroll-detail__empty">暂无记录</div>}
+  </section>;
 }
 
 export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: { pools: Pool[]; balances?: Record<number, PoolBalance>; fundsReady: boolean; reloadFunds: () => Promise<unknown> }) {
@@ -195,6 +206,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const { can } = useSession();
   const mobile = useH5Viewport();
   const showActions = mobile || can("payroll.manage") || can("payroll.pay");
+  const desktopPayment = !mobile && action === "payment";
   const { arrange, view: listView } = useListViewColumns("PAYROLL", !mobile);
   const moneyCell = { align: "right" as const, render: (value: string) => <MoneyText value={value} /> };
   const columns: ColumnsType<PayrollDisplayRow> = [
@@ -249,22 +261,65 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(showActions ? columns : columns.filter(column => column.key !== "actions"))}
       emptyText={!mobile && error ? "工资数据不可用，请点击重试" : undefined}
       page={1} pageSize={listView?.page_size ?? 20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
-      expandable={{ expandedRowRender: row => <div className="payroll-detail">
+      expandable={{ expandedRowRender: row => <div className={mobile ? "payroll-detail" : "payroll-detail payroll-detail--desktop"}>
         {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
-        <Typography.Title level={3} className="ui-section-heading">订单分润</Typography.Title>
-        {row.orders.map(item => <div key={item.order_id}>订单 {item.order_no} · {item.rule === "profit_allocation_rule_01" ? "规则一" : "规则二"} · <MoneyText value={item.amount} /></div>)}
-        <Typography.Title level={3} className="ui-section-heading">奖金和扣款</Typography.Title>
-        {row.items.map(item => <div key={item.id}>{item.name} · {item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /> · {item.note || "无备注"} {!row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>}</div>)}
-        <Typography.Title level={3} className="ui-section-heading">发放记录</Typography.Title>
-        {row.payments.map(item => <div key={item.id}>{item.occurred_on} · {poolName(item.pool_id)} · <MoneyText value={item.amount} /> · 流水 {item.flow_no} · {item.operator} {item.note && `· ${item.note}`} {item.voided_at ? "（历史已撤销）" : "（已锁定）"}</div>)}
-        {row.locked_at && <div>锁定时间：{row.locked_at}</div>}
+        <PayrollDetailGroup title="订单分润" mobile={mobile}>
+          {row.orders.map(item => {
+            const rule = item.rule === "profit_allocation_rule_01" ? "规则一" : "规则二";
+            return mobile ? <div key={item.order_id}>订单 {item.order_no} · {rule} · <MoneyText value={item.amount} /></div> : (
+              <div key={item.order_id} className="payroll-detail__entry">
+                <div>订单 {item.order_no}<small>{rule}</small></div>
+                <strong><MoneyText value={item.amount} /></strong>
+              </div>
+            );
+          })}
+        </PayrollDetailGroup>
+        <PayrollDetailGroup title="奖金和扣款" mobile={mobile}>
+          {row.items.map(item => {
+            const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
+            const remove = !row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
+            return mobile ? <div key={item.id}>{item.name} · {amount} · {item.note || "无备注"} {remove}</div> : (
+              <div key={item.id} className="payroll-detail__entry">
+                <div>{item.name}<small>{item.note || "无备注"}</small></div>
+                <strong>{amount}</strong>
+                {remove}
+              </div>
+            );
+          })}
+        </PayrollDetailGroup>
+        <PayrollDetailGroup title="发放记录" mobile={mobile}>
+          {row.payments.map(item => mobile ? <div key={item.id}>{item.occurred_on} · {poolName(item.pool_id)} · <MoneyText value={item.amount} /> · 流水 {item.flow_no} · {item.operator} {item.note && `· ${item.note}`} {item.voided_at ? "（历史已撤销）" : "（已锁定）"}</div> : (
+            <div key={item.id} className="payroll-detail__entry payroll-detail__payment">
+              <div>{item.occurred_on}<small>流水 {item.flow_no}</small></div>
+              <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
+              <strong><MoneyText value={item.amount} /></strong>
+              <StatusTag status={item.voided_at ? "VOIDED" : "LOCKED"} label={item.voided_at ? "历史已撤销" : "已锁定"} />
+              {item.note && <small className="payroll-detail__note">{item.note}</small>}
+            </div>
+          ))}
+        </PayrollDetailGroup>
+        {row.locked_at && <div className="payroll-detail__locked">锁定时间：{mobile ? row.locked_at : formatDateTimeMinute(row.locked_at)}</div>}
       </div> }} />
     <section className="payroll-projects">
       <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
       <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
     </section>
     <BusinessRegistrationModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
-      wrapClassName="payroll-modal" open={Boolean(action)} okText="确认" cancelText="取消" onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending} okButtonProps={{ disabled: action === "payment" && !fundsReady }} maskClosable={!write.pending} closable={!write.pending} destroyOnHidden
+      desktopPresentation={{
+        icon: {
+          item: <DollarCircleOutlined aria-hidden />,
+          payment: <WalletOutlined aria-hidden />,
+          project: <FormOutlined aria-hidden />,
+          settings: <CalendarOutlined aria-hidden />,
+        }[action ?? "item"],
+        hint: desktopPayment ? "仅登记发放，不自动转账" : undefined,
+      }}
+      wrapClassName="payroll-modal" open={Boolean(action)}
+      okText={desktopPayment ? "确认登记发放" : "确认"} cancelText="取消"
+      onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending}
+      okButtonProps={{ disabled: action === "payment" && !fundsReady }}
+      cancelButtonProps={{ disabled: desktopPayment && write.pending }}
+      maskClosable={!write.pending} closable={!write.pending} destroyOnHidden
       formProps={{
         form,
         onFinish: values => void submit(values),
@@ -279,16 +334,26 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         </>
       )}
     >
-      {target && <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>}
+      {target && (desktopPayment ? (
+        <div className="payroll-payment-summary">
+          <div><strong>{target.user_name}</strong><span>{month} 至 {periodEnd}</span></div>
+          <div><span>待发金额</span><strong>¥ <MoneyText value={target.remaining} /></strong></div>
+        </div>
+      ) : <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>)}
       <BusinessRegistrationSection title="工资信息">
       {action === "item" && <>
         {!target && <Form.Item name="user_id" label="员工" rules={[{ required: true }]}><Select showSearch loading={employeesLoading} disabled={employeesLoading || Boolean(employeeError) || write.pending} optionFilterProp="label" options={employees.map(item => ({ value: item.id, label: item.display_name || item.username }))} /></Form.Item>}
         <Form.Item name="project_id" label="工资项目" rules={[{ required: true }]}><Select options={projects.filter(item => item.active).map(item => ({ value: item.id, label: `${item.name}（${item.kind === "BONUS" ? "奖金" : "扣款"}）` }))} /></Form.Item>
       </>}
-      {action === "payment" && <><Form.Item name="pool_id" label="付款账户" rules={[{ required: true }]}><Select options={pools.map(pool => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))} /></Form.Item><Form.Item name="occurred_on" label="发放日期" rules={[{ required: true }]}><DateField /></Form.Item></>}
+      {action === "payment" && <>
+        <Form.Item name="pool_id" label="付款账户" rules={[{ required: true }]}>
+          <Select placeholder={desktopPayment ? "请选择付款账户" : undefined} options={pools.map(pool => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))} />
+        </Form.Item>
+        <Form.Item name="occurred_on" label="发放日期" rules={[{ required: true }]}><DateField /></Form.Item>
+      </>}
       {action === "payment" && paymentAmount !== null && available !== null && paymentAmount > available ? <Alert type="warning" showIcon message="该账户可用余额不足，登记后余额可能为负。" /> : null}
       {["item", "payment"].includes(action ?? "") && <Form.Item name="amount" label={action === "payment" ? "员工实发金额" : "金额"} rules={requiredPositiveMoneyRules("金额", { maxIntegerDigits: 16 })}><MoneyInput /></Form.Item>}
-      {(action === "item" || action === "payment") && <Form.Item name="note" label="备注"><Input.TextArea /></Form.Item>}
+      {(action === "item" || action === "payment") && <Form.Item name="note" label="备注"><Input.TextArea placeholder={desktopPayment ? "选填" : undefined} /></Form.Item>}
       {action === "project" && <><Form.Item name="name" label="项目名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="kind" label="类型" rules={[{ required: true }]}><Select disabled={Boolean(projectEdit)} options={[{ value: "BONUS", label: "奖金" }, { value: "DEDUCTION", label: "扣款" }]} /></Form.Item></>}
       {action === "settings" && <Form.Item name="payday" label="每月发薪日" rules={[{ required: true }]}><InputNumber min={1} max={31} precision={0} /></Form.Item>}
       </BusinessRegistrationSection>

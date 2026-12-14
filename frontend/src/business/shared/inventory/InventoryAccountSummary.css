@@ -3,3 +3,32 @@
 .inventory-account-summary span { color: var(--color-text-secondary); white-space: nowrap; }
 .inventory-account-summary strong { min-width: 0; color: var(--color-text-primary); overflow-wrap: anywhere; }
 @media (max-width: 640px) { .inventory-account-summary { flex-direction: column; align-items: flex-start; } }
+
+/* 所有桌面业务弹窗的账号摘要共用顺序和金额对齐。 */
+.desktop-form-dialog .inventory-account-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-px14) var(--space-px18);
+  margin: 0;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
+  font-variant-numeric: tabular-nums;
+
+  & > div {
+    display: grid;
+    align-content: start;
+    gap: var(--space-compact);
+  }
+  & > div > span { font-size: var(--fs-footnote); }
+  & strong { font: 600 var(--fs-subheadline)/1.5 var(--font-sans); }
+  & > div:has(.ui-money) { text-align: end; }
+  & .ui-money { color: inherit; white-space: normal; }
+
+  @container (max-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    & > div:has(.ui-money) { text-align: start; }
+  }
+}
+
+.desktop-form-dialog .inventory-account-summary + .muted { margin-top: var(--space-4); }

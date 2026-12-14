@@ -1,3 +1,4 @@
+import { AccountBookOutlined } from "@ant-design/icons";
 import { useEffect, useRef } from "react";
 import dayjs from "dayjs";
 import { poolsApi } from "../../shared/api/pools.api";
@@ -28,7 +29,7 @@ export function StudioQuickRegister({ onClose, onCreated }: { onClose: () => voi
     actions.openRegister({ freshForm: true });
   }, [ready, actions, categories.options]);
   if (!started.current) {
-    return <BusinessActionModal open title="工作室收支登记" footer={null} onCancel={onClose}>
+    return <BusinessActionModal open title="工作室收支登记" desktopPresentation={{ icon: <AccountBookOutlined aria-hidden /> }} footer={null} onCancel={onClose}>
       {Boolean(pools.error) && <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} />}
       {categories.error && <ErrorBanner error={categories.error} onRetry={categories.retry} />}
       {income.error && <ErrorBanner error={income.error} onRetry={income.retry} />}

@@ -2,6 +2,36 @@
   background: var(--color-antd-bg-elevated) !important;
 }
 
+/* 发放时按实际工资期次核对待发额，其他工资操作沿用原表单。 */
+.payroll-modal.desktop-form-dialog {
+  & .payroll-payment-summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-secondary);
+    font-size: var(--fs-footnote);
+    overflow-wrap: anywhere;
+  }
+  & .payroll-payment-summary > div { display: grid; gap: var(--space-1); min-width: 0; }
+  & .payroll-payment-summary strong { color: var(--color-text-primary); font: var(--font-card-title); }
+  & .payroll-payment-summary > div:last-child { margin-inline-start: auto; text-align: end; }
+  & .payroll-payment-summary > div:last-child strong { font-size: var(--fs-title-3); }
+  & .business-registration-form .business-registration-section {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  & .business-registration-section__header { display: none; }
+  & .business-registration-form .ant-form-item .ant-form-item-row {
+    grid-template-columns: minmax(0, min(120px, 45%)) minmax(0, 1fr);
+  }
+  & .business-action-modal__content > .ant-alert { margin-block-end: var(--space-4); }
+}
+
 @media (max-width: 640px) {
   .payroll-panel .payroll-toolbar { width: 100%; }
   .payroll-panel .payroll-detail > div { margin-bottom: 8px; overflow-wrap: anywhere; }
@@ -9,6 +39,68 @@
 
 /* 标题与工具栏分离，保留可识别的页面层级。 */
 .payroll-panel .payroll-panel__title { margin-bottom: var(--space-3); }
+
+/* 展开行按自身宽度排版，避免长备注或金额撑宽工资主表。 */
+.payroll-detail--desktop {
+  position: sticky;
+  left: 0;
+  width: calc(100cqi - 2 * var(--space-4));
+  max-width: 100%;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+
+  & > :is(.ant-alert, .payroll-detail__group:last-of-type, .payroll-detail__locked) { grid-column: 1 / -1; }
+  & .payroll-detail__group {
+    min-width: 0;
+    background: var(--color-antd-bg-container);
+    border: 1px solid var(--desk-line, var(--color-border));
+    border-radius: var(--radius-md);
+    padding-inline: var(--space-4);
+  }
+  & .payroll-detail__group > header,
+  & .payroll-detail__entry {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-2-half);
+  }
+  & .payroll-detail__entry { border-top: 1px solid var(--desk-line, var(--color-border)); }
+  & .payroll-detail__entry > div { min-width: 0; flex: 1; }
+  & .payroll-detail__entry > strong { max-width: 55%; text-align: end; font-weight: 600; }
+  & .payroll-detail__entry .ui-money { white-space: normal; }
+  & .payroll-detail__entry .ant-btn { flex: none; }
+  & .payroll-detail__entry small,
+  & .payroll-detail__group > header > span,
+  & .payroll-detail__empty,
+  & .payroll-detail__locked {
+    display: block;
+    color: var(--color-text-secondary);
+    font: var(--font-caption);
+  }
+  & .payroll-detail__empty { padding-block: var(--space-2) var(--space-4); }
+  & .payroll-detail__payment {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr 1fr auto;
+    row-gap: var(--space-1);
+  }
+  & .payroll-detail__payment > strong { max-width: none; }
+  & .payroll-detail__payment .ant-tag { margin-inline-end: 0; justify-self: end; }
+  & .payroll-detail__note { grid-column: 1 / -1; white-space: pre-wrap; }
+  & .payroll-detail__locked { text-align: end; }
+
+  @container (max-width: 720px) {
+    & .payroll-detail__group { grid-column: 1 / -1; }
+    & .payroll-detail__payment { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    & .payroll-detail__payment > strong { text-align: start; }
+  }
+}
 
 @media (min-width: 641px) {
   .payroll-panel {
@@ -20,7 +112,8 @@
 
   .payroll-panel .payroll-toolbar { margin-bottom: 16px; }
   .payroll-panel .payroll-period { color: var(--color-text-secondary); font-size: var(--fs-14); }
-  .payroll-panel .payroll-pending-warning { padding: 12px 16px; margin-bottom: var(--space-4); }
+  .page-content--desktop .payroll-panel > .ant-alert { margin-bottom: var(--space-4); }
+  .payroll-panel .payroll-pending-warning { padding: 12px 16px; }
   .payroll-panel .payroll-pending-warning .ant-alert-description { margin-top: 4px; }
   .payroll-panel .payroll-pending-warning summary { color: var(--color-primary-text); cursor: pointer; }
   .payroll-panel .payroll-totals { display: flex; gap: 32px !important; padding-block: 16px; }

@@ -48,6 +48,11 @@
   margin-bottom: var(--space-3);
 }
 
+/* PC 分区和字段网格已提供间距。 */
+.desktop-form-dialog.inventory-void-modal :is(.inventory-cancellation-note, .inventory-void-fields) {
+  margin-bottom: 0;
+}
+
 .inventory-void-modal .inventory-void-fields .ant-form-item {
   margin-bottom: 0;
 }

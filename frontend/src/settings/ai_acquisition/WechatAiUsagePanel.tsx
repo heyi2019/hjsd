@@ -55,7 +55,7 @@ export function WechatAiUsagePanel() {
     <Space wrap><Typography.Text strong>AI 用量与费用</Typography.Text><HelpHint label="费用">从本功能启用后开始记录。费用按 2026-12-11 的 DeepSeek 高峰及语音刊例估算，优惠、计费规则或价格变动以服务商账单为准；无法获取用量的调用不会按零费用计算。金额按元四舍五入保留两位，汇总先合计再取整。</HelpHint><PermissionButton permission="wechat.read" onClick={() => void load()} loading={loading}>刷新</PermissionButton></Space>
     {error && <Alert type="error" showIcon message={error} />}
     {data && <>
-      <Space wrap size="large">
+      <Space wrap size="large" className={mobile ? undefined : "wechat-ai-usage-totals"}>
         <span>输入 {number(data.totals.input_tokens)} Token</span><span>输出 {number(data.totals.output_tokens)} Token</span>
         <span>合计 {number(data.totals.total_tokens)} Token</span><span>缓存命中 {number(data.totals.cached_tokens)} Token</span>
         <span>语音 {(data.totals.voice_duration_ms / 1000).toLocaleString("zh-CN")} 秒</span><span>已计量预估 {money(data.totals.estimated_yuan)}</span>

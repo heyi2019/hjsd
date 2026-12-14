@@ -1,0 +1,42 @@
+/* 业务表单的分区、金额和操作说明。浮层外观统一由 OverlayTitle 提供。 */
+:root .desktop-form-dialog {
+  & .ant-modal-body { max-height: none; }
+  & .business-action-modal__content > .ui-form-spaced:first-child { margin-block-start: 0; }
+
+  & :is(.business-registration-section, .business-registration-form > .business-registration-group) {
+    padding: var(--space-4);
+    background: var(--glass);
+    border-color: var(--color-border);
+    gap: var(--space-3);
+  }
+
+  & .business-registration-section__header {
+    padding-bottom: 0;
+    border: 0;
+  }
+
+  & .business-registration-section__title::before,
+  & .business-registration-form > .business-registration-group > .business-registration-group__header .business-registration-group__title::before {
+    content: "";
+    display: inline-block;
+    width: 3px;
+    height: 0.9em;
+    margin-inline-end: var(--space-2);
+    vertical-align: -0.06em;
+    background: var(--color-primary);
+    border-radius: var(--radius-pill);
+  }
+
+  & .business-registration-section__fields { row-gap: var(--space-3); }
+  & .money-input .ant-input { text-align: right; font-variant-numeric: tabular-nums; }
+
+  & .desktop-form-dialog__hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-text-secondary);
+    text-align: start;
+    font: var(--font-caption);
+    margin-inline-end: auto;
+  }
+}

@@ -1,3 +1,4 @@
+import { PartitionOutlined } from "@ant-design/icons";
 import { Alert, Button, Form } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
@@ -170,6 +171,9 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     <BusinessRegistrationModal
       h5Card
       title={actionOrder ? `分润 · ${actionOrder.order_no}` : "分润"}
+      desktopPresentation={{ icon: <PartitionOutlined aria-hidden />, addCancel: !(allocationSaved && editingSaved) }}
+      cancelText="关闭"
+      cancelButtonProps={{ disabled: write.pending }}
       fieldCount={21}
       open={allocationOpen}
       confirmLoading={write.pending}

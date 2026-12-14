@@ -1,3 +1,4 @@
+import { MergeOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Form, Input } from "antd";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -100,13 +101,15 @@ export function CustomerMergeModal({
   return (
       <BusinessRegistrationModal
         h5Card
+        desktopPresentation={{ icon: <MergeOutlined aria-hidden /> }}
+        fieldCount={mobile ? undefined : 2}
         wrapClassName="customer-form-modal customer-merge-modal"
         title={mergeTarget ? `合并客户 · ${mergeTarget.customer_no}` : "合并客户"}
         open={Boolean(mergeTarget)}
         closable={!write.pending}
         maskClosable={!write.pending}
         onCancel={() => { if (!write.isPending()) cancel(); }}
-        footer={null}
+        footer={mergeActions}
         h5FooterAction={mergeActions}
         formProps={{
           id: formId,
@@ -145,7 +148,6 @@ export function CustomerMergeModal({
           <Input.TextArea rows={2} />
         </Form.Item>
         </BusinessRegistrationSection>
-        {!mobile && mergeActions}
       </BusinessRegistrationModal>
   );
 }

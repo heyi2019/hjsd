@@ -1,4 +1,4 @@
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { EditOutlined, TeamOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { useEffect, useId, useRef } from "react";
 import { counterpartiesApi } from "../../shared/api/customers.api";
@@ -26,7 +26,6 @@ export function CounterpartyFormModals({
   onCloseEdit: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const mobile = useH5Viewport();
   const sources = useOptionSetResource("SUPPLIER_SOURCE", Boolean(open || editTarget));
   const sourceHistory = useOptionSetWithHistory("SUPPLIER_SOURCE");
   const editSourceOptions = sourceHistory && editTarget?.source && !sourceHistory.some((item) => item.value === editTarget.source)
@@ -124,7 +123,9 @@ export function CounterpartyFormModals({
       <BusinessRegistrationModal
         h5Card
         wrapClassName="customer-form-modal"
-        title="新建合作方" fieldCount={6 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={null} h5FooterAction={createAction}
+        desktopPresentation={{ icon: <TeamOutlined aria-hidden />, addCancel: true }}
+        cancelButtonProps={{ disabled: write.pending }}
+        title="新建合作方" fieldCount={6 + activeExtraCount} open={open} closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (write.isPending()) return; write.clearError(); onCloseCreate(); }} footer={createAction} h5FooterAction={createAction}
         formProps={{
           id: createFormId,
           disabled: write.pending,
@@ -165,7 +166,6 @@ export function CounterpartyFormModals({
         </CfgItem>
         </BusinessRegistrationSection>
         <CustomFieldSection testIdSuffix="counterparty-create" />
-        {!mobile && createAction}
       </BusinessRegistrationModal>
 
       <BusinessRegistrationModal
@@ -173,6 +173,8 @@ export function CounterpartyFormModals({
         wrapClassName="customer-form-modal"
         title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
         fieldCount={7 + activeExtraCount}
+        desktopPresentation={{ icon: <EditOutlined aria-hidden />, addCancel: true }}
+        cancelButtonProps={{ disabled: write.pending }}
         open={Boolean(editTarget)}
         closable={!write.pending}
         maskClosable={!write.pending}
@@ -182,7 +184,7 @@ export function CounterpartyFormModals({
           onCloseEdit();
           editForm.resetFields();
         }}
-        footer={null}
+        footer={saveAction}
         h5FooterAction={saveAction}
         destroyOnHidden
         formProps={{
@@ -240,7 +242,6 @@ export function CounterpartyFormModals({
         </Form.Item>
         </BusinessRegistrationSection>
         <CustomFieldSection testIdSuffix="counterparty-edit" />
-        {!mobile && saveAction}
       </BusinessRegistrationModal>
     </>
   );

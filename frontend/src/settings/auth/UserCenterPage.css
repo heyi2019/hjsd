@@ -1,18 +1,5 @@
-.desktop-user-center .user-center-modal .ant-modal-content {
-  --glass: var(--color-antd-bg-container);
-  border-radius: 18px;
-  background: var(--color-antd-bg-container);
-  color: var(--color-text-primary);
-}
-.desktop-user-center .user-center-modal .ant-modal-header {
-  padding: 18px 24px;
-  background: linear-gradient(105deg, color-mix(in srgb, var(--color-primary) 15%, var(--color-antd-bg-container)), var(--color-antd-bg-container));
-  border-bottom: 1px solid var(--color-border);
-}
 .desktop-user-center .user-center-modal .ant-modal-body {
-  padding: 18px 22px 22px;
-  max-height: calc(100dvh - 124px);
-  overscroll-behavior: contain;
+  background: color-mix(in srgb, var(--color-primary) 3%, var(--glass));
 }
 .desktop-user-center .user-center { gap: 14px; max-width: none; grid-template-columns: minmax(0, 1fr); }
 .desktop-user-center .user-center__card {
@@ -47,5 +34,6 @@
   font: var(--font-caption);
 }
 .desktop-user-center .user-center__form .ant-form-item-row { grid-template-columns: 100px minmax(0, 1fr); }
-.desktop-user-center .user-center__form > .ant-btn-primary { width: 100%; margin-top: 4px; }
+.desktop-user-center .user-center__form .ant-form-item-label { text-align: end; }
+.desktop-user-center .user-center__form > .ant-btn-primary { display: block; margin: var(--space-2) 0 0 auto; }
 .desktop-user-center .user-center__form .ant-form-item-extra { font: var(--font-caption); padding-top: 4px; }

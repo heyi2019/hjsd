@@ -1,3 +1,5 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { LinkOutlined } from "@ant-design/icons";
 import { customerLabel, counterpartyLabel } from "./partyLabels";
 import { Form, Modal } from "antd";
 import { useRef, useState } from "react";
@@ -45,7 +47,7 @@ export function PartyLinkModal({ label, orderNo, save, onClose, onSaved }: Party
     if (session.isCurrent(token)) onClose();
   });
 
-  return <Modal open title={`补关联${label}${orderNo ? " · " + orderNo : ""}`} okText="确认关联" cancelText="取消"
+  return <Modal open title={<OverlayTitle icon={<LinkOutlined />}>{`补关联${label}${orderNo ? " · " + orderNo : ""}`}</OverlayTitle>} okText="确认关联" cancelText="取消"
     onCancel={() => { if (!write.isPending()) onClose(); }} onOk={() => void submit()} confirmLoading={write.pending} closable={!write.pending} maskClosable={!write.pending}>
     <InlineError error={write.error} />
     <ErrorBanner error={error} onRetry={retry} retrying={loading} />

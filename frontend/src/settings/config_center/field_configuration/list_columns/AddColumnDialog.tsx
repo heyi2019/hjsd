@@ -1,3 +1,5 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { TableOutlined } from "@ant-design/icons";
 import { Input, Modal, Typography } from "antd";
 import { ErrorBanner, Select } from "../../../../shared/ui";
 import type { useListColumnsController } from "./useListColumnsController";
@@ -16,7 +18,7 @@ export function AddColumnDialog({
 }: AddColumnDialogProps) {
   return (
       <Modal
-        title={bindingColumn ? "指定字段来源" : "新增自定义列"}
+        title={<OverlayTitle icon={<TableOutlined />}>{bindingColumn ? "指定字段来源" : "新增自定义列"}</OverlayTitle>}
         open={addOpen}
         onCancel={() => { if (!saving) setAddOpen(false); }}
         onOk={() => void submitAdd()}

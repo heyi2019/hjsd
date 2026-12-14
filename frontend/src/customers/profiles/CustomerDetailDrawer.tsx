@@ -1,3 +1,5 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { IdcardOutlined } from "@ant-design/icons";
 import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -41,6 +43,7 @@ export function CustomerDetailDrawer({
   onRequestEdit: (target: Customer) => void;
 }) {
   const mobile = useH5Viewport();
+  const desktop = !mobile && !inline;
   const { can } = useSession();
   const showWechatUids = can("wechat.read");
   const columns = inline || !mobile ? 2 : 1;
@@ -81,14 +84,25 @@ export function CustomerDetailDrawer({
   const detailLoading = Boolean(selection) && (!current || current.loading);
   const detailTarget = selection?.row ?? detailData?.customer;
   const customer = detailData?.customer;
+  const wechatAction = customer && (
+    <PermissionGate permission="customer.read">
+      <PermissionButton permission="wechat.read" onClick={() => { request.invalidate(); setState(null); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}`); }}>
+        查看关联微信
+      </PermissionButton>
+    </PermissionGate>
+  );
   const content = (<>
         {detailError ? <ErrorBanner error={detailError} onRetry={() => void loadDetail()} retrying={detailLoading} /> : detailLoading ? (
           <div role="status" aria-label="正在加载客户详情"><Spin /></div>
         ) : customer ? (
           <>
+            {desktop && <div className="customer-detail__heading">
+              <h3 className="customer-detail__section-title">基本信息</h3>
+              {wechatAction}
+            </div>}
             <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={columns} bordered size="small">
               <Descriptions.Item label="客户编号">{customer.customer_no}</Descriptions.Item>
-              <Descriptions.Item label="名字">{customer.display_name}</Descriptions.Item>
+              <Descriptions.Item label="名字">{desktop ? <strong>{customer.display_name}</strong> : customer.display_name}</Descriptions.Item>
               <Descriptions.Item label="联系人">{customer.contact_name || "-"}</Descriptions.Item>
               <Descriptions.Item label="手机">{customer.phone || "-"}</Descriptions.Item>
               <Descriptions.Item label="微信">{customer.wechat || "-"}</Descriptions.Item>
@@ -104,7 +118,7 @@ export function CustomerDetailDrawer({
               <Descriptions.Item label="创建操作人" span={showWechatUids ? columns : 1}>{operatorDisplayName(customer.creator_display_name)}</Descriptions.Item>
               <Descriptions.Item label="备注" span={columns}>{customer.note || "-"}</Descriptions.Item>
             </Descriptions>
-            <PermissionGate permission="customer.read"><PermissionButton permission="wechat.read" onClick={() => { request.invalidate(); setState(null); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}`); }}>查看关联微信</PermissionButton></PermissionGate>
+            {!desktop && wechatAction}
             <h3 className="ui-title-spaced customer-detail__section-title">
               扩展字段
             </h3>
@@ -210,7 +224,7 @@ export function CustomerDetailDrawer({
   return (
       <Drawer
         rootClassName={mobile ? undefined : "customer-detail-drawer"}
-        title={detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}
+        title={<OverlayTitle icon={<IdcardOutlined />}>{detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}</OverlayTitle>}
         open={selection !== null}
         onClose={() => { request.invalidate(); setState(null); onClose(); }}
         width="min(720px, 100%)"

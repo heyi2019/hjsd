@@ -1,5 +1,6 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { useListViewColumns } from "@/shared/lib/listColumns";
-import { SearchOutlined, FilterOutlined } from "@ant-design/icons";
+import { SearchOutlined, FilterOutlined, WechatOutlined } from "@ant-design/icons";
 import { BUSINESS_LABELS, INTENTION_LABELS, wechatConversationColumns } from "./WechatConversationColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { HelpHint, DataTable, PermissionButton, Select } from "@/shared/ui";
@@ -294,7 +295,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       }))} />
     </div>
     </div>
-    <Modal className={`wechat-chat-dialog${chatFullscreen ? " wechat-chat-dialog--fullscreen" : ""}`} width={chatFullscreen ? "100vw" : 1100} open={Boolean(target)} title={<div className="wechat-chat-dialog__title"><span>{target?.name}</span>{can("wechat.read") && <button type="button" className="wechat-chat-dialog__fullscreen" aria-label={chatFullscreen ? "退出全屏" : "放大到全屏"} title={chatFullscreen ? "退出全屏" : "放大到全屏"} onClick={() => setChatFullscreen((value) => !value)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={chatFullscreen ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"} /></svg></button>}</div>} onCancel={close} footer={<Space><PermissionButton permission="wechat.read" disabled={followupPending} onClick={close}>关闭</PermissionButton>{target?.can_manage && <PermissionButton permission="wechat.manage" type="primary" disabled={followupPending} loading={action.pending} onClick={() => void save()}>保存关联</PermissionButton>}</Space>} destroyOnHidden>
+    <Modal className={`wechat-chat-dialog${chatFullscreen ? " wechat-chat-dialog--fullscreen" : ""}`} width={chatFullscreen ? "100vw" : 1100} open={Boolean(target)} title={<OverlayTitle icon={<WechatOutlined />}><div className="wechat-chat-dialog__title"><span>{target?.name}</span>{can("wechat.read") && <button type="button" className="wechat-chat-dialog__fullscreen" aria-label={chatFullscreen ? "退出全屏" : "放大到全屏"} title={chatFullscreen ? "退出全屏" : "放大到全屏"} onClick={() => setChatFullscreen((value) => !value)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={chatFullscreen ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"} /></svg></button>}</div></OverlayTitle>} onCancel={close} footer={<Space><PermissionButton permission="wechat.read" disabled={followupPending} onClick={close}>关闭</PermissionButton>{target?.can_manage && <PermissionButton permission="wechat.manage" type="primary" disabled={followupPending} loading={action.pending} onClick={() => void save()}>保存关联</PermissionButton>}</Space>} destroyOnHidden>
       {action.error && <Alert type="error" showIcon message={action.error.message} />}
       {replyAction.error && <Alert type="error" showIcon message={replyAction.error.message} />}
       {exportAction.error && <Alert type="error" showIcon message={exportAction.error.message} />}

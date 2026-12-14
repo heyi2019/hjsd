@@ -1,3 +1,4 @@
+import { DeleteOutlined } from "@ant-design/icons";
 import type { Pool } from "../../shared/api/types/finance";
 import type { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { BusinessActionModal, InlineError, MoneyText } from "../../shared/ui";
@@ -13,6 +14,7 @@ export function StudioDeleteModal({ pools, actions, write }: {
     <>
       {deleteTarget && <BusinessActionModal
         size="compact"
+        desktopPresentation={{ icon: <DeleteOutlined aria-hidden /> }}
         wrapClassName="studio-delete-modal"
         title="删除工作室收支"
         open

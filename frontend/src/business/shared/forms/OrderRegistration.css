@@ -1,0 +1,39 @@
+/* 建单与售出共用长表单布局。自定义补充字段仍按配置独立分列。 */
+:root .desktop-form-dialog.order-registration-modal {
+  & .ant-modal-content > .ant-modal-body {
+    padding: var(--space-4) var(--space-px20);
+    background: var(--brand-surface-1);
+    scrollbar-width: thin;
+  }
+
+  & .business-registration-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  & .business-registration-form > :is(.account-secondary-images, .custom-field-section) {
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-antd-bg-container);
+  }
+
+  & .delivery-info-section { border-radius: var(--radius-md); }
+  & .delivery-info-section .business-registration-group__title { font: var(--font-card-title); }
+
+  & :is(
+    .business-registration-section__fields,
+    .business-registration-group__fields,
+    .delivery-info-section .adaptive-form-grid,
+    .inventory-sale-cashflow .adaptive-form-grid,
+    .inventory-sale-installment-fields--grid
+  ) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-px28);
+    align-items: start;
+
+    @container (max-width: 520px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

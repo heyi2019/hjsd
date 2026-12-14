@@ -1,3 +1,4 @@
+import { UserAddOutlined } from "@ant-design/icons";
 import { Input } from "antd";
 import type { FormInstance } from "antd";
 import { useEffect, useRef } from "react";
@@ -51,6 +52,8 @@ export function CustomerCreateModal({
   return (
       <BusinessRegistrationModal
         h5Card
+        desktopPresentation={{ icon: <UserAddOutlined aria-hidden />, addCancel: true }}
+        cancelButtonProps={{ disabled: pending }}
         title="新建客户"
         open={createOpen}
         closable={!pending}

@@ -20,3 +20,4 @@ export {
 export { BusinessRegistrationModal } from "../BusinessRegistrationModal";
 export { ResizableModal } from "../AdaptiveFormGrid/ResizableModal";
 export { ConfirmDialog } from "../ConfirmDialog";
+export { OverlayTitle } from "../OverlayTitle";

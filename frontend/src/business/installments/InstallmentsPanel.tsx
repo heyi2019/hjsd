@@ -119,6 +119,7 @@ function ContractTable({
       <div className="installment-detail-stack">
         {Boolean(row.pending_payments?.length) && <PendingInstallmentPayments row={row} permission={controller.paymentPermission} onSaved={load} />}
         {Boolean(row.pending_cancellations?.length) && <PendingInstallmentCancellations row={row} permission={controller.paymentPermission} onSaved={load} />}
+        {!mobile && <Typography.Text strong>分期明细</Typography.Text>}
         <DataTable<Schedule>
           className="h5-contract-schedule"
           h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
@@ -131,7 +132,7 @@ function ContractTable({
           columns={scheduleColumns.filter((column) => column.key !== "actions" || can("order.update"))}
         />
         {operationOperators.length > 0 && (
-          <div>
+          <div className="installment-detail__operators">
             <Typography.Text strong>动作操作人</Typography.Text>
             <DataTable
               h5Summary={["operation_key", "operator_user_ids", "occurred_at"]}
@@ -173,7 +174,7 @@ function ContractTable({
           </div>
         )}
         {row.dispositions.length > 0 && (
-          <Typography.Paragraph>
+          <Typography.Paragraph className="installment-detail__dispositions">
             处置记录：{row.dispositions.map((item) =>
               `${configurableLabel("INSTALLMENT_DISPOSITION", item.action, INSTALLMENT_DISPOSITION_LABEL)}（${item.occurred_on}）`,
             ).join("、")}

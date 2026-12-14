@@ -1,6 +1,7 @@
+import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import type { ColumnsType } from "antd/es/table";
-import { SearchOutlined } from "@ant-design/icons";
+import { SearchOutlined, ReadOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { CatalogSuggestions } from "./CatalogSuggestions";
@@ -121,7 +122,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
           onClick={() => setPriority(fullName(row))}>品质与展示优先级</PermissionButton>}
     </Space> },
   ];
-  return <Drawer rootClassName={mobile ? undefined : "settings-overlay"} open title={game.name + "资料库"} width={960} onClose={() => { if (!saving) close(); }}>
+  return <Drawer rootClassName={mobile ? undefined : "settings-overlay"} open title={<OverlayTitle icon={<ReadOutlined />}>{game.name + "资料库"}</OverlayTitle>} width={960} onClose={() => { if (!saving) close(); }}>
     {suggest && <CatalogSuggestions game={game.id} kind={kind} hero={hero} onPending={setSaving}
       title={[game.name, hero && heroes.get(hero), labels[kind]].filter(Boolean).join(" · ")}
       close={saved => {

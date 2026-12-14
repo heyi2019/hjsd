@@ -1,3 +1,5 @@
+import { AuditOutlined, CheckCircleOutlined, MinusCircleOutlined, SafetyCertificateOutlined, SwapOutlined, UnlockOutlined, WalletOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { Button, type FormInstance } from "antd";
 import { useId, type ReactNode } from "react";
@@ -13,6 +15,15 @@ import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmploye
 import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 
 type WriteState = { error: NormalizedError | null; pending: boolean; isPending: () => boolean };
+
+const FUND_ACTION_ICONS: Record<string, ReactNode> = {
+  FUNDTRANSFER: <SwapOutlined aria-hidden />,
+  FUNDDEPOSIT: <SafetyCertificateOutlined aria-hidden />,
+  FUNDRELEASE: <UnlockOutlined aria-hidden />,
+  FUNDLOSS: <MinusCircleOutlined aria-hidden />,
+  FUNDRECON: <AuditOutlined aria-hidden />,
+  FUNDCLEAR: <CheckCircleOutlined aria-hidden />,
+};
 
 /** 资金账户下拉选项只展示名称；编号仍由后端按选中 id 绑定。 */
 export function poolOptions(pools: Pool[]) {
@@ -71,20 +82,25 @@ export function FundsActionModal({
   accounts,
   compactActions = false,
 }: FundsActionModalProps) {
+  const mobile = useH5Viewport();
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const openVersion = useOpenVersion(open);
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
   const submitButton = <PermissionButton
-    permission={permission} type="primary" danger={danger} htmlType="submit"
+    permission={permission} type="primary" danger={danger} htmlType="submit" form={mobile ? undefined : formId}
     loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
   return (
     <BusinessRegistrationModal h5Card title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={["funds-action-modal", wrapClassName].filter(Boolean).join(" ")} open={open}
+      desktopPresentation={{ icon: FUND_ACTION_ICONS[scope] ?? <WalletOutlined aria-hidden />, addCancel: true }}
       closable={!write.pending} maskClosable={!write.pending}
-      onCancel={() => { if (!write.isPending()) onCancel(); }} footer={null}
+      cancelButtonProps={{ disabled: write.pending }}
+      onCancel={() => { if (!write.isPending()) onCancel(); }}
+      footer={!mobile && fieldConfig.ready ? submitButton : null}
       formProps={{
+        id: formId,
         name: formId,
         scope,
         form,
@@ -122,10 +138,10 @@ export function FundsActionModal({
       </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
       <CustomFieldSections testIdSuffix={scope.toLowerCase()} />
-      {compactActions ? <div className="funds-modal-actions--compact">
+      {mobile && (compactActions ? <div className="funds-modal-actions--compact">
         <Button disabled={write.pending} onClick={() => { if (!write.isPending()) onCancel(); }}>取消</Button>
         {submitButton}
-      </div> : submitButton}
+      </div> : submitButton)}
     </BusinessRegistrationModal>
   );
 }

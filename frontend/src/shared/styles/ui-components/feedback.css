@@ -124,3 +124,24 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 1px;
 }
+
+/* 轻量确认框保留原有危险语义和按钮顺序，长说明在视窗内换行。 */
+body:has(.page-content--desktop) .ant-popconfirm {
+  max-width: min(400px, calc(100vw - 2 * var(--space-4)));
+  & .ant-popover-inner {
+    background: var(--color-antd-bg-container);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+  }
+  & .ant-popconfirm-message { align-items: flex-start; }
+  & .ant-popconfirm-title { font: var(--font-body-s); font-weight: 600; overflow-wrap: anywhere; }
+  & .ant-popconfirm-description { color: var(--color-text-secondary); overflow-wrap: anywhere; }
+  & .ant-popconfirm-buttons { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--space-2); margin-top: var(--space-3); }
+  & .ant-popconfirm-buttons .ant-btn {
+    height: var(--ui-control-height);
+    margin: 0;
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-xs);
+  }
+}

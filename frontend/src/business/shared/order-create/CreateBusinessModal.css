@@ -1,3 +1,63 @@
 .orders-hidden-form {
   display: none;
 }
+
+:root .desktop-form-dialog.order-create-modal {
+  & .account-section button.ant-input-password-icon {
+    display: grid;
+    place-items: center;
+    min-width: var(--ui-control-height-md);
+    min-height: var(--ui-control-height-md);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  & .account-section button.ant-input-password-icon:disabled { cursor: not-allowed; }
+
+  /* 主金额与额外支出共用资金分区网格，合计和增加支出跟随所有明细。 */
+  & .finance-card-with-expense-action,
+  & .finance-card-with-expense-action :is(.business-registration-group__fields, .finance-expense-items, .finance-expense-items__list) {
+    display: contents;
+  }
+
+  & .finance-expense-items__row { grid-column: 1 / -1; }
+
+  & :is(.finance-expense-items__action, .finance-total) {
+    display: flex;
+    order: 1;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+    min-width: 0;
+    align-self: stretch;
+  }
+
+  & .finance-expense-items__action {
+    position: static;
+    grid-column: 1;
+    justify-content: flex-start;
+    margin-inline-end: calc(-1 * var(--space-px28));
+  }
+
+  & .finance-expense-items__action .ant-btn { padding-inline: 0; }
+  & .finance-total {
+    grid-column: -2 / -1;
+    justify-content: flex-end;
+    color: var(--color-text-secondary);
+  }
+
+  & .finance-total .ui-money {
+    font: var(--font-card-title);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  @container (max-width: 520px) {
+    & .finance-expense-items__action { margin-inline-end: 0; }
+    & .finance-total { border-top: 0; padding-top: 0; }
+  }
+}

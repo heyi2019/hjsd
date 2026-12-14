@@ -1,3 +1,4 @@
+import { LockOutlined, UserOutlined } from "@ant-design/icons";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import type { ColumnsType } from "antd/es/table";
 import { activePoolList } from "@/shared/lib/referenceOptions";
@@ -178,6 +179,7 @@ export function UsersPanel() {
       <PermissionButton permission="user.manage" disabled={creating} onClick={() => { setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton>
     </BusinessRegistrationForm></div>
     <BusinessRegistrationModal title={`编辑用户：${editing?.display_name ?? ""}`} wrapClassName={mobile ? "user-edit-modal" : "user-edit-modal settings-overlay"} fieldCount={6} open={Boolean(editing)} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden
+      desktopPresentation={{ icon: <UserOutlined aria-hidden /> }}
       formProps={{
         name: "editUser",
         form: editForm,
@@ -213,6 +215,7 @@ export function UsersPanel() {
       </BusinessRegistrationSection>
     </BusinessRegistrationModal>
     <BusinessRegistrationModal wrapClassName={mobile ? undefined : "settings-overlay"} size="compact" title={`重置密码：${resetting?.display_name ?? ""}`} open={Boolean(resetting)} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden
+      desktopPresentation={{ icon: <LockOutlined aria-hidden /> }}
       formProps={{
         name: "resetUser",
         form: resetForm,

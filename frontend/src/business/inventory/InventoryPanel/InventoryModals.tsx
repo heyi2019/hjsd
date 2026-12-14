@@ -1,3 +1,4 @@
+import { EditOutlined, FileSearchOutlined } from "@ant-design/icons";
 import { BusinessActionModal } from "../../../shared/ui";
 import { money } from "../../../shared/lib/format";
 import { appMessage } from "../../../shared/ui/appFeedback";
@@ -166,6 +167,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
       <BusinessActionModal
         className="inventory-detail-modal"
         title={inlineEditId === detailTarget?.id ? "编辑详情" : "库存详情"}
+        desktopPresentation={{ icon: inlineEditId === detailTarget?.id ? <EditOutlined aria-hidden /> : <FileSearchOutlined aria-hidden /> }}
         open={Boolean(detailTarget)}
         footer={null}
         width="min(1200px, calc(100vw - 24px))"

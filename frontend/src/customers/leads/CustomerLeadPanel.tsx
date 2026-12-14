@@ -1,3 +1,4 @@
+import { CloseCircleOutlined, EditOutlined, FileAddOutlined, SwapOutlined } from "@ant-design/icons";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/H5PartyList";
@@ -167,6 +168,8 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       actions={leadActions} />}
     {createOpen ? <BusinessRegistrationModal
       h5Card
+      desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <FileAddOutlined aria-hidden />, addCancel: true }}
+      cancelButtonProps={{ disabled: write.pending }}
       wrapClassName="customer-form-modal"
       title={editTarget ? editTarget.status === "OPEN" ? "补充需求资料" : "编辑客户需求" : "新增客户需求"}
       fieldCount={6 + activeExtraCount}
@@ -174,7 +177,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       closable={!write.pending}
       maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; customerSearch.close(); write.clearError(); createForm.resetFields(); setCreateOpen(false); }}
-      footer={null}
+      footer={createAction}
       h5FooterAction={createAction}
       formProps={{
         id: createFormId,
@@ -211,15 +214,15 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <CfgItem name="note" fixedLabel="需求备注" className="business-registration-section__field--full"><Input.TextArea rows={2} /></CfgItem>
       </BusinessRegistrationSection>
       <CustomFieldSection testIdSuffix="lead-create" />
-      {!mobile && createAction}
     </BusinessRegistrationModal> : null}
     {closeTarget ? <BusinessRegistrationModal
       h5Card
+      desktopPresentation={{ icon: <CloseCircleOutlined aria-hidden /> }}
       wrapClassName="customer-form-modal"
       title="关闭客户需求" fieldCount={2 + countExtra(closeConfig.config)} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); closeForm.resetFields(); setCloseTarget(null); }}
-      footer={null}
+      footer={closeConfig.ready ? closeActions : null}
       h5FooterAction={closeActions}
       formProps={{
         disabled: write.pending,
@@ -244,15 +247,15 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </BusinessRegistrationSection>
       <CustomFieldSection testIdSuffix="lead-close" />
-      {!mobile && closeActions}
     </BusinessRegistrationModal> : null}
     {convertTarget ? <BusinessRegistrationModal
       h5Card
+      desktopPresentation={{ icon: <SwapOutlined aria-hidden /> }}
       wrapClassName="customer-form-modal"
       title="需求转单" fieldCount={3 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + countExtra(convertConfig.config)} open
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (write.isPending()) return; write.clearError(); convertCustomerSearch.close(); convertForm.resetFields(); setConvertTarget(null); }}
-      footer={null}
+      footer={convertConfig.ready ? convertActions : null}
       h5FooterAction={convertActions}
       formProps={{
         disabled: write.pending,
@@ -292,7 +295,6 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </BusinessRegistrationSection>
       <CustomFieldSection testIdSuffix="lead-convert" />
-      {!mobile && convertActions}
     </BusinessRegistrationModal> : null}
   </section>;
 }

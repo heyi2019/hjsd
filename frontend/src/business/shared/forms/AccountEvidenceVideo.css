@@ -12,4 +12,28 @@
 .account-evidence-video video { display: block; width: 100%; max-height: 72dvh; background: #000; }
 .account-evidence-video > div { display: flex; justify-content: space-between; align-items: center; padding-top: var(--space-2); }
 .account-evidence-video button { height: 36px; cursor: pointer; }
+.account-evidence-video:has(> header) {
+  padding: 0;
+  background: var(--color-antd-bg-container);
+  border: 1px solid var(--color-border);
+  & > header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2-half);
+    padding: var(--space-4) var(--space-5);
+    font: 600 var(--fs-18)/1.4 var(--font-sans);
+    background: linear-gradient(105deg, color-mix(in srgb, var(--color-primary) 13%, transparent), transparent);
+  }
+  & > header .anticon, & a { color: var(--color-primary-text); }
+  & video { max-height: min(72dvh, max(120px, 92dvh - 124px)); }
+  & > div { padding: var(--space-3) var(--space-5); }
+  & button {
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    border: 1px solid var(--color-border);
+    color: inherit;
+  }
+  & button:hover { color: var(--color-primary-text); border-color: var(--color-primary); }
+}
 .account-evidence-caption { align-self: flex-end; padding-bottom: var(--space-2); }

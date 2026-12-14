@@ -42,33 +42,97 @@
   font: var(--font-body-s);
 }
 
-/* 客户表单既有独立页脚，也有直接放在表单中的提交按钮。 */
-.desktop-business-modal.customer-form-modal .business-registration-form :is(.ant-btn[type="submit"], .compact-form-actions .ant-btn) {
-  min-height: var(--ui-control-height);
-  height: var(--ui-control-height);
-  font-size: var(--fs-subheadline);
-  font-weight: 600;
+.desktop-form-dialog.customer-merge-modal .business-registration-section__fields > .ant-alert {
+  overflow-wrap: anywhere;
 }
 .desktop-business-modal.customer-form-modal .business-registration-form :is(.ant-form-item-control-input-content, .ant-input-suffix, .ant-typography) {
   font-size: var(--field-font-size, var(--fs-subheadline));
 }
 
-.customer-detail-drawer .ant-drawer-title {
-  font: 600 var(--fs-title-3)/1.4 var(--font-sans);
-}
-.customer-detail-drawer .ant-drawer-content :is(.ant-btn, .ant-descriptions-item-label, .ant-descriptions-item-content, .ant-typography, .ant-pagination) {
-  font-family: var(--font-sans);
-  font-size: var(--fs-subheadline);
-}
-.customer-detail-drawer .ui-stat__label {
-  font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
-}
-.customer-detail-drawer .ui-stat-row .ui-stat__value {
-  font: 600 var(--fs-title-2)/1.2 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.customer-detail-drawer .ui-stat__value .ui-money {
-  font: inherit;
-  white-space: normal;
+.customer-detail-drawer {
+  --detail-fill: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
+  --detail-line: color-mix(in srgb, var(--color-border) 70%, transparent);
+
+  & .ant-drawer-body { container-type: inline-size; }
+  & .ant-drawer-content :is(.ant-btn, .ant-descriptions-item-content, .ant-typography, .ant-pagination) {
+    font-family: var(--font-sans);
+    font-size: var(--fs-subheadline);
+  }
+  & .customer-detail__heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  & .customer-detail__section-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+  }
+  & .customer-detail__section-title::before {
+    content: "";
+    width: 3px;
+    height: 0.9em;
+    background: var(--color-primary);
+    border-radius: var(--radius-pill);
+  }
+  & .customer-detail__section-title.ui-title-spaced { margin-top: var(--space-5); }
+  & .customer-detail__heading .customer-detail__section-title { margin: 0; }
+
+  & .ant-descriptions .ant-descriptions-view,
+  & .ui-datatable {
+    border: 1px solid var(--detail-line);
+    border-radius: var(--radius-md);
+    background: var(--color-antd-bg-container);
+  }
+  & .ant-descriptions .ant-descriptions-view table { table-layout: fixed; }
+  & .ant-descriptions .ant-descriptions-row > :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
+    padding: var(--space-2-half) var(--space-3);
+    overflow-wrap: anywhere;
+    white-space: normal;
+    border-color: var(--detail-line);
+  }
+  & .ant-descriptions .ant-descriptions-row > .ant-descriptions-item-label {
+    width: 104px;
+    font-size: var(--fs-footnote);
+    color: var(--color-text-secondary);
+    background: var(--detail-fill);
+  }
+  & .ant-descriptions .ant-typography { overflow-wrap: anywhere; }
+  & .ant-descriptions .ant-tag { white-space: normal; }
+  & .ui-datatable { margin-block-start: 0; }
+  & .ui-datatable .ant-table { font: var(--font-body-s); }
+  & .ui-datatable .ant-table-thead > tr > th {
+    font-size: var(--fs-footnote);
+    background: var(--detail-fill) !important;
+  }
+  & .ui-datatable .ant-table-thead > tr > th::before { display: none; }
+  & .ui-datatable .ant-table-tbody > tr:last-child > td { border-bottom: 0; }
+
+  & .ui-stat-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2-half);
+    margin-block-start: 0;
+  }
+  & .ui-stat-row.counterparty-detail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  & .ui-stat {
+    min-width: 0;
+    padding: var(--space-3);
+    border-color: var(--detail-line);
+    border-radius: var(--radius-md);
+    box-shadow: none;
+  }
+  & .ui-stat--plain { background: var(--color-antd-bg-container); }
+  & .ui-stat__label { font: 500 var(--fs-footnote)/1.5 var(--font-sans); }
+  & .ui-stat__value {
+    font: 600 var(--fs-18)/1.4 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  & .ui-stat__value .ui-money { font: inherit; white-space: normal; }
+  @container (max-width: 610px) {
+    & .ui-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
 }

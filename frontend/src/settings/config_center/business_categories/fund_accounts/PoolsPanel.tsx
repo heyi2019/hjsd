@@ -5,6 +5,7 @@ import { CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
 import "../../shared/SettingsEditModal.css";
 import { appMessage } from "../../../../shared/ui/appFeedback";
+import { BankOutlined } from "@ant-design/icons";
 import { Card, Checkbox, Form, Input, Space, Switch, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useRef, useState } from "react";
@@ -240,6 +241,7 @@ export function PoolsPanel() {
         </BusinessRegistrationForm></FieldConfigScope>}
       </PermissionGate>
       <BusinessRegistrationModal title={editing ? `编辑资金账户 · ${editing.name}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: writePending }} okText="保存"
+        desktopPresentation={{ icon: <BankOutlined aria-hidden /> }}
         formProps={{
           form: editForm,
           onFinish: update,

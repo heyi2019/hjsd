@@ -1,4 +1,5 @@
 import { activePoolList, currentActiveEmployeeId } from "@/shared/lib/referenceOptions";
+import { ShoppingCartOutlined } from "@ant-design/icons";
 import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号售出：回收 / 提号 / 代挂账号从库存中心售出，按货源类型映射订单类型与买家角色。 */
 import { Alert, Form } from "antd";
@@ -27,6 +28,7 @@ import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { optionHasBehavior } from "../../../shared/lib/optionSets";
+import "../forms/OrderRegistration.css";
 import "./SaleModal.css";
 
 type SaleInventoryType = "RECOVERY" | "PICKUP" | "CONSIGNMENT" | (string & {});
@@ -218,11 +220,15 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
     <BusinessRegistrationModal
       h5Card
       title={title}
+      desktopPresentation={{ icon: <ShoppingCartOutlined aria-hidden />, hint: "售出前请核对账号与收款信息", addCancel: true }}
       fieldCount={21}
       open={open}
       className="inventory-sale-modal"
+      wrapClassName="order-registration-modal"
       destroyOnHidden
       onCancel={close}
+      cancelText="取消"
+      cancelButtonProps={{ disabled: submitting }}
       footer={
         <PermissionButton permission="order.create" type="primary" loading={submitting} disabled={choice.needsChoice} onClick={() => form.submit()}>
           确认售出

@@ -1190,17 +1190,22 @@ test.describe("UI visual baseline", () => {
 
       const metrics = await form.evaluate((node) => {
         const password = node.querySelector<HTMLInputElement>("input#game_password");
-        const fields = node.querySelector<HTMLElement>(".business-registration-section__fields");
+        const fields = node.querySelector<HTMLElement>(".account-section .business-registration-section__fields");
         return {
           passwordWidth: password ? password.offsetWidth : 0,
-          // 列数由「弹窗容器宽度」的 container query 决定（非视口）：>1040→4、≤1040→3、≤760→2、≤520→1。
-          // 桌面态弹窗按字段数定宽 1200 且视口够宽 → 4 列；移动端被 .ant-modal max-width 钳到单/少列。
           columns: fields ? getComputedStyle(fields).gridTemplateColumns.trim().split(/\s+/).length : 0,
         };
       });
       expect(metrics.passwordWidth).toBeGreaterThanOrEqual(viewport.width <= 900 ? 110 : 140);
-      if (viewport.width >= 1440) expect(metrics.columns).toBe(4);
-      if (viewport.width <= 640) expect(metrics.columns).toBe(1);
+      expect(metrics.columns).toBe(viewport.width <= 640 ? 1 : 2);
+      if (viewport.width > 640) {
+        const footer = modal.locator(".ant-modal-footer");
+        const cancel = await footer.getByRole("button", { name: "取消" }).boundingBox();
+        const create = await footer.getByRole("button", { name: "创建订单" }).boundingBox();
+        expect(cancel?.y).toBe(create?.y);
+        expect(cancel!.x + cancel!.width).toBeLessThan(create!.x);
+        expect(create!.height).toBe(36);
+      }
       // 弹窗整体不溢出视口、页面无横向滚动（表单内部个别多选框的固有最小宽度溢出属已知产品问题，单独跟踪）。
       const fit = await page.evaluate(() => ({
         pageScroll: document.documentElement.scrollWidth <= window.innerWidth + 1,
@@ -1276,9 +1281,8 @@ test.describe("UI visual baseline", () => {
     await expect
       .poll(() => modal.evaluate((node) => (node as HTMLElement).offsetWidth), { timeout: 8000 })
       .toBeGreaterThan(1000);
-    // 建单表单为保证长字段可读，在容器宽度 ≤960 时提前降为两栏。
-    // 三栏档位须计入弹窗内边距，避免把外框宽度误作表单容器宽度。
-    for (const [targetWidth, expectCols] of [[1120, 4], [1030, 3], [640, 2]] as const) {
+    // 回收建单的分区上下排列；账号字段按弹窗容器宽度在 520px 降为单列。
+    for (const [targetWidth, expectCols] of [[1120, 2], [640, 2], [520, 1]] as const) {
       const handle = page.locator(".resizable-modal__resize-handle--se");
       // 全量负载下 headless 偶发把 pointerdown 落在 18px 角手柄「外侧」，退化成移动弹窗
       // （width 保持初始 1200），导致缩放断言失败。故最多重试 2 次：每次先等手柄几何稳定、
@@ -1301,7 +1305,7 @@ test.describe("UI visual baseline", () => {
       expect(resized, "SE 角缩放未生效（width 未减小，疑似 pointerdown 未命中角手柄）").toBe(true);
       // 强信号：缩放后列数必须回落到该容器宽度对应的档位。
       await expect
-        .poll(() => modal.locator(".business-registration-form").evaluate((node) => {
+        .poll(() => modal.locator(".account-section .business-registration-section__fields").evaluate((node) => {
           return getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/).length;
         }), { timeout: 8000 })
         .toBe(expectCols);

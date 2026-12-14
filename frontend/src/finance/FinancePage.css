@@ -19,3 +19,22 @@
   font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
+
+/* 押金核对金额与风险提示分开，长金额在窄弹窗内仍完整可见。 */
+.desktop-form-dialog.funds-action-modal {
+  & .business-action-modal__content > .ant-typography:has(.ui-money) {
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
+    overflow-wrap: anywhere;
+    line-height: 2;
+  }
+  & .business-action-modal__content > .ant-typography .ui-money { white-space: normal; }
+  & .business-action-modal__content > .ant-typography .ui-money--strong { color: var(--color-primary-text); }
+  & .business-registration-section__fields > .business-registration-group:only-child:not(:has(> .business-registration-group__header)) {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+}
+.desktop-form-dialog.studio-delete-modal .desktop-overlay-icon { color: var(--color-error); }

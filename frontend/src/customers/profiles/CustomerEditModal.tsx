@@ -1,5 +1,5 @@
+import { IdcardOutlined } from "@ant-design/icons";
 import { useId } from "react";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Form, Input } from "antd";
 import type { FormInstance } from "antd";
 import type { Customer } from "../../shared/api/types/customers";
@@ -30,7 +30,6 @@ export function CustomerEditModal({
   onCancel: () => void;
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
-  const mobile = useH5Viewport();
   const { can } = useSession();
   const showWechatUids = can("wechat.read");
   const formId = useId();
@@ -43,6 +42,8 @@ export function CustomerEditModal({
   return (
       <BusinessRegistrationModal
         h5Card
+        desktopPresentation={{ icon: <IdcardOutlined aria-hidden />, addCancel: true }}
+        cancelButtonProps={{ disabled: pending }}
         wrapClassName="customer-form-modal"
         title={editTarget ? `编辑客户 · ${editTarget.customer_no}` : "编辑客户"}
         fieldCount={(showWechatUids ? 8 : 7) + activeDefs.length}
@@ -50,7 +51,7 @@ export function CustomerEditModal({
         closable={!pending}
         maskClosable={!pending}
         onCancel={onCancel}
-        footer={null}
+        footer={saveAction}
         h5FooterAction={saveAction}
         destroyOnHidden
         formProps={{
@@ -119,7 +120,6 @@ export function CustomerEditModal({
           <Input placeholder="可选填" />
         </Form.Item>
         </BusinessRegistrationSection>
-        {!mobile && saveAction}
       </BusinessRegistrationModal>
   );
 }

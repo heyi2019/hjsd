@@ -187,7 +187,7 @@
 
 @media (min-width: 961px) {
   .app-shell { --sidebar-width: clamp(192px, 16vw, 248px); }
-  .app-shell .sidebar, .app-shell .topbar { background: var(--color-surface); }
+  .app-shell:has(.page-content--desktop) :is(.sidebar, .topbar) { background: var(--glass); }
   .app-shell .topbar { min-height: 60px; padding-block: 10px; }
   .app-shell .sidebar-foot { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-caption-2); }
   .sidebar-foot button {

@@ -188,3 +188,31 @@
 }
 .settings-overlay .ant-modal-content .business-registration-form .ant-form-item .ant-form-item-extra,
 .settings-overlay .ant-drawer-body small { font: var(--font-caption-2); }
+
+/* 无单独标题组件的配置卡也沿用中心标题样式。 */
+.settings-desktop :is(.ant-card-head-title:not(:has(.ui-card-heading, .ui-section-heading)), .settings-list-header > .ant-typography:first-child)::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 1em;
+  margin-inline-end: var(--space-2);
+  vertical-align: -0.12em;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+}
+.settings-desktop .ui-stack:has(> .glass-sample) > .ant-slider { margin-inline: var(--space-4); }
+.settings-desktop .ai-model-row {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--desk-fill);
+}
+.settings-desktop .ai-model-row + .ai-model-row { margin-top: var(--space-2); }
+.settings-desktop .ai-model-row > * { min-width: 0; }
+.settings-desktop .version-history__list .ant-collapse-item-active > .ant-collapse-header {
+  background: var(--desk-fill);
+  color: var(--color-primary-text);
+}
+.settings-desktop .version-history__list .ant-collapse-content-box {
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}

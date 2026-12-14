@@ -73,3 +73,16 @@
   .desktop-center .commission-layout > .ant-card-body:has(.visual-panel) > section[aria-label="人员分润汇总"] { grid-area: 2 / 2; }
   .desktop-center .commission-layout > .ant-card-body:has(.visual-panel) > .ui-datatable { grid-area: 2 / 1; }
 }
+
+/* 子表跟随当前台账可视宽度，右侧人员汇总与主表横向滚动均不改变列配置。 */
+.commission-records.ui-datatable--desktop-details .commission-detail-container {
+  position: sticky;
+  left: 0;
+  width: min(1000px, calc(100cqi - 2 * var(--space-4)));
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border-color: var(--detail-line);
+  background: var(--color-antd-bg-container);
+  box-shadow: none;
+}

@@ -1,4 +1,6 @@
+import { PercentageOutlined } from "@ant-design/icons";
 import { Button, Spin } from "antd";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessActionModal, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
@@ -12,6 +14,7 @@ export function InventoryRebateModal(props: {
   onClose: () => void;
   onCreated: (account: Account) => void | Promise<void>;
 }) {
+  const mobile = useH5Viewport();
   const {
     open, config, configReady, configError, retryConfig, customFieldCount, labels,
     loading, error, detailsError, retryDetails, employeesError, employeesLoading, retryEmployees,
@@ -21,16 +24,18 @@ export function InventoryRebateModal(props: {
   } = useInventoryRebate(props);
 
   return (
-    <>
     <BusinessActionModal
       h5Card
       title="登记返点"
+      desktopPresentation={{ icon: <PercentageOutlined aria-hidden />, addCancel: true }}
       fieldCount={3 + customFieldCount}
       open={open}
       destroyOnHidden
       wrapClassName="inventory-rebate-modal"
       onCancel={close}
-      width={900}
+      width={mobile ? 900 : 760}
+      cancelText="取消"
+      cancelButtonProps={{ disabled: submitting || editSubmitting }}
       footer={
         <PermissionButton permission="order.event.post" type="primary" aria-label="确认登记" loading={submitting} disabled={!configReady || loading || !availableKinds.length} onClick={() => form.submit()}>
           确认登记
@@ -50,6 +55,7 @@ export function InventoryRebateModal(props: {
       )}
       {!loading && !detailsError ? (
         <RebateDetails
+          mobile={mobile}
           rebates={rebates} employees={employees} editTarget={editTarget} editForm={editForm}
           editError={editError} editSubmitting={editSubmitting}
           configReady={configReady} formId={formId} onSave={submitEdit}
@@ -57,6 +63,5 @@ export function InventoryRebateModal(props: {
         />
       ) : null}
     </BusinessActionModal>
-    </>
   );
 }

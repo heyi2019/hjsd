@@ -12,6 +12,7 @@ import { EmployeeSelectControl } from "../../../shared/forms/ResponsibleEmployee
 import { operatorDisplayName } from "../../../shared/lib/operatorDisplay";
 
 type RebateDetailsProps = {
+  mobile: boolean;
   rebates: Rebate[];
   employees: EmployeeOption[];
   editTarget: Rebate | null;
@@ -25,24 +26,24 @@ type RebateDetailsProps = {
   onCancelEdit: () => void;
 };
 
-export function RebateDetails({ rebates, employees, editTarget, editForm, editError, editSubmitting, configReady, formId, onSave, onStartEdit, onCancelEdit }: RebateDetailsProps) {
+export function RebateDetails({ mobile, rebates, employees, editTarget, editForm, editError, editSubmitting, configReady, formId, onSave, onStartEdit, onCancelEdit }: RebateDetailsProps) {
   const { can } = useSession();
   const { arrange: arrangeRebateColumns } = useListViewColumns("REBATE_DETAIL");
   const rebateColumns: ColumnsType<Rebate> = [
-    { title: "类型", dataIndex: "rebate_type", width: 150, render: (value: string) => value === "BUY" ? "买号返点" : "卖号返点" },
-    { title: "金额", dataIndex: "amount", width: 150, align: "right", render: (value: string, row) => editTarget?.id === row.id
+    { title: "类型", dataIndex: "rebate_type", width: mobile ? 150 : 94, render: (value: string) => value === "BUY" ? "买号返点" : "卖号返点" },
+    { title: "金额", dataIndex: "amount", width: mobile ? 150 : 126, align: "right", render: (value: string, row) => editTarget?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("返点金额")}><MoneyInput aria-label="编辑返点金额" /></Form.Item>
       : <MoneyText value={value} /> },
-    { title: "返点时间", dataIndex: "collected_on", width: 200, render: (_value, row) => editTarget?.id === row.id
+    { title: "返点时间", dataIndex: "collected_on", width: mobile ? 200 : 202, render: (_value, row) => editTarget?.id === row.id
       ? <Form.Item name="collected_at" rules={[{ required: true, message: "请选择返点时间" }]} getValueProps={dateValueProps} getValueFromEvent={(value) => value?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}>
         <DateField aria-label="编辑返点时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" />
       </Form.Item>
       : dayjs(row.collected_at).format("YYYY-MM-DD HH:mm") },
-    { title: "操作人", key: "operator", width: 190, render: (_value, row) => editTarget?.id === row.id
+    { title: "操作人", key: "operator", width: mobile ? 190 : 138, render: (_value, row) => editTarget?.id === row.id
       ? <Form.Item name="operator_user_ids" rules={row.operator_user_ids?.length ? [{ required: true, message: "请选择操作人" }] : []}><EmployeeSelectControl aria-label="编辑操作人" mode="multiple" placeholder="选择操作人" employees={employees} /></Form.Item>
       : operatorDisplayName(row.operator) },
     {
-      title: "操作", key: "actions", width: 150, render: (_value, row) => editTarget?.id === row.id ? (
+      title: "操作", key: "actions", width: mobile ? 150 : 138, align: mobile ? undefined : "center", render: (_value, row) => editTarget?.id === row.id ? (
         <Space>
           <PermissionButton permission="order.event.post" size="small" type="primary" loading={editSubmitting} disabled={!configReady} onClick={() => void onSave()}>保存</PermissionButton>
           <PermissionButton permission="order.event.post" size="small" disabled={editSubmitting} onClick={onCancelEdit}>取消</PermissionButton>
@@ -51,6 +52,7 @@ export function RebateDetails({ rebates, employees, editTarget, editForm, editEr
         <Space><PermissionButton
           permission="order.event.post"
           size="small"
+          type={mobile ? "default" : "link"}
           disabled={editSubmitting}
           onClick={() => onStartEdit(row)}
         >编辑</PermissionButton></Space>
@@ -59,7 +61,7 @@ export function RebateDetails({ rebates, employees, editTarget, editForm, editEr
   ];
   return (
     <section className="inventory-rebate-details ui-stack" aria-label="返点明细">
-      <Typography.Text strong>返点明细</Typography.Text>
+      {mobile ? <Typography.Text strong>返点明细</Typography.Text> : <h2 className="business-registration-section__title">返点明细</h2>}
       <ErrorBanner error={editError} />
       <Form form={editForm} name={`rebate-edit-${formId}`} component={false} disabled={editSubmitting}>
         <DataTable<Rebate>
@@ -71,7 +73,7 @@ export function RebateDetails({ rebates, employees, editTarget, editForm, editEr
           rowKey="id"
           size="small"
           pagination={false}
-          scroll={{ x: "max-content" }}
+          scroll={{ x: mobile ? "max-content" : 698 }}
           emptyText="暂无返点明细"
           page={1}
           pageSize={10}

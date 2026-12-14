@@ -100,3 +100,40 @@
 /* 竖排表单标签：清除 antd 残留的冒号/尾部空格（::after 注入的字符 + 右外边距），
    否则「名字」右侧会凭空多一段空白。必填星号（::before）保留。 */
 .form-no-colon .ant-form-item-label > label::after { content: none !important; }
+
+/* 原生展开控件保留键盘行为和展开方向标记。状态警告沿用所属区域的语义色。 */
+.page-content--desktop :is(.reminder-config-tools, .order-import-panel, .config-center, .art-page) details:not(.wechat-insight *) {
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-antd-bg-container);
+  overflow-wrap: anywhere;
+  & > summary {
+    padding-block: var(--space-1);
+    color: var(--color-primary-text);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  &[open] > summary {
+    margin-block-end: var(--space-3);
+    padding-block-end: var(--space-2);
+    border-bottom: 1px solid var(--hairline-soft);
+  }
+  & + details { margin-top: var(--space-2); }
+}
+.page-content--desktop .payroll-pending-warning details[open] > .ant-space {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  margin-block-start: var(--space-2);
+  max-height: min(280px, 40dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.page-content--desktop .payroll-pending-warning details[open] a {
+  display: block;
+  padding: var(--space-2);
+  background: var(--color-antd-bg-container);
+  border-radius: var(--radius-xs);
+}

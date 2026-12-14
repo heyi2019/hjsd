@@ -491,6 +491,21 @@ it("提号新建合作方后保留联系方式", async () => {
   }), expect.any(String)));
 });
 
+  it("回收建单切换密码显隐保留输入，桌面取消仍须确认放弃草稿", async () => {
+    await openModal();
+    const input = screen.getByLabelText("账号密码");
+    expect(input).toHaveAttribute("type", "password");
+    await ui.type(input, "demo-value");
+    await ui.click(screen.getByRole("button", { name: "显示密码" }));
+    expect(input).toHaveAttribute("type", "text");
+    await ui.click(screen.getByRole("button", { name: "隐藏密码" }));
+    expect(input).toHaveAttribute("type", "password");
+    expect(input).toHaveValue("demo-value");
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    expect(await screen.findByText("放弃未保存的建单内容？")).toBeVisible();
+    expect(ordersApi.create).not.toHaveBeenCalled();
+  });
+
   it("手机未填写建单时可直接关闭，已填写时保留放弃确认", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
@@ -499,6 +514,7 @@ it("提号新建合作方后保留联系方式", async () => {
     const onClose = vi.fn();
     const view = renderLight(<CreateBusinessModal open onClose={onClose} onCreated={() => undefined} initialOrderType="HS" />, { user: "admin" });
     await screen.findByLabelText("游戏账号");
+    expect(screen.queryByRole("button", { name: "取消" })).not.toBeInTheDocument();
     await ui.click(document.querySelector(".ant-modal-close") as Element);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("放弃未保存的建单内容？")).not.toBeInTheDocument();

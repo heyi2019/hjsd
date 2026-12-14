@@ -1,5 +1,6 @@
 import { appMessage } from "../../../shared/ui/appFeedback";
 /** 业务创建弹窗：所有入口都明确指定业务类型，账号信息只在订单快照或库存关联中出现。 */
+import { FileAddOutlined } from "@ant-design/icons";
 import { Form } from "antd";
 import dayjs from "dayjs";
 import { ParticipantChoice, useParticipantChoice } from "../../../shared/forms/ParticipantChoice";
@@ -19,6 +20,7 @@ import { CustomerSection } from "../forms/CustomerSection";
 import { RecoveryFeeSection } from "./recovery/RecoveryFeeSection";
 import { ThOrderSection } from "./th/ThOrderSection";
 import { DgOrderSection } from "./dg/DgOrderSection";
+import "../forms/OrderRegistration.css";
 import "./CreateBusinessModal.css";
 import "@h5/business/shared/order-create/H5CreateBusinessModal.css";
 import { buildCreateOrderPayload, splitFormExtra } from "./create/submit-helpers";
@@ -223,6 +225,14 @@ export function CreateBusinessModal(props: {
     props.onClose();
   };
 
+  const requestClose = () => {
+    if (baseline.isDirty(form.getFieldsValue(true))) {
+      setAbandonConfirmOpen(true);
+    } else {
+      close();
+    }
+  };
+
   // Keep the form instance connected while the modal is closed.  The controller
   // pre-creates this form so it can reset values and preload defaults; returning
   // null here left the instance unattached for one tick and rc-field-form logged
@@ -234,19 +244,14 @@ export function CreateBusinessModal(props: {
     <>
     <BusinessRegistrationModal
       h5Card
-      title={<span className="resizable-modal__drag-handle">{modalTitle}</span>}
-      wrapClassName="order-create-modal"
+      title={modalTitle}
+      desktopPresentation={{ icon: <FileAddOutlined aria-hidden />, hint: "创建前请核对订单信息", addCancel: true }}
+      wrapClassName="order-create-modal order-registration-modal"
       fieldCount={21}
       open={props.open}
-      onCancel={() => {
-        const currentValues = form.getFieldsValue(true);
-        const isDirty = baseline.isDirty(currentValues);
-        if (isDirty) {
-          setAbandonConfirmOpen(true);
-        } else {
-          close();
-        }
-      }}
+      onCancel={requestClose}
+      cancelText="取消"
+      cancelButtonProps={{ disabled: submitting }}
       footer={(
         <PermissionButton permission="order.create" type="primary" htmlType="submit" form={formId} loading={submitting} disabled={submitting || !configReady || choice.needsChoice}>
           {submitting ? "创建中…" : "创建订单"}

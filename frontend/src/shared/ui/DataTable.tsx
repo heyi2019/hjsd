@@ -155,7 +155,12 @@ export function DataTable<T>(props: {
   const tableScroll = displayedRows.length > 0 && !recordLayout ? (props.scroll ?? { x: "max-content" }) : undefined;
 
   return (
-    <div className={`ui-table-wrap ui-datatable${recordLayout ? " ui-datatable--records" : ""}${props.className ? ` ${props.className}` : ""}`}>
+    <div className={[
+      "ui-table-wrap ui-datatable",
+      recordLayout && "ui-datatable--records",
+      !mobile && props.expandable && "ui-datatable--desktop-details",
+      props.className,
+    ].filter(Boolean).join(" ")}>
       <div ref={tableContent} aria-hidden={refreshing || undefined} aria-busy={loading || undefined}>
         <Table<T>
           aria-label={props.ariaLabel}

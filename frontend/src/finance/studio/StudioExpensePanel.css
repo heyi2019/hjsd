@@ -27,7 +27,7 @@
 }
 
 /* ② 头部：图标砖 + 主标题 + 副标题。antd 默认 header 自带下边框与 20px 标题，此处全部改写。 */
-.studio-ledger-modal .ant-modal-header {
+.studio-ledger-modal:not(.desktop-form-dialog) .ant-modal-header {
   margin-bottom: 10px;
   padding-bottom: 0;
   border-bottom: 0;
@@ -57,6 +57,12 @@
 .studio-ledger-head__icon svg {
   width: 21px;
   height: 21px;
+}
+.studio-ledger-modal.desktop-form-dialog .studio-ledger-head__icon { display: none; }
+.studio-ledger-modal.desktop-form-dialog .ant-segmented {
+  min-height: var(--ui-control-height);
+  display: flex;
+  align-items: center;
 }
 .studio-ledger-head__text {
   display: grid;
@@ -208,9 +214,6 @@
 .studio-ledger-modal .studio-ledger-form .money-input .ant-input-suffix {
   font-size: var(--fs-footnote);
   color: var(--color-text-secondary);
-}
-.studio-ledger-modal.desktop-business-modal .studio-ledger-form .money-input .ant-input-suffix {
-  font-size: var(--field-font-size, var(--fs-subheadline));
 }
 
 /* ⑥ 收支分段控件：选中态品牌色实心。

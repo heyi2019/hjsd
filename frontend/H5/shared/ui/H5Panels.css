@@ -8,7 +8,7 @@
     -webkit-backdrop-filter: none;
   }
 
-  & .page-content .page-slot .ui-stack .ant-card,
+  & .page-content .page-slot .ui-stack .ant-card:not(:where(.h5-latest-messages > *)),
   & main.ui-page .ant-card {
     background: var(--color-antd-bg-container);
     border-color: var(--h5-line);
@@ -26,7 +26,7 @@
   }
   /* 已在面板中的表格沿用外层边界，保留表格自身的滚动、固定列和行分隔。 */
   & :is(.ant-card-body, .h5-order-detail, .business-action-modal__content, .ant-drawer-body,
-        .wechat-workspace, .wechat-task-history)
+        .wechat-workspace, .wechat-task-history, .payroll-panel, .settings-subpanel)
   :is(.ant-table-wrapper, .ant-table) {
     border: 0;
     border-radius: 0;

@@ -161,15 +161,6 @@
   transform: translateY(2px) rotate(225deg);
 }
 
-.h5-workbench .notifications--expanded .ant-card-body {
-  padding: var(--space-2) !important;
-}
-
-.h5-workbench .notifications--expanded .ant-tabs-tab {
-  margin-inline-start: 0;
-  padding-inline: var(--space-2);
-}
-
 .h5-workbench .notification__message {
   grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
   align-items: baseline;

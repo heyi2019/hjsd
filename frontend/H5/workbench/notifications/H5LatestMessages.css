@@ -7,6 +7,19 @@
   min-width: 0;
 }
 
+/* 展开列表仍使用消息区本身的边界。 */
+.h5-latest-messages > .ant-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  & > .ant-card-body { padding: 0 !important; }
+  & .ant-tabs-tab {
+    margin-inline-start: 0;
+    padding-inline: var(--space-2);
+  }
+}
+
 .h5-latest-messages > header {
   display: flex;
   flex-wrap: wrap;

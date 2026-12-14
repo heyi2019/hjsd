@@ -3,6 +3,16 @@
   grid-template-columns: minmax(0, min(92px, 45%)) minmax(0, 1fr);
 }
 
+/* 工作室登记沿用紧凑弹窗，提交键与整个表单对齐。 */
+.h5-action-card.studio-ledger-modal .studio-ledger-form {
+  & .ant-form-item-label { padding: 0 !important; }
+  & .ant-form-item-label > label::after { display: none; }
+  & > .ant-btn[type="submit"] {
+    width: 100% !important;
+    margin-inline-start: 0;
+  }
+}
+
 .h5-finance {
   /* 资金摘要 */
   & .ui-stat-row {
@@ -221,12 +231,12 @@
   }
   & :is(.payroll-totals, .payroll-projects) .ant-space-item { min-width: 0; overflow-wrap: anywhere; }
   & .payroll-totals .ui-money { font-weight: 650; white-space: normal; overflow-wrap: anywhere; }
-  & .payroll-projects {
+  & .payroll-panel .payroll-projects {
     margin-top: var(--space-3);
-    padding: var(--space-2);
-    border: var(--border-w) solid var(--h5-line);
-    border-radius: var(--radius-md);
-    background: var(--h5-accent-soft);
+    padding: var(--space-3) 0 0;
+    border: 0;
+    border-top: var(--border-w) solid var(--h5-line);
+    border-radius: 0;
   }
   & .payroll-projects .ui-section-heading { margin-top: 0; }
   & .payroll-projects .ant-space { width: 100%; }

@@ -90,10 +90,10 @@ export function InstallmentActionModal({
       fieldCount={(actionFieldCounts[scope] ?? 0) + customFieldCount}
       open={open}
       onCancel={onCancel}
-      footer={null}
+      footer={mobile || !fieldConfig.ready ? null : submitButton}
       h5FooterAction={submitButton}
       h5Card={contractActionScopes.has(scope)}
-      wrapClassName={mobile && contractActionScopes.has(scope) ? "h5-installment-action" : undefined}
+      wrapClassName={mobile ? (contractActionScopes.has(scope) ? "h5-installment-action" : undefined) : "installment-action-modal"}
       formProps={{
         id: formId,
         name: formId,
@@ -128,7 +128,6 @@ export function InstallmentActionModal({
       </BusinessRegistrationSection>
       <CustomFieldSections testIdSuffix={testIdSuffix} />
       {outro && <div className="ui-grid-full">{outro}</div>}
-      {!mobile && submitButton}
     </BusinessRegistrationModal>
   );
 }

@@ -522,6 +522,7 @@
 /* 桌面业务操作共用标题层级，字段字号仍由所在分区决定。 */
 .business-registration-modal.desktop-business-modal:is(
   .order-create-modal, .inventory-rebate-modal, .inventory-operation-modal,
+  .allocation-modal, .installment-action-modal, .order-cancellation-modal, :has(.inventory-detail-modal),
   .cashflow-modal, .inventory-void-modal, .customer-form-modal, :has(.inventory-sale-modal),
   .funds-action-modal, .studio-ledger-modal, .studio-delete-modal, .payroll-modal
 ) {

@@ -102,6 +102,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
   const customFieldCount = countCustomFields(fieldConfig.config);
   return (
       <BusinessRegistrationModal
+        wrapClassName="order-cancellation-modal"
         title={cancelInstallmentTarget ? `取消 · ${cancelInstallmentTarget.inst_no}` : cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
         fieldCount={2 + (cancelInstallmentTarget ? 2 : hasEvents ? 4 : 0) + customFieldCount}
         open={open}

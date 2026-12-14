@@ -116,8 +116,8 @@ it("允许订单状态筛选标签，但仍提示新增的状态标签", () => {
   }
 });
 
-it("PC 样式守卫阻断硬编码字号、错误字体令牌与页面覆盖，忽略注释和 H5 独立文件", () => {
-  const temp = mkdtempSync(path.join(tmpdir(), "ui-desktop-guard-"));
+function withStyleGuard(check: (frontend: string, run: () => { status: number | null; stderr: string }) => void) {
+  const temp = mkdtempSync(path.join(tmpdir(), "ui-style-guard-"));
   try {
     const frontend = path.join(temp, "frontend");
     for (const name of ["src", "H5"]) {
@@ -128,9 +128,17 @@ it("PC 样式守卫阻断硬编码字号、错误字体令牌与页面覆盖，�
     cpSync(path.join(REPO, "backend/app/domain/enums.py"), path.join(domain, "enums.py"));
     const run = () => spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui_guards.mjs")],
       { cwd: frontend, encoding: "utf8" });
+    check(frontend, run);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+it("PC 样式守卫阻断硬编码字号、错误字体令牌与页面覆盖，忽略注释和 H5 独立文件", () => {
+  withStyleGuard((frontend, run) => {
     const file = path.join(frontend, "src/customers/GuardExample.css");
     writeFileSync(file, "/* font-size: 28px */ .name { font: var(--font-card-title); }");
-    writeFileSync(path.join(frontend, "H5/GuardExample.css"), ".mobile { font-size: 30px; }");
+    writeFileSync(path.join(frontend, "H5/GuardExample.css"), ".mobile { font-size: var(--fs-14); }");
     const valid = run();
     expect(valid.status, valid.stderr).toBe(0);
     appendFileSync(file, "\n.name { font: 600 22px/1.4 sans-serif; font-size: var(--font-card-title); --desk-shadow: none; }");
@@ -139,7 +147,35 @@ it("PC 样式守卫阻断硬编码字号、错误字体令牌与页面覆盖，�
     for (const rule of ["pc-font-size", "pc-font-token", "pc-token-owner"]) {
       expect(invalid.stderr).toContain(`[${rule}] src/customers/GuardExample.css:2`);
     }
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
+  });
+});
+
+it("H5 样式守卫阻断桌面令牌、错误字号、底栏安全区与双列布局回退", () => {
+  withStyleGuard((frontend, run) => {
+    const replace = (file: string, before: string, after: string) => {
+      const target = path.join(frontend, file);
+      const original = readFileSync(target, "utf8");
+      expect(original).toContain(before);
+      writeFileSync(target, original.replace(before, after));
+    };
+    const responsive = "src/shared/styles/responsive.css";
+    replace(responsive, 'data-h5-order="3"] { order: 3', 'data-h5-order="3"] { order: 4');
+    replace(responsive, "var(--space-5) + 68px + env(safe-area-inset-bottom)", "var(--space-5) + 68px");
+    replace("H5/workbench/H5Workbench.css", "repeat(2,", "repeat(3,");
+    replace("H5/shared/ui/H5TableRecord.css", "repeat(2,", "repeat(1,");
+    writeFileSync(path.join(frontend, "H5/MobileExample.css"),
+      ".mobile { font-size: 30px; font-size: var(--font-card-title); box-shadow: var(--desk-shadow); }");
+    const invalid = run();
+    expect(invalid.status).toBe(1);
+    for (const rule of ["h5-font-size", "h5-font-token", "h5-desktop-token"]) {
+      expect(invalid.stderr).toContain(`[${rule}] H5/MobileExample.css:1`);
+    }
+    expect(invalid.stderr).not.toContain("[pc-font-size]");
+    expect(invalid.stderr).toContain('[data-h5-order="3"]');
+    expect(invalid.stderr).toContain(".page-content 的 padding-bottom");
+    expect(invalid.stderr).toContain("[h5-layout] H5/workbench/H5Workbench.css");
+    expect(invalid.stderr).toContain("[h5-layout] H5/shared/ui/H5TableRecord.css");
+    replace(responsive, "(max-width: 640px)", "(max-width: 600px)");
+    expect(run().stderr).toContain("[h5-viewport]");
+  });
 });

@@ -168,13 +168,13 @@
   & .payroll-toolbar > .ant-space-item { grid-column: span 2; min-width: 0; }
   & .payroll-toolbar > .ant-space-item:has(:is(.ant-picker, .payroll-period)) { grid-column: span 3; }
   & .payroll-toolbar :is(.ant-picker, .ant-btn) { width: 100%; }
-  & .payroll-toolbar .ant-btn { padding-inline: 4px; font-size: 12px; }
-  & .payroll-period { display: block; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+  & .payroll-toolbar .ant-btn { padding-inline: 4px; font-size: var(--fs-caption-1); }
+  & .payroll-period { display: block; font-size: var(--fs-caption-1); line-height: 1.4; overflow-wrap: anywhere; }
   & .payroll-pending-warning { padding: 10px 12px; }
-  & .payroll-pending-warning .ant-alert-message { font-size: 14px; line-height: 1.5; }
-  & .payroll-pending-warning .ant-alert-description { margin-top: 4px; font-size: 12px; }
+  & .payroll-pending-warning .ant-alert-message { font-size: var(--fs-14); line-height: 1.5; }
+  & .payroll-pending-warning .ant-alert-description { margin-top: 4px; font-size: var(--fs-caption-1); }
   & .payroll-pending-warning summary { cursor: pointer; color: var(--color-primary-text); }
-  & .payroll-totals { display: flex; justify-content: space-between; width: 100%; padding-block: 12px; font-size: 12px; }
+  & .payroll-totals { display: flex; justify-content: space-between; width: 100%; padding-block: 12px; font-size: var(--fs-caption-1); }
   & .payroll-projects {
     margin-top: 12px;
     padding: 12px;

@@ -6,6 +6,7 @@
  * - 构建阻断：会导致页面运行错误或产生错误数据格式的检查。
  * - 规范提示：用于架构/视觉一致性，输出 warning，但不阻断开发构建。
  */
+import { checkH5Css } from "./h5_ui_guard.mjs";
 import { checkDesktopCss } from "./desktop_ui_guard.mjs";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -293,9 +294,10 @@ const cssFiles = ALL_FILES.filter((f) => f.endsWith(".css"));
  */
 const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "");
 // 当前构建未配置自定义媒体查询转换，禁止会被浏览器静默忽略的断点写法。
-for (const file of cssFiles) {
-  const source = readFileSync(file, "utf8");
-  checkDesktopCss(relative(process.cwd(), file).split("\\").join("/"), source, fail);
+const cssSources = new Map(cssFiles.map(file => [relative(process.cwd(), file).split("\\").join("/"), readFileSync(file, "utf8")]));
+checkH5Css(cssSources, fail);
+for (const [file, source] of cssSources) {
+  checkDesktopCss(file, source, fail);
   const code = stripComments(source);
   if (/@media\s*\(\s*--[\w-]+\s*\)/.test(code)) {
     fail("css-media", `${relative(process.cwd(), file)} → 自定义媒体查询未配置转换，请使用标准媒体查询`);
@@ -415,7 +417,7 @@ for (const file of ALL_FILES.filter((f) => f.endsWith(".tsx") && !f.includes(joi
 // 规则 12：前端样式只能使用当前品牌语义，禁止保留旧视觉别名或开发兜底入口。
 // 旧的 violet 命名曾作为兼容别名长期存在，实际颜色已经是品牌蓝；继续保留会让
 // 令牌语义与业务设计不一致，也会让下一轮重构误把旧别名当成可用 API。
-const styleSource = cssFiles.map((file) => stripComments(readFileSync(file, "utf8"))).join("\n");
+const styleSource = [...cssSources.values()].map(stripComments).join("\n");
 if (/\bviolet\b/i.test(styleSource)) {
   fail("style-alias", "样式仍保留 violet 旧视觉别名，应统一为品牌语义令牌");
 }

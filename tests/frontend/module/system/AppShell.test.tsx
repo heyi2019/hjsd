@@ -184,7 +184,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     await renderShell({ user: "admin", initialPath: "/customers" });
     await ui.click(await screen.findByRole("tab", { name: /合作方/ }, { timeout: 15_000 }));
     await waitFor(() => expect(counterpartiesApi.page).toHaveBeenCalled(), { timeout: 15_000 });
-    expect(await screen.findByRole("columnheader", { name: "编号" }, { timeout: 15_000 })).toBeVisible();
+    expect(await screen.findByRole("columnheader", { name: "合作方" }, { timeout: 15_000 })).toBeVisible();
     expect(screen.getByRole("status", { name: "正在加载数据" })).toBeVisible();
     await act(async () => { finish(pageResponse([])); await pending; });
   });

@@ -1,0 +1,74 @@
+/** H5 独立样式和共享布局的静态检查。实际导航权限、触摸与溢出由界面测试覆盖。 */
+import postcss from "postcss";
+
+const compact = text => text.replace(/\s+/g, "");
+const twoColumns = "repeat(2,minmax(0,1fr))";
+
+function requireDeclaration(root, file, selector, prop, expected, fail) {
+  let declaration;
+  root.walkRules(rule => {
+    if (!rule.selectors.includes(selector)) return;
+    for (const node of rule.nodes) {
+      if (node.type === "decl" && node.prop === prop) declaration = node;
+    }
+  });
+  const value = compact(declaration?.value ?? "");
+  if (typeof expected === "string" ? value === expected : expected.test(value)) return;
+  fail("h5-layout", `${file}:${declaration?.source.start.line ?? 1} → 检查 ${selector} 的 ${prop}，须保留 H5 布局，见 UI 规范 §0.2`);
+}
+
+function checkNavigation(css, file, fail) {
+  const media = css.nodes.find(node => node.type === "atrule" && node.name === "media" &&
+    node.nodes?.some(rule => rule.type === "rule" && rule.selectors.includes(".sidebar.glass")));
+  const conditions = new Set(compact(media?.params ?? "").split(","));
+  const required = [
+    "(max-width:640px)",
+    "(orientation:landscape)and(pointer:coarse)and(max-height:500px)",
+    "(orientation:landscape)and(pointer:fine)and(hover:none)and(max-height:500px)",
+  ];
+  if (!media || conditions.size !== required.length || required.some(query => !conditions.has(query))) {
+    fail("h5-viewport", file + " → 手机导航须覆盖窄窗口和横屏手机，保持与 useH5Viewport 一致");
+    return;
+  }
+  const check = (selector, prop, value) => requireDeclaration(media, file, selector, prop, value, fail);
+  check(".sidebar.glass", "position", "fixed");
+  check(".sidebar.glass", "inset-block-end", "0");
+  check(".sidebar.glass", "padding", /env\(safe-area-inset-bottom\)/);
+  check(".page-content", "padding-bottom", /env\(safe-area-inset-bottom\)/);
+  for (let index = 1; index <= 5; index++) {
+    check(`.nav-list .nav-item[data-h5-order="${index}"]`, "order", String(index));
+  }
+}
+
+export function checkH5Css(files, fail) {
+  const responsive = "src/shared/styles/responsive.css";
+  const workbench = "H5/workbench/H5Workbench.css";
+  const records = "H5/shared/ui/H5TableRecord.css";
+  for (const file of [responsive, workbench, records]) {
+    if (!files.has(file)) fail("h5-layout", file + " → 缺少 H5 布局文件，迁移时须同步更新检查范围");
+  }
+  for (const [file, source] of files) {
+    if (file !== responsive && !file.startsWith("H5/")) continue;
+    const css = postcss.parse(source, { from: file });
+    if (file === responsive) {
+      checkNavigation(css, file, fail);
+      continue;
+    }
+    css.walkDecls(decl => {
+      const location = file + ":" + decl.source.start.line;
+      if (/^--desk(?:top)?-/.test(decl.prop) || /var\(\s*--desk(?:top)?-/.test(decl.value)) {
+        fail("h5-desktop-token", location + " → 手机样式不能依赖仅在 PC 定义的令牌");
+      }
+      if (/^font(-size)?$/i.test(decl.prop) && /\dpx\b/i.test(decl.value)) {
+        fail("h5-font-size", location + " → 手机字号请使用共享长度或字体令牌");
+      }
+      if (decl.prop === "font-size" && /var\(\s*--font-(?!size-)/.test(decl.value)) {
+        fail("h5-font-token", location + " → font-size 不能引用完整字体简写");
+      }
+    });
+    if (file === workbench || file === records) {
+      const selector = file === workbench ? ".h5-workbench.workbench-page .ui-entry-row" : ".h5-record__fields";
+      requireDeclaration(css, file, selector, "grid-template-columns", twoColumns, fail);
+    }
+  }
+}

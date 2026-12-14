@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field
 
 from app.core.schemas import RequestModel
 
@@ -14,6 +14,7 @@ class AccountOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    _age_limits: tuple[int, int] | None = PrivateAttr(default=None)
     stock_no: str | None = None
     source_order_id: int | None = None
     source_order_no: str | None = None
@@ -55,7 +56,7 @@ class AccountOut(BaseModel):
     @property
     def inventory_age_level(self) -> str | None:
         """库龄档位（NORMAL/WARNING/OVERDUE）：阈值由后端定义，前端只映射颜色。"""
-        return age_level(self.inventory_age_days)
+        return age_level(self.inventory_age_days, self._age_limits) if self._age_limits else age_level(self.inventory_age_days)
 
 
 class AccountProfileUpdate(RequestModel):

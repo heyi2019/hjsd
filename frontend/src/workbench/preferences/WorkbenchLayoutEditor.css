@@ -1,0 +1,22 @@
+.workbench-layout-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-1);
+}
+.workbench-layout-line > .ant-typography { flex-shrink: 0; }
+.workbench-layout-button {
+  min-width: 36px;
+  min-height: var(--ui-control-height);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  padding-inline: var(--space-2);
+  background: var(--color-antd-bg-container);
+  color: var(--color-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.workbench-layout-button:disabled { opacity: 0.35; cursor: default; }
+.workbench-layout-button:hover:not(:disabled) { border-color: var(--color-primary); }
+.workbench-layout-save { background: var(--color-primary); color: white; }

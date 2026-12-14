@@ -28,7 +28,7 @@ describe("设置导航注册表", () => {
       "appearance",
       "version-history",
     ]);
-    expect(CONFIG_CENTER_GROUP_ORDER).toEqual(["FIELD", "MASTER", "BUSINESS", "SEQUENCE"]);
+    expect(CONFIG_CENTER_GROUP_ORDER).toEqual(["FIELD", "MASTER", "BUSINESS", "SEQUENCE", "PREFERENCES"]);
     expect(new Set(SETTINGS_TAB_ORDER).size).toBe(SETTINGS_TAB_ORDER.length);
   });
 

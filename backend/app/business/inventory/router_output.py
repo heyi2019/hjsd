@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
+from app.shared.reminder_config import read_inventory_age_limits
 from app.shared.scope import owner_scope_filter, owner_scope_ids
 from app.core.errors import Validation
 from app.domain.trade_models.account import Account
@@ -49,6 +50,7 @@ def _account_output(
     source_order: Order | None = None,
     *,
     inventory_operator: str | None = None,
+    age_limits: tuple[int, int] | None = None,
     include_images: bool = True,
 ) -> AccountOut:
     """统一补齐库存来源订单；业务与类型以标准导入的账号字段为准。"""
@@ -59,6 +61,7 @@ def _account_output(
         values = {column.key: getattr(account, column.key) for column in Account.__table__.columns
                   if column.key in AccountOut.model_fields and column.key not in image_fields}
         output = AccountOut.model_validate(values)
+    output._age_limits = age_limits
     output.extra_values = dict(account.form_extra or {})
     if source_order is not None:
         output.source_order_id = source_order.id
@@ -100,10 +103,12 @@ def _account_outputs(
         item.id: item.display_name or item.username
         for item in db.scalars(select(User).where(User.id.in_(responsible_ids))).all()
     } if responsible_ids else {})
+    age_limits = read_inventory_age_limits(db) if accounts else None
     return [
         _account_output(
             account,
             source_orders.get(account.id),
+            age_limits=age_limits,
             include_images=include_images,
             inventory_operator=(
                 "、".join(

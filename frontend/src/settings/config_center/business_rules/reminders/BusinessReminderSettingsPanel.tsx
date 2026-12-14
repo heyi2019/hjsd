@@ -1,6 +1,6 @@
 import { isFieldActive, resolveRules, useConditionValues } from "../../../../shared/forms/configurable-field/rules";
 import { FieldConfigScope, useFieldConfig } from "../../../../shared/forms/configurable-field/context";
-import { Card, Checkbox, Form, InputNumber, Space, Switch } from "antd";
+import { Card, Checkbox, Form, Input, InputNumber, Space, Switch } from "antd";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { optionSetsApi } from "../../../../shared/api/options.api";
 import {
@@ -10,9 +10,13 @@ import {
   parseBusinessReminderConfig,
   profitReminderOptions,
   latestOptions,
+  inventoryOverrides,
   type ReminderGroup,
   type BusinessReminderConfig,
 } from "./businessReminderConfig";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { SETTINGS_ITEMS } from "../../../configCatalog";
+import { ReminderConfigTools } from "./ReminderConfigTools";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { BusinessRegistrationForm, ErrorBanner, PermissionButton, PermissionGate } from "../../../../shared/ui";
@@ -22,8 +26,10 @@ import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
 function LatestSwitches({ form, group, label }: { form: ReturnType<typeof Form.useForm<BusinessReminderConfig>>[0]; group: ReminderGroup; label: string }) {
   return <Form.Item shouldUpdate noStyle>{() => <span className="reminder-controls">{latestOptions.map(({ value, label: optionLabel }) => {
     const current = form.getFieldValue(["latest", group]) ?? [];
-    return <span key={value} className="reminder-control">
-      {optionLabel}<Switch aria-label={label + optionLabel} checked={current.includes(value)} checkedChildren="开启" unCheckedChildren="关闭"
+    const inactive = value === "pinned" && !current.includes("visible");
+    return <span key={value} className="reminder-control" title={inactive ? "先开启显示在最新消息，原置顶偏好会保留" : undefined}>
+      {optionLabel}<Switch aria-label={label + optionLabel} disabled={inactive || undefined}
+        checked={!inactive && current.includes(value)} checkedChildren="开启" unCheckedChildren={inactive ? "未显示" : "关闭"}
         onChange={(checked) => form.setFieldValue(["latest", group], checked ? [...current, value] : current.filter((item: string) => item !== value))} />
     </span>;
   })}</span>}</Form.Item>;
@@ -49,8 +55,14 @@ function InventoryDaysInput() {
   </Form.Item>;
 }
 
-export function BusinessReminderSettingsPanel() {
+type ReminderSection = "business-reminders" | "inventory-alerts" | "automation" | "interface-copy" | "audit-display";
+
+export function BusinessReminderSettingsPanel({ section, navigate }: {
+  section?: ReminderSection;
+  navigate?: (key: string) => void;
+} = {}) {
   const [form] = Form.useForm<BusinessReminderConfig>();
+  const mobile = useH5Viewport();
   const [editing, setEditing] = useState(false);
   const write = useAsyncAction();
 
@@ -79,6 +91,7 @@ export function BusinessReminderSettingsPanel() {
     await write.run(async () => {
       await optionSetsApi.update(BUSINESS_REMINDER_CONFIG_CODE, {
         options: buildBusinessReminderOptions({ ...DEFAULT_BUSINESS_REMINDER_CONFIG, ...loadedConfig.values, ...values,
+          profitStartDate: loadedConfig.values.profitStartDate,
           latest: { ...loadedConfig.values.latest, ...form.getFieldValue("latest") } }),
         expected_options: loadedConfig.options,
       });
@@ -89,56 +102,149 @@ export function BusinessReminderSettingsPanel() {
   };
 
   return (
-    <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">已配置业务提醒</h3>} extra={!editing && <PermissionButton permission="option-set.manage" type="primary" disabled={loading || !loadedConfig || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
+    <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">{mobile ? "共享配置" : !section || section === "business-reminders" ? "已配置业务提醒" : SETTINGS_ITEMS.find(item => item.key === section)?.label}</h3>} extra={!editing && <PermissionButton permission="option-set.manage" type="primary" disabled={loading || !loadedConfig || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
       <ErrorBanner error={error} onRetry={needsReload ? reloadSection : undefined} retrying={loading} />
+      {!editing && loadedConfig && !loading && !error && <PermissionGate permission="option-set.manage">
+        <ReminderConfigTools saved={loadedConfig.values} apply={next => {
+          form.setFieldsValue(next);
+          setEditing(true);
+        }} />
+      </PermissionGate>}
       <BusinessRegistrationForm
         layout="horizontal"
         labelAlign="left"
         labelWrap
         labelCol={{ flex: "90px" }}
-        wrapperCol={{ flex: "auto" }} form={form} onFinish={save} initialValues={DEFAULT_BUSINESS_REMINDER_CONFIG} disabled={!editing || loading || write.pending || needsReload}>
+        wrapperCol={{ flex: "auto" }} form={form} onFinish={save}
+        onFinishFailed={({ errorFields }) => {
+          if (section && errorFields.length) navigate?.(String(errorFields[0].name[0]).startsWith("inventory") ? "inventory-alerts" : "business-reminders");
+        }} initialValues={DEFAULT_BUSINESS_REMINDER_CONFIG} disabled={!editing || loading || write.pending || needsReload}>
         <PermissionGate permission="option-set.manage">
           <FieldConfigScope scope="SYSREMIND" active={true}>
-            <ReminderRow group="profit_pending" label="分润提醒" field="profitNotificationsEnabled">
-              <Form.Item name="profitNotificationsEnabled" noStyle>
-                <Checkbox.Group options={[...profitReminderOptions]} className="reminder-hidden-group" />
-              </Form.Item>
-              {profitReminderOptions.map((option, index) => {
-                const group = (["profit_pending", "profit_allocated", "profit_modified"] as const)[index];
-                return <div key={option.value} className="reminder-profit-row">
-                  <Form.Item shouldUpdate noStyle>{() => <span className="reminder-control reminder-control--primary">{option.label} <Switch aria-label={option.label + "提醒"} checked={form.getFieldValue("profitNotificationsEnabled")?.includes(option.value)}
-                    checkedChildren="开启" unCheckedChildren="关闭" onChange={(checked) => {
-                      const current = form.getFieldValue("profitNotificationsEnabled") ?? [];
-                      form.setFieldValue("profitNotificationsEnabled", checked ? [...current, option.value] : current.filter((value: string) => value !== option.value));
-                    }} /></span>}</Form.Item>
-                  <LatestSwitches form={form} group={group} label={option.label} />
-                </div>;
-              })}
-            </ReminderRow>
-            <ReminderRow group="inventory" label="库存提醒" field="inventoryAgingDays">
-              <InventoryDaysInput />
-            </ReminderRow>
-            <Form.Item label="库存预警" tooltip="按当前在库天数显示绿色、黄色或红色；与库存提醒天数分别设置。">
-              <Space wrap>
-                <span>绿色至</span>
-                <Form.Item name="inventoryAgeGreenMax" noStyle rules={[{ required: true, type: "number", min: 0, max: 36499, message: "请输入 0 至 36499 的整数" }]}>
-                  <InputNumber aria-label="绿色上限天数" min={0} max={36499} precision={0} suffix="天" />
+            <div hidden={!!section && section !== "business-reminders"}>
+              <ReminderRow group="profit_pending" label="分润提醒" field="profitNotificationsEnabled">
+                <Form.Item name="profitNotificationsEnabled" noStyle>
+                  <Checkbox.Group options={[...profitReminderOptions]} className="reminder-hidden-group" />
                 </Form.Item>
-                <span>黄色至</span>
-                <Form.Item name="inventoryAgeYellowMax" dependencies={["inventoryAgeGreenMax"]} noStyle rules={[
-                  { required: true, type: "number", min: 1, max: 36500, message: "请输入 1 至 36500 的整数" },
-                  ({ getFieldValue }) => ({ validator: (_, value) => value > getFieldValue("inventoryAgeGreenMax") ? Promise.resolve() : Promise.reject(new Error("黄色上限须大于绿色上限")) }),
-                ]}>
-                  <InputNumber aria-label="黄色上限天数" min={1} max={36500} precision={0} suffix="天" />
-                </Form.Item>
-                <span>超过黄色上限显示红色</span>
-              </Space>
-            </Form.Item>
-            <ReminderRow group="overdue" label="逾期提醒" field="overdueInstallmentsEnabled">
-              <Form.Item name="overdueInstallmentsEnabled" noStyle valuePropName="checked">
-                <Switch checkedChildren="开启" unCheckedChildren="关闭" />
+                {profitReminderOptions.map((option, index) => {
+                  const group = (["profit_pending", "profit_allocated", "profit_modified"] as const)[index];
+                  return <div key={option.value} className="reminder-profit-row">
+                    <Form.Item shouldUpdate noStyle>{() => <span className="reminder-control reminder-control--primary">{option.label} <Switch aria-label={option.label + "提醒"} checked={form.getFieldValue("profitNotificationsEnabled")?.includes(option.value)}
+                      checkedChildren="开启" unCheckedChildren="关闭" onChange={(checked) => {
+                        const current = form.getFieldValue("profitNotificationsEnabled") ?? [];
+                        form.setFieldValue("profitNotificationsEnabled", checked ? [...current, option.value] : current.filter((value: string) => value !== option.value));
+                      }} /></span>}</Form.Item>
+                    <LatestSwitches form={form} group={group} label={option.label} />
+                  </div>;
+                })}
+              </ReminderRow>
+            </div>
+            <div hidden={!!section && section !== "inventory-alerts"}>
+              <ReminderRow group="inventory" label="库存提醒" field="inventoryAgingDays">
+                <InventoryDaysInput />
+              </ReminderRow>
+              <Form.Item label="分业务提醒" extra="超过指定天数后提醒。留空沿用库存提醒天数，通用天数也为空时不提醒。">
+                <Space wrap>
+                  {inventoryOverrides.map(({ name, label }) => <Space key={name}>
+                    <span>{label}</span>
+                    <Form.Item name={name} noStyle rules={[{ type: "integer", min: 1, max: 365, message: label + "提醒天数须为 1 至 365" }]}>
+                      <InputNumber aria-label={label + "库存提醒天数"} placeholder="沿用" min={1} max={365} precision={0} suffix="天" />
+                    </Form.Item>
+                  </Space>)}
+                </Space>
               </Form.Item>
-            </ReminderRow>
+              <Form.Item label="库存重复提醒" name="inventoryRepeatDays"
+                rules={[{ type: "integer", min: 1, max: 365, message: "间隔须为 1 至 365 天" }]}
+                extra="已读满指定天数后，若库存仍超期，下次同步时再次提醒。未读不重发。">
+                <InputNumber aria-label="库存重复提醒间隔" placeholder="不重复" min={1} max={365} precision={0} suffix="天" />
+              </Form.Item>
+              <Form.Item label="库存金额上限" name="inventoryCostLimit"
+                extra="当前可见库存的在途成本超过上限时，在工作台提醒有财务查看权限的用户。留空关闭。"
+                rules={[{ pattern: /^(?!0+(?:[.]0+)?$)[0-9]{1,16}(?:[.][0-9]{1,2})?$/, message: "请填写正数，最多 16 位整数和 2 位小数" }]}>
+                <InputNumber aria-label="库存金额上限" stringMode min="0.01" precision={2} placeholder="不限制" suffix="元" />
+              </Form.Item>
+              <Form.Item label="库存预警" tooltip="按当前在库天数显示绿色、黄色或红色；与库存提醒天数分别设置。">
+                <Space wrap>
+                  <span>绿色至</span>
+                  <Form.Item name="inventoryAgeGreenMax" noStyle rules={[{ required: true, type: "number", min: 0, max: 36499, message: "请输入 0 至 36499 的整数" }]}>
+                    <InputNumber aria-label="绿色上限天数" min={0} max={36499} precision={0} suffix="天" />
+                  </Form.Item>
+                  <span>黄色至</span>
+                  <Form.Item name="inventoryAgeYellowMax" dependencies={["inventoryAgeGreenMax"]} noStyle rules={[
+                    { required: true, type: "number", min: 1, max: 36500, message: "请输入 1 至 36500 的整数" },
+                    ({ getFieldValue }) => ({ validator: (_, value) => value > getFieldValue("inventoryAgeGreenMax") ? Promise.resolve() : Promise.reject(new Error("黄色上限须大于绿色上限")) }),
+                  ]}>
+                    <InputNumber aria-label="黄色上限天数" min={1} max={36500} precision={0} suffix="天" />
+                  </Form.Item>
+                  <span>超过黄色上限显示红色</span>
+                </Space>
+              </Form.Item>
+            </div>
+            <div hidden={!!section && section !== "business-reminders"}>
+              <ReminderRow group="overdue" label="逾期提醒" field="overdueInstallmentsEnabled">
+                <Form.Item name="overdueInstallmentsEnabled" noStyle valuePropName="checked">
+                  <Switch checkedChildren="开启" unCheckedChildren="关闭" />
+                </Form.Item>
+              </ReminderRow>
+              <Form.Item label="分期到期" tooltip="仅提醒未还清的在收期次。填 0 表示到期当天，留空关闭，不影响逾期提醒。">
+                <Space wrap>
+                  <span>提前</span>
+                  <Form.Item name="installmentDueDays" noStyle>
+                    <InputNumber aria-label="分期提前天数" min={0} max={365} precision={0} placeholder="关闭" suffix="天" />
+                  </Form.Item>
+                  <LatestSwitches form={form} group="due" label="分期到期" />
+                </Space>
+              </Form.Item>
+              <Form.Item label="押金未退" tooltip="仅提醒仍有在押余额的记录。两种日期条件分别生效，留空关闭对应条件。">
+                <Space wrap>
+                  <span>预计退回日后满</span>
+                  <Form.Item name="depositOverdueDays" noStyle>
+                    <InputNumber aria-label="押金逾期天数" min={1} max={365} precision={0} placeholder="关闭" suffix="天" />
+                  </Form.Item>
+                  <span>无预计日期时，在押满</span>
+                  <Form.Item name="depositHoldingDays" noStyle>
+                    <InputNumber aria-label="押金占用天数" min={1} max={365} precision={0} placeholder="关闭" suffix="天" />
+                  </Form.Item>
+                  <LatestSwitches form={form} group="deposit" label="押金未退" />
+                </Space>
+              </Form.Item>
+            </div>
+            <div hidden={!!section && section !== "interface-copy"}>
+              <Form.Item label="界面文案" extra="留空恢复默认文案。">
+                <Space wrap>
+                  <Form.Item name="inboxTitle" label="消息标题"><Input aria-label="消息标题" allowClear maxLength={12} placeholder="我的消息" /></Form.Item>
+                  <Form.Item name="inboxEmpty" label="消息为空时"><Input aria-label="消息为空时" allowClear maxLength={40} placeholder="暂无消息" /></Form.Item>
+                  <Form.Item name="auditTitle" label="审计列表标题"><Input aria-label="审计列表标题" allowClear maxLength={12} placeholder="审计记录" /></Form.Item>
+                </Space>
+              </Form.Item>
+            </div>
+            <div hidden={!!section && section !== "audit-display"}>
+              <Form.Item label="操作日志" extra="仅调整审计列表的显示内容，原始记录保持不变。">
+                <Space wrap>
+                  <Form.Item name="auditActionCode" valuePropName="checked" noStyle><Checkbox>显示动作编码</Checkbox></Form.Item>
+                  <Form.Item name="auditEntityCode" valuePropName="checked" noStyle><Checkbox>显示对象类型编码</Checkbox></Form.Item>
+                  <Form.Item name="auditAutoCount" valuePropName="checked" noStyle><Checkbox>显示自动已读条数</Checkbox></Form.Item>
+                </Space>
+              </Form.Item>
+            </div>
+            <div hidden={!!section && section !== "automation"}>
+              <Form.Item label="自动化规则" extra="工作台同步时，自动将本人仍可见的对应提醒标为已读，包括此前已完成的事项。原消息保留，执行结果可在审计记录中查看。">
+                <Space wrap>
+                  <Form.Item name="autoReadInventory" valuePropName="checked" noStyle><Checkbox>库存出库后</Checkbox></Form.Item>
+                  <Form.Item name="autoReadInstallment" valuePropName="checked" noStyle><Checkbox>分期当期结清后（含减免）</Checkbox></Form.Item>
+                  <Form.Item name="autoReadDeposit" valuePropName="checked" noStyle><Checkbox>押金余额归零后</Checkbox></Form.Item>
+                </Space>
+              </Form.Item>
+            </div>
+            <div hidden={!!section && section !== "business-reminders"}>
+              <Form.Item label="接收范围" extra="未勾选时，所有有权查看对应记录的人员均可接收。修改只影响新提醒。">
+                <Space wrap>
+                  <Form.Item name="inventoryOwnerOnly" valuePropName="checked" noStyle><Checkbox>库存仅订单负责人</Checkbox></Form.Item>
+                  <Form.Item name="installmentOwnerOnly" valuePropName="checked" noStyle><Checkbox>分期仅订单负责人</Checkbox></Form.Item>
+                  <Form.Item name="depositCreatorOnly" valuePropName="checked" noStyle><Checkbox>押金仅登记人</Checkbox></Form.Item>
+                </Space>
+              </Form.Item>
+            </div>
             {editing && <Space><PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton><PermissionButton permission="option-set.manage" disabled={write.pending} onClick={() => { form.setFieldsValue(loadedConfig!.values); write.clearError(); setEditing(false); }}>取消</PermissionButton></Space>}
           </FieldConfigScope>
         </PermissionGate>

@@ -5,6 +5,7 @@ import { LATEST_PREVIEW_SIZE } from "@/workbench/notifications/useNotifications"
 import "./H5LatestMessages.css";
 
 type Props = {
+  inboxTitle: string;
   expanded: boolean;
   onToggle: () => void;
   items: NotificationItem[];
@@ -16,10 +17,10 @@ type Props = {
   children: ReactNode;
 };
 
-export function H5LatestMessages({ expanded, onToggle, items, displayMessage, onOpen, loading, error, onRetry, children }: Props) {
+export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displayMessage, onOpen, loading, error, onRetry, children }: Props) {
   return <div className="h5-latest-messages">
     <header>
-      <strong>{expanded ? "我的消息" : "最新消息"}</strong>
+      <strong>{expanded ? inboxTitle : "最新消息"}</strong>
       <button type="button" aria-expanded={expanded} onClick={onToggle}>{expanded ? "收起消息" : "查看全部消息"}</button>
     </header>
     {expanded ? children : <section aria-label="最新消息">

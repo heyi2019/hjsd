@@ -17,7 +17,7 @@ type Options = {
 /** 提醒同步独立于消息列表；有新提醒时，在用户空闲后刷新列表。 */
 export function useReminderSync(options: Options) {
   const [error, setError] = useState(false);
-  const request = useRef<Promise<{ created: number }> | null>(null);
+  const request = useRef<Promise<{ created: number; resolved?: number }> | null>(null);
   const needsRefresh = useRef(false);
   const current = useRef(options);
   current.current = options;
@@ -42,7 +42,7 @@ export function useReminderSync(options: Options) {
     if (!request.current) {
       const owner = current.current.dataOwnerKey;
       const pending = notificationsApi.syncReminders().then((result) => {
-        if (result.created > 0 && request.current === pending && current.current.active && current.current.dataOwnerKey === owner) {
+        if ((result.created > 0 || (result.resolved ?? 0) > 0) && request.current === pending && current.current.active && current.current.dataOwnerKey === owner) {
           needsRefresh.current = true;
           refreshWhenSafe();
         }

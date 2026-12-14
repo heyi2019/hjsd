@@ -334,3 +334,34 @@
 .h5-settings .order-form-fields__toolbar > .ant-segmented {
   width: 100%;
 }
+
+/* 手机偏好页已有返回栏标题，卡片只保留实际操作。 */
+.h5-settings [data-group="PREFERENCES"] > .ant-card > .ant-card-head:not(:has(.ant-card-extra)) {
+  display: none;
+}
+
+.h5-settings .business-reminder-settings .ant-form-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-1);
+}
+
+.h5-settings .business-reminder-settings .ant-form-item-label {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  text-align: start;
+}
+
+.h5-settings .business-reminder-settings .ant-form-item-label > label {
+  height: auto;
+  min-height: 24px;
+}
+
+.h5-settings .business-reminder-settings .ant-form-item + .ant-form-item {
+  margin-top: var(--space-3);
+}
+
+.h5-settings .reminder-config-tools > p {
+  margin-top: var(--space-2);
+}

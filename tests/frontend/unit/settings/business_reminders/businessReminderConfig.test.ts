@@ -1,8 +1,24 @@
+import { readReminderBackup, reminderBackup } from "@/settings/config_center/business_rules/reminders/reminderBackup";
 import { describe, expect, it } from "vitest";
 import { buildBusinessReminderOptions, DEFAULT_BUSINESS_REMINDER_CONFIG, parseBusinessReminderConfig } from "@/settings/config_center/business_rules/reminders/businessReminderConfig";
 import { inventoryAgeLevel, parseInventoryAgeLevels } from "@/shared/lib/inventoryAgeLevels";
 
 describe("业务提醒配置", () => {
+  it("共享配置完整往返并拒绝重复、缺失、未知字段及无效值", () => {
+    const config = { ...DEFAULT_BUSINESS_REMINDER_CONFIG, inventoryCostLimit: "10.25", inventoryAgingDays: null,
+      inboxTitle: "待办", auditAutoCount: true, autoReadDeposit: true, profitStartDate: "2026-12-01" };
+    const text = reminderBackup(config);
+    expect(readReminderBackup(text)).toEqual({ ...config, profitStartDate: "" });
+    const file = JSON.parse(text);
+    const options = file.options;
+    for (const invalid of [options.slice(0, -1), [...options, options[0]], [...options, { value: "other", label: "1" }]]) {
+      expect(() => readReminderBackup(JSON.stringify({ ...file, options: invalid }))).toThrow();
+    }
+    expect(() => readReminderBackup(text.replace("10.25", "-1"))).toThrow();
+    expect(() => readReminderBackup(JSON.stringify({ ...file, options: [...options, { value: "profit_start_date", label: "2026-12-01" }] }))).toThrow();
+    expect(() => readReminderBackup(JSON.stringify({ ...file, version: 2 }))).toThrow();
+  });
+
   it("按已配置的在手天数分级，并在边界正确切换颜色", () => {
     const levels = parseInventoryAgeLevels([{ value: "inventory_age_green_max", label: "7" }, { value: "inventory_age_yellow_max", label: "30" }]);
     expect([0, 7, 8, 30, 31].map((days) => inventoryAgeLevel(days, levels))).toEqual(["green", "green", "yellow", "yellow", "red"]);
@@ -21,8 +37,9 @@ describe("业务提醒配置", () => {
       { value: "profit_notifications_enabled", label: "0" },
       { value: "overdue_installments_enabled", label: "1" },
     ])).toEqual({
+      ...DEFAULT_BUSINESS_REMINDER_CONFIG,
       profitStartDate: "",
-      latest: { profit_pending: ["visible", "pinned"], profit_allocated: ["visible"], profit_modified: ["visible"], inventory: ["visible"], overdue: ["visible"] },
+      latest: { ...DEFAULT_BUSINESS_REMINDER_CONFIG.latest, profit_pending: ["visible", "pinned"], profit_allocated: ["visible"], profit_modified: ["visible"], inventory: ["visible"], overdue: ["visible"] },
       inventoryAgingDays: 14,
       inventoryAgeGreenMax: 7,
       inventoryAgeYellowMax: 30,
@@ -30,6 +47,15 @@ describe("业务提醒配置", () => {
       overdueInstallmentsEnabled: true,
     });
     expect(() => parseBusinessReminderConfig([{ value: "profit_notifications_enabled", label: "invalid" }])).toThrow("业务提醒开关配置无效");
+  });
+
+  it("到期当天、未退押金及接收对象可独立设置和清空", () => {
+    const config = { ...DEFAULT_BUSINESS_REMINDER_CONFIG, installmentDueDays: 0, depositOverdueDays: 1,
+      inventoryCostLimit: "123456.78", inventoryHsDays: 1, inventoryThDays: 15, inventoryDgDays: 365, inventoryRepeatDays: 3,
+      autoReadInventory: true, autoReadInstallment: true, autoReadDeposit: true,
+      depositHoldingDays: 30, depositCreatorOnly: true, inventoryOwnerOnly: true, installmentOwnerOnly: true };
+    expect(parseBusinessReminderConfig(buildBusinessReminderOptions(config))).toEqual(config);
+    expect(buildBusinessReminderOptions(DEFAULT_BUSINESS_REMINDER_CONFIG).some((row) => row.value === "installment_due_days")).toBe(false);
   });
 
   it("保存和清空分润起算日期", () => {
@@ -58,9 +84,9 @@ describe("业务提醒配置", () => {
 
   it("分别保存三类最新消息的显示与置顶", () => {
     const options = buildBusinessReminderOptions({
-      ...DEFAULT_BUSINESS_REMINDER_CONFIG, latest: { profit_pending: [], profit_allocated: [], profit_modified: [], inventory: ["visible", "pinned"], overdue: ["pinned"] },
+      ...DEFAULT_BUSINESS_REMINDER_CONFIG, latest: { ...DEFAULT_BUSINESS_REMINDER_CONFIG.latest, profit_pending: [], profit_allocated: [], profit_modified: [], inventory: ["visible", "pinned"], overdue: ["pinned"] },
     });
-    expect(parseBusinessReminderConfig(options).latest).toEqual({ profit_pending: [], profit_allocated: [], profit_modified: [], inventory: ["visible", "pinned"], overdue: ["pinned"] });
+    expect(parseBusinessReminderConfig(options).latest).toEqual({ ...DEFAULT_BUSINESS_REMINDER_CONFIG.latest, profit_pending: [], profit_allocated: [], profit_modified: [], inventory: ["visible", "pinned"], overdue: ["pinned"] });
   });
 
   it("三类分润可以独立保存，也可全部关闭", () => {

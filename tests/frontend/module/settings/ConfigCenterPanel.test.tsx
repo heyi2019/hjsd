@@ -55,6 +55,37 @@ beforeEach(() => {
 });
 
 describe("ConfigCenterPanel", () => {
+  it("八类偏好独立导航，切换提醒分组保留草稿，模板不执行业务操作", async () => {
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    const nav = within(screen.getByRole("navigation", { name: "配置中心导航" }));
+    const select = (name: string) => ui.click(nav.getByRole("button", { name }));
+    for (const label of ["消息通知", "库存预警", "首页工作台", "导入模板", "导出模板", "自动化规则", "界面文案", "操作日志"]) {
+      expect(nav.getByRole("button", { name: label })).toBeVisible();
+    }
+    await select("界面文案");
+    await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    await ui.type(screen.getByLabelText("消息标题"), "待办");
+    await select("库存预警");
+    expect(screen.getByLabelText("绿色上限天数")).toBeVisible();
+    expect(screen.getByLabelText("消息标题")).not.toBeVisible();
+    await select("界面文案");
+    expect(screen.getByLabelText("消息标题")).toHaveValue("待办");
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
+    await select("首页工作台");
+    expect(screen.getByText("自定义工作台")).toBeVisible();
+    await select("导入模板");
+    expect(screen.getByLabelText("业务模式来源列")).toBeVisible();
+    expect(screen.queryByText("下载导入模板")).toBeNull();
+    await select("界面文案");
+    expect(screen.getByLabelText("消息标题")).toHaveValue("待办");
+    await select("导出模板");
+    await ui.click(screen.getByText("管理导出模板"));
+    expect(await screen.findByLabelText("文件名前缀")).toBeVisible();
+    expect(screen.queryByText(/导出所选列/)).toBeNull();
+  });
+
   it("停用选项必须确认，取消不提交，确认后才停用", async () => {
     const options = [{ value: "source_01", label: "渠道甲", is_default: true }];
     vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code: "SUPPLIER_SOURCE", options }));
@@ -354,5 +385,14 @@ describe("ConfigCenterPanel", () => {
     expect(screen.queryByTestId("center-nav-form-fields")).toBeNull();
     expect(screen.queryByTestId("center-nav-business-reminders")).toBeNull();
     expect(screen.getByText("字段配置")).toBeInTheDocument();
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    const search = screen.getByLabelText("搜索配置");
+    await ui.type(search, "自动化规则");
+    expect(screen.getByText("未找到匹配的配置")).toBeVisible();
+    expect(screen.queryByTestId("center-nav-automation")).toBeNull();
+    await ui.clear(search);
+    await ui.type(search, "快捷入口");
+    expect(screen.getByTestId("center-nav-workbench-layout")).toBeVisible();
+    expect(screen.queryByTestId("center-nav-order-types")).toBeNull();
   });
 });

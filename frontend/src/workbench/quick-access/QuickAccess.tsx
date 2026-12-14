@@ -2,9 +2,9 @@ import { lazyForm } from "../../shared/ui/LazyForm";
 import { useState } from "react";
 import type { BusinessOrderType } from "../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
-import { canSellInventory } from "../../business/shared/inventory/inventory-logic";
+import { shortcutGroups } from "../preferences/workbenchLayout";
 import { useSession } from "../../shared/state/session";
-import { EntryCard, EntryRow, PermissionGate } from "../../shared/ui";
+import { EntryCard, EntryRow } from "../../shared/ui";
 import { AiFinderModal } from "./AiFinderModal";
 
 const DepositQuickRegister = lazyForm(() => import("../../finance/deposits/DepositQuickRegister")
@@ -16,13 +16,17 @@ const StudioQuickRegister = lazyForm(() => import("../../finance/studio/StudioQu
 const CreateBusinessModal = lazyForm(() => import("../../business/shared/order-create/CreateBusinessModal")
   .then(({ CreateBusinessModal }) => CreateBusinessModal));
 
-export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated }: {
+export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated, hidden = [], mobile = false }: {
+  hidden?: string[];
+  mobile?: boolean;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   onCreated?: () => void | Promise<void>;
   onWorkbenchNavigate?: (path: string) => void;
 }) {
   const { can } = useSession();
-  const viewInventoryOnly = !canSellInventory(can);
+  const groups = shortcutGroups(can, mobile)
+    .map(group => ({ ...group, items: group.items.filter(item => !hidden.includes(item.id)) }))
+    .filter(group => group.items.length);
   const [createOpen, setCreateOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
@@ -33,44 +37,34 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated }: {
     setCreateOpen(true);
   };
 
+  const actions = {
+    sell: () => onNavigate?.("business", "inventory"),
+    HS: () => openCreate("HS"),
+    TH: () => openCreate("TH"),
+    DG: () => openCreate("DG"),
+    studio: () => setStudioOpen(true),
+    deposit: () => setDepositOpen(true),
+    finder: () => setAiSearchOpen(true),
+    acquisition: () => onWorkbenchNavigate?.("/workbench/acquisition"),
+    artwork: () => onWorkbenchNavigate?.("/workbench/artwork"),
+    describe: () => onWorkbenchNavigate?.("/workbench/artwork/describe"),
+  };
   return (
     <>
-      <EntryRow>
-        <PermissionGate permission="order.create">
-          <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--sell" aria-labelledby="workbench-sell-title">
-            <div className="workbench-entry-group__heading"><h3 id="workbench-sell-title">{viewInventoryOnly ? "库存" : "售出"}</h3></div>
+      {!!groups.length && <EntryRow>
+        {groups.map(group => (
+          <section key={group.id} aria-labelledby={`workbench-${group.id}-title`}
+            className={`workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--${group.id}${group.id === "distribution" ? " workbench-entry-group--neutral" : ""}`}>
+            <div className="workbench-entry-group__heading"><h3 id={`workbench-${group.id}-title`}>{group.label}</h3></div>
             <div className="workbench-entry-group__items">
-              <EntryCard tone="primary" eyebrow="主推入口" title={viewInventoryOnly ? "查看库存账号" : "售出库存账号"} onClick={() => onNavigate?.("business", "inventory")} />
+              {group.items.map(item => <EntryCard key={item.id} title={item.label}
+                tone={item.id === "sell" ? "primary" : "plain"}
+                eyebrow={item.id === "sell" ? "主推入口" : item.id === "HS" ? "高频业务" : undefined}
+                onClick={actions[item.id]} />)}
             </div>
           </section>
-          <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--self-owned" aria-labelledby="workbench-self-owned-title">
-            <div className="workbench-entry-group__heading"><h3 id="workbench-self-owned-title">自营</h3></div>
-            <div className="workbench-entry-group__items">
-              <EntryCard eyebrow="高频业务" title="自营·回收" onClick={() => openCreate("HS")} />
-            </div>
-          </section>
-          <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--neutral workbench-entry-group--distribution" aria-labelledby="workbench-distribution-title">
-            <div className="workbench-entry-group__heading"><h3 id="workbench-distribution-title">分销</h3></div>
-            <div className="workbench-entry-group__items">
-              <EntryCard title="提号" onClick={() => openCreate("TH")} />
-              <EntryCard title="代挂" onClick={() => openCreate("DG")} />
-            </div>
-          </section>
-        </PermissionGate>
-        <PermissionGate permission="deposit.post">
-          <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--studio" aria-labelledby="workbench-studio-title">
-            <div className="workbench-entry-group__heading"><h3 id="workbench-studio-title">工作室</h3></div>
-            <div className="workbench-entry-group__items"><EntryCard title="工作室收支" onClick={() => setStudioOpen(true)} /><EntryCard title="押金" onClick={() => setDepositOpen(true)} /></div>
-          </section>
-        </PermissionGate>
-        {(can("order.create") || can("wechat.read") || can("artwork.use")) && <section className="workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--tools" aria-labelledby="workbench-tools-title">
-            <div className="workbench-entry-group__heading"><h3 id="workbench-tools-title">工具</h3></div>
-            <div className="workbench-entry-group__items"><PermissionGate permission="order.create"><EntryCard title="AI 找号" onClick={() => setAiSearchOpen(true)} /></PermissionGate><PermissionGate permission="wechat.read"><EntryCard title="AI获客分析" onClick={() => onWorkbenchNavigate?.("/workbench/acquisition")} /></PermissionGate>
-              <PermissionGate permission="artwork.use"><EntryCard title="AI作图" onClick={() => onWorkbenchNavigate?.("/workbench/artwork")} /></PermissionGate>
-              <PermissionGate permission="artwork.use"><EntryCard title="AI描述" onClick={() => onWorkbenchNavigate?.("/workbench/artwork/describe")} /></PermissionGate>
-            </div>
-          </section>}
-      </EntryRow>
+        ))}
+      </EntryRow>}
       {aiSearchOpen && <AiFinderModal open onClose={() => setAiSearchOpen(false)} />}
       {depositOpen && <DepositQuickRegister onClose={() => setDepositOpen(false)} onCreated={onCreated} />}
       {studioOpen && <StudioQuickRegister onClose={() => setStudioOpen(false)} onCreated={onCreated} />}

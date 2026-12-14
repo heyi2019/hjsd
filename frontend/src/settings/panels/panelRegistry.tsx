@@ -26,6 +26,8 @@ import { SequencesPanel } from "../config_center/numbering/SequencesPanel";
 import { OrganizationSettingsPanel } from "../users/OrganizationSettingsPanel";
 import { RolesPanel } from "../users/RolesPanel";
 import { AppearancePanel } from "../../app/AppearancePanel";
+import { WorkbenchPreferences } from "../config_center/preferences/WorkbenchPreferences";
+import { ExportPreferences } from "../config_center/preferences/ExportPreferences";
 import { BusinessReminderSettingsPanel } from "../config_center/business_rules/reminders/BusinessReminderSettingsPanel";
 import { BusinessPeriodSettingsPanel } from "../config_center/business_rules/business_period/BusinessPeriodSettingsPanel";
 import { CompanyProfitSettingsPanel } from "../config_center/business_rules/profit_rules/CompanyProfitSettingsPanel";
@@ -41,7 +43,14 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "ai-configuration": () => <AiSettingsPanel />,
   "business-dictionary": () => <BusinessDictionaryPanel />,
   "order-import": () => <OrderImportPanel />,
-  "business-reminders": () => <BusinessReminderSettingsPanel />,
+  "business-reminders": (navigate) => <BusinessReminderSettingsPanel section="business-reminders" navigate={navigate} />,
+  "inventory-alerts": (navigate) => <BusinessReminderSettingsPanel section="inventory-alerts" navigate={navigate} />,
+  "interface-copy": (navigate) => <BusinessReminderSettingsPanel section="interface-copy" navigate={navigate} />,
+  "automation": (navigate) => <BusinessReminderSettingsPanel section="automation" navigate={navigate} />,
+  "audit-display": (navigate) => <BusinessReminderSettingsPanel section="audit-display" navigate={navigate} />,
+  "workbench-layout": () => <WorkbenchPreferences />,
+  "import-template": () => <OrderImportPanel templateOnly />,
+  "export-template": () => <ExportPreferences />,
   "business-period": () => <BusinessPeriodSettingsPanel />,
   "company-profit": () => <CompanyProfitSettingsPanel />,
   "order-types": () => <OrderTypesPanel />,

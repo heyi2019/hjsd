@@ -15,6 +15,7 @@ from app.shared.business_period import PERIOD_CONFIG_CODE, schedule_payroll_peri
 from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
 from app.core.security import (
     PERM_OPTION_SET_MANAGE,
+    PERM_POLICY_MANAGE,
     PERM_WECHAT_READ,
     PERM_WECHAT_MANAGE,
     CurrentUser,
@@ -34,7 +35,7 @@ from app.settings.options.internal_codes import PRIVATE_CODES
 from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 from app.settings.options.output import option_set_output
 from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories
-from app.shared.reminder_config import INVENTORY_AGE_LEVEL_KEYS, REMINDER_SWITCH_KEYS, validate_reminder_options
+from app.shared.reminder_config import validate_reminder_options
 
 router = APIRouter(tags=["option-sets"])
 
@@ -84,6 +85,16 @@ def _validate_options(options: list[schemas.OptionItem], *, allow_duplicate_labe
     return incoming
 
 
+def _validate_reminders(db: Session, user: CurrentUser, options: list[dict], previous: list[dict]) -> None:
+    validate_reminder_options(options, db)
+
+    def start_date(items: list[dict]) -> str | None:
+        return next((item["label"] for item in items if item["value"] == "profit_start_date"), None)
+
+    if start_date(options) != start_date(previous) and not user.has(PERM_POLICY_MANAGE):
+        raise PermissionDenied("修改分润起算日期需要分润规则管理权限")
+
+
 def _audit_snapshot(row: OptionSet) -> dict:
     return {"label": row.label, "group": row.group, "editable": row.editable,
             "options": row.options, "description": row.description}
@@ -111,9 +122,9 @@ def create_option_set(
         raise Validation("业务字典说明请通过专用入口维护")
     if payload.code == COMPANY_PROFIT_CODE:
         raise Validation("请通过公司分润设置修改")
-    options = _validate_options(payload.options)
+    options = _validate_options(payload.options, allow_duplicate_labels=payload.code == REMINDER_CODE)
     if payload.code == REMINDER_CODE:
-        validate_reminder_options(options, db)
+        _validate_reminders(db, user, options, [])
     if db.scalars(select(OptionSet).where(OptionSet.code == payload.code)).first():
         raise Validation("选项词典 code 已存在", code=ErrorCode.DUPLICATE_CODE, details={"code": payload.code})
     _, fixed = builtin_option_set_policy()
@@ -181,8 +192,6 @@ def update_option_set(
             old_day = int(next(item["label"] for item in row.options if item.get("value") == "start_day"))
             if old_day != int(options[0].label):
                 schedule_payroll_period_change(db, old_day, int(options[0].label), user.username)
-    if code == REMINDER_CODE and payload.options is not None:
-        validate_reminder_options([item.model_dump() for item in payload.options], db)
     if code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE" and payload.options is not None:
         if [item.model_dump() for item in payload.options] != accounting_attribute_options():
             raise Validation("核算属性取值与名称由系统统一维护")
@@ -200,9 +209,7 @@ def update_option_set(
         if code == WECHAT_FOLLOWUP_STATUS_CODE and any(item['value'] in WECHAT_FOLLOWUP_RESERVED_CODES for item in incoming):
             raise Validation('跟进状态不能使用保留编码')
         if code == REMINDER_CODE:
-            allowed = REMINDER_SWITCH_KEYS | INVENTORY_AGE_LEVEL_KEYS | {"inventory_aging_days", "profit_start_date"}
-            if any(item["value"] not in allowed for item in incoming):
-                raise Validation("业务提醒配置项无效")
+            _validate_reminders(db, user, incoming, row.options or [])
         capabilities = OPTION_CAPABILITIES.get(code, frozenset())
         if "disable" not in capabilities and any("disabled" in item for item in incoming):
             raise Validation("该字典不支持停用选项")
@@ -249,9 +256,6 @@ def update_option_set(
             ]
             incoming_values = [opt["value"] for opt in incoming]
             current_values = [opt["value"] for opt in current]
-            if code == REMINDER_CODE:
-                incoming_values = [value for value in incoming_values if value != "profit_start_date"]
-                current_values = [value for value in current_values if value != "profit_start_date"]
             if incoming_values != current_values:
                 raise AppError(
                     "该选项词典为后端死枚举：不能增删选项或调整顺序，只能修改展示文案",
@@ -337,6 +341,8 @@ def delete_option_set(
         raise Validation("业务字典说明请通过专用入口维护")
     if code == COMPANY_PROFIT_CODE:
         raise Validation("公司分润设置不可删除")
+    if code == REMINDER_CODE:
+        raise Validation("业务提醒设置不可删除")
     if code == PERIOD_CONFIG_CODE:
         raise Validation("当期设置不可删除")
     row = _locked_option_set(db, code)

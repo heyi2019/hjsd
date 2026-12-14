@@ -17,7 +17,7 @@ from app.domain.enums import InstallmentContractType
 from app.shared.reminder_config import read_reminder_config
 from app.business.orders.querying.query_summaries import personal_order_customer_count, workbench_order_counts
 from app.operations.reports.commission import personal_commission_total
-from app.business.inventory.inventory import dashboard_inventory_summary
+from app.business.inventory.inventory import dashboard_inventory_summary, in_transit_cost_by_entry_date
 from app.business.installments import queries as installment_queries
 from app.shared.business_period import business_period, period_start_day
 from app.core.errors import Validation
@@ -54,9 +54,15 @@ def workbench_summary(session: Session, *, user: CurrentUser, from_date: date | 
         inventory = dashboard_inventory_summary(
             session,
             reminder_days=reminders["inventory_aging_days"],
+            days_by_type=reminders["inventory_days_by_type"],
             today=today,
             user=user,
         )
+        limit = reminders["inventory_cost_limit"]
+        if limit is not None and user.has(PERM_FINANCE_READ):
+            cost = in_transit_cost_by_entry_date(session, user=user)
+            if cost > limit:
+                inventory = {**inventory, "cost_alert": {"cost": cost, "limit": limit}}
         installment_totals = installment_queries.installment_totals(
             session, user=user, contract_type=InstallmentContractType.STOCK_SALE.value,
         )

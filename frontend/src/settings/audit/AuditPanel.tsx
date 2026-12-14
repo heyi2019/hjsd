@@ -10,7 +10,7 @@ import type { AuditLogRow } from "../../shared/api/types/ops";
 import { normalizeError } from "../../shared/api/client";
 import { AUDIT_ACTION_LABEL, ENTITY_TYPE_LABEL } from "../../shared/lib/labels";
 import { formatDateTimeMinute } from "../../shared/lib/format";
-import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
+import { configurableLabel, useOptionSet, useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { CONFIG_CENTER_GROUP_ORDER, CONFIG_ENTITY_TYPE_LABEL, CONFIG_GROUP_LABEL, configItemLabel, POOL_AUDIT_ENTITY_TYPES, SETTINGS_ITEMS } from "../configCatalog";
 
@@ -206,6 +206,9 @@ export function AuditPanel() {
     }, entityKeyword ? 200 : 0);
     return () => { active = false; window.clearTimeout(timer); };
   }, [entityType, entityKeyword, entityIdsAttempt]);
+  const display = new Map(useOptionSet("BUSINESS_OVERVIEW_REMINDERS")?.map(({ value, label }) => [value, label]));
+  const withCode = (key: string, label: string, code?: string | null) =>
+    display.get(key) === "1" && code && code !== label ? `${label}（${code}）` : label;
   const entityTypeLabels = useOptionSetWithHistory("ENTITY_TYPE");
   const entityTypeLabel = (value: string) => CONFIG_ENTITY_TYPE_LABEL[value] ?? ENTITY_TYPE_LABEL[value]
     ?? entityTypeLabels?.find((item) => item.value === value)?.label ?? value;
@@ -226,15 +229,19 @@ export function AuditPanel() {
     { title: "时间", dataIndex: "occurred_at", width: 120, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "操作人", key: "actor", dataIndex: "actor_display_name", width: 84, render: operatorDisplayName },
     { title: "配置项", key: "config_item", width: 120, render: (_v, row) => configItemLabel(row.entity_type, row.entity_id, row.before, row.after) },
-    { title: "动作", dataIndex: "action", width: 180, className: "audit-nowrap", ellipsis: true, render: (_value, row) => auditActionLabel(row) },
-    { title: "对象类型", dataIndex: "entity_type", width: 180, className: "audit-nowrap", ellipsis: true, render: (v: string | null | undefined) => v ? entityTypeLabel(v) : "-" },
+    { title: "动作", dataIndex: "action", width: 180, className: "audit-nowrap", ellipsis: true, render: (_value, row) => withCode("audit_action_code", auditActionLabel(row), row.action) },
+    { title: "对象类型", dataIndex: "entity_type", width: 180, className: "audit-nowrap", ellipsis: true, render: (v: string | null | undefined) => v ? withCode("audit_entity_code", entityTypeLabel(v), v) : "-" },
     { title: "对象编号", dataIndex: "entity_id", width: 128, ellipsis: true },
     {
       title: "原因",
       dataIndex: "reason",
       width: 126,
       ellipsis: true,
-      render: (v: string | null) => v || "-",
+      render: (v: string | null, row) => {
+        const count = (row.after as { count?: unknown } | null)?.count;
+        return display.get("audit_auto_count") === "1" && row.action === "REMINDER_AUTO_READ" && typeof count === "number"
+          ? `自动已读 ${count} 条 · ${v || "-"}` : v || "-";
+      },
     },
     {
       title: "处理",
@@ -253,7 +260,7 @@ export function AuditPanel() {
       <ErrorBanner error={error} onRetry={invalidDateRange ? undefined : () => void load()} retrying={loading} />
       <ErrorBanner error={actorOptionsError} onRetry={() => setActorOptionsAttempt((value) => value + 1)} />
       <ErrorBanner error={entityIdsError} onRetry={() => setEntityIdsAttempt((value) => value + 1)} />
-      <ListPanelCard title="审计记录" filterLayout="flex" filterClassName="audit-filter-bar"
+      <ListPanelCard title={display.get("audit_title") || "审计记录"} filterLayout="flex" filterClassName="audit-filter-bar"
         activeFilterCount={[configItem, entityType, entityId, action, actor, fromDate, toDate].filter(Boolean).length}
         filters={<>
           <Select

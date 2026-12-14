@@ -106,3 +106,13 @@
 .business-reminder-settings .reminder-hidden-group {
   display: none;
 }
+
+.reminder-config-tools {
+  margin-bottom: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.reminder-config-tools summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+}

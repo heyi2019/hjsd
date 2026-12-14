@@ -1,9 +1,11 @@
+import { Input } from "antd";
+import { useState } from "react";
 import { StatusTag } from "@/shared/ui";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { H5NavLink, H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { SETTINGS_ITEMS } from "@/settings/configCatalog";
 import { PANEL_REGISTRY } from "@/settings/panels/panelRegistry";
-import { useConfigGroups } from "@/settings/config_center/useConfigGroups";
+import { filterConfigGroups, useConfigGroups } from "@/settings/config_center/useConfigGroups";
 import "@/settings/config_center/ConfigCenterPanel.css";
 
 const configPath = "/settings/config-center";
@@ -21,7 +23,7 @@ function H5GroupPage({ group, itemKey }: GroupProps) {
         <nav className="h5-page-menu" aria-label={group.label}>
           {group.items.map((entry) => (
             <H5NavLink key={entry.key} to={`${groupPath}/${entry.key}`}>
-              <span>{entry.label}{entry.readOnly && <StatusTag status="DISABLED" label="只读" />}</span>
+              <span>{entry.navLabel ?? entry.label}{entry.readOnly && <StatusTag status="DISABLED" label="只读" />}</span>
             </H5NavLink>
           ))}
         </nav>
@@ -36,8 +38,8 @@ function H5GroupPage({ group, itemKey }: GroupProps) {
   };
   return (
     <section className="ui-stack h5-drilldown-page">
-      <H5PageHeader title={item.label} parent={groupPath} parentLabel={group.label} />
-      <div className="config-center__content">
+      <H5PageHeader title={item.navLabel ?? item.label} parent={groupPath} parentLabel={group.label} />
+      <div className="config-center__content" data-group={group.code}>
         {PANEL_REGISTRY[itemKey]?.(selectItem)}
       </div>
     </section>
@@ -46,14 +48,23 @@ function H5GroupPage({ group, itemKey }: GroupProps) {
 
 export function H5ConfigCenterPanel() {
   const groups = useConfigGroups();
+  const [query, setQuery] = useState("");
+  const matches = filterConfigGroups(groups, query);
   const { "*": tail } = useParams();
   const [slug, itemKey, extra] = (tail ?? "").split("/").filter(Boolean);
+  if (slug === "business" && itemKey === "business-reminders" && !extra) {
+    return <Navigate to={configPath + "/preferences/business-reminders"} replace />;
+  }
   if (!slug) {
     return (
       <section className="ui-stack h5-drilldown-page">
         <H5PageHeader title="配置中心" parent="/settings" parentLabel="设置" />
+        <Input allowClear aria-label="搜索配置" placeholder="搜索配置名称或用途" value={query} onChange={event => setQuery(event.target.value)} />
+        {!matches.length && <span role="status">未找到匹配的配置</span>}
         <nav className="h5-page-menu" aria-label="配置分组">
-          {groups.map((group) => (
+          {query.trim() ? matches.flatMap(group => group.items.map(item => (
+            <H5NavLink key={item.key} to={`${configPath}/${group.code.toLowerCase()}/${item.key}`}>{item.navLabel ?? item.label}</H5NavLink>
+          ))) : groups.map((group) => (
             <H5NavLink key={group.code} to={`${configPath}/${group.code.toLowerCase()}`}>{group.label}</H5NavLink>
           ))}
         </nav>

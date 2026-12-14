@@ -10,14 +10,16 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.notifications import Notification
-from app.workbench.notifications.service import INSTALLMENT_OVERDUE, INVENTORY_AGING, PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
+from app.workbench.notifications.service import DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
 from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE, PERM_REPORT_READ
 from app.domain.trade_models.account import Account
+from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
 from app.business.profit_allocation.ledger_status import matching_allocation_orders
+from .deposits import visible_deposits
 from .schemas import NotificationOut
 from .service import inbox_message
 
@@ -25,7 +27,7 @@ from .service import inbox_message
 def visibility_filter(session: Session, user: CurrentUser):
     """历史业务提醒始终遵守当前用户的权限及数据范围。"""
     profit_types = (PROFIT_PENDING, PROFIT_ALLOCATED, PROFIT_REMOVED)
-    other = Notification.notification_type.notin_((INVENTORY_AGING, INSTALLMENT_OVERDUE, *profit_types))
+    other = Notification.notification_type.notin_((DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INVENTORY_AGING, INSTALLMENT_OVERDUE, *profit_types))
     order_scope = owner_scope_filter(Order.owner_id, user, session)
     visible_orders = select(Order.order_no)
     if order_scope is not None:
@@ -53,9 +55,11 @@ def visibility_filter(session: Session, user: CurrentUser):
     ).join(Order, Order.id == Installment.order_id)
     if order_scope is not None:
         visible_schedules = visible_schedules.where(order_scope)
+    deposits = visible_deposits(user).with_only_columns(cast(Deposit.id, String))
     return or_(other, profit_visible,
+        and_(Notification.notification_type == DEPOSIT_OUTSTANDING, Notification.entity_type == "deposit", Notification.entity_id.in_(deposits)),
         and_(Notification.notification_type == INVENTORY_AGING, Notification.entity_type == "account", Notification.entity_id.in_(visible_accounts)),
-        and_(Notification.notification_type == INSTALLMENT_OVERDUE, Notification.entity_type == "installment_schedule", Notification.entity_id.in_(visible_schedules)),
+        and_(Notification.notification_type.in_((INSTALLMENT_OVERDUE, INSTALLMENT_DUE)), Notification.entity_type == "installment_schedule", Notification.entity_id.in_(visible_schedules)),
     )
 
 
@@ -65,8 +69,10 @@ def _notification_query(recipient_user_id: int, *, category: str):
         stmt = stmt.where(Notification.notification_type.in_([PROFIT_PENDING, PROFIT_ALLOCATED, PROFIT_REMOVED]))
     elif category == "inventory":
         stmt = stmt.where(Notification.notification_type == INVENTORY_AGING)
+    elif category == "deposit":
+        stmt = stmt.where(Notification.notification_type == DEPOSIT_OUTSTANDING)
     elif category == "contract":
-        stmt = stmt.where(Notification.notification_type == INSTALLMENT_OVERDUE)
+        stmt = stmt.where(Notification.notification_type.in_((INSTALLMENT_OVERDUE, INSTALLMENT_DUE)))
     return stmt
 
 
@@ -88,6 +94,8 @@ def _latest_phases(session: Session, base):
         "profit_modified": (PROFIT_REMOVED,),
         "inventory": (INVENTORY_AGING,),
         "overdue": (INSTALLMENT_OVERDUE,),
+        "due": (INSTALLMENT_DUE,),
+        "deposit": (DEPOSIT_OUTSTANDING,),
     }
     ordinary_pins = []
     for group, types in categories.items():

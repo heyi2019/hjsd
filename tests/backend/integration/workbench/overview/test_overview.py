@@ -17,6 +17,30 @@ def test_summary_rejects_missing_personal_earnings_state():
         })
 
 
+def test_inventory_cost_alert_only_above_limit(seeded_db, seeded_client, headers):
+    from sqlalchemy import select
+    from app.domain.options import OptionSet
+    from app.shared.fixed_option_codes import REMINDER_CODE
+    from app.business.orders.creation.create import create_order
+    from app.business.orders.event_processing.events import post_event
+
+    order = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", owner_id=1,
+                         account_snapshot={"game_account": "inventory-cost-alert"})
+    post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("500"), occurred_on=date.today(), actor="pytest")
+    setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
+    if setting is None:
+        setting = OptionSet(code=REMINDER_CODE, label="业务提醒", group="BUSINESS", editable=False)
+        seeded_db.add(setting)
+
+    def alert(limit):
+        setting.options = [{"value": "inventory_cost_limit", "label": limit}]
+        seeded_db.flush()
+        return seeded_client.get("/api/workbench/summary", headers=headers).json()["inventory"].get("cost_alert")
+
+    assert alert("500") is None
+    assert alert("499.99") == {"cost": "500.00", "limit": "499.99"}
+
+
 def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     """总量与本人操作量口径不同，但不应重复扫描订单。"""
     from sqlalchemy import event, select

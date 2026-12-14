@@ -260,6 +260,65 @@ def test_inventory_reminder_respects_calendar_threshold_and_changes(seeded_db, m
     assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == 2
     assert notified() == {entries[0], entries[1], entries[2]}
     assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == 0
+    order.owner_id = 2
+    setting.options = [{"value": "inventory_aging_days", "label": "5"}, {"value": "inventory_owner_only", "label": "1"}]
+    seeded_db.flush()
+    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == 0
+    setting.options = setting.options[:1]
+    seeded_db.flush()
+    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == 1
+
+
+def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seeded_db):
+    from app.domain.options import OptionSet
+    from app.domain.foundation import Pool
+    from app.domain.trade_models.deposit_rebate import Deposit
+    from app.workbench.notifications.deposits import sync_deposit_notifications_for_user
+    from app.workbench.notifications.query import inbox_page
+
+    today = date(2026, 12, 14)
+    pool = Pool(code="DEPOSIT_TEST", name="押金测试")
+    seeded_db.add(pool)
+    seeded_db.flush()
+    user = CurrentUser.build(id=1, username="one", roles=["OPERATOR"], pool_ids=frozenset({pool.id}))
+    def add(**changes):
+        values = dict(pool_id=pool.id, paid_amount=100, paid_on=today - timedelta(days=10),
+                      expected_release_on=today - timedelta(days=1), created_by="one")
+        seeded_db.add(Deposit(**{**values, **changes}))
+    add(returned_amount=20, lost_amount=10, status="PARTIALLY_LOST")
+    add(expected_release_on=None)
+    add(status="CANCELLED")
+    add(returned_amount=100, status="RETURNED")
+    add(expected_release_on=today)
+    add(created_by="two")
+    seeded_db.flush()
+    assert sync_deposit_notifications_for_user(seeded_db, user, as_of=today) == 0
+    seeded_db.add(OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒", options=[
+        {"value": "deposit_overdue_days", "label": "1"}, {"value": "deposit_holding_days", "label": "10"},
+        {"value": "deposit_creator_only", "label": "1"}, {"value": "deposit_latest_pinned", "label": "1"}]))
+    seeded_db.flush()
+    denied = CurrentUser.build(id=1, username="one", roles=["OPERATOR"])
+    assert sync_deposit_notifications_for_user(seeded_db, denied, as_of=today) == 0
+    assert sync_deposit_notifications_for_user(seeded_db, user, as_of=today) == 2
+    assert sync_deposit_notifications_for_user(seeded_db, user, as_of=today) == 0
+    def inbox(viewer, category):
+        return inbox_page(seeded_db, recipient_user_id=1, category=category, cursor=None, limit=10, user=viewer)[0]
+    assert len(inbox(user, "deposit")) == 2
+    assert any("70.00" in item.message and item.is_pinned for item in inbox(user, "latest"))
+    assert not inbox(denied, "deposit")
+    assert not inbox(denied, "latest")
+    from app.workbench.notifications.automation import resolve_completed_reminders
+
+    config = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
+    config.options = [*config.options, {"value": "auto_read_deposit", "label": "1"}]
+    deposit = seeded_db.scalar(select(Deposit).where(Deposit.status == "PARTIALLY_LOST", Deposit.pool_id == pool.id))
+    seeded_db.flush()
+    assert resolve_completed_reminders(seeded_db, user) == 0
+    deposit.returned_amount = Decimal("90")
+    seeded_db.flush()
+    assert resolve_completed_reminders(seeded_db, denied) == 0
+    assert resolve_completed_reminders(seeded_db, user) == 1
+    assert resolve_completed_reminders(seeded_db, user) == 0
 
 
 def test_unset_inventory_reminder_does_not_generate_alerts(seeded_db):
@@ -282,6 +341,53 @@ def test_unset_inventory_reminder_does_not_generate_alerts(seeded_db):
     summary = dashboard_inventory_summary(seeded_db, reminder_days=None, user=user)
     assert summary["account_count"] >= 1
     assert summary["aging_count"] == 0
+
+
+def test_inventory_type_days_and_repeat_after_read(seeded_db, monkeypatch):
+    from app.business.inventory.inventory import dashboard_inventory_summary
+    from app.domain.options import OptionSet
+    from app.shared.fixed_option_codes import REMINDER_CODE
+    from app.shared.reminder_config import read_reminder_config
+    from app.workbench.notifications import inventory
+
+    now = datetime.combine(date.today(), datetime.min.time())
+    monkeypatch.setattr(inventory, "now_second", lambda: now)
+    setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
+    if setting is None:
+        setting = OptionSet(code=REMINDER_CODE, label="业务提醒", group="BUSINESS", editable=False)
+        seeded_db.add(setting)
+    setting.options = [{"value": "inventory_aging_days", "label": "7"},
+                       {"value": "inventory_hs_days", "label": "10"},
+                       {"value": "inventory_th_days", "label": "3"},
+                       {"value": "inventory_repeat_days", "label": "2"}]
+    ids = {}
+    for code, age in (("HS", 9), ("TH", 4), ("DG", 8)):
+        order = create_order(seeded_db, order_type=code, trade_date=date(2026, 10, 4), actor="pytest",
+                             owner_id=1, account_snapshot={"game_account": f"repeat-{code}"})
+        if code != "DG":
+            _buy(seeded_db, order)
+        ids[code] = str(order.account_id)
+        seeded_db.get(Account, order.account_id).inventory_entry_at = now - timedelta(days=age)
+    seeded_db.flush()
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    config = read_reminder_config(seeded_db)
+    summary = dashboard_inventory_summary(seeded_db, reminder_days=config["inventory_aging_days"],
+                                          days_by_type=config["inventory_days_by_type"], user=user)
+    assert summary["aging_count"] == 2
+    sync = inventory.sync_inventory_notifications_for_user
+    assert sync(seeded_db, user) == 2
+    messages = {m.entity_id: m for m in seeded_db.scalars(select(Notification).where(
+        Notification.notification_type == "INVENTORY_AGING", Notification.recipient_user_id == user.id))}
+    assert set(messages) == {ids["TH"], ids["DG"]}
+    assert "超过 3 天" in messages[ids["TH"]].message
+    assert "超过 7 天" in messages[ids["DG"]].message
+    messages[ids["TH"]].read_at = now - timedelta(days=2) + timedelta(seconds=1)
+    seeded_db.flush()
+    assert sync(seeded_db, user) == 0
+    messages[ids["TH"]].read_at = now - timedelta(days=2)
+    seeded_db.flush()
+    assert sync(seeded_db, user) == 1
+    assert sync(seeded_db, user) == 0
 
 
 def test_inventory_sync_batches_numbers_and_is_idempotent(seeded_db):
@@ -307,6 +413,16 @@ def test_inventory_sync_batches_numbers_and_is_idempotent(seeded_db):
     assert len(rows) == 4
     assert len({row.notification_no for row in rows}) == 4
     assert len(statements) == 1
+    from app.domain.options import OptionSet
+    from app.workbench.notifications.automation import resolve_completed_reminders
+
+    seeded_db.add(OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒设置", options=[
+        {"value": "auto_read_inventory", "label": "1"}]))
+    seeded_db.get(Account, order.account_id).status = "SOLD"
+    seeded_db.flush()
+    assert resolve_completed_reminders(seeded_db, user) == 1
+    assert resolve_completed_reminders(seeded_db, user) == 0
+    assert [item.entity_id for item in rows if item.read_at] == [str(order.account_id)]
 
 
 def test_inventory_sync_and_profit_notice_do_not_deadlock(v1_engine):

@@ -52,6 +52,24 @@ async function selectEntityId(value: string) {
 }
 
 describe("AuditPanel：审计记录", () => {
+  it("操作日志显示自定义标题、原始编码及自动已读条数", async () => {
+    clearOptionSetsCache();
+    vi.mocked(optionSetsApi.list).mockResolvedValueOnce({ items: [{ code: "BUSINESS_OVERVIEW_REMINDERS", options: [
+      { value: "audit_title", label: "操作日志" }, { value: "audit_action_code", label: "1" },
+      { value: "audit_entity_code", label: "1" }, { value: "audit_auto_count", label: "1" },
+    ] }] } as never);
+    await loadOptionSets();
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], action: "REMINDER_AUTO_READ",
+      entity_type: "notification_recipient", after: { count: 3 } }]));
+    const view = renderLight(<AuditPanel />, { user: "admin" });
+    expect(await screen.findByText(/自动已读 3 条/)).toBeVisible();
+    expect(screen.getByText("操作日志")).toBeVisible();
+    expect(screen.getByText(/（REMINDER_AUTO_READ）/)).toBeVisible();
+    expect(screen.getByText(/（notification_recipient）/)).toBeVisible();
+    view.unmount();
+    clearOptionSetsCache();
+  });
+
   it("对象编号随类型联动并在切换类型时清空", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
     const input = screen.getByRole("combobox", { name: "对象编号" });

@@ -324,6 +324,31 @@ def test_accounting_dictionary_labels_follow_frontend_authoritative_labels():
     labels = dict(re.findall(r'^\s*(\w+):\s*"([^"]+)"', match.group(1), re.M))
     assert {item["value"]: item["label"] for item in accounting_attribute_options()} == labels
 
+def test_reminder_permissions_keep_profit_date_and_reject_unmanaged_options(client, headers):
+    from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
+    from app.settings.auth.session import get_current_user
+
+    code = "BUSINESS_OVERVIEW_REMINDERS"
+    url = f"{OPTION_SETS}/{code}"
+    payload = {"code": code, "label": "业务提醒"}
+    date_option = {"value": "profit_start_date", "label": "2026-10-16"}
+    switches = [{"value": "auto_read_inventory", "label": "1"}, {"value": "auto_read_deposit", "label": "1"}]
+    manager = CurrentUser(id=1, username="settings", permissions=frozenset({PERM_OPTION_SET_MANAGE}))
+    client.app.dependency_overrides[get_current_user] = lambda: manager
+    for item in ({"value": "unknown", "label": "1"}, {**switches[0], "disabled": True}):
+        assert client.post(OPTION_SETS, json={**payload, "options": [item]}, headers=headers).status_code == 422
+    assert client.post(OPTION_SETS, json={**payload, "options": [date_option]}, headers=headers).status_code == 403
+    assert client.post(OPTION_SETS, json={**payload, "options": switches}, headers=headers).status_code == 201
+    assert _put_options(client, url, json={"options": [date_option]}, headers=headers).status_code == 403
+    del client.app.dependency_overrides[get_current_user]
+    assert _put_options(client, url, json={"options": [date_option]}, headers=headers).status_code == 200
+    client.app.dependency_overrides[get_current_user] = lambda: manager
+    assert _put_options(client, url, json={"options": switches}, headers=headers).status_code == 403
+    assert _put_options(client, url, json={"options": [*switches, date_option]}, headers=headers).status_code == 200
+    assert client.delete(url, headers=headers).status_code == 422
+    assert client.get(url, headers=headers).json()["options"] == [*switches, date_option]
+
+
 def test_business_reminder_rejects_invalid_inventory_aging_days(client, headers):
     url = f"{OPTION_SETS}/BUSINESS_OVERVIEW_REMINDERS"
     options = [{"value": "inventory_aging_days", "label": "365"}]
@@ -332,6 +357,10 @@ def test_business_reminder_rejects_invalid_inventory_aging_days(client, headers)
     response = client.post(OPTION_SETS, json={"code": "BUSINESS_OVERVIEW_REMINDERS", "label": "业务提醒", "options": options}, headers=headers)
     assert response.status_code == 201, response.text
 
+    for amount in ("0", "-10", "1.234", "NaN"):
+        assert _put_options(client, url, json={"options": [{"value": "inventory_cost_limit", "label": amount}]}, headers=headers).status_code == 422
+    for key in ("inventory_hs_days", "inventory_th_days", "inventory_dg_days", "inventory_repeat_days"):
+        assert _put_options(client, url, json={"options": [{"value": key, "label": "0"}]}, headers=headers).status_code == 422
     for value in ("0", "366", "1e2", "1.0", "+14", " 14 ", "1\n", "１４", "9" * 5000):
         response = _put_options(client, url, json={"options": [{"value": "inventory_aging_days", "label": value}]}, headers=headers)
         assert response.status_code == 422, value
@@ -341,6 +370,24 @@ def test_business_reminder_rejects_invalid_inventory_aging_days(client, headers)
     assert response.status_code == 200, response.text
     response = _put_options(client, url, json={"options": [{"value": "inventory_aging_days", "label": "0" * 5000 + "1"}]}, headers=headers)
     assert response.status_code == 200, response.text
+
+
+def test_due_and_deposit_reminder_thresholds(client, headers):
+    code = "BUSINESS_OVERVIEW_REMINDERS"
+    url = f"{OPTION_SETS}/{code}"
+    assert client.post(OPTION_SETS, json={"code": code, "label": "业务提醒", "options": []}, headers=headers).status_code == 201
+    valid = [{"value": "installment_due_days", "label": "0"}, {"value": "deposit_overdue_days", "label": "1"},
+             {"value": "auto_read_inventory", "label": "1"}, {"value": "auto_read_deposit", "label": "0"},
+             {"value": "inbox_title", "label": "待办消息"}, {"value": "inbox_empty", "label": "暂无待办"},
+             {"value": "audit_title", "label": "操作日志"}, {"value": "audit_auto_count", "label": "1"},
+             {"value": "audit_action_code", "label": "1"}, {"value": "audit_entity_code", "label": "1"},
+             {"value": "auto_read_installment", "label": "1"},
+             {"value": "deposit_creator_only", "label": "1"}, {"value": "deposit_latest_visible", "label": "1"}]
+    assert _put_options(client, url, json={"options": valid}, headers=headers).status_code == 200
+    for key, value in (("installment_due_days", "366"), ("deposit_overdue_days", "0"), ("deposit_holding_days", "-1"),
+                       ("inventory_owner_only", "2"), ("auto_read_deposit", "2"), ("audit_auto_count", "2"),
+                       ("inbox_title", "文" * 13), ("audit_title", "文" * 13), ("inbox_empty", "文" * 41)):
+        assert _put_options(client, url, json={"options": [{"value": key, "label": value}]}, headers=headers).status_code == 422
 
 
 def test_inventory_age_levels_require_valid_ascending_thresholds(client, headers):

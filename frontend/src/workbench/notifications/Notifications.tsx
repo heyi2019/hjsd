@@ -1,4 +1,5 @@
 import { Card, List, Modal, Spin, Tabs, Typography } from "antd";
+import { useOptionSet } from "@/shared/lib/optionSets";
 import { useState } from "react";
 import type { NotificationCategory } from "../../shared/api/notifications.api";
 import { formatDateTimeMinute, money } from "../../shared/lib/format";
@@ -8,7 +9,12 @@ import { isProfitNotification, useNotifications } from "./useNotifications";
 import { H5LatestMessages } from "@h5/workbench/notifications/H5LatestMessages";
 import "./notifications.css";
 
+const historicalReminder = (kind?: string | null) =>
+  ["INVENTORY_AGING", "INSTALLMENT_OVERDUE", "INSTALLMENT_DUE", "DEPOSIT_OUTSTANDING"].includes(kind ?? "");
+
 export function Notifications(props: Parameters<typeof useNotifications>[0] & { mobile?: boolean; onPartyNavigate?: (path: string) => void }) {
+  const display = new Map(useOptionSet("BUSINESS_OVERVIEW_REMINDERS")?.map(({ value, label }) => [value, label]));
+  const inboxTitle = display.get("inbox_title") || "我的消息";
   const [h5Open, setH5Open] = useState(false);
   const { gameLabel } = useGameReferences();
   const displayMessage = (item: { notification_type?: string | null; message: string }) =>
@@ -18,8 +24,8 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const expanded = !props.mobile || h5Open;
   const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
   const inbox = expanded && (
-      <Card className="glass" title={props.mobile ? undefined : <h3 className="ui-card-heading">我的消息</h3>}>
-        <Tabs activeKey={category} onChange={(value) => setCategory(value as NotificationCategory)} items={[{ key: "latest", label: "最新消息" }, { key: "sale", label: "售出消息" }, { key: "inventory", label: "库存消息" }, { key: "contract", label: "合约消息" }]} />
+      <Card className="glass" title={props.mobile ? undefined : <h3 className="ui-card-heading">{inboxTitle}</h3>}>
+        <Tabs activeKey={category} onChange={(value) => setCategory(value as NotificationCategory)} items={[{ key: "latest", label: "最新消息" }, { key: "sale", label: "售出消息" }, { key: "inventory", label: "库存消息" }, { key: "contract", label: "合约消息" }, { key: "deposit", label: "押金消息" }]} />
         <div ref={scrollRef} className="notifications__scroll" onScroll={(event) => { const el = event.currentTarget; if (el.scrollTop <= 0 && refreshSyncedReminders()) return; if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) void loadMore(); }}>
         {reminderSyncError && category !== "sale" ? <div><Typography.Text type="warning">提醒同步失败。</Typography.Text> <button type="button" onClick={retryReminders}>重试</button></div> : null}
         {notificationError ? <div><Typography.Text type="warning">{notificationError}</Typography.Text> <button type="button" onClick={() => { if (retryItem) void openNotification(retryItem); else if (notifications.length) void loadMore(); else setReload((n) => n + 1); }}>重试</button></div> : null}
@@ -40,7 +46,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
                     <span className={item.read_at ? "notification__read" : "notification__unread"}>{item.read_at ? "已读" : "未读"}</span>
                     <span className="notification__details">{isProfit ? (detail
                       ? `成本 ${money(detail.cost_amount)} · 售出 ${money(detail.sale_amount)} · ${detail.allocation_block_reason ?? (detail.needs_adjustment ? "分润待调整" : `${item.notification_type === "PROFIT_PENDING" ? "待分配利润" : "可分配利润"} ${detail.allocatable_profit === null ? detail.rule_configured === false ? "未配置分润规则" : "未配置公司比例" : money(detail.allocatable_profit)}`)}`
-                      : pendingDetails.includes(item.id) ? "订单详情加载中" : "订单详情暂不可用") : (item.notification_type === "INVENTORY_AGING" || item.notification_type === "INSTALLMENT_OVERDUE") ? "提醒生成时的记录，当前状态可能已变化" : ""}</span>
+                      : pendingDetails.includes(item.id) ? "订单详情加载中" : "订单详情暂不可用") : historicalReminder(item.notification_type) ? "提醒生成时的记录，当前状态可能已变化" : ""}</span>
                     <span className="notification__time">通知时间 {formatDateTimeMinute(item.created_at)}</span>
                   </button>
                 </List.Item>
@@ -48,7 +54,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
             }}
           />
         ) : (
-          notificationError || notificationLoading || hasMore ? null : <Typography.Text type="secondary">暂无消息</Typography.Text>
+          notificationError || notificationLoading || hasMore ? null : <Typography.Text type="secondary">{display.get("inbox_empty") || "暂无消息"}</Typography.Text>
         )}
         {notificationLoading ? <Spin size="small" /> : null}
         </div>
@@ -56,7 +62,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   );
   return (
     <section aria-label="我的消息" className="notifications--expanded">
-      {props.mobile ? <H5LatestMessages expanded={h5Open} onToggle={() => {
+      {props.mobile ? <H5LatestMessages inboxTitle={inboxTitle} expanded={h5Open} onToggle={() => {
         if (h5Open) setCategory("latest");
         setH5Open(!h5Open);
       }} items={ordered} displayMessage={displayMessage} onOpen={openNotification} loading={notificationLoading}
@@ -69,7 +75,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         onClose={() => setSelected(null)}
         onPartyNavigate={props.onPartyNavigate ? (path) => { setSelected(null); props.onPartyNavigate?.(path); } : undefined}
       />}
-      {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <Modal open title={selected.title} onCancel={() => setSelected(null)} footer={null}>{displayMessage(selected)}{(selected.notification_type === "INVENTORY_AGING" || selected.notification_type === "INSTALLMENT_OVERDUE") && <p className="muted">提醒生成时的记录，当前状态可能已变化</p>}</Modal>}
+      {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <Modal open title={selected.title} onCancel={() => setSelected(null)} footer={null}>{displayMessage(selected)}{historicalReminder(selected.notification_type) && <p className="muted">提醒生成时的记录，当前状态可能已变化</p>}</Modal>}
     </section>
   );
 }

@@ -28,8 +28,7 @@ ACCOUNT_FORM_SCOPE = {
     InventoryType.CONSIGNMENT.value: OrderType.DG.value,
 }
 
-# 库龄档位阈值：7 天内正常、8–30 天预警、超过 30 天超期。
-# 与 InventoryAgeLevel 一一对应，前后端不得各写一份。
+# 未配置颜色阈值时的默认档位。
 AGE_NORMAL_MAX_DAYS = 7
 AGE_WARNING_MAX_DAYS = 30
 
@@ -150,13 +149,15 @@ def inventory_age_days(entry: date | datetime | None, *, today: date | None = No
     return max(0, ((today or date.today()) - entry_date).days)
 
 
-def inventory_age_level(days: int | None) -> str | None:
-    """库龄档位：None 透传（非在库或无入库时间），阈值只在此处定义。"""
+def inventory_age_level(
+    days: int | None, limits: tuple[int, int] = (AGE_NORMAL_MAX_DAYS, AGE_WARNING_MAX_DAYS),
+) -> str | None:
+    """按配置的绿色和黄色上限判定库龄档位。"""
     if days is None:
         return None
-    if days <= AGE_NORMAL_MAX_DAYS:
+    if days <= limits[0]:
         return InventoryAgeLevel.NORMAL.value
-    if days <= AGE_WARNING_MAX_DAYS:
+    if days <= limits[1]:
         return InventoryAgeLevel.WARNING.value
     return InventoryAgeLevel.OVERDUE.value
 

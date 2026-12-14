@@ -1,13 +1,16 @@
 /** 工作台：优先动作 + 当前登录用户的轻量关注卡片。
  * 经营中心保留全局经营总览与人员筛选，工作台只展示当前用户自己的订单/收益。 */
-import { Card } from "antd";
+import { Alert, Card } from "antd";
 import { useEffect, useState } from "react";
+import { money } from "../shared/lib/format";
 import { normalizeError } from "../shared/api/client";
 import { notificationsApi } from "../shared/api/notifications.api";
 import { useRequestSession } from "../shared/hooks/useLatestRequest";
 import { ErrorBanner, PageHeader } from "../shared/ui";
 import { appMessage } from "../shared/ui/appFeedback";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
+import { WorkbenchLayoutEditor } from "./preferences/WorkbenchLayoutEditor";
+import { useWorkbenchLayout } from "./preferences/useWorkbenchLayout";
 import { QuickAccess } from "./quick-access/QuickAccess";
 import { BusinessOverview } from "./overview/BusinessOverview";
 import { Notifications } from "./notifications/Notifications";
@@ -31,6 +34,7 @@ function currentGreeting() {
 export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onWorkbenchNavigate?: (path: string) => void; active?: boolean }) {
   const { displayName, username, dataOwnerKey, can } = useSession();
   const mobile = useH5Viewport();
+  const { layoutKey, layout, saveLayout } = useWorkbenchLayout(dataOwnerKey, mobile);
   const pendingSession = useRequestSession(`${dataOwnerKey}:${active}`);
   const [greeting, setGreeting] = useState(currentGreeting);
   useEffect(() => {
@@ -54,6 +58,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   const matchesPeriod = loadedSummary !== null && samePeriod(loadedSummary.period, periodState.period);
   const summary = periodState.ready && matchesPeriod ? loadedSummary : null;
   const summaryLoading = loading || !periodState.ready || (loadedSummary !== null && !matchesPeriod);
+  const costAlert = can("finance.read") && !summaryLoading && !error ? summary?.inventory?.cost_alert : null;
   const period = summary?.period ?? null;
   const withPeriod = (path: string) => {
     if (!period) return path;
@@ -92,8 +97,10 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   );
   return (
     <section className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
-      <PageHeader title={`${greeting}，${displayName?.trim() || username}`} />
-      <QuickAccess onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
+      <PageHeader title={`${greeting}，${displayName?.trim() || username}`} actions={
+        <WorkbenchLayoutEditor key={layoutKey} mobile={mobile} layout={layout} onSave={saveLayout} />
+      } />
+      <QuickAccess hidden={layout.hidden} mobile={mobile} onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
 
       <div className="workbench-summary">
         {mobile && messages}
@@ -101,7 +108,10 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
         <div className="ui-filter-bar ui-filter-bar--spaced"><BusinessPeriodPicker state={periodState} showAll /></div>
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
         <ErrorBanner error={error} onRetry={() => void loadSummary()} />
+        {costAlert && <Alert type="warning" showIcon
+          message={`当前库存成本 ${money(costAlert.cost)} 元，已超过上限 ${money(costAlert.limit)} 元`} />}
         <BusinessOverview
+          layout={layout}
           mobile={mobile}
           showEarnings={can("report.read")}
           orderCount={summary?.orders?.total_count ?? null}

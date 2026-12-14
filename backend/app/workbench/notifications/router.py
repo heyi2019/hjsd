@@ -22,6 +22,8 @@ from app.shared.scope import owner_scope_filter
 from app.shared.user_identity import actor_display_names
 from app.workbench.notifications.profit_details import profit_details_for_notifications
 from app.workbench.notifications import query, schemas, service
+from app.workbench.notifications.automation import resolve_completed_reminders
+from app.workbench.notifications.deposits import sync_deposit_notifications_for_user
 from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
 from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user
 
@@ -35,7 +37,9 @@ def sync_reminders(
 ) -> dict[str, int]:
     created = sync_inventory_notifications_for_user(db, user)
     created += sync_overdue_installment_notifications_for_user(db, user)
-    return {"created": created}
+    created += sync_deposit_notifications_for_user(db, user)
+    resolved = resolve_completed_reminders(db, user)
+    return {"created": created, **({"resolved": resolved} if resolved else {})}
 
 @router.get("/notifications/pending-order", response_model=schemas.PendingProfitOrderOut, response_model_exclude_unset=True)
 def pending_profit_order(
@@ -83,7 +87,7 @@ def profit_notification_details(
 
 @router.get("/notifications/inbox", response_model=schemas.NotificationInboxOut)
 def notification_inbox(
-    category: str = Query(default="latest", pattern="^(latest|sale|inventory|contract)$"),
+    category: str = Query(default="latest", pattern="^(latest|sale|inventory|contract|deposit)$"),
     cursor: str | None = Query(default=None, max_length=1024),
     limit: int = Query(default=10, ge=1, le=50),
     db: Session = Depends(get_db),
@@ -118,7 +122,7 @@ def mark_notifications_read(
         actor=user.username,
     )
     read_at, next_read_id = (None, None)
-    if len(ids) == 1 and payload.category in ("sale", "inventory", "contract"):
+    if len(ids) == 1 and payload.category in ("sale", "inventory", "contract", "deposit"):
         read_at, next_read_id = query.read_position(db, user=user, category=payload.category, notification_id=ids[0])
     return schemas.NotificationReadOut(read_ids=ids, read_at=read_at, next_read_id=next_read_id)
 

@@ -94,6 +94,7 @@ export const OWNER_SCOPE_LABEL: Record<string, string> = {
 };
 
 export const ENTITY_TYPE_LABEL: Record<string, string> = {
+  notification_recipient: "提醒接收人",
   role: "角色",
   payroll_project: "工资项目",
   payroll_item: "工资项目明细",
@@ -275,6 +276,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   ORDER_CANCEL: "取消",
   ORDER_IMPORT: "导入订单",
   ORDER_IMPORT_REVERT: "撤回订单导入",
+  REMINDER_AUTO_READ: "提醒自动标为已读",
   LIST_EXPORT: "导出列表",
   EVENT_CREATE: "登记订单事件",
   EVENT_POST: "过账订单事件",

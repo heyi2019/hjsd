@@ -254,25 +254,38 @@ def _inventory_stats_for_filter(
     }
 
 
+def inventory_aging_filter(reference: date, default_days: int | None, days_by_type: dict[str, int] | None):
+    """台账库存按订单业务类型匹配提醒天数，超过指定自然日才触发。"""
+    def expired(days: int):
+        return Account.inventory_entry_at < datetime.combine(reference - timedelta(days=days), time.min)
+
+    fallback = expired(default_days) if default_days is not None else literal(False)
+    if not days_by_type:
+        return fallback
+    return case({code: expired(days) for code, days in days_by_type.items()},
+                value=Order.order_type, else_=fallback)
+
+
 def dashboard_inventory_summary(
     session: Session,
     *,
     reminder_days: int | None,
+    days_by_type: dict[str, int] | None = None,
     today: date | None = None,
     user: CurrentUser | None = None,
 ) -> dict[str, int]:
     """工作台库存卡片和提醒与库存台账使用同一账号及订单范围。"""
     reference = today or date.today()
-    aging_cutoff = datetime.combine(reference - timedelta(days=reminder_days), time.min) if reminder_days is not None else None
+    aging = inventory_aging_filter(reference, reminder_days, days_by_type)
     overdue_cutoff = datetime.combine(
         reference - timedelta(days=AGE_WARNING_MAX_DAYS), time.min
     )
     stmt = inventory_ledger_query(session, user).with_only_columns(
         func.count(Account.id),
         func.coalesce(
-            func.sum(case((Account.inventory_entry_at < aging_cutoff, 1), else_=0)),
+            func.sum(case((aging, 1), else_=0)),
             0,
-        ) if aging_cutoff is not None else literal(0),
+        ),
         func.coalesce(
             func.sum(case((Account.inventory_entry_at < overdue_cutoff, 1), else_=0)),
             0,
@@ -289,6 +302,7 @@ def dashboard_inventory_summary(
 
 __all__ = [
     "dashboard_inventory_summary",
+    "inventory_aging_filter",
     "in_transit_cost_by_entry_date",
     "in_stock_order_ids_query",
     "in_transit_cost_query",

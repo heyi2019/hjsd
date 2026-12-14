@@ -1,9 +1,11 @@
 import type { ComponentProps } from "react";
+import { defaultLayout, orderedMetrics, type WorkbenchLayout } from "../preferences/workbenchLayout";
 import { StatRow } from "../../shared/ui";
 
 type StatItem = ComponentProps<typeof StatRow>["items"][number];
 
 export function BusinessOverview({
+  layout = defaultLayout,
   mobile = false,
   showEarnings = true,
   orderCount,
@@ -26,6 +28,7 @@ export function BusinessOverview({
   onOverdueInstallmentsClick,
   onInventoryOverdueClick,
 }: {
+  layout?: WorkbenchLayout;
   mobile?: boolean;
   showEarnings?: boolean;
   orderCount: number | null;
@@ -63,13 +66,15 @@ export function BusinessOverview({
     { label: "逾期合约", kind: "count", amount: amount(overdueInstallmentCount), hint: "已标记逾期的合约", tone: "warn", onClick: whenAvailable(overdueInstallmentCount, onOverdueInstallmentsClick), testId: "workbench-overdue-installments" },
     { label: "在库超期账号", kind: "count", amount: amount(inventoryOverdueCount), hint: "未售超过 30 天", tone: "warn", onClick: whenAvailable(inventoryOverdueCount, onInventoryOverdueClick), testId: "workbench-inventory-overdue" },
   ];
-  const primary = [orderStat, showEarnings ? earningsStat : customerStat];
+  const visible = orderedMetrics(layout, mobile, showEarnings)
+    .filter(item => !layout.hidden.includes(item.id))
+    .flatMap(metric => items.filter(item => item.testId === metric.id));
   return (
     <section aria-label="我的业务总览" aria-busy={loading} className="ui-stack">
-      <StatRow className="ui-stat-row--overview" items={mobile ? primary : items.filter((item) => showEarnings || item !== earningsStat)} />
-      {mobile && <details className="workbench-disclosure">
+      {!visible.length ? <span className="muted">已隐藏全部指标，可在“自定义工作台”中恢复。</span> : <StatRow className="ui-stat-row--overview" items={mobile ? visible.slice(0, 2) : visible} />}
+      {mobile && visible.length > 2 && <details className="workbench-disclosure">
         <summary>查看业务总览</summary>
-        <StatRow className="ui-stat-row--overview" items={items.filter((item) => !primary.includes(item) && (showEarnings || item !== earningsStat))} />
+        <StatRow className="ui-stat-row--overview" items={visible.slice(2)} />
       </details>}
     </section>
   );

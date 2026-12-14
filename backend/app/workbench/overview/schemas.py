@@ -16,7 +16,13 @@ class WorkbenchOrdersOut(BaseModel):
     total_count: int
 
 
+class InventoryCostAlert(BaseModel):
+    cost: Decimal
+    limit: Decimal
+
+
 class WorkbenchInventoryOut(BaseModel):
+    cost_alert: InventoryCostAlert | None = None
     account_count: int
     aging_count: int
     overdue_count: int

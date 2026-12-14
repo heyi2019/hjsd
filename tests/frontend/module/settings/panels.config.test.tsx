@@ -2,6 +2,9 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
+import { auditApi } from "@/shared/api/reports.api";
+import { reminderBackup } from "@/settings/config_center/business_rules/reminders/reminderBackup";
+import { DEFAULT_BUSINESS_REMINDER_CONFIG } from "@/settings/config_center/business_rules/reminders/businessReminderConfig";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { BusinessReminderSettingsPanel } from "@/settings/config_center/business_rules/reminders/BusinessReminderSettingsPanel";
@@ -27,6 +30,62 @@ vi.mock("@/shared/api/stocks.api");;
 describe("BusinessReminderSettingsPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("配置导入及恢复默认先预览，取消不写入，保存携带原配置版本", async () => {
+    const options = [{ value: "inbox_title", label: "原标题" }, { value: "profit_start_date", label: "2025-10-01" }];
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options } as never);
+    vi.mocked(optionSetsApi.update).mockResolvedValue({} as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    fireEvent.click(await screen.findByRole("button", { name: "恢复默认" }));
+    fireEvent.click(screen.getByText("载入草稿"));
+    expect(screen.getByLabelText("消息标题")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.getByLabelText("消息标题")).toHaveValue("原标题");
+    const text = reminderBackup({ ...DEFAULT_BUSINESS_REMINDER_CONFIG, inboxTitle: "新标题", autoReadInventory: true, profitStartDate: "2026-10-01" });
+    fireEvent.change(screen.getByLabelText("选择配置文件"), { target: { files: [{ size: text.length, text: async () => text }] } });
+    expect(await screen.findByText(/原标题 → 新标题/)).toBeVisible();
+    expect(screen.getByLabelText("消息标题")).toHaveValue("原标题");
+    fireEvent.click(screen.getByText("载入草稿"));
+    expect(screen.getByLabelText("消息标题")).toHaveValue("新标题");
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", {
+      expected_options: options, options: expect.arrayContaining([...JSON.parse(text).options, options[1]]),
+    }));
+  });
+
+  it("修改历史仅查询业务提醒并显示审计前后差异", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(auditApi.list).mockResolvedValue({ total: 1, items: [{ id: 1, actor_display_name: "操作员甲",
+      before: { options: [{ value: "inventory_aging_days", label: "7" }] },
+      after: { options: [{ value: "inventory_aging_days", label: "21" }] } }] });
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    fireEvent.click(await screen.findByRole("button", { name: "修改历史" }));
+    fireEvent.click(await screen.findByText(/操作员甲/));
+    expect(screen.getByText(/库存提醒天数.*7 → 21/)).toBeVisible();
+    expect(auditApi.list).toHaveBeenCalledWith({ option_set_codes: "BUSINESS_OVERVIEW_REMINDERS", limit: 20 });
+  });
+
+  it("关闭最新消息显示后暂停置顶，恢复显示时保留原偏好", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    const pin = screen.getByRole("switch", { name: "待配置置顶" });
+    expect(pin).toBeDisabled();
+    fireEvent.click(edit);
+    const visible = screen.getByRole("switch", { name: "待配置显示在最新消息" });
+    expect(pin).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(visible);
+    expect(pin).toBeDisabled();
+    expect(pin).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(visible);
+    expect(pin).toBeEnabled();
+    expect(pin).toHaveAttribute("aria-checked", "true");
   });
 
   it("库存预警可编辑并保存绿色和黄色天数上限", async () => {
@@ -73,6 +132,35 @@ describe("BusinessReminderSettingsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
     await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", expect.objectContaining({
       options: expect.arrayContaining([{ value: "inventory_aging_days", label: "UNSET" }]),
+    })));
+  });
+
+  it("保存分期当天和押金未退提醒以及接收范围", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
+    vi.mocked(optionSetsApi.update).mockResolvedValue({} as never);
+    renderLight(<BusinessReminderSettingsPanel />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
+    fireEvent.change(screen.getByLabelText("库存金额上限"), { target: { value: "1200.25" } });
+    fireEvent.change(screen.getByLabelText("回收库存提醒天数"), { target: { value: "10" } });
+    fireEvent.change(screen.getByLabelText("库存重复提醒间隔"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("分期提前天数"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("押金逾期天数"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("消息标题"), { target: { value: "待办消息" } });
+    fireEvent.click(screen.getByLabelText("显示动作编码"));
+    fireEvent.click(screen.getByLabelText("押金仅登记人"));
+    fireEvent.click(screen.getByLabelText("库存出库后"));
+    fireEvent.click(screen.getByLabelText("分期当期结清后（含减免）"));
+    fireEvent.click(screen.getByLabelText("押金余额归零后"));
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    await waitFor(() => expect(optionSetsApi.update).toHaveBeenCalledWith("BUSINESS_OVERVIEW_REMINDERS", expect.objectContaining({
+      options: expect.arrayContaining([{ value: "inbox_title", label: "待办消息" }, { value: "audit_action_code", label: "1" },
+        { value: "inventory_cost_limit", label: "1200.25" }, { value: "inventory_hs_days", label: "10" },
+        { value: "inventory_repeat_days", label: "2" }, { value: "installment_due_days", label: "0" },
+        { value: "deposit_overdue_days", label: "3" }, { value: "auto_read_inventory", label: "1" }, { value: "auto_read_installment", label: "1" }, { value: "auto_read_deposit", label: "1" },
+        { value: "deposit_creator_only", label: "1" }]),
     })));
   });
 

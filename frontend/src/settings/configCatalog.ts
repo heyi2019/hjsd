@@ -8,9 +8,10 @@
  * 不要按模型名推断，必须照抄实际值，否则查不到改动记录。
  */
 
-export type ConfigGroupCode = "FIELD" | "MASTER" | "BUSINESS" | "SEQUENCE" | "POLICY" | "GOV" | "ORG" | "OPS";
+export type ConfigGroupCode = "PREFERENCES" | "FIELD" | "MASTER" | "BUSINESS" | "SEQUENCE" | "POLICY" | "GOV" | "ORG" | "OPS";
 
 export const CONFIG_GROUP_LABEL: Record<ConfigGroupCode, string> = {
+  PREFERENCES: "工作台与偏好",
   FIELD: "字段配置",
   MASTER: "业务分类",
   BUSINESS: "业务规则",
@@ -25,6 +26,8 @@ interface SettingsItemMeta {
   /** 与 SettingsPage 的 Tab key 一致，用于跳转。 */
   key: string;
   label: string;
+  navLabel?: string;
+  draftGroup?: "reminders" | "import";
   summary: string;
   group: ConfigGroupCode;
   /** 需要的权限；为空表示所有进入设置页的人都能看到（与 SettingsPage 门控保持一致）。 */
@@ -58,6 +61,7 @@ export const CONFIG_CENTER_GROUP_ORDER: ConfigGroupCode[] = [
   "MASTER",
   "BUSINESS",
   "SEQUENCE",
+  "PREFERENCES",
 ];
 
 export const POOL_AUDIT_ENTITY_TYPES = ["Pool", "pool"];
@@ -160,12 +164,74 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   },
   {
     key: "business-reminders",
+    draftGroup: "reminders",
     label: "业务提醒",
-    summary: "工作台库存、分润与逾期合约提醒规则",
-    group: "BUSINESS",
+    navLabel: "消息通知",
+    summary: "分润、分期、押金提醒及接收范围",
+    group: "PREFERENCES",
     permission: "option-set.manage",
     entityTypes: [],
     optionSetCodes: ["BUSINESS_OVERVIEW_REMINDERS"],
+  },
+  {
+    key: "inventory-alerts",
+    draftGroup: "reminders",
+    label: "库存预警",
+    summary: "库存天数、金额上限与重复提醒",
+    group: "PREFERENCES",
+    permission: "option-set.manage",
+    entityTypes: [],
+  },
+  {
+    key: "workbench-layout",
+    label: "首页工作台",
+    summary: "调整指标与快捷入口",
+    group: "PREFERENCES",
+    entityTypes: [],
+  },
+  {
+    key: "import-template",
+    draftGroup: "import",
+    label: "导入模板",
+    summary: "导入范围、列映射和默认值",
+    group: "PREFERENCES",
+    permission: "order.create",
+    entityTypes: [],
+  },
+  {
+    key: "export-template",
+    label: "导出模板",
+    summary: "台账导出字段、顺序与文件名",
+    group: "PREFERENCES",
+    permission: "report.export",
+    entityTypes: [],
+  },
+  {
+    key: "automation",
+    draftGroup: "reminders",
+    label: "自动化规则",
+    summary: "已完成事项自动已读",
+    group: "PREFERENCES",
+    permission: "option-set.manage",
+    entityTypes: [],
+  },
+  {
+    key: "interface-copy",
+    draftGroup: "reminders",
+    label: "界面文案",
+    summary: "消息和审计标题与空状态",
+    group: "PREFERENCES",
+    permission: "option-set.manage",
+    entityTypes: [],
+  },
+  {
+    key: "audit-display",
+    draftGroup: "reminders",
+    label: "操作日志",
+    summary: "审计列表编码与处理条数",
+    group: "PREFERENCES",
+    permission: "option-set.manage",
+    entityTypes: [],
   },
   {
     key: "business-period",

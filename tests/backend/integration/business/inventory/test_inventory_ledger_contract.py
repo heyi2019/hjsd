@@ -24,6 +24,30 @@ from app.business.orders.event_processing.events import post_event
 TODAY = date(2026, 10, 4)
 
 
+def test_inventory_ledger_applies_saved_age_limits_without_changing_days(seeded_client, seeded_db, headers):
+    from app.domain.options import OptionSet
+
+    code = "BUSINESS_OVERVIEW_REMINDERS"
+    setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == code))
+    if setting is None:
+        seeded_db.add(OptionSet(code=code, label="业务提醒", options=[]))
+    for days in (3, 4, 6, 7):
+        account = _account(seeded_db, f"age-limit-{days}")
+        create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+        account.inventory_entry_at = datetime.combine(date.today() - timedelta(days=days), datetime.min.time())
+    seeded_db.commit()
+    url = f"/api/option-sets/{code}"
+    current = seeded_client.get(url, headers=headers).json()["options"] or []
+    options = [item for item in current if not item["value"].startswith("inventory_age_")]
+    options.extend([{"value": "inventory_age_green_max", "label": "3"}, {"value": "inventory_age_yellow_max", "label": "6"}])
+    saved = seeded_client.put(url, headers=headers, json={"options": options, "expected_options": current})
+    assert saved.status_code == 200, saved.text
+    result = seeded_client.get("/api/stocks/inventory/ledger", headers=headers, params={"keyword": "age-limit-"})
+    assert result.status_code == 200, result.text
+    assert {row["account"]["inventory_age_days"]: row["account"]["inventory_age_level"]
+            for row in result.json()["items"]} == {3: "NORMAL", 4: "WARNING", 6: "WARNING", 7: "OVERDUE"}
+
+
 def test_inventory_sorts_by_entry_time_before_pagination_and_export(seeded_client, seeded_db, headers):
     import csv
     from io import StringIO

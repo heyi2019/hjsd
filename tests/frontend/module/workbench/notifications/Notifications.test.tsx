@@ -11,6 +11,7 @@ import { notificationsApi } from "@/shared/api/notifications.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { reportsApi } from "@/shared/api/reports.api";
+import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { appMessage } from "@/shared/ui/appFeedback";
@@ -50,6 +51,19 @@ beforeEach(() => {
 });
 
 describe("工作台消息", () => {
+  it("按界面文案配置显示消息标题和空状态", async () => {
+    clearOptionSetsCache();
+    vi.mocked(optionSetsApi.list).mockResolvedValueOnce({ items: [{ code: "BUSINESS_OVERVIEW_REMINDERS", options: [
+      { value: "inbox_title", label: "待办消息" }, { value: "inbox_empty", label: "暂无待办" },
+    ] }] } as never);
+    await loadOptionSets();
+    const view = renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findByText("暂无待办")).toBeVisible();
+    expect(screen.getByText("待办消息")).toBeVisible();
+    view.unmount();
+    clearOptionSetsCache();
+  });
+
 it("库存提醒在列表与详情显示游戏名称并保留未知编码", async () => {
     vi.mocked(gameTypesApi.list).mockResolvedValue([{ id: 1, value: "game_01", name: "王者荣耀", sort_order: 1, is_active: true, is_default: true }]);
     vi.mocked(notificationsApi.list).mockResolvedValue({ items: [
@@ -152,6 +166,8 @@ it("消息分类展示最新、售出和库存", async () => {
     await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledWith(expect.objectContaining({ category: "inventory" })));
     fireEvent.click(screen.getByRole("tab", { name: "合约消息" }));
     await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledWith(expect.objectContaining({ category: "contract" })));
+    fireEvent.click(screen.getByRole("tab", { name: "押金消息" }));
+    await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledWith(expect.objectContaining({ category: "deposit" })));
     expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
     view.unmount();
     vi.mocked(notificationsApi.syncReminders).mockClear().mockRejectedValueOnce(new Error("网络不可用"));
@@ -333,7 +349,20 @@ it("消息不等待库存同步和金额摘要，并在摘要返回后更新", a
     expect(await screen.findByText(/成本 100.00.*售出 200.00/)).toBeInTheDocument();
   });
 
-it("库存同步新增提醒后更新列表", async () => {
+it("自动标记已读且无新消息时也刷新列表", async () => {
+    let finishSync!: (result: { created: number; resolved: number }) => void;
+    vi.mocked(notificationsApi.syncReminders).mockImplementation(() => new Promise((resolve) => { finishSync = resolve; }));
+    const item = { id: 9, notification_type: "INVENTORY_AGING", title: "库存提醒", message: "库存已超期", entity_type: "account", entity_id: "9", read_at: null };
+    vi.mocked(notificationsApi.list).mockResolvedValueOnce({ items: [item], next_cursor: null })
+      .mockResolvedValue({ items: [{ ...item, read_at: "2026-12-14T09:00:00" }], next_cursor: null });
+    renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findByText("未读")).toBeInTheDocument();
+    await act(async () => { finishSync({ created: 0, resolved: 1 }); });
+    expect(await screen.findByText("已读")).toBeInTheDocument();
+    expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
+  });
+
+  it("库存同步新增提醒后更新列表", async () => {
     let finishSync!: (result: { created: number }) => void;
     vi.mocked(notificationsApi.syncReminders).mockImplementation(() => new Promise((resolve) => { finishSync = resolve; }));
     vi.mocked(notificationsApi.list).mockResolvedValueOnce({ items: [], next_cursor: null }).mockResolvedValue({ items: [{ id: 9, notification_type: "INVENTORY_AGING", title: "库存提醒", message: "新库存提醒", entity_type: "account", entity_id: "9", read_at: null }], next_cursor: null });

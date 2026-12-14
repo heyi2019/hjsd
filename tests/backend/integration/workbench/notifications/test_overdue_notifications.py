@@ -78,10 +78,72 @@ def test_disabled_retains_existing_and_reenable_only_creates_current_overdue(see
     assert {n.entity_id for n in _notifications(seeded_db)} == {str(old.id), str(current.id)}
 
 
+def test_due_window_is_separate_from_overdue_and_respects_owner(seeded_db):
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
+    _schedule(seeded_db, 1, due=TODAY)
+    _schedule(seeded_db, 2, due=TODAY + timedelta(days=2))
+    _schedule(seeded_db, 3, due=TODAY + timedelta(days=3))
+    _schedule(seeded_db, 4, owner=2, due=TODAY)
+    _schedule(seeded_db, 5, due=TODAY, received="75", waived="25")
+    assert _sync(seeded_db, user) == 0
+    config = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒", options=[
+        {"value": "installment_owner_only", "label": "1"}, {"value": "installment_due_days", "label": "0"}])
+    seeded_db.add(config)
+    seeded_db.flush()
+    assert _sync(seeded_db, user) == 1
+    config.options = [config.options[0], {"value": "installment_due_days", "label": "2"}]
+    seeded_db.flush()
+    assert _sync(seeded_db, user) == 1
+    assert _sync(seeded_db, user) == 0
+    assert not _notifications(seeded_db)
+    from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user
+    assert sync_overdue_installment_notifications_for_user(seeded_db, user, as_of=TODAY + timedelta(days=1)) == 2
+    assert len(_notifications(seeded_db)) == 1
+
+
 def test_user_without_installment_read_permission_gets_no_notification(seeded_db):
     _schedule(seeded_db, 1)
     assert _sync(seeded_db, CurrentUser(id=1, username="seeduser1")) == 0
     assert not _notifications(seeded_db)
+
+
+def test_sync_auto_reads_only_visible_settled_periods_once(seeded_db, seeded_client):
+    from app.domain.foundation import AuditLog
+    from app.domain.users import User
+
+    user = _user()
+    operator = seeded_db.get(User, user.id)
+    operator.role = "OPERATOR"
+    operator.owner_scope = "SELF"
+    seeded_db.flush()
+    auth = {"Authorization": f"Bearer {build_access_token(user)}"}
+    order, first = _schedule(seeded_db, 1, due=date(2000, 1, 1))
+    _, partial = _schedule(seeded_db, 2, due=date(2000, 1, 1))
+    assert _sync(seeded_db, user) == 2
+    first.received_amount = Decimal("70")
+    first.waived_amount = Decimal("30")
+    partial.received_amount = Decimal("99")
+    seeded_db.flush()
+
+    def sync():
+        response = seeded_client.post("/api/notifications/sync-reminders", headers=auth)
+        assert response.status_code == 200, response.text
+        return response.json().get("resolved", 0)
+
+    assert sync() == 0
+    seeded_db.add(OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒设置", options=[
+        {"value": "auto_read_installment", "label": "1"}]))
+    order.owner_id = 2
+    seeded_db.flush()
+    assert sync() == 0
+    order.owner_id = 1
+    seeded_db.flush()
+    assert sync() == 1
+    assert sync() == 0
+    notices = {item.entity_id: item for item in _notifications(seeded_db)}
+    assert notices[str(first.id)].read_at is not None and notices[str(partial.id)].read_at is None
+    audit = seeded_db.scalars(select(AuditLog).where(AuditLog.action == "REMINDER_AUTO_READ")).one()
+    assert audit.after_json["notifications"] == {"INSTALLMENT_OVERDUE": [notices[str(first.id)].notification_no]}
 
 
 def test_each_overdue_period_creates_one_notice(seeded_db, seeded_client):

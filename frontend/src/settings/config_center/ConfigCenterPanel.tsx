@@ -1,23 +1,41 @@
+import { Input } from "antd";
 import { StatusTag } from "@/shared/ui";
+import { useSession } from "../../shared/state/session";
 import { useState } from "react";
 import { PANEL_REGISTRY } from "../panels/panelRegistry";
-import { useConfigGroups } from "./useConfigGroups";
+import { filterConfigGroups, useConfigGroups } from "./useConfigGroups";
 import "./ConfigCenterPanel.css";
 
 export function ConfigCenterPanel() {
   const [selected, setSelected] = useState("order-types");
   const groups = useConfigGroups();
+  const [query, setQuery] = useState("");
+  const matches = filterConfigGroups(groups, query);
+  const { dataOwnerKey } = useSession();
+  const items = groups.flatMap(group => group.items);
+  const current = items.find(item => item.key === selected);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const navigate = (key: string) => {
+    const target = items.find(item => item.key === key);
+    if (!target) return;
+    const draft = target.draftGroup;
+    if (draft) setDrafts(previous => ({ ...previous, [draft]: key }));
+    else if (target.group !== "PREFERENCES") setDrafts({});
+    setSelected(key);
+  };
   return (
     <div className="ui-stack config-center">
+      <Input allowClear aria-label="搜索配置" placeholder="搜索配置名称或用途" value={query} onChange={event => setQuery(event.target.value)} />
+      {!matches.length && <span role="status">未找到匹配的配置</span>}
       <nav className="config-center__nav" aria-label="配置中心导航">
-        {groups.map((group) => (
+        {matches.map((group) => (
           <div key={group.code} className="config-center__group">
             <div className="config-center__group-title">{group.label}</div>
             {group.items.map((item) => (
               <button key={item.key} type="button" data-testid={`center-nav-${item.key}`}
                 className={"config-center__item" + (selected === item.key ? " config-center__item--active" : "")}
-                onClick={() => setSelected(item.key)}>
-                <span>{item.label}</span>
+                aria-pressed={selected === item.key} onClick={() => navigate(item.key)}>
+                <span>{item.navLabel ?? item.label}</span>
                 {item.readOnly ? <StatusTag status="DISABLED" label="只读" /> : null}
               </button>
             ))}
@@ -25,7 +43,12 @@ export function ConfigCenterPanel() {
         ))}
       </nav>
       <section className="config-center__content" data-testid="center-content">
-        {PANEL_REGISTRY[selected]?.(setSelected)}
+        {Object.entries(drafts).map(([draft, key]) => items.some(item => item.key === key) && (
+          <div key={dataOwnerKey + draft} hidden={key !== selected}>
+            {PANEL_REGISTRY[key]?.(navigate)}
+          </div>
+        ))}
+        {current && !current.draftGroup && PANEL_REGISTRY[selected]?.(navigate)}
       </section>
     </div>
   );

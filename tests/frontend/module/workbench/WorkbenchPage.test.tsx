@@ -44,6 +44,39 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
+  it("工作台个性化保存指标排序和快捷入口，支持取消与恢复默认", async () => {
+    const mount = () => renderLight(<WorkbenchPage />, { user: "admin" });
+    const open = () => fireEvent.click(screen.getByRole("button", { name: "自定义工作台" }));
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const first = mount();
+    open();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "提号" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "在库账号" }));
+    click("上移我的收益");
+    click("保存布局");
+    first.unmount();
+    const next = mount();
+    try {
+      expect(screen.queryByRole("button", { name: "提号" })).toBeNull();
+      expect(screen.getByRole("button", { name: "代挂" })).toBeVisible();
+      expect(screen.queryByTestId("workbench-inventory")).toBeNull();
+      const earnings = screen.getByTestId("workbench-personal-earnings");
+      expect(earnings.compareDocumentPosition(screen.getByTestId("workbench-personal-orders")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      open();
+      click("恢复默认");
+      click("取消");
+      expect(screen.queryByTestId("workbench-inventory")).toBeNull();
+      open();
+      click("恢复默认");
+      click("保存布局");
+      expect(screen.getByTestId("workbench-inventory")).toBeVisible();
+      expect(screen.getByRole("button", { name: "提号" })).toBeVisible();
+    } finally {
+      next.unmount();
+      Object.keys(localStorage).filter(key => key.startsWith("workbench.layout.v1.")).forEach(key => localStorage.removeItem(key));
+    }
+  });
+
   it("手机工作台按当前登录账号显示个人问候语", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
@@ -269,7 +302,7 @@ it("工作台展示业务总览指标和业务提醒", async () => {
     vi.mocked(workbenchApi.summary).mockResolvedValue(workbenchSummary({
       period: currentReportPeriod(),
       orders: { total_count: 2 },
-      inventory: { account_count: 1, aging_count: 1, overdue_count: 1 },
+      inventory: { account_count: 1, aging_count: 1, overdue_count: 1, cost_alert: { cost: "500.00", limit: "499.99" } },
       installments: { total_count: 1, overdue_count: 1 },
     }));
 
@@ -277,6 +310,7 @@ it("工作台展示业务总览指标和业务提醒", async () => {
     vi.setSystemTime(new Date(2026, 10, 25, 9));
     try {
       renderLight(<WorkbenchPage />, { user: "admin", syncDevUser: true });
+      expect(await screen.findByText(/当前库存成本.*已超过上限.*499[.]99/)).toBeVisible();
       expect(await screen.findByRole("heading", { name: "上午好，张三" })).toBeInTheDocument();
       for (const [hour, greeting] of [[11, "中午好"], [14, "下午好"], [18, "晚上好"], [0, "凌晨好"]] as const) {
         vi.setSystemTime(new Date(2026, 10, 25, hour));

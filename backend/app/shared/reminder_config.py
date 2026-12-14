@@ -1,6 +1,7 @@
 """工作台总览和库存通知共用的提醒配置（跨域共享原语）。"""
 from __future__ import annotations
 
+import re
 from typing import Any
 from datetime import date
 
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.domain.options import OptionSet
 from app.domain.trade_models.form_config import OrderFormField
 from app.core.errors import Validation
+from app.core.money import to_money
 from app.shared.fixed_option_codes import REMINDER_CODE
 from app.shared.form_field_value import field_is_required
 
@@ -26,9 +28,19 @@ LATEST_DEFAULTS = {
     "profit_allocated_latest_visible": True, "profit_allocated_latest_pinned": False,
     "profit_modified_latest_visible": True, "profit_modified_latest_pinned": False,
     "inventory_latest_visible": True, "inventory_latest_pinned": False,
+    "deposit_latest_visible": True, "deposit_latest_pinned": False,
+    "due_latest_visible": True, "due_latest_pinned": False,
     "overdue_latest_visible": True, "overdue_latest_pinned": False,
 }
-REMINDER_SWITCH_KEYS = frozenset((*PROFIT_SWITCH_KEYS, *LATEST_DEFAULTS, "profit_notifications_enabled", "overdue_installments_enabled"))
+AUTO_READ_KEYS = ("auto_read_inventory", "auto_read_installment", "auto_read_deposit")
+AUDIENCE_KEYS = ("inventory_owner_only", "installment_owner_only", "deposit_creator_only")
+INVENTORY_DAY_KEYS = {"HS": "inventory_hs_days", "TH": "inventory_th_days", "DG": "inventory_dg_days"}
+REMINDER_DAY_KEYS = frozenset({
+    "installment_due_days", "deposit_overdue_days", "deposit_holding_days",
+    "inventory_repeat_days", *INVENTORY_DAY_KEYS.values(),
+})
+DISPLAY_TEXT_LIMITS = {"inbox_title": 12, "inbox_empty": 40, "audit_title": 12}
+REMINDER_SWITCH_KEYS = frozenset(("audit_action_code", "audit_entity_code", "audit_auto_count", *AUTO_READ_KEYS, *AUDIENCE_KEYS, *PROFIT_SWITCH_KEYS, *LATEST_DEFAULTS, "profit_notifications_enabled", "overdue_installments_enabled"))
 INVENTORY_AGE_LEVEL_KEYS = frozenset({"inventory_age_green_max", "inventory_age_yellow_max"})
 
 
@@ -50,18 +62,45 @@ def _enabled(key: str, value: str | None) -> bool:
     return value == "1"
 
 
+def _age_limits(levels: dict[str, str]) -> tuple[int, int] | None:
+    if set(levels) != INVENTORY_AGE_LEVEL_KEYS or any(
+        not isinstance(value, str) or not value.isascii() or not value.isdecimal() or len(value) > 5
+        for value in levels.values()
+    ):
+        return None
+    green, yellow = int(levels["inventory_age_green_max"]), int(levels["inventory_age_yellow_max"])
+    return (green, yellow) if 0 <= green < yellow <= 36500 else None
+
+
+def read_inventory_age_limits(session: Session) -> tuple[int, int] | None:
+    options = session.scalar(select(OptionSet.options).where(OptionSet.code == REMINDER_CODE))
+    return _age_limits({item["value"]: item.get("label") for item in options or []
+                        if item.get("value") in INVENTORY_AGE_LEVEL_KEYS})
+
+
 def validate_reminder_options(options: list[dict[str, str]], session: Session | None = None) -> None:
     """拒绝保存无效的提醒开关和库存提醒天数。"""
     levels = {item["value"]: item["label"] for item in options if item["value"] in INVENTORY_AGE_LEVEL_KEYS}
-    if levels:
-        if set(levels) != INVENTORY_AGE_LEVEL_KEYS or any(
-            not value.isascii() or not value.isdecimal() or len(value) > 5 for value in levels.values()
-        ):
-            raise Validation("库存预警天数须为有效整数，且两项均需填写")
-        green, yellow = int(levels["inventory_age_green_max"]), int(levels["inventory_age_yellow_max"])
-        if not 0 <= green < yellow <= 36500:
-            raise Validation("库存预警天数须满足绿色上限小于黄色上限，且不超过 36500 天")
+    allowed = DISPLAY_TEXT_LIMITS.keys() | REMINDER_SWITCH_KEYS | REMINDER_DAY_KEYS | INVENTORY_AGE_LEVEL_KEYS | {
+        "inventory_aging_days", "inventory_cost_limit", "profit_start_date",
+    }
+    if any(item["value"] not in allowed or set(item) - {"value", "label"} for item in options):
+        raise Validation("业务提醒配置项无效")
+    if levels and _age_limits(levels) is None:
+        raise Validation("库存预警天数须为整数，绿色上限小于黄色上限，且不超过 36500 天")
     for option in options:
+        limit = DISPLAY_TEXT_LIMITS.get(option["value"])
+        if limit and (not option["label"].strip() or len(option["label"]) > limit or not option["label"].isprintable()):
+            raise Validation(f"界面文案须为 1 至 {limit} 个可显示字符", details={"field": option["value"]})
+        if option["value"] == "inventory_cost_limit":
+            amount = option["label"]
+            if not re.fullmatch(r"[0-9]{1,16}(?:[.][0-9]{1,2})?", amount) or to_money(amount) <= 0:
+                raise Validation("库存金额上限须为正数，最多 16 位整数和 2 位小数")
+        if option["value"] in REMINDER_DAY_KEYS:
+            if option["value"] == "installment_due_days" and option["label"] == "0":
+                continue
+            if _inventory_aging_days(option["label"]) is None:
+                raise Validation("提醒天数须为 1 至 365 的整数，分期提前天数允许为 0", details={"field": option["value"]})
         if option["value"] == "profit_start_date":
             try:
                 date.fromisoformat(option["label"])
@@ -88,7 +127,15 @@ def read_reminder_config(session: Session) -> dict[str, Any]:
         aging_days = DEFAULT_REMINDERS["inventory_aging_days"]
 
     return {
+        "inventory_cost_limit": to_money(values["inventory_cost_limit"]) if values.get("inventory_cost_limit") else None,
         "inventory_aging_days": aging_days,
+        "inventory_days_by_type": {
+            code: days for code, key in INVENTORY_DAY_KEYS.items()
+            if (days := _inventory_aging_days(values.get(key))) is not None
+        },
+        **{key: _enabled(key, values.get(key, "0")) for key in (*AUDIENCE_KEYS, *AUTO_READ_KEYS)},
+        **{key: 0 if key == "installment_due_days" and values.get(key) == "0"
+           else _inventory_aging_days(values.get(key)) for key in REMINDER_DAY_KEYS},
         "profit_start_date": date.fromisoformat(values["profit_start_date"]) if values.get("profit_start_date") else None,
         **{key: _enabled(key, values.get(key, values.get("profit_latest_" + key.rsplit("_", 1)[-1]) if key.startswith("profit_") else None)) for key in LATEST_DEFAULTS},
         **{key: _enabled(key, values.get(key, values.get("profit_notifications_enabled"))) for key in PROFIT_SWITCH_KEYS},

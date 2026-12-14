@@ -1,0 +1,65 @@
+import { canSellInventory } from "../../business/shared/inventory/inventory-logic";
+
+export const defaultLayout = { metrics: [] as string[], hidden: [] as string[] };
+export type WorkbenchLayout = typeof defaultLayout;
+
+export function workbenchMetrics(mobile: boolean, earnings: boolean) {
+  const personal = ["personal-orders", "personal-earnings", "personal-customers"];
+  const remaining = ["inventory", "orders", "installments", "overdue-installments", "inventory-overdue"];
+  const labels: Record<string, string> = {
+    "personal-orders": "我的订单", "personal-earnings": "我的收益", "personal-customers": "我的客户数",
+    inventory: "在库账号", orders: "订单总量", installments: "分期合约",
+    "overdue-installments": "逾期合约", "inventory-overdue": "在库超期账号",
+  };
+  const keys = mobile && !earnings
+    ? [personal[0], personal[2], ...remaining]
+    : [...personal.slice(0, 2), ...remaining.slice(0, 2), personal[2], ...remaining.slice(2)];
+  return keys.filter(key => earnings || key !== "personal-earnings")
+    .map(key => ({ id: "workbench-" + key, label: labels[key] }));
+}
+
+export function shortcutGroups(can: (permission: string) => boolean, mobile: boolean) {
+  const sell = canSellInventory(can);
+  const groups = [
+    { id: "sell", label: sell ? "售出" : "库存", items: [
+      { id: "sell", label: sell ? "售出库存账号" : "查看库存账号", permission: "order.create" },
+    ] },
+    { id: "self-owned", label: "自营", items: [
+      { id: "HS", label: "自营·回收", permission: "order.create" },
+    ] },
+    { id: "distribution", label: "分销", items: [
+      { id: "TH", label: "提号", permission: "order.create" },
+      { id: "DG", label: "代挂", permission: "order.create" },
+    ] },
+    { id: "studio", label: "工作室", items: [
+      { id: "studio", label: "工作室收支", permission: "deposit.post" },
+      { id: "deposit", label: "押金", permission: "deposit.post" },
+    ] },
+    { id: "tools", label: "工具", items: [
+      { id: "finder", label: "AI 找号", permission: "order.create" },
+      { id: "acquisition", label: "AI获客分析", permission: "wechat.read" },
+      { id: "artwork", label: "AI作图", permission: "artwork.use" },
+      { id: "describe", label: "AI描述", permission: "artwork.use" },
+    ] },
+  ] as const;
+  return groups.filter(group => !mobile || group.id !== "studio")
+    .map(group => ({ ...group, items: [...group.items].filter(item => can(item.permission)) }))
+    .filter(group => group.items.length);
+}
+
+export function orderedMetrics(layout: WorkbenchLayout, mobile: boolean, earnings: boolean) {
+  const items = workbenchMetrics(mobile, earnings);
+  const rank = (id: string) => layout.metrics.includes(id) ? layout.metrics.indexOf(id) : items.length;
+  return items.sort((a, b) => rank(a.id) - rank(b.id));
+}
+
+export function readWorkbenchLayout(key: string): WorkbenchLayout {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    const ids = (value: unknown) => Array.isArray(value)
+      ? [...new Set(value.filter((id): id is string => typeof id === "string"))] : [];
+    return { metrics: ids(saved?.metrics), hidden: ids(saved?.hidden) };
+  } catch {
+    return defaultLayout;
+  }
+}

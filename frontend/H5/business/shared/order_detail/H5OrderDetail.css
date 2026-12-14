@@ -36,7 +36,7 @@
 }
 
 .h5-order-detail .order-detail {
-  --detail-field-columns: minmax(0, 40%) minmax(0, 1fr);
+  --detail-field-columns: fit-content(min(34%, 108px)) minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
   max-width: 100%;
@@ -45,6 +45,33 @@
   overflow: visible;
   scrollbar-gutter: auto;
   padding: var(--space-3);
+}
+/* 资料、资金和明细表共用详情底板，分组标题与字段对齐。 */
+.h5-order-detail .order-detail :is(.order-detail__meta, .order-detail__data-table, .ant-descriptions-view) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.h5-order-detail .order-detail__meta-group-title {
+  padding-inline: var(--space-2);
+  background: var(--h5-accent-soft);
+  color: var(--color-primary-text);
+  font: var(--font-nav-secondary);
+}
+.h5-order-detail .order-detail__meta-table {
+  width: 100%;
+  margin: 0;
+}
+/* Ant 的 bordered 描述表会给首末格单独绘制圆角和竖边。 */
+.h5-order-detail .order-detail__meta-table :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
+  border-inline: 0 !important;
+  border-radius: 0 !important;
+}
+.h5-order-detail .order-detail:not(.order-detail--editing) .order-detail__meta-table
+:is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
+  padding-inline: var(--space-2) !important;
+  border-bottom: var(--border-w) solid var(--h5-line);
 }
 .h5-order-detail .order-detail .ant-descriptions-view > table > tbody {
   display: grid;
@@ -68,6 +95,11 @@
 }
 .h5-order-detail .order-detail--editing .ant-descriptions-item-label {
   align-self: center;
+  padding-inline-start: 0 !important;
+  background: transparent !important;
+}
+.h5-order-detail .order-detail--editing .ant-descriptions-item-content {
+  padding-inline-end: 0 !important;
 }
 .h5-order-detail .order-detail--editing .ant-descriptions-item-content :is(.ant-select, .ant-input, .ant-input-number, .ant-picker) {
   width: 100%;
@@ -102,6 +134,16 @@
 }
 .h5-order-detail .order-finance-summary {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.h5-order-detail .order-finance-summary__item {
+  padding: var(--space-1) var(--space-2);
+  border-block: 0;
+  border-inline-end: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.h5-order-detail .order-finance-summary__item:not(.order-finance-summary__item--expense, .order-finance-summary__item--income) {
+  border-inline-start: 0;
 }
 /* 移动端底部操作栏：仅在移动视口下生效（portal 到 body，无移动作用域父类，故用断点隔离） */
 @media (max-width: 640px),

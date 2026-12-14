@@ -1,0 +1,109 @@
+/* 仅 H5 启用。时段由 useDayPeriod 和问候语一起更新，门户浮层也能继承。 */
+:root[data-h5-period] {
+  --h5-panel-shadow: 0 3px 10px rgb(20 56 102 / 7%), 0 1px 2px rgb(20 56 102 / 4%);
+  --h5-line: color-mix(in srgb, var(--color-border) 52%, transparent);
+  --h5-accent-soft: color-mix(in srgb, var(--color-primary) 6%, var(--color-antd-bg-container));
+  --h5-mist: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
+  --h5-sky: #dfedff;
+  --h5-scene: radial-gradient(circle at 77% 46%, #ffd18c, #ffefd2 7px, transparent 8px),
+    radial-gradient(ellipse 58px 25px at 77% 46%, #fff3d3, transparent);
+  --h5-horizon: url("./H5Mountains.svg"), var(--h5-scene);
+}
+
+:root[data-h5-period="predawn"] {
+  --h5-sky: #d6e3fa;
+  --h5-scene: radial-gradient(circle at calc(73% + 4px) 24%, var(--h5-sky) 8px, transparent 9px),
+    radial-gradient(circle at 73% 33%, #fff 9px, transparent 10px),
+    radial-gradient(circle at 52% 29%, white 1px, transparent 2px),
+    radial-gradient(circle at 38% 48%, white 1px, transparent 1.5px),
+    radial-gradient(circle at 87% 16%, white 1px, transparent 1.5px),
+    radial-gradient(circle at 64% 12%, white 1px, transparent 1.5px);
+}
+:root[data-h5-period="noon"] {
+  --h5-sky: #d6f1ff;
+  --h5-scene: radial-gradient(circle at 70% 28%, #fff 7px, #fff7c2 8px, transparent 9px),
+    radial-gradient(ellipse 29px 7px at 45% 43%, white, transparent),
+    radial-gradient(ellipse 35px 8px at 89% 31%, white, transparent),
+    radial-gradient(circle at 70% 28%, #fffce4, transparent 30px);
+}
+:root[data-h5-period="afternoon"] {
+  --h5-sky: #e3edfc;
+  --h5-scene: radial-gradient(circle at 64% 42%, #ffbe68 8px, transparent 9px),
+    radial-gradient(ellipse 120px 53px at 65% 52%, #ffebc0 8%, #ffdac18c 52%, transparent);
+}
+:root[data-h5-period="evening"] {
+  --h5-sky: #dbe1f8;
+  --h5-scene: radial-gradient(circle at 81% 32%, #fff4d9 7px, transparent 8px),
+    radial-gradient(circle at 46% 27%, white 1px, transparent 2px),
+    radial-gradient(circle at 62% 15%, white 1px, transparent 1.5px),
+    radial-gradient(ellipse 146px 35px at 67% 73%, #ffb6a6b0, transparent);
+}
+
+:root[data-h5-period][data-theme="dark"]:not(:has(.login-shell)) {
+  --h5-sky: color-mix(in srgb, var(--color-primary) 12%, var(--paper));
+  --h5-mist: var(--paper);
+  --h5-panel-shadow: var(--e1);
+  --h5-line: var(--color-border);
+}
+
+:root[data-h5-period] .app-shell {
+  background: linear-gradient(var(--h5-sky) 44px, var(--h5-mist) 320px);
+}
+:root[data-h5-period] .page-content { padding-top: var(--space-2); }
+:root[data-h5-period] .topbar.view-head {
+  background: var(--h5-sky);
+  border-bottom: 0;
+  box-shadow: none;
+}
+:root[data-h5-period] .topbar::after {
+  inset: auto 0 0 auto;
+  width: min(68%, 280px);
+  height: 44px;
+  border-radius: 0;
+  background: var(--h5-horizon);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+/* 经营中心的品牌在右侧，日月留在返回标题与品牌之间。 */
+:root[data-h5-period] .topbar:has(.topbar__page)::after {
+  right: 106px;
+  width: min(52%, 200px);
+  mask-image: linear-gradient(to right, transparent, black 40% 88%, transparent);
+}
+:root[data-h5-period][data-theme="dark"] .topbar::after { opacity: .64; }
+
+:root[data-h5-period] .topbar__brand .app-brand__mark {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(155deg, var(--chart-2), var(--chart-1));
+  box-shadow: var(--shadow-rest);
+}
+
+:root[data-h5-period] .sidebar.glass {
+  background: var(--color-antd-bg-container);
+  border-color: color-mix(in srgb, var(--color-border) 54%, transparent);
+}
+
+:root[data-h5-period] .sidebar .nav-item {
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+:root[data-h5-period] .sidebar .nav-item__icon { font-size: var(--fs-title-3); }
+
+:root[data-h5-period] .sidebar .nav-item.nav-item--active {
+  background: var(--brand-soft);
+  background-clip: padding-box;
+  border-block: var(--space-1) solid transparent;
+  border-radius: var(--radius-glass);
+  box-shadow: none !important;
+  color: var(--color-primary-text);
+  font-weight: 650;
+}
+
+:root[data-h5-period] .sidebar .nav-item:focus-visible {
+  outline: var(--border-w-2) solid var(--color-primary);
+  outline-offset: calc(-1 * var(--space-1));
+}

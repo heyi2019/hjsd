@@ -1,3 +1,7 @@
+.h5-workbench.workbench-page {
+  gap: var(--space-3);
+}
+
 .h5-workbench.workbench-page .ui-page-header {
   flex-wrap: nowrap;
   align-items: center;
@@ -5,7 +9,11 @@
   padding-block: 0;
 }
 
-.h5-workbench .ui-page-header__title { overflow-wrap: anywhere; }
+.h5-workbench .ui-page-header__title {
+  overflow-wrap: anywhere;
+  letter-spacing: var(--ls-tight);
+  font-weight: 700;
+}
 .h5-workbench .ui-page-header__actions { width: auto; }
 .h5-workbench .ui-page-header .workbench-layout-button {
   display: grid;
@@ -15,7 +23,8 @@
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--color-antd-bg-container);
+  box-shadow: var(--h5-panel-shadow);
   color: var(--color-text-secondary);
   font-size: var(--fs-title-2);
 }
@@ -34,14 +43,23 @@
 }
 
 .h5-workbench .workbench-entry-group .ui-entry-card {
-  --workbench-accent: var(--color-primary);
   min-width: 0;
-  border-color: var(--color-border);
+  min-height: 46px;
+  border-color: var(--h5-line);
   padding: var(--space-2);
   padding-inline-end: var(--space-5);
   border-radius: var(--radius-md);
   background: var(--color-antd-bg-container);
-  box-shadow: 0 2px 6px #14386609;
+  box-shadow: var(--h5-panel-shadow);
+}
+
+.h5-workbench .workbench-entry-group .ui-entry-card:active {
+  border-color: var(--color-primary);
+}
+
+.h5-workbench .workbench-entry-group .ui-entry-card::after {
+  color: var(--color-text-tertiary);
+  font-weight: 400;
 }
 
 .h5-workbench .workbench-entry-group .ui-entry-card::before {
@@ -66,17 +84,85 @@
   box-shadow: 0 2px 5px color-mix(in srgb, var(--tile) 20%, transparent);
 }
 
-.h5-workbench .workbench-summary .ui-stat-row--overview {
-  gap: var(--space-1);
+.h5-workbench .workbench-summary {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.h5-workbench .workbench-summary .ui-stat-row--overview .ui-stat {
-  padding: var(--space-1);
-  min-height: var(--sz-48);
+.h5-workbench .workbench-overview.ant-card {
+  background: var(--color-antd-bg-container);
+  border: var(--border-w) solid var(--h5-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--h5-panel-shadow);
+}
+
+/* 仅这张卡覆盖 antd-adapter 的固定内边距，与消息卡对齐。 */
+.h5-workbench .workbench-overview .ant-card-head {
+  min-height: 44px !important;
+  padding-inline: var(--space-3) !important;
+  border-color: var(--h5-line);
+}
+
+.h5-workbench .workbench-overview .ui-card-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.h5-workbench .workbench-overview .ui-card-heading .anticon {
+  color: var(--color-primary);
+}
+
+.h5-workbench .workbench-overview .ant-card-body {
+  padding: var(--space-2) var(--space-3) var(--space-1) !important;
+}
+
+.h5-workbench .workbench-overview .ui-filter-bar { margin-block-end: var(--space-2); }
+.h5-workbench .workbench-overview .ui-stack { gap: var(--space-1); }
+.h5-workbench .workbench-overview .ui-toolbar-period { column-gap: var(--space-1) !important; }
+.h5-workbench .ui-toolbar-period > .ant-space-item:has(.ant-picker) {
+  flex: 1 1 228px;
+  min-width: 0;
+}
+.h5-workbench .ui-toolbar-period .ant-picker {
+  width: 100%;
+  min-height: var(--ui-control-height);
+}
+.h5-workbench .ui-toolbar-period .ant-picker-range-separator { padding-inline: var(--space-half); }
+.h5-workbench .ui-toolbar-period .ui-toolbar-presets { gap: var(--space-half) !important; }
+.h5-workbench .ui-period-shortcut {
+  min-height: var(--ui-control-height);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-footnote);
+  color: var(--color-primary-text);
+}
+.h5-workbench .ui-period-shortcut:is([aria-pressed="true"], :active) {
+  background: var(--brand-soft);
+}
+
+.h5-workbench .workbench-overview .workbench-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-size: var(--fs-14);
+  list-style: none;
+}
+.h5-workbench .workbench-disclosure > summary::-webkit-details-marker { display: none; }
+.h5-workbench .workbench-overview summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 var(--border-w-1-5) var(--border-w-1-5) 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.h5-workbench .workbench-overview details[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
 }
 
 .h5-workbench .notifications--expanded .ant-card-body {
-  padding: var(--space-2);
+  padding: var(--space-2) !important;
 }
 
 .h5-workbench .notifications--expanded .ant-tabs-tab {
@@ -88,6 +174,14 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
   align-items: baseline;
 }
+
+.h5-workbench .notification__title {
+  grid-area: 1 / 1 / 2 / -1;
+  padding-inline-end: 3em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.h5-workbench :is(.notification__read, .notification__unread) { grid-area: 1 / 2; }
 
 .h5-workbench .notification__details,
 .h5-workbench .notification__time {

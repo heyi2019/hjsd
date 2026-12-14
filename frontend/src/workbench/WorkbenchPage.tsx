@@ -3,7 +3,8 @@ import { PendingTasks } from "./overview/PendingTasks";
 /** 工作台：优先动作 + 当前登录用户的轻量关注卡片。
  * 经营中心保留全局经营总览与人员筛选，工作台只展示当前用户自己的订单/收益。 */
 import { Alert, Card } from "antd";
-import { useEffect, useState } from "react";
+import { SignalFilled } from "@ant-design/icons";
+import { useDayPeriod } from "../shared/hooks/useDayPeriod";
 import { money } from "../shared/lib/format";
 import { normalizeError } from "../shared/api/client";
 import { notificationsApi } from "../shared/api/notifications.api";
@@ -20,42 +21,23 @@ import "@h5/workbench/H5Workbench.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { samePeriod, useWorkbenchSummary } from "./overview/useWorkbenchSummary";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
-import { currentReportPeriod } from "../shared/lib/reportPeriod";
+import { currentReportPeriod, previousReportPeriod } from "../shared/lib/reportPeriod";
 import { useSession } from "../shared/state/session";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
-
-function currentGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 6) return "凌晨好";
-  if (hour < 11) return "上午好";
-  if (hour < 13) return "中午好";
-  if (hour < 18) return "下午好";
-  return "晚上好";
-}
 
 export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onWorkbenchNavigate?: (path: string) => void; active?: boolean }) {
   const { displayName, username, dataOwnerKey, can } = useSession();
   const mobile = useH5Viewport();
   const { layoutKey, layout, saveLayout } = useWorkbenchLayout(dataOwnerKey, mobile);
   const pendingSession = useRequestSession(`${dataOwnerKey}:${active}`);
-  const [greeting, setGreeting] = useState(currentGreeting);
-  useEffect(() => {
-    if (!active) return;
-    const updateGreeting = () => setGreeting(currentGreeting());
-    updateGreeting();
-    const timer = window.setInterval(updateGreeting, 60_000);
-    window.addEventListener("focus", updateGreeting);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", updateGreeting);
-    };
-  }, [active]);
+  const { greeting, night } = useDayPeriod(active);
   const periodState = useBusinessPeriod();
+  const currentPeriod = currentReportPeriod(undefined, periodState.startDay);
   const { summary: loadedSummary, error, loading, loadSummary } = useWorkbenchSummary(
     active && !periodState.error,
     periodState.period,
     periodState.ready,
-    currentReportPeriod(undefined, periodState.startDay),
+    currentPeriod,
   );
   const matchesPeriod = loadedSummary !== null && samePeriod(loadedSummary.period, periodState.period);
   const summary = periodState.ready && matchesPeriod ? loadedSummary : null;
@@ -94,7 +76,11 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   const contractsDue = showContracts && !summaryLoading && !error ? summary?.installments?.overdue_count : null;
   const openInventoryDue = () => openWorkbenchPath("/business/inventory?age_gt_days=30");
   const openContractsDue = () => openWorkbenchPath("/business/collections?status=OVERDUE");
-  const picker = <BusinessPeriodPicker state={periodState} showAll />;
+  const activePreset = !mobile || !periodState.ready ? undefined
+    : samePeriod(periodState.period, currentPeriod) ? "current"
+    : samePeriod(periodState.period, previousReportPeriod(undefined, periodState.startDay)) ? "previous"
+    : "other";
+  const picker = <BusinessPeriodPicker state={periodState} showAll activePreset={activePreset} />;
   const messages = (
     <Notifications
       mobile={mobile}
@@ -105,7 +91,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
     />
   );
   return (
-    <section data-night={["晚上好", "凌晨好"].includes(greeting)} className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
+    <section data-night={night} className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
       <PageHeader description={!mobile && inventoryDue ? `有 ${inventoryDue} 个在库账号已超期，请及时关注。` : undefined}
         title={`${greeting}，${displayName?.trim() || username}`} actions={
         <WorkbenchLayoutEditor key={layoutKey} mobile={mobile} layout={layout} onSave={saveLayout} />
@@ -114,7 +100,8 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
 
       <div className="workbench-summary">
         {mobile && messages}
-        <Card className="glass" extra={!mobile && picker} title={<h3 className="ui-card-heading">我的业务总览</h3>}>
+        <Card className="glass workbench-overview" extra={!mobile && picker}
+          title={<h3 className="ui-card-heading">{mobile && <SignalFilled aria-hidden />}我的业务总览</h3>}>
         {mobile && <div className="ui-filter-bar ui-filter-bar--spaced">{picker}</div>}
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
         <ErrorBanner error={error} onRetry={() => void loadSummary()} />

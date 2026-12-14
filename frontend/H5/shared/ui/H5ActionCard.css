@@ -1,8 +1,48 @@
+:root[data-h5-period] {
+  & :is(.ant-drawer-header, .ant-modal-header) {
+    background: var(--h5-accent-soft) !important;
+    border-color: var(--h5-line);
+  }
+  & :is(.ant-drawer-title, .ant-modal-title) {
+    color: var(--color-text-primary);
+    overflow-wrap: anywhere;
+  }
+  & :is(.ant-drawer-close, .ant-modal-close) {
+    color: var(--color-primary-text);
+    border-radius: var(--radius-pill);
+  }
+  & :is(.ant-modal-footer, .ant-drawer-footer) {
+    border-color: var(--h5-line);
+    background: var(--color-antd-bg-container);
+  }
+  /* 整张表单只保留一层底板。分区和分组继续负责标题、字号、分列。 */
+  & .adaptive-business-modal .business-registration-form .business-registration-group,
+  & .h5-action-card .business-registration-form .business-registration-section {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  & .h5-action-card .business-action-modal__content > .business-registration-form:first-child {
+    margin-block-start: 0;
+  }
+  & .business-registration-section__header {
+    border-color: var(--h5-line);
+    padding-bottom: var(--space-2);
+  }
+  & .business-registration-section__title {
+    font: var(--font-card-title);
+    color: var(--color-primary-text);
+  }
+  & .business-registration-group__title { font-size: var(--fs-subheadline); }
+}
+
 .h5-action-card.business-registration-modal .ant-modal-body {
   max-height: none;
   margin: 0;
-  padding: var(--space-3);
-  background: var(--color-bg);
+  padding: var(--space-2);
+  background: var(--h5-mist);
 }
 
 .h5-action-card .business-action-modal__content {
@@ -10,9 +50,48 @@
   box-sizing: border-box;
   min-width: 0;
   padding: var(--space-3);
-  border: 1px solid var(--color-border);
+  border: var(--border-w) solid var(--h5-line);
   border-radius: var(--radius-14);
-  background: var(--color-surface);
+  background: var(--color-antd-bg-container);
+  box-shadow: var(--h5-panel-shadow);
+}
+
+/* 同一分区按最长标签对齐。只接管已降成单列的标准字段，复合控件仍占整行。
+   返点的类型与金额分属不同容器，保留它们原有的跨组对齐。 */
+@supports (grid-template-columns: subgrid) {
+  @container (max-width: 520px) {
+    :root[data-h5-period] :is(.adaptive-business-modal:not(.compact-form-modal), .order-create-modal)
+    .business-registration-form:not(.inventory-rebate-form) {
+      &:has(> .ant-form-item > .ant-form-item-row > .ant-form-item-label),
+      & :is(
+        .business-registration-section__fields, .business-registration-group__fields,
+        .adaptive-form-grid, .inventory-sale-installment-fields--grid,
+        .custom-field-section:not([data-collapsed])
+      ):has(> .ant-form-item) {
+        grid-template-columns: fit-content(min(108px, var(--h5-label-limit, 45%))) minmax(0, 1fr);
+        column-gap: var(--space-2);
+        & > * { grid-column: 1 / -1; }
+        & > .ant-form-item:not(.ant-form-item-hidden):has(> .ant-form-item-row > .ant-form-item-label) {
+          display: grid;
+          grid-template-columns: subgrid;
+          & > .ant-form-item-row {
+            grid-column: 1 / -1;
+            grid-template-columns: subgrid;
+          }
+        }
+      }
+    }
+  }
+}
+
+/* 极窄窗口优先留出日期和金额的输入宽度。 */
+@container (max-width: 260px) {
+  .h5-action-card.business-registration-modal .ant-modal-body { padding-inline: var(--space-1); }
+  .h5-action-card .business-action-modal__content {
+    --h5-label-limit: 30%;
+    padding-inline: var(--space-1);
+  }
+  .h5-action-card .business-registration-form .ant-picker { padding-inline: var(--space-1); }
 }
 
 .h5-action-card .money-input input.ant-input,
@@ -35,15 +114,11 @@
   display: flex;
   align-items: center;
   padding: var(--space-3) 48px var(--space-3) var(--space-4);
-  background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 18%, var(--color-antd-bg-container)), var(--color-antd-bg-container)) !important;
+  background: var(--h5-sky) !important;
 }
 
 .h5-action-card.business-registration-modal .ant-modal-header .ant-modal-title {
   font-size: var(--fs-headline);
-}
-
-.h5-action-card .ant-modal-footer {
-  background: var(--color-surface);
 }
 
 .h5-action-card .money-input .ant-input-number-input-wrap,
@@ -86,6 +161,11 @@
       max(var(--space-2), env(safe-area-inset-left));
     border: 0;
     border-radius: 0;
+  }
+
+  /* 卡片已有正文边距，只在外壳预留设备安全区。 */
+  .adaptive-business-modal.h5-action-card:not(.compact-form-modal) .ant-modal-content {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
 
   .adaptive-business-modal:not(.compact-form-modal) .ant-modal-header {

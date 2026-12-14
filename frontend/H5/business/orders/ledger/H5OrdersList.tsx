@@ -45,7 +45,7 @@ export function H5OrdersList({ rows, columns, loading, error, page, pageSize, to
             {visible.has("status") && <span className="orders-h5-row__status"><StatusTag status={order.status} optionSet="ORDER_STATUS" /></span>}
             <span className="orders-h5-row__fields">
               <span className="orders-h5-row__group">
-                {visible.has("order_no") && <span>{order.order_no}</span>}
+                {visible.has("order_no") && <span className="orders-h5-row__number">{order.order_no}</span>}
                 <H5OrderSummary order={order} visible={visible} statusLabel={contractStatuses?.find((option) => option.value === order.installment_display_status)?.label} />
                 {visible.has("customers") && order.order_type === "TH" && (order.supplier_linked === false ? <span>供货方待关联</span> : !order.counterparties?.length && order.supplier_name ? <span>{order.supplier_name}</span> : null)}
               </span>

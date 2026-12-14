@@ -1,23 +1,16 @@
+/* 双列和不支持 subgrid 的窄窗，给六字账户标签及必填标志留足宽度。 */
+.h5-action-card.funds-action-modal .business-registration-group__fields > .ant-form-item > .ant-form-item-row {
+  grid-template-columns: minmax(0, min(92px, 45%)) minmax(0, 1fr);
+}
+
 .h5-finance {
-  /* 页签和统计摘要 */
-  & .ui-center-tabs > .ant-tabs-nav {
-    margin-bottom: var(--space-3);
-    background: linear-gradient(110deg,
-      color-mix(in srgb, var(--color-primary) 20%, var(--color-antd-bg-container)),
-      var(--color-antd-bg-container));
-  }
-
-  & .ui-center-tabs > .ant-tabs-nav .ant-tabs-tab {
-    margin-inline-start: 0;
-    padding-inline: var(--space-2);
-  }
-
+  /* 资金摘要 */
   & .ui-stat-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-1);
     padding-block: var(--space-2);
-    border-bottom: var(--border-w) solid var(--color-border);
+    border-bottom: var(--border-w) solid var(--h5-line);
   }
 
   & .ui-stat-row > .ui-stat {
@@ -31,7 +24,7 @@
   }
 
   & .ui-stat__value {
-    font-size: 1.25rem;
+    font-size: var(--fs-title-3);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
@@ -116,6 +109,20 @@
 
   & .h5-record.h5-record--secondary-actions > .h5-record__fields:first-child { padding-inline-end: 0; }
 
+  /* 仅突出各页摘要的核心数值。金额颜色、状态与实际收支方向由原组件决定。 */
+  & .h5-record > dl:first-child > :is(
+    [data-field-key="amount"], [data-field-key="remaining"], [data-field-key="available"],
+    [data-field-key="difference"], [data-field-key="payable"]
+  ) .ui-money {
+    font-size: var(--fs-14);
+    font-weight: 650;
+  }
+
+  & .h5-record > dl:first-child > :is([data-field-key="occurred_on"], [data-field-key="reconciled_on"]) dd {
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
   & .finance-overview-records .h5-record__fields dt { font: var(--font-caption-2) !important; }
   & .finance-overview-records .h5-record__fields dd,
   & .finance-overview-records .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
@@ -123,7 +130,13 @@
   & .finance-overview-records .h5-record > .h5-record__fields:first-child {
     grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   }
-  & .finance-overview-records .h5-record__fields [data-field-key="pool_code"] { grid-area: 1 / 1; }
+  & .finance-overview-records .h5-record__fields [data-field-key="pool_code"] {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  & .finance-overview-records .h5-record > .h5-record__fields:first-child > [data-field-key="pool_code"] dd {
+    font-size: var(--fs-subheadline);
+    font-weight: 650;
+  }
   & .finance-overview-records .h5-record__fields [data-field-key="available"] { grid-area: 2 / 1; }
   & .finance-overview-records .h5-record__fields [data-field-key="deposit_held"] { grid-area: 2 / 2; }
   & .finance-overview-records .h5-record__fields [data-field-key="income"] { grid-area: 3 / 1; }
@@ -159,6 +172,16 @@
     vertical-align: middle;
   }
 
+  & .payroll-panel {
+    min-width: 0;
+    background: var(--color-antd-bg-container);
+    border: var(--border-w) solid var(--h5-line);
+    border-radius: var(--radius-lg);
+    padding: var(--space-3);
+    box-shadow: var(--h5-panel-shadow);
+  }
+  & .payroll-panel .payroll-panel__title { font: var(--font-card-title); }
+
   & .payroll-panel .payroll-toolbar {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -168,19 +191,42 @@
   & .payroll-toolbar > .ant-space-item { grid-column: span 2; min-width: 0; }
   & .payroll-toolbar > .ant-space-item:has(:is(.ant-picker, .payroll-period)) { grid-column: span 3; }
   & .payroll-toolbar :is(.ant-picker, .ant-btn) { width: 100%; }
-  & .payroll-toolbar .ant-btn { padding-inline: 4px; font-size: var(--fs-caption-1); }
-  & .payroll-period { display: block; font-size: var(--fs-caption-1); line-height: 1.4; overflow-wrap: anywhere; }
+  & .payroll-toolbar .ant-btn {
+    padding-inline: var(--space-half);
+    font-size: var(--fs-caption-1);
+    line-height: 1.25;
+    white-space: normal;
+  }
+  & .payroll-period {
+    display: block;
+    color: var(--color-text-secondary);
+    font: var(--font-caption);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
   & .payroll-pending-warning { padding: 10px 12px; }
   & .payroll-pending-warning .ant-alert-message { font-size: var(--fs-14); line-height: 1.5; }
   & .payroll-pending-warning .ant-alert-description { margin-top: 4px; font-size: var(--fs-caption-1); }
   & .payroll-pending-warning summary { cursor: pointer; color: var(--color-primary-text); }
-  & .payroll-totals { display: flex; justify-content: space-between; width: 100%; padding-block: 12px; font-size: var(--fs-caption-1); }
+  & .payroll-totals {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    margin-block: var(--space-2);
+    padding: var(--space-2);
+    color: var(--color-text-secondary);
+    font-size: var(--fs-caption-1);
+    background: var(--h5-accent-soft);
+    border-radius: var(--radius-sm);
+  }
+  & :is(.payroll-totals, .payroll-projects) .ant-space-item { min-width: 0; overflow-wrap: anywhere; }
+  & .payroll-totals .ui-money { font-weight: 650; white-space: normal; overflow-wrap: anywhere; }
   & .payroll-projects {
-    margin-top: 12px;
-    padding: 12px;
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
-    background: var(--color-antd-bg-container);
+    margin-top: var(--space-3);
+    padding: var(--space-2);
+    border: var(--border-w) solid var(--h5-line);
+    border-radius: var(--radius-md);
+    background: var(--h5-accent-soft);
   }
   & .payroll-projects .ui-section-heading { margin-top: 0; }
   & .payroll-projects .ant-space { width: 100%; }
@@ -190,12 +236,13 @@
     font-size: var(--fs-caption-2);
   }
 
-  & .finance-cashflow .h5-record > .h5-record__fields [data-field-key="order_no"] dd {
+  & .finance-cashflow .h5-record > .h5-record__fields :is([data-field-key="order_no"], [data-field-key="flow_no"]) dd {
     font-size: var(--fs-14);
+    font-variant-numeric: tabular-nums;
   }
 
   & .h5-record > dl:first-child:has([data-field-key="flow_no"]):has([data-field-key="order_no"]) {
-    grid-template-columns: minmax(0, max-content) max-content minmax(max-content, 1fr);
+    grid-template-columns: minmax(0, max-content) max-content minmax(0, 1fr);
 
     & > [data-field-key="flow_no"] { grid-column: 1 / 3; }
     & > :is([data-field-key="amount"], [data-field-key="occurred_on"]) {

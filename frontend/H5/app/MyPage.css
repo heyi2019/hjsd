@@ -5,9 +5,10 @@
 .h5-profile__footer {
   margin-block-start: auto;
   padding-block: var(--space-4);
-  color: var(--color-text-secondary);
-  font: var(--font-nav-caption);
+  color: var(--color-text-tertiary);
+  font: var(--font-caption-2);
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .h5-profile__identity {
@@ -15,8 +16,10 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-4);
-  border-radius: var(--radius-xl);
+  border: var(--border-w) solid var(--h5-line);
+  border-radius: var(--radius-lg);
   background: var(--color-antd-bg-container);
+  box-shadow: var(--h5-panel-shadow);
 }
 
 .h5-profile__avatar {
@@ -26,33 +29,90 @@
   height: var(--sz-48);
   flex: none;
   border-radius: 50%;
-  background: var(--color-primary);
-  color: white;
-  font-weight: 700;
+  background: var(--accent-grad);
+  color: var(--on-accent);
+  font: 700 var(--fs-title-2)/1 var(--font-sans);
+  box-shadow: var(--shadow-button);
 }
 
 .h5-profile__identity-text { display: grid; gap: var(--space-1); min-width: 0; }
 .h5-profile__identity-text :is(strong, span) { overflow-wrap: anywhere; }
-.h5-profile__identity-text span { color: var(--color-text-secondary); }
+.h5-profile__identity-text strong { font: var(--font-card-title); }
+.h5-profile__identity-text span { font-size: var(--fs-14); color: var(--color-text-secondary); }
+
+.h5-profile [data-section="operations"] { --h5-menu-tint: var(--chart-3); }
+.h5-profile [data-section="settings"] { --h5-menu-tint: var(--color-text-tertiary); }
+.h5-profile [data-section="password"] { --h5-menu-tint: var(--chart-5); }
+
+.h5-profile__signout {
+  position: relative;
+  border-top: var(--border-w) solid var(--h5-line);
+}
+.h5-profile__signout .h5-menu-label {
+  --h5-menu-tint: var(--color-error);
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
 
 .h5-profile .h5-page-menu .profile-page__logout {
   justify-content: flex-start;
   width: 100%;
   min-height: var(--sz-48);
-  padding-inline: var(--space-3);
-  border-radius: 0;
+  padding-inline-start: calc(var(--space-3) + var(--sz-28) + var(--space-2));
+  border-radius: 0 0 var(--radius-14) var(--radius-14);
   font: var(--font-body-s);
-  color: var(--color-text-primary);
+  color: var(--color-error);
 }
 
 .h5-profile .user-center__card {
   min-width: 0;
   background: var(--color-antd-bg-container);
-  box-shadow: none;
+  border-color: var(--h5-line);
+  box-shadow: var(--h5-panel-shadow);
+}
+.h5-profile .user-center__meta dd { font-weight: 600; }
+.h5-profile .user-center__perms li {
+  color: var(--color-primary-text);
+  border-color: transparent;
+  background: var(--h5-accent-soft);
+  overflow-wrap: anywhere;
 }
 
 .h5-profile .user-center__form .ant-form-item-row {
-  grid-template-columns: 6em minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(6em, 40%)) minmax(0, 1fr);
+  align-items: center !important;
+}
+.h5-profile .user-center__form .ant-form-item-label {
+  min-width: 0;
+  padding: 0 !important;
+  text-align: end !important;
+  align-self: start;
+}
+.h5-profile .user-center__form .ant-form-item-label > label {
+  min-height: var(--ui-control-height);
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.h5-profile .user-center__form .ant-form-item-label > label::after { display: none; }
+@supports (grid-template-columns: subgrid) {
+  .h5-profile .user-center__form {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    column-gap: var(--space-2);
+    & > .ant-form-item:not(.ant-form-item-hidden) {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      & > .ant-form-item-row {
+        grid-column: 1 / -1;
+        grid-template-columns: subgrid;
+      }
+    }
+  }
 }
 
 .h5-profile .user-center__form > .ant-btn-primary {
@@ -61,7 +121,7 @@
 
 .h5-profile .user-center__permission-details {
   margin-block-start: var(--space-2);
-  border-block-start: var(--border-w) solid var(--color-border);
+  border-block-start: var(--border-w) solid var(--h5-line);
 }
 
 .h5-profile .user-center__permission-details summary {
@@ -78,7 +138,8 @@
 
 .h5-profile .user-center__permission-details summary span {
   margin-inline-start: auto;
-  color: var(--color-text-secondary);
+  color: var(--color-primary-text);
+  font-size: var(--fs-14);
 }
 
 .h5-profile .user-center__permission-details summary::after {

@@ -6,27 +6,20 @@
 }
 
 .h5-installment-action .installment-payment-summary {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface));
+  padding-bottom: var(--space-2);
+  border-bottom: var(--border-w) solid var(--h5-line);
   overflow-wrap: anywhere;
 }
 
 .h5-installment-action .business-registration-form::before,
 .h5-installment-action .business-registration-form::after {
   display: none;
-}
-
-.h5-installment-action .business-registration-form:is([data-form-scope="INSTWAIVE"], [data-form-scope="INSTEXTEND"]) :is(.business-registration-section, .business-registration-group) {
-  padding: 0;
-  border: 0;
-  background: transparent;
 }
 
 .h5-installment-action .business-registration-form .ant-form-item-row {

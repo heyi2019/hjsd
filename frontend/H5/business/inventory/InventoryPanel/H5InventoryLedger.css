@@ -10,7 +10,7 @@
 .inventory-h5-row {
   width: 100%;
   padding: var(--space-3) 0;
-  border-bottom: var(--border-w) solid var(--color-border);
+  border-bottom: var(--border-w) solid var(--h5-line);
 }
 
 .inventory-h5-row__main {
@@ -32,7 +32,6 @@
 
 .inventory-h5-row__customer { display: block; margin-top: var(--space-1-half); min-width: 0; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
 
-.inventory-h5-row__main:active { background: var(--brand-soft); }
 .inventory-h5-row__identity { grid-area: identity; font-weight: 600; }
 .inventory-h5-row__account {
   color: var(--color-text-secondary);
@@ -40,7 +39,12 @@
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-.inventory-h5-row__ids { grid-area: ids; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
+.inventory-h5-row__ids {
+  grid-area: ids;
+  color: var(--color-primary);
+  font: 500 var(--fs-14)/1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
 .inventory-h5-row__identity, .inventory-h5-row__ids {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -54,11 +58,21 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.inventory-h5-row__age { grid-area: age; justify-self: end; color: var(--color-text-secondary); }
-.inventory-h5-row__age:not(:empty) { padding: var(--space-half) var(--space-2); border-radius: var(--radius-pill); background: var(--brand-soft); }
-.inventory-h5-row__age[data-age-level="green"] { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 14%, transparent); }
-.inventory-h5-row__age[data-age-level="yellow"] { color: var(--color-warning); background: color-mix(in srgb, var(--color-warning) 14%, transparent); }
-.inventory-h5-row__age[data-age-level="red"] { color: var(--color-error); background: color-mix(in srgb, var(--color-error) 14%, transparent); }
+.inventory-h5-row__age {
+  grid-area: age;
+  justify-self: end;
+  color: var(--color-text-secondary);
+}
+.inventory-h5-row__age:not(:empty) {
+  padding: var(--space-compact) var(--space-2);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font: var(--font-nav-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.inventory-h5-row__age[data-age-level="green"] { color: var(--color-success); }
+.inventory-h5-row__age[data-age-level="yellow"] { color: var(--warning-ink); }
+.inventory-h5-row__age[data-age-level="red"] { color: var(--color-error); }
 .inventory-h5-row__cost { grid-area: cost; }
 .inventory-h5-row__cost-label { color: var(--color-text-secondary); font-size: var(--fs-caption-1); }
 .inventory-h5-row__cost .ui-money {
@@ -67,7 +81,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.inventory-h5-row__arrow { grid-area: arrow; align-self: center; color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
+.inventory-h5-row__arrow { grid-area: arrow; align-self: center; }
 .inventory-h5-list__notice { padding: var(--space-4); color: var(--color-text-secondary); text-align: center; }
 .inventory-h5-list__paging { margin-block: var(--space-3); justify-content: end; flex-wrap: wrap; }
 
@@ -104,28 +118,5 @@
   }
 }
 
-.inventory-h5-detail__summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-  padding: var(--space-3);
-  padding-block-end: var(--space-5);
-  gap: var(--space-2) var(--space-3);
-  background: var(--glass);
-  border-radius: var(--radius-md);
-}
-.inventory-h5-detail__summary > div {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-2);
-}
-.inventory-h5-detail__summary dt { font: var(--font-body-s); color: var(--color-text-secondary); }
-.inventory-h5-detail__summary dd { min-width: 0; margin: 0; font: var(--font-body-s); overflow-wrap: anywhere; text-align: start; }
 .inventory-h5-detail__summary .inventory-empty-cell { min-width: 0; text-align: start; }
-@media (max-width: 360px) {
-  .inventory-h5-detail__summary { column-gap: var(--space-2); }
-  .inventory-h5-detail__summary > div { gap: var(--space-1); }
-  .inventory-h5-detail__summary :is(dt, dd) { font: var(--font-caption); }
-}
 .orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .inventory-h5-detail) > .ant-tabs-nav { display: none; }

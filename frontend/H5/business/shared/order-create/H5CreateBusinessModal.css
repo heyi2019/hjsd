@@ -40,6 +40,12 @@
   }
 
   .order-create-modal .ant-modal-footer { padding: var(--space-2) 0 0; }
+  /* 分组已去掉内边距，增加支出仍占字段上方单独一行。 */
+  .order-create-modal .finance-card-with-expense-action { margin-inline: 0; }
+  .order-create-modal .finance-expense-items--embedded .finance-expense-items__action {
+    top: 0;
+    right: 0;
+  }
   .order-create-modal .finance-total { display: flex; align-items: baseline; gap: var(--space-1); }
   .order-create-modal .resizable-modal__resize-handle { display: none; }
 }

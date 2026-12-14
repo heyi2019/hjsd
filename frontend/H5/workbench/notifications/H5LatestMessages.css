@@ -1,43 +1,108 @@
 .h5-latest-messages {
-  background: var(--glass);
-  border: var(--border-w) solid var(--glass-border);
+  background: var(--color-antd-bg-container);
+  border: var(--border-w) solid var(--h5-line);
   border-radius: var(--radius-lg);
-  padding: var(--space-2) var(--space-3);
+  box-shadow: var(--h5-panel-shadow);
+  padding: 0 var(--space-3) var(--space-1);
   min-width: 0;
 }
 
-.h5-latest-messages header {
+.h5-latest-messages > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
 
-.h5-latest-messages button {
-  font: inherit;
-  cursor: pointer;
-}
-
-.h5-latest-messages > header button,
-.h5-latest-messages > section button {
-  border: 0;
-  background: transparent;
-  color: var(--color-primary-text);
-  min-height: 44px;
-}
-
-.h5-latest-messages > section .h5-latest-messages__row {
-  display: grid;
-  width: 100%;
-  text-align: start;
-  gap: var(--space-1);
-  padding: var(--space-2) 0;
-  border-top: var(--border-w) solid var(--glass-border);
+.h5-latest-messages > header h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-primary);
+  font: var(--font-card-title);
   overflow-wrap: anywhere;
 }
 
-.h5-latest-messages time,
-.h5-latest-messages p {
-  color: var(--color-text-secondary);
-  font: var(--font-caption-2);
+.h5-latest-messages > header .anticon {
+  flex: none;
+  pointer-events: none;
+}
+
+.h5-latest-messages > header h3 .anticon {
+  color: var(--color-primary);
+}
+
+.h5-latest-messages > :is(header, section) > button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--color-primary-text);
+  font: var(--font-body-s);
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.h5-latest-messages > header button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+  font-size: var(--fs-14);
+}
+
+.h5-latest-messages > header button .anticon {
+  font-size: var(--fs-caption-1);
+}
+
+.h5-latest-messages > :is(header, section) > button:focus-visible {
+  outline: var(--border-w-2) solid var(--color-primary);
+  outline-offset: var(--space-half);
+}
+
+.h5-latest-messages > :is(header, section) > button:active {
+  background: var(--brand-soft);
+}
+
+.h5-latest-messages > section > .h5-latest-messages__row {
+  display: grid;
+  width: 100%;
+  text-align: start;
+  color: var(--color-text-primary);
+  gap: var(--space-half);
+  padding: var(--space-1-half) 0;
+  border-top: var(--border-w) solid var(--h5-line);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+@media (max-width: 375px) {
+  .h5-latest-messages > section > .h5-latest-messages__row {
+    font-size: var(--fs-14);
+  }
+}
+
+.h5-latest-messages__pin {
+  display: inline-block;
+  margin-inline-end: var(--space-1-half);
+  padding: var(--space-half) var(--space-1-half);
+  border-radius: var(--radius-2xs);
+  background: var(--brand-soft);
+  color: var(--color-primary-text);
+  font: var(--font-nav-caption);
+  vertical-align: 1px;
+}
+
+.h5-latest-messages__order {
+  color: var(--color-primary);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.h5-latest-messages__row time,
+.h5-latest-messages > section > p {
+  color: var(--color-text-tertiary);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
 }

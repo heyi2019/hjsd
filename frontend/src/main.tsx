@@ -27,6 +27,9 @@ import "./shared/styles/interactions.css";
 import "./shared/ui/antd-adapter.css";
 import "./shared/styles/responsive.css";
 import "./settings/auth/LoginPage.css";
+import "@h5/shared/ui/H5Shell.css";
+import "@h5/shared/ui/H5Panels.css";
+import "@h5/settings/auth/H5Login.css";
 
 // 入口模块及依赖已加载成功，下一次独立断连可以再次自动恢复。
 try {

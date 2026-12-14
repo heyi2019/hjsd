@@ -1,0 +1,23 @@
+/* 登录与首次改密沿用独立的浅色卡片，时段只改变页首景色。 */
+:root[data-h5-period] .login-shell {
+  background: linear-gradient(var(--h5-sky) 0, #f3f7ff 220px);
+}
+:root[data-h5-period] .login-shell::before {
+  inset: var(--space-3) 0 auto auto;
+  width: min(60%, 300px);
+  height: 64px;
+  opacity: 1;
+  mask-image: none;
+  background: var(--h5-horizon);
+  background-size: 100% 100%;
+}
+:root[data-h5-period] .login-shell .login-card.ant-card {
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 24px rgb(20 56 102 / 10%);
+}
+:root[data-h5-period] .login-shell .login-card.ant-card::before { content: none; }
+:root[data-h5-period] main.ui-page {
+  min-height: 100dvh;
+  padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-3);
+  background: linear-gradient(var(--h5-sky), var(--h5-mist) 220px);
+}

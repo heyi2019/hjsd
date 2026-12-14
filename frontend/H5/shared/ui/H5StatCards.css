@@ -14,7 +14,8 @@
     min-width: 0;
     min-height: 78px;
     padding: var(--space-2);
-    background: linear-gradient(120deg, transparent 10%, color-mix(in srgb, var(--stat-accent) 10%, transparent)), var(--color-antd-bg-container);
+    background: linear-gradient(120deg, transparent 10%, color-mix(in srgb, var(--stat-accent) 10%, transparent)),
+      color-mix(in srgb, var(--stat-accent) 4%, var(--color-antd-bg-container));
     border: 1px solid color-mix(in srgb, var(--stat-accent) 16%, transparent);
     border-radius: var(--radius-md);
     box-shadow: 0 2px 6px color-mix(in srgb, var(--stat-accent) 6%, transparent);
@@ -53,4 +54,13 @@
   }
   & .ui-stat__value .ui-money { font: inherit; white-space: normal; }
   & .ui-stat--interactive:active { border-color: var(--stat-accent); }
+}
+
+/* 无插画的简表指标保持紧凑，不改变原页的列数和金额语义色。 */
+:root[data-h5-period] :is(.h5-business, .h5-customers, .h5-finance, .h5-reports, .h5-settings)
+  .ui-stat-row:not(:has(.desktop-metric-icon, svg[data-kind])) > .ui-stat {
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background-color: var(--h5-accent-soft);
+  overflow-wrap: anywhere;
 }

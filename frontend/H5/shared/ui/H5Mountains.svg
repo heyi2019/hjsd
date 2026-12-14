@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 56" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="ridge" x2="0" y2="1">
+      <stop stop-color="#77aef6" stop-opacity=".52"/>
+      <stop offset="1" stop-color="#b0d1fa" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#ridge)" opacity=".52" d="M32 43 69 34 81 35 109 28 129 32 153 26 179 30 194 25 217 29 237 24 244 25 267 19 280 17V51H32Z"/>
+  <path fill="url(#ridge)" d="M0 51 50 43 85 40 109 35 122 36 153 30 182 23Q188 21 194 24L218 31 231 34 261 43V54H0Z"/>
+  <path fill="url(#ridge)" opacity=".78" d="M87 56 124 47 149 44 170 39 178 40 205 35 232 28 240 28 252 24 271 30 280 31V56Z"/>
+</svg>

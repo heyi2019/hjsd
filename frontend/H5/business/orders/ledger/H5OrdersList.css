@@ -5,7 +5,7 @@
 .orders-h5-row {
   width: 100%;
   padding: var(--space-3) 0;
-  border-bottom: var(--border-w) solid var(--color-border);
+  border-bottom: var(--border-w) solid var(--h5-line);
 }
 
 .orders-h5-row__main {
@@ -25,7 +25,6 @@
   cursor: pointer;
 }
 
-.orders-h5-row__main:active { background: var(--brand-soft); }
 .orders-h5-row__identity { grid-area: identity; font-weight: 600; }
 .orders-h5-row__account {
   color: var(--color-text-secondary);
@@ -34,14 +33,14 @@
   font-variant-numeric: tabular-nums;
 }
 .orders-h5-row__group > span:has(.orders-h5-row__amount) { font-size: var(--fs-caption-1); }
+.orders-h5-row__number { color: var(--color-primary); font-weight: 500; }
 .orders-h5-row__amount {
   color: var(--color-text-primary);
   font-size: var(--fs-subheadline);
   font-weight: 600;
 }
-.orders-h5-row__status { grid-area: status; min-width: 0; }
-.orders-h5-row__status .ant-tag { display: block; max-width: 100%; margin-inline-end: 0; }
-.orders-h5-row__arrow { grid-area: arrow; color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
+.orders-h5-row__status { grid-area: status; min-width: 0; text-align: end; }
+.orders-h5-row__arrow { grid-area: arrow; }
 
 .orders-h5-row__fields {
   grid-area: fields;
@@ -59,26 +58,12 @@
   white-space: normal;
 }
 
-.orders-h5-row__status .ant-tag {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .orders-h5-row__group { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
 .orders-h5-row__group:empty { display: none; }
 .orders-h5-row__group > span { max-width: 100%; overflow-wrap: anywhere; }
-.orders-h5-row__allocation .ant-tag { margin-inline-end: 0; }
 .orders-h5-row :is(.orders-h5-row__status, .orders-h5-row__allocation) .ant-tag {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
   box-sizing: border-box;
-  width: 64px;
-  min-height: 22px;
-  font-weight: 600;
-  border-color: color-mix(in srgb, currentColor 55%, transparent);
+  min-width: min(64px, 100%);
 }
 .orders-h5-list__notice { padding: var(--space-4); color: var(--color-text-secondary); text-align: center; }
 .orders-h5-list__paging { margin-block: var(--space-3); justify-content: end; flex-wrap: wrap; }

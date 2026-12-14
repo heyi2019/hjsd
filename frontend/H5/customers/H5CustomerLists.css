@@ -1,16 +1,8 @@
-.h5-customers .ui-center-tabs > .ant-tabs-nav {
-  margin-bottom: var(--space-3);
-  background: transparent;
-}
-.h5-customers .ui-center-tabs > .ant-tabs-nav .ant-tabs-tab {
-  margin-inline-start: 0;
-  padding-inline: var(--space-2);
-}
 .h5-customers .ui-stat-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-1);
-  border-bottom: var(--border-w) solid var(--color-border);
+  border-bottom: var(--border-w) solid var(--h5-line);
   padding-block: var(--space-2) var(--space-1);
 }
 .h5-customers .ui-stat-row > .ui-stat {

@@ -1,5 +1,5 @@
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
-import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, DesktopOutlined, SunOutlined, MoonOutlined, UserOutlined } from "@ant-design/icons";
+import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, DesktopOutlined, HomeFilled, SunOutlined, MoonOutlined, UserOutlined } from "@ant-design/icons";
 import { Modal, Space } from "antd";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -23,6 +23,7 @@ import { PageSlot, PAGES, prefetchAllPages, prefetchPage } from "./PageFrame";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useDayPeriod } from "../shared/hooks/useDayPeriod";
 import { VersionUpdateNotice } from "./VersionUpdateNotice";
 
 const AiAcquisitionPage = lazyPage(() => import("../customers/wechat/AiAcquisitionPage").then(module => ({ default: module.AiAcquisitionPage })));
@@ -35,6 +36,14 @@ const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").
 export function AppShell() {
   const { authenticated, mustChangePassword } = useSession();
   const { pathname, search } = useLocation();
+  const mobile = useH5Viewport();
+  const { period } = useDayPeriod(mobile);
+  // 登录、主页面和挂在 body 的弹窗共用时段，切到桌面立即移除。
+  useLayoutEffect(() => {
+    if (!mobile) return;
+    document.documentElement.dataset.h5Period = period;
+    return () => { delete document.documentElement.dataset.h5Period; };
+  }, [mobile, period]);
   if (!pathname || pathname === "/") {
     return <Navigate to="/workbench" replace />;
   }
@@ -42,13 +51,12 @@ export function AppShell() {
   if (mustChangePassword) return <ChangePasswordPage />;
   if (matchPath("/customers/wechat", pathname)) return <Navigate to={"/workbench/acquisition" + search} replace />;
   if (pathname === "/collector/authorize") return <CollectorAuthorizePage />;
-  return <SignedInShell />;
+  return <SignedInShell mobile={mobile} />;
 }
 
-function SignedInShell() {
+function SignedInShell({ mobile }: { mobile: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const mobile = useH5Viewport();
   // 选项词典预加载：让表格展示（StatusTag / labels.ts 映射）在首屏就能读到配置文案，
   // 而不是等某个筛选器组件首次 useOptionSet 时才拉取。
   useEffect(() => {
@@ -160,7 +168,7 @@ function SignedInShell() {
                   title={label}
                   aria-current={isCurrent ? "page" : undefined}
                 >
-                  <span className="nav-item__icon">{n.icon}</span>
+                  <span className="nav-item__icon">{mobile && isCurrent && n.key === "workbench" ? <HomeFilled aria-hidden /> : n.icon}</span>
                   <span className="nav-item__label">{label}</span>
                 </button>
               );

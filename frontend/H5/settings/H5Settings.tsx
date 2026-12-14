@@ -3,6 +3,7 @@ import { H5NavLink, H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { TeamsPanel } from "@/settings/users/TeamsPanel";
 import { UsersPanel } from "@/settings/users/UsersPanel";
 import { H5ConfigCenterPanel } from "./config_center/H5ConfigCenterPanel";
+import { H5SettingsMenuLabel } from "./H5SettingsMenuLabel";
 import "./H5Settings.css";
 
 interface TabItem {
@@ -19,7 +20,9 @@ export function H5Settings({ items }: { items: TabItem[] }) {
         <Route path="/settings" element={<>
           <H5PageHeader title="设置" parent="/me" parentLabel="我的" />
           <nav className="h5-page-menu" aria-label="设置项目">
-            {items.map((item) => <H5NavLink key={item.key} to={`/settings/${item.key}`}>{item.label}</H5NavLink>)}
+            {items.map((item) => <H5NavLink key={item.key} to={`/settings/${item.key}`}>
+              <H5SettingsMenuLabel code={item.key}>{item.label}</H5SettingsMenuLabel>
+            </H5NavLink>)}
           </nav>
         </>} />
         <Route path="/settings/config-center/*" element={<H5ConfigCenterPanel />} />
@@ -33,8 +36,8 @@ export function H5Settings({ items }: { items: TabItem[] }) {
           <Route path="/settings/organization" element={<>
             <H5PageHeader title={organization.label} parent="/settings" parentLabel="设置" />
             <nav className="h5-page-menu" aria-label={organization.label}>
-              <H5NavLink to="/settings/organization/users">用户管理</H5NavLink>
-              <H5NavLink to="/settings/organization/teams">团队管理</H5NavLink>
+              <H5NavLink to="/settings/organization/users"><H5SettingsMenuLabel code="users">用户管理</H5SettingsMenuLabel></H5NavLink>
+              <H5NavLink to="/settings/organization/teams"><H5SettingsMenuLabel code="teams">团队管理</H5SettingsMenuLabel></H5NavLink>
             </nav>
           </>} />
           <Route path="/settings/organization/users" element={<>

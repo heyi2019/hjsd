@@ -1,3 +1,4 @@
+import { BarChartOutlined, EditOutlined, LockOutlined, LogoutOutlined, SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { LogoutButton } from "@/settings/auth/LogoutButton";
 import { UserCenterPage } from "@/settings/auth/UserCenterPage";
@@ -24,9 +25,17 @@ function ProfileHome() {
         </div>
       </div>
       <nav className="h5-page-menu" aria-label="个人与业务入口">
-        <H5NavLink to="/me/account">用户中心</H5NavLink>
-        {shortcuts.map((entry) => <H5NavLink key={entry.key} to={`/${entry.key}`}>{entry.label}</H5NavLink>)}
-        <LogoutButton className="profile-page__logout" />
+        <H5NavLink to="/me/account"><span className="h5-menu-label"><UserOutlined aria-hidden />用户中心</span></H5NavLink>
+        {shortcuts.map((entry) => <H5NavLink key={entry.key} to={`/${entry.key}`}>
+          <span className="h5-menu-label" data-section={entry.key}>
+            {entry.key === "operations" ? <BarChartOutlined aria-hidden /> : <SettingOutlined aria-hidden />}
+            {entry.label}
+          </span>
+        </H5NavLink>)}
+        <div className="h5-profile__signout">
+          <span className="h5-menu-label" aria-hidden><LogoutOutlined /></span>
+          <LogoutButton className="profile-page__logout" />
+        </div>
       </nav>
       <footer className="h5-profile__footer" aria-label="版本与开发团队">V{h5Version.trim()} @宜游轩技术团队</footer>
     </section>
@@ -44,8 +53,8 @@ function AccountScreen({ section }: { section: keyof typeof accountTitles }) {
       <H5PageHeader title={accountTitles[section]} parent={parent} parentLabel={parentLabel} />
       <UserCenterPage section={section} />
       {isOverview && <nav className="h5-page-menu" aria-label="账号设置">
-        <H5NavLink to="/me/account/username">修改用户名</H5NavLink>
-        <H5NavLink to="/me/account/password">修改密码</H5NavLink>
+        <H5NavLink to="/me/account/username"><span className="h5-menu-label"><EditOutlined aria-hidden />修改用户名</span></H5NavLink>
+        <H5NavLink to="/me/account/password"><span className="h5-menu-label" data-section="password"><LockOutlined aria-hidden />修改密码</span></H5NavLink>
       </nav>}
     </section>
   );

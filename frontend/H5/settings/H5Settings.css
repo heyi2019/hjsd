@@ -1,3 +1,91 @@
+.h5-settings .h5-menu-label:is(
+  [data-section="config-center"], [data-section="roles"], [data-section="teams"], [data-section="MASTER"],
+  [data-section="pools"], [data-section="counterparty-profile"], [data-section="company-profit"], [data-section="export-template"]
+) { --h5-menu-tint: var(--chart-3); }
+.h5-settings .h5-menu-label:is(
+  [data-section="order-import"], [data-section="appearance"], [data-section="SEQUENCE"], [data-section="sequences"],
+  [data-section="intermediary-platforms"], [data-section="business-reminders"], [data-section="inventory-alerts"]
+) { --h5-menu-tint: var(--chart-5); }
+.h5-settings .h5-menu-label:is(
+  [data-section="ai-configuration"], [data-section="BUSINESS"], [data-section="list-columns"],
+  [data-section="game-types"], [data-section="automation"]
+) { --h5-menu-tint: var(--chart-2); }
+.h5-settings .h5-menu-label .ant-tag { margin-inline: var(--space-2) 0; }
+
+/* 字典已有外卡和逐节标题，业务动作下的各组沿正文边线展开。 */
+.h5-settings .business-dictionary__descriptions--vertical {
+  & :is(.ant-descriptions-view, .business-dictionary__action-table) {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  & :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
+    padding-inline: var(--space-2) !important;
+  }
+  & :is(.business-dictionary__group-body, .business-dictionary__group-label) {
+    padding-inline: 0;
+  }
+  & .business-dictionary__group-label { color: var(--color-primary-text); }
+}
+:root[data-h5-period] .business-dictionary__editor-field {
+  grid-template-columns: minmax(0, min(6em, 34%)) minmax(0, 1fr);
+}
+@supports (grid-template-columns: subgrid) {
+  :root[data-h5-period] .business-dictionary__editor {
+    grid-template-columns: fit-content(min(6em, 34%)) minmax(0, 1fr);
+    column-gap: var(--space-2);
+    & > .business-dictionary__editor-field {
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+    }
+  }
+}
+.h5-settings .business-period-settings__content {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.h5-settings .business-period-settings__field {
+  & .ant-form-item-row {
+    display: grid;
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  & .ant-form-item-label {
+    min-width: 0;
+    padding: 0;
+    text-align: end;
+    white-space: normal;
+  }
+  & .ant-form-item-label > label::after { display: none; }
+}
+.h5-settings .business-period-settings__preview {
+  margin-top: 0;
+  padding: var(--space-3) 0 0;
+  border: 0;
+  border-top: var(--border-w) solid var(--h5-line);
+  border-radius: 0;
+  background: transparent;
+}
+:root[data-h5-period] .h5-settings .ant-card .ai-training-samples > .ant-card {
+  border: 0;
+  border-top: var(--border-w) solid var(--h5-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  & > .ant-card-body { padding: var(--space-3) 0 0; }
+}
+
+.h5-settings .h5-drilldown-page > .ant-input-affix-wrapper {
+  min-height: var(--ui-control-height);
+  border-color: var(--h5-line);
+  background: var(--color-antd-bg-container);
+}
+.h5-settings .h5-drilldown-page > .ant-input-affix-wrapper:focus-within { border-color: var(--color-primary); }
+.h5-settings .h5-drilldown-page > .ant-input-affix-wrapper .ant-input-prefix {
+  color: var(--color-text-secondary);
+  margin-inline-end: var(--space-2);
+}
+
 .h5-settings .settings-editor.ant-form-inline {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -122,6 +210,14 @@
   color: var(--color-text-secondary);
 }
 
+.h5-settings .master-data-records [data-field-key="sort_order"] dd {
+  padding-inline: var(--space-1-half);
+  border-radius: var(--radius-2xs);
+  background: var(--h5-accent-soft);
+  color: var(--color-primary-text);
+  font-variant-numeric: tabular-nums;
+}
+
 .h5-settings .master-data-records dl:first-child > div:not([data-field-key="sort_order"]) dt,
 .h5-settings .settings-summary-records dl:first-child > div:first-child dt {
   position: absolute;
@@ -152,6 +248,7 @@
 }
 
 .h5-settings :is(.master-data-records, .settings-summary-records) .h5-record__toggle[aria-expanded="true"]::after {
+  border-color: var(--color-primary);
   transform: rotate(135deg);
 }
 

@@ -3,7 +3,12 @@ import dayjs from "dayjs";
 import type { PeriodState } from "../state/businessPeriod";
 import "./BusinessPeriodPicker.css";
 
-export function BusinessPeriodPicker({ label = "当期日期区间", state, showAll = false }: { label?: string; state: PeriodState; showAll?: boolean }) {
+export function BusinessPeriodPicker({ label = "当期日期区间", state, showAll = false, activePreset }: {
+  label?: string;
+  state: PeriodState;
+  showAll?: boolean;
+  activePreset?: "current" | "previous" | "other";
+}) {
   const { period, setPeriod, useCurrentPeriod, usePreviousPeriod, useAllPeriods, ready } = state;
   return <Space className="ui-toolbar-period" size="small" wrap>
     <DatePicker.RangePicker
@@ -15,8 +20,8 @@ export function BusinessPeriodPicker({ label = "当期日期区间", state, show
       }}
     />
     <Space className="ui-toolbar-presets" size="small">
-      <button type="button" className="ui-period-shortcut" disabled={!ready} onClick={useCurrentPeriod}>本期</button>
-      <button type="button" className="ui-period-shortcut" disabled={!ready} onClick={usePreviousPeriod}>上期</button>
+      <button type="button" className="ui-period-shortcut" disabled={!ready} aria-pressed={activePreset && activePreset === "current"} onClick={useCurrentPeriod}>本期</button>
+      <button type="button" className="ui-period-shortcut" disabled={!ready} aria-pressed={activePreset && activePreset === "previous"} onClick={usePreviousPeriod}>上期</button>
       {showAll ? <button type="button" className="ui-period-shortcut" disabled={!ready} aria-pressed={period === null} onClick={useAllPeriods}>全部</button> : null}
     </Space>
   </Space>;

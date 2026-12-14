@@ -1,17 +1,70 @@
+.page-content:not(.page-content--desktop) .ai-acquisition-page {
+  gap: var(--space-3);
+}
+.page-content:not(.page-content--desktop) .ai-acquisition-page > a {
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ui-control-height);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-antd-bg-container);
+  box-shadow: var(--h5-panel-shadow);
+  color: var(--color-primary-text);
+  font: var(--font-body-s);
+}
+.page-content:not(.page-content--desktop) .ai-acquisition-page > a:active {
+  background: var(--h5-accent-soft);
+}
+.page-content:not(.page-content--desktop) .ai-acquisition-page :is(.wechat-workspace, .wechat-task-history:not(.wechat-workspace *)) {
+  border-color: var(--h5-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--h5-panel-shadow);
+  padding: var(--space-3);
+}
+.page-content:not(.page-content--desktop) .ai-acquisition-page .wechat-directory-title {
+  gap: var(--space-2);
+}
+.page-content:not(.page-content--desktop) .ai-acquisition-page .wechat-directory-title strong {
+  font: var(--font-card-title);
+}
+.page-content:not(.page-content--desktop) .ai-acquisition-page .wechat-directory-title > span {
+  padding: var(--space-half) var(--space-2);
+  color: var(--color-primary-text);
+  background: var(--h5-accent-soft);
+  border-radius: var(--radius-pill);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+}
+.page-content:not(.page-content--desktop) .wechat-directory > .ant-space > .ant-space-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.page-content:not(.page-content--desktop) .wechat-directory :is(.ant-picker-range, .ant-select) {
+  max-width: 100%;
+}
+.page-content:not(.page-content--desktop) .wechat-directory .ant-btn[aria-expanded="true"] {
+  color: var(--color-primary-text);
+  background: var(--h5-accent-soft);
+  border-color: transparent;
+}
+
 /* AI获客分析优先呈现会话、状态及操作，避免套用客户列表的四列布局。 */
 .ai-acquisition-page .wechat-conversation-records.ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell {
-  padding: var(--space-3) !important;
+  padding: var(--space-3) var(--space-1) !important;
 }
 
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas: "select name name" ". customer intention" ". action action";
+  /* 勾选框只占首行，客户和意向平分下一行，操作独占一行。 */
+  grid-template-columns: 28px repeat(2, minmax(0, 1fr)) 28px;
+  grid-template-areas: "select name name name" "customer customer intention intention" "action action action action";
   align-items: start;
   gap: var(--space-2) var(--space-2);
 }
 
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="name"] { grid-area: name; min-width: 0; }
+.ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child:not(:has([data-field-key="select"])) > [data-field-key="name"] { grid-column: 1 / -1; }
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="customers"] { grid-area: customer; }
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="intention"] { grid-area: intention; }
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="select"] { grid-area: select; }
@@ -23,7 +76,15 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-.ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="name"] dd { font-weight: 600; line-height: 1.45; }
+.ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > [data-field-key="name"] dd {
+  color: var(--color-text-primary);
+  font: 600 var(--fs-subheadline)/1.45 var(--font-sans);
+}
+.ai-acquisition-page .wechat-conversation-records .h5-record:has(.ant-checkbox-checked) {
+  border-radius: var(--radius-sm);
+  background: var(--h5-accent-soft);
+  box-shadow: 0 0 0 var(--space-1) var(--h5-accent-soft);
+}
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > :is([data-field-key="customers"], [data-field-key="intention"]) :is(dt, dd) { display: inline; line-height: 1.5; }
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > :is([data-field-key="customers"], [data-field-key="intention"]) dt { margin-inline-end: var(--space-1); }
 .ai-acquisition-page .wechat-conversation-records .h5-record__toggle {

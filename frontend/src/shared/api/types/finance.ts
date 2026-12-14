@@ -45,6 +45,7 @@ export interface FinanceOverview {
     transfer_in: string;
     transfer_out: string;
   };
+  installment_occupied: string;
   inventory_occupied: string;
   deposit_overlap: string;
   open_count: number;

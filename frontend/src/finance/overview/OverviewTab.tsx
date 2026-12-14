@@ -16,6 +16,7 @@ function FundsComposition({ overview, mobile = false }: { overview: FinanceOverv
     { label: "可用余额", value: available },
     { label: "库存占用", value: inventory_occupied },
     { label: "押金占用", value: deposit_held },
+    { label: "分期资金占用", value: overview.installment_occupied },
   ];
   const note = Number(deposit_overlap) > 0 && <p className="muted">
     在途成本 {money(in_transit_cost)} 元，库存占用已剔除重复计入的押金 {money(deposit_overlap)} 元。
@@ -77,17 +78,19 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
   ];
   const mobile = useH5Viewport();
   const stats = (
-      <StatRow illustrations={[["wallet", "blue"], ["coins", "teal"], ["shield", "orange"], ["box", "purple"]]}
+      <StatRow className="finance-capital" illustrations={[["wallet", "blue"], ["coins", "teal"], ["shield", "orange"], ["box", "purple"], ["clock", "green"]]}
         items={[
           { label: "资金总额", amount: overview?.total_funds ?? unavailable },
           { label: "可用余额合计", amount: totalAvailable },
           { label: "押金占用", amount: totalDeposit },
           { label: "库存占用", amount: overview?.inventory_occupied ?? unavailable },
+          { label: "分期资金占用", amount: overview?.installment_occupied ?? unavailable,
+            hint: "未结束分期逐单计算尚未收回的投入。已回本按零计，在库订单、押金和内部划转不重复计入。" },
         ]}
       />
   );
   return <>
-    {!mobile && stats}
+    {!mobile && <div className="finance-capital-panel">{stats}</div>}
     {!mobile && fundsReady && overview && !fundsError && <div className="desktop-visuals">
       <FundsComposition overview={overview} />
       <MetricBars title="各账户可用余额" items={(overview.items ?? []).map(item => ({ label: item.pool_name, value: item.available }))} />

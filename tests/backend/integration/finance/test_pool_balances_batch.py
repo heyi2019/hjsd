@@ -412,3 +412,47 @@ def test_overview_configured_period_and_open_differences(seeded_client, seeded_d
         "transfer_in": "45.00", "transfer_out": "45.00",
     }
     assert (data["available"], data["open_count"], data["open_difference"]) == ("590.10", 2, "16.00")
+
+
+def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seeded_db, headers, viewer_headers):
+    """分期逐单核算未回本投入，排除在库、已结束、未来回款和其他订单的超额回款。"""
+    from app.business.installments.creation.create import create_installment
+    from app.business.installments.repayments.pay import pay
+    from app.domain.trade_models.account import Account
+
+    pool = seeded_db.scalar(select(Pool).where(Pool.code == "pool_01"))
+
+    def contract(key, cost):
+        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
+                             account_snapshot={"game_account": key, "game_type": "王者荣耀"})
+        post_event(seeded_db, order.id, event_type="BUY", amount=cost,
+                   occurred_on=TODAY, actor="pytest", pool_id=pool.id)
+        inst = create_installment(seeded_db, order_id=order.id, contract_type="STOCK_SALE",
+                                  principal="1320", down_payment="350", periods=2, per_period="485",
+                                  first_due_on=TODAY, actor="pytest")
+        return order, inst
+
+    def summary():
+        seeded_db.commit()
+        return seeded_client.get("/api/finance/overview", headers=headers).json()
+
+    order, first = contract("occupied-first", "1150")
+    stock = seeded_db.get(Account, order.account_id)
+    stock.inventory_status = "OUT_OF_STOCK"
+    assert summary()["installment_occupied"] == "1150.00"
+    pay(seeded_db, first.id, amount="350", paid_on=TODAY, actor="pytest", pool_id=pool.id, period_no=0)
+    data = summary()
+    assert (data["available"], data["installment_occupied"], data["total_funds"]) == ("-800.00", "800.00", "0.00")
+    assert seeded_client.get("/api/finance/overview", headers=viewer_headers).json()["installment_occupied"] == "0.00"
+    other, second = contract("occupied-second", "100")
+    seeded_db.get(Account, other.account_id).inventory_status = "OUT_OF_STOCK"
+    pay(seeded_db, second.id, amount="350", paid_on=TODAY, actor="pytest", pool_id=pool.id, period_no=0)
+    pay(seeded_db, first.id, amount="485", paid_on=date.today() + timedelta(days=1),
+        actor="pytest", pool_id=pool.id, period_no=1)
+    assert summary()["installment_occupied"] == "800.00"
+    for status in ("OVERDUE", "DEFAULTED", "SETTLED", "DELIVERED", "CLOSED", "CANCELLED"):
+        first.status = status
+        assert summary()["installment_occupied"] == ("800.00" if status in ("OVERDUE", "DEFAULTED") else "0.00")
+    first.status = "ACTIVE"
+    stock.inventory_status = "IN_STOCK"
+    assert summary()["installment_occupied"] == "0.00"

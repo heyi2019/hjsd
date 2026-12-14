@@ -38,3 +38,19 @@
   }
 }
 .desktop-form-dialog.studio-delete-modal .desktop-overlay-icon { color: var(--color-error); }
+
+/* 五项资金指标放不下一行时，总额单列，其余四项成组换行。 */
+.finance-desktop .finance-capital-panel { container: finance-capital / inline-size; }
+.finance-desktop .finance-capital-panel .ui-stat-row.finance-capital {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  @container finance-capital (width < 1031px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    & > .ui-stat:first-child { grid-column: 1 / -1; }
+  }
+  @container finance-capital (width < 822px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @container finance-capital (width < 404px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

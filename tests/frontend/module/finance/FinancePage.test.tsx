@@ -62,6 +62,7 @@ describe("FinancePage：资金总览", () => {
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     const name = await within(panel).findByText("经营主池");
     expect(within(panel).queryByRole("region", { name: "资金构成" })).toBeNull();
+    expect(within(panel).getByText("分期资金占用").closest(".ui-stat")).toHaveTextContent("0.00");
     const record = name.closest(".h5-record") as HTMLElement;
     expect(record).not.toBeNull();
     expect([...record.querySelectorAll("[data-field-key]")].map((field) => field.getAttribute("data-field-key")))
@@ -74,9 +75,9 @@ describe("FinancePage：资金总览", () => {
       pool_name: `账户${index + 1}`, pool_type: "OPERATING", status: "ACTIVE", is_default: false, note: null,
     }));
     vi.mocked(poolsApi.overview).mockResolvedValueOnce({
-      items, available: "8400.00", deposit_held: "1200.00", ...overviewMetrics("400.00"), deposit_overlap: "250.00",
+      items, available: "7600.00", deposit_held: "1200.00", ...overviewMetrics("400.00"), installment_occupied: "800.00", deposit_overlap: "250.00",
       open_count: 2, open_difference: "16.00",
-      period: { ...overviewMetrics().period, opening: "8310.00", inflow: "120.00", outflow: "30.00", net: "90.00", transfer_in: "45.00", transfer_out: "45.00" },
+      period: { ...overviewMetrics().period, opening: "7510.00", inflow: "120.00", outflow: "30.00", net: "90.00", transfer_in: "45.00", transfer_out: "45.00" },
       in_transit_cost: "650.00", total_funds: "10000.00",
     });
     renderLight(<FinancePage />, { user: "admin" });
@@ -85,6 +86,7 @@ describe("FinancePage：资金总览", () => {
     const ring = within(overview).getByRole("region", { name: "资金构成" });
     expect(ring).toHaveTextContent("10,000.00");
     expect(ring).toHaveTextContent("库存占用400.004.0%");
+    expect(ring).toHaveTextContent("分期资金占用800.008.0%");
     const period = within(overview).getByRole("region", { name: "本期资金变化" });
     expect(period).toHaveTextContent("2026-11-21 至 2026-12-20");
     expect(period).toHaveTextContent("本期净流入90.00");

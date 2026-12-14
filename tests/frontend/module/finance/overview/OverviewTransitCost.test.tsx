@@ -27,7 +27,7 @@ describe("资金总览汇总", () => {
     expect(result.current.fundsError).toBeNull();
   });
 
-  it.each(["available", "deposit_held", "in_transit_cost", "total_funds"] as const)("汇总缺少 %s 时拒绝显示", async (field) => {
+  it.each(["available", "deposit_held", "in_transit_cost", "installment_occupied", "total_funds"] as const)("汇总缺少 %s 时拒绝显示", async (field) => {
     vi.mocked(poolsApi.overview).mockResolvedValueOnce({ ...summary, [field]: null } as never);
     const { result } = renderHook(() => usePoolResources());
     await act(async () => { await result.current.loadPools(); });

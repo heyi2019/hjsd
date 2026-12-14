@@ -170,6 +170,7 @@ class FinanceOverviewOut(BaseModel):
     period: FinancePeriodOut
     open_count: int
     open_difference: Decimal
+    installment_occupied: Decimal
     inventory_occupied: Decimal
     deposit_overlap: Decimal
     items: list[FinanceOverviewPoolOut]

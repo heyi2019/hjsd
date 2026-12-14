@@ -1,6 +1,6 @@
 .h5-customers .ui-center-tabs > .ant-tabs-nav {
   margin-bottom: var(--space-3);
-  background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 20%, var(--color-antd-bg-container)), var(--color-antd-bg-container));
+  background: transparent;
 }
 .h5-customers .ui-center-tabs > .ant-tabs-nav .ant-tabs-tab {
   margin-inline-start: 0;
@@ -11,7 +11,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-1);
   border-bottom: var(--border-w) solid var(--color-border);
-  padding-block: var(--space-2);
+  padding-block: var(--space-2) var(--space-1);
 }
 .h5-customers .ui-stat-row > .ui-stat {
   min-height: 0;

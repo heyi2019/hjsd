@@ -89,6 +89,7 @@ class LeadStatus(StrEnum):
 class CounterpartyStatus(StrEnum):
     ACTIVE = "ACTIVE"
     DISABLED = "DISABLED"
+    MERGED = "MERGED"
 
 
 class CustomerRole(StrEnum):
@@ -373,6 +374,7 @@ class AuditAction(StrEnum):
     CUSTOMER_UPDATE = "CUSTOMER_UPDATE"
     CONTACT_WRITE = "CONTACT_WRITE"
     CUSTOMER_MERGE = "CUSTOMER_MERGE"
+    COUNTERPARTY_MERGE = "COUNTERPARTY_MERGE"
     LEAD_CREATE = "LEAD_CREATE"
     LEAD_UPDATE = "LEAD_UPDATE"
     LEAD_CONVERT = "LEAD_CONVERT"

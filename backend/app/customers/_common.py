@@ -117,6 +117,7 @@ def to_counterparty_out(
         "qq": counterparty.qq,
         "source": counterparty.source,
         "status": counterparty.status,
+        "merged_into_id": counterparty.merged_into_id,
         "note": counterparty.note,
         "created_at": counterparty.created_at,
         "created_by": counterparty.created_by,

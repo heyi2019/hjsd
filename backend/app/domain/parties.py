@@ -145,6 +145,9 @@ class Counterparty(Base, AuditMixin):
         String(16), nullable=False, default=CounterpartyStatus.ACTIVE.value
     )
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    merged_into_id: Mapped[int | None] = mapped_column(
+        ForeignKey("counterparties.id", ondelete="RESTRICT"), nullable=True
+    )
     # COUNTERPARTY 作用域自定义字段值。
     form_extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 

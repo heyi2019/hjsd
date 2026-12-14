@@ -65,7 +65,9 @@ export const counterpartiesApi = {
   patch: (id: number, payload: Partial<Counterparty>) =>
     api.patch<Counterparty>(`/counterparties/${id}`, payload).then((r) => r.data),
   setStatus: (id: number, active: boolean) =>
-    api.patch<Counterparty>(`/counterparties/${id}/status`, { active }).then((r) => r.data),
+    api.patch<Counterparty>(`/counterparties/${id}/status`, null, { params: { active } }).then((r) => r.data),
+  merge: (id: number, targetId: number, reason: string) =>
+    api.post<Counterparty>(`/counterparties/${id}/merge`, { target_counterparty_id: targetId, reason }).then((r) => r.data),
 };
 
 export const leadsApi = {

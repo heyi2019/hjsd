@@ -25,6 +25,7 @@ import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useCounterpartyList } from "./useCounterpartyList";
 import { CounterpartyDetailDrawer, type CounterpartyDetailSelection } from "./CounterpartyDetailDrawer";
+import { CounterpartyMergeModal } from "./CounterpartyMergeModal";
 import { CounterpartyFormModals } from "./CounterpartyFormModals";
 
 type CounterpartyPanelProps = { active?: boolean; focusId?: number; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
@@ -44,6 +45,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
   const fieldConfigResource = useOrderFormConfig("COUNTERPARTY");
   const fieldDefs = Object.values(fieldConfigResource.config).filter((field) => field.is_custom);
   const [open, setOpen] = useState(false);
+  const [mergeSource, setMergeSource] = useState<Counterparty | null>(null);
   const [editTarget, setEditTarget] = useState<Counterparty | null>(null);
   const [detailSelection, setDetailSelection] = useState<CounterpartyDetailSelection | null>(null);
 
@@ -95,27 +97,32 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           {!h5Selection && <PermissionButton permission="counterparty.read" size="small" onClick={() => void openDetail(row.id, row)}>
             详情
           </PermissionButton>}
-          <PermissionButton permission="counterparty.manage" size="small" disabled={row.status !== "ACTIVE"} onClick={() => { setEditTarget(row); }}>
-            编辑
-          </PermissionButton>
-          <ConfirmButton
-            popupClassName="customer-status-confirm"
-            permission="counterparty.manage"
-            size="small"
-            title={row.status === "ACTIVE" ? "拉黑该合作方" : "解除拉黑"}
-            description={row.status === "ACTIVE"
-              ? "拉黑后不可作为新订单对手方；有历史参与关系的仅可拉黑，不可删除。"
-              : "解除后可重新作为新订单对手方。"}
-            danger={row.status === "ACTIVE"}
-            onConfirm={async () => {
-              await counterpartiesApi.setStatus(row.id, row.status !== "ACTIVE");
-              appMessage.success(row.status === "ACTIVE" ? "合作方已拉黑，历史关系保留" : "合作方已解除拉黑");
-              await load();
-              returnToList();
-            }}
-          >
-            {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
-          </ConfirmButton>
+          {row.status !== "MERGED" && <>
+            <PermissionButton permission="counterparty.manage" size="small" disabled={row.status !== "ACTIVE"} onClick={() => { setEditTarget(row); }}>
+              编辑
+            </PermissionButton>
+            <PermissionButton permission="counterparty.manage" size="small" onClick={() => setMergeSource(row)}>
+              合并
+            </PermissionButton>
+            <ConfirmButton
+              popupClassName="customer-status-confirm"
+              permission="counterparty.manage"
+              size="small"
+              title={row.status === "ACTIVE" ? "拉黑该合作方" : "解除拉黑"}
+              description={row.status === "ACTIVE"
+                ? "拉黑后不可作为新订单对手方；有历史参与关系的仅可拉黑，不可删除。"
+                : "解除后可重新作为新订单对手方。"}
+              danger={row.status === "ACTIVE"}
+              onConfirm={async () => {
+                await counterpartiesApi.setStatus(row.id, row.status !== "ACTIVE");
+                appMessage.success(row.status === "ACTIVE" ? "合作方已拉黑，历史关系保留" : "合作方已解除拉黑");
+                await load();
+                returnToList();
+              }}
+            >
+              {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
+            </ConfirmButton>
+          </>}
         </Space>
       ),
     },
@@ -217,6 +224,12 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         onSaved={async () => { await load(); returnToList(); }}
       />
 
+      {mergeSource && <CounterpartyMergeModal
+        key={mergeSource.id}
+        source={mergeSource}
+        onCancel={() => setMergeSource(null)}
+        onMerged={() => { setMergeSource(null); setDetailSelection(null); returnToList(); void load(); }}
+      />}
       <CounterpartyDetailDrawer
         selection={h5Selection ?? detailSelection}
         inline={Boolean(h5Selection)}

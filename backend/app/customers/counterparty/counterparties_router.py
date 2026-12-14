@@ -8,7 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.customers.list_profit import list_profits
-from app.customers.counterparty.counterparty_schemas import CounterpartyListOut, CounterpartyPageOut
+from app.customers.counterparty.counterparty_schemas import CounterpartyListOut, CounterpartyMergeRequest, CounterpartyPageOut
+from app.customers.counterparty.counterparty_merge import merge_counterparties
 from app.domain.parties import OrderCounterpartyRole
 from app.domain.trade_models.order import Order
 
@@ -98,6 +99,7 @@ def get_counterparty(
     detail = parties_get_counterparty_detail(db, counterparty_id, user=user)
     return CounterpartyOut.model_validate({
         **_counterparty_output(db, item).model_dump(),
+        "merged_into_no": parties_get_counterparty(db, item.merged_into_id).counterparty_no if item.merged_into_id else None,
         "overview": detail["overview"],
         "orders": detail["orders"],
     })
@@ -136,6 +138,18 @@ def update_counterparty(
         db, counterparty_id, actor=_actor(user), **payload.model_dump(exclude_unset=True)
     )
     return _counterparty_output(db, item)
+
+
+@router.post("/counterparties/{counterparty_id}/merge", response_model=CounterpartyOut)
+def merge_counterparty(
+    counterparty_id: int,
+    payload: CounterpartyMergeRequest,
+    db: Session = Depends(get_db),
+    user: CurrentUser = manage_counterparties,
+) -> CounterpartyOut:
+    target = merge_counterparties(db, counterparty_id, payload.target_counterparty_id,
+                                  reason=payload.reason, actor=_actor(user))
+    return _counterparty_output(db, target)
 
 
 @router.patch(

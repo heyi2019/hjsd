@@ -85,7 +85,7 @@ export function CustomerMergeModal({
     if (!mergeTarget) return;
     await write.run(async () => {
       await customersApi.merge(mergeTarget.id, Number(values.target_customer_id), values.reason as string);
-      appMessage.success("合并完成，来源客户已置 MERGED 并迁移关联关系");
+      appMessage.success("来源客户已合并，关联关系已迁移");
       cancel();
       await onMerged();
     });

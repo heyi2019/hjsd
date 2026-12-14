@@ -1,6 +1,8 @@
 """系统枚举文案：供词典初始化与导出共同使用。"""
 from __future__ import annotations
 
+PARTY_STATUS_LABELS = {"ACTIVE": "正常", "DISABLED": "已拉黑", "MERGED": "已合并"}
+
 # ---------------------------------------------------------------- 明细 JSON 值
 # {JSON 字段键: {代码值: 中文}}：按字段键取值翻译，优先级高于全局表。
 NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
@@ -146,6 +148,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "CUSTOMER_UPDATE": "编辑客户",
         "CONTACT_WRITE": "维护联系人",
         "CUSTOMER_MERGE": "合并客户",
+        "COUNTERPARTY_MERGE": "合并合作方",
         "LEAD_CREATE": "新建需求",
         "LEAD_UPDATE": "编辑需求",
         "LEAD_CONVERT": "需求转化",

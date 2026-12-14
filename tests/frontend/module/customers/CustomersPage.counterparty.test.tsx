@@ -30,6 +30,31 @@ vi.mock("@/customers/leads/CustomerLeadPanel", () => ({ CustomerLeadPanel: () =>
 
 
 describe("CustomersPage：客户档案", () => {
+  it("合作方合并排除自身，提交后来源只显示已合并和详情", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const source = counterparties[0];
+    const target = { ...source, id: 12, display_name: "同行乙", counterparty_no: "CP-0002" };
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([source]));
+    vi.mocked(counterpartiesApi.options).mockResolvedValue([source, target]);
+    vi.mocked(counterpartiesApi.merge).mockResolvedValue(target);
+    renderLight(<CustomersPage />, { user: "admin" });
+    await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    await user.click(await screen.findByRole("button", { name: /^合\s*并$/ }));
+    const dialog = await screen.findByRole("dialog", { name: /合并合作方/ });
+    await user.click(within(dialog).getByLabelText("目标合作方"));
+    const option = await screen.findByText("CP-0002 同行乙", { selector: ".ant-select-item-option-content" });
+    expect(counterpartiesApi.options).toHaveBeenCalledWith("PEER", "");
+    expect(screen.queryByText("CP-0001 同行甲", { selector: ".ant-select-item-option-content" })).toBeNull();
+    await user.click(option);
+    await user.type(within(dialog).getByLabelText("合并原因"), "重复建档");
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([{ ...source, status: "MERGED", merged_into_id: 12 }]));
+    await user.click(within(dialog).getByRole("button", { name: "确认合并" }));
+    await waitFor(() => expect(counterpartiesApi.merge).toHaveBeenCalledWith(11, 12, "重复建档"));
+    const row = (await screen.findByText("已合并")).closest("tr")!;
+    expect(within(row).getAllByRole("button")).toHaveLength(1);
+    expect(within(row).getByRole("button", { name: /详\s*情/ })).toBeVisible();
+  });
+
   it("离开合作方后普通进入不会弹出旧详情，重新深链仍可打开", async () => {
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
     vi.mocked(counterpartiesApi.get).mockResolvedValue(counterparties[0]);

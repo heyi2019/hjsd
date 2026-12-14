@@ -105,6 +105,8 @@ export interface CustomerDetail {
 }
 
 export interface Counterparty {
+  merged_into_id?: number | null;
+  merged_into_no?: string | null;
   cumulative_profit?: string | null;
   id: number;
   counterparty_no: string;

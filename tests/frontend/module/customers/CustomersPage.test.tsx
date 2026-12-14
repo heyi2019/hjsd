@@ -465,8 +465,7 @@ describe("CustomersPage：客户档案", () => {
     renderLight(<CustomersPage />);
     expect(await screen.findByText("CUS-0001")).toBeInTheDocument();
     expect(screen.getByText("CUS-0002")).toBeInTheDocument();
-    // ACTIVE 文案现由 CUSTOMER_STATUS 选项词典提供（设置页可改）
-    expect(screen.getByText("启用中")).toBeInTheDocument(); // ACTIVE
+    expect(screen.getByText("正常")).toBeInTheDocument(); // ACTIVE
     expect(screen.getAllByText("已拉黑").length).toBeGreaterThanOrEqual(1); // DISABLED
   });
 

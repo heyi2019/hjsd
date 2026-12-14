@@ -13,7 +13,7 @@ from app.domain.enums import AuditAction
 from app.domain.form_scopes import RETIRED_FORM_SCOPES
 from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet
 from app.domain.trade_models.form_config import OrderFormField
-from app.settings.field_definitions.value_labels import CASHFLOW_VALUE_LABELS, NESTED_VALUE_LABELS
+from app.settings.field_definitions.value_labels import CASHFLOW_VALUE_LABELS, NESTED_VALUE_LABELS, PARTY_STATUS_LABELS
 from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_STATUS_CODE
 
 SALE_PAYMENT_METHOD_OPTIONS = [
@@ -299,6 +299,8 @@ def _normalized_option_set(values: dict) -> dict:
     """Return the current option dictionary without retired business concepts."""
     if values.get("code") in {"LEAD_TYPE", "POOL_TYPE", "COUNTERPARTY_TYPE"}:
         return {**values, "editable": True}
+    if values.get("code") in {"CUSTOMER_STATUS", "COUNTERPARTY_STATUS"}:
+        return {**values, "options": [{"value": key, "label": label} for key, label in PARTY_STATUS_LABELS.items()]}
     if values.get("code") == "POOL_STATUS":
         labels = {"ACTIVE": "启用", "DISABLED": "停用"}
         return {**values, "options": [
@@ -358,9 +360,9 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
                 if existing.options != normalized:
                     existing.options = normalized
                     existing.updated_by = actor
-            # 审计动作是只读系统字典，产品文案变更时要修正已有 dev/本地库，
+            # 审计动作和档案状态是只读系统字典，产品文案变更时要修正已有 dev/本地库，
             # 不能只在首次建库时写入，否则旧库会持续覆盖前端固定口径。
-            if values["code"] == "AUDIT_ACTION" and existing.options != values["options"]:
+            if values["code"] in {"AUDIT_ACTION", "CUSTOMER_STATUS", "COUNTERPARTY_STATUS"} and existing.options != values["options"]:
                 existing.options = values["options"]
                 existing.updated_by = actor
             continue

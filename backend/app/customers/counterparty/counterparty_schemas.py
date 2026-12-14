@@ -43,6 +43,13 @@ class CounterpartyUpdate(RequestModel):
     extra_values: dict[str, Any] | None = None
 
 
+class CounterpartyMergeRequest(RequestModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    target_counterparty_id: int = Field(gt=0, strict=True)
+    reason: str = Field(min_length=1, max_length=500)
+
+
 class CounterpartyOverviewOut(BaseModel):
     order_count: int
     active_order_count: int
@@ -74,6 +81,8 @@ class CounterpartyOut(BaseModel):
     qq: str | None = None
     source: str | None = None
     status: str
+    merged_into_id: int | None = None
+    merged_into_no: str | None = None
     note: str | None = None
     created_at: datetime
     created_by: str | None = None

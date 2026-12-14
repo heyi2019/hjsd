@@ -115,6 +115,8 @@ def update_counterparty(
     **fields: Any,
 ) -> Counterparty:
     item = get_counterparty(session, counterparty_id, for_update=True)
+    if item.status == CounterpartyStatus.MERGED.value:
+        raise Validation("已合并的合作方不能修改")
     allowed_fields = {
         "display_name", "contact_name", "phone", "wechat", "qq", "source", "note",
     }
@@ -177,6 +179,8 @@ def set_counterparty_status(
     """停用后不可参与新订单；有历史参与关系不物理删除（BAS-02-05）。"""
     active = required_bool(active, field="active")
     item = get_counterparty(session, counterparty_id, for_update=True)
+    if item.status == CounterpartyStatus.MERGED.value:
+        raise Validation("已合并的合作方不能变更状态")
     before = item.status
     item.status = (
         CounterpartyStatus.ACTIVE.value if active else CounterpartyStatus.DISABLED.value
@@ -197,9 +201,11 @@ def set_counterparty_status(
 
 def assert_counterparty_usable(session: Session, counterparty_id: int) -> Counterparty:
     item = get_counterparty(session, counterparty_id, for_share=True)
+    if item.status == CounterpartyStatus.MERGED.value:
+        raise Validation("合作方已合并，请选择目标档案", code=ErrorCode.COUNTERPARTY_DISABLED)
     if item.status != CounterpartyStatus.ACTIVE.value:
         raise Validation(
-            f"合作方 {item.counterparty_no} 已停用，不可作为新订单参与方",
+            f"合作方 {item.counterparty_no} 已拉黑，不可作为新订单参与方",
             code=ErrorCode.COUNTERPARTY_DISABLED,
             details={"counterparty_no": item.counterparty_no, "status": item.status},
         )

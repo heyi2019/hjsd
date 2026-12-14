@@ -3,6 +3,8 @@ import { Tag } from "antd";
 import { statusColor } from "../lib/format";
 import { useOptionSet } from "../lib/optionSets";
 
+const PARTY_LABELS: Record<string, string> = { ACTIVE: "正常", DISABLED: "已拉黑", MERGED: "已合并" };
+
 const LABELS: Record<string, string> = {
   DRAFT: "草稿",
   ACTIVE: "进行中",
@@ -56,10 +58,11 @@ const LABELS: Record<string, string> = {
 export function StatusTag(props: { status: string; label?: string; color?: string; optionSet?: string }) {
   // 始终调用 hook（空 code 返回 null），避免条件调用违反 Hooks 规则。
   const options = useOptionSet(props.optionSet ?? "");
+  const fallback = props.optionSet === "CUSTOMER_STATUS" || props.optionSet === "COUNTERPARTY_STATUS" ? PARTY_LABELS : LABELS;
   const cfgLabel = options?.find((item) => item.value === props.status)?.label;
   return (
     <Tag color={props.color ?? statusColor(props.status)} bordered={false}>
-      {props.label ?? cfgLabel ?? LABELS[props.status] ?? props.status}
+      {props.label ?? cfgLabel ?? fallback[props.status] ?? props.status}
     </Tag>
   );
 }

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from app.settings.field_definitions.value_labels import NESTED_VALUE_LABELS
+from app.settings.field_definitions.value_labels import NESTED_VALUE_LABELS, PARTY_STATUS_LABELS
 from app.settings.lists.export_labels import COLUMN_VALUE_LABELS, DETAIL_KEY_LABELS, DETAIL_PRUNED_KEYS
 
 
@@ -41,8 +41,8 @@ def merge_static_value_labels(
         merged[key] = dict(NESTED_VALUE_LABELS[key])
     if scope_code in {"LEDGER", "RPT_ORDER_PROFIT"}:
         merged["status"] = {"ACTIVE": "进行中", "INSTALLMENT": "分期中", "COMPLETED": "已完成", "CANCELLED": "已取消"}
-    elif scope_code == "CUSTOMER":
-        merged["status"] = {"ACTIVE": "进行中", "DISABLED": "已停用"}
+    elif scope_code in {"CUSTOMER", "COUNTERPARTY"}:
+        merged["status"] = dict(PARTY_STATUS_LABELS)
     for key, mapping in (value_labels or {}).items():
         merged.setdefault(key, {}).update(mapping)
     return merged

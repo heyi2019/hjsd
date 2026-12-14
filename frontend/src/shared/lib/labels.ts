@@ -263,6 +263,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   CUSTOMER_UPDATE: "编辑客户",
   CONTACT_WRITE: "维护联系人",
   CUSTOMER_MERGE: "合并客户",
+  COUNTERPARTY_MERGE: "合并合作方",
   LEAD_CREATE: "新建需求",
   LEAD_UPDATE: "编辑需求",
   LEAD_CONVERT: "需求转化",

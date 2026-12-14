@@ -43,10 +43,10 @@ export const OPTION_SET_SEED: SeedOptionSet[] = [
   ] },
   /* ── 0008 补种：客户 / 订单 / 分期 / 导入 / 规则 / 质量 / 资金 / 系统 ── */
   { code: "CUSTOMER_STATUS", label: "客户状态", group: "CUSTOMER", editable: false, options: [
-    { value: "ACTIVE", label: "启用中" }, { value: "DISABLED", label: "已拉黑" }, { value: "MERGED", label: "已合并" },
+    { value: "ACTIVE", label: "正常" }, { value: "DISABLED", label: "已拉黑" }, { value: "MERGED", label: "已合并" },
   ] },
   { code: "COUNTERPARTY_STATUS", label: "合作方状态", group: "CUSTOMER", editable: false, options: [
-    { value: "ACTIVE", label: "进行中" }, { value: "DISABLED", label: "已拉黑" },
+    { value: "ACTIVE", label: "正常" }, { value: "DISABLED", label: "已拉黑" }, { value: "MERGED", label: "已合并" },
   ] },
   { code: "COUNTERPARTY_TYPE", label: "合作方类型", group: "CUSTOMER", editable: false, options: [
     { value: "PEER", label: "同行" }, { value: "SUPPLIER", label: "供货方" }, { value: "PLATFORM", label: "平台" },

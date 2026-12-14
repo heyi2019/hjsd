@@ -80,6 +80,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             <Descriptions.Item label="手机">{detailData.phone || "-"}</Descriptions.Item>
             <Descriptions.Item label="微信">{detailData.wechat || "-"}</Descriptions.Item>
             <Descriptions.Item label="QQ">{detailData.qq || "-"}</Descriptions.Item>
+            {detailData.merged_into_no && <Descriptions.Item label="合并至">{detailData.merged_into_no}</Descriptions.Item>}
             <Descriptions.Item label="状态"><StatusTag status={detailData.status} optionSet="COUNTERPARTY_STATUS" /></Descriptions.Item>
             <Descriptions.Item label="创建操作人">{operatorDisplayName(detailData.creator_display_name)}</Descriptions.Item>
             <Descriptions.Item label="备注" span={inline ? 2 : mobile ? 1 : 2}>{detailData.note || "-"}</Descriptions.Item>
@@ -138,7 +139,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
         ) : null}
   </>);
   if (inline) return selection ? <section className="h5-customer-detail h5-drilldown-page">
-    <H5PageHeader title="合作方详情" parent={parent} parentLabel="合作方列表" action={detailData && <div className="h5-customer-detail__profile-actions h5-counterparty-detail__actions">{renderActions?.(detailData)}</div>} />
+    <H5PageHeader title="合作方详情" parent={parent} parentLabel="合作方列表" action={detailData && detailData.status !== "MERGED" && <div className="h5-customer-detail__profile-actions h5-counterparty-detail__actions">{renderActions?.(detailData)}</div>} />
     {content}
   </section> : null;
   return (

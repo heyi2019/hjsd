@@ -383,3 +383,61 @@ class TestPartiesApi:
         )
         assert response.status_code == 200, response.text
         assert response.json()["note"] == "长期合作"
+
+
+class TestCounterpartyMerge:
+    def test_merge_preserves_deposits_and_deduplicates_order_roles(self, seeded_client, seeded_db, headers):
+        from app.domain.foundation import Pool
+        from app.domain.trade_models.deposit_rebate import Deposit
+        from app.customers.counterparty.counterparties import assert_counterparty_usable
+
+        source, target = [create_counterparty(seeded_db, display_name=name, type="PEER", actor="pytest")
+                          for name in ("同行旧档", "同行主档")]
+        orders = [create_order(seeded_db, order_type="TH", trade_date=date(2026, 10, day), actor="pytest")
+                  for day in (1, 2)]
+        for order, party in [(orders[0], source), (orders[0], target), (orders[1], source)]:
+            seeded_db.add(OrderCounterpartyRole(order_id=order.id, counterparty_id=party.id, role="PEER"))
+        pool_id = seeded_db.scalar(select(Pool.id).limit(1))
+        for ledger in ("BUSINESS", "STUDIO"):
+            seeded_db.add(Deposit(pool_id=pool_id, counterparty_id=source.id, paid_amount=100,
+                                  ledger_type=ledger, paid_on=date(2026, 10, 1), created_by="pytest"))
+        seeded_db.commit()
+        url = f"{COUNTERPARTIES}/{source.id}"
+        payload = {"target_counterparty_id": target.id, "reason": "同一同行重复建档"}
+        result = seeded_client.post(f"{url}/merge", headers=headers, json=payload)
+        assert result.status_code == 200, result.text
+        assert result.json()["id"] == target.id
+        seeded_db.expire_all()
+        detail = seeded_client.get(url, headers=headers).json()
+        assert detail["status"] == "MERGED" and detail["merged_into_no"] == target.counterparty_no
+        assert detail["merged_into_id"] == target.id
+        assert [row["id"] for row in seeded_client.get(f"{COUNTERPARTIES}/page?status=MERGED", headers=headers).json()["items"]] == [source.id]
+        assert source.id not in {row["id"] for row in seeded_client.get(f"{COUNTERPARTIES}/options", headers=headers).json()}
+        roles = seeded_db.scalars(select(OrderCounterpartyRole).where(
+            OrderCounterpartyRole.counterparty_id.in_([source.id, target.id]))).all()
+        assert sorted((r.order_id, r.counterparty_id, r.role) for r in roles) == [(o.id, target.id, "PEER") for o in orders]
+        deposits = seeded_db.scalars(select(Deposit).where(Deposit.counterparty_id == target.id)).all()
+        assert sorted((d.ledger_type, d.paid_amount) for d in deposits) == [("BUSINESS", 100), ("STUDIO", 100)]
+        assert _audit_actions(seeded_db, AuditAction.COUNTERPARTY_MERGE) == [source.counterparty_no]
+        with pytest.raises(Validation):
+            assert_counterparty_usable(seeded_db, source.id)
+        assert seeded_client.post(f"{url}/merge", headers=headers, json=payload).status_code in (400, 409, 422)
+        assert seeded_client.patch(f"{url}/status?active=true", headers=headers).status_code in (400, 409, 422)
+        assert seeded_client.patch(url, headers=headers, json={"display_name": "误改"}).status_code in (400, 409, 422)
+
+    def test_reject_invalid_merge_targets_and_blank_reason(self, seeded_client, seeded_db, headers):
+        source, target, other = [create_counterparty(seeded_db, display_name=name, type=kind, actor="pytest")
+                                 for name, kind in (("甲", "PEER"), ("乙", "PEER"), ("丙", "SUPPLIER"))]
+        seeded_db.commit()
+        url = f"{COUNTERPARTIES}/{source.id}/merge"
+        def merge(to, reason="重复"):
+            return seeded_client.post(url, headers=headers, json={"target_counterparty_id": to.id, "reason": reason})
+        assert merge(source).status_code in (400, 422)
+        assert merge(other).status_code in (400, 422)
+        assert merge(target, "  ").status_code == 422
+        disabled = seeded_client.patch(f"{COUNTERPARTIES}/{target.id}/status?active=false", headers=headers)
+        assert disabled.json()["status"] == "DISABLED"
+        assert merge(target).status_code in (400, 422)
+        seeded_db.refresh(source)
+        assert source.status == "ACTIVE" and source.merged_into_id is None
+        assert not _audit_actions(seeded_db, AuditAction.COUNTERPARTY_MERGE)

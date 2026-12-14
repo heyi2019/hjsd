@@ -1,4 +1,4 @@
-import { DesktopLedgerToolbar } from "../../shared/DesktopLedger";
+import { DesktopToolbar } from "@/shared/ui/DesktopToolbar";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { HelpHint } from "@/shared/ui";
 import { ListFilterBar } from "../../../shared/ui/ListPanelCard";
@@ -125,7 +125,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
   const sort = <TimeOrderControl label="入库时序" descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />;
 
   if (!mobile) return (
-    <DesktopLedgerToolbar criteria={<>{search}{criteria}</>} shortcuts={shortcuts}
+    <DesktopToolbar className="business-ledger-filters ledger-filters" criteria={<>{search}{criteria}</>} shortcuts={shortcuts}
       categories={categories} tools={<>{sort}{exportAction}</>} />
   );
   return <ListFilterBar primaryControl={search} filters={<>{shortcuts}{criteria}{categories}{sort}</>} activeFilterCount={list.activeFilterCount}

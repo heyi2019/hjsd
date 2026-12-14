@@ -124,6 +124,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
         primaryControl={
           <BusinessPeriodPicker label="工作室支出日期区间" state={periodState} showAll />
         }
+        sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
         filters={
           <>
             <ToolbarSelect
@@ -134,7 +135,6 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
               options={categories.options}
               onChange={setCategory}
             />
-            <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />
           </>
         }
         stats={

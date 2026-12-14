@@ -122,67 +122,24 @@
 }
 .desktop-ledger .ledger-filters {
   display: grid;
-  gap: 12px;
+  gap: var(--space-2-half);
   grid-template-columns: minmax(0, 1fr);
 }
 .ledger-criteria {
   display: grid;
   grid-template-columns: minmax(224px, 1.65fr) minmax(244px, 1.25fr) minmax(145px, 1fr) minmax(140px, 1fr) minmax(114px, .86fr);
-  gap: 12px;
+  gap: var(--space-2-half);
 }
 .ledger-criteria > :is(.ui-ledger-search, .ant-select, .ant-picker) {
   min-width: 0;
   width: 100% !important;
 }
-.ledger-criteria .ant-input-group {
-  display: flex;
-  align-items: center;
-  flex-direction: row-reverse;
-  border: 1px solid var(--color-border);
-  border-radius: 9px;
-  background: var(--color-antd-bg-container);
-}
-.ledger-criteria .ant-input-group:focus-within {
-  border-color: var(--color-primary);
-  box-shadow: inset 0 0 0 1px var(--color-primary);
-}
-/* 搜索图标和输入区共用外框，避免输入框和清除按钮容器各画一层聚焦光晕。 */
-.ledger-criteria .ant-input-search .ant-input-affix-wrapper,
-.ledger-criteria .ant-input-search .ant-input {
-  --focus-glow: none;
-  outline: none;
-}
-.ledger-criteria .ant-input-search .ant-input-affix-wrapper {
-  min-width: 0;
-  height: 34px;
-  padding-inline-start: 0;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-.ledger-criteria .ant-input-search .ant-input-group-addon { width: auto; inset-inline-start: auto; }
-.ledger-criteria .ant-input-search .ant-input-group-addon .ant-btn {
-  --accent-grad: transparent;
-  --on-accent: var(--color-text-secondary);
-  width: 38px;
-  height: 34px !important;
-  padding: 0;
-  border: 0;
-  box-shadow: none;
-}
-.ledger-criteria .ant-input-search .ant-input-group-addon .ant-btn:hover { --on-accent: var(--color-primary); }
-.ledger-criteria .ant-input-search .ant-input-group-addon .ant-btn:focus-visible {
-  --on-accent: var(--color-primary);
-  --accent-grad: var(--brand-soft);
-  outline: none;
-}
 .ledger-categories,
-.ledger-tools,
 .desktop-ledger .inventory-type-filter--desktop {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-2-half);
   min-width: 0;
 }
 .desktop-ledger .inventory-type-filter--desktop { gap: 4px; }
@@ -194,16 +151,8 @@
   border-radius: 9px;
 }
 .ledger-categories .ant-segmented-group { flex-wrap: wrap; }
-.ledger-categories .ant-segmented-item-label { padding-inline: clamp(10px, 1.35cqi, 18px); line-height: 28px; }
+.ledger-categories .ant-segmented-item-label { padding-inline: clamp(10px, 1.35cqi, 18px); min-height: 28px; line-height: 28px; }
 .ledger-categories .ant-segmented-item-selected { color: var(--color-primary); font-weight: 600; }
-.ledger-tools { margin-inline-start: auto; }
-.ledger-tools .ant-typography { font-size: var(--fs-subheadline); }
-.ledger-tools > .ant-space, .ledger-tools .ui-export-button {
-  height: var(--ui-control-height);
-  padding-inline: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 9px;
-}
 .ledger-metrics .ui-stat__value .ui-money {
   color: var(--ledger-ink, var(--color-text-primary));
   font: inherit;
@@ -241,19 +190,19 @@
 }
 .desktop-ledger .inventory-table .ant-table-row-expand-icon::before { inset-inline: 5px; }
 .desktop-ledger .inventory-table .ant-table-row-expand-icon::after { inset-block: 5px; }
-.ledger-tools .ledger-sort-actions .ant-btn[aria-pressed="true"] {
-  background: var(--brand-soft);
-  border-radius: 6px;
-}
-.ledger-tools .ledger-sort-actions .ant-btn { width: 28px; height: 26px; }
-.ledger-tools .ui-export-button .anticon { font-size: var(--fs-callout); }
 @container (max-width: 967px) {
   .ledger-criteria { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .ledger-criteria > * { grid-column: span 2; }
   .ledger-criteria > :is(.ant-picker, .ui-ledger-search) { grid-column: span 3; }
   .desktop-ledger .ledger-metrics { gap: 10px; }
 }
+/* 极窄 PC 下让业务模式与操作组同行，分类计数增多时仍能自然换行。 */
+@container (max-width: 635px) {
+  .desktop-ledger .inventory-type-filter--desktop { flex-basis: 100%; }
+}
 @container (max-width: 810px) {
+  .ledger-categories .ant-segmented-item-label { padding-inline: 5px; }
+  .ledger-categories { gap: var(--space-1-half); }
   .desktop-ledger .ledger-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ledger-metrics svg[data-kind] { width: min(100%, 76px); }
 }

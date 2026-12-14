@@ -128,11 +128,12 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
 
   ];
   return (
-    <ListPanelCard desktopLayout="summary" title="资金明细" className="finance-cashflow" showH5Title filterClassName="finance-cashflow-filters" filterLayout="flex"
+    <ListPanelCard desktopLayout="summary" title="资金明细" className="finance-cashflow" showH5Title filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="flex"
       activeFilterCount={[periodState.period, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory].filter(Boolean).length}
       primaryControl={
         <SearchInput className="ui-filter-search" aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={(_value, _event, info) => { if (info?.source !== "clear") ctrl.submitCashflowSearch(); }} allowClear value={cashflowKeyword} placeholder="搜索订单号 / 流水号 / 类别 / 备注 / 金额" onChange={(event) => setCashflowKeyword(event.target.value)} />
       }
+      sortAction={<TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />}
       filters={
         <>
           <BusinessPeriodPicker label="流水日期区间" state={periodState} showAll />
@@ -151,7 +152,6 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
             options={cashflowCategoryOptions}
             onChange={(value) => setCashflowCategory(value ?? "")}
           />
-          <TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />
         </>
       }
       exportAction={

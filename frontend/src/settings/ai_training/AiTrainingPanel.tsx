@@ -1,4 +1,7 @@
+import { SearchOutlined } from "@ant-design/icons";
 import "./AiTrainingPanel.css";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { DesktopToolbar } from "@/shared/ui/DesktopToolbar";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { useCallback, useState } from "react";
 import { Card, Empty, Input, Pagination, Space, Typography } from "antd";
@@ -40,6 +43,7 @@ export function AiTrainingPanel({ feature }: { feature: TrainingFeature }) {
 }
 
 function TrainingLibrary({ feature }: { feature: TrainingFeature }) {
+  const mobile = useH5Viewport();
   const load = useCallback(() => aiTrainingApi.list(feature), [feature]);
   const { data, error, loading, reload } = useSettingsResource(load);
   const games = useGameReferences();
@@ -71,6 +75,17 @@ function TrainingLibrary({ feature }: { feature: TrainingFeature }) {
     });
   }
 
+  const filters = <>
+    <Select aria-label="筛选样本状态" value={status} disabled={locked}
+      onChange={value => { setStatus(value); setPage(1); }}
+      options={[{ label: "全部状态", value: "all" }, ...Object.entries(statuses).map(([value, label]) => ({ value, label }))]} />
+    <Select aria-label="筛选样本游戏" value={game} disabled={locked}
+      onChange={value => { setGame(value); setPage(1); }}
+      options={[{ label: "全部游戏", value: -1 }, { label: "通用", value: 0 }, ...games.data.map(g => ({ value: g.id, label: g.name }))]} />
+  </>;
+  const search = <Input prefix={mobile ? undefined : <SearchOutlined aria-hidden />} className={mobile ? undefined : "ui-filter-search"}
+    aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked} allowClear
+    onChange={e => { setQuery(e.target.value); setPage(1); }} />;
   return <Card className="glass" title={<h3 className="ui-card-heading">{featureNames[feature]}专项样本</h3>}
     extra={<Space wrap>
       <PermissionButton permission={manage} disabled={locked} onClick={() => { action.clearError(); void reload(); }}>刷新</PermissionButton>
@@ -93,16 +108,7 @@ function TrainingLibrary({ feature }: { feature: TrainingFeature }) {
       {data && <TrainingMetrics stats={data.stats} />}
       {edit === "create" && <TrainingEditor permission={manage} feature={feature} feedback="sample" input="" output=""
         onCancel={() => setEdit(undefined)} onSaved={saved} />}
-      <Space wrap>
-        <Select aria-label="筛选样本状态" value={status} disabled={locked}
-          onChange={value => { setStatus(value); setPage(1); }}
-          options={[{ label: "全部状态", value: "all" }, ...Object.entries(statuses).map(([value, label]) => ({ value, label }))]} />
-        <Select aria-label="筛选样本游戏" value={game} disabled={locked}
-          onChange={value => { setGame(value); setPage(1); }}
-          options={[{ label: "全部游戏", value: -1 }, { label: "通用", value: 0 }, ...games.data.map(g => ({ value: g.id, label: g.name }))]} />
-        <Input aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked} allowClear
-          onChange={e => { setQuery(e.target.value); setPage(1); }} />
-      </Space>
+      {mobile ? <Space wrap>{filters}{search}</Space> : <DesktopToolbar criteria={<>{search}{filters}</>} />}
       {!loading && data && !filtered.length && <Empty description={data.items.length ? "没有符合条件的样本" : "暂无专项样本"} />}
       {filtered.slice((current - 1) * pageSize, current * pageSize).map(row => {
         const pending = action.pending && busy === row.id;

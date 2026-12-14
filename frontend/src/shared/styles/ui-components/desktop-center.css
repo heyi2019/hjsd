@@ -98,6 +98,25 @@
   gap: 14px;
   margin: 0 0 16px;
 }
+/* 根据卡片行实际宽度换列，避免四张排成 3+1、三张排成 2+1。 */
+.desktop-center .ui-stat-row:has(.desktop-metric-icon):has(> :nth-child(4):last-child) {
+  container: metrics-four / inline-size;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.desktop-center .ui-stat-row:has(.desktop-metric-icon):has(> :nth-child(3):last-child) {
+  container: metrics-three / inline-size;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* 四列各 195px，加三段 14px 间距。三列紧凑档每列至少 170px。 */
+@container metrics-four (width < 822px) {
+  .desktop-center .ui-stat-row > .ui-stat { grid-column: span 2; }
+}
+@container metrics-four (width < 404px) {
+  .desktop-center .ui-stat-row > .ui-stat { grid-column: 1 / -1; }
+}
+@container metrics-three (width < 538px) {
+  .desktop-center .ui-stat-row > .ui-stat { grid-column: 1 / -1; }
+}
 .desktop-center .ui-stat:has(.desktop-metric-icon) {
   --accent: var(--desk-blue);
   display: flex;

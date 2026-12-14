@@ -36,10 +36,6 @@
   height: 36px;
   padding-inline: 15px;
 }
-.contract-list .ledger-tools { margin-block: 10px; }
-.contract-list .ant-card-head-wrapper { flex-wrap: wrap; }
-.contract-list .ant-card-extra { max-width: 100%; }
-.contract-list .ant-card-head-title { min-width: 190px; }
 .contract-list .installment-contract-table { --ledger-cell-padding: clamp(6px, 4cqi - 34px, 15px); }
 .contract-list .contract-overdue .ui-money { color: var(--ledger-red); }
 .contract-progress, .contract-actions {

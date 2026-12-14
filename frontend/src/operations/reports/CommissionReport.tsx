@@ -74,7 +74,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     { title: "分润合计", key: "profit_base", dataIndex: "profit_base", align: "right", render: (v: string | null, row) => row.allocation_unconfigured ? "未配置" : row.needs_adjustment ? "待调整" : <MoneyText value={v} /> },
   ];
   return (
-    <ListPanelCard desktopLayout="report" className="commission-layout" stats={<StatRow illustrations={["list", "coins", "clock", "shield"]}
+    <ListPanelCard desktopLayout="report" className="commission-layout" filterClassName="commission-filters" stats={<StatRow illustrations={["list", "coins", "clock", "shield"]}
         items={[
           { label: mine ? "收益订单数" : "订单数", kind: "count", amount: data ? String(data.total.order_count) : null },
           { label: mine ? "我的收益" : "分润合计", amount: data?.total.profit_base ?? "-" },
@@ -85,6 +85,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         ]}
       />} title={mine ? "我的收益" : "分润对账"} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} primaryControl={picker}
       activeFilterCount={Number(mine || Boolean(selectedUserId))}
+      sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       filters={
         <>
           {onMineChange && can("report.read") && canViewAll ? <Segmented aria-label="分润范围" value={mine ? "mine" : "all"}
@@ -98,7 +99,6 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
               options={personOptions}
             />
           ) : null}
-          <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />
         </>
       }
       exportAction={<ReportExportButton name="commission" params={{ ...commissionParams, sort_desc: sortDesc }} />}

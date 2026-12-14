@@ -1,5 +1,5 @@
-import { ExportOutlined } from "@ant-design/icons";
-import { DesktopLedger, DesktopLedgerToolbar } from "../../shared/DesktopLedger";
+import { DesktopToolbar } from "@/shared/ui/DesktopToolbar";
+import { DesktopLedger } from "../../shared/DesktopLedger";
 import { OrderMetricArt } from "./OrderMetricArt";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { useState, type ReactNode } from "react";
@@ -150,7 +150,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
         },
       }}
     >
-      <ExportButton permission="report.export" loading={ledgerExporting} icon={mobile ? undefined : <ExportOutlined aria-hidden />} />
+      <ExportButton permission="report.export" loading={ledgerExporting} />
     </Dropdown>
   );
   const statusFilter = orderStatusFilter !== "all" && (
@@ -184,7 +184,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
   return (
     <DesktopLedger title="订单列表" className="orders-ledger-card" createAction={createAction}
       total={list.loading || list.loadError ? undefined : list.pageTotal} metrics={stats}>
-      <DesktopLedgerToolbar criteria={<>{search}{criteria}</>} shortcuts={shortcuts}
+      <DesktopToolbar className="business-ledger-filters ledger-filters" criteria={<>{search}{criteria}</>} shortcuts={shortcuts}
         categories={<>{categories}{operators}</>} tools={<>{sort}{exportAction}</>} />
       {statusFilter && <div className="ledger-status-filter">{statusFilter}</div>}
       {content}

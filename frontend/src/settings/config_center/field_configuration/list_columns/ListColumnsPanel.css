@@ -60,3 +60,14 @@
     max-width: none;
   }
 }
+
+.settings-desktop .list-columns__toolbar,
+.settings-desktop .list-columns__batch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--desk-filter-gap);
+}
+.settings-desktop .list-columns__batch { margin-inline-start: auto; }
+.settings-desktop .list-columns__toolbar :is(.ant-btn, .ant-select-selector) { border-radius: var(--space-px9); }
+.settings-desktop .list-columns__toolbar .ant-select { flex: 1 1 180px; max-width: none; }

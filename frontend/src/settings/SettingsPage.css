@@ -51,7 +51,18 @@
 .settings-desktop .dictionary-layout button span { color: var(--desk-blue); font-weight: 600; margin-right: 12px; }
 .settings-desktop .dictionary-layout .ant-descriptions-row { scroll-margin-top: 90px; }
 .settings-desktop .dictionary-layout .ant-descriptions-item-label { background: var(--desk-fill); font-weight: 600; }
-.settings-desktop .ai-feature-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); gap: 16px; }
+.settings-desktop .ai-feature-grid {
+  container: model-grid / inline-size;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+@container model-grid (width < 928px) {
+  .settings-desktop .ai-feature { grid-column: span 2; }
+}
+@container model-grid (width < 456px) {
+  .settings-desktop .ai-feature { grid-column: 1 / -1; }
+}
 .settings-desktop .ai-feature-grid > :not(.ai-feature) { grid-column: 1/-1; }
 .settings-desktop .ai-feature,
 .settings-desktop .version-history__version {
@@ -66,7 +77,19 @@
 .settings-desktop :is(.ai-feature,.version-history__version):nth-child(2) { --feature: var(--desk-mint); }
 .settings-desktop .ai-feature:nth-child(3) { --feature: var(--desk-accent); }
 .settings-desktop .ai-feature:nth-child(4) { --feature: var(--desk-amber); }
-.settings-desktop .ai-feature .ant-select { width: 100%; }
+/* 模型名称含供应商与版本，保留完整值，长名称按卡片可用宽度换行。 */
+.settings-desktop .ai-feature .ant-select { width: 100%; height: auto; }
+.settings-desktop .ai-feature .ant-select-selector {
+  height: auto !important;
+  min-height: calc(3em + 14px) !important;
+  padding-block: var(--space-1-half);
+}
+.settings-desktop .ai-feature .ant-select-selection-item {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  line-height: 1.5;
+}
 .version-device.anticon, .game-avatar, .import-empty { display: none; }
 .settings-desktop .version-device.anticon { display: block; position: absolute; right: 6%; top: 22%; color: var(--feature); font-size: var(--fs-large-title); opacity: .7; }
 .settings-desktop .version-history__record-title { padding: 8px; }

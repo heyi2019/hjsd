@@ -1,0 +1,108 @@
+.ui-desktop-toolbar {
+  container-type: inline-size;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2-half);
+}
+.ui-filter-bar.ui-desktop-toolbar > .ui-filter-search {
+  flex: 1 1 195px;
+  min-width: min(100%, 180px);
+  width: auto;
+  max-width: none;
+}
+.ui-desktop-toolbar > .ui-toolbar-period { max-width: 100%; }
+.ui-desktop-toolbar .ui-toolbar-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-half);
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 100%;
+}
+.ui-toolbar-tools:empty { display: none; }
+.page-content--desktop :is(.ui-filter-bar, .ui-toolbar-period) :is(.ant-picker, .ant-select-single, .ant-select-selector, .ant-input-affix-wrapper:not(.ant-input-search *), .ant-btn:not(.ant-btn-sm)) {
+  height: var(--ui-control-height);
+  border-radius: var(--space-px9);
+}
+.page-content--desktop .ui-toolbar-presets {
+  height: var(--ui-control-height);
+  gap: 2px !important;
+  padding: 3px;
+  background: color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container));
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-px9);
+}
+.page-content--desktop .ui-toolbar-presets .ui-period-shortcut {
+  height: 28px;
+  padding-inline: var(--space-2);
+  border-radius: 6px;
+}
+.page-content--desktop .ui-period-shortcut[aria-pressed="true"] { background: var(--brand-soft); }
+
+.ui-desktop-toolbar .ant-input-search {
+  /* 两侧各留 1px 给搜索框共用边框。 */
+  --ui-control-height: 34px;
+}
+.ui-desktop-toolbar .ant-input-group {
+  display: flex;
+  align-items: center;
+  flex-direction: row-reverse;
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-px9);
+  background: var(--color-antd-bg-container);
+}
+.ui-desktop-toolbar .ant-input-group:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+/* 搜索图标和输入区共用外框，避免输入框和清除按钮容器各画一层聚焦光晕。 */
+.ui-desktop-toolbar .ant-input-search .ant-input-affix-wrapper,
+.ui-desktop-toolbar .ant-input-search .ant-input {
+  --focus-glow: none;
+  outline: none;
+}
+.ui-desktop-toolbar .ant-input-search .ant-input-affix-wrapper {
+  min-width: 0;
+  padding-inline-start: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.ui-desktop-toolbar .ant-input-search .ant-input-group-addon { width: auto; inset-inline-start: auto; }
+.ui-desktop-toolbar .ant-input-search .ant-input-group-addon .ant-btn {
+  --accent-grad: transparent;
+  --on-accent: var(--color-text-secondary);
+  width: 38px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.ui-desktop-toolbar .ant-input-search .ant-input-group-addon .ant-btn:hover { --on-accent: var(--color-primary); }
+.ui-desktop-toolbar .ant-input-search .ant-input-group-addon .ant-btn:focus-visible {
+  --on-accent: var(--color-primary);
+  --accent-grad: var(--brand-soft);
+  outline: none;
+}
+
+.ui-toolbar-tools :is(.ant-typography, .ui-export-button) { font-size: var(--fs-subheadline); }
+.ui-toolbar-tools .ui-time-order, .ui-toolbar-tools .ui-export-button {
+  height: var(--ui-control-height);
+  padding-inline: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-px9);
+}
+.ui-toolbar-tools .ledger-sort-actions .ant-btn[aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-radius: 6px;
+}
+.ui-toolbar-tools .ledger-sort-actions .ant-btn { width: 28px; height: 26px; }
+.ui-toolbar-tools .ui-export-button .anticon { font-size: var(--fs-callout); }
+
+@container (max-width: 655px) {
+  .ui-filter-bar.ui-desktop-toolbar > .ui-filter-search { flex-basis: 180px; }
+  .ui-desktop-toolbar .ui-toolbar-period .ant-picker-range { width: var(--col-w-240); }
+  .ui-desktop-toolbar .ui-toolbar-presets .ui-period-shortcut { padding-inline: 5px; }
+  .ui-desktop-toolbar .ui-toolbar-tools { gap: var(--space-1-half); }
+  .ui-toolbar-tools :is(.ui-time-order, .ui-export-button) { padding-inline: var(--space-2); }
+}

@@ -133,11 +133,11 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
           placeholder="搜索需求编号 / 客户 / 需求目标"
           setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
       }
+      shortcuts={<ListKeywordFilters scope="LEAD" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />}
+      sortAction={<TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />}
       filters={
         <>
-          <ListKeywordFilters scope="LEAD" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />
           {createdPicker}
-          <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
         </>
       }
       stats={

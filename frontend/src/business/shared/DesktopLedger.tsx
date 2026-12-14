@@ -23,21 +23,3 @@ export function DesktopLedger({ title, total, className, metrics, createAction, 
     </div>
   );
 }
-
-export function DesktopLedgerToolbar({ criteria, shortcuts, categories, tools }: {
-  criteria: ReactNode;
-  shortcuts: ReactNode;
-  categories: ReactNode;
-  tools: ReactNode;
-}) {
-  return (
-    <div className="ui-filter-bar ui-filter-bar--spaced business-ledger-filters ledger-filters">
-      <div className="ledger-criteria">{criteria}</div>
-      {shortcuts}
-      <div className="ledger-categories">
-        {categories}
-        <div className="ledger-tools">{tools}</div>
-      </div>
-    </div>
-  );
-}

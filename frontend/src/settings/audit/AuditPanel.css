@@ -15,6 +15,22 @@
   max-width: 100%;
 }
 
+/* PC 首行留出日期范围，其余条件等宽。分屏时每行三项。 */
+.audit-filter-bar.ui-desktop-toolbar {
+  display: grid;
+  grid-template-columns: var(--col-w-240) repeat(5, minmax(0, 1fr));
+}
+.audit-filter-bar.ui-desktop-toolbar :is(.audit-filter-date, .audit-filter-select) {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+@media (max-width: 1330px) {
+  .audit-filter-bar.ui-desktop-toolbar {
+    grid-template-columns: var(--col-w-240) repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* 审计表固定列宽，较长的动作和对象类型使用单行省略。 */
 .audit-records .ant-table table {
   table-layout: fixed;

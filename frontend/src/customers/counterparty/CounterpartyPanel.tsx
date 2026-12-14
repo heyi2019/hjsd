@@ -180,13 +180,13 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
             placeholder="搜索合作方编号 / 名称 / 联系方式"
             setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
         }
+        shortcuts={<ListKeywordFilters scope="COUNTERPARTY" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />}
+        sortAction={<TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />}
         filters={
           <>
-            <ListKeywordFilters scope="COUNTERPARTY" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />
             {createdPicker}
             <ToolbarSelect allowClear placeholder="按状态筛选" aria-label="合作方状态" value={statusFilter} options={counterpartyStatusOptions ?? []} disabled={counterpartyStatusOptions === null || rows === null} onChange={(value) => { setStatusFilter(value); setPage(1); }} />
             <ToolbarMultiSelect allowClear placeholder="创建操作人" aria-label="合作方创建操作人筛选" selectedLabels={creatorFilter.map((value) => creatorOptions?.find((option) => option.value === value)?.label ?? value)} value={creatorFilter} options={creatorOptions ?? []} disabled={creatorOptions === null || rows === null} onChange={(value) => { setCreatorFilter(value as string[]); setPage(1); }} />
-            <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
           </>
         }
       >

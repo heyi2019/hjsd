@@ -1,5 +1,4 @@
 import { H5InventoryLedger } from "@h5/business/inventory/InventoryPanel/H5InventoryLedger";
-import { ExportOutlined } from "@ant-design/icons";
 import { Button, Dropdown } from "antd";
 import { useState, type ReactNode } from "react";
 import { DataTable, ExportButton, StatRow } from "../../../shared/ui";
@@ -65,8 +64,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
         onClick: ({ key }) => void handleExport(key === "visible" ? "visible" : key === "xlsx" ? "xlsx" : "full"),
       }}
     >
-      <ExportButton permission="report.export" aria-label="导出" loading={exporting}
-        icon={mobile ? undefined : <ExportOutlined aria-hidden />} />
+      <ExportButton permission="report.export" aria-label="导出" loading={exporting} />
     </Dropdown>
   );
   const filterSummary = (list.activeFilterCount > 0 || list.keyword.trim()) && (

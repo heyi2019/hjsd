@@ -179,7 +179,7 @@
   max-width: 100%;
 }
 
-/* 资金流水筛选项较多：桌面端按语义宽度收敛，避免每个字段被 flex 拉满；窄屏再自然堆叠。 */
+/* 保留资金流水 H5 展开的筛选布局，PC 使用 DesktopToolbar。 */
 .finance-cashflow-filters {
   display: flex;
   align-items: center;

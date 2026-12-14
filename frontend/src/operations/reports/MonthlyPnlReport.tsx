@@ -49,7 +49,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
       showH5Title
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
       primaryControl={showPicker && picker}
-      filters={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
+      sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       activeFilterCount={sortDesc ? 0 : 1}
       exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}
     >

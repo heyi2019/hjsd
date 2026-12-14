@@ -131,8 +131,8 @@
 
 @container (max-width: 1010px) {
   .orders-ledger-card .ledger-categories .ui-filter-multi { max-width: none; }
-  .orders-ledger-card .ledger-categories { display: grid; grid-template-columns: 1fr 1fr auto; }
-  .orders-ledger-card .ledger-categories .ant-segmented { grid-column: span 1; width: max-content; }
-  .orders-ledger-card .ledger-categories .ant-segmented + .ant-segmented { grid-column: span 2; }
+  .orders-ledger-card .ledger-categories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+  .orders-ledger-card .ledger-categories .ant-segmented { grid-column: span 2; width: max-content; }
+  .orders-ledger-card .ledger-categories .ant-segmented + .ant-segmented { grid-column: span 1; }
   .orders-ledger-card .ledger-categories .ui-filter-multi { width: 100% !important; min-width: 0; }
 }

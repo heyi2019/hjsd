@@ -1,3 +1,4 @@
+import { DesktopToolbar } from "./DesktopToolbar";
 import { FilterOutlined } from "@ant-design/icons";
 import { Button, Card, Space } from "antd";
 import { useId, useState, type ReactNode } from "react";
@@ -8,22 +9,27 @@ import { HelpHint } from "./HelpHint";
 type ToolbarProps = {
   primaryControl?: ReactNode;
   filters?: ReactNode;
+  shortcuts?: ReactNode;
+  sortAction?: ReactNode;
   activeFilterCount?: number;
   filterClassName?: string;
   filterLayout?: "space" | "flex";
   exportAction?: ReactNode;
 };
 
-export function ListFilterBar({ primaryControl, filters, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, mobile, expanded, onToggle }: ToolbarProps & {
+export function ListFilterBar({ primaryControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, mobile, expanded, onToggle }: ToolbarProps & {
   mobile: boolean;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const filterId = useId();
-  if (!filters && !primaryControl && !exportAction) return null;
-  const collapsible = mobile && Boolean(filters || exportAction);
+  if (!filters && !primaryControl && !exportAction && !sortAction && !shortcuts) return null;
+  if (!mobile) return <DesktopToolbar id={filterId} className={filterClassName}
+    criteria={<>{primaryControl}{filters}</>} shortcuts={shortcuts}
+    tools={<>{sortAction}{exportAction}</>} />;
+  const collapsible = Boolean(filters || shortcuts || sortAction || exportAction);
   const className = `ui-filter-bar ui-filter-bar--spaced ${filterClassName}`;
-  const controls = <>{!collapsible && primaryControl}{filters}{exportAction}</>;
+  const controls = <>{!collapsible && primaryControl}{shortcuts}{filters}{sortAction}{exportAction}</>;
   const bar = filterLayout === "flex"
     ? <div id={filterId} className={className}>{controls}</div>
     : <Space id={filterId} wrap className={className}>{controls}</Space>;

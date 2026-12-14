@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 /** 审计查询：按对象、动作、操作人、时间追溯操作记录，数据范围由后端权限控制。 */
@@ -109,6 +110,7 @@ import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import "./AuditPanel.css";
 
 export function AuditPanel() {
+  const mobile = useH5Viewport();
   const [rows, setRows] = useState<AuditLogRow[]>([]);
   const [page, setPage] = useState(1);
   const { pageSize, setPageSize } = useListDefaults("AUDIT_LOG", 20);
@@ -256,12 +258,18 @@ export function AuditPanel() {
       },
     },
   ];
+  const dateFilter = <BusinessDateRangeFilter
+    className="audit-filter-date"
+    label="审计日期范围"
+    value={fromDate && toDate ? [dayjs(fromDate), dayjs(toDate)] : null}
+    onChange={(value) => { setFromDate(value?.[0].format("YYYY-MM-DD") ?? ""); setToDate(value?.[1].format("YYYY-MM-DD") ?? ""); }}
+  />;
   return (
     <section className="ui-stack">
       <ErrorBanner error={error} onRetry={invalidDateRange ? undefined : () => void load()} retrying={loading} />
       <ErrorBanner error={actorOptionsError} onRetry={() => setActorOptionsAttempt((value) => value + 1)} />
       <ErrorBanner error={entityIdsError} onRetry={() => setEntityIdsAttempt((value) => value + 1)} />
-      <ListPanelCard title={display.get("audit_title") || "审计记录"} filterLayout="flex" filterClassName="audit-filter-bar"
+      <ListPanelCard title={display.get("audit_title") || "审计记录"} filterLayout="flex" filterClassName="audit-filter-bar" primaryControl={!mobile && dateFilter}
         activeFilterCount={[configItem, entityType, entityId, action, actor, fromDate, toDate].filter(Boolean).length}
         filters={<>
           <Select
@@ -312,12 +320,7 @@ export function AuditPanel() {
           <Select allowClear showSearch optionFilterProp="label" aria-label="操作人" placeholder="操作人"
             className="audit-filter-select audit-actor-select" value={actor || undefined} onChange={(value) => setActor(value ?? "")}
             options={actorOptions.map(({ username, display_name }) => ({ value: username, label: display_name === username ? username : `${display_name} · ${username}` }))} />
-          <BusinessDateRangeFilter
-            className="audit-filter-date"
-            label="审计日期范围"
-            value={fromDate && toDate ? [dayjs(fromDate), dayjs(toDate)] : null}
-            onChange={(value) => { setFromDate(value?.[0].format("YYYY-MM-DD") ?? ""); setToDate(value?.[1].format("YYYY-MM-DD") ?? ""); }}
-          />
+          {mobile && dateFilter}
         </>}>
         <DataTable<AuditLogRow> className="settings-summary-records audit-records" h5Summary={["action", "occurred_at", "actor"]} scroll={{ x: 1100 }}
           columns={arrangeColumns(columns)} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : hasFilters ? <div>

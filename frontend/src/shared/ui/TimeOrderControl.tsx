@@ -7,7 +7,7 @@ export function TimeOrderControl({ descending, onChange, label = "时序" }: {
   onChange: (descending: boolean) => void;
   label?: string;
 }) {
-  return <Space size={4}>
+  return <Space className="ui-time-order" size={4}>
     <Typography.Text strong>{label}</Typography.Text>
     <Space.Compact className="ledger-sort-actions" aria-label={label}>
       <Button size="small" type="text" icon={<ArrowDownOutlined />} aria-label="最新在前" title="最新在前" aria-pressed={descending} onClick={() => onChange(true)} />

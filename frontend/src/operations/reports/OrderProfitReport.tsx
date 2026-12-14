@@ -54,7 +54,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
           { label: "净利合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
       />} title="订单利润明细" primaryControl={picker}
-      filters={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
+      sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       exportAction={<ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} />}
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
     >

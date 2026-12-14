@@ -1,3 +1,4 @@
+import { SearchOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { CatalogSuggestions } from "./CatalogSuggestions";
@@ -146,7 +147,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       </Space>
       {kind === "term" ? <small>行业术语仅在本游戏生效。多个别名可用逗号分隔，英雄、皮肤和道具的简称请在对应分类维护。</small>
         : <small>停用游戏或英雄后，所属资料暂停用于 AI。保存资料后可添加参考图{canPrioritize ? "，并设置皮肤品质和展示优先级" : ""}。</small>}
-      <Input allowClear placeholder={kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级"}
+      <Input prefix={mobile ? undefined : <SearchOutlined aria-hidden />} allowClear placeholder={kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级"}
         value={query} onChange={e => setQuery(e.target.value)} />
       <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={12} total={filtered.length} onPageChange={() => undefined} pagination={{ pageSize: 12, showSizeChanger: false }} emptyText="暂无匹配资料"
         columns={[

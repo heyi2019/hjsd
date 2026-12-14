@@ -85,9 +85,10 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
             placeholder="搜索客户编号 / 名字 / 手机 / 微信 / QQ"
             setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
         }
+        shortcuts={<ListKeywordFilters scope="CUSTOMER" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />}
+        sortAction={<TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />}
         filters={
           <>
-            <ListKeywordFilters scope="CUSTOMER" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />
             {createdPicker}
             {orderFilter ? <span className="customer-order-filter">订单操作人：{creatorOptions?.find((item) => item.value === username)?.label || username} · 订单日期：{orderFilter.from && orderFilter.to ? `${orderFilter.from} 至 ${orderFilter.to}` : "全部时间"}<button type="button" aria-label="清除订单筛选" onClick={onClearOrderFilter}>×</button></span> : null}
             <ToolbarSelect
@@ -115,7 +116,6 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
                 setPage(1);
               }}
             />
-            <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
           </>
         }
         exportAction={

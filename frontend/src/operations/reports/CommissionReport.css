@@ -1,3 +1,15 @@
+/* 窄容器把时段放在首行，分润范围、人员和排序导出在下一行对齐。 */
+@container (max-width: 955px) {
+  .ui-desktop-toolbar.commission-filters:has(> .ant-segmented) > .ui-toolbar-period {
+    flex-basis: 100%;
+  }
+}
+@container (max-width: 780px) {
+  .ui-desktop-toolbar.commission-filters:has(> .ui-toolbar-select) > .ui-toolbar-period {
+    flex-basis: 100%;
+  }
+}
+
 .commission-detail-container {
   width: min(100%, 1000px);
   max-width: min(calc(100% - var(--space-6) * 2), 1000px);

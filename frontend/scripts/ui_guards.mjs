@@ -490,6 +490,10 @@ const rawAntdSelectRe = /import\s*\{[^{}]*?\bSelect(?:\s+as\s+\w+)?\s*(?=,|\})[^
 for (const file of ALL_FILES.filter((f) => f.endsWith(".tsx") && !f.includes(join("src", "test")) && !/\.test\.tsx$/.test(f))) {
   if (file === sharedSelectFile) continue;
   const text = readFileSync(file, "utf8");
+  if (file.startsWith(SRC + "/") && file !== join(SRC, "shared", "ui", "SearchInput.tsx")
+    && /<Input\.Search[\s/>]/.test(stripComments(text))) {
+    fail("pc-toolbar-search", `${relative(process.cwd(), file)} → 列表搜索须复用 shared/ui/SearchInput，见 UI 设计规范 §0`);
+  }
   if (rawAntdSelectRe.test(text)) {
     fail("no-raw-select", `${relative(process.cwd(), file)} → 请从 shared/ui 引用 Select，不要直接引用 antd Select`);
   }

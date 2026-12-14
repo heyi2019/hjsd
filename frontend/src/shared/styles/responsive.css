@@ -41,6 +41,13 @@
   .workbench-page .ui-entry-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* PC 分屏保留完整文字导航。 */
+@media (min-width: 641px) and (max-width: 767px) {
+  .app-shell:has(.page-content--desktop) .sidebar { padding-inline: var(--space-1); }
+  .app-shell:has(.page-content--desktop) .app-brand { padding-inline: var(--space-1); }
+  .app-shell:has(.page-content--desktop) .nav-item { padding-inline: 5px; gap: var(--space-1); }
+}
+
 /* 手机横竖屏共用底部导航，与 useH5Viewport 的判定一致。 */
 @media (max-width: 640px),
   (orientation: landscape) and (pointer: coarse) and (max-height: 500px),

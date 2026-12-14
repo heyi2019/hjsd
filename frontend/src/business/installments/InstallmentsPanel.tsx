@@ -1,4 +1,4 @@
-import { ExportOutlined } from "@ant-design/icons";
+import { DesktopToolbar } from "../../shared/ui/DesktopToolbar";
 import { DesktopLedger } from "../shared/DesktopLedger";
 import { columnKey } from "../../shared/lib/listColumns";
 import { ContractMetricArt } from "./ContractMetricArt";
@@ -205,7 +205,7 @@ function ContractTable({
       items: [{ key: "xlsx", label: "导出合约与逐期明细（工作簿）" }, { key: "csv", label: "导出完整表格（CSV）" }],
       onClick: ({ key }) => void exportCsv(key === "xlsx" ? "xlsx" : "csv"),
     }}>
-      <ExportButton icon={mobile ? undefined : <ExportOutlined aria-hidden />} permission="installment.export" aria-label="导出分期与回款数据" loading={exporting} />
+      <ExportButton permission="installment.export" aria-label="导出分期与回款数据" loading={exporting} />
     </Dropdown> : null;
   const filterTag = <>{status ? <Space size={4}>
       <Typography.Text>合约状态：{configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}</Typography.Text>
@@ -259,7 +259,8 @@ function ContractTable({
         activeFilterCount={Number(Boolean(status))} primaryControl={datePicker} filters={sort}
         exportAction={exportAction} stats={<>{filterTag}{stats}</>}>{table}</ListPanelCard>
         : <DesktopLedger title="分期合约" className="contract-list" total={loading || listError ? undefined : pageTotal}
-          metrics={stats} createAction={<div className="ledger-tools ui-filter-bar">{datePicker}{sort}{exportAction}</div>}>
+          metrics={stats}>
+          <DesktopToolbar criteria={datePicker} tools={<>{sort}{exportAction}</>} />
           {filterTag}
           {table}
         </DesktopLedger>}

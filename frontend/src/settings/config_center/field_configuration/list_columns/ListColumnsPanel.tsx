@@ -15,6 +15,7 @@
  *  - 注意：部分列表（报表/审计等）的行数据不带扩展字段，新增的列会显示为空（"-"）。
  */
 import { Checkbox, Space, Typography } from "antd";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import type { ListColumnConfig } from "../../../../shared/api/types/forms";
@@ -39,6 +40,7 @@ const FIXED_OPTIONS = [
 ];
 
 export function ListColumnsPanel() {
+  const mobile = useH5Viewport();
   const [showFieldKeys, setShowFieldKeys] = useState(false);
   const controller = useListColumnsController();
   const {
@@ -166,6 +168,49 @@ export function ListColumnsPanel() {
     },
   ];
 
+  const batchActions = <>
+    <PermissionButton
+      permission="field-definition.manage"
+      size={mobile ? "small" : "middle"}
+      aria-label="显示全部列"
+      disabled={saving}
+      onClick={showAll}
+    >
+      全部显示
+    </PermissionButton>
+    <PermissionButton
+      permission="field-definition.manage"
+      size={mobile ? "small" : "middle"}
+      aria-label="显示所选列"
+      disabled={saving || selectedRowKeys.length === 0}
+      onClick={() => batchSetVisible(true)}
+    >
+      显示所选
+    </PermissionButton>
+    <PermissionButton
+      permission="field-definition.manage"
+      size={mobile ? "small" : "middle"}
+      aria-label="隐藏所选列"
+      disabled={saving || selectedRowKeys.length === 0}
+      onClick={() => batchSetVisible(false)}
+    >
+      隐藏所选
+    </PermissionButton>
+    <ConfirmButton
+      key={activeScope}
+      permission="field-definition.manage"
+      title="恢复默认列配置"
+      description="清空该列表的列宽、颜色、快捷筛选、分页、默认时序及全部显示配置，回到初始顺序与全列显示（自定义列定义保留）。此操作不可撤销，会记入审计。"
+      okText="确认恢复"
+      danger
+      aria-label="恢复默认列配置"
+      disabled={saving}
+      onConfirm={resetAll}
+    >
+      恢复默认
+    </ConfirmButton>
+  </>;
+
   return (
     <section className="ui-stack list-columns-panel">
       <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
@@ -182,7 +227,7 @@ export function ListColumnsPanel() {
         />
         <PermissionButton
           permission="field-definition.manage"
-          size="small"
+          size={mobile ? "small" : "middle"}
           aria-label="新增列"
           disabled={saving}
           onClick={() => void openAdd()}
@@ -192,46 +237,7 @@ export function ListColumnsPanel() {
         <Checkbox checked={showFieldKeys} onChange={(event) => setShowFieldKeys(event.target.checked)}>
           查看字段键
         </Checkbox>
-        <PermissionButton
-          permission="field-definition.manage"
-          size="small"
-          aria-label="显示全部列"
-          disabled={saving}
-          onClick={showAll}
-        >
-          全部显示
-        </PermissionButton>
-        <PermissionButton
-          permission="field-definition.manage"
-          size="small"
-          aria-label="显示所选列"
-          disabled={saving || selectedRowKeys.length === 0}
-          onClick={() => batchSetVisible(true)}
-        >
-          显示所选
-        </PermissionButton>
-        <PermissionButton
-          permission="field-definition.manage"
-          size="small"
-          aria-label="隐藏所选列"
-          disabled={saving || selectedRowKeys.length === 0}
-          onClick={() => batchSetVisible(false)}
-        >
-          隐藏所选
-        </PermissionButton>
-        <ConfirmButton
-          key={activeScope}
-          permission="field-definition.manage"
-          title="恢复默认列配置"
-          description="清空该列表的列宽、颜色、快捷筛选、分页、默认时序及全部显示配置，回到初始顺序与全列显示（自定义列定义保留）。此操作不可撤销，会记入审计。"
-          okText="确认恢复"
-          danger
-          aria-label="恢复默认列配置"
-          disabled={saving}
-          onConfirm={resetAll}
-        >
-          恢复默认
-        </ConfirmButton>
+        {mobile ? batchActions : <div className="list-columns__batch">{batchActions}</div>}
       </div>
 
       {activeScope && <PermissionGate permission="field-definition.manage">

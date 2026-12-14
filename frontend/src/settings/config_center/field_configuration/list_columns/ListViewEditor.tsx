@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { Alert, Input, InputNumber, Typography } from "antd";
 import type { ColumnMark, ListColumnConfig, ListViewSettings } from "../../../../shared/api/types/forms";
@@ -13,16 +14,20 @@ const unpagedScopes = new Set([
 ]);
 const emptyView: ListViewSettings = { widths: {}, marks: {}, keywords: [] };
 
-export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave }: {
+export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave, triggerId, onEditing }: {
   scope: string; saved?: ListViewSettings | null; columns: ListColumnConfig[]; disabled: boolean;
   saving: boolean; onSave: (view: ListViewSettings) => Promise<boolean>;
+  triggerId?: string; onEditing: (editing: boolean) => void;
 }) {
+  const mobile = useH5Viewport();
   const session = useRequestSession(scope);
   const [draft, setDraft] = useState<ListViewSettings>();
   const [column, setColumn] = useState("");
   const [error, setError] = useState("");
   const key = columns.some((item) => item.key === column) ? column : columns[0]?.key;
-  if (!draft || !key) return <div><PermissionButton permission="field-definition.manage" disabled={disabled || !key} onClick={() => {
+  const editing = !!draft && !!key;
+  useLayoutEffect(() => { if (!mobile) onEditing(editing); }, [editing, mobile, onEditing]);
+  if (!draft || !key) return <div><PermissionButton permission="field-definition.manage" id={triggerId} disabled={disabled || !key} onClick={() => {
     setError(""); setDraft(saved ?? emptyView);
   }}>列表偏好</PermissionButton></div>;
   const mark = draft.marks[key];
@@ -43,7 +48,8 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
     const token = session.current();
     if (await onSave(draft) && session.isCurrent(token)) setDraft(undefined);
   };
-  return <section className="ui-stack" aria-label="列表偏好">
+  const preference = (label: string, control: React.ReactElement) => mobile ? control : <label>{label}{control}</label>;
+  return <section className="ui-stack list-view-editor" aria-label="列表偏好">
     {error && <Alert type="error" message={error} />}
     <div className="list-columns__toolbar">
       {!scope.startsWith("RPT_ANALYSIS_") && !unpagedScopes.has(scope) && <label>每页条数
@@ -75,11 +81,11 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
           ({ value: ["none", "red", "green", "amber", "blue"][index], label }))}
         onChange={(value) => updateMark(value === "none" ? undefined : { color: value as ColumnMark["color"] })} /></label>
       {mark && <>
-        <Select aria-label="标记条件" className="ui-control-width-120" disabled={disabled} value={mark.op}
+        {preference("标记条件", <Select aria-label="标记条件" className="ui-control-width-120" disabled={disabled} value={mark.op}
           options={[{ value: "eq", label: "等于" }, { value: "contains", label: "包含" }, { value: "gt", label: "大于" }, { value: "lt", label: "小于" }]}
-          onChange={(op) => updateMark({ op })} />
-        <Input aria-label="标记触发值" disabled={disabled} className="ui-control-width-180" maxLength={100}
-          value={mark.value} onChange={(event) => updateMark({ value: event.target.value })} />
+          onChange={(op) => updateMark({ op })} />)}
+        {preference("标记触发值", <Input aria-label="标记触发值" disabled={disabled} className="ui-control-width-180" maxLength={100}
+          value={mark.value} onChange={(event) => updateMark({ value: event.target.value })} />)}
       </>}
     </div>
     <Typography.Text type="secondary">按原始字段值匹配，命中后在桌面单元格左侧显示色条。无独立数据的操作列、组合列不适用。</Typography.Text>

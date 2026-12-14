@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { TrainingField } from "./TrainingField";
 import { Input, Space, Typography } from "antd";
 import { aiTrainingApi, type TrainingDraft, type TrainingFeature, type TrainingFeedback, type TrainingSample } from "../../api/aiTraining.api";
 import { useAsyncAction } from "../../hooks/useAsyncAction";
@@ -29,6 +31,7 @@ export type FeedbackContext = {
 };
 
 type Props = FeedbackContext & {
+  editorRef?: React.Ref<HTMLElement>;
   permission: Permission;
   feedback: TrainingFeedback;
   sample?: TrainingSample;
@@ -38,6 +41,7 @@ type Props = FeedbackContext & {
 
 /** 业务反馈内联展开，避免在找号和聊天弹窗内再次打开 Modal。 */
 export function TrainingEditor(props: Props) {
+  const mobile = useH5Viewport();
   const { feature, permission, sample } = props;
   const [feedback, setFeedback] = useState(props.feedback);
   const games = useGameReferences();
@@ -75,17 +79,17 @@ export function TrainingEditor(props: Props) {
       {value.length > limit && <Typography.Text type="danger">请缩减至 {limit} 字以内</Typography.Text>}
     </label>;
   }
-  return <section className="ui-stack" aria-label="专项样本编辑">
+  return <section ref={props.editorRef} className={mobile ? "ui-stack" : "ui-stack training-desktop-editor"} aria-label="专项样本编辑">
     <Typography.Text strong>{featureNames[feature]} · {feedbackNames[feedback]}</Typography.Text>
-    {sample && <Select aria-label="样本反馈类型" value={feedback} disabled={action.pending}
+    {sample && <TrainingField mobile={mobile} label="反馈类型"><Select aria-label="样本反馈类型" value={feedback} disabled={action.pending}
       onChange={(value: TrainingFeedback) => { changed(); setFeedback(value); if (value === "adopt") setCorrection(""); }}
-      options={Object.entries(feedbackNames).map(([value, label]) => ({ value, label }))} />}
+      options={Object.entries(feedbackNames).map(([value, label]) => ({ value, label }))} /></TrainingField>}
     <Typography.Text type="secondary">保存后，训练输入、原始结果和纠正结果可用于同类任务，并可能发送给所选模型。请移除手机号、微信号、客户身份和密码。通用样本适用于所有游戏。</Typography.Text>
     {feature === "finder" && <Typography.Text type="secondary">仅在找号原话完全一致时参考。原话中没有完整游戏名时，请选通用或补全游戏名。</Typography.Text>}
-    <Select aria-label="样本适用游戏" placeholder="请选择适用游戏或通用" value={game}
+    <TrainingField mobile={mobile} label="适用游戏"><Select aria-label="样本适用游戏" placeholder="请选择适用游戏或通用" value={game}
       loading={games.loading} disabled={action.pending} onChange={(id: number) => { changed(); setSelected(id); }}
       options={[{ value: 0, label: "通用" }, ...games.data.filter(g => g.is_active || g.id === game)
-        .map(g => ({ value: g.id, label: g.name + (g.is_active ? "" : "（停用）"), disabled: !g.is_active }))]} />
+        .map(g => ({ value: g.id, label: g.name + (g.is_active ? "" : "（停用）"), disabled: !g.is_active }))]} /></TrainingField>
     <ErrorBanner error={games.error} onRetry={games.reload} retrying={games.loading} />
     {!games.loading && !validGame && game !== undefined && <Typography.Text type="warning">原游戏已不可用，请重新选择。</Typography.Text>}
     {field("训练输入", input, setInput, scenarios[feature][0], 2000)}

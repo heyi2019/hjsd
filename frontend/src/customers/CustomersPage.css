@@ -36,17 +36,47 @@
 }
 
 .customers-desktop :is(.profile-identity, .party-name) strong {
+  display: block;
+  max-width: 16em;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-weight: 600;
+}
+.customers-desktop :is(.profile-identity, .party-name) > span[aria-hidden] {
+  color: color-mix(in srgb, var(--avatar, var(--color-primary-text)) 60%, var(--color-text-primary));
+  background: color-mix(in srgb, var(--avatar, var(--color-primary)) 12%, var(--color-antd-bg-container));
+}
+.customers-desktop .customer-lead-shell td.customer-lead-target {
+  min-width: 12em;
+  max-width: 28em;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .customers-desktop .ui-center-tabs .ant-table-cell :is(.profile-identity, .party-name) a.ant-typography {
   font: var(--font-body-s);
 }
 
+.desktop-form-dialog.customer-form-modal .counterparty-form-note,
 .desktop-form-dialog.customer-merge-modal .business-registration-section__fields > .ant-alert {
+  grid-column: 1 / -1;
+}
+.desktop-form-dialog.customer-merge-modal .business-registration-section__fields > .ant-alert {
+  padding: var(--space-3);
+  font: var(--font-body-s);
   overflow-wrap: anywhere;
+}
+/* 有效性说明由提示图标展示，完整标签仍与搜索框关联。 */
+.desktop-form-dialog.customer-merge-modal .customer-merge-requirement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .desktop-business-modal.customer-form-modal .business-registration-form :is(.ant-form-item-control-input-content, .ant-input-suffix, .ant-typography) {
   font-size: var(--field-font-size, var(--fs-subheadline));
+  overflow-wrap: anywhere;
 }
 
 .customer-detail-drawer {
@@ -54,6 +84,11 @@
   --detail-line: color-mix(in srgb, var(--color-border) 70%, transparent);
 
   & .ant-drawer-body { container-type: inline-size; }
+  & .ant-drawer-body > [role="status"] {
+    display: grid;
+    place-items: center;
+    min-height: 96px;
+  }
   & .ant-drawer-content :is(.ant-btn, .ant-descriptions-item-content, .ant-typography, .ant-pagination) {
     font-family: var(--font-sans);
     font-size: var(--fs-subheadline);
@@ -103,12 +138,18 @@
   & .ant-descriptions .ant-typography { overflow-wrap: anywhere; }
   & .ant-descriptions .ant-tag { white-space: normal; }
   & .ui-datatable { margin-block-start: 0; }
-  & .ui-datatable .ant-table { font: var(--font-body-s); }
+  & .ui-datatable .ant-table {
+    font: var(--font-body-s);
+    font-variant-numeric: tabular-nums;
+  }
   & .ui-datatable .ant-table-thead > tr > th {
     font-size: var(--fs-footnote);
     background: var(--detail-fill) !important;
   }
   & .ui-datatable .ant-table-thead > tr > th::before { display: none; }
+  & .ui-datatable .ant-table-tbody > tr.ant-table-row > td {
+    padding-block: var(--space-2-half) !important;
+  }
   & .ui-datatable .ant-table-tbody > tr:last-child > td { border-bottom: 0; }
 
   & .ui-stat-row {

@@ -54,6 +54,7 @@ export function useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fiel
         permission="customer.update"
         size="small"
         title={row.status === "ACTIVE" ? "拉黑该客户" : "解除拉黑"}
+        okText={mobile ? undefined : row.status === "ACTIVE" ? "确认拉黑" : "确认解除拉黑"}
         description={row.status === "ACTIVE"
           ? "拉黑后不可作为新订单参与方；历史订单、分期与需求保留。"
           : "解除后可重新作为新订单参与方。"}

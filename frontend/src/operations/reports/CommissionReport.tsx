@@ -66,6 +66,8 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     .map(personName))).join("、");
   const dateText = (value?: string | null) => value || "—";
   const { arrange: arrangeCommission } = useListViewColumns("RPT_COMMISSION");
+  const summaryHelp = <HelpHint label="人员分润汇总">仅统计已确认的人员分润，公司分润不包含在内。</HelpHint>;
+  const showSummaryChart = !mobile && Boolean(data?.people_summary?.length);
   const columns: ColumnsType<CommissionOrderGroup> = [
     { title: "订单号", key: "order_no", dataIndex: "order_no", width: 160, render: (value: string, row) => <Button type="link" onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{row.allocation_unconfigured ? `${value}（未配置）` : row.needs_adjustment ? `${value}（待调整）` : value}</Button> },
     { title: "入库日期", key: "inventory_date", dataIndex: "inventory_date", width: 120, render: (v: string | null) => dateText(v) },
@@ -109,9 +111,9 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     >
 
       {!mine && data?.people_summary ? <section aria-label="人员分润汇总">
-        <h3>人员分润汇总<HelpHint label="人员分润汇总">仅统计已确认的人员分润；公司分润不包含在内。</HelpHint></h3>
+        {!showSummaryChart && <h3>人员分润汇总{summaryHelp}</h3>}
         {((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0) ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单，未计入已确认金额。</p> : null}
-        {!mobile && data.people_summary.length ? <MetricBars title="已确认人员分润" items={data.people_summary.map(person => ({
+        {showSummaryChart ? <MetricBars title="人员分润汇总" help={summaryHelp} items={data.people_summary.map(person => ({
           label: person.user_name + "（" + person.order_count + " 单）", value: person.profit_base,
         }))} /> : data.people_summary.length ? <StatRow items={data.people_summary.map((person) => ({
           label: `${person.user_name}（${person.order_count} 单）`, amount: person.profit_base, tone: "auto" as const,

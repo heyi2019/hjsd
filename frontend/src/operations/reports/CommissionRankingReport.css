@@ -42,6 +42,99 @@
   fill: var(--color-error);
 }
 
+.operations-desktop .commission-ranking-panel {
+  container-type: inline-size;
+  .ui-desktop-toolbar {
+    padding-block-end: var(--space-4);
+    border-bottom: 1px solid var(--desk-line);
+  }
+  .commission-ranking-filters,
+  .commission-ranking-heading,
+  .commission-ranking-legend {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--desk-filter-gap);
+  }
+  .commission-ranking-legend {
+    margin-inline-start: auto;
+    color: var(--color-text-secondary);
+    font-size: var(--fs-footnote);
+  }
+  .commission-ranking-legend span::before {
+    display: inline-block;
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--color-primary);
+    margin-inline-end: 6px;
+  }
+  .commission-ranking-legend .commission-ranking-legend__negative::before { background: var(--color-success); }
+  .commission-ranking-chart {
+    list-style: none;
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .commission-ranking-chart li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-3) var(--space-2);
+  }
+  .commission-ranking-chart li + li { border-top: 1px solid var(--desk-line); }
+  .commission-ranking-chart li::before {
+    content: attr(value);
+    min-width: 28px;
+    line-height: 28px;
+    text-align: center;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    border-radius: var(--radius-xs);
+    background: var(--soft);
+  }
+  .commission-ranking-chart li:is([value="1"], [value="2"], [value="3"])::before {
+    color: var(--color-primary-text);
+    background: var(--desk-fill);
+  }
+  .commission-ranking-chart li[value="1"]::before {
+    color: var(--color-antd-bg-container);
+    background: var(--color-primary);
+  }
+  .commission-ranking-chart li:is(:hover, :focus-within) {
+    background: var(--desk-fill);
+    border-radius: var(--radius-xs);
+  }
+  .commission-ranking-chart__row {
+    grid-template-columns: minmax(0, 22%) minmax(0, 1fr) clamp(130px, 19%, 220px);
+  }
+  .commission-ranking-chart__row:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 4px;
+    border-radius: var(--radius-xs);
+  }
+  .commission-ranking-chart__row svg {
+    background: linear-gradient(transparent 5px, var(--desk-fill) 5px 19px, transparent 19px);
+  }
+  .commission-ranking-chart__negative { fill: var(--color-success); }
+  .commission-ranking-chart__row > span:first-child { font-weight: 600; }
+  .commission-ranking-chart__orders { font: var(--font-caption); color: var(--color-text-secondary); }
+  .commission-ranking-chart__row .ui-money { white-space: normal; }
+}
+
+@container (max-width: 760px) {
+  .operations-desktop .commission-ranking-panel .commission-ranking-chart__row {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-1) var(--space-3);
+  }
+  .operations-desktop .commission-ranking-chart__row svg {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
 @media (max-width: 640px) {
   .commission-ranking-chart__row {
     grid-template-columns: 4.5rem minmax(2.5rem, 1fr) 5rem;

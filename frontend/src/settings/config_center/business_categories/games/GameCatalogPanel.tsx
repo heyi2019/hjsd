@@ -4,6 +4,7 @@ import type { ColumnsType } from "antd/es/table";
 import { SearchOutlined, ReadOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { CatalogSuggestions } from "./CatalogSuggestions";
 import { CatalogImages } from "./CatalogImages";
 import { CatalogSkinPriority } from "./CatalogSkinPriority";
@@ -14,14 +15,15 @@ import { useEffect, useRef, useState } from "react";
 import { gameCatalogApi, type CatalogEntry, type CatalogKind } from "../../../../shared/api/gameCatalog.api";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
-import { DataTable, ErrorBanner, PermissionButton, Select, StatusTag } from "../../../../shared/ui";
+import { DataTable, ErrorBanner, FormField, HelpHint, PermissionButton, Select, StatusTag } from "../../../../shared/ui";
+import "@/shared/ui/GameRecordEditor.css";
 
 const labels = { hero: "英雄", skin: "皮肤", item: "道具", term: "行业术语" };
 
 export function GameCatalogPanel({ game, close }: { game: { id: number; name: string; is_active: boolean }; close: () => void }) {
   const { can } = useSession();
   const mobile = useH5Viewport();
-  const [priority, setPriority] = useState("");
+  const [priority, setPriority] = useState<CatalogEntry>();
   const [imageEntry, setImageEntry] = useState<number>();
   const session = useRequestSession(game.id);
   const [suggest, setSuggest] = useState(false);
@@ -41,6 +43,12 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
+  const editor = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const { triggerId } = useInlineEditorFocus(mobile, editing ? `edit-${editing.id}` : null, saving, editor);
+  const { triggerId: detailTrigger } = useInlineEditorFocus(mobile,
+    priority ? `priority-${priority.id}` : imageEntry != null ? `images-${imageEntry}` : suggest ? "suggest" : null,
+    saving || loading, detail);
 
   useEffect(() => {
     const token = session.start();
@@ -113,22 +121,60 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     ...(kind !== "term" ? [{ key: "grade", title: "稀有属性 / 价值等级", render: (_: unknown, row: CatalogEntry) =>
       [row.rarity, row.value_grade].filter(Boolean).join(" / ") || "—" }] : []),
     { key: mobile ? "edit" : "actions", title: "操作", render: (_, row) => <Space wrap>
-      <PermissionButton permission="order-type.manage" disabled={saving} onClick={() => edit(row)}>编辑</PermissionButton>
-      {kind !== "term" && <PermissionButton permission="order-type.manage" disabled={saving || drafting}
+      <PermissionButton permission="order-type.manage" id={triggerId(`edit-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving} onClick={() => edit(row)}>编辑</PermissionButton>
+      {kind !== "term" && <PermissionButton permission="order-type.manage" id={detailTrigger(`images-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving || drafting}
         aria-label={fullName(row) + "参考图"} onClick={() => setImageEntry(row.id)}>参考图 ({row.reference_images?.length ?? 0})</PermissionButton>}
       {canPrioritize && row.hero_id && heroes.has(row.hero_id) &&
-        <PermissionButton permission="artwork.value.manage" disabled={saving || drafting}
+        <PermissionButton permission="artwork.value.manage" id={detailTrigger(`priority-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving || drafting}
           aria-label={fullName(row) + "展示优先级"}
-          onClick={() => setPriority(fullName(row))}>品质与展示优先级</PermissionButton>}
+          onClick={() => setPriority(row)}>品质与展示优先级</PermissionButton>}
     </Space> },
   ];
-  return <Drawer rootClassName={mobile ? undefined : "settings-overlay"} open title={<OverlayTitle icon={<ReadOutlined />}>{game.name + "资料库"}</OverlayTitle>} width={960} onClose={() => { if (!saving) close(); }}>
+  const owner = kind === "skin" && <Select showSearch optionFilterProp="label" placeholder="所属英雄" aria-label="所属英雄"
+    className="game-catalog__hero" disabled={saving} value={hero} onChange={setHero}
+    options={Array.from(heroes, ([value, label]) => ({ value, label }))} />;
+  const titleField = <Input aria-label="标准名称" placeholder={kind === "term" ? "标准词，如全皮肤" : labels[kind] + "名称"} value={name} disabled={saving}
+    maxLength={100} onChange={e => setName(e.target.value)} />;
+  const aliasField = <Input aria-label={kind === "term" ? "别名" : "简称"} placeholder={kind === "term" ? "别名，如全皮、满皮" : "多个简称用逗号分隔"} value={aliases} disabled={saving}
+    onChange={e => setAliases(e.target.value)} />;
+  const rarityField = <Input aria-label="稀有属性" placeholder="稀有属性，如限定" value={rarity} disabled={saving}
+    maxLength={50} onChange={e => setRarity(e.target.value)} />;
+  const gradeField = <Input aria-label="价值等级" placeholder="价值等级，如 S 级" value={grade} disabled={saving}
+    maxLength={30} onChange={e => setGrade(e.target.value)} />;
+  const enabled = <Checkbox disabled={saving} checked={active} onChange={e => setActive(e.target.checked)}>启用</Checkbox>;
+  const actions = <>
+    <PermissionButton permission="order-type.manage" type="primary" loading={saving}
+      disabled={loading || !name.trim() || (kind === "skin" && !hero)} onClick={save}>
+      {editing ? "保存修改" : "新增" + labels[kind]}
+    </PermissionButton>
+    {!editing && game.is_active && <PermissionButton permission="order-type.manage" id={detailTrigger("suggest")}
+      disabled={loading || saving || !!name || !!aliases || !!rarity || !!grade || !active ||
+        (kind === "skin" && (!hero || inactiveHeroes.has(hero)))}
+      title={kind === "skin" ? "先选择所属英雄，再生成皮肤预览" : "预览当前类别的新资料或新别名"}
+      onClick={() => setSuggest(true)}>AI 补充</PermissionButton>}
+    {drafting && <PermissionButton permission="order-type.manage" disabled={saving} onClick={() => edit()}>取消编辑</PermissionButton>}
+  </>;
+  const hint = kind === "term" ? "行业术语仅在本游戏生效。多个别名可用逗号分隔，英雄、皮肤和道具的简称请在对应分类维护。"
+    : `停用游戏或英雄后，所属资料暂停用于 AI。保存资料后可添加参考图${canPrioritize ? "，并设置皮肤品质和展示优先级" : ""}。`;
+  return <Drawer rootClassName={mobile ? undefined : "settings-overlay desktop-center"} open title={<OverlayTitle icon={<ReadOutlined />}>{game.name + "资料库"}</OverlayTitle>} width={960} onClose={() => { if (!saving) close(); }}
+    afterOpenChange={open => {
+      if (open && !mobile && document.activeElement === editor.current?.closest(".ant-drawer")) {
+        editor.current?.querySelector("input")?.focus();
+      }
+    }}>
+    <div ref={detail} hidden={!priority && !imageRow && !suggest} className={mobile ? undefined : "game-catalog__detail"}>
     {suggest && <CatalogSuggestions game={game.id} kind={kind} hero={hero} onPending={setSaving}
       title={[game.name, hero && heroes.get(hero), labels[kind]].filter(Boolean).join(" · ")}
       close={saved => {
         setSuggest(false);
         if (saved) { setLoading(true); setQuery(""); setError(null); setRefresh(n => n + 1); }
       }} />}
+    {imageRow && <CatalogImages key={imageRow.id} entry={imageRow} title={fullName(imageRow)}
+      onPending={setSaving} back={() => setImageEntry(undefined)}
+      changed={ids => setRows(old => old.map(row => row.id === imageRow.id ? { ...row, reference_images: ids } : row))} />}
+    {priority && canPrioritize && <CatalogSkinPriority key={priority.id} gameId={game.id} name={fullName(priority)} onPending={setSaving}
+      back={() => setPriority(undefined)} saved={() => { setPriority(undefined); appMessage.success("展示优先级已保存"); }} />}
+    </div>
     <div hidden={!!priority || !!imageRow || suggest}>
     <Space direction="vertical" className="game-catalog__body">
       <LibraryTransfer example={{ game: game.name, kind: "hero", name: "替换为英雄名", aliases: ["替换为别名"] }}
@@ -151,36 +197,23 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         setRefresh(n => n + 1);
       }} />
       <ErrorBanner error={error} />
-      <Space wrap>
-        {kind === "skin" && <Select showSearch optionFilterProp="label" placeholder="所属英雄" aria-label="所属英雄"
-          className="game-catalog__hero" disabled={saving} value={hero} onChange={setHero}
-          options={Array.from(heroes, ([value, label]) => ({ value, label }))} />}
-        <Input aria-label="标准名称" placeholder={kind === "term" ? "标准词，如全皮肤" : labels[kind] + "名称"} value={name} disabled={saving}
-          maxLength={100} onChange={e => setName(e.target.value)} />
-        <Input aria-label={kind === "term" ? "别名" : "简称"} placeholder={kind === "term" ? "别名，如全皮、满皮" : "多个简称用逗号分隔"} value={aliases} disabled={saving}
-          onChange={e => setAliases(e.target.value)} />
-      </Space>
-      <Space wrap>
-        {kind !== "term" && <>
-          <Input aria-label="稀有属性" placeholder="稀有属性，如限定" value={rarity} disabled={saving}
-            maxLength={50} onChange={e => setRarity(e.target.value)} />
-          <Input aria-label="价值等级" placeholder="价值等级，如 S 级" value={grade} disabled={saving}
-            maxLength={30} onChange={e => setGrade(e.target.value)} />
-        </>}
-        <Checkbox disabled={saving} checked={active} onChange={e => setActive(e.target.checked)}>启用</Checkbox>
-        <PermissionButton permission="order-type.manage" type="primary" loading={saving}
-          disabled={loading || !name.trim() || (kind === "skin" && !hero)} onClick={save}>
-          {editing ? "保存修改" : "新增" + labels[kind]}
-        </PermissionButton>
-        {!editing && game.is_active && <PermissionButton permission="order-type.manage"
-          disabled={loading || saving || !!name || !!aliases || !!rarity || !!grade || !active ||
-            (kind === "skin" && (!hero || inactiveHeroes.has(hero)))}
-          title={kind === "skin" ? "先选择所属英雄，再生成皮肤预览" : "预览当前类别的新资料或新别名"}
-          onClick={() => setSuggest(true)}>AI 补充</PermissionButton>}
-        {drafting && <PermissionButton permission="order-type.manage" disabled={saving} onClick={() => edit()}>取消编辑</PermissionButton>}
-      </Space>
-      {kind === "term" ? <small>行业术语仅在本游戏生效。多个别名可用逗号分隔，英雄、皮肤和道具的简称请在对应分类维护。</small>
-        : <small>停用游戏或英雄后，所属资料暂停用于 AI。保存资料后可添加参考图{canPrioritize ? "，并设置皮肤品质和展示优先级" : ""}。</small>}
+      {mobile ? <>
+        <Space wrap>{owner}{titleField}{aliasField}</Space>
+        <Space wrap>{kind !== "term" && <>{rarityField}{gradeField}</>}{enabled}{actions}</Space>
+        <small>{hint}</small>
+      </> : <div ref={editor} className="game-record-editor">
+        <h2 className="ui-card-heading">{editing ? "编辑" : "新增"}{labels[kind]}<HelpHint label={labels[kind]}>{hint}</HelpHint></h2>
+        <div className="form-cols-2">
+          {owner && <FormField label="所属英雄" required>{owner}</FormField>}
+          <FormField label={kind === "term" ? "标准词" : labels[kind] + "名称"} required>{titleField}</FormField>
+          <FormField className={owner ? "ui-grid-full" : undefined} label={kind === "term" ? "别名" : "简称"}>{aliasField}</FormField>
+          {kind !== "term" && <>
+            <FormField label="稀有属性">{rarityField}</FormField>
+            <FormField label="价值等级">{gradeField}</FormField>
+          </>}
+        </div>
+        <div className="game-record-editor__actions">{enabled}<Space wrap>{actions}</Space></div>
+      </div>}
       <Input className={mobile ? undefined : "ui-filter-search"} prefix={mobile ? undefined : <SearchOutlined aria-hidden />} allowClear title={kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级"} placeholder={kind === "term" ? "搜索标准词或别名" : "搜名称、简称、英雄或属性"}
         value={query} onChange={e => setQuery(e.target.value)} />
       <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={listView?.page_size ?? 12} total={filtered.length} onPageChange={() => undefined} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
@@ -191,10 +224,5 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         columns={arrange(columns)} />
     </Space>
     </div>
-    {imageRow && <CatalogImages key={imageRow.id} entry={imageRow} title={fullName(imageRow)}
-      onPending={setSaving} back={() => setImageEntry(undefined)}
-      changed={ids => setRows(old => old.map(row => row.id === imageRow.id ? { ...row, reference_images: ids } : row))} />}
-    {priority && canPrioritize && <CatalogSkinPriority key={priority} gameId={game.id} name={priority} onPending={setSaving}
-      back={() => setPriority("")} saved={() => { setPriority(""); appMessage.success("展示优先级已保存"); }} />}
   </Drawer>;
 }

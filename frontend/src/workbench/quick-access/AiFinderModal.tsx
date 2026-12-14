@@ -2,7 +2,7 @@ import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { FileSearchOutlined } from "@ant-design/icons";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { Alert, Empty, Input, Modal, Spin, Typography } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { aiFinderApi, type AiFinderCollection, type AiFinderDetail as Detail, type AiFinderItem, type AiFinderFilters, type AiFinderResult } from "../../shared/api/aiFinder.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
@@ -87,6 +87,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
     });
   }, [requirement, action, session]);
 
+  const requirementId = useId();
   const conditionSummary = summarize(result?.filters);
   const originalSummary = summarize(original);
 
@@ -126,9 +127,14 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
       destroyOnHidden
     >
       <div className={`ai-finder${fullscreen ? " ai-finder--fullscreen" : ""}`}>
-        <Typography.Text type="secondary">用一句话描述你要找的号，AI 会自动筛选选号站的账号。</Typography.Text>
+        <div className="ai-finder__prompt">
+          {!mobile && <label htmlFor={requirementId}>找号要求</label>}
+          <Typography.Text type="secondary">用一句话描述你要找的号，AI 会自动筛选选号站的账号。</Typography.Text>
+        </div>
         <div className="ai-finder__input">
           <Input.TextArea
+            id={requirementId}
+            autoFocus={!mobile}
             value={requirement}
             onChange={(event) => { setRequirement(event.target.value); setEditingConditions(false); setResult(null); }}
             placeholder="例如：王者荣耀 安卓QQ 3000以内 皮肤多"

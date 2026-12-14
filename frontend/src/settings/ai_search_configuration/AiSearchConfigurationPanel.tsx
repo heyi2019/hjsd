@@ -1,5 +1,7 @@
 import { Alert, Card, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useState } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { aiSearchConfigurationApi, type AiSearchConfiguration } from "../../shared/api/aiSearchConfiguration.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
@@ -16,6 +18,7 @@ export function AiSearchConfigurationPanel() {
   const { data, loading, error, reload } = useSettingsResource(load);
   const write = useAsyncAction();
   const session = useRequestSession("ai-search-configuration");
+  const { firstField, triggerId } = useInlineEditorFocus(useH5Viewport(), editing ? "search" : null, loading || write.pending);
   useEffect(() => { if (data) { setSaved(data); form.setFieldsValue(data); } }, [data, form]);
   const save = async (values: AiSearchConfiguration) => {
     if (write.isPending()) return;
@@ -29,7 +32,7 @@ export function AiSearchConfigurationPanel() {
       appMessage.success("找号网址已保存");
     });
   };
-  return <Card className="glass" title={<h3 className="ui-card-heading">AI 找号</h3>} loading={loading && !data} extra={!editing && <PermissionButton permission="option-set.manage" disabled={loading || !!error || !saved} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
+  return <Card className="glass" title={<h3 className="ui-card-heading">AI 找号</h3>} loading={loading && !data} extra={!editing && <PermissionButton permission="option-set.manage" id={triggerId("search")} disabled={loading || !!error || !saved} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
     <Space direction="vertical" size="middle" className="ai-search-configuration__content">
       <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
       <ErrorBanner error={write.error} />
@@ -37,7 +40,7 @@ export function AiSearchConfigurationPanel() {
         <Alert type="info" showIcon message="配置选号网址" description="保存网址后，还需接入对应网站的数据，才能使用 AI 搜索账号。" />
         <Form form={form} layout="vertical" onFinish={save} disabled={!editing || loading || !!error || write.pending}>
           <Form.Item label="选号网址" name="website_url" rules={[{ max: 2048, message: "网址不能超过 2048 字符" }, { type: "url", message: "请输入有效的网址" }]}>
-            <Input placeholder="https://example.com/" autoComplete="off" />
+            <Input ref={firstField} placeholder="https://example.com/" autoComplete="off" />
           </Form.Item>
           {editing && <Space><PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存网址</PermissionButton><PermissionButton permission="option-set.manage" disabled={write.pending} onClick={() => { if (saved) form.setFieldsValue(saved); write.clearError(); setEditing(false); }}>取消</PermissionButton></Space>}
         </Form>

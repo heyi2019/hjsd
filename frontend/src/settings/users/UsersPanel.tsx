@@ -46,7 +46,7 @@ const PHONE_RULES = [
 // 否则本页的 phone / password 在「新增」「编辑」「重置密码」之间会重复成同一个 DOM id，
 // 导致 <label for> 绑定到错误的输入框（点标签聚焦错位、读屏播报错乱）。
 import { StatRow } from "../../shared/ui/StatCard";
-import { useInlineEditorFocus } from "../shared/useInlineEditorFocus";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 
 export function UsersPanel() {

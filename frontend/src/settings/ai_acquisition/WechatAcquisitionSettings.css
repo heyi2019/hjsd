@@ -1,0 +1,35 @@
+.settings-desktop .ai-acquisition-settings {
+  container: ai-acquisition / inline-size;
+  gap: 0;
+}
+.settings-desktop .ai-acquisition-settings > section + section {
+  border-top: 1px solid var(--desk-line);
+  padding-top: var(--space-4);
+}
+.settings-desktop .ai-acquisition-setting {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+}
+.settings-desktop .ai-acquisition-setting > .ant-alert {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.settings-desktop .ai-acquisition-setting > .ant-alert + .ant-alert { grid-row: 3; }
+.settings-desktop .ai-acquisition-setting > .ant-space {
+  column-gap: var(--space-5);
+}
+.settings-desktop .ai-acquisition-setting > .ant-space > .ant-space-item:has(> .ant-btn) {
+  margin-inline-start: auto;
+}
+.settings-desktop .ai-acquisition-setting .ant-space-item > span:has(> .ant-switch) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+@container ai-acquisition (width < 825px) {
+  .settings-desktop .ai-acquisition-setting { grid-template-columns: minmax(0, 1fr); }
+  .settings-desktop .ai-acquisition-setting > .ant-space { column-gap: var(--space-3); }
+}

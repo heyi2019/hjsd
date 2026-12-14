@@ -1,0 +1,27 @@
+.collector-authorize {
+  display: grid;
+  justify-items: center;
+  align-content: safe center;
+  min-height: 100dvh;
+  padding: var(--space-5);
+}
+.collector-authorize > .ant-card {
+  width: min(100%, 520px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.collector-authorize h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font: var(--font-section);
+}
+.collector-authorize h1 .anticon { color: var(--color-primary); }
+.collector-authorize .ui-stack > .ant-typography:first-child {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--desk-fill);
+  font-weight: 600;
+}
+.collector-authorize .ui-stack > .ant-btn { align-self: end; }

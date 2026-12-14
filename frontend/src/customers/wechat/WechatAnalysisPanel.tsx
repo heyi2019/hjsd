@@ -1,7 +1,8 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Input, Space, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { wechatApi, type WechatAnalysis, type WechatMessage } from "../../shared/api/wechat.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
@@ -37,6 +38,8 @@ function ReplyDraft({ initial }: { initial: string }) {
 
 type Props = { conversationId: number; selectedIds: number[]; canManage: boolean; onConfirmed: () => void; displaySender: (sender: string) => string };
 export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, onConfirmed, displaySender }: Props) {
+  const mobile = useH5Viewport();
+  const fieldId = useId();
   const [items, setItems] = useState<WechatAnalysis[]>([]);
   const [error, setError] = useState("");
   const [evidence, setEvidence] = useState<{ analysisId: number; message: WechatMessage } | null>(null);
@@ -75,7 +78,8 @@ export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, on
       <div className="wechat-analysis-card__evidence"><Typography.Text type="secondary">依据消息（{item.evidence_ids.length}）</Typography.Text><Space wrap size={[4, 4]}>{item.evidence_ids.slice(0, expandedEvidence.includes(item.id) ? undefined : 5).map((id) => <PermissionButton permission="wechat.read" key={id} size="small" onClick={() => void showEvidence(item.id, id)}>查看依据 {id}</PermissionButton>)}{item.evidence_ids.length > 5 && <PermissionButton permission="wechat.read" size="small" onClick={() => setExpandedEvidence((ids) => ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id])}>{expandedEvidence.includes(item.id) ? "收起依据" : `展开其余 ${item.evidence_ids.length - 5} 条依据`}</PermissionButton>}</Space></div>
       {evidence?.analysisId === item.id && <div className="wechat-analysis-card__source"><Typography.Text type="secondary">{new Date(evidence.message.sent_at * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })} {displaySender(evidence.message.sender)}</Typography.Text><p>{evidence.message.content}</p></div>}
       <Typography.Text type="secondary">{item.manual_summary !== null ? `已人工确认：${item.manual_confirmed_by ?? "未知"}${item.manual_confirmed_at ? ` · ${item.manual_confirmed_at.replace("T", " ")}` : ""}` : "尚未人工确认"}</Typography.Text>
-      <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} disabled={!canManage} aria-label={`人工确认 ${item.id}`} value={drafts[item.id] ?? item.manual_summary ?? item.summary} onChange={(event) => setDrafts((old) => ({ ...old, [item.id]: event.target.value }))} />
+      {!mobile && <label htmlFor={`${fieldId}-${item.id}`}>人工确认内容</label>}
+      <Input.TextArea id={`${fieldId}-${item.id}`} autoSize={{ minRows: 2, maxRows: 6 }} disabled={!canManage} aria-label={`人工确认 ${item.id}`} value={drafts[item.id] ?? item.manual_summary ?? item.summary} onChange={(event) => setDrafts((old) => ({ ...old, [item.id]: event.target.value }))} />
       {canManage && item.status === "COMPLETE" && <PermissionButton permission="wechat.manage" loading={action.pending} onClick={() => void confirm(item)}>确认分析</PermissionButton>}
       {canManage && item.status === "COMPLETE" && <AiFeedback feature="acquisition" input="" output={item.summary}
         correction={(drafts[item.id] ?? item.manual_summary ?? item.summary) !== item.summary

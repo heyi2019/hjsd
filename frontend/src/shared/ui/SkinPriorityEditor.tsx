@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { Alert, Input, InputNumber, Space } from "antd";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { saveSkin, type SkinValue } from "../api/artwork.api";
 import { useAsyncAction } from "../hooks/useAsyncAction";
 import { useRequestSession } from "../hooks/useLatestRequest";
 import { PermissionButton } from "./PermissionButton";
+import { FormField } from "./AdaptiveFormGrid/FormField";
+import "./GameRecordEditor.css";
 
 type Props = {
   initial: SkinValue;
@@ -17,16 +20,23 @@ export function SkinPriorityEditor({ initial, fixedName, onPending, onSaved, onC
   const [row, setRow] = useState(initial);
   const session = useRequestSession(initial.name);
   const action = useAsyncAction();
-  return <fieldset className="ui-stack" disabled={action.pending}>
-    <Input aria-label="皮肤全名" placeholder="英雄·皮肤" disabled={fixedName || !!row.revision}
-      value={row.name} onChange={e => setRow({ ...row, name: e.target.value })} />
-    <Input aria-label="品质" placeholder="品质" value={row.quality} onChange={e => setRow({ ...row, quality: e.target.value })} />
-    <InputNumber aria-label="展示优先级" min={0} max={999} disabled={action.pending} value={row.priority}
-      onChange={value => setRow({ ...row, priority: value ?? 0 })} />
-    <Input aria-label="排序依据" placeholder="排序依据" value={row.source} onChange={e => setRow({ ...row, source: e.target.value })} />
+  const mobile = useH5Viewport();
+  const name = <Input aria-label="皮肤全名" placeholder="英雄·皮肤" disabled={fixedName || !!row.revision}
+    value={row.name} onChange={e => setRow({ ...row, name: e.target.value })} />;
+  const quality = <Input aria-label="品质" placeholder="品质" value={row.quality} onChange={e => setRow({ ...row, quality: e.target.value })} />;
+  const priority = <InputNumber aria-label="展示优先级" min={0} max={999} disabled={action.pending} value={row.priority}
+    onChange={value => setRow({ ...row, priority: value ?? 0 })} />;
+  const source = <Input aria-label="排序依据" placeholder="排序依据" value={row.source} onChange={e => setRow({ ...row, source: e.target.value })} />;
+  return <fieldset className={mobile ? "ui-stack" : "game-record-editor"} disabled={action.pending}>
+    {mobile ? <>{name}{quality}{priority}{source}</> : <div className="form-cols-2">
+      <FormField label="皮肤全名">{name}</FormField>
+      <FormField label="品质">{quality}</FormField>
+      <FormField label="展示优先级">{priority}</FormField>
+      <FormField label="排序依据">{source}</FormField>
+    </div>}
     {action.error && <Alert type="error" message={action.error.message} />}
-    <Space>
-      <PermissionButton permission="artwork.value.manage" loading={action.pending} onClick={() => void action.run(async () => {
+    <Space className={mobile ? undefined : "game-record-editor__buttons"}>
+      <PermissionButton permission="artwork.value.manage" type={mobile ? "default" : "primary"} loading={action.pending} onClick={() => void action.run(async () => {
         const token = session.start();
         onPending(true);
         try {

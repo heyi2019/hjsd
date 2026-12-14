@@ -21,7 +21,7 @@ export function useInlineEditorFocus(mobile: boolean, editor: string | null, bus
       const focusFirst = () => {
         if (document.activeElement !== previousFocus && document.activeElement !== document.body) return true;
         const input = firstField.current?.input ?? Array.from(root?.querySelectorAll<HTMLElement>(
-          "input:not(:disabled):not([type=hidden]), textarea:not(:disabled), select:not(:disabled)",
+          "input:not(:disabled):not([type=hidden]), textarea:not(:disabled), select:not(:disabled), button[role=switch]:not(:disabled)",
         ) ?? []).find(field => field.tabIndex >= 0 && !field.closest("[hidden], [inert], [aria-hidden=true]")
           && !field.matches("[readonly]:not([role=combobox])") && field.checkVisibility?.({ visibilityProperty: true }) !== false);
         if (!input || input.matches(":disabled")) return false;

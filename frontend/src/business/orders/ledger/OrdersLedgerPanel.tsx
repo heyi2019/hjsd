@@ -1,5 +1,5 @@
 import { Switch } from "antd";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import type { Order } from "../../../shared/api/types/orders";
 import { OrdersLedgerExpandedRow } from "./OrdersLedgerExpandedRow";
 import { OrdersLedgerCard } from "./OrdersLedgerCard";
@@ -15,7 +15,7 @@ type H5Props = ComponentProps<typeof H5OrdersLedger>;
 
 export function OrdersLedgerPanel({ list, editor, columns, priorityColumns, operatorUsername, onNavigate, createAction, mobile, active }: {
   list: CardProps["list"] & TableProps["list"] & { load: DetailProps["load"] };
-  editor: TableProps["editor"] & DetailProps["editor"] & H5Props["editor"];
+  editor: TableProps["editor"] & DetailProps["editor"] & H5Props["editor"] & { editorRegion?: Ref<HTMLDivElement> };
   columns: TableProps["columns"];
   priorityColumns?: TableProps["columns"];
   operatorUsername: DetailProps["operatorUsername"];
@@ -42,7 +42,9 @@ export function OrdersLedgerPanel({ list, editor, columns, priorityColumns, oper
     <section className="ui-stack orders-ledger-panel">
       {mobile
         ? <H5OrdersLedger list={list} editor={editor} columns={columns} renderDetail={renderDetail} renderCard={renderCard} />
-        : renderCard(<OrdersLedgerTable list={list} editor={editor} columns={commonFirst && priorityColumns ? priorityColumns : columns} renderExpandedRow={renderDetail} />)}
+        : renderCard(<OrdersLedgerTable list={list} editor={editor} columns={commonFirst && priorityColumns ? priorityColumns : columns}
+          renderExpandedRow={order => editor.inlineEditId != null && editor.inlineEditId === order.account_id
+            ? <div ref={editor.editorRegion}>{renderDetail(order)}</div> : renderDetail(order)} />)}
     </section>
   );
 }

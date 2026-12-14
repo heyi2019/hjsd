@@ -1,6 +1,29 @@
 .ai-training-samples > .ui-desktop-toolbar {
   margin-bottom: 0;
 }
+.settings-desktop .ai-training-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  flex-wrap: wrap;
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  background: var(--desk-fill);
+  font-variant-numeric: tabular-nums;
+}
+.settings-desktop .ai-training-metrics > .ant-typography {
+  margin: 0;
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+}
+.settings-desktop .ai-training-samples > .ant-card {
+  box-shadow: none;
+  border: 1px solid var(--desk-line);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.settings-desktop .ai-training-samples > .ant-card .ant-typography { margin: 0; }
 /* 仅覆盖全局空状态的上边距，保留下方留白。 */
 @media (min-width: 641px) {
   .ai-training-samples > :is(.ui-desktop-toolbar, .ant-space) + .ant-empty {

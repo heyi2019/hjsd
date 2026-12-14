@@ -1,4 +1,5 @@
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
+import { PlusOutlined } from "@ant-design/icons";
 import { useMemo } from "react";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/H5PartyList";
@@ -109,6 +110,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
               permission="counterparty.manage"
               size="small"
               title={row.status === "ACTIVE" ? "拉黑该合作方" : "解除拉黑"}
+              okText={mobile ? undefined : row.status === "ACTIVE" ? "确认拉黑" : "确认解除拉黑"}
               description={row.status === "ACTIVE"
                 ? "拉黑后不可作为新订单对手方；有历史参与关系的仅可拉黑，不可删除。"
                 : "解除后可重新作为新订单对手方。"}
@@ -159,7 +161,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         filterClassName="counterparty-filter-bar"
         activeFilterCount={[createdPeriod, statusFilter, creatorFilter.length].filter(Boolean).length}
         createAction={
-          <PermissionButton permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
+          <PermissionButton icon={mobile ? undefined : <PlusOutlined aria-hidden />} permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
             {mobile ? "新建" : "新建合作方"}
           </PermissionButton>
         }

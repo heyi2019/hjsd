@@ -155,7 +155,8 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
         controlledPaging
         expandable={{
           expandedRowKeys: expandedOrderIds,
-          expandedRowRender: renderDetail,
+          expandedRowRender: row => inlineEditId === row.account.id
+            ? <div ref={detail.editorRegion}>{renderDetail(row)}</div> : renderDetail(row),
           expandRowByClick: true,
           onExpand: (expanded, row) => void handleExpand(expanded, row),
         }}

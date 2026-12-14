@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { isAxiosError } from "axios";
 import { Alert, Card, Space } from "antd";
 import { artworkSettings } from "@/shared/api/artwork.api";
@@ -45,6 +47,8 @@ export function AiModelSelection({ version }: { version: number }) {
   const canSave = changed && !loading && !error && !conflicts.length;
   const write = useAsyncAction();
   const session = useRequestSession("models");
+  const editor = useRef<HTMLDivElement>(null);
+  const { triggerId } = useInlineEditorFocus(useH5Viewport(), draft ? "features" : null, loading || write.pending, editor);
   function save() {
     if (!data || !draft || !canSave || write.isPending()) return;
     const token = session.start();
@@ -70,9 +74,9 @@ export function AiModelSelection({ version }: { version: number }) {
         onClick={() => { setDraft(undefined); write.clearError(); }}>取消</PermissionButton>
       <PermissionButton permission="artwork.configure" type="primary" aria-label="保存功能模型"
         disabled={!canSave} loading={write.pending} onClick={save}>保存</PermissionButton>
-    </Space> : <PermissionButton permission="artwork.configure" aria-label="编辑功能模型"
+    </Space> : <PermissionButton permission="artwork.configure" id={triggerId("features")} aria-label="编辑功能模型"
       disabled={!data || loading || !!error || write.pending} onClick={() => setDraft({})}>编辑</PermissionButton>}>
-    <div className="ui-stack ai-feature-grid">
+    <div className="ui-stack ai-feature-grid" ref={editor}>
       <ErrorBanner error={error} onRetry={() => void reload()} />
       <ErrorBanner error={write.error} />
       {data && features.map(feature => {

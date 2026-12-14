@@ -1,3 +1,25 @@
 .wechat-auto-analysis__registration-mode {
   height: var(--ui-control-height, 36px);
 }
+.settings-desktop .wechat-auto-analysis__registration-mode {
+  width: 144px;
+  color: var(--color-text-primary);
+  background-color: var(--color-antd-bg-container);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  padding-inline: var(--space-3);
+  font: var(--font-body-s);
+  cursor: pointer;
+}
+.settings-desktop .wechat-auto-analysis__registration-mode:enabled:is(:hover, :focus) {
+  border-color: var(--color-primary);
+}
+.settings-desktop .wechat-auto-analysis__registration-mode:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-glow);
+}
+.settings-desktop .wechat-auto-analysis__registration-mode:disabled {
+  background-color: var(--desk-fill);
+  color: var(--color-text-tertiary);
+  cursor: not-allowed;
+}

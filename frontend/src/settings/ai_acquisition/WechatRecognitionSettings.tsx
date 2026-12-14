@@ -26,7 +26,7 @@ export function WechatRecognitionSettings({ onChange }: { onChange?: (settings: 
     const token = request.current();
     await action.run(async () => { const result = await wechatApi.saveRecognitionSettings(draft, saved); if (request.isCurrent(token)) { setSaved(result); setDraft(result); onChange?.(result); } });
   };
-  return <section aria-label="识别设置" className="ui-stack">
+  return <section aria-label="识别设置" className="ui-stack ai-acquisition-setting">
     <Typography.Text strong>识别设置</Typography.Text>
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}

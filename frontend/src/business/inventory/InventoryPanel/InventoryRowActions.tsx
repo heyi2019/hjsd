@@ -8,10 +8,11 @@ import { canSellInventory, isEditableAccountType } from "../../shared/inventory/
 import { H5OrderActions, type OrderRowAction } from "@h5/business/shared/H5OrderActions";
 import { authorizedOrderOperationItems } from "../../shared/operations/menu";
 import { operationMenuItems, type InventoryActionKey } from "./helpers";
-import type { InventoryOrderRow } from "./types";
+import { inventoryRowKey, type InventoryOrderRow } from "./types";
 import "./InventoryRowActions.css";
 
 export type InventoryActionContext = {
+  editTriggerId?: (key: string) => string | undefined;
   mobile: boolean;
   editingAccount: Account | null;
   executionDetails: Record<number, AccountExecutionDetail>;
@@ -25,10 +26,10 @@ export type InventoryActionContext = {
   handleInventoryAction: (key: InventoryActionKey, row: Account) => void;
 };
 
-function actionButton(action: OrderRowAction) {
+function actionButton(action: OrderRowAction, id?: string) {
   const icon = action.key === "sale" ? <ShoppingCartOutlined aria-hidden />
     : action.key === "edit" ? <EditOutlined aria-hidden /> : undefined;
-  return <PermissionButton key={action.key} permission={action.permission} type="text" size="small"
+  return <PermissionButton id={id} key={action.key} permission={action.permission} type="text" size="small"
     className={`inventory-action inventory-action--${action.key}`} icon={icon}
     aria-label={action.label} disabled={action.disabled} danger={action.danger}
     onClick={(event) => { event.stopPropagation(); action.run(); }}>
@@ -91,8 +92,8 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
     </PermissionButton>
   </Dropdown> : null;
   return <div className="inventory-row-actions">
-    {sale.map(actionButton)}
+    {sale.map(action => actionButton(action))}
     {menu}
-    {otherActions.map(actionButton)}
+    {otherActions.map(action => actionButton(action, action.key === "edit" ? context.editTriggerId?.(inventoryRowKey(row.id, account.id)) : undefined))}
   </div>;
 }

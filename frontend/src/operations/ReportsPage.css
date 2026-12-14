@@ -18,6 +18,25 @@
   font-size: var(--fs-subheadline);
 }
 .operations-desktop .ant-card p.muted { font: var(--font-caption); }
+.operations-desktop .analysis-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 20em;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-weight: 600;
+}
+.operations-desktop .analysis-rank {
+  flex: none;
+  min-width: var(--ui-control-height-sm);
+  line-height: var(--ui-control-height-sm);
+  border-radius: var(--radius-xs);
+  text-align: center;
+  font-size: var(--fs-footnote);
+  background: var(--desk-fill);
+  color: var(--color-primary-text);
+}
 
 .report-subtabs > .ant-tabs-nav {
   margin-bottom: var(--space-4);

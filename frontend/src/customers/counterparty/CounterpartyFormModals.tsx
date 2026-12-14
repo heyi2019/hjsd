@@ -237,7 +237,7 @@ export function CounterpartyFormModals({
         <Form.Item name="qq" label="QQ">
           <Input />
         </Form.Item>
-        <Form.Item name="note" label="备注">
+        <Form.Item name="note" label="备注" className="counterparty-form-note">
           <Input placeholder="可选填" />
         </Form.Item>
         </BusinessRegistrationSection>

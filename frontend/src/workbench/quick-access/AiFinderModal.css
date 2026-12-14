@@ -123,7 +123,8 @@
 }
 
 .ai-finder__price {
-  color: #d4380d;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 
@@ -271,7 +272,7 @@
 }
 
 .ai-finder__best-score {
-  color: #d4380d;
+  color: var(--warning-ink);
   font-size: var(--fs-callout);
   margin-left: 4px;
 }
@@ -286,9 +287,9 @@
   flex-shrink: 0;
   padding: 1px 8px;
   border-radius: 10px;
-  background: #fff7e6;
-  border: 1px solid #ffd591;
-  color: #d46b08;
+  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-antd-bg-container));
+  border: 1px solid color-mix(in srgb, var(--color-warning) 30%, transparent);
+  color: var(--warning-ink);
   font-size: var(--fs-caption-2);
   font-weight: 600;
 }
@@ -309,3 +310,27 @@
   --glass: var(--color-antd-bg-container);
   background: var(--color-antd-bg-container);
 }
+
+.desktop-ai-finder .ai-finder__prompt {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font: var(--font-caption);
+}
+.desktop-ai-finder .ai-finder__prompt label { font: var(--font-card-title); }
+.desktop-ai-finder .ai-finder__input { align-items: center; }
+.desktop-ai-finder .ai-finder__example {
+  min-height: var(--ui-control-height-compact);
+  padding: var(--space-1) var(--space-3);
+  background: var(--soft);
+  border-radius: var(--radius-xs);
+  font: var(--font-caption);
+}
+.desktop-ai-finder .ai-finder__example:is(:hover,:focus-visible):not(:disabled) {
+  background: var(--brand-soft);
+  color: var(--color-primary-text);
+}
+.desktop-ai-finder .ai-finder__card { background: var(--color-antd-bg-container); }
+.desktop-ai-finder .ai-finder__card-head { flex-wrap: wrap; }
+.desktop-ai-finder .ai-finder__expand { min-height: var(--ui-control-height-sm); color: var(--color-primary-text); }

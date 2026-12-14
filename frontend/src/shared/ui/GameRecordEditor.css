@@ -1,0 +1,38 @@
+/* 游戏资料库与皮肤优先级共用桌面编辑区。 */
+.game-record-editor {
+  container: game-record / inline-size;
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--desk-line);
+  border-radius: var(--radius-md);
+  background: var(--color-antd-bg-container);
+}
+.game-record-editor .form-cols-2 {
+  row-gap: var(--space-3);
+}
+.game-record-editor .form-field {
+  grid-template-columns: 88px minmax(0, 1fr);
+}
+.game-record-editor .form-field__label {
+  text-align: end;
+  font: var(--font-body-s);
+}
+.game-record-editor .form-field > :is(.ant-select, .ant-input-number) {
+  width: 100%;
+  min-width: 0;
+}
+.game-record-editor__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.game-record-editor__actions > .ant-space,
+.game-record-editor__buttons {
+  margin-inline-start: auto;
+}
+@container game-record (width < 520px) {
+  .game-record-editor .form-cols-2 { grid-template-columns: minmax(0, 1fr); }
+}

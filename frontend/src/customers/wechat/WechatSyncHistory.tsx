@@ -1,4 +1,5 @@
-import { DataTable, PermissionButton } from "@/shared/ui";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { DataTable, HelpHint, PermissionButton, StatusTag } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -6,11 +7,13 @@ import { wechatApi, type WechatSyncTask } from "../../shared/api/wechat.api";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 
 const PAGE_SIZE = 10;
+const countHelp = "提交数量包含重复同步；时间范围以本机实际读取为准。";
 const STATUS: Record<string, string> = { RUNNING: "处理中", PENDING: "待同步", COMPLETE: "已完成", PARTIAL: "部分未完成", FAILED: "失败" };
 const ERRORS: Record<string, string> = { ATTACHMENT_INCOMPLETE: "附件未完成", READ_FAILED: "读取失败", UPLOAD_FAILED: "上传失败", SYNC_FAILED: "同步失败" };
 const time = (seconds: number | null) => seconds === null ? "无消息" : new Date(seconds * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" });
 
 export function WechatSyncHistory({ employees, initiallyOpen = false }: { initiallyOpen?: boolean; employees: { id: number; display_name: string }[] }) {
+  const mobile = useH5Viewport();
   const [open, setOpen] = useState(initiallyOpen);
   const [page, setPage] = useState(0);
   const [tasks, setTasks] = useState<WechatSyncTask[] | null>(null);
@@ -30,12 +33,15 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
       key: `${task.id}-${item?.id ?? "empty"}`, task, owner, item,
     }));
   });
+  const controls = <Space wrap><PermissionButton permission="wechat.read" onClick={() => setOpen((value) => !value)}>{open ? "收起同步历史" : "查看同步历史"}</PermissionButton>
+      {open && <PermissionButton permission="wechat.read" loading={loading} onClick={() => void load()}>刷新同步历史</PermissionButton>}</Space>;
   return <section className="ui-stack wechat-task-history" aria-label="同步历史">
-    <Space wrap><PermissionButton permission="wechat.read" onClick={() => setOpen((value) => !value)}>{open ? "收起同步历史" : "查看同步历史"}</PermissionButton>
-      {open && <PermissionButton permission="wechat.read" loading={loading} onClick={() => void load()}>刷新同步历史</PermissionButton>}</Space>
+    {mobile ? controls : <div className="wechat-directory-title">
+      <strong>同步历史<HelpHint label="同步历史">{countHelp}</HelpHint></strong>{controls}
+    </div>}
     {open && <>
-      <Typography.Text type="secondary">提交数量包含重复同步；时间范围以本机实际读取为准。</Typography.Text>
-      {error && <Alert type="error" showIcon message={error} />}
+      {mobile && <Typography.Text type="secondary">{countHelp}</Typography.Text>}
+      {error && <Alert type="error" showIcon message={error} action={!mobile && <PermissionButton permission="wechat.read" onClick={() => void load()}>重试</PermissionButton>} />}
       {!error && <DataTable<(typeof rows)[number]>
         rows={rows} rowKey="key" loading={loading} emptyText="暂无同步任务。"
         page={1} pageSize={Math.max(1, rows.length)} total={rows.length} pagination={false}
@@ -57,10 +63,10 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
           </> : "暂无会话" },
           { key: "status", title: "同步状态", render: (_, { task, item }) => {
             const status = item?.status ?? task.status;
+            const tone = status === "COMPLETE" ? "success" : status === "FAILED" ? "danger" : status === "PARTIAL" ? "warning" : undefined;
             return <>
-              <Typography.Text type={status === "COMPLETE" ? "success" : status === "FAILED" ? "danger" : status === "PARTIAL" ? "warning" : undefined}>
-                {STATUS[status] ?? status}
-              </Typography.Text>
+              {mobile ? <Typography.Text type={tone}>{STATUS[status] ?? status}</Typography.Text>
+                : <StatusTag status={status} label={STATUS[status] ?? status} color={tone === "danger" ? "error" : tone ?? "processing"} />}
               {item?.error_code && <span> · {ERRORS[item.error_code] ?? item.error_code}</span>}
             </>;
           } },

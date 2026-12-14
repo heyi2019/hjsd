@@ -6,6 +6,16 @@
 .ui-datatable .ant-table-thead > tr > th {
   letter-spacing: 0.01em;
 }
+/* 横滚时固定列覆盖普通列。悬停与选中行都将半透明高亮叠在同一实色底上。 */
+:where(.page-content--desktop, .desktop-business-modal, .ant-modal-content:has(.desktop-overlay-icon), .ant-drawer-content:has(.desktop-overlay-icon))
+.ui-datatable .ant-table-tbody > tr > :is(.ant-table-cell-fix-left, .ant-table-cell-fix-right) {
+  --sticky-table-cell-base: var(--color-antd-bg-container);
+  background-color: var(--sticky-table-cell-base);
+}
+:where(.page-content--desktop, .desktop-business-modal, .ant-modal-content:has(.desktop-overlay-icon), .ant-drawer-content:has(.desktop-overlay-icon))
+.ui-datatable .ant-table-tbody > tr.ant-table-row-selected > :is(.ant-table-cell-fix-left, .ant-table-cell-fix-right) {
+  background: linear-gradient(var(--row-selected), var(--row-selected)), var(--sticky-table-cell-base) !important;
+}
 .ui-datatable .ant-pagination {
   margin-block: var(--space-4) var(--space-1) !important;
 }

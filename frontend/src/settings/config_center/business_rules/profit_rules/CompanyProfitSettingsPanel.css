@@ -31,3 +31,43 @@
   min-width: min(108px, 100%);
   max-width: 100%;
 }
+
+.settings-desktop .company-profit-settings__start-date {
+  background: var(--desk-fill);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+}
+.settings-desktop .company-profit-settings__start-date .ant-form-inline {
+  gap: var(--space-2);
+  align-items: center;
+}
+.settings-desktop .company-profit-settings__start-date .ant-form-item { margin: 0; }
+.settings-desktop .company-profit-settings .ant-list-item {
+  padding: var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+.settings-desktop .company-profit-settings .ant-list-item > div:first-child > div:first-child {
+  font-weight: 600;
+}
+.settings-desktop .company-profit-settings .muted {
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+  padding-top: var(--space-1);
+}
+.settings-desktop .company-profit-settings__form {
+  max-width: none;
+  padding: var(--space-4);
+  border: 1px solid var(--desk-line);
+  border-radius: var(--radius-md);
+  background: var(--desk-fill);
+}
+.settings-desktop .company-profit-settings__fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 186px), 1fr));
+  gap: var(--space-3);
+}
+.settings-desktop .company-profit-settings__fields .ant-form-item { margin: 0; }
+.settings-desktop .company-profit-settings__fields :is(.ant-select, .ant-picker) {
+  width: 100%;
+  min-width: 0;
+}
+.settings-desktop .company-profit-settings__actions { justify-content: end; }

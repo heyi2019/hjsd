@@ -1,0 +1,14 @@
+.named-template-picker {
+  container: named-template / inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.named-template-picker .form-cols-2 { row-gap: var(--space-3); }
+.named-template-picker .form-field__label { font: var(--font-body-s); }
+.named-template-picker .ant-select { width: 100%; min-width: 0; }
+.named-template-picker > .ant-space { justify-content: flex-end; }
+@container named-template (width < 520px) {
+  .named-template-picker .form-cols-2 { grid-template-columns: minmax(0, 1fr); }
+}

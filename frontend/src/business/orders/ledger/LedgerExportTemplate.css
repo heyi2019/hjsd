@@ -1,0 +1,37 @@
+.ledger-export {
+  & .ant-drawer-body > .ui-stack { gap: var(--space-3); }
+  & .ant-drawer-body .form-field__label { font: var(--font-body-s); }
+  & .ui-card-heading small {
+    margin-inline-start: var(--space-2);
+    color: var(--color-text-secondary);
+    font: var(--font-caption-2);
+  }
+  & .ledger-export__fields,
+  & .ledger-export__columns {
+    background: var(--color-antd-bg-container);
+    border: 1px solid var(--desk-line);
+    border-radius: var(--radius-md);
+  }
+  & .ledger-export__fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    padding: var(--space-3) var(--space-4);
+  }
+  & .ledger-export__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 80px;
+    gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-2) var(--space-4);
+    font: var(--font-body-s);
+  }
+  & .ledger-export__header {
+    background: var(--desk-fill);
+    font: var(--font-table-header);
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
+  & .ledger-export__row + .ledger-export__row { border-block-start: 1px solid var(--desk-line); }
+  & .ledger-export__row:focus-within { background: var(--desk-fill); }
+  & .ledger-export__row .ant-btn { width: var(--ui-control-height); padding: 0; }
+  & .ant-drawer-footer > .ant-space { display: flex; justify-content: flex-end; }
+}

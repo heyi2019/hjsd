@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useSession } from "../../../shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { type BusinessCenterEntryTab } from "../../businessCenter";
@@ -157,7 +158,12 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   } = actions;
 
   // —— 台账列定义域：15 列 + 移动端列编排（回调依赖注入）——
+  const editorRegion = useRef<HTMLDivElement>(null);
+  const { triggerId } = useInlineEditorFocus(mobile,
+    editingAccount && expandedOrderIds.length ? String(expandedOrderIds[0]) : null,
+    savingAccount || listLoading, editorRegion);
   const displayColumns = useInventoryColumns({
+    editTriggerId: triggerId,
     mobile, editingAccount, executionDetails, loadExecution,
     setSaleTarget: (value) => { actions.invalidatePendingActions(); setSaleTarget(value); },
     setConsignmentTarget: (value) => { actions.invalidatePendingActions(); setConsignmentTarget(value); },
@@ -214,6 +220,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       sortDesc,
     },
     detail: {
+      editorRegion,
       cancelInlineEdit,
       dropExecutionCache,
       editingAccount,

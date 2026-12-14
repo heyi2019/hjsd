@@ -1,4 +1,4 @@
-import { useInlineEditorFocus } from "../shared/useInlineEditorFocus";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Card, Checkbox, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useState } from "react";

@@ -2,6 +2,8 @@ import { Form, Space, Typography } from "antd";
 import type { FormInstance } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
+import { useRef } from "react";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import type { Rebate } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
@@ -28,6 +30,8 @@ type RebateDetailsProps = {
 
 export function RebateDetails({ mobile, rebates, employees, editTarget, editForm, editError, editSubmitting, configReady, formId, onSave, onStartEdit, onCancelEdit }: RebateDetailsProps) {
   const { can } = useSession();
+  const editRegion = useRef<HTMLElement>(null);
+  const { triggerId } = useInlineEditorFocus(mobile, editTarget ? String(editTarget.id) : null, editSubmitting, editRegion);
   const { arrange: arrangeRebateColumns } = useListViewColumns("REBATE_DETAIL");
   const rebateColumns: ColumnsType<Rebate> = [
     { title: "类型", dataIndex: "rebate_type", width: mobile ? 150 : 94, render: (value: string) => value === "BUY" ? "买号返点" : "卖号返点" },
@@ -50,6 +54,7 @@ export function RebateDetails({ mobile, rebates, employees, editTarget, editForm
         </Space>
       ) : (
         <Space><PermissionButton
+          id={triggerId(String(row.id))}
           permission="order.event.post"
           size="small"
           type={mobile ? "default" : "link"}
@@ -60,7 +65,7 @@ export function RebateDetails({ mobile, rebates, employees, editTarget, editForm
     },
   ];
   return (
-    <section className="inventory-rebate-details ui-stack" aria-label="返点明细">
+    <section ref={editRegion} className="inventory-rebate-details ui-stack" aria-label="返点明细">
       {mobile ? <Typography.Text strong>返点明细</Typography.Text> : <h2 className="business-registration-section__title">返点明细</h2>}
       <ErrorBanner error={editError} />
       <Form form={editForm} name={`rebate-edit-${formId}`} component={false} disabled={editSubmitting}>

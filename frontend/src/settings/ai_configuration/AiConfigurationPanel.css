@@ -23,3 +23,19 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 }
+
+.settings-desktop .ai-configuration-panel__form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 335px), 1fr));
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--desk-line);
+  border-radius: var(--radius-md);
+}
+.settings-desktop .ai-configuration-panel__form > .ant-form-item { margin: 0; }
+.settings-desktop .ai-configuration-panel__form .ant-form-item-label { flex: 0 0 88px; }
+.settings-desktop .ai-configuration-panel__form .ant-form-item-control { max-width: none; }
+.settings-desktop .ai-configuration-panel__form > .ant-space {
+  grid-column: 1 / -1;
+  justify-self: end;
+}

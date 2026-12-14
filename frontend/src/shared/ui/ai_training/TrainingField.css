@@ -1,0 +1,23 @@
+.ui-stack.training-desktop-editor {
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--desk-line, var(--color-border));
+  border-radius: var(--radius-md);
+  background: var(--desk-fill, var(--color-antd-bg-container));
+  overflow-wrap: anywhere;
+}
+.training-desktop-editor > label {
+  display: grid;
+  grid-template-columns: min(86px, 28%) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+.training-desktop-editor > label > span:first-child {
+  text-align: end;
+  font: var(--font-body-s);
+}
+.training-desktop-editor > label > :is(.ant-input, .ant-select) { width: 100%; min-width: 0; }
+.training-desktop-editor > label > .ant-typography-danger { grid-column: 2; }
+.training-desktop-editor > .ant-typography-secondary { font: var(--font-caption); }
+.training-desktop-editor > .ant-space { align-self: end; }

@@ -1,4 +1,4 @@
-import { CloseCircleOutlined, EditOutlined, FileAddOutlined, SwapOutlined } from "@ant-design/icons";
+import { CloseCircleOutlined, EditOutlined, FileAddOutlined, PlusOutlined, SwapOutlined } from "@ant-design/icons";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/H5PartyList";
@@ -74,7 +74,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     { title: "客户", dataIndex: "customer_display_name", render: (v: string, row) => v || row.customer_id || "待关联客户" },
     { title: "需求类型", dataIndex: "request_type", render: (v: string | null) => configurableLabel("LEAD_TYPE", v, REQUEST_TYPE_LABEL) },
     { title: "预算", dataIndex: "budget", align: "right", render: (v: string | null) => v ? <MoneyText value={v} /> : "-" },
-    { title: "目标", dataIndex: "target" },
+    { title: "目标", dataIndex: "target", className: "customer-lead-target" },
     { title: "状态", dataIndex: "status", render: (v: string, row) => (
       <>
         <StatusTag status={v} optionSet="LEAD_STATUS" label={row.pending_conversion ? (row.customer_id ? "待关联订单" : "待关联客户") : v === "OPEN" && !openStatusLabel ? "待跟进" : undefined} />
@@ -118,7 +118,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       filterClassName="customer-list-filters"
       activeFilterCount={Number(Boolean(createdPeriod))}
       createAction={
-        <PermissionButton permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</PermissionButton>
+        <PermissionButton icon={mobile ? undefined : <PlusOutlined aria-hidden />} permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</PermissionButton>
       }
       notices={
         <>

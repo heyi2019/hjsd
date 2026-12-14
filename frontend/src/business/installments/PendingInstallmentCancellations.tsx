@@ -1,5 +1,5 @@
 import { activePoolList } from "@/shared/lib/referenceOptions";
-import { Form, Popconfirm, Space, Typography } from "antd";
+import { Form, Space, Typography } from "antd";
 import { installmentsApi } from "../../shared/api/installments.api";
 import { poolsApi } from "../../shared/api/pools.api";
 import type { Installment } from "../../shared/api/types/installments";
@@ -9,7 +9,7 @@ import { useReferenceList } from "../../shared/hooks/useReferenceList";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { compareMoney } from "../../shared/lib/money";
 import type { Permission } from "../../shared/state/session";
-import { ErrorBanner, InlineError, MoneyInput, PermissionButton, Select } from "../../shared/ui";
+import { ConfirmButton, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { FieldConfigContext, FieldConfigStatus, useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -45,7 +45,7 @@ function PendingCancellationRow({ row, pending, permission, pools, loading, onSa
     <FieldConfigContext.Provider value={fields.config}><Form form={form} disabled={write.pending}
       initialValues={{ refund_amount: pending.refund_amount ?? undefined, refund_pool_id: pending.refund_pool_id ?? undefined, form_extra: pending.form_extra ?? {} }}>
       <FieldConfigStatus scope={pending.scope} ready={fields.ready} error={fields.error} retry={fields.retry} />
-      <Typography.Text>取消日期：{pending.cancelled_on}，已收款 ¥{row.paid_amount}</Typography.Text>
+      <Typography.Text>取消日期：{pending.cancelled_on}，已收款 ¥<MoneyText value={row.paid_amount} /></Typography.Text>
       <Space className="installment-pending-cancellation__fields" wrap>
         <Form.Item name="refund_amount" label="实际退款金额" rules={[
           { required: true, message: "请填写实际退款金额" },
@@ -57,9 +57,8 @@ function PendingCancellationRow({ row, pending, permission, pools, loading, onSa
             options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} />
         </CfgItem>
         <PermissionButton permission={permission} size="small" loading={write.pending} disabled={!fields.ready} onClick={() => void run("complete")}>补齐并完成取消</PermissionButton>
-        <Popconfirm title="取消这条待补退款资料？" onConfirm={() => run("discard")} disabled={write.pending}>
-          <PermissionButton permission={permission} size="small" disabled={write.pending}>撤销待补资料</PermissionButton>
-        </Popconfirm>
+        <ConfirmButton title="取消这条待补退款资料？" okText="确认撤销" onConfirm={() => run("discard")}
+          permission={permission} size="small" disabled={write.pending} danger>撤销待补资料</ConfirmButton>
       </Space>
       {fields.ready && <CustomFieldSections testIdSuffix={`pending-cancellation-${pending.id}`} />}
     </Form></FieldConfigContext.Provider>

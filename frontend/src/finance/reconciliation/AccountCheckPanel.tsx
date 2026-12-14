@@ -1,11 +1,13 @@
-import { Card, Collapse, Descriptions, Flex } from "antd";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { ReloadOutlined } from "@ant-design/icons";
+import { Card, Collapse, Descriptions, Empty, Flex, Skeleton } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { reconciliationsApi } from "../../shared/api/reconciliations.api";
 import type { AccountCheckResult } from "../../shared/api/types/finance";
 import { isDecimalString } from "../../shared/lib/money";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
-import { ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
+import { ErrorBanner, HelpHint, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 
 const fields = [
   ["opening", "期初余额"], ["inflow", "流入"], ["outflow", "流出"],
@@ -13,7 +15,10 @@ const fields = [
   ["calculated_balance", "推算余额"], ["system_balance", "系统余额"], ["difference", "差额"],
 ] as const;
 
+const explanation = "仅核对系统内流水与余额。实际余额有差异时，可在新增对账中校准。";
+
 export function AccountCheckPanel({ active }: { active: boolean }) {
+  const mobile = useH5Viewport();
   const request = useRecoverableQuery(active);
   const [data, setData] = useState<AccountCheckResult>();
   const [error, setError] = useState<NormalizedError | null>(null);
@@ -36,24 +41,37 @@ export function AccountCheckPanel({ active }: { active: boolean }) {
   }, [request]);
   useEffect(() => { if (active) void reload(); }, [active, reload]);
   const loading = !active || (!data && !error);
-  return <Card className="account-check-panel" title="账户自动核对" size="small" extra={<PermissionButton permission="finance.read" loading={loading} onClick={reload}>重新核对</PermissionButton>}>
+  const period = active && data && `${data.start} 至 ${data.as_of}`;
+  const heading = <div className="account-check__heading">
+    <h2 className="ui-card-heading" aria-label="账户自动核对">账户自动核对<HelpHint label="账户自动核对">{explanation}</HelpHint></h2>
+    {period && <span>{period}</span>}
+  </div>;
+  return <Card className={mobile ? "account-check-panel" : "account-check-panel glass"}
+    title={mobile ? "账户自动核对" : heading} size="small"
+    extra={<PermissionButton permission="finance.read" icon={mobile ? undefined : <ReloadOutlined aria-hidden />} loading={loading} onClick={reload}>重新核对</PermissionButton>}>
     <ErrorBanner error={error} />
-    {active && data && <Flex vertical gap="small">
-      <p className="muted">{data.start} 至 {data.as_of} · 仅核对系统内流水与余额。实际余额有差异时，可在新增对账中校准。</p>
-      {data.items.length === 0 ? "暂无可见账户" : <Collapse items={data.items.map(row => ({
-        key: String(row.pool_id),
-        label: <Flex align="center" wrap gap="small">
-          <strong>{row.pool_name}</strong>
-          <MoneyText value={row.system_balance} />
-          <StatusTag status={row.matched ? "MATCHED" : "OPEN"} color={row.matched ? "success" : "warning"} label={row.matched ? "账内一致" : "需核查"} />
-          <span className="muted">{row.flow_count} 笔流水</span>
-        </Flex>,
-        children: <>
-          <Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }} items={fields.map(([key, label]) =>
-            ({ key, label, children: <MoneyText value={row[key]} /> }))} />
-          {row.invalid_transfer_flows.length > 0 && <p>划转配对异常：{row.invalid_transfer_flows.join("、")}</p>}
-        </>,
-      }))} />}
+    {!mobile && loading && <Skeleton active title={false} paragraph={{ rows: 3 }} />}
+    {active && data && <Flex vertical gap={mobile ? "small" : 0}>
+      {mobile && <p className="muted">{period} · {explanation}</p>}
+      {data.items.length === 0 ? (mobile ? "暂无可见账户" : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可见账户" />) : <>
+        {!mobile && <div className="account-check__columns" aria-hidden="true">
+          <span>资金账户</span><span>系统余额（元）</span><span>核对状态</span><span>流水笔数</span>
+        </div>}
+        <Collapse items={data.items.map(row => ({
+          key: String(row.pool_id),
+          label: <Flex className="account-check__row" align="center" wrap gap="small">
+            <strong>{row.pool_name}</strong>
+            <MoneyText value={row.system_balance} />
+            <StatusTag status={row.matched ? "MATCHED" : "OPEN"} color={row.matched ? "success" : "warning"} label={row.matched ? "账内一致" : "需核查"} />
+            <span className="muted">{row.flow_count} 笔流水</span>
+          </Flex>,
+          children: <>
+            <Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }} items={fields.map(([key, label]) =>
+              ({ key, label, children: <MoneyText value={row[key]} /> }))} />
+            {row.invalid_transfer_flows.length > 0 && <p className="account-check__warning">划转配对异常：{row.invalid_transfer_flows.join("、")}</p>}
+          </>,
+        }))} />
+      </>}
     </Flex>}
   </Card>;
 }

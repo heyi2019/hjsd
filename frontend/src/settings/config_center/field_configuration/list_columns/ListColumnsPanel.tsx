@@ -17,7 +17,8 @@
 import { Checkbox, Space, Typography } from "antd";
 import { useSession } from "@/shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import type { ColumnsType } from "antd/es/table";
 import type { ListColumnConfig } from "../../../../shared/api/types/forms";
 import {
@@ -52,6 +53,10 @@ export function ListColumnsPanel() {
     reloadPanel, switchScope, toggle, setFixed, move, showAll,
     batchSetVisible, resetAll, openAdd, removeCustom,
   } = controller;
+  // 保存视图后编辑器会按最新配置重建，入口和焦点状态留在父面板。
+  const preferences = useRef<HTMLDivElement>(null);
+  const [editingView, setEditingView] = useState(false);
+  const { triggerId } = useInlineEditorFocus(mobile, editingView ? "preferences" : null, loading || saving, preferences);
 
   const columns: ColumnsType<ListColumnConfig> = [
     {
@@ -244,9 +249,10 @@ export function ListColumnsPanel() {
       </div>
 
       {activeScope && <PermissionGate permission="field-definition.manage">
-        <ListViewEditor key={JSON.stringify([activeScope, scopes.find((item) => item.code === activeScope)?.view, rows.map((row) => row.key).sort()])} scope={activeScope} columns={rows}
+        <div ref={preferences}><ListViewEditor key={JSON.stringify([activeScope, scopes.find((item) => item.code === activeScope)?.view, rows.map((row) => row.key).sort()])} scope={activeScope} columns={rows}
+          triggerId={triggerId("preferences")} onEditing={setEditingView}
           saved={scopes.find((item) => item.code === activeScope)?.view} disabled={loading || saving}
-          saving={saving} onSave={controller.saveView} />
+          saving={saving} onSave={controller.saveView} /></div>
       </PermissionGate>}
       <div className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>

@@ -584,6 +584,13 @@
     }
   }
 
+  /* 标签和输入间已有 8px 网格间距，避免再叠加通用表单的右内边距。 */
+  &.order-cancellation-modal .business-registration-section__fields,
+  & .inventory-sale-cashflow {
+    & .ant-form-item-label { padding-inline-end: 0 !important; }
+    & .ant-form-item-label > label::after { margin-inline: 0; }
+  }
+
   & .custom-field-section {
     --custom-columns: min(var(--available-columns), var(--configured-columns, 4));
     grid-template-columns: repeat(var(--custom-columns), minmax(0, 1fr));

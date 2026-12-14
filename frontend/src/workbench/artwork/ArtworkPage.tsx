@@ -1,8 +1,8 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { ArrowLeftOutlined, PictureOutlined, FileTextOutlined, BookOutlined, AppstoreOutlined, CloudOutlined, DesktopOutlined } from "@ant-design/icons";
-import { Select } from "@/shared/ui";
+import { PictureOutlined, FileTextOutlined, BookOutlined, AppstoreOutlined, CloudOutlined, DesktopOutlined } from "@ant-design/icons";
+import { PermissionButton, Select } from "@/shared/ui";
 import { useState } from "react";
-import { Alert, Card, Empty, Pagination, Segmented, Spin, Tabs } from "antd";
+import { Alert, Card, Empty, Pagination, Segmented, Skeleton, Spin, Tabs } from "antd";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "@/shared/state/session";
 import { type Library, type Runtime } from "@/shared/api/artwork.api";
@@ -68,7 +68,7 @@ function Page() {
       onChange={value => navigate(section + "?input=" + value, { replace: true })} />}
   </>;
   return <section className="art-page ui-stack">
-    <Link to={id ? route(tab) + search : "/workbench"}>{mobile || id ? "‹ " : <ArrowLeftOutlined aria-hidden />}返回{!id ? "工作台" : learning ? "学习库" : "作品库"}</Link>
+    <Link to={id ? route(tab) + search : "/workbench"}>‹ 返回{!id ? "工作台" : learning ? "学习库" : "作品库"}</Link>
     <Tabs activeKey={describe ? "describe" : ""} items={tabs} onChange={key => navigate(key ? base + "/describe" : base)} />
     {runtime.error && <Alert type="error" message={runtime.error} />}
     {!id && (mobile ? navigation : <div className="art-navigation">{navigation}</div>)}
@@ -96,7 +96,8 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
   const status = query.get("status") ?? "";
   const page = Math.max(1, Number(query.get("page")) || 1);
   const path = learning ? "samples?" : describe ? "jobs?kind=DESCRIBE&" : "jobs?kind=GENERATE&";
-  const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * 24}`, refresh, true);
+  const [retry, setRetry] = useState(0);
+  const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * 24}`, refresh + retry, true);
   const change = (value: string, index = 1) => navigate(pathname + "?" + new URLSearchParams({ status: value, page: String(index) }));
   const mobile = useH5Viewport();
   const filter = <Select className="ui-toolbar-select" aria-label="状态筛选" value={status} onChange={value => change(value)} options={[
@@ -109,8 +110,12 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
       <strong>{learning ? "学习样图" : describe ? "描述作品" : "作图作品"}</strong>
       {data && <span>共 {data.total} 项</span>}{filter}
     </div>}
-    {error ? <Alert type="error" message={error} /> : !data ? <Spin /> : <>
-      {!data.items.length && <Empty description={learning ? "暂无匹配的学习样图" : describe ? "暂无匹配的描述" : "暂无匹配的作品"} />}
+    {error ? <Alert type="error" message={error} action={!mobile && <PermissionButton permission="artwork.use" onClick={() => setRetry(n => n + 1)}>重新加载</PermissionButton>} />
+      : !data ? (mobile ? <Spin /> : <Skeleton active title={false} paragraph={{ rows: 3 }} />) : <>
+      {!data.items.length && <Empty image={mobile ? undefined : Empty.PRESENTED_IMAGE_SIMPLE}
+        description={learning ? "暂无匹配的学习样图" : describe ? "暂无匹配的描述" : "暂无匹配的作品"}>
+        {!mobile && (status || page > 1) && <PermissionButton permission="artwork.use" onClick={() => change("", 1)}>{status ? "清空筛选" : "返回第一页"}</PermissionButton>}
+      </Empty>}
       <div className="art-gallery">{data.items.map(item => <Link key={item.id} to={pathname + "/" + item.id + search}>
         {describe ? <>
           <strong>{item.preview_id ? "图片提炼" : "文字转描述"} · #{item.id}</strong>

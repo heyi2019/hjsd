@@ -42,6 +42,7 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
   const { gameLabel, channelLabel } = useGameReferences();
   const [title, heading, help, metrics] = descriptions[dimension];
   const { arrange } = useListViewColumns(`RPT_ANALYSIS_${dimension.toUpperCase()}`, !mobile);
+  const inventory = dimension === "stock" || dimension === "age";
   const label = (row: AnalysisRow) => {
     if (dimension === "stock" || dimension === "game") return gameLabel(row.name);
     if (dimension === "channel") return channelLabel(row.name);
@@ -49,21 +50,27 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
     return row.kind ? row.name + " / " + (ORDER_TYPE_LABEL[row.kind] ?? row.kind) : row.name;
   };
   const money = (title: string, key: "profit" | "cost" | "income" | "average") => ({
-    title, key, dataIndex: key, align: "right" as const, render: (value: string) => <MoneyText value={value} tone={mobile && (key === "profit" || key === "average") ? "auto" : "plain"} strong={mobile && key === "profit"} />,
+    title, key, dataIndex: key, align: "right" as const,
+    render: (value: string | null) => <MoneyText value={value}
+      tone={key === "profit" || (mobile && key === "average") ? "auto" : "plain"}
+      strong={key === "profit" || (!mobile && inventory && key === "cost")} />,
   });
+  const numericAlign = mobile ? undefined : "right";
   const columns: ColumnsType<AnalysisRow> = [
-    { title: heading, dataIndex: "name", key: "name", render: (_, row) => label(row) },
+    { title: heading, dataIndex: "name", key: "name", render: (_, row, index) => mobile ? label(row) :
+      <span className="analysis-label">{dimension === "ranking" && <span className="analysis-rank">{index + 1}</span>}{label(row)}</span> },
   ];
   for (const [key, caption] of metrics) {
     if (key === "rate") {
-      columns.push({ title: caption, key, dataIndex: key, render: (v: string | null) => v == null ? "—" : v + "%" });
+      columns.push({ title: caption, key, dataIndex: key, align: numericAlign, render: (v: string | null) => v == null ? "—" : v + "%" });
     } else if (key === "count" || key === "days" || key === "overdue" || key === "losses") {
-      columns.push({ title: caption, key, dataIndex: key });
+      columns.push({ title: caption, key, dataIndex: key, align: numericAlign });
     } else {
       columns.push(money(caption, key));
     }
   }
   return <ListPanelCard desktopLayout="report" title={title} help={mobile ? undefined : help}
+    titleExtra={!mobile && data && <span className="desk-count">共 {data.length} {dimension === "ranking" ? "人" : "项"}</span>}
     primaryControl={mobile ? <>{picker}<HelpHint label={title}>{help}</HelpHint></> : picker}
     exportAction={can("report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} params={mobile ? params : { ...params, desktop_columns: true }} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>

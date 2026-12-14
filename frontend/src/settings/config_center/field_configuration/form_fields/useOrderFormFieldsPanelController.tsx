@@ -1,4 +1,4 @@
-import { useInlineEditorFocus } from "@/settings/shared/useInlineEditorFocus";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";

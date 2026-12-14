@@ -3,7 +3,7 @@ import { artworkRead } from "@/shared/api/artwork.api";
 import { normalizeError } from "@/shared/api/client";
 
 export function useArtworkData<T>(path: string, refresh = 0, poll = false) {
-  const [data, setData] = useState<{ path: string; value: T }>();
+  const [data, setData] = useState<{ path: string; value: T; refresh: number }>();
   const [error, setError] = useState("");
   useEffect(() => {
     let request: AbortController | undefined;
@@ -17,7 +17,7 @@ export function useArtworkData<T>(path: string, refresh = 0, poll = false) {
       try {
         const value = await artworkRead<T>(path, controller.signal);
         if (controller.signal.aborted) return;
-        setData({ path, value });
+        setData({ path, value, refresh });
         setError("");
       } catch (reason) {
         if (controller.signal.aborted) return;
@@ -34,5 +34,5 @@ export function useArtworkData<T>(path: string, refresh = 0, poll = false) {
       window.clearTimeout(timer);
     };
   }, [path, refresh, poll]);
-  return { data: data?.path === path ? data.value : undefined, error };
+  return { data: data?.path === path ? data.value : undefined, error, refreshing: data?.path === path && data.refresh !== refresh };
 }

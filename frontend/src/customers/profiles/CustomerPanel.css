@@ -17,12 +17,10 @@
   line-height: 36px;
   text-align: center;
   font-weight: 600;
-  color: var(--color-primary);
-  background: color-mix(in srgb,currentColor 13%,transparent);
 }
-.profile-avatar[data-tone="1"] { color: #9560df; }
-.profile-avatar[data-tone="2"] { color: #d8751e; }
-.profile-avatar[data-tone="3"] { color: #079c99; }
+.profile-avatar[data-tone="1"] { --avatar: var(--desk-accent); }
+.profile-avatar[data-tone="2"] { --avatar: var(--desk-amber); }
+.profile-avatar[data-tone="3"] { --avatar: var(--desk-mint); }
 .profile-status .ant-tag { border: none; border-radius: 20px; padding: 2px 10px; font-size: var(--fs-footnote); }
 .profile-status .ant-tag::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; background: currentColor; border-radius: 50%; }
 .profile-list button[aria-label="更多客户操作"] { background: var(--brand-soft); border: none; width: 36px; }

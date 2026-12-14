@@ -1,7 +1,8 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { HelpHint, Select, PermissionButton, DataTable } from "@/shared/ui";
 import { Alert, Input, Space, Typography } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import type { CustomerOption } from "../../shared/api/customers.api";
 import type { OptionItem } from "../../shared/api/types/common";
@@ -18,6 +19,8 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   conversationId: number; canManage: boolean; canReadCustomers: boolean; customerIds: number[]; initialCustomerId?: number;
   customers: CustomerOption[]; statuses: OptionItem[] | null; statusesError: string; onReloadStatuses: () => void; onPendingChange: (pending: boolean) => void; onSaved: () => void;
 }) {
+  const mobile = useH5Viewport();
+  const fieldId = useId();
   const [customerId, setCustomerId] = useState<number | null>(() => canReadCustomers && initialCustomerId !== undefined && customerIds.includes(initialCustomerId) ? initialCustomerId : null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -88,9 +91,10 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   };
   const currentStatus = history?.current_status_label ?? history?.current_status_code ?? "未设置";
   const changed = status !== KEEP && (status === CLEAR ? null : status) !== (history?.current_status_code ?? null);
-  return <section aria-label="人工跟进" className="ui-stack">
+  return <section aria-label="人工跟进" className={mobile ? "ui-stack" : "ui-stack wechat-followup"}>
     <Space><Typography.Text strong>人工跟进</Typography.Text><HelpHint label="人工跟进">人工记录与 AI 建议分开保存；群内各客户单独跟进。</HelpHint></Space>
-    {canReadCustomers && customerIds.length > 0 ? <Select aria-label="跟进对象" value={customerId ?? "conversation"} disabled={action.pending} onChange={updateScope} options={[
+    {!mobile && <label htmlFor={canReadCustomers && customerIds.length ? fieldId + "-target" : undefined}>跟进对象</label>}
+    {canReadCustomers && customerIds.length > 0 ? <Select id={fieldId + "-target"} aria-label="跟进对象" value={customerId ?? "conversation"} disabled={action.pending} onChange={updateScope} options={[
       { value: "conversation", label: "会话整体 / 待关联" },
       ...customerIds.map((id) => { const customer = customers.find((item) => item.id === id); return { value: id, label: customer ? `${customer.customer_no} ${customer.display_name}` : `客户 #${id}` }; }),
     ]} /> : <Typography.Text>会话整体 / 待关联</Typography.Text>}
@@ -99,13 +103,15 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load(page)}>重新加载跟进记录</PermissionButton>} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} action={<PermissionButton permission="wechat.read" onClick={() => void load(page)}>刷新记录</PermissionButton>} />}
     <Typography.Text>当前人工状态：{history ? currentStatus : error ? "暂不可用" : "加载中"}</Typography.Text>
-    {canManage && <div className="ui-stack">
-      <Select aria-label="更改跟进状态" value={status} disabled={!history || !statuses || loading || action.pending} onChange={(value) => { draft.reset(); setStatus(String(value)); }} options={[
+    {canManage && <div className="ui-stack wechat-followup__editor">
+      {!mobile && <label htmlFor={fieldId + "-status"}>更改状态</label>}
+      <Select id={fieldId + "-status"} aria-label="更改跟进状态" value={status} disabled={!history || !statuses || loading || action.pending} onChange={(value) => { draft.reset(); setStatus(String(value)); }} options={[
         { value: KEEP, label: "保持当前状态" }, { value: CLEAR, label: "清空状态" },
         ...(statuses ?? []).filter((item) => !item.disabled).map((item) => ({ value: item.value, label: item.label })),
       ]} />
       {unavailableStatus && statuses && <Alert type="warning" showIcon message="所选跟进状态已不可用，请重新选择" />}
-      <Input.TextArea aria-label="跟进内容" value={note} maxLength={2000} disabled={!history || loading || action.pending} onChange={(event) => { draft.reset(); setNote(event.target.value); }} placeholder="记录沟通结果或下一步" />
+      {!mobile && <label htmlFor={fieldId + "-note"}>跟进内容</label>}
+      <Input.TextArea id={fieldId + "-note"} aria-label="跟进内容" value={note} maxLength={2000} disabled={!history || loading || action.pending} onChange={(event) => { draft.reset(); setNote(event.target.value); }} placeholder="记录沟通结果或下一步" />
       <PermissionButton permission="wechat.manage" type="primary" loading={action.pending} disabled={!history || loading || unavailableStatus || (!note.trim() && !changed)} onClick={() => void save()}>添加跟进</PermissionButton>
     </div>}
     <DataTable<WechatFollowup> rowKey="id" rows={history?.items ?? []} loading={loading} page={page} pageSize={pageSize} total={history?.total ?? 0}

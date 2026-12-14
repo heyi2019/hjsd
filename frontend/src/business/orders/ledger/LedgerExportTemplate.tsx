@@ -1,12 +1,14 @@
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
-import { ExportOutlined } from "@ant-design/icons";
+import { ArrowDownOutlined, ArrowUpOutlined, ExportOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Checkbox, Drawer, Input, Space, Typography } from "antd";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { NamedTemplatePicker } from "../../../shared/forms/NamedTemplatePicker";
 import { useSession } from "../../../shared/state/session";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
-import { PermissionButton } from "../../../shared/ui";
+import { FormField, PermissionButton } from "../../../shared/ui";
+import "./LedgerExportTemplate.css";
 
 type Preset = { filename: string; fields: { key: string; label: string }[] };
 
@@ -14,9 +16,11 @@ export function LedgerExportTemplate({ close, pending, download }: {
   close: () => void; pending: boolean; download?: (preset: Preset) => Promise<string | undefined>;
 }) {
   const { dataOwnerKey } = useSession();
+  const mobile = useH5Viewport();
+  const editor = useRef<HTMLDivElement>(null);
   const session = useRequestSession(dataOwnerKey);
-  const { columns, ready } = useListViewColumns("LEDGER");
-  const available = (columns ?? []).filter(col => col.is_visible && col.key !== "actions")
+  const { columns: ledgerColumns, ready } = useListViewColumns("LEDGER");
+  const available = (ledgerColumns ?? []).filter(col => col.is_visible && col.key !== "actions")
     .sort((a, b) => a.sort_order - b.sort_order).map(({ key, label }) => ({ key, label }));
   const [draft, setDraft] = useState<Preset | null>(null);
   const [error, setError] = useState("");
@@ -37,7 +41,25 @@ export function LedgerExportTemplate({ close, pending, download }: {
     [next[index], next[index + delta]] = [next[index + delta], next[index]];
     change(next);
   };
+  const filename = <Input prefix={mobile ? "文件名前缀" : undefined} aria-label="文件名前缀" disabled={pending} value={preset.filename}
+    maxLength={60} onChange={e => { setDraft({ ...preset, filename: e.target.value }); setError(""); }} />;
+  const columnEditors = fields.map((field, index) => {
+    const original = available.find(item => item.key === field.key)?.label ?? "失效列";
+    const input = <Input disabled={pending} prefix={mobile ? original : undefined} aria-label={original + "导出列名"} maxLength={64} value={field.label}
+      onChange={e => change(fields.map(item => item.key === field.key ? { ...item, label: e.target.value } : item))} />;
+    const arrows = [-1, 1].map(delta => <PermissionButton key={delta} permission="report.export"
+      disabled={pending || !fields[index + delta]} aria-label={(delta < 0 ? "上移" : "下移") + original}
+      onClick={() => move(index, delta)}>{mobile ? (delta < 0 ? "↑" : "↓") : (delta < 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />)}</PermissionButton>);
+    return mobile ? <Space key={field.key} wrap>{input}{arrows}</Space> :
+      <div key={field.key} className="ledger-export__row"><span>{original}</span>{input}<Space>{arrows}</Space></div>;
+  });
   return <Drawer title={<OverlayTitle icon={<ExportOutlined />}>自定义导出模板（CSV）</OverlayTitle>} open width={620} onClose={close} closable={!pending}
+    rootClassName={mobile ? undefined : "desktop-center ledger-export"}
+    afterOpenChange={open => {
+      if (open && !mobile && document.activeElement === editor.current?.closest(".ant-drawer")) {
+        editor.current?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
+      }
+    }}
     maskClosable={!pending} keyboard={!pending} footer={<Space wrap>
       <PermissionButton permission="report.export" disabled={pending || !ready} onClick={() => change(available)}>全选</PermissionButton>
       <PermissionButton permission="report.export" disabled={pending} onClick={() => change([])}>清空选择</PermissionButton>
@@ -52,27 +74,22 @@ export function LedgerExportTemplate({ close, pending, download }: {
           else close();
         }}>导出所选列（{fields.length}）</PermissionButton>}
     </Space>}>
-    <div className="ui-stack">
+    <div className="ui-stack" ref={editor}>
+      {!mobile && <h2 className="ui-card-heading">模板设置</h2>}
       <Typography.Text type="secondary">{download ? "使用当前筛选和台账可见列。文件名自动追加日期，完整回流请用原导出菜单。" : "保存后可在订单台账导出菜单中载入模板。"}</Typography.Text>
       <NamedTemplatePicker kind="导出" validate={validate} value={preset} disabled={pending || !ready}
         apply={value => { setDraft(value); setError(""); }} />
-      <Input prefix="文件名前缀" aria-label="文件名前缀" disabled={pending} value={preset.filename}
-        maxLength={60} onChange={e => setDraft({ ...preset, filename: e.target.value })} />
+      {mobile ? filename : <FormField label="文件名前缀">{filename}</FormField>}
       {!ready && <Alert type="info" message="尚未获取台账列配置，请稍后重试。" />}
       {error && <Alert type="error" message={error} />}
-      <Space wrap>{available.map(item => <Checkbox key={item.key} disabled={pending}
+      {!mobile && <h2 className="ui-card-heading">导出字段 <small>已选 {fields.length} / {available.length}</small></h2>}
+      <Space className={mobile ? undefined : "ledger-export__fields"} wrap>{available.map(item => <Checkbox key={item.key} disabled={pending}
         checked={fields.some(field => field.key === item.key)}
         onChange={e => change(e.target.checked ? [...fields, item] : fields.filter(field => field.key !== item.key))}>{item.label}</Checkbox>)}</Space>
-      {fields.map((field, index) => {
-        const original = available.find(item => item.key === field.key)?.label ?? "失效列";
-        return <Space key={field.key} wrap>
-          <Input disabled={pending} prefix={original} aria-label={original + "导出列名"} maxLength={64} value={field.label}
-            onChange={e => change(fields.map(item => item.key === field.key ? { ...item, label: e.target.value } : item))} />
-          {[-1, 1].map(delta => <PermissionButton key={delta} permission="report.export"
-            disabled={pending || !fields[index + delta]} aria-label={(delta < 0 ? "上移" : "下移") + original}
-            onClick={() => move(index, delta)}>{delta < 0 ? "↑" : "↓"}</PermissionButton>)}
-        </Space>;
-      })}
+      {mobile ? columnEditors : fields.length > 0 && <section className="ledger-export__columns">
+        <div className="ledger-export__row ledger-export__header"><span>系统字段</span><span>导出列名</span><span>调整顺序</span></div>
+        {columnEditors}
+      </section>}
     </div>
   </Drawer>;
 }

@@ -74,7 +74,7 @@
   background: var(--color-primary);
   margin-right: 9px;
 }
-.page-content--desktop .art-page :is(small,.art-runtime,.art-field-heading span,.art-gallery-heading span) {
+.page-content--desktop .art-page :is(small,.art-runtime,.art-field-heading span,.art-gallery-heading > span,.art-detail > h2 span) {
   font: var(--font-caption);
   color: var(--color-text-secondary);
 }
@@ -132,7 +132,42 @@
   border-color: var(--color-border);
   box-shadow: var(--shadow-soft);
 }
-.page-content--desktop .art-page .art-gallery > a:hover { border-color: var(--color-primary); }
+.page-content--desktop .art-page .art-gallery > a:is(:hover,:focus-visible) { border-color: var(--color-primary); }
+.page-content--desktop .art-page .art-gallery-heading .ant-select { font: var(--font-body-s); }
+.page-content--desktop .art-detail {
+  padding: var(--space-5);
+  background: var(--color-antd-bg-container);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-soft);
+}
+.page-content--desktop .art-detail > :is(h2,h3) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font: var(--font-card-title);
+}
+.page-content--desktop .art-detail > :is(h2,h3)::before {
+  content: "";
+  height: var(--space-4);
+  width: var(--space-1);
+  border-radius: var(--space-1);
+  background: var(--color-primary);
+}
+.page-content--desktop .art-detail > details {
+  background: var(--soft);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+}
+.page-content--desktop .art-detail > details[open] > summary { margin-bottom: var(--space-3); }
+.page-content--desktop .art-page .art-detail > .ant-btn,
+.page-content--desktop .art-page :is(.art-compose,.art-input-panel) .ui-stack > .ant-btn-primary,
+.page-content--desktop .art-page .ui-stack:has(> .art-training-pair) > .ant-btn {
+  align-self: flex-end;
+  min-width: 144px;
+}
 .art-text-input .art-picker { color: var(--color-primary-text); background: var(--brand-soft); }
 .art-text-input .art-picker .anticon { margin-right: 6px; }
 .art-text-input details { padding: 13px 16px; border-radius: 10px; background: var(--soft); font: var(--font-body-s); }

@@ -71,3 +71,17 @@
 .settings-desktop .list-columns__batch { margin-inline-start: auto; }
 .settings-desktop .list-columns__toolbar :is(.ant-btn, .ant-select-selector) { border-radius: var(--space-px9); }
 .settings-desktop .list-columns__toolbar .ant-select { flex: 0 0 var(--toolbar-long); max-width: 100%; }
+.settings-desktop .list-view-editor .list-columns__toolbar > label {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+.settings-desktop .list-view-editor .list-columns__toolbar .ant-select { min-width: 0; }
+.settings-desktop .list-view-editor .list-columns__toolbar:empty { display: none; }
+.settings-desktop .list-view-editor .list-columns__toolbar:last-child {
+  justify-content: end;
+  padding: 0;
+  background: none;
+}

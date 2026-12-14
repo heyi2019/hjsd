@@ -220,7 +220,13 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     { title: "应付实发", dataIndex: "payable", ...moneyCell },
     { title: "已发", dataIndex: "paid", ...moneyCell },
     { title: "待发", dataIndex: "remaining", ...moneyCell },
-    { title: "状态", dataIndex: "status", render: (value: PayrollRow["status"], row) => row.placeholder ? "未登记" : row.pending_orders.length ? "分润待处理" : STATUS[value] },
+    { title: "状态", dataIndex: "status", render: (value: PayrollRow["status"], row) => {
+      const label = row.placeholder ? "未登记" : row.pending_orders.length ? "分润待处理" : STATUS[value];
+      if (mobile) return label;
+      const color = row.placeholder ? "default" : row.pending_orders.length ? "warning"
+        : value === "PAID" ? "success" : value === "PARTIAL" || value === "UNPAID" ? "processing" : "default";
+      return <StatusTag status={value} color={color} label={label} />;
+    } },
     { title: "操作", key: "actions", fixed: mobile ? "right" : undefined, width: 250, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap>
       {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
       {Number(row.payable) > 0 && Number(row.remaining) > 0 && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean(row.pending_orders.length || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
@@ -232,14 +238,14 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const employeeNotice = <ErrorBanner error={employeeError ? { ...employeeError, message: "员工名单加载失败" } : null}
     onRetry={() => void reloadFresh().catch(() => undefined)} retrying={employeesLoading} />;
   return <section className="payroll-panel">
-    <h2 className="ui-page-header__title payroll-panel__title" aria-label="工资发放">工资发放<HelpHint label="工资发放">{payday ? `每月 ${payday} 日发放上期工资；当月没有该日期时按月末提醒。` : "尚未设置发薪日。"} 按系统业务期次核算；发放金额填写员工实得金额，系统不会自动转账。</HelpHint></h2>
+    <h2 className={mobile ? "ui-page-header__title payroll-panel__title" : "ui-card-heading payroll-panel__title"} aria-label="工资发放">工资发放<HelpHint label="工资发放">{payday ? `每月 ${payday} 日发放上期工资；当月没有该日期时按月末提醒。` : "尚未设置发薪日。"} 按系统业务期次核算；发放金额填写员工实得金额，系统不会自动转账。</HelpHint></h2>
     <Space wrap className="ui-filter-bar payroll-toolbar">
       <DateField value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
       <span className="payroll-period">{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
       <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
       <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
       <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod(dayjs().format("YYYY-MM-DD"))}>本期</PermissionButton>
-      <PermissionButton permission="payroll.manage" disabled={!month || actionsBlocked} onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
+      <PermissionButton className="payroll-register" type={mobile ? "default" : "primary"} permission="payroll.manage" disabled={!month || actionsBlocked} onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
       <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
       <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
     </Space>
@@ -303,9 +309,13 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       </div> }} />
     <section className="payroll-projects">
       <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
-      <Space wrap>{projects.map(project => <span key={project.id}>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}） <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton></span>)}</Space>
+      {!mobile && !loading && !error && projects.length === 0 && <Typography.Text type="secondary">暂无工资项目</Typography.Text>}
+      <Space wrap>{projects.map(project => <span key={project.id} className="payroll-project">
+        <span>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}）</span> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton>{" "}
+        <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton>
+      </span>)}</Space>
     </section>
-    <BusinessRegistrationModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
+    <BusinessRegistrationModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: projectEdit ? "编辑工资项目" : "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
       desktopPresentation={{
         icon: {
           item: <DollarCircleOutlined aria-hidden />,

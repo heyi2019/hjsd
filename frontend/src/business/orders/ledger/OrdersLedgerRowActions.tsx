@@ -9,6 +9,7 @@ import { H5OrderActions, type OrderRowAction } from "@h5/business/shared/H5Order
 import { authorizedOrderOperationItems, orderOperationMenuItems } from "../../shared/operations/menu";
 
 export type LedgerActionContext = {
+  editTriggerId?: (key: string) => string | undefined;
   ledgerDetails: Record<number, AccountExecutionDetail>;
   loadLedgerDetail: (order: Pick<Order, "id" | "account_id">, force?: boolean) => Promise<void>;
   openLedgerEditor: (order: Order) => void;
@@ -112,7 +113,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
           onClick: ({ domEvent }) => domEvent.stopPropagation(),
         }}
       >
-        <button type="button" className="ledger-more-action" aria-haspopup="menu">更多<DownOutlined aria-hidden /></button>
+        <button id={context.editTriggerId?.(String(order.id))} type="button" className="ledger-more-action" aria-haspopup="menu">更多<DownOutlined aria-hidden /></button>
       </Dropdown>}
     </div>
   );

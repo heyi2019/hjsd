@@ -2,6 +2,66 @@
   margin-bottom: var(--space-3);
 }
 
+.finance-desktop .account-check__heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+.finance-desktop .account-check__heading > span {
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.finance-desktop .account-check__columns,
+.finance-desktop .account-check-panel .account-check__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(86px, .75fr) minmax(90px, .65fr);
+  gap: var(--space-3);
+  align-items: center;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.finance-desktop .account-check__columns {
+  background: var(--desk-fill);
+  padding: var(--space-2) var(--space-4) var(--space-2) 40px;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  font: var(--font-table-header);
+}
+.finance-desktop .account-check__columns > :is(:nth-child(2),:last-child),
+.finance-desktop .account-check__row > :is(.ui-money,.muted) { text-align: end; }
+.finance-desktop .account-check__columns > :nth-child(3) { text-align: center; }
+.finance-desktop .account-check__row .ant-tag {
+  justify-self: center;
+  margin: 0;
+  padding: 2px 10px;
+  border: none;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-footnote);
+}
+.finance-desktop .account-check-panel .ant-collapse {
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+.finance-desktop .account-check-panel .ant-collapse-header {
+  align-items: center;
+  padding: var(--space-2-half) var(--space-4);
+  font: var(--font-body-s);
+}
+.finance-desktop .account-check-panel .ant-collapse-header:hover,
+.finance-desktop .account-check-panel .ant-collapse-item-active > .ant-collapse-header {
+  background: var(--desk-fill);
+}
+.finance-desktop .account-check-panel .ant-collapse-header-text { min-width: 0; }
+.finance-desktop .account-check-panel .ant-descriptions-item-content { justify-content: flex-end; }
+.finance-desktop .account-check-panel .ui-money { white-space: normal; overflow-wrap: anywhere; }
+.finance-desktop .account-check__warning {
+  margin: var(--space-3) 0 0;
+  color: var(--color-warning);
+  overflow-wrap: anywhere;
+}
+
 .reconciliation-modal .business-registration-form {
   row-gap: var(--space-3);
 }

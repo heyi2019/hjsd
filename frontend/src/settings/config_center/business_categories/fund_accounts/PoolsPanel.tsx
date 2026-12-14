@@ -1,5 +1,6 @@
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useSession } from "../../../../shared/state/session";
 import { CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
@@ -157,6 +158,9 @@ export function PoolsPanel() {
 
   const mobile = useH5Viewport();
   const { arrange } = useListViewColumns("CONFIG_POOLS", !mobile);
+  const createRegion = useRef<HTMLDivElement>(null);
+  const { triggerId } = useInlineEditorFocus(mobile, creatingOpen ? "create" : null,
+    loading || writePending || creating, createRegion);
   const columns: ColumnsType<Pool> = [
     { title: "名称", dataIndex: "name", width: 160 },
     { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
@@ -194,7 +198,7 @@ export function PoolsPanel() {
   return (
     <Card className="glass" title={<h3 className="ui-card-heading">已配置资金账户</h3>} extra={!creatingOpen && <PermissionGate permission="pool.manage">
       <PermissionButton permission="pool.manage" type="primary" htmlType="button" disabled={loading || Boolean(error) || writePending}
-        aria-label="新增资金账户" onClick={() => {
+        id={triggerId("create")} aria-label="新增资金账户" onClick={() => {
           form.resetFields();
           setCreateError(null);
           const defaultType = poolTypeOptions.find((item) => item.is_default && !item.disabled)
@@ -221,7 +225,7 @@ export function PoolsPanel() {
         permission="pool.manage"
         fallback={<Typography.Paragraph type="secondary">当前角色无主数据维护权限。</Typography.Paragraph>}
       >
-        {creatingOpen && <FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm className="settings-editor pool-create-form" form={form} layout="inline" onFinish={submit} disabled={writePending}>
+        {creatingOpen && <div ref={createRegion}><FieldConfigScope scope="SYSPOOL" active={true}><BusinessRegistrationForm className="settings-editor pool-create-form" form={form} layout="inline" onFinish={submit} disabled={writePending}>
           {createError && <Form.Item><InlineError error={createError} /></Form.Item>}
           <CfgItem name="name" label="名称" rules={[{ required: true }]}>
             <Input placeholder="显示名" />
@@ -238,7 +242,7 @@ export function PoolsPanel() {
             </PermissionButton>
           </Form.Item>
         <Form.Item><PermissionButton permission="pool.manage" htmlType="button" disabled={creating} onClick={() => { form.resetFields(); setCreateError(null); setCreatingOpen(false); }}>取消</PermissionButton></Form.Item>
-        </BusinessRegistrationForm></FieldConfigScope>}
+        </BusinessRegistrationForm></FieldConfigScope></div>}
       </PermissionGate>
       <BusinessRegistrationModal title={editing ? `编辑资金账户 · ${editing.name}` : "编辑资金账户"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editing)} onCancel={closeEditing} onOk={() => void editForm.submit()} confirmLoading={updating} okButtonProps={{ disabled: writePending }} okText="保存"
         desktopPresentation={{ icon: <BankOutlined aria-hidden /> }}

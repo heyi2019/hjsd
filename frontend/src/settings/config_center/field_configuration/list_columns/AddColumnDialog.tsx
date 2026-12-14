@@ -30,6 +30,7 @@ export function AddColumnDialog({
   }, [addOpen, awaitingFocus, fieldsLoading, mobile]);
   return (
       <Modal
+        wrapClassName={mobile ? undefined : "settings-overlay"}
         title={<OverlayTitle icon={<TableOutlined />}>{bindingColumn ? "指定字段来源" : "新增自定义列"}</OverlayTitle>}
         open={addOpen}
         afterOpenChange={mobile ? undefined : setAwaitingFocus}

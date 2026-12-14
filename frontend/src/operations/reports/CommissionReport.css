@@ -85,4 +85,17 @@
   border-color: var(--detail-line);
   background: var(--color-antd-bg-container);
   box-shadow: none;
+
+  /* 长人员名在列内换行，金额和费率仍按内容保留宽度。 */
+  .ant-table-content > table {
+    width: 100% !important;
+    table-layout: auto !important;
+  }
+  .ant-table-row > td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ui-money {
+    white-space: nowrap;
+  }
 }

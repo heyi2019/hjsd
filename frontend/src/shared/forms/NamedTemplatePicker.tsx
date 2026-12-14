@@ -1,9 +1,11 @@
 import { Alert, Input, Space } from "antd";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { createChangeListeners } from "../state/changeListeners";
 import { useSession } from "../state/session";
-import { ConfirmButton, PermissionButton, Select } from "../ui";
+import { ConfirmButton, FormField, PermissionButton, Select } from "../ui";
 import { appMessage } from "../ui/appFeedback";
+import "./NamedTemplatePicker.css";
 
 const changes = createChangeListeners();
 
@@ -29,6 +31,7 @@ export function NamedTemplatePicker<T>(props: Props<T>) {
 }
 
 function TemplateList<T>({ storageKey, kind, value, disabled, apply, validate }: Props<T> & { storageKey: string }) {
+  const mobile = useH5Viewport();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const raw = useSyncExternalStore(subscribeTemplates, () => {
@@ -61,30 +64,37 @@ function TemplateList<T>({ storageKey, kind, value, disabled, apply, validate }:
       appMessage.success(remove ? "模板已删除" : "模板已保存到当前浏览器");
     } catch { setError("模板保存失败，请检查浏览器存储权限。"); }
   };
+  const picker = <Select aria-label={"选择" + kind + "模板"} placeholder="载入模板" className={mobile ? "ui-control-width-180" : undefined}
+    disabled={disabled} value={exists ? key : undefined} options={items.map(item => ({ value: item.name, label: item.name }))}
+    onChange={selected => {
+      const item = items.find(entry => entry.name === selected);
+      if (!item) return;
+      try {
+        setName(item.name);
+        const message = validate(item.data);
+        if (message) return setError(message);
+        apply(item.data);
+        setError("");
+      } catch { setError("模板已失效，请重新配置。"); }
+    }} />;
+  const templateName = <Input aria-label={kind + "模板名称"} placeholder="模板名称" maxLength={40} value={name} disabled={disabled}
+    onChange={e => setName(e.target.value)} />;
+  const actions = <>
+    {exists ? <ConfirmButton permission={permission} disabled={disabled} title={"覆盖模板「" + key + "」？"}
+      onConfirm={async () => persist(false)}>覆盖模板</ConfirmButton>
+      : <PermissionButton permission={permission} disabled={disabled || !key} onClick={() => persist(false)}>保存模板</PermissionButton>}
+    {exists && <ConfirmButton permission={permission} disabled={disabled} danger title={"删除模板「" + key + "」？"}
+      description="只删除当前浏览器保存的模板。" onConfirm={async () => persist(true)}>删除模板</ConfirmButton>}
+    <PermissionButton permission={permission} disabled={disabled} onClick={() => { apply(null); setName(""); setError(""); }}>恢复标准模板</PermissionButton>
+  </>;
   return <>
-    <Space wrap>
-      <Select aria-label={"选择" + kind + "模板"} placeholder="载入模板" className="ui-control-width-180"
-        disabled={disabled} value={exists ? key : undefined} options={items.map(item => ({ value: item.name, label: item.name }))}
-        onChange={selected => {
-          const item = items.find(entry => entry.name === selected);
-          if (!item) return;
-          try {
-            setName(item.name);
-            const message = validate(item.data);
-            if (message) return setError(message);
-            apply(item.data);
-            setError("");
-          } catch { setError("模板已失效，请重新配置。"); }
-        }} />
-      <Input aria-label={kind + "模板名称"} placeholder="模板名称" maxLength={40} value={name} disabled={disabled}
-        onChange={e => setName(e.target.value)} />
-      {exists ? <ConfirmButton permission={permission} disabled={disabled} title={"覆盖模板「" + key + "」？"}
-        onConfirm={async () => persist(false)}>覆盖模板</ConfirmButton>
-        : <PermissionButton permission={permission} disabled={disabled || !key} onClick={() => persist(false)}>保存模板</PermissionButton>}
-      {exists && <ConfirmButton permission={permission} disabled={disabled} danger title={"删除模板「" + key + "」？"}
-        description="只删除当前浏览器保存的模板。" onConfirm={async () => persist(true)}>删除模板</ConfirmButton>}
-      <PermissionButton permission={permission} disabled={disabled} onClick={() => { apply(null); setName(""); setError(""); }}>恢复标准模板</PermissionButton>
-    </Space>
+    {mobile ? <Space wrap>{picker}{templateName}{actions}</Space> : <div className="named-template-picker">
+      <div className="form-cols-2">
+        <FormField label="已有模板">{picker}</FormField>
+        <FormField label="模板名称">{templateName}</FormField>
+      </div>
+      <Space wrap>{actions}</Space>
+    </div>}
     {error && <Alert type="error" message={error} />}
   </>;
 }

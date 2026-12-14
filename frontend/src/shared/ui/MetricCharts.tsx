@@ -7,11 +7,11 @@ const palette = ["var(--desk-blue)", "var(--desk-mint)", "var(--desk-amber)", "v
 type Datum = { label: string; value: string | number };
 
 // Number 只用于 SVG 坐标。金额展示始终传递原值。
-export function MetricBars({ title, items }: { title: string; items: Datum[] }) {
+export function MetricBars({ title, help, items }: { title: string; help?: ReactNode; items: Datum[] }) {
   const scale = items.reduce((max, item) => Math.max(max, Math.abs(Number(item.value)) || 0), 0);
 
   return <section className="visual-panel">
-    <h3>{title}</h3>
+    <h3 aria-label={help ? title : undefined}>{title}{help}</h3>
     {!items.length && <p className="muted">暂无明细</p>}
     <div className="visual-bars">{items.map(({ label, value }, index) => {
       const ratio = scale ? Math.abs(Number(value)) / scale : 0;

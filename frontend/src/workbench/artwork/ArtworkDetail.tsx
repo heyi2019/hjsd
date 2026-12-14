@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { PermissionButton } from "@/shared/ui";
 import { useState } from "react";
@@ -22,10 +23,11 @@ function artworkPlan({ summary, style, evidence }: Detail["result"]) {
 }
 
 export function ArtworkDetail({ id, runtime }: { id: number; runtime?: Runtime }) {
+  const mobile = useH5Viewport();
   const { pathname, search } = useLocation();
   const [refresh, setRefresh] = useState(0);
   const { data, error } = useArtworkData<Detail>("/jobs/" + id, refresh, true);
-  if (error) return <Alert type="error" message={error} />;
+  if (error) return <Alert type="error" message={error} action={!mobile && <PermissionButton permission="artwork.use" onClick={() => setRefresh(n => n + 1)}>重新加载</PermissionButton>} />;
   if (data?.kind === "DESCRIBE" && !pathname.includes("/describe/")) {
     return <Navigate replace to={"/workbench/artwork/describe/works/" + id + search} />;
   }
@@ -33,6 +35,7 @@ export function ArtworkDetail({ id, runtime }: { id: number; runtime?: Runtime }
 }
 
 function Actions({ job, reload, runtime }: { job: Detail; runtime?: Runtime; reload: () => void }) {
+  const mobile = useH5Viewport();
   const extracted = job.result.extracted_text;
   const style = job.result.style;
   const approved = job.review !== "pending" && job.review !== "withdrawn";
@@ -81,8 +84,9 @@ function Actions({ job, reload, runtime }: { job: Detail; runtime?: Runtime; rel
       window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     });
   }
-  return <div className="ui-stack">
-    <h3>{jobLabel(job)} · {job.created_by}</h3>
+  return <div className="ui-stack art-detail">
+    {mobile ? <h3>{jobLabel(job)} · {job.created_by}</h3> :
+      <h2>{jobLabel(job)}<span>{job.created_by} · {job.created_at.slice(0, 16).replace("T", " ")}</span></h2>}
     {job.error && <Alert type="warning" message={job.error} />}
     {job.result.summary && <p>{job.result.summary}</p>}
     {job.result.techniques?.map((text, index) => <div key={index}>{text}</div>)}
@@ -114,7 +118,10 @@ function Actions({ job, reload, runtime }: { job: Detail; runtime?: Runtime; rel
         <ListingText initialDetails={job.result.listing_details} runtime={runtime} original={extracted ?? job.instructions} sourceId={job.id} />
       </details>}
       {!fromText && <>
-      <Input.TextArea aria-label={job.kind === "DESCRIBE" ? "描述要求" : "作图要求"} maxLength={1000} value={instructions} disabled={action.pending} onChange={event => { setInstructions(event.target.value); draft.reset(); }} />
+      {!mobile && <label className="art-field-heading" htmlFor="art-regenerate-instructions">
+        <strong>{job.kind === "DESCRIBE" ? "描述要求" : "作图要求"}</strong><span>{instructions.length} / 1000</span>
+      </label>}
+      <Input.TextArea id="art-regenerate-instructions" aria-label={job.kind === "DESCRIBE" ? "描述要求" : "作图要求"} maxLength={1000} value={instructions} disabled={action.pending} onChange={event => { setInstructions(event.target.value); draft.reset(); }} />
       <PermissionButton permission="artwork.use" loading={action.pending} onClick={() => submit("regenerate")}>{job.kind === "DESCRIBE" ? "重新生成描述" : "重新生成图文"}</PermissionButton></>}
     </>}
     {job.recovery === "RETRY" && <PermissionButton permission="artwork.use" loading={action.pending} onClick={() => submit("retry")}>重试</PermissionButton>}

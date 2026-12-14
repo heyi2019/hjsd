@@ -116,3 +116,22 @@
   cursor: pointer;
   padding-block: var(--space-2);
 }
+
+.settings-desktop .business-reminder-settings .reminder-inline-row .ant-form-item-control-input-content {
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  overflow: visible;
+}
+.settings-desktop .business-reminder-settings .reminder-inline-row .reminder-controls {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.settings-desktop .reminder-config-tools details {
+  margin-block-start: var(--space-2);
+  padding: 0 var(--space-3);
+  background: var(--color-antd-bg-container);
+  border: 1px solid var(--desk-line);
+  border-radius: var(--radius-sm);
+}
+.settings-desktop .reminder-config-tools details[open] > summary { color: var(--color-primary-text); }

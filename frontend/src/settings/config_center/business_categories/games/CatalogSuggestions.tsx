@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Checkbox, Input, Space } from "antd";
 import type { CatalogKind } from "@/shared/api/gameCatalog.api";
 import { gameLearningApi, type LearningDraft } from "@/shared/api/gameLearning.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { ErrorBanner, PermissionButton } from "@/shared/ui";
+import { ErrorBanner, FormField, PermissionButton } from "@/shared/ui";
 import { appMessage } from "@/shared/ui/appFeedback";
 
 type Props = {
@@ -20,6 +21,7 @@ export function CatalogSuggestions({ game, kind, title, hero, onPending, close }
   const action = useAsyncAction();
   const session = useRequestSession(JSON.stringify([game, kind, hero]));
   const draft = useIdempotencyDraft();
+  const mobile = useH5Viewport();
 
   function run(save: boolean) {
     void action.run(async () => {
@@ -45,11 +47,12 @@ export function CatalogSuggestions({ game, kind, title, hero, onPending, close }
     });
   }
 
+  const input = <Input aria-label="补充方向" placeholder="补充方向（选填）" maxLength={100} value={topic} disabled={action.pending}
+    onChange={e => { setTopic(e.target.value); setRows(undefined); setSelected([]); draft.reset(); action.clearError(); }} />;
   return <section className="ui-stack" aria-label="AI 补充资料">
-    <strong>{title}</strong>
+    {mobile ? <strong>{title}</strong> : <h2 className="ui-card-heading">{title}</h2>}
     <span>生成预览会将游戏、类别、相关名称和补充方向发送给找号模型，最多调用 3 次，可能产生费用。勾选保存后直接生效。</span>
-    <Input placeholder="补充方向（选填）" maxLength={100} value={topic} disabled={action.pending}
-      onChange={e => { setTopic(e.target.value); setRows(undefined); setSelected([]); draft.reset(); action.clearError(); }} />
+    {mobile ? input : <FormField label="补充方向">{input}</FormField>}
     <ErrorBanner error={action.error} />
     {rows?.length === 0 && <span>没有可补充的资料，请尝试其他方向。</span>}
     {rows?.map((row, i) => <Checkbox key={row.name} disabled={action.pending} checked={selected.includes(i)}

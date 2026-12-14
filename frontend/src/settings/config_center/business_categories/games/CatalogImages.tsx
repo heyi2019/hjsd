@@ -1,4 +1,6 @@
+import { PictureOutlined } from "@ant-design/icons";
 import { Image, Space } from "antd";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { captureApiSession } from "@/shared/api/client";
 import { gameCatalogApi, type CatalogEntry } from "@/shared/api/gameCatalog.api";
@@ -31,6 +33,8 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const images = entry.reference_images ?? [];
+  const mobile = useH5Viewport();
+  const heading = `${title} · 参考图（${images.length}）`;
 
   async function write(remove?: number) {
     await action.run(async () => {
@@ -63,12 +67,18 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
     });
   }
 
+  const picker = <input type="file" ref={input} disabled={action.pending} aria-label="选择参考图" multiple
+    accept="image/jpeg,image/png,image/webp" onChange={e => setFiles(Array.from(e.target.files ?? []))} />;
   return <div className="ui-stack">
-    <strong>{title} · 参考图（{images.length}）</strong>
+    {mobile ? <strong>{heading}</strong> : <h2 className="ui-card-heading">{heading}</h2>}
     <small>支持多张 JPG、PNG、WebP 静态图片，单张不超过 20 MB。同一资料的重复图片只保留一份。</small>
     <Space wrap>
-      <input type="file" ref={input} disabled={action.pending} aria-label="选择参考图" multiple
-        accept="image/jpeg,image/png,image/webp" onChange={e => setFiles(Array.from(e.target.files ?? []))} />
+      {mobile ? picker : <label className="game-catalog__upload">
+        <PictureOutlined aria-hidden />选择参考图{picker}
+      </label>}
+      {!mobile && <span className="game-catalog__files" role="status">
+        {files.length > 1 ? `已选 ${files.length} 张图片` : files[0]?.name ?? "未选择图片"}
+      </span>}
       <PermissionButton permission="order-type.manage" type="primary" loading={action.pending}
         disabled={!files.length} onClick={() => void write()}>上传参考图</PermissionButton>
       <PermissionButton permission="order-type.manage" disabled={action.pending} onClick={back}>返回资料库</PermissionButton>

@@ -1,0 +1,50 @@
+.settings-desktop .ai-model-editor {
+  container: ai-model-editor / inline-size;
+  padding: var(--space-4);
+  border: 1px solid var(--desk-line);
+  background: var(--desk-fill);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.settings-desktop :is(.ai-model-editor, .ai-model-form) { gap: var(--space-3); }
+.settings-desktop .ai-model-fields {
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+.settings-desktop .ai-model-field {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.settings-desktop .ai-model-field > span:first-child {
+  text-align: end;
+  color: var(--color-text-secondary);
+}
+.settings-desktop .ai-model-field > :is(.ant-select, .ant-input, .ant-input-affix-wrapper) {
+  min-width: 0;
+  width: 100%;
+}
+.settings-desktop .ai-model-fields :is(small, div.ai-model-field) {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+.settings-desktop .ai-model-form > .ant-space { align-self: end; }
+.settings-desktop :is(.ai-model-editor, .ai-model-pending, .ai-model-pending > div) > .ant-btn { align-self: start; }
+.settings-desktop .ai-model-pending {
+  border-top: 1px solid var(--desk-line);
+  padding-top: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.settings-desktop .ai-model-usage > .ant-btn { align-self: start; }
+.settings-desktop .ai-model-usage__summary {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--desk-fill);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+@container ai-model-editor (width < 710px) {
+  .settings-desktop .ai-model-fields { grid-template-columns: minmax(0, 1fr); }
+}

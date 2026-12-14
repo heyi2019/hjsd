@@ -1,7 +1,8 @@
 import { isFieldActive, resolveRules, useConditionValues } from "../../../../shared/forms/configurable-field/rules";
 import { FieldConfigScope, useFieldConfig } from "../../../../shared/forms/configurable-field/context";
 import { Card, Checkbox, Form, Input, InputNumber, Space, Switch } from "antd";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { optionSetsApi } from "../../../../shared/api/options.api";
 import {
   buildBusinessReminderOptions,
@@ -74,6 +75,8 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
     form.setFieldsValue(DEFAULT_BUSINESS_REMINDER_CONFIG);
   }, [form]);
   const { data: loadedConfig, loading, error: loadError, reload } = useSettingsResource(load, { onError: handleLoadError });
+  const editor = useRef<HTMLDivElement>(null);
+  const { triggerId } = useInlineEditorFocus(mobile, editing ? "reminders" : null, loading || write.pending, editor);
   const error = write.error ?? loadError;
   const needsReload = Boolean(loadError) || write.error?.code === "VERSION_CONFLICT";
 
@@ -102,7 +105,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   };
 
   return (
-    <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">{mobile ? "共享配置" : !section || section === "business-reminders" ? "已配置业务提醒" : SETTINGS_ITEMS.find(item => item.key === section)?.label}</h3>} extra={!editing && <PermissionButton permission="option-set.manage" type="primary" disabled={loading || !loadedConfig || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
+    <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">{mobile ? "共享配置" : !section || section === "business-reminders" ? "已配置业务提醒" : SETTINGS_ITEMS.find(item => item.key === section)?.label}</h3>} extra={!editing && <PermissionButton permission="option-set.manage" id={triggerId("reminders")} type="primary" disabled={loading || !loadedConfig || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}>
       <ErrorBanner error={error} onRetry={needsReload ? reloadSection : undefined} retrying={loading} />
       {!editing && loadedConfig && !loading && !error && <PermissionGate permission="option-set.manage">
         <ReminderConfigTools saved={loadedConfig.values} apply={next => {
@@ -110,7 +113,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
           setEditing(true);
         }} />
       </PermissionGate>}
-      <BusinessRegistrationForm
+      <div ref={editor}><BusinessRegistrationForm
         layout="horizontal"
         labelAlign="left"
         labelWrap
@@ -248,7 +251,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
             {editing && <Space><PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存配置</PermissionButton><PermissionButton permission="option-set.manage" disabled={write.pending} onClick={() => { form.setFieldsValue(loadedConfig!.values); write.clearError(); setEditing(false); }}>取消</PermissionButton></Space>}
           </FieldConfigScope>
         </PermissionGate>
-      </BusinessRegistrationForm>
+      </BusinessRegistrationForm></div>
     </Card>
   );
 }

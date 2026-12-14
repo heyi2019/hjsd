@@ -1,4 +1,4 @@
-import { useInlineEditorFocus } from "@/settings/shared/useInlineEditorFocus";
+import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { GameCatalogPanel } from "./GameCatalogPanel";

@@ -189,6 +189,12 @@ export interface AccountCheckResult {
   }>;
 }
 
+export interface CalibrationPreview {
+  statement_balance: string;
+  current_balance: string;
+  projected_balance: string;
+}
+
 export interface CalibrationCorrection {
   id: number;
   statement_balance: string;

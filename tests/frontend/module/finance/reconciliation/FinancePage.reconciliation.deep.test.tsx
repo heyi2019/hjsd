@@ -40,6 +40,37 @@ const reasonError = {
 };
 
 describe("FinancePage：资金对账深覆盖", () => {
+  it("未核销差异转为校准先预览，过期后重新确认并保留后续收支", async () => {
+    vi.mocked(reconciliationRows).mockResolvedValue([{
+      id: 72, pool_id: 1, account_label: "经营主池", reconciled_on: today(), status: "OPEN",
+      system_balance: "10000.00", statement_balance: "9950.00", difference: "-50.00", reason: "实盘少50",
+    }]);
+    const before = { current_balance: "10020.00", projected_balance: "9970.00", statement_balance: "9950.00" };
+    const fresh = { ...before, current_balance: "10021.00", projected_balance: "9971.00" };
+    vi.mocked(reconciliationsApi.calibrationPreview).mockResolvedValueOnce(before).mockResolvedValueOnce(fresh);
+    const submit = vi.mocked(reconciliationsApi.calibrate).mockRejectedValueOnce({
+      isAxiosError: true, response: { status: 422, data: { code: "VALIDATION_ERROR", message: "余额已变化，请重新预览后确认" } },
+    }).mockResolvedValueOnce({} as never);
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    const open = await screen.findByRole("button", { name: "转为校准" });
+    await waitFor(() => expect(open).toBeEnabled());
+    await ui.click(open);
+    const modal = within(await screen.findByRole("dialog", { name: "对账差异转为校准" }));
+    expect(await modal.findByText("9,970.00")).toBeVisible();
+    expect(submit).not.toHaveBeenCalled();
+    await ui.click(modal.getByRole("button", { name: "确认转为校准" }));
+    expect(await modal.findByText("余额已变化，请重新预览后确认")).toBeVisible();
+    expect(submit).toHaveBeenCalledWith(72, before);
+    await ui.click(modal.getByRole("button", { name: "重新预览" }));
+    expect(await modal.findByText("9,971.00")).toBeVisible();
+    expect(submit).toHaveBeenCalledTimes(1);
+    await ui.click(modal.getByRole("button", { name: "确认转为校准" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(submit).toHaveBeenLastCalledWith(72, fresh);
+    expect(reconciliationsApi.resolve).not.toHaveBeenCalled();
+    expect(reconciliationsApi.create).not.toHaveBeenCalled();
+  });
+
   it("更正已校准余额展示历次原因、按分预览并携带最新版本", async () => {
     vi.mocked(reconciliationRows).mockResolvedValue([{
       id: 71, pool_id: 1, account_label: "经营主池", reconciled_on: today(), status: "RESOLVED",

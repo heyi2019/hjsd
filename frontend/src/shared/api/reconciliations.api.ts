@@ -1,6 +1,6 @@
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
-import type { AccountCheckResult, Reconciliation } from "./types/finance";
+import type { AccountCheckResult, CalibrationPreview, Reconciliation } from "./types/finance";
 
 export const reconciliationsApi = {
   internalCheck: () => api.get<AccountCheckResult>("/reconciliations/internal-check", { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
@@ -9,6 +9,10 @@ export const reconciliationsApi = {
   page: (params: { limit: number; offset: number }) =>
     api.get<{ items: Reconciliation[]; total: number; limit: number; offset: number }>("/reconciliations/page", { params }).then((r) => r.data),
   create: (data: Record<string, unknown>) => api.post<Reconciliation>("/reconciliations", data).then(r => r.data),
+  calibrationPreview: (id: number) =>
+    api.get<CalibrationPreview>(`/reconciliations/${id}/calibration-preview`, { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
+  calibrate: (id: number, data: CalibrationPreview) =>
+    api.post<Reconciliation>(`/reconciliations/${id}/calibrate`, data).then(r => r.data),
   correct: (id: number, data: { statement_balance: string; expected_correction_id: number | null; reason: string }) =>
     api.post<Reconciliation>(`/reconciliations/${id}/corrections`, data).then(r => r.data),
   resolve: (id: number, reason: string, operator_user_ids?: number[], form_extra?: Record<string, unknown>) =>

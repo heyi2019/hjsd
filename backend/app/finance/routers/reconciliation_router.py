@@ -21,7 +21,8 @@ from app.settings.auth.session import (
 )
 from app.finance.reconciliation.internal_check import internal_check
 from app.finance.reconciliation.corrections import correct_calibration, correction_history
-from app.finance.reconciliation_schemas import CalibrationCorrectionCreate
+from app.finance.reconciliation.calibrate import calibration_preview, convert_to_calibration
+from app.finance.reconciliation_schemas import CalibrationConfirm, CalibrationCorrectionCreate, CalibrationPreview
 from app.finance.reconciliation_schemas import InternalCheck, BalanceSnapshotOut, ReconciliationCreate, ReconciliationOut, ReconciliationPreview, ReconciliationResolve
 from app.finance.transfers.transfer_schemas import TransferCreate, TransferOut, TransferRepair
 from app.finance.reconciliation.queries import (
@@ -43,6 +44,7 @@ from app.finance.transfers.transfer_output import _transfer_out
 router = APIRouter(tags=["资金对账与划转"])
 read_access = require_permissions(PERM_FINANCE_READ)
 post_deposit = require_permissions(PERM_DEPOSIT_POST)
+calibration_access = require_permissions(PERM_FINANCE_READ, PERM_DEPOSIT_POST)
 post_transfer = require_permissions(PERM_TRANSFER_POST)
 
 
@@ -137,6 +139,26 @@ def resolve_reconciliation(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
+    return _reconciliation_out(item, db)
+
+
+@router.get("/reconciliations/{reconciliation_id}/calibration-preview", response_model=CalibrationPreview)
+def preview_calibration(
+    reconciliation_id: Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)],
+    db: Session = Depends(get_db),
+    user: CurrentUser = calibration_access,
+) -> CalibrationPreview:
+    return calibration_preview(db, reconciliation_id, user=user)
+
+
+@router.post("/reconciliations/{reconciliation_id}/calibrate", response_model=ReconciliationOut)
+def calibrate_reconciliation(
+    reconciliation_id: Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)],
+    payload: CalibrationConfirm,
+    db: Session = Depends(get_db),
+    user: CurrentUser = calibration_access,
+) -> ReconciliationOut:
+    item = convert_to_calibration(db, reconciliation_id, payload, user=user, actor=_actor(user))
     return _reconciliation_out(item, db)
 
 

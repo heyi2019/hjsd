@@ -13,13 +13,15 @@ import { RECONCILIATION_STATUS_LABEL } from "../../shared/lib/labels";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Reconciliation } from "../../shared/api/types/finance";
 
+import { ConvertCalibrationModal } from "./ConvertCalibrationModal";
 import { CalibrationCorrectionModal, CalibrationHistory } from "./CalibrationCorrectionModal";
 import { AccountCheckPanel } from "./AccountCheckPanel";
 
-const OPERATION_LABEL: Record<string, string> = { CREATE: "创建", RESOLVE: "核销" };
+const OPERATION_LABEL: Record<string, string> = { CREATE: "创建", RESOLVE: "核销", CALIBRATE: "转为校准" };
 
 export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pick<FinancePageController, "load" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, reloadReconciliations, fundsReady } = ctrl;
+  const [conversion, setConversion] = useState<Reconciliation | null>(null);
   const [correction, setCorrection] = useState<Reconciliation | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const { can } = useSession();
@@ -51,11 +53,16 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
       title: "操作",
       key: "actions",
       render: (_v, row) => (
-        <Space size={2}>
+        <Space wrap size={2}>
           {row.adjust_balance && row.status === "RESOLVED" && (
             <PermissionButton permission="deposit.post" size="small"
               disabled={reconciliationsLoading || !fundsReady || !pools.some(pool => pool.id === row.pool_id && pool.status === "ACTIVE")}
               onClick={() => setCorrection(row)}>更正余额</PermissionButton>
+          )}
+          {row.status === "OPEN" && !row.adjust_balance && (
+            <PermissionButton permission="deposit.post" size="small"
+              disabled={reconciliationsLoading || !fundsReady || !pools.some(pool => pool.id === row.pool_id && pool.status === "ACTIVE")}
+              onClick={() => setConversion(row)}>转为校准</PermissionButton>
           )}
           {row.status === "OPEN" ? (
             <PermissionButton permission="deposit.post" size="small" onClick={() => ctrl.setResolveTarget(row)}>核销</PermissionButton>
@@ -91,6 +98,8 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
         onPageChange={ctrl.setReconciliationsPage}
       />
     </ListPanelCard>
+    {conversion && <ConvertCalibrationModal key={conversion.id} row={conversion}
+      onClose={() => setConversion(null)} load={ctrl.load} />}
     {correction && <CalibrationCorrectionModal key={correction.id} row={correction}
       onClose={() => setCorrection(null)} load={ctrl.load} />}
     </>

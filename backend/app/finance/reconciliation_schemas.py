@@ -25,6 +25,18 @@ class ReconciliationPreview(BaseModel):
     system_balance: Decimal
 
 
+class CalibrationPreview(BaseModel):
+    current_balance: Decimal
+    projected_balance: Decimal
+    statement_balance: Decimal
+
+
+class CalibrationConfirm(RequestModel):
+    current_balance: Decimal = Field(max_digits=18, decimal_places=2)
+    projected_balance: Decimal = Field(max_digits=18, decimal_places=2)
+    statement_balance: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
+
+
 class CalibrationCorrectionCreate(RequestModel):
     statement_balance: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     expected_correction_id: DatabaseId | None

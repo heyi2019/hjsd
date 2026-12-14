@@ -549,3 +549,119 @@ def test_calibration_correction_scope_and_newer_calibration(seeded_db, seeded_cl
     assert seeded_client.post(url, headers=headers, json=data).status_code == 201
     assert _system_balance_as_of(seeded_db, pool.id, previous) == Decimal("80")
     assert _system_balance_as_of(seeded_db, pool.id, today) == Decimal("120")
+
+
+def test_convert_open_difference_preserves_later_cashflows_and_snapshot(seeded_db, seeded_client, headers):
+    """转校准只处理原登记时点，预览过期、重复提交不得二次改变余额。"""
+    from app.domain.foundation import AuditLog
+
+    pool = _pool(seeded_db, "pool_01")
+    today = date.today()
+    def receipt(amount):
+        seeded_db.add(Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=today,
+                               direction="IN", amount=Decimal(amount)))
+        seeded_db.commit()
+
+    receipt("10000")
+    record = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=today, actor="pytest",
+                                   statement_balance=9950, reason="实盘少50")
+    receipt("20")
+    url = f"/api/reconciliations/{record.id}"
+    preview = seeded_client.get(url + "/calibration-preview", headers=headers)
+    assert preview.status_code == 200, preview.text
+    assert preview.json() == {"current_balance": "10020.00", "projected_balance": "9970.00",
+                              "statement_balance": "9950.00"}
+    receipt("0.01")
+    stale = seeded_client.post(url + "/calibrate", headers=headers, json=preview.json())
+    assert stale.status_code == 422 and "calibration_preview" in stale.text
+    fresh = seeded_client.get(url + "/calibration-preview", headers=headers).json()
+    result = seeded_client.post(url + "/calibrate", headers=headers, json=fresh)
+    assert result.status_code == 200, result.text
+    row = result.json()
+    assert row["adjust_balance"] and row["status"] == "RESOLVED" and row["reason"] == "实盘少50"
+    assert row["difference"] == "-50.00" and row["system_balance"] == "10000.00"
+    assert {op["operation_key"] for op in row["operation_operators"]} == {"CREATE", "CALIBRATE"}
+    assert seeded_client.post(url + "/calibrate", headers=headers, json=fresh).status_code == 422
+    assert seeded_client.post(url + "/resolve", headers=headers, json={"reason": "重复"}).status_code == 422
+    assert seeded_client.get("/api/reconciliations/page", headers=headers).json()["total"] == 1
+    snapshots = seeded_client.get("/api/balance-snapshots", headers=headers).json()
+    assert len(snapshots) == 1 and snapshots[0]["balance"] == "10000.00"
+    overview = seeded_client.get("/api/finance/overview", headers=headers).json()
+    assert overview["available"] == "9970.01" and overview["open_count"] == 0
+    assert overview["period"]["net"] == "10020.01" and overview["period"]["adjustment"] == "-50.00"
+    log = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "RECONCILIATION_RESOLVE"))
+    assert log.after_json["operation"] == "CALIBRATE" and log.after_json["balance"] == "9970.01"
+    assert seeded_client.post(url + "/corrections", headers=headers, json={
+        "statement_balance": "9980", "expected_correction_id": None, "reason": "复核",
+    }).status_code == 201
+    assert seeded_client.get("/api/finance/overview", headers=headers).json()["available"] == "10000.01"
+
+
+def test_convert_difference_rechecks_scope_status_and_later_calibrations(seeded_db, seeded_client, headers):
+    from app.core.tokens import build_access_token
+
+    pool = _pool(seeded_db, "pool_01")
+    today = date.today()
+    old = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=today - timedelta(days=1),
+                                statement_balance=50, reason="盘点", actor="pytest")
+    seeded_db.commit()
+    url = f"/api/reconciliations/{old.id}"
+    preview = seeded_client.get(url + "/calibration-preview", headers=headers).json()
+    for role, scope, status in [("VIEWER", pool.id, 403), ("FINANCE", _pool(seeded_db, "pool_02").id, 404)]:
+        user = CurrentUser.build(id=99999, username="restricted", roles=[role], owner_scope="SELF", pool_ids=frozenset({scope}))
+        auth = {"Authorization": f"Bearer {build_access_token(user)}"}
+        assert seeded_client.get(url + "/calibration-preview", headers=auth).status_code == status
+        assert seeded_client.post(url + "/calibrate", headers=auth, json=preview).status_code == status
+    create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=today, actor="pytest",
+                          statement_balance=100, reason="实盘", adjust_balance=True, expected_system_balance=Decimal(0))
+    seeded_db.commit()
+    assert seeded_client.post(url + "/calibrate", headers=headers, json=preview).status_code == 422
+    assert seeded_client.post(url + "/resolve", headers=headers, json={"reason": "已核查"}).status_code == 200
+    assert seeded_client.get(url + "/calibration-preview", headers=headers).status_code == 422
+    assert seeded_client.get("/api/finance/overview", headers=headers).json()["available"] == "100.00"
+
+
+def test_convert_legacy_difference_requires_reproducible_registration_scope(seeded_client, seeded_db, headers):
+    """旧记录只有在能复原当日登记范围时才能转校准，后续收款照常计入。"""
+    from datetime import datetime
+
+    pool = _pool(seeded_db, "pool_01")
+    day = date.today() - timedelta(days=2)
+    stamp = datetime.combine(day, datetime.min.time()) + timedelta(hours=12)
+    receipt = Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=day, direction="IN",
+                       amount=Decimal("300"), created_at=stamp)
+    seeded_db.add(receipt)
+    seeded_db.flush()
+    old = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=day, actor="pytest",
+                                statement_balance=250, reason="实盘")
+    old.created_at = stamp
+    seeded_db.add(Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=day, direction="IN",
+                           amount=Decimal("40"), created_at=stamp + timedelta(seconds=2)))
+    seeded_db.commit()
+    url = f"/api/reconciliations/{old.id}"
+    ambiguous = seeded_client.get(url + "/calibration-preview", headers=headers)
+    assert ambiguous.status_code == 422 and "同秒" in ambiguous.text
+    receipt.created_at = stamp - timedelta(seconds=1)
+    seeded_db.commit()
+    preview = seeded_client.get(url + "/calibration-preview", headers=headers).json()
+    assert preview["projected_balance"] == "290.00" and preview["current_balance"] == "340.00"
+    assert seeded_client.post(url + "/calibrate", headers=headers, json=preview).status_code == 200
+    assert seeded_client.get("/api/finance/overview", headers=headers).json()["available"] == "290.00"
+
+
+def test_converting_already_balanced_difference_cannot_create_adjustment(seeded_client, seeded_db, headers):
+    """补录历史流水后原差异已消除，只允许核销。"""
+    pool = _pool(seeded_db, "pool_01")
+    today = date.today()
+    item = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=today, actor="pytest",
+                                 statement_balance=100, reason="待补录")
+    seeded_db.add(Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=today - timedelta(days=1),
+                           direction="IN", amount=Decimal("100")))
+    seeded_db.commit()
+    url = f"/api/reconciliations/{item.id}"
+    preview = seeded_client.get(url + "/calibration-preview", headers=headers).json()
+    assert preview["current_balance"] == preview["projected_balance"] == "100.00"
+    response = seeded_client.post(url + "/calibrate", headers=headers, json=preview)
+    assert response.status_code == 422 and "无需校准" in response.text
+    assert seeded_client.post(url + "/resolve", headers=headers, json={"reason": "已补录"}).status_code == 200
+    assert seeded_client.get("/api/finance/overview", headers=headers).json()["available"] == "100.00"

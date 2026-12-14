@@ -117,8 +117,8 @@ def create_reconciliation(
             )
 
     calibration_flow_ids = None
-    if adjust_balance and reconciled_on == date.today():
-        # 与余额共用语句快照，避免同一秒内的新流水被当成校准前的流水。
+    if reconciled_on == date.today():
+        # 普通对账也保存登记时的范围，后续转校准时同秒新增流水仍保留。
         totals = account_totals_query([pool.id], as_of=reconciled_on).subquery()
         included = select(func.array_agg(Cashflow.id)).where(
             Cashflow.pool_id == pool.id, Cashflow.occurred_on == reconciled_on,

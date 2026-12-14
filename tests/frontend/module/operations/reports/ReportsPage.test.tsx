@@ -815,14 +815,15 @@ describe("ReportsPage：经营中心报表", () => {
     await gotoTab("经营总览");
     expect(await screen.findByText("经营利润")).toBeInTheDocument();
     expect(document.querySelectorAll(".ant-tabs-tabpane-active .ant-picker-input")).toHaveLength(2);
-    await ui.click(screen.getByRole("button", { name: "查看订单利润" }));
+    expect(screen.queryAllByRole("button", { name: /^查看(订单利润|经营损益|分润对账)$/ })).toHaveLength(0);
+    await gotoTab("订单利润");
     expect(screen.getByRole("tab", { name: "订单利润" })).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(reportsApi.orderProfit).toHaveBeenLastCalledWith({ ...currentReportPeriod(), ...firstReportPage }));
     await gotoTab("经营总览");
-    await ui.click(screen.getByRole("button", { name: "查看经营损益" }));
+    await gotoTab("经营损益");
     expect(screen.getByRole("tab", { name: "经营损益" })).toHaveAttribute("aria-selected", "true");
     await gotoTab("经营总览");
-    await ui.click(screen.getByRole("button", { name: "查看分润对账" }));
+    await gotoTab("分润对账");
     expect(screen.getByRole("tab", { name: "分润对账" })).toHaveAttribute("aria-selected", "true");
     await gotoTab("经营总览");
     await ui.click(screen.getByRole("button", { name: /订单总数/ }));

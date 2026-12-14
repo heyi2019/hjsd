@@ -89,7 +89,7 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
           {orderLinks}
         </MetricRing>
       </div>}
-      {onOpenReport ? <Space wrap>
+      {mobile && onOpenReport ? <Space wrap>
         <PermissionButton permission="report.read" onClick={() => onOpenReport("profit")}>查看订单利润</PermissionButton>
         <PermissionButton permission="report.read" onClick={() => onOpenReport("pnl")}>查看经营损益</PermissionButton>
         <PermissionButton permission="report.read" onClick={() => onOpenReport("commission")}>查看分润对账</PermissionButton>

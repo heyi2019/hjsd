@@ -61,8 +61,8 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     const name = await within(panel).findByText("经营主池");
-    expect(within(panel).queryByRole("region", { name: "资金构成" })).toBeNull();
-    expect(within(panel).getByText("分期资金占用").closest(".ui-stat")).toHaveTextContent("0.00");
+    expect(within(panel).getByRole("img", { name: /^资金构成，/ })).toBeVisible();
+    expect(within(panel).getByText("分期资金占用", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("0.00");
     const record = name.closest(".h5-record") as HTMLElement;
     expect(record).not.toBeNull();
     expect([...record.querySelectorAll("[data-field-key]")].map((field) => field.getAttribute("data-field-key")))
@@ -85,6 +85,7 @@ describe("FinancePage：资金总览", () => {
     const overview = screen.getByRole("tabpanel", { name: "总览" });
     const ring = within(overview).getByRole("region", { name: "资金构成" });
     expect(ring).toHaveTextContent("10,000.00");
+    expect(within(overview).getByText("在途成本").closest(".ui-stat")).toHaveTextContent("650.00");
     expect(ring).toHaveTextContent("库存占用400.004.0%");
     expect(ring).toHaveTextContent("分期资金占用800.008.0%");
     const period = within(overview).getByRole("region", { name: "本期资金变化" });

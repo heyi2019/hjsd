@@ -1,3 +1,4 @@
+import { H5FundsPie } from "@h5/finance/H5FundsPie";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { MetricBars, MetricRing } from "../../shared/ui/MetricCharts";
 /** 资金账户总览 Tab：各资金池余额与收支汇总。 */
@@ -21,15 +22,7 @@ function FundsComposition({ overview, mobile = false }: { overview: FinanceOverv
   const note = Number(deposit_overlap) > 0 && <p className="muted">
     在途成本 {money(in_transit_cost)} 元，库存占用已剔除重复计入的押金 {money(deposit_overlap)} 元。
   </p>;
-  if (mobile) {
-    const shares = Number(total_funds) > 0 && items.every(item => Number(item.value) >= 0);
-    return <>
-      <p className="muted">{shares ? items.map(item =>
-        item.label + " " + (Number(item.value) / Number(total_funds) * 100).toFixed(1) + "%"
-      ).join(" · ") : "资金总额为零或含负数，仅展示金额"}</p>
-      {note}
-    </>;
-  }
+  if (mobile) return <H5FundsPie total={total_funds} items={items} />;
   return <MetricRing title="资金构成" total={total_funds} caption="资金总额（元）" money items={items}>
     {note}
   </MetricRing>;
@@ -83,7 +76,10 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
           { label: "资金总额", amount: overview?.total_funds ?? unavailable },
           { label: "可用余额合计", amount: totalAvailable },
           { label: "押金占用", amount: totalDeposit },
-          { label: "库存占用", amount: overview?.inventory_occupied ?? unavailable },
+          { label: "在途成本", amount: overview?.in_transit_cost ?? unavailable,
+            hint: overview
+              ? `库存占用 ${money(overview.inventory_occupied)} 元。在途成本扣除重复计入的押金 ${money(overview.deposit_overlap)} 元后，计入资金总额和占比。`
+              : "库存占用为在途成本扣除重复计入的押金后的金额。" },
           { label: "分期资金占用", amount: overview?.installment_occupied ?? unavailable,
             hint: "未结束分期逐单计算尚未收回的投入。已回本按零计，在库订单、押金和内部划转不重复计入。" },
         ]}

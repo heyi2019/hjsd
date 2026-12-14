@@ -816,7 +816,7 @@ describe("FinancePage：押金操作", () => {
     renderLight(<FinancePage />, { user: "finance" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    await screen.findByText("300.00");
+    await within(await screen.findByRole("table")).findByText("300.00");
     expect(screen.getAllByRole("button", { name: /释\s*放/ }).length).toBeGreaterThanOrEqual(1);
   });
 

@@ -7,7 +7,7 @@
 
 .profit-trend > svg text {
   fill: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-caption-1);
 }
 
 .profit-trend__zero {

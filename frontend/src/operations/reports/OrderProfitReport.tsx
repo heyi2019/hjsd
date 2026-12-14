@@ -46,19 +46,19 @@ export function OrderProfit({ range }: { range: ReportRange }) {
     },
   ];
   return (
-    <ListPanelCard title="订单利润明细" primaryControl={picker}
-      filters={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
-      exportAction={<ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} />}
-      notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
-    >
-      <StatRow
+    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={["wallet", "coins", "coins", "chart"]}
         items={[
           { label: "收入合计", amount: data?.total.income ?? "-" },
           { label: "成本合计", amount: data?.total.cost ?? "-" },
           { label: "返点合计（其中项）", amount: data?.total.rebate ?? "-" },
           { label: "净利合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
-      />
+      />} title="订单利润明细" primaryControl={picker}
+      filters={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
+      exportAction={<ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} />}
+      notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
+    >
+
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
       <DataTable<OrderProfitRow>
         className="order-profit-records"

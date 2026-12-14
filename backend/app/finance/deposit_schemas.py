@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_serializer
 from app.business.orders.participant_schema import CounterpartyIdentityInput, CustomerDraftInput, ParticipantResolution
 from app.core.money import to_money
-from app.core.schemas import DatabaseId, RequestModel
+from app.core.schemas import DatabaseId, PageOut, RequestModel
 from app.domain.enums import CashflowLedgerType
 from app.finance.deposits._shared import deposit_available_actions
 from app.finance.operation_schemas import DepositOperationOperatorOut
@@ -145,3 +145,14 @@ class DepositOut(BaseModel):
             - to_money(self.lost_amount)
         )
         return remaining if remaining > 0 else Decimal("0.00")
+
+
+class DepositTotals(BaseModel):
+    held: Decimal
+    paid: Decimal
+    returned: Decimal
+    lost: Decimal
+
+
+class DepositPage(PageOut[DepositOut]):
+    totals: DepositTotals

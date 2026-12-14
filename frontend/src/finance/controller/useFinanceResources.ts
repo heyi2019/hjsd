@@ -48,6 +48,7 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, c
     balances: poolResources.balances,
     overview: poolResources.fundsReady ? poolResources.overview : null,
     deposits: depositResources.deposits,
+    depositTotals: depositResources.depositTotals,
     depositsPaging: depositResources.depositsPaging,
     setDepositsPage: depositResources.setDepositsPage,
     depositsReady: depositResources.depositsReady,

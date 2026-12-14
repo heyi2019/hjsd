@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useMemo, useState } from "react";
@@ -5,7 +6,7 @@ import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operator
 /** 押金占用区块：押金明细与占用/释放/没收操作。 */
 import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
+import { StatRow, DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Deposit } from "../../shared/api/types/finance";
@@ -15,7 +16,7 @@ import { depositsApi } from "../../shared/api/deposits.api";
 const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失", CANCEL: "取消" } as const;
 const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "释放", LOSS: "损失", CANCEL: "取消", UPDATE: "最后编辑" };
 
-export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
+export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "deposits" | "depositTotals" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
   const [linkTarget, setLinkTarget] = useState<number | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
@@ -82,8 +83,15 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
       ),
     },
   ];
+  const mobile = useH5Viewport();
+  const totals = depositsUnavailable ? undefined : ctrl.depositTotals;
   return (
-    <><ListPanelCard
+    <><ListPanelCard desktopLayout="summary" stats={!mobile && <StatRow illustrations={["shield", "wallet", "coins", "chart"]} items={[
+        { label: "剩余占用", amount: totals?.held },
+        { label: "押金总额", amount: totals?.paid },
+        { label: "已释放", amount: totals?.returned },
+        { label: "已损失", amount: totals?.lost },
+      ]} />}
       title="押金占用"
       showH5Title
       createAction={

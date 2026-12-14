@@ -1,3 +1,4 @@
+import { DesktopOutlined, MobileOutlined } from "@ant-design/icons";
 import { Card, Collapse, Typography } from "antd";
 import { useEffect, useState } from "react";
 import projectVersion from "../../../../VERSION?raw";
@@ -49,11 +50,13 @@ export function VersionHistoryPanel() {
       <Card className="glass" title={<h2 className="ui-card-heading">当前版本</h2>}>
         <section className="version-history__current" aria-label="当前版本">
           <div className="version-history__version">
+            <DesktopOutlined aria-hidden className="version-device" />
             <span>ERP 系统</span>
             <strong>{displayVersion(projectVersion)}</strong>
             <small>电脑端版本</small>
           </div>
           <div className="version-history__version">
+            <MobileOutlined aria-hidden className="version-device" />
             <span>H5 手机端</span>
             <strong>{displayVersion(h5Version)}</strong>
             <small>手机端独立版本</small>

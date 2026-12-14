@@ -51,6 +51,22 @@ def test_remaining_subtracts_returned_and_lost(seeded_client, seeded_db, headers
     assert _remaining(seeded_client, headers, deposit.id) == Decimal("250.00")
 
 
+def test_deposit_totals_cover_all_pages(seeded_client, seeded_db, headers):
+    first = _deposit(seeded_db, "300.01")
+    first.returned_amount = Decimal("100.00")
+    first.lost_amount = Decimal("20.00")
+    _deposit(seeded_db, "500.00")
+    seeded_db.commit()
+
+    for offset in (0, 1, 2):
+        response = seeded_client.get("/api/deposits/page", params={"limit": 1, "offset": offset}, headers=headers)
+        assert response.status_code == 200, response.text
+        page = response.json()
+        assert page["total"] == 2
+        assert len(page["items"]) == (1 if offset < 2 else 0)
+        assert page["totals"] == {"paid": "800.01", "held": "680.01", "returned": "100.00", "lost": "20.00"}
+
+
 def test_remaining_never_negative():
     """退还 + 损失超过实收时剩余按 0 计。
 

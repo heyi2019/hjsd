@@ -230,7 +230,7 @@ export function AuditPanel() {
     { title: "时间", dataIndex: "occurred_at", width: 120, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "操作人", key: "actor", dataIndex: "actor_display_name", width: 84, render: operatorDisplayName },
     { title: "配置项", key: "config_item", width: 120, render: (_v, row) => configItemLabel(row.entity_type, row.entity_id, row.before, row.after) },
-    { title: "动作", dataIndex: "action", width: 180, className: "audit-nowrap", ellipsis: true, render: (_value, row) => withCode("audit_action_code", auditActionLabel(row), row.action) },
+    { title: "动作", dataIndex: "action", width: 180, className: "audit-nowrap", ellipsis: true, render: (_value, row) => <span className="audit-action" data-action={row.action}>{withCode("audit_action_code", auditActionLabel(row), row.action)}</span> },
     { title: "对象类型", dataIndex: "entity_type", width: 180, className: "audit-nowrap", ellipsis: true, render: (v: string | null | undefined) => v ? withCode("audit_entity_code", entityTypeLabel(v), v) : "-" },
     { title: "对象编号", dataIndex: "entity_id", width: 128, ellipsis: true },
     {

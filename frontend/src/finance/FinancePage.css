@@ -1,0 +1,7 @@
+.finance-desktop .ui-center-tabs .payroll-period { font-size: var(--fs-subheadline); }
+.finance-desktop .payroll-panel > .ant-typography-secondary { font: var(--font-caption); }
+.finance-desktop .ui-center-tabs .payroll-pending-warning .ant-alert-message { font: var(--font-card-title); }
+.finance-desktop .ui-center-tabs .payroll-pending-warning .ant-alert-description { font: var(--font-caption); }
+.finance-desktop .ui-center-tabs .payroll-projects .ant-space {
+  font-size: var(--fs-subheadline);
+}

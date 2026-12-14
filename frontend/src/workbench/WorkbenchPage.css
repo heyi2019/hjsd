@@ -1,7 +1,5 @@
 .workbench-page:not(.h5-workbench) {
-  --workbench-text: "PingFang SC", var(--font-sans);
-  --workbench-number: "SF Pro Text", -apple-system, var(--workbench-text);
-  font: 400 15px/1.5 var(--workbench-text);
+  font: var(--font-caption);
   --panel-line: color-mix(in srgb, var(--color-border) 60%, transparent);
   --panel-shadow: 0 3px 14px #16396109;
   gap: 18px;
@@ -13,14 +11,17 @@
   align-items: center;
 }
 .workbench-page:not(.h5-workbench) :is(.ui-page-header__title, .ui-card-heading) {
-  font: 600 22px/1.35 var(--workbench-text);
+  font: var(--font-card-title);
   letter-spacing: 0;
 }
-.workbench-page:not(.h5-workbench) :is(.ui-period-shortcut, .ant-btn, .notification__read, .notification__unread) {
-  font: 500 14px/1.45 var(--workbench-text);
+.workbench-page:not(.h5-workbench) .ui-page-header__title {
+  font: 600 var(--fs-title-3)/1.4 var(--font-sans);
+}
+.workbench-page:not(.h5-workbench) :is(.ui-period-shortcut, .ant-picker input, .workbench-layout-button, .ant-btn, .notification__read, .notification__unread) {
+  font: 500 var(--fs-subheadline)/1.45 var(--font-sans);
 }
 .workbench-page:not(.h5-workbench) :is(.ui-stat__label, .notification__title) {
-  font: 600 15px/1.45 var(--workbench-text);
+  font: 600 var(--fs-subheadline)/1.45 var(--font-sans);
 }
 .workbench-page:not(.h5-workbench) .ui-page-header__text { position: relative; padding-left: 56px; }
 .workbench-page:not(.h5-workbench) .ui-page-header__text::before {
@@ -29,10 +30,10 @@
   left: 0;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 38px;
+  font-size: var(--fs-large-title);
 }
 .workbench-page[data-night=true]:not(.h5-workbench) .ui-page-header__text::before { content: "🌙" / ""; }
-.workbench-page:not(.h5-workbench) .ui-page-header__desc { margin: 4px 0 0; font-size: 15px; }
+.workbench-page:not(.h5-workbench) .ui-page-header__desc { margin: 4px 0 0; font: var(--font-caption); }
 .workbench-page:not(.h5-workbench) :is(.ant-card.glass, .workbench-dock) {
   background: var(--color-surface);
   border: 1px solid var(--panel-line);
@@ -54,7 +55,7 @@
   background: none;
   border: 0;
   color: inherit;
-  font: 500 14px/1.45 var(--workbench-text);
+  font: 500 var(--fs-subheadline)/1.45 var(--font-sans);
   padding: 0;
 }
 .workbench-dock .dock-icon {
@@ -64,7 +65,7 @@
   width: 54px;
   height: 54px;
   border-radius: 15px;
-  font-size: 28px;
+  font-size: var(--fs-title-1);
   color: white;
   background: linear-gradient(155deg, color-mix(in srgb, var(--tile), white 39%), var(--tile));
   box-shadow: 0 4px 9px color-mix(in srgb, var(--tile) 22%, transparent), inset 0 1px 1px #ffffff70;
@@ -100,8 +101,9 @@
   box-shadow: none;
 }
 .workbench-page:not(.h5-workbench) .ui-stat--warn .ui-stat__value { color: #ed7009; }
-.workbench-page:not(.h5-workbench) .ui-stat-row--overview .ui-stat__value {
-  font: 700 32px/1.2 "SF Pro Display", var(--workbench-number);
+.workbench-page:not(.h5-workbench) .ui-stat__value,
+.workbench-tasks :is(.task-inventory, .task-contracts) strong {
+  font: 600 var(--fs-title-2)/1.2 var(--font-sans);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -128,15 +130,18 @@
   border-radius: 0;
 }
 .workbench-page:not(.h5-workbench) .workbench-secondary.ui-stat-row .ui-stat + .ui-stat { border-left: 1px solid var(--panel-line); }
-.workbench-secondary .ui-stat__value { font: 600 21px/1.3 var(--workbench-number); }
 .workbench-inbox { display: grid; gap: 18px; grid-template-columns: minmax(0,1fr); }
 .workbench-inbox:has(.workbench-tasks) { grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); }
 .workbench-inbox .notifications--expanded { min-width: 0; }
+.workbench-inbox .ant-tabs-tab .ant-tabs-tab-btn { font: 500 var(--fs-subheadline)/1.5 var(--font-sans); }
+.workbench-inbox .ant-tabs-tab-active .ant-tabs-tab-btn { font-weight: 600; }
+.workbench-inbox .notification__title strong { font-weight: 600; }
+.workbench-inbox .task-inventory { font: var(--font-caption); }
 .workbench-inbox .ant-tabs-nav { margin-bottom: 4px; }
-.workbench-inbox .notification__time { font: 400 14px/1.45 var(--workbench-number); }
+.workbench-inbox .notification__time { font: var(--font-caption-2); }
 .task-inventory { display: flex; gap: 8%; align-items: center; min-height: 170px; }
 .task-inventory .task-art { width: 45%; }
-.task-inventory strong { display: block; font: 700 32px/1.3 "SF Pro Display", var(--workbench-number); }
+.task-inventory strong { display: block; }
 .workbench-tasks strong[data-alert=true] { color: #ed7009; }
 .workbench-tasks button {
   display: flex;
@@ -144,7 +149,7 @@
   align-items: center;
   background: transparent;
   color: var(--color-primary);
-  font: 500 14px/1.45 var(--workbench-text);
+  font: 500 var(--fs-subheadline)/1.45 var(--font-sans);
   padding: 0;
   margin-top: 10px;
   min-height: 36px;
@@ -152,7 +157,7 @@
   cursor: pointer;
 }
 .workbench-tasks .task-contracts { width: 100%; border-top: 1px solid var(--panel-line); color: inherit; padding: 12px 0; }
-.task-contracts strong { font: 600 21px/1.3 var(--workbench-number); margin-left: auto; }
+.task-contracts strong { margin-left: auto; }
 @container (max-width: 880px) {
   .workbench-dock button { flex-basis: 20%; }
   .workbench-inbox:has(.workbench-tasks) { grid-template-columns: minmax(0,1fr); }
@@ -162,7 +167,7 @@
 }
 .workbench-page:not(.h5-workbench) .ui-stat-row--overview .ui-stat { position: relative; }
 .workbench-secondary .metric-icon { display: none; }
-.ui-stat-row--overview .metric-icon { position: absolute; right: 16px; top: 18px; font-size: 23px; }
+.ui-stat-row--overview .metric-icon { position: absolute; right: 16px; top: 18px; font-size: var(--fs-title-2); }
 .metric-icon.anticon-database { color: #26bf86; }
 .metric-icon.anticon-container { color: #1c9eff; }
 .metric-icon.anticon-team { color: #9960fd; }
@@ -170,14 +175,14 @@
 .workbench-inbox .notification__message { grid-template-columns: 34px minmax(0,1fr) auto; }
 .workbench-inbox .message-icon {
   grid-row: 1 / 3;
-  font-size: 18px;
+  font-size: var(--fs-18);
   color: #246cff;
   background: #e7f1ff;
   padding: 8px;
   border-radius: 10px;
 }
 .workbench-inbox .notification__title { color: var(--color-text-primary); }
-.workbench-inbox .notification__details { font: 400 15px/1.5 var(--workbench-text); }
+.workbench-inbox .notification__details { font: var(--font-caption); }
 @container (max-width: 990px) {
   .ui-stat-row--overview .metric-icon { display: none; }
 }

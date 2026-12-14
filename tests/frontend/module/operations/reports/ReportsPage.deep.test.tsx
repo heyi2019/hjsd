@@ -182,8 +182,8 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     await gotoTab("经营损益");
     const pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
     await setAntdDateRange(pane, ui, "2026-10-01", "2026-10-31");
-    const monthlyCard = screen.getByText("月度经营损益").closest(".ant-card") as HTMLElement;
-    await ui.click(within(monthlyCard).getByRole("button", { name: "导出" }));
+    const monthlyPanel = screen.getByText("月度经营损益").closest("[role=tabpanel]") as HTMLElement;
+    await ui.click(within(monthlyPanel).getByRole("button", { name: "导出" }));
     await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenCalledWith("monthly-pnl", { from: "2026-10-01", to: "2026-10-31", sort_desc: true }));
     expect(createUrl).toHaveBeenCalled();
     expect(revokeUrl).toHaveBeenCalled();
@@ -201,8 +201,8 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("经营损益");
-    const monthlyCard = screen.getByText("月度经营损益").closest(".ant-card") as HTMLElement;
-    const button = within(monthlyCard).getByRole("button", { name: "导出" });
+    const monthlyPanel = screen.getByText("月度经营损益").closest("[role=tabpanel]") as HTMLElement;
+    const button = within(monthlyPanel).getByRole("button", { name: "导出" });
 
     await ui.click(button);
     expect(button).toHaveClass("ant-btn-loading");

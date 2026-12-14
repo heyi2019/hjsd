@@ -165,7 +165,7 @@ describe("客户中心工具栏搜索", () => {
     ]));
     renderLight(<CounterpartyPanel />, { user: "admin" });
     const row = (await screen.findByText("CP-11")).closest("tr")!;
-    expect(within(row).getByText("累计利润")).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "累计利润" })).toBeVisible();
     expect(within(row).getByText("1,017.00")).toBeVisible();
   });
 
@@ -177,7 +177,7 @@ describe("客户中心工具栏搜索", () => {
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     const converted = (await screen.findByText("LD-1")).closest("tr")!;
     const closed = screen.getByText("LD-2").closest("tr")!;
-    expect(within(converted).getByText("订单利润")).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "订单利润" })).toBeVisible();
     expect(within(converted).getByText("352.00")).toBeVisible();
     expect(within(closed).getByText("—")).toBeVisible();
   });

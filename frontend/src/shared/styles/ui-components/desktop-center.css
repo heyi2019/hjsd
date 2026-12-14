@@ -1,0 +1,222 @@
+/* 只在桌面业务面板内提供台账与图表样式。 */
+.desktop-center {
+  --desk-line: color-mix(in srgb, var(--color-border) 55%, transparent);
+  --desk-fill: color-mix(in srgb, var(--color-primary) 7%, var(--color-antd-bg-container));
+  --desk-shadow: 0 3px 16px rgb(25 61 125 / 6%);
+  --desk-blue: #166cf0;
+  --desk-mint: #069f91;
+  --desk-amber: #dc800d;
+  --desk-accent: #805de3;
+}
+.desktop-center .ui-center-tabs > .ant-tabs-nav .ant-tabs-tab {
+  font: 500 var(--fs-subheadline)/1.5 var(--font-sans);
+  padding-block: 8px 13px;
+}
+.desktop-center .ui-center-tabs > .ant-tabs-nav .ant-tabs-ink-bar { height: 3px; border-radius: 4px; }
+.desktop-center .ant-tabs-tabpane { min-width: 0; }
+.desktop-center .ant-card.glass,
+.desktop-center .desktop-report-bar,
+.desktop-center .visual-panel {
+  border-radius: 16px;
+  border: 1px solid var(--desk-line);
+  box-shadow: var(--desk-shadow);
+  background: var(--color-antd-bg-container);
+}
+.desktop-center .ui-card-heading,
+.desktop-center .visual-panel h3,
+.desktop-center .ui-section-heading {
+  font: var(--font-card-title);
+  color: var(--color-text-primary);
+  margin: 0;
+}
+.desktop-center :is(.ui-card-heading,.visual-panel h3,.ui-section-heading)::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 20px;
+  background: linear-gradient(#2091ff,#1257f0);
+  border-radius: 5px;
+  margin-inline-end: 10px;
+  vertical-align: -3px;
+}
+.desktop-center .profile-list .ui-card-heading::before { margin: 0; }
+.desktop-center .ant-card-head { min-height: 58px; border-bottom: none; }
+.desktop-center .ant-card-head-title { white-space: normal; }
+.desktop-center .ant-card-head + .ant-card-body { padding-top: 8px; }
+.desktop-center .ui-filter-bar { gap: 10px !important; flex-wrap: wrap; }
+.desktop-center .ui-filter-bar :is(.ant-btn:not(.ant-btn-sm),.ant-picker,.ant-select-selector) { border-radius: 8px; }
+.desktop-center .ant-input-affix-wrapper input.ant-input:focus { box-shadow: none !important; outline: none !important; }
+.desktop-center .ui-datatable .ant-table { font: 400 var(--fs-subheadline)/1.5 var(--font-sans); font-variant-numeric: tabular-nums; }
+.desktop-center .ui-datatable .ant-table-thead > tr > th {
+  background: var(--desk-fill) !important;
+  color: var(--color-text-primary);
+  font-size: var(--fs-footnote);
+  font-weight: 600;
+  padding-block: 10px;
+}
+.desktop-center .ui-datatable .ant-table-thead > tr > th::before { display: none; }
+.desktop-center .ui-datatable .ant-table-tbody > tr:not(.ant-table-measure-row) > td {
+  border-bottom-color: var(--desk-line);
+  padding-block: 10px;
+}
+.desktop-center .ui-datatable .ant-table-tbody .ant-tag {
+  border-radius: 20px;
+  border: none;
+  padding: 2px 10px;
+  font-size: var(--fs-footnote);
+  background: color-mix(in srgb,currentColor 10%,transparent) !important;
+}
+.desktop-center .ui-datatable .ant-table-tbody .ant-tag::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-inline-end: 6px;
+  vertical-align: 2px;
+  background: currentColor;
+}
+.desktop-center .ui-datatable .ant-btn-default.ant-btn-sm:not(:disabled):not(.ant-btn-dangerous) {
+  color: var(--color-primary-text);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.desktop-center .ui-datatable .ant-btn-default.ant-btn-sm:not(:disabled):hover { background: var(--desk-fill); }
+.desktop-center .desktop-report-bar { padding: 16px 20px; margin-bottom: 16px; }
+.desktop-center .desktop-report-bar .ui-filter-bar { margin: 0; }
+.desktop-metric-icon.anticon { display: none; }
+.desktop-center .ui-stat-row:has(.desktop-metric-icon) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,195px),1fr));
+  gap: 14px;
+  margin: 0 0 16px;
+}
+.desktop-center .ui-stat:has(.desktop-metric-icon) {
+  --accent: var(--desk-blue);
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  gap: 6px;
+  min-height: 110px;
+  min-width: 0;
+  container-type: inline-size;
+  position: relative;
+  padding: 15px 20px;
+  border: 1px solid var(--desk-line);
+  border-radius: 16px;
+  box-shadow: var(--desk-shadow);
+  background: radial-gradient(ellipse 85% 80% at 91% 136%, color-mix(in srgb,var(--accent) 10%,transparent) 80%,transparent 81%),
+    linear-gradient(112deg,transparent,color-mix(in srgb,var(--accent) 14%,transparent)),var(--color-antd-bg-container) !important;
+}
+.desktop-center .ui-stat:has(.desktop-metric-icon):nth-of-type(2) { --accent: var(--desk-amber); }
+.desktop-center .ui-stat:has(.desktop-metric-icon):nth-of-type(3) { --accent: var(--desk-mint); }
+.desktop-center .ui-stat:has(.desktop-metric-icon):nth-of-type(4) { --accent: var(--desk-accent); }
+.desktop-center .desktop-metric-icon.anticon {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 6%;
+  top: 50%;
+  transform: translateY(-50%) rotate(-6deg);
+  width: clamp(42px,19cqi,68px);
+  aspect-ratio: 1;
+  color: white;
+  font-size: clamp(var(--fs-title-2),11cqi,var(--fs-large-title));
+  border-radius: 30%;
+  border: 2px solid #ffffffab;
+  background: linear-gradient(145deg,#ffffffc9,transparent 55%,#ffffff69),var(--accent);
+  box-shadow: 0 5px 12px color-mix(in srgb,var(--accent) 20%,transparent),inset 0 0 8px #ffffff8c;
+}
+.desktop-center .ui-stat:has(.desktop-metric-icon) .ui-stat__label { font: 600 var(--fs-subheadline)/1.5 var(--font-sans); color: var(--color-text-primary); }
+.desktop-center .ui-stat:has(.desktop-metric-icon) .ui-stat__value {
+  font: 600 var(--fs-title-1)/1.2 var(--font-sans);
+  color: color-mix(in srgb,var(--accent) 83%,var(--color-text-primary));
+  font-variant-numeric: tabular-nums;
+  max-width: 76%;
+  overflow-wrap: anywhere;
+}
+.desktop-center .ui-stat:has(.desktop-metric-icon) .ui-money { font: inherit; white-space: normal; }
+.desktop-center .ui-stat:has(.desktop-metric-icon) .ui-money--plain { color: inherit; }
+@container (max-width: 220px) {
+  .desktop-center .desktop-metric-icon.anticon { display: none; }
+  .desktop-center .ui-stat:has(.desktop-metric-icon) .ui-stat__value { max-width: 100%; }
+}
+.desktop-visuals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,355px),1fr)); gap: 16px; margin-bottom: 16px; }
+.desktop-center .visual-panel { padding: 18px 20px; min-width: 0; }
+.visual-panel h3 { margin-bottom: 16px !important; }
+.visual-bars { display: grid; gap: 14px; max-height: 292px; overflow: auto; }
+.visual-bar { display: grid; grid-template-columns: minmax(72px,1fr) minmax(36px,2fr) max-content; gap: 12px; align-items: center; }
+.visual-bar > span:first-child { overflow-wrap: anywhere; }
+.visual-bar__track { height: 12px; background: var(--desk-fill); border-radius: 5px; }
+.visual-bar__track svg { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.visual-ring { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-around; }
+.visual-ring > svg { width: min(42%,185px); }
+.visual-ring__legend { display: grid; gap: 12px; }
+.visual-ring__legend > div { display: flex; align-items: center; gap: 9px; }
+.visual-ring__legend b { margin-left: auto; padding-left: 10px; }
+.desktop-center .desk-count { margin-inline-start: 12px; color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; }
+.desktop-center .party-name { display: flex; gap: 12px; align-items: center; }
+.desktop-center .party-name > div { display: grid; gap: 2px; }
+.desktop-center .party-name > span[aria-hidden] {
+  --avatar: var(--desk-blue);
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-subheadline);
+  font-weight: 600;
+  width: 38px;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  color: var(--avatar);
+  background: color-mix(in srgb,var(--avatar) 12%,transparent);
+}
+.desktop-center .party-name > span[data-tone="1"] { --avatar: var(--desk-mint); }
+.desktop-center .party-name > span[data-tone="2"] { --avatar: var(--desk-accent); }
+.desktop-center .party-name > span[data-tone="3"] { --avatar: var(--desk-amber); }
+
+.desktop-center { font: var(--font-caption); }
+.desktop-center .ant-card .ant-card-head-title,
+.desktop-center .ant-card .ui-card-heading,
+.desktop-center .ant-card .ui-section-heading { font: var(--font-card-title); }
+.desktop-center .ant-card .ant-card-head-title:has(.desk-count) { display: flex; align-items: baseline; }
+.desktop-center .ui-datatable .ant-table-tbody > tr > td,
+.desktop-center .ui-datatable .ant-table-tbody .ui-money {
+  font-family: var(--font-sans);
+  font-size: var(--fs-subheadline);
+  font-variant-numeric: tabular-nums;
+}
+.desktop-center .ui-datatable .ant-table-tbody .ant-btn-sm,
+.desktop-center .ui-filter-bar :is(.ant-btn,.ant-input,.ant-select-selection-item,.ant-picker-input > input) {
+  font-family: var(--font-sans);
+  font-size: var(--fs-subheadline);
+}
+.desktop-center .visual-panel { font: var(--font-caption); }
+.desktop-center .visual-panel :is(b,.ui-money) { font-size: var(--fs-subheadline); font-variant-numeric: tabular-nums; }
+@container (max-width: 265px) {
+  .desktop-center .ui-stat:has(.desktop-metric-icon) .ui-stat__value { font-size: var(--fs-title-2); }
+}
+
+/* 各中心的控件、分页和嵌套页签共用桌面字号。 */
+:is(.desktop-center, .orders-page:where(:not(.h5-business))) .ui-center-tabs :is(
+  .ant-tabs-tab-btn, .ant-btn, .ant-input, .ant-select, .ant-radio-wrapper,
+  .ant-checkbox-wrapper, .ant-picker input, .ant-pagination, .ui-period-shortcut, .ant-segmented-item-label
+),
+:is(.desktop-center, .orders-page:where(:not(.h5-business))) .ui-center-tabs .ant-select .ant-select-selector :is(
+  .ant-select-selection-placeholder, .ant-select-selection-item, .ant-select-selection-search-input
+) {
+  font-family: var(--font-sans);
+  font-size: var(--fs-subheadline);
+}
+:is(.desktop-center, .orders-page:where(:not(.h5-business))) .ui-center-tabs .ant-tabs-tab .ant-tabs-tab-btn { font-weight: 500; }
+:is(.desktop-center, .orders-page:where(:not(.h5-business))) .ui-center-tabs .ant-tabs-tab-active .ant-tabs-tab-btn { font-weight: 600; }
+:is(.desktop-center, .orders-page:where(:not(.h5-business))) .ui-center-tabs .ant-table-cell a { font-size: inherit; }
+
+:is(.finance-desktop, .operations-desktop, .customers-desktop) .ui-stat:has(.desktop-metric-icon) .ui-stat__value {
+  font-size: var(--fs-title-2);
+}
+:is(.finance-desktop, .operations-desktop) .visual-panel :is(b, .ui-money) { font-weight: 600; }
+.desktop-center .ui-center-tabs .ui-filter-bar .ant-typography {
+  font-size: var(--fs-subheadline);
+}

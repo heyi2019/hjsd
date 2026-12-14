@@ -584,6 +584,7 @@ describe("FinancePage：资金总览", () => {
     const second = { ...deposits[0], id: 200, counterparty_id: 888, counterparty_no: "CP0082" };
     vi.mocked(depositsApi.page).mockImplementation(async ({ limit, offset }) => ({
       items: offset ? [second] : first, total: 11, limit, offset,
+      totals: { paid: "5500.00", held: "3300.00", returned: "2100.00", lost: "100.00" },
     }));
     const reconciliation = { id: 1, pool_id: 1, reconciled_on: "2026-10-01", account_label: "第一页账户", system_balance: "0", statement_balance: "0", difference: "0", status: "OPEN" };
     vi.mocked(reconciliationsApi.page).mockImplementation(async ({ limit, offset }) => ({
@@ -594,10 +595,17 @@ describe("FinancePage：资金总览", () => {
     await ui.click(await screen.findByRole("tab", { name: "押金" }));
     await screen.findAllByText("CP0016");
     expect(screen.getByText("#301")).toBeInTheDocument();
+    const checkTotals = () => {
+      const stats = within(screen.getByText("押金总额").closest(".ui-stat-row") as HTMLElement);
+      for (const amount of ["5,500.00", "3,300.00", "2,100.00", "100.00"]) expect(stats.getByText(amount)).toBeVisible();
+      expect(stats.queryByRole("button")).toBeNull();
+    };
+    checkTotals();
     const next = document.querySelector(".ant-pagination-next");
     expect(next).not.toBeNull();
     await ui.click(next!);
     expect(await screen.findByText("CP0082")).toBeInTheDocument();
+    checkTotals();
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     await screen.findAllByText("第一页账户");
     const reconciliationNext = screen.getByRole("tabpanel").querySelector(".ant-pagination-next");
@@ -985,7 +993,7 @@ describe("FinancePage：资金写路径", () => {
     resolveMockOnce(vi.mocked(transfersApi.create), { transfer_id: "TRF-TEST" });
     renderLight(<FinancePage />, { user: "admin" });
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    await screen.findByText(/经营主池/);
+    await screen.findByRole("cell", { name: /经营主池/ });
     await user.click(await screen.findByRole("button", { name: /^划转$/ }));
     const modal = document.querySelector(".ant-modal-content") as HTMLElement;
     const selectors = modal.querySelectorAll(".ant-select-selector");

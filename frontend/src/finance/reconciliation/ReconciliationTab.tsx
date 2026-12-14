@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useMemo } from "react";
@@ -5,7 +6,7 @@ import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operator
 /** 资金对账 Tab：对账记录列表、创建与处理。 */
 import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
+import { StatRow, DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { RECONCILIATION_STATUS_LABEL } from "../../shared/lib/labels";
@@ -54,8 +55,15 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
       ),
     },
   ];
+  const mobile = useH5Viewport();
+  const pageCount = (test: (row: Reconciliation) => boolean) =>
+    reconciliationUnavailable || reconciliationsLoading ? null : String(reconciliations.filter(test).length);
   return (
-    <ListPanelCard title="资金对账" showH5Title createAction={<PermissionButton permission="deposit.post" type="primary" disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>新增对账</PermissionButton>}>
+    <ListPanelCard desktopLayout="summary" stats={!mobile && <StatRow illustrations={["shield", "clock", "list"]} items={[
+        { label: "已对平", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => Boolean(row.auto_matched)) },
+        { label: "未核销", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => row.status === "OPEN") },
+        { label: "已核销", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => row.status === "RESOLVED" && !row.auto_matched) },
+      ]} />} title="资金对账" showH5Title createAction={<PermissionButton permission="deposit.post" type="primary" disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>新增对账</PermissionButton>}>
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
       <DataTable<Reconciliation>
         h5Summary={["pool", "status", "difference", "reconciled_on"]}

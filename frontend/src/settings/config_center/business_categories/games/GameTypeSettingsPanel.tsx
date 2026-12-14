@@ -123,7 +123,8 @@ export function GameTypeSettingsPanel() {
   };
 
   const columns: ColumnsType<GameTypeOption> = [
-    { title: "名称", dataIndex: "name", width: 130 },
+    { title: "名称", dataIndex: "name", width: 180, render: (name: string, _row, index) =>
+      <span className="party-name"><span className="game-avatar" aria-hidden data-tone={index % 4}>{Array.from(name || "游")[0]}</span><strong>{name}</strong></span> },
     { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
     { title: "渠道／区服", key: "channel_regions", width: 150, render: (_value, row) => row.channel_regions?.length ? row.channel_regions.map((item) => item.label).join("、") : "未配置" },
     {

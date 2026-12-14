@@ -44,3 +44,14 @@ def deposit_held_total(
         return Decimal("0.00")
     totals = deposit_totals_query(visible).subquery()
     return to_money(session.scalar(select(func.sum(totals.c.held))) or 0)
+
+
+def deposit_summary(session: Session, *, pool_id: int | None, user: CurrentUser) -> dict[str, Decimal]:
+    """与资金总览共用截止今日的押金口径，按权限汇总，不受列表分页影响。"""
+    keys = ("held", "paid", "returned", "lost")
+    visible = visible_pool_ids(user, pool_id=pool_id)
+    if visible == []:
+        return dict.fromkeys(keys, Decimal("0.00"))
+    totals = deposit_totals_query(visible, breakdown=True).subquery()
+    row = session.execute(select(*(func.sum(totals.c[key]).label(key) for key in keys))).mappings().one()
+    return {key: to_money(row[key] or 0) for key in keys}

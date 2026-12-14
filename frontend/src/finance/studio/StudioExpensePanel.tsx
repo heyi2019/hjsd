@@ -100,7 +100,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
 
   return (
     <>
-      <ListPanelCard className="studio-expense-shell" title="工作室运营" showH5Title filterClassName="studio-expense-filters" filterLayout="flex"
+      <ListPanelCard desktopLayout="summary" className="studio-expense-shell" title="工作室运营" showH5Title filterClassName="studio-expense-filters" filterLayout="flex"
         activeFilterCount={Number(Boolean(category))}
         createAction={
           <PermissionButton
@@ -138,7 +138,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           </>
         }
         stats={
-          <StatRow
+          <StatRow illustrations={["wallet", "coins", "chart", "list"]}
             items={[
               // 失败态一律显示「—」（amount: null），不把未知状态当成可信 0
               { label: "收入", amount: summaryUnavailable ? null : income },

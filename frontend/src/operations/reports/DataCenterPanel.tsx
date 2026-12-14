@@ -3,6 +3,7 @@ import { validOverview } from "./reportValidation";
 /** 数据中心：订单、三类成本与利润构成总览；资金明细仍归资金中心负责。 */
 import { Card, Space } from "antd";
 import { useCallback } from "react";
+import { MetricBars, MetricRing } from "../../shared/ui/MetricCharts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { DataCenterSummary } from "../../shared/api/types/reporting";
@@ -45,15 +46,7 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
     onNavigate?.(`business/ledger${query ? `?${query}` : ""}`);
   };
 
-  return (
-    <Card className="glass report-data-center" title={<h2 className="ui-card-heading">经营总览</h2>}>
-    <section className="ui-stack">
-      <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />
-
-      {range ? <Space className="ui-filter-bar">{range.picker}</Space> : null}
-
-      <section className="ui-stack" aria-label="期间经营">
-      <h3>期间经营<HelpHint label="期间经营">核算收入 − 核算支出 = 净利润；排除押金和内部划转，包含符合利润口径的非现金项目。</HelpHint></h3>
+  const orderLinks = (
       <EntryRow>
         <EntryCard
           title="订单总数"
@@ -70,11 +63,37 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
         />
       </EntryRow>
 
-      <StatRow items={[
+  );
+  return (
+    <Card className="glass report-data-center" title={<h2 className="ui-card-heading">经营总览</h2>}>
+    <section className="ui-stack">
+      <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />
+
+      {range ? <Space className="ui-filter-bar">{range.picker}</Space> : null}
+
+      <section className="ui-stack" aria-label="期间经营">
+      <h3>期间经营<HelpHint label="期间经营">核算收入 − 核算支出 = 净利润；排除押金和内部划转，包含符合利润口径的非现金项目。</HelpHint></h3>
+      {mobile && orderLinks}
+      <StatRow illustrations={["wallet", "coins", "chart"]} items={[
         { label: "核算收入", amount: summary?.recognized_income ?? "—" },
         { label: "核算支出", amount: summary?.recognized_expense ?? "—" },
         { label: "净利润", amount: summary?.net_profit ?? "—", tone: "auto" },
       ]} />
+      {!mobile && <>
+        {summary && <div className="desktop-visuals">
+          <MetricBars title="经营利润分析" items={[
+            { label: "售出订单利润", value: summary.account_sale_profit },
+            { label: "其他收入", value: summary.studio_other_income },
+            { label: "工作室支出", value: summary.studio_cost },
+            { label: "经营结余", value: summary.profit },
+          ]} />
+          <MetricRing title="期间订单" items={[
+            { label: "进行中订单", value: summary.active_order_count },
+            { label: "其他订单", value: summary.order_count - summary.active_order_count },
+          ]} />
+        </div>}
+        {orderLinks}
+      </>}
       {onOpenReport ? <Space wrap>
         <PermissionButton permission="report.read" onClick={() => onOpenReport("profit")}>查看订单利润</PermissionButton>
         <PermissionButton permission="report.read" onClick={() => onOpenReport("pnl")}>查看经营损益</PermissionButton>
@@ -84,7 +103,7 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
 
       <section className="ui-stack" aria-label="库存与押金">
         <h3>库存与押金</h3>
-        <StatRow items={[
+        <StatRow illustrations={["wallet", "shield"]} items={[
           { label: "在途成本", amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库、当前仍在库" },
           { label: "押金占用", amount: summary?.deposit_held ?? "—", hint: "截至今日；部分押金可能已包含在在途成本中" },
         ]} />

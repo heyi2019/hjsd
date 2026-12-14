@@ -3,7 +3,6 @@ import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/H5PartyList";
 import { H5LeadDetail } from "@h5/customers/H5LeadDetail";
 import { columnKey } from "../../shared/lib/listColumns";
-import { h5CustomerColumns } from "@h5/customers/h5CustomerColumns";
 import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -11,7 +10,7 @@ import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
-import { Button, Checkbox, Form, Input, Space, Typography } from "antd";
+import { Button, Checkbox, Form, Input, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Lead } from "../../shared/api/types/customers";
@@ -78,7 +77,6 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     { title: "状态", dataIndex: "status", render: (v: string, row) => (
       <>
         <StatusTag status={v} optionSet="LEAD_STATUS" label={row.pending_conversion ? (row.customer_id ? "待关联订单" : "待关联客户") : v === "OPEN" && !openStatusLabel ? "待跟进" : undefined} />
-        {!mobile && <div><Typography.Text type="secondary"><small><span>订单利润</span> {row.order_profit == null ? "—" : <MoneyText value={row.order_profit} />}</small></Typography.Text></div>}
       </>
     ) },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
@@ -100,9 +98,23 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
     </CompactActions>
   );
-  const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
+  const visible = arrangeColumns(columns);
+  const h5Columns = new Set(visible.map(columnKey));
+  const desktopColumns: typeof columns = [];
+  for (const column of visible) {
+    const key = columnKey(column);
+    if (key === "actions") {
+      desktopColumns.push({ ...column, fixed: column.fixed ?? (column === visible[visible.length - 1] ? "right" : undefined) });
+      continue;
+    }
+    desktopColumns.push(column);
+    if (key === "status") desktopColumns.push({
+      title: "订单利润", key: "list_profit", align: "right", fixed: column.fixed,
+      render: (_, row) => row.order_profit == null ? "—" : <MoneyText value={row.order_profit} />,
+    });
+  }
   return <section className="ui-stack">
-    <div hidden={Boolean(h5Id)}><ListPanelCard
+    <div hidden={Boolean(h5Id)}><ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
       title="客户需求池"
       className="customer-lead-shell"
       filterClassName="customer-list-filters"
@@ -129,7 +141,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         </>
       }
       stats={
-        <StatRow items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
+        <StatRow illustrations={["list", "clock"]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
       {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => h5Columns.has("customer_display_name") ? row.customer_display_name || String(row.customer_id) : "需求详情"} number={(row) => h5Columns.has("lead_no") ? row.lead_no : ""}
@@ -138,7 +150,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onReload={() => load()} onOpen={(row) => openH5(`/customers/leads/${row.id}`)} /> : (
       <DataTable<Lead>
         h5Summary={["customer_display_name", "status", "lead_no", "budget", "list_profit", "actions"]}
-        columns={mobile ? h5CustomerColumns(arrangeColumns(columns).filter((column) => column.key !== "actions" || canActOnLead), "订单利润", row => row.order_profit) : arrangeColumns(columns)}
+        columns={desktopColumns}
         rows={error ? [] : rows}
         loading={loading}
         page={page}

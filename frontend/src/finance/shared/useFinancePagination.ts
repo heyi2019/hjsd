@@ -5,17 +5,18 @@ import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
 
 type PageRequest = { limit: number; offset: number };
-type PageResult<T> = { items: T[]; total: number };
+type PageResult<T, S> = { items: T[]; total: number; totals?: S };
 
-async function readPage<T>(fetchPage: (params: PageRequest) => Promise<PageResult<T>>, params: PageRequest): Promise<PageResult<T>> {
+async function readPage<T, S>(fetchPage: (params: PageRequest) => Promise<PageResult<T, S>>, params: PageRequest): Promise<PageResult<T, S>> {
   const result = await fetchPage(params);
   assertPageResponse(result, "资金分页数据不完整，请重新加载");
   return result;
 }
 
 /** 资金域分页：旧请求失效、页大小变更及末页回退。 */
-export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Promise<PageResult<T>>, active = true, defaultSize = 10) {
+export function useFinancePagination<T, S = never>(fetchPage: (params: PageRequest) => Promise<PageResult<T, S>>, active = true, defaultSize = 10) {
   const [items, setItems] = useState<T[]>([]);
+  const [totals, setTotals] = useState<S>();
   const [paging, setPaging] = useState({ page: 1, pageSize: defaultSize, total: 0 });
   const pagingRef = useRef(paging);
   pagingRef.current = paging;
@@ -46,6 +47,7 @@ export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Prom
       pagingRef.current = next;
       setPaging(next);
       setItems(result.items);
+      setTotals(result.totals);
       setReady(true);
     } catch (err) {
       if (isCurrent()) {
@@ -74,5 +76,5 @@ export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Prom
     setPaging(next);
     void load();
   };
-  return { items, ready, loading, error, paging, load, setPage };
+  return { items, totals, ready, loading, error, paging, load, setPage };
 }

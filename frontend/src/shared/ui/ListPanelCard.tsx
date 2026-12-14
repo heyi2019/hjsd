@@ -40,7 +40,7 @@ export function ListFilterBar({ primaryControl, filters, activeFilterCount = 0, 
   </>;
 }
 
-export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH5Title = false, className = "", notices, createAction, stats, children, ...toolbar }: ToolbarProps & {
+export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH5Title = false, className = "", notices, createAction, stats, desktopLayout, children, ...toolbar }: ToolbarProps & {
   title: string;
   titleExtra?: ReactNode;
   help?: ReactNode;
@@ -50,16 +50,23 @@ export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH
   className?: string;
   notices?: ReactNode;
   stats?: ReactNode;
+  desktopLayout?: "summary" | "report";
   children: ReactNode;
 }) {
   const mobile = useH5Viewport();
   const [expanded, setExpanded] = useState(false);
   const showHeader = !mobile || showH5Title || Boolean(createAction) || Boolean(help);
   const heading = headingLevel === 3 ? <h3 className="ui-card-heading" aria-label={title}>{title}{help ? <HelpHint label={title}>{help}</HelpHint> : null}</h3> : <h2 className="ui-card-heading" aria-label={title}>{title}{help ? <HelpHint label={title}>{help}</HelpHint> : null}</h2>;
-  return <Card className={`glass ${className}${mobile ? " ui-list-card--h5" : ""}`} title={showHeader ? <>{heading}{titleExtra}</> : undefined} extra={createAction}>
+  const detached = !mobile && desktopLayout;
+  const bar = <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={() => setExpanded(value => !value)} />;
+  return <>
+    {detached === "report" && <div className="desktop-report-bar">{bar}</div>}
+    {detached && stats}
+    <Card className={`glass ${className}${mobile ? " ui-list-card--h5" : ""}`} title={showHeader ? <>{heading}{titleExtra}</> : undefined} extra={createAction}>
     {notices}
-    <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
-    {stats}
+    {detached !== "report" && bar}
+    {!detached && stats}
     {children}
-  </Card>;
+    </Card>
+  </>;
 }

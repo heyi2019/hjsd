@@ -68,7 +68,7 @@ function CustomersPageContent({
   const waitingForPeriod = active && !periodState.ready && !periodState.error;
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
-    <section className={mobile ? "ui-stack h5-customers" : "ui-stack"}>
+    <section className={mobile ? "ui-stack h5-customers" : "ui-stack desktop-center customers-desktop"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       <Tabs
         className="ui-center-tabs"

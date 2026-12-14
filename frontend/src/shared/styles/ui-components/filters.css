@@ -153,24 +153,6 @@
   }
 }
 
-.settings-tabs.ant-tabs-left > .ant-tabs-nav {
-  min-width: 9rem;
-}
-.settings-tabs.ant-tabs-left > .ant-tabs-content-holder {
-  min-width: 0;
-  max-height: calc(100vh - 9rem);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-.settings-tabs.ant-tabs-left .ant-tabs-tab {
-  justify-content: flex-start;
-  min-height: var(--ui-control-height);
-  padding-inline: var(--space-3);
-}
-
-@media (max-width: 960px) {
-  .settings-tabs > .ant-tabs-content-holder { max-height: none; overflow: visible; }
-}
 .ui-filter-bar {
   display: flex;
   flex-wrap: wrap;

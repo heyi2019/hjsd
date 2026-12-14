@@ -8,6 +8,7 @@ export function useDepositResources(active = true) {
   const resource = useFinancePagination(depositsApi.page, active, pageSize);
   return {
     deposits: resource.items,
+    depositTotals: resource.totals,
     depositsReady: resource.ready,
     depositsLoading: resource.loading,
     depositsError: resource.error,

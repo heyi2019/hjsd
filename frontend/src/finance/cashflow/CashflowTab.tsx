@@ -128,7 +128,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
 
   ];
   return (
-    <ListPanelCard title="资金明细" className="finance-cashflow" showH5Title filterClassName="finance-cashflow-filters" filterLayout="flex"
+    <ListPanelCard desktopLayout="summary" title="资金明细" className="finance-cashflow" showH5Title filterClassName="finance-cashflow-filters" filterLayout="flex"
       activeFilterCount={[periodState.period, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory].filter(Boolean).length}
       primaryControl={
         <SearchInput className="ui-filter-search" aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={(_value, _event, info) => { if (info?.source !== "clear") ctrl.submitCashflowSearch(); }} allowClear value={cashflowKeyword} placeholder="搜索订单号 / 流水号 / 类别 / 备注 / 金额" onChange={(event) => setCashflowKeyword(event.target.value)} />
@@ -168,7 +168,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
         </>
       }
       stats={
-        <StatRow
+        <StatRow illustrations={["wallet", "coins", "list"]}
           items={[
             { label: "总收入", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.income },
             { label: "总支出", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.expense },

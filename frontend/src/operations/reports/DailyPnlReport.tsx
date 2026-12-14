@@ -32,7 +32,7 @@ export function DailyPnl({ range, teamId, teamFilter, onSelectDay }: { range: Re
     { title: "核算支出", dataIndex: "recognized_expense", align: "right", render: (value: string) => <MoneyText value={value} /> },
     { title: "净利润", dataIndex: "net_profit", align: "right", render: (value: string) => <MoneyText value={value} tone="auto" /> },
   ];
-  return <ListPanelCard className="daily-report" title="每日经营" primaryControl={range.picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}
+  return <ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" primaryControl={range.picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
     <DailyTrendChart teamId={teamId} />
     <section className="daily-report__details" aria-label="每日经营明细">

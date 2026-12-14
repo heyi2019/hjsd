@@ -72,7 +72,7 @@ export function AiModelSelection({ version }: { version: number }) {
         disabled={!canSave} loading={write.pending} onClick={save}>保存</PermissionButton>
     </Space> : <PermissionButton permission="artwork.configure" aria-label="编辑功能模型"
       disabled={!data || loading || !!error || write.pending} onClick={() => setDraft({})}>编辑</PermissionButton>}>
-    <div className="ui-stack">
+    <div className="ui-stack ai-feature-grid">
       <ErrorBanner error={error} onRetry={() => void reload()} />
       <ErrorBanner error={write.error} />
       {data && features.map(feature => {
@@ -86,7 +86,7 @@ export function AiModelSelection({ version }: { version: number }) {
         function choose(value: string) {
           setDraft(current => current && { ...current, [feature]: value === latest ? undefined : { previous: latest, value } });
         }
-        return <div key={feature} className="ui-stack">
+        return <div key={feature} className="ui-stack ai-feature">
           <strong>{labels[feature]}</strong>
           <Select id={"ai-model-" + feature} aria-label={labels[feature]} disabled={!draft || loading || write.pending}
             value={values[feature]}

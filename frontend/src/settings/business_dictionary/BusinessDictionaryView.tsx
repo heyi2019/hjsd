@@ -1,5 +1,5 @@
 import { Descriptions, Typography } from "antd";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useRef, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { BusinessDictionaryId } from "./businessDictionaryData";
 
@@ -51,9 +51,18 @@ function EntryGroup({ title, children, stacked = false }: { title: string; child
 
 export function BusinessDictionaryView({ text }: { text: Record<string, string> }) {
   const mobile = useH5Viewport();
+  const contents = useRef<HTMLDivElement>(null);
+  const chapters = ["基础信息", "业务动作", "状态机", "返点规则", "分润规则", "取消模型", "入库规则"];
   return (
       <DictionaryTextContext.Provider value={text}>
       <Typography.Paragraph type="secondary"><DictionaryText id="intro" /></Typography.Paragraph>
+      <div className="dictionary-layout">
+      {!mobile && <nav aria-label="业务字典目录">{chapters.map((chapter, index) =>
+        <button type="button" key={chapter} onClick={() => {
+          contents.current?.querySelectorAll(".ant-descriptions-row")[index === 0 ? 0 : index + 4]?.scrollIntoView({ block: "start" });
+        }}><span aria-hidden>{String(index + 1).padStart(2, "0")}</span>{chapter}</button>
+      )}</nav>}
+      <div ref={contents}>
       <Descriptions
         bordered
         size="small"
@@ -262,6 +271,7 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
           <EntryLine name="取消记录" descId="inventory.cancelled" />
         </Descriptions.Item>
       </Descriptions>
+      </div></div>
       </DictionaryTextContext.Provider>
   );
 }

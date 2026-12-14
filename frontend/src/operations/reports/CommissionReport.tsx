@@ -1,3 +1,5 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { MetricBars } from "../../shared/ui/MetricCharts";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validCommission } from "./reportValidation";
@@ -22,6 +24,7 @@ import { useSession } from "../../shared/state/session";
 import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
 export function Commission({ range, mine: requestedMine = false, onMineChange }: { range: ReportRange; mine?: boolean; onMineChange?: (mine: boolean) => void }) {
+  const mobile = useH5Viewport();
   const { params, picker } = range;
   const { can, role, ownerScope } = useSession();
   const canViewAll = role === "admin" || ownerScope === "ALL";
@@ -71,7 +74,16 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     { title: "分润合计", key: "profit_base", dataIndex: "profit_base", align: "right", render: (v: string | null, row) => row.allocation_unconfigured ? "未配置" : row.needs_adjustment ? "待调整" : <MoneyText value={v} /> },
   ];
   return (
-    <ListPanelCard title={mine ? "我的收益" : "分润对账"} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} primaryControl={picker}
+    <ListPanelCard desktopLayout="report" className="commission-layout" stats={<StatRow illustrations={["list", "coins", "clock", "shield"]}
+        items={[
+          { label: mine ? "收益订单数" : "订单数", kind: "count", amount: data ? String(data.total.order_count) : null },
+          { label: mine ? "我的收益" : "分润合计", amount: data?.total.profit_base ?? "-" },
+          ...(!mobile && !mine && data ? [
+            { label: "待调整", kind: "count" as const, amount: data.pending_order_count ?? 0 },
+            { label: "未配置", kind: "count" as const, amount: data.unconfigured_order_count ?? 0 },
+          ] : []),
+        ]}
+      />} title={mine ? "我的收益" : "分润对账"} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} primaryControl={picker}
       activeFilterCount={Number(mine || Boolean(selectedUserId))}
       filters={
         <>
@@ -95,16 +107,13 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         <ErrorBanner error={employeeError} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
       </>}
     >
-      <StatRow
-        items={[
-          { label: mine ? "收益订单数" : "订单数", kind: "count", amount: data ? String(data.total.order_count) : null },
-          { label: mine ? "我的收益" : "分润合计", amount: data?.total.profit_base ?? "-" },
-        ]}
-      />
+
       {!mine && data?.people_summary ? <section aria-label="人员分润汇总">
         <h3>人员分润汇总<HelpHint label="人员分润汇总">仅统计已确认的人员分润；公司分润不包含在内。</HelpHint></h3>
         {((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0) ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单，未计入已确认金额。</p> : null}
-        {data.people_summary.length ? <StatRow items={data.people_summary.map((person) => ({
+        {!mobile && data.people_summary.length ? <MetricBars title="已确认人员分润" items={data.people_summary.map(person => ({
+          label: person.user_name + "（" + person.order_count + " 单）", value: person.profit_base,
+        }))} /> : data.people_summary.length ? <StatRow items={data.people_summary.map((person) => ({
           label: `${person.user_name}（${person.order_count} 单）`, amount: person.profit_base, tone: "auto" as const,
         }))} /> : <p className="muted">所选范围暂无已确认人员分润</p>}
       </section> : null}

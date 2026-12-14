@@ -56,6 +56,8 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
     <Card className="glass order-import-panel" title={<h2 className="ui-card-heading">订单导入<HelpHint label="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</HelpHint></h2>}>
       <div className="ui-stack">
         <div>订单号和库存编号在预检时自动生成。回收填回收价，提号填提号价，代挂两项留空。已售订单填写售卖时间、售卖操作人和售出金额，代挂另填代挂利润。{mode === "details" && "明细表的主表行号填 2 即对应主表第 2 行。"}</div>
+        <div className="import-layout">
+        <div className="ui-stack import-setup">
         {templateControls}
         <Space wrap>
           <PermissionButton permission="order.create" onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
@@ -70,6 +72,9 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
           <PermissionButton permission="order.create" type="primary" onClick={execute} loading={executing} disabled={blocked || previewing || revertingId !== null}>确认导入</PermissionButton>
         </Space>
         {error && <Alert type="error" showIcon message={error} />}
+        </div>
+        <div className="ui-stack import-preview">
+        {!preview && <div className="import-empty">选择订单文件并预检后，在这里核对导入明细</div>}
         {preview && <>
           <Alert type={blocked ? "warning" : "info"} showIcon message={blocked ? (preview.choices ? "预检发现问题，可修改预览中开放的字段后重新预检" : "预检发现问题，请修正文件后重新预检") : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
           {preview.detail_errors.map((item, index) => <Alert key={`${item.sheet}-${item.row}-${index}`} type="error" message={`${item.sheet}${item.row ? ` 第 ${item.row} 行` : ""}：${item.message}`} />)}
@@ -129,6 +134,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
               ]} />
           </>}
         </>}
+        </div></div>
         {result && <Alert type="success" showIcon message={`导入完成：新建 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`} description={<span>库存新增 {result.inventories_created}；操作新增 {result.events_created}、匹配 {result.events_matched}；资金新增 {result.cashflows_created}、匹配 {result.cashflows_matched}；返点新增 {result.rebates_created}、更新 {result.rebates_updated}。{result.cashflows_renumbered.length > 0 && <> 流水编号对应：{result.cashflows_renumbered.map((item) => `${item.source} → ${item.current}`).join("、")}。</>}</span>} />}
         <Typography.Title level={3} className="ui-section-heading">导入记录</Typography.Title>
         <ErrorBanner error={historyError ? { message: historyError } : null} onRetry={historyUnavailable ? () => void refreshHistory() : undefined} retrying={historyLoading} />

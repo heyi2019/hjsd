@@ -9,7 +9,7 @@
  * 注：账期锁定（period-locks）已由 dev 彻底移除（面板与注册表项均删除），
  * 故 SETTINGS_TAB_ORDER 不含该项。 */
 import { Tabs } from "antd";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../shared/state/session";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "./configCatalog";
@@ -18,21 +18,11 @@ import { H5Settings } from "@h5/settings/H5Settings";
 import { ConfigCenterPanel } from "./config_center/ConfigCenterPanel";
 import "./SettingsPage.css";
 
-/** 设置页左侧页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */
+/** 设置页顶部页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */
 export function SettingsPage({ active = true }: { active?: boolean } = {}) {
   const { can } = useSession();
   const mobile = useH5Viewport();
-  const [compact, setCompact] = useState(false);
   const [activeTab, setActiveTab] = useState("business-dictionary");
-
-  useEffect(() => {
-    const media = window.matchMedia?.("(max-width: 960px)");
-    if (!media) return undefined;
-    const sync = () => setCompact(media.matches);
-    sync();
-    media.addEventListener?.("change", sync);
-    return () => media.removeEventListener?.("change", sync);
-  }, []);
 
   const renderTab = (key: string): React.ReactElement => {
     return PANEL_REGISTRY[key]?.(() => {}) ?? null;
@@ -56,10 +46,9 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
   if (mobile) return active ? <H5Settings items={items} /> : null;
 
   return (
-    <section className="ui-stack">
+    <section className="ui-stack desktop-center settings-desktop">
       <Tabs
-        className="settings-tabs"
-        tabPosition={compact ? "top" : "left"}
+        className="ui-center-tabs settings-tabs"
         activeKey={activeTab}
         onChange={setActiveTab}
         items={items.map(({ render, ...item }) => ({

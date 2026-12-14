@@ -41,7 +41,7 @@ def cashflow_totals_query(pool_ids, *, as_of: date | None = None):
     )
 
 
-def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_ids=None):
+def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_ids=None, breakdown: bool = False):
     """按实缴及后续动作的业务日期，汇总截止日仍在押的金额。"""
     cutoff = as_of or date.today()
     returned = and_(Cashflow.direction == Direction.IN.value,
@@ -66,6 +66,12 @@ def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_
         .where(Deposit.paid_on <= cutoff)
         .group_by(Deposit.id)
     )
+    if breakdown:
+        per_deposit = per_deposit.add_columns(
+            Deposit.paid_amount.label("paid"),
+            (Deposit.returned_amount - future_returns).label("returned"),
+            (Deposit.lost_amount - future_losses).label("lost"),
+        )
     if pool_ids is not None:
         per_deposit = per_deposit.where(Deposit.pool_id.in_(pool_ids))
     if in_stock_order_ids is not None:
@@ -77,6 +83,8 @@ def deposit_totals_query(pool_ids, *, as_of: date | None = None, in_stock_order_
         per_deposit = per_deposit.add_columns(func.coalesce(order_cost, 0).label("order_cost"))
     deposits = per_deposit.subquery()
     columns = [deposits.c.pool_id, func.sum(deposits.c.held).label("held")]
+    if breakdown:
+        columns.extend(func.sum(deposits.c[key]).label(key) for key in ("paid", "returned", "lost"))
     if in_stock_order_ids is not None:
         overlap = func.least(deposits.c.held, func.greatest(deposits.c.order_cost, 0))
         held_in_stock = func.sum(overlap).filter(deposits.c.source_order_id.in_(in_stock_order_ids))

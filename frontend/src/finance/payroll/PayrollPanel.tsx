@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { Alert, Form, Input, InputNumber, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -12,7 +13,7 @@ import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { compareMoney, hundredths, sumMoney } from "../../shared/lib/money";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
-import { DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { StatRow, DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { validatePayrollResources } from "./payrollResources";
 
@@ -200,6 +201,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     </Space> },
   ];
 
+  const mobile = useH5Viewport();
   const choosingEmployee = action === "item" && !target;
   const employeeNotice = <ErrorBanner error={employeeError ? { ...employeeError, message: "员工名单加载失败" } : null}
     onRetry={() => void reloadFresh().catch(() => undefined)} retrying={employeesLoading} />;
@@ -225,7 +227,12 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {!choosingEmployee && employeeNotice}
     {!action && <InlineError error={write.error} />}
     {unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={<details><summary>查看 {unknownOrders.length} 笔待处理订单</summary><Space wrap>{unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}</Space></details>} />}
-    {!loading && !error && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={total(rows, "payable")} /></span><span>已发 <MoneyText value={total(rows, "paid")} /></span><span>待发 <MoneyText value={total(rows, "remaining")} /></span></Space>}
+    {!loading && !error && !mobile && <StatRow illustrations={["wallet", "coins", "clock"]} items={[
+      { label: "应发", amount: total(rows, "payable") },
+      { label: "已发", amount: total(rows, "paid") },
+      { label: "待发", amount: total(rows, "remaining") },
+    ]} />}
+    {!loading && !error && mobile && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={total(rows, "payable")} /></span><span>已发 <MoneyText value={total(rows, "paid")} /></span><span>待发 <MoneyText value={total(rows, "remaining")} /></span></Space>}
     <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={columns} page={1} pageSize={20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
       expandable={{ expandedRowRender: row => <div className="payroll-detail">
         {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}

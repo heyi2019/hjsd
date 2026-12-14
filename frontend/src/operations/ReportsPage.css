@@ -1,0 +1,13 @@
+.operations-desktop .ant-card h3 { font: var(--font-card-title); }
+.operations-desktop .report-data-center :is(.ui-entry-card__title, .ui-stat__label) {
+  font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
+}
+.operations-desktop .report-data-center :is(.ui-entry-card__value, .ui-stat__value) {
+  font: 600 var(--fs-title-2)/1.2 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.operations-desktop .commission-ranking-chart__row,
+.operations-desktop .ui-datatable .ant-table-tbody .ant-typography {
+  font-size: var(--fs-subheadline);
+}
+.operations-desktop .ant-card p.muted { font: var(--font-caption); }

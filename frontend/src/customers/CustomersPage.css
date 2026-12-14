@@ -34,3 +34,10 @@
   color: var(--color-text-primary);
   margin-block-end: var(--space-2);
 }
+
+.customers-desktop :is(.profile-identity, .party-name) strong {
+  font-weight: 600;
+}
+.customers-desktop .ui-center-tabs .ant-table-cell :is(.profile-identity, .party-name) a.ant-typography {
+  font: var(--font-caption);
+}

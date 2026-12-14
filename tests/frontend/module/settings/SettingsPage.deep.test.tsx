@@ -155,16 +155,15 @@ describe("SettingsPage.deep", () => {
     }));
     const { container } = renderLight(<SettingsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "业务字典" });
-    expect(window.matchMedia).toHaveBeenCalledWith("(max-width: 960px)");
     expect(container.querySelector(".ant-tabs-top")).not.toBeNull();
     expect(container.querySelector(".ant-tabs-left")).toBeNull();
   });
 
-  it("默认屏宽下 tabPosition 为 left（ant-tabs-left）", async () => {
+  it("默认屏宽下 tabPosition 为 top（ant-tabs-top）", async () => {
     const { container } = renderLight(<SettingsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "业务字典" });
-    expect(container.querySelector(".ant-tabs-left")).not.toBeNull();
-    expect(container.querySelector(".ant-tabs-top")).toBeNull();
+    expect(container.querySelector(".ant-tabs-left")).toBeNull();
+    expect(container.querySelector(".ant-tabs-top")).not.toBeNull();
   });
 
 

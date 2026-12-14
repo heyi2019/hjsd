@@ -32,7 +32,7 @@
 }
 .ledger-header-actions label {
   gap: 7px;
-  font-size: 13px;
+  font-size: var(--fs-footnote);
   color: var(--color-text-secondary);
   cursor: pointer;
 }

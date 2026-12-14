@@ -1,6 +1,7 @@
 /** 资金中心：总览 / 资金明细 / 工作室运营 / 对账 / 押金。
  *  逻辑层见 useFinancePageController；视图和弹窗按所属功能分目录。 */
 import "@h5/finance/H5Finance.css";
+import "./FinancePage.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Tabs } from "antd";
 import { useEffect, useState } from "react";
@@ -38,7 +39,7 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
   const waitingForPeriod = active && !periodState.ready && !periodState.error && ["cashflows", "studio-operations"].includes(activeTab);
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
-    <section className={mobile ? "ui-stack h5-finance" : "ui-stack"}>
+    <section className={mobile ? "ui-stack h5-finance" : "ui-stack desktop-center finance-desktop"}>
       <ErrorBanner error={ctrl.fundsError} onRetry={() => void ctrl.reloadFunds()} retrying={ctrl.fundsLoading} />
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       <Tabs

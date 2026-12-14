@@ -4,7 +4,6 @@ import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/H5PartyList";
 import { columnKey } from "../../shared/lib/listColumns";
 import { partyDetailPath } from "../../shared/lib/partyNavigation";
-import { h5CustomerColumns } from "@h5/customers/h5CustomerColumns";
 import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
@@ -82,10 +81,9 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
     },
     { title: "名称", dataIndex: "display_name" },
     { title: "类型", dataIndex: "type", render: (v: string) => configurableLabel("COUNTERPARTY_TYPE", v) },
-    { title: "状态", dataIndex: "status", render: (v: string, row) => (
+    { title: "状态", dataIndex: "status", render: (v: string) => (
       <>
         <StatusTag status={v} optionSet="COUNTERPARTY_STATUS" />
-        {!mobile && <div><Typography.Text type="secondary"><small><span>累计利润</span> {row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} />}</small></Typography.Text></div>}
       </>
     ) },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
@@ -122,11 +120,39 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
       ),
     },
   ];
-  const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
+  const visible = arrangeColumns(columns);
+  const h5Columns = new Set(visible.map(columnKey));
+  const desktopColumns: typeof columns = [];
+  for (const column of visible) {
+    const key = columnKey(column);
+    if (key === "actions") {
+      desktopColumns.push({ ...column, fixed: column.fixed ?? (column === visible[visible.length - 1] ? "right" : undefined) });
+      continue;
+    }
+    if (h5Columns.has("counterparty_no") && h5Columns.has("display_name")) {
+      if (key === "display_name") continue;
+      if (key === "counterparty_no") {
+        desktopColumns.push({ ...column, title: "合作方", render: (_, row) => (
+          <div className="party-name">
+            <span aria-hidden data-tone={row.id % 4}>{Array.from(row.display_name || "合")[0]}</span>
+            <div><strong>{row.display_name}</strong>
+              <Typography.Link href="#" onClick={event => { event.preventDefault(); openDetail(row.id, row); }}>{row.counterparty_no}</Typography.Link>
+            </div>
+          </div>
+        ) });
+        continue;
+      }
+    }
+    desktopColumns.push(column);
+    if (key === "status") desktopColumns.splice(desktopColumns.length - 1, 0, {
+      title: "累计利润", key: "list_profit", align: "right", fixed: column.fixed,
+      render: (_, row) => row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} />,
+    });
+  }
   return (
     <>
-      <div hidden={Boolean(h5Selection)}><ListPanelCard
-        title="合作方"
+      <div hidden={Boolean(h5Selection)}><ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
+        title={mobile ? "合作方" : "合作方列表"}
         filterClassName="counterparty-filter-bar"
         activeFilterCount={[createdPeriod, statusFilter, creatorFilter.length].filter(Boolean).length}
         createAction={
@@ -134,7 +160,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
             {mobile ? "新建" : "新建合作方"}
           </PermissionButton>
         }
-        stats={<StatRow items={[
+        stats={<StatRow illustrations={["team", "calendar", "user"]} items={[
           { label: "合作方总数", kind: "count", amount: rows && !loading && !error ? total : null },
           { label: "本月新增", kind: "count", amount: !loading && !error && !countsError ? counts.month ?? null : null },
           { label: "今日新增", kind: "count", amount: !loading && !error && !countsError ? counts.today ?? null : null },
@@ -165,7 +191,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           onOpen={(row) => openH5(partyDetailPath("counterparty", row.id, true))} /> : (
         <DataTable<Counterparty>
           h5Summary={["display_name", "status", "counterparty_no", "type", "list_profit", "actions"]}
-          columns={mobile ? h5CustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}
+          columns={desktopColumns}
           rows={error ? [] : rows ?? []}
           loading={loading || (rows === null && !error)}
           page={page}

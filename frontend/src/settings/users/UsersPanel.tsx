@@ -42,7 +42,11 @@ const PHONE_RULES = [
 // 三个表单必须各自 name：antd 只有在 <Form name> 存在时才给控件 id 加前缀，
 // 否则本页的 phone / password 在「新增」「编辑」「重置密码」之间会重复成同一个 DOM id，
 // 导致 <label for> 绑定到错误的输入框（点标签聚焦错位、读屏播报错乱）。
+import { StatRow } from "../../shared/ui/StatCard";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+
 export function UsersPanel() {
+  const mobile = useH5Viewport();
   const builtinRoleOptions = useOptionSet("USER_ROLE") ?? USER_ROLE_FALLBACK;
   const scopeOptions = useOptionSet("OWNER_SCOPE") ?? OWNER_SCOPE_FALLBACK;
   const [form] = Form.useForm();
@@ -113,7 +117,13 @@ export function UsersPanel() {
     if (!resetting) return;
     await resetAction.run(async () => { await usersApi.resetPassword(resetting.id, values.password); appMessage.success("密码已重置，下次登录需修改"); setResetting(null); resetForm.resetFields(); });
   };
-  return <Card className="glass" title={<h3 className="ui-card-heading">已配置人员</h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || !loaded || Boolean(loadError)} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
+  return <>
+    {!mobile && loaded && !loadError && <StatRow illustrations={["user", "shield", "team"]} items={[
+      { label: "人员总数", kind: "count", amount: rows.length },
+      { label: "启用人员", kind: "count", amount: rows.filter(user => user.is_active).length },
+      { label: "团队数量", kind: "count", amount: teams.length },
+    ]} />}
+    <Card className="glass" title={<h3 className="ui-card-heading">已配置人员</h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || !loaded || Boolean(loadError)} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
     <DataTable<User>
       h5Summary={["display_name", "username", "role"]}
@@ -129,7 +139,7 @@ export function UsersPanel() {
       columns={[
         { title: "员工代码", dataIndex: "employee_code", render: (value?: string) => value || "-" },
         { title: "用户名", dataIndex: "username" },
-        { title: "姓名", dataIndex: "display_name" },
+        { title: "姓名", dataIndex: "display_name", render: (name: string) => mobile ? name : <span className="party-name"><span aria-hidden>{Array.from(name || "员")[0]}</span><strong>{name}</strong></span> },
         { title: "手机号", dataIndex: "phone", render: (v?: string) => v || "-" },
         { title: "角色", dataIndex: "role", render: (v: string) => { const role = managedRoles.find((item) => item.code === v); return role && role.name !== role.code ? role.name : USER_ROLE_LABEL[v] ?? v; } },
         { title: "数据范围", dataIndex: "owner_scope", render: (v: string) => OWNER_SCOPE_LABEL[v] ?? v },
@@ -214,5 +224,5 @@ export function UsersPanel() {
     >
       <Form.Item name="password" label="新密码" rules={[{ required: true, min: 8, message: "密码至少 8 位" }]}><Input.Password placeholder="新密码（至少 8 位）" autoComplete="new-password" /></Form.Item>
     </BusinessRegistrationModal>
-  </Card>;
+  </Card></>;
 }

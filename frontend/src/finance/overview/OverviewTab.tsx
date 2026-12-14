@@ -1,3 +1,5 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { MetricBars, MetricRing } from "../../shared/ui/MetricCharts";
 /** 资金账户总览 Tab：各资金池余额与收支汇总。 */
 import { Card } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -26,7 +28,23 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
     { title: "押金", key: "deposit_held", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.deposit_held} /> },
     { title: "可用余额", key: "available", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.available} strong /> },
   ];
-  return (
+  const mobile = useH5Viewport();
+  const stats = (
+      <StatRow illustrations={["wallet", "coins", "shield", "list"]}
+        items={[
+          { label: "资金总额", amount: overview?.total_funds ?? unavailable },
+          { label: "可用余额合计", amount: totalAvailable },
+          { label: "押金占用", amount: totalDeposit },
+          { label: "在途成本", amount: overview?.in_transit_cost ?? unavailable },
+        ]}
+      />
+  );
+  return <>
+    {!mobile && stats}
+    {!mobile && fundsReady && overview && !fundsError && <div className="desktop-visuals">
+      <MetricRing title="可用余额分布" money items={(overview.items ?? []).map(item => ({ label: item.pool_name, value: item.available }))} />
+      <MetricBars title="各账户可用余额" items={(overview.items ?? []).map(item => ({ label: item.pool_name, value: item.available }))} />
+    </div>}
     <Card
       className="glass"
       title={<h2 className="ui-card-heading">总览</h2>}
@@ -36,14 +54,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
         </PermissionButton>
       }
     >
-      <StatRow
-        items={[
-          { label: "资金总额", amount: overview?.total_funds ?? unavailable },
-          { label: "可用余额合计", amount: totalAvailable },
-          { label: "押金占用", amount: totalDeposit },
-          { label: "在途成本", amount: overview?.in_transit_cost ?? unavailable },
-        ]}
-      />
+      {mobile && stats}
       <DataTable<Pool>
         className="finance-overview-records"
         h5Summary={["pool_code", "status", "available", "deposit_held", "income", "expense"]}
@@ -58,5 +69,5 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
         onPageChange={() => undefined}
       />
     </Card>
-  );
+  </>;
 }

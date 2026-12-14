@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.shared.idempotency import confirmed_response, reserve_idempotency, complete_idempotency
 from app.core.database import get_db
-from app.core.schemas import MAX_DATABASE_ID, PageOut
+from app.core.schemas import MAX_DATABASE_ID
 from app.core.errors import NotFound, Validation
 from app.core.security import (
     PERM_DEPOSIT_POST,
@@ -18,14 +18,14 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.deposit_schemas import DepositCancel, DepositCounterpartyLink, DepositCreate, DepositLoss, DepositOut, DepositReturn, DepositUpdate
+from app.finance.deposit_schemas import DepositCancel, DepositCounterpartyLink, DepositCreate, DepositLoss, DepositOut, DepositPage, DepositTotals, DepositReturn, DepositUpdate
 from app.finance.cashflow_schemas import CashflowOut
 from app.finance.deposits.lifecycle import (
     cancel_deposit as finance_cancel_deposit,
     lose_deposit as finance_lose_deposit,
     return_deposit as finance_return_deposit,
 )
-from app.finance.deposits.reads import list_deposits as finance_list_deposits
+from app.finance.deposits.reads import deposit_summary, list_deposits as finance_list_deposits
 from app.finance.deposits.writes import (
     create_deposit as finance_create_deposit,
     delete_deposit as finance_delete_deposit,
@@ -43,14 +43,14 @@ router = APIRouter(tags=["商户押金"])
 read_access = require_permissions(PERM_FINANCE_READ, PERM_ORDER_CREATE, require_all=False)
 post_deposit = require_permissions(PERM_DEPOSIT_POST)
 
-@router.get("/deposits/page", response_model=PageOut[DepositOut])
+@router.get("/deposits/page", response_model=DepositPage)
 def page_deposits(
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     limit: int = Query(default=10, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
-) -> PageOut[DepositOut]:
+) -> DepositPage:
     items, total = finance_list_deposits(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="deposit", entity_ids=[item.id for item in items])
     histories = _deposit_action_histories(db, [item.id for item in items])
@@ -63,7 +63,8 @@ def page_deposits(
                      counterparty_numbers=counterparty_numbers, customer_numbers=customer_numbers, user=user)
         for item in items
     ]
-    return PageOut(items=rows, total=total, limit=limit, offset=offset)
+    totals = DepositTotals(**deposit_summary(db, pool_id=pool_id, user=user))
+    return DepositPage(items=rows, total=total, limit=limit, offset=offset, totals=totals)
 
 
 

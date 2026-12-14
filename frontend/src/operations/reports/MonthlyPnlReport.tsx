@@ -39,7 +39,12 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
     },
   ];
   return (
-    <ListPanelCard
+    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={["wallet", "chart"]}
+        items={[
+          { label: "订单收入", amount: data?.total.sales_income ?? "-" },
+          { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
+        ]}
+      />}
       title="月度经营损益"
       showH5Title
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
@@ -48,12 +53,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
       activeFilterCount={sortDesc ? 0 : 1}
       exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}
     >
-      <StatRow
-        items={[
-          { label: "订单收入", amount: data?.total.sales_income ?? "-" },
-          { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
-        ]}
-      />
+
       {data ? <ProfitTrendChart rows={data.items} /> : null}
       <DataTable<MonthlyPnlRow>
         className="monthly-records"

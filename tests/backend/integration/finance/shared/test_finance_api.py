@@ -375,6 +375,7 @@ class TestFinanceApi:
         )
         assert deposits.status_code == 200
         assert deposits.json()["items"] == []
+        assert set(deposits.json()["totals"].values()) == {"0.00"}
 
     def test_scoped_finance_filters_unqualified_deposits_and_rebates(
         self, seeded_client, seeded_db
@@ -445,6 +446,7 @@ class TestFinanceApi:
         deposits = seeded_client.get("/api/deposits/page", headers=scoped_headers)
         assert deposits.status_code == 200, deposits.text
         assert {row["pool_id"] for row in deposits.json()["items"]} == {1}
+        assert deposits.json()["totals"]["held"] == "10.00"
 
         rebates = seeded_client.get("/api/rebates", headers=scoped_headers)
         assert rebates.status_code == 200, rebates.text

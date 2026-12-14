@@ -1,3 +1,5 @@
+import { ShoppingCartOutlined, SyncOutlined, IdcardOutlined, ShopOutlined, WalletOutlined,
+  SafetyCertificateOutlined, SearchOutlined, TeamOutlined, PictureOutlined, FileTextOutlined } from "@ant-design/icons";
 import { lazyForm } from "../../shared/ui/LazyForm";
 import { useState } from "react";
 import type { BusinessOrderType } from "../../shared/api/types/orders";
@@ -6,6 +8,12 @@ import { shortcutGroups } from "../preferences/workbenchLayout";
 import { useSession } from "../../shared/state/session";
 import { EntryCard, EntryRow } from "../../shared/ui";
 import { AiFinderModal } from "./AiFinderModal";
+
+const shortcutIcons = {
+  sell: ShoppingCartOutlined, HS: SyncOutlined, TH: IdcardOutlined, DG: ShopOutlined,
+  studio: WalletOutlined, deposit: SafetyCertificateOutlined, finder: SearchOutlined,
+  acquisition: TeamOutlined, artwork: PictureOutlined, describe: FileTextOutlined,
+};
 
 const DepositQuickRegister = lazyForm(() => import("../../finance/deposits/DepositQuickRegister")
   .then(({ DepositQuickRegister }) => DepositQuickRegister));
@@ -51,7 +59,16 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated, hidden
   };
   return (
     <>
-      {!!groups.length && <EntryRow>
+      {!!groups.length && !mobile && <div className="workbench-dock">
+        {groups.flatMap(group => group.items.map(item => {
+          const Icon = shortcutIcons[item.id];
+          return <button type="button" key={item.id} aria-label={item.label} title={item.label} onClick={actions[item.id]}>
+            <Icon className={`dock-icon dock-icon--${item.id}`} aria-hidden />
+            {item.id === "sell" ? group.label : item.label}
+          </button>;
+        }))}
+      </div>}
+      {!!groups.length && mobile && <EntryRow>
         {groups.map(group => (
           <section key={group.id} aria-labelledby={`workbench-${group.id}-title`}
             className={`workbench-entry-group workbench-entry-group--no-accent workbench-entry-group--${group.id}${group.id === "distribution" ? " workbench-entry-group--neutral" : ""}`}>

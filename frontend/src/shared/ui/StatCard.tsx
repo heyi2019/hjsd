@@ -8,6 +8,7 @@ export type StatTone = "plain" | "income" | "expense" | "warn";
 
 export function StatCard(props: {
   label: string;
+  icon?: ReactNode;
   value: ReactNode;
   hint?: string;
   hintPersistent?: boolean;
@@ -30,6 +31,7 @@ export function StatCard(props: {
         }
       } : undefined}
     >
+      {props.icon}
       <span className="ui-stat__label muted">{props.label}{props.hint && !props.hintPersistent ? <HelpHint label={props.label}>{props.hint}</HelpHint> : null}</span>
       <span className="ui-stat__value">{props.value}</span>
       {props.hint && props.hintPersistent ? <span className="ui-stat__hint muted">{props.hint}</span> : null}
@@ -41,6 +43,7 @@ export function StatRow(props: {
   className?: string;
   items: {
     label: string;
+    icon?: ReactNode;
     /** 未传则显示 "-"。金额以字符串透传，此处不做任何加减。 */
     amount?: string | number | null;
     /** count=计数（整数原样显示）；money=金额（千分位两位小数）。默认按 amount 推断。 */
@@ -72,6 +75,7 @@ export function StatRow(props: {
           <StatCard
             key={item.label}
             label={item.label}
+            icon={item.icon}
             value={value}
             hint={item.hint}
             hintPersistent={item.hintPersistent}

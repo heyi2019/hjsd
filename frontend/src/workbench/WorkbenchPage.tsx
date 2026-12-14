@@ -1,3 +1,5 @@
+import "./WorkbenchPage.css";
+import { PendingTasks } from "./overview/PendingTasks";
 /** 工作台：优先动作 + 当前登录用户的轻量关注卡片。
  * 经营中心保留全局经营总览与人员筛选，工作台只展示当前用户自己的订单/收益。 */
 import { Alert, Card } from "antd";
@@ -86,6 +88,13 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
       if (pendingSession.isCurrent(token)) appMessage.error(normalizeError(error).message);
     }
   };
+  const showInventory = !layout.hidden.includes("workbench-inventory-overdue") && summary?.inventory != null;
+  const showContracts = !layout.hidden.includes("workbench-overdue-installments") && summary?.installments != null;
+  const inventoryDue = showInventory && !summaryLoading && !error ? summary?.inventory?.overdue_count : null;
+  const contractsDue = showContracts && !summaryLoading && !error ? summary?.installments?.overdue_count : null;
+  const openInventoryDue = () => openWorkbenchPath("/business/inventory?age_gt_days=30");
+  const openContractsDue = () => openWorkbenchPath("/business/collections?status=OVERDUE");
+  const picker = <BusinessPeriodPicker state={periodState} showAll />;
   const messages = (
     <Notifications
       mobile={mobile}
@@ -96,16 +105,17 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
     />
   );
   return (
-    <section className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
-      <PageHeader title={`${greeting}，${displayName?.trim() || username}`} actions={
+    <section data-night={["晚上好", "凌晨好"].includes(greeting)} className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
+      <PageHeader description={!mobile && inventoryDue ? `有 ${inventoryDue} 个在库账号已超期，请及时关注。` : undefined}
+        title={`${greeting}，${displayName?.trim() || username}`} actions={
         <WorkbenchLayoutEditor key={layoutKey} mobile={mobile} layout={layout} onSave={saveLayout} />
       } />
       <QuickAccess hidden={layout.hidden} mobile={mobile} onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
 
       <div className="workbench-summary">
         {mobile && messages}
-        <Card className="glass" title={<h3 className="ui-card-heading">我的业务总览</h3>}>
-        <div className="ui-filter-bar ui-filter-bar--spaced"><BusinessPeriodPicker state={periodState} showAll /></div>
+        <Card className="glass" extra={!mobile && picker} title={<h3 className="ui-card-heading">我的业务总览</h3>}>
+        {mobile && <div className="ui-filter-bar ui-filter-bar--spaced">{picker}</div>}
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
         <ErrorBanner error={error} onRetry={() => void loadSummary()} />
         {costAlert && <Alert type="warning" showIcon
@@ -133,11 +143,15 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
           onInventoryClick={() => openWorkbenchPath("/business/inventory?filters=all")}
           onOrdersClick={() => openWorkbenchPath(period ? withPeriod("/business/ledger") : "/business/ledger?filters=all")}
           onInstallmentsClick={() => openWorkbenchPath("/business/collections?filters=all")}
-          onOverdueInstallmentsClick={() => openWorkbenchPath("/business/collections?status=OVERDUE")}
-          onInventoryOverdueClick={() => openWorkbenchPath("/business/inventory?age_gt_days=30")}
+          onOverdueInstallmentsClick={openContractsDue}
+          onInventoryOverdueClick={openInventoryDue}
         />
         </Card>
-        {!mobile && messages}
+        {!mobile && <div className="workbench-inbox" id="workbench-inbox" tabIndex={-1}>
+          {messages}
+          <PendingTasks inventory={inventoryDue} contracts={contractsDue}
+            onInventory={openInventoryDue} onContracts={openContractsDue} />
+        </div>}
       </div>
     </section>
   );

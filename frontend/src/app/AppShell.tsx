@@ -1,3 +1,4 @@
+import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, DesktopOutlined, SunOutlined, MoonOutlined } from "@ant-design/icons";
 import { Modal, Space } from "antd";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -114,9 +115,10 @@ function SignedInShell() {
     void el.offsetWidth; // 强制 reflow，使动画重新触发
     el.classList.add("page-enter");
   }, [active]);
+  const [collapsed, setCollapsed] = useState(false);
   const navRef = useNavigationScrollEdges();
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-collapsed={!mobile && collapsed}>
       {/* WCAG 2.4.1 Bypass Blocks：键盘 Tab 首站跳过侧栏导航直达主内容。
           HashRouter 下不能用 href="#main-content"（会被当成路由路径），
           故用语义化 <a> 保留链接语义，点击 preventDefault 后由 JS 聚焦主区。
@@ -162,7 +164,10 @@ function SignedInShell() {
               );
             })}
         </nav>
-        <div className="sidebar-foot">V{projectVersion.trim()} @宜游轩技术团队</div>
+        <div className="sidebar-foot"><span>V{projectVersion.trim()} @宜游轩技术团队</span>
+          {!mobile && <button type="button" aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
+            onClick={() => setCollapsed(value => !value)}>{collapsed ? <DoubleRightOutlined /> : <DoubleLeftOutlined />}</button>}
+        </div>
       </aside>
       <div className="main">
         <header className="topbar view-head">
@@ -184,7 +189,7 @@ function SignedInShell() {
                   aria-checked={mode === "system"}
                   onClick={() => setMode("system")}
                 >
-                  系统
+                  {!mobile && <DesktopOutlined aria-hidden />}<span className="theme-label">系统</span>
                 </button>
                 <button
                   type="button"
@@ -193,7 +198,7 @@ function SignedInShell() {
                   aria-checked={mode === "light"}
                   onClick={() => setMode("light")}
                 >
-                  浅色
+                  {!mobile && <SunOutlined aria-hidden />}<span className="theme-label">浅色</span>
                 </button>
                 <button
                   type="button"
@@ -202,16 +207,19 @@ function SignedInShell() {
                   aria-checked={mode === "dark"}
                   onClick={() => setMode("dark")}
                 >
-                  深色
+                  {!mobile && <MoonOutlined aria-hidden />}<span className="theme-label">深色</span>
                 </button>
               </div>
             </div>
+            {!mobile && active === "workbench" && !toolTitle &&
+              <button className="topbar-action inbox-link" type="button" aria-label="查看我的消息"
+                onClick={() => document.getElementById("workbench-inbox")?.focus()}><BellOutlined /></button>}
             {/* 用户中心入口：DEV 与生产态都可从顶栏进入（改密码、看角色权限）。
                 以 Modal 弹出挂载 UserCenterPage，不占用侧栏 nav 计数与一级路由。
                 用 .topbar-action 紧凑幽灵按钮（36px，11-12 令牌回退后与分段控件/选择器/.nav-item 同高），
                 不再复用 .nav-item 的透明底+15px 标签观感（改用它是为观感，非高度）。 */}
             <button type="button" className="topbar-action" data-user-center-open={userCenterOpen} onClick={() => setUserCenterOpen(true)}>
-              用户中心
+              {!mobile && <span className="profile-avatar" aria-hidden>{(displayName?.trim() || username).slice(0, 2)}</span>}<span className="profile-label">用户中心</span>
             </button>
             {/* 顶栏只展示登录人姓名（display_name，缺失时回退 username）：角色权限仍可在用户中心查看，
                 顶栏不再重复展示。纯文本状态，无 chevron/无 hover，和操作按钮区分。 */}

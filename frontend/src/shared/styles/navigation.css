@@ -184,3 +184,27 @@
    原 display 用内联 style 控制，违反 ui_guards 规则 11（禁止内联样式），迁移到此处。 */
 .page-slot { display: block; }
 .page-slot--hidden { display: none; }
+
+@media (min-width: 961px) {
+  .app-shell { --sidebar-width: clamp(192px, 16vw, 248px); }
+  .app-shell .sidebar, .app-shell .topbar { background: var(--color-surface); }
+  .app-shell .topbar { min-height: 60px; padding-block: 10px; }
+  .app-shell .sidebar-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11px; }
+  .sidebar-foot button {
+    background: transparent; color: inherit; border: 0; cursor: pointer;
+    min-width: 36px; height: 36px; font-size: 16px;
+  }
+  .app-shell[data-collapsed="true"] { --sidebar-width: 76px; }
+  [data-collapsed="true"] .sidebar :is(.nav-item, .sidebar-foot, .app-brand) { justify-content: center; padding-inline: 0; gap: 0; }
+  [data-collapsed="true"] .sidebar .app-brand { font-size: 0; }
+  [data-collapsed="true"] .sidebar :is(.nav-item__label, .sidebar-foot > span, .app-brand span:not(.app-brand__mark)) { display: none; }
+  .topbar .theme-label, .topbar .profile-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .topbar .theme-switch-options button, .topbar .inbox-link { font-size: 17px; }
+  .profile-avatar {
+    display: inline-grid; place-items: center; border-radius: 50%; width: 36px; height: 36px;
+    background: #dceaff; color: #174393; font-weight: 600;
+  }
+  .topbar .topbar-role { display: none; }
+}

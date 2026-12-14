@@ -1,3 +1,4 @@
+import { ShoppingCartOutlined, BellOutlined } from "@ant-design/icons";
 import { Card, List, Modal, Spin, Tabs, Typography } from "antd";
 import { useOptionSet } from "@/shared/lib/optionSets";
 import { useState } from "react";
@@ -42,6 +43,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
               return (
                 <List.Item>
                   <button type="button" className="notification__button notification__message" onClick={() => void openNotification(item)}>
+                    {!props.mobile && (isProfit ? <ShoppingCartOutlined className="message-icon" aria-hidden /> : <BellOutlined className="message-icon" aria-hidden />)}
                     <span className="notification__title" title={message}>{item.is_pinned && <strong>置顶 · </strong>}{message}</span>
                     <span className={item.read_at ? "notification__read" : "notification__unread"}>{item.read_at ? "已读" : "未读"}</span>
                     <span className="notification__details">{isProfit ? (detail

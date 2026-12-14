@@ -1,3 +1,4 @@
+import { SettingOutlined } from "@ant-design/icons";
 import { Alert, Checkbox, Drawer, Space, Typography } from "antd";
 import { useState } from "react";
 import { useSession } from "../../shared/state/session";
@@ -33,7 +34,7 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
     }
   };
   return <>
-    <button type="button" className="workbench-layout-button" onClick={() => { setError(""); setDraft(layout); }}>自定义工作台</button>
+    <button type="button" className="workbench-layout-button" onClick={() => { setError(""); setDraft(layout); }}>{!mobile && <SettingOutlined aria-hidden />} 自定义工作台</button>
     <Drawer title="自定义工作台" open={!!draft} onClose={() => setDraft(null)} destroyOnClose
       footer={<div className="workbench-layout-line">
         <button type="button" className="workbench-layout-button" onClick={() => setDraft(defaultLayout)}>恢复默认</button>

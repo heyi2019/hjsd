@@ -11,7 +11,9 @@ export function workbenchMetrics(mobile: boolean, earnings: boolean) {
     inventory: "在库账号", orders: "订单总量", installments: "分期合约",
     "overdue-installments": "逾期合约", "inventory-overdue": "在库超期账号",
   };
-  const keys = mobile && !earnings
+  const keys = !mobile
+    ? [...personal.slice(0, 2), remaining[0], personal[2], ...remaining.slice(1)]
+    : !earnings
     ? [personal[0], personal[2], ...remaining]
     : [...personal.slice(0, 2), ...remaining.slice(0, 2), personal[2], ...remaining.slice(2)];
   return keys.filter(key => earnings || key !== "personal-earnings")

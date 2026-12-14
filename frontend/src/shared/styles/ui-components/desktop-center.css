@@ -1,5 +1,11 @@
 /* 只在桌面业务面板内提供台账与图表样式。 */
-.desktop-center {
+.desktop-center, .desktop-ledger {
+  --desk-card-radius: var(--radius-lg);
+  --desk-cell-padding-y: var(--space-2-half);
+  --desk-compact-cell-padding-y: 5px;
+  --desk-filter-gap: var(--space-2-half);
+  --desk-metric-min-height: 110px;
+  --desk-metric-min-width: 195px;
   --desk-line: color-mix(in srgb, var(--color-border) 55%, transparent);
   --desk-fill: color-mix(in srgb, var(--color-primary) 7%, var(--color-antd-bg-container));
   --desk-shadow: 0 3px 16px rgb(25 61 125 / 6%);
@@ -17,7 +23,7 @@
 .desktop-center .ant-card.glass,
 .desktop-center .desktop-report-bar,
 .desktop-center .visual-panel {
-  border-radius: 16px;
+  border-radius: var(--desk-card-radius);
   border: 1px solid var(--desk-line);
   box-shadow: var(--desk-shadow);
   background: var(--color-antd-bg-container);
@@ -43,8 +49,8 @@
 .desktop-center .ant-card-head { min-height: 58px; border-bottom: none; }
 .desktop-center .ant-card-head-title { white-space: normal; }
 .desktop-center .ant-card-head + .ant-card-body { padding-top: 8px; }
-.desktop-center .ui-filter-bar { gap: 10px !important; flex-wrap: wrap; }
-.desktop-center .ui-filter-bar :is(.ant-btn:not(.ant-btn-sm),.ant-picker,.ant-select-selector) { border-radius: 8px; }
+.desktop-center .ui-filter-bar { gap: var(--desk-filter-gap) !important; flex-wrap: wrap; }
+.desktop-center .ui-filter-bar :is(.ant-btn:not(.ant-btn-sm),.ant-picker,.ant-select-selector) { border-radius: var(--radius-xs); }
 .desktop-center .ant-input-affix-wrapper input.ant-input:focus { box-shadow: none !important; outline: none !important; }
 .desktop-center .ui-datatable .ant-table { font: 400 var(--fs-subheadline)/1.5 var(--font-sans); font-variant-numeric: tabular-nums; }
 .desktop-center .ui-datatable .ant-table-thead > tr > th {
@@ -52,12 +58,12 @@
   color: var(--color-text-primary);
   font-size: var(--fs-footnote);
   font-weight: 600;
-  padding-block: 10px;
+  padding-block: var(--desk-cell-padding-y);
 }
 .desktop-center .ui-datatable .ant-table-thead > tr > th::before { display: none; }
 .desktop-center .ui-datatable .ant-table-tbody > tr:not(.ant-table-measure-row) > td {
   border-bottom-color: var(--desk-line);
-  padding-block: 10px;
+  padding-block: var(--desk-cell-padding-y);
 }
 .desktop-center .ui-datatable .ant-table-tbody .ant-tag {
   border-radius: 20px;
@@ -88,7 +94,7 @@
 .desktop-metric-icon.anticon { display: none; }
 .desktop-center .ui-stat-row:has(.desktop-metric-icon) {
   display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,195px),1fr));
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,var(--desk-metric-min-width)),1fr));
   gap: 14px;
   margin: 0 0 16px;
 }
@@ -99,13 +105,13 @@
   align-items: start;
   justify-content: center;
   gap: 6px;
-  min-height: 110px;
+  min-height: var(--desk-metric-min-height);
   min-width: 0;
   container-type: inline-size;
   position: relative;
   padding: 15px 20px;
   border: 1px solid var(--desk-line);
-  border-radius: 16px;
+  border-radius: var(--desk-card-radius);
   box-shadow: var(--desk-shadow);
   background: radial-gradient(ellipse 85% 80% at 91% 136%, color-mix(in srgb,var(--accent) 10%,transparent) 80%,transparent 81%),
     linear-gradient(112deg,transparent,color-mix(in srgb,var(--accent) 14%,transparent)),var(--color-antd-bg-container) !important;

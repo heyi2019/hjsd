@@ -28,8 +28,8 @@
   color: var(--on-accent);
   background: var(--accent-grad);
 }
-.inventory-action--sale .anticon { font-size: 16px; }
-.inventory-action--menu .anticon { font-size: 10px; }
+.inventory-action--sale .anticon { font-size: var(--fs-callout); }
+.inventory-action--menu .anticon { font-size: var(--fs-icon-xs); }
 .inventory-row-actions .inventory-action--void:not(:first-child) { margin-inline-start: 11px; }
 .inventory-row-actions .inventory-action--void:not(:first-child)::before {
   position: absolute;

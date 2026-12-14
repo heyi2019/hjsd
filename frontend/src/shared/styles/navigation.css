@@ -189,10 +189,10 @@
   .app-shell { --sidebar-width: clamp(192px, 16vw, 248px); }
   .app-shell .sidebar, .app-shell .topbar { background: var(--color-surface); }
   .app-shell .topbar { min-height: 60px; padding-block: 10px; }
-  .app-shell .sidebar-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11px; }
+  .app-shell .sidebar-foot { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-caption-2); }
   .sidebar-foot button {
     background: transparent; color: inherit; border: 0; cursor: pointer;
-    min-width: 36px; height: 36px; font-size: 16px;
+    min-width: 36px; height: 36px; font-size: var(--fs-callout);
   }
   .app-shell[data-collapsed="true"] { --sidebar-width: 76px; }
   [data-collapsed="true"] .sidebar :is(.nav-item, .sidebar-foot, .app-brand) { justify-content: center; padding-inline: 0; gap: 0; }
@@ -204,7 +204,7 @@
   .topbar .theme-label, .topbar .profile-label {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
-  .topbar .theme-switch-options button, .topbar .inbox-link { font-size: 17px; }
+  .topbar .theme-switch-options button, .topbar .inbox-link { font-size: var(--fs-body); }
   .topbar .profile-avatar {
     display: inline-grid; place-items: center; border-radius: 50%; width: 36px; height: 36px;
     background: #dceaff; color: #174393; font-weight: 600;

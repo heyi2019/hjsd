@@ -71,7 +71,7 @@
 .wechat-collector-sessions > .ant-checkbox-wrapper:has(:checked) { background: #f1faf7; }
 .wechat-collector-sessions > .ant-checkbox-wrapper:hover { background: #eaf5f3; }
 .wc-identity { display: flex; align-items: center; gap: 12px; }
-.wc-identity small, .wc-settings small { display: block; color: #617586; font-size: 12px; }
+.wc-identity small, .wc-settings small { display: block; color: #617586; font-size: var(--fs-caption-2); }
 .wc-person, .wc-group {
   display: grid;
   place-items: center;
@@ -135,5 +135,5 @@
 .wc-empty-title span, .wc-empty-footer, .wc-empty > span { color: #607586; font-size: var(--desktop-caption-size, 13px); }
 .wc-empty-footer { background: #f6f9fb; }
 .wc-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 26px; gap: 12px; text-align: center; }
-.wc-empty strong { font-size: 18px; }
+.wc-empty strong { font-size: var(--fs-18); }
 .wc-empty .ant-btn-primary:not(:disabled) { background: var(--wc-green); min-width: 150px; margin-top: 10px; height: 40px; }

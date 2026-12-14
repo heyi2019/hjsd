@@ -44,7 +44,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
   color: var(--color-text-secondary);
 }
 
@@ -54,7 +54,7 @@
   background: transparent;
   color: inherit;
   padding: 2px 8px;
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
   cursor: pointer;
 }
 
@@ -129,7 +129,7 @@
 
 .ai-finder__desc {
   margin: 4px 0 !important;
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
 }
 
 @media (max-width: 640px) {
@@ -161,7 +161,7 @@
   background: transparent;
   color: var(--color-primary);
   padding: 0;
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
   cursor: pointer;
 }
 
@@ -175,7 +175,7 @@
   gap: 8px;
   padding: 16px 8px;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
 }
 
 .ai-finder__detail-panel {
@@ -189,7 +189,7 @@
 
 .ai-finder__detail-desc {
   margin: 0 !important;
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
   white-space: pre-wrap;
   max-width: 1100px;
 }
@@ -266,19 +266,19 @@
 /* 详情属性表字号略小，PC 全屏下信息密度更高 */
 .ai-finder__detail-panel .ant-descriptions-item-label,
 .ai-finder__detail-panel .ant-descriptions-item-content {
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
   line-height: 1.5;
 }
 
 .ai-finder__best-score {
   color: #d4380d;
-  font-size: 16px;
+  font-size: var(--fs-callout);
   margin-left: 4px;
 }
 
 .ai-finder__hint {
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
   margin-left: 6px;
 }
 
@@ -289,19 +289,19 @@
   background: #fff7e6;
   border: 1px solid #ffd591;
   color: #d46b08;
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
   font-weight: 600;
 }
 
 .ai-finder__matched {
   color: var(--color-success);
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
   margin-bottom: 2px;
 }
 
 .ai-finder__missed {
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-caption-2);
   margin-bottom: 2px;
 }
 

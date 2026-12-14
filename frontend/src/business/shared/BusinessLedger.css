@@ -27,8 +27,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
-  --ledger-line: color-mix(in srgb, var(--color-border) 55%, transparent);
-  --ledger-shadow: 0 4px 16px rgb(25 61 125 / 6%);
   --ledger-amber: #ad5200;
   --ledger-red: #cd351e;
 }
@@ -48,9 +46,9 @@
   min-height: clamp(106px, 10cqi, 128px);
   padding: 14px clamp(14px, 1.6cqi, 24px);
   gap: 6px;
-  border-radius: 16px;
-  border-color: var(--ledger-line);
-  box-shadow: var(--ledger-shadow);
+  border-radius: var(--desk-card-radius);
+  border-color: var(--desk-line);
+  box-shadow: var(--desk-shadow);
   background-image: radial-gradient(ellipse at 94% 77%, var(--ledger-tint), transparent 64%);
 }
 .ledger-metrics svg[data-kind] {
@@ -192,7 +190,7 @@
   max-width: 100%;
   padding: 3px;
   background: color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container));
-  border: 1px solid var(--ledger-line);
+  border: 1px solid var(--desk-line);
   border-radius: 9px;
 }
 .ledger-categories .ant-segmented-group { flex-wrap: wrap; }
@@ -201,7 +199,7 @@
 .ledger-tools { margin-inline-start: auto; }
 .ledger-tools .ant-typography { font-size: var(--fs-subheadline); }
 .ledger-tools > .ant-space, .ledger-tools .ui-export-button {
-  height: 36px;
+  height: var(--ui-control-height);
   padding-inline: 12px;
   border: 1px solid var(--color-border);
   border-radius: 9px;
@@ -233,8 +231,8 @@
   padding-inline: var(--ledger-cell-padding, clamp(8px, calc(10cqi - 92px), 21px)) !important;
 }
 .desktop-ledger .inventory-table .ant-table-row:not(.ant-table-expanded-row *) > td {
-  border-bottom-color: var(--ledger-line);
-  padding-block: 5px !important;
+  border-bottom-color: var(--desk-line);
+  padding-block: var(--desk-compact-cell-padding-y) !important;
 }
 .desktop-ledger .inventory-table .ant-table-row-expand-icon {
   border-radius: 50%;
@@ -248,7 +246,7 @@
   border-radius: 6px;
 }
 .ledger-tools .ledger-sort-actions .ant-btn { width: 28px; height: 26px; }
-.ledger-tools .ui-export-button .anticon { font-size: 16px; }
+.ledger-tools .ui-export-button .anticon { font-size: var(--fs-callout); }
 @container (max-width: 967px) {
   .ledger-criteria { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .ledger-criteria > * { grid-column: span 2; }

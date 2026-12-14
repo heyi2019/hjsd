@@ -115,3 +115,31 @@ it("允许订单状态筛选标签，但仍提示新增的状态标签", () => {
     rmSync(temp, { recursive: true, force: true });
   }
 });
+
+it("PC 样式守卫阻断硬编码字号、错误字体令牌与页面覆盖，忽略注释和 H5 独立文件", () => {
+  const temp = mkdtempSync(path.join(tmpdir(), "ui-desktop-guard-"));
+  try {
+    const frontend = path.join(temp, "frontend");
+    for (const name of ["src", "H5"]) {
+      cpSync(path.join(REPO, "frontend", name), path.join(frontend, name), { recursive: true });
+    }
+    const domain = path.join(temp, "backend/app/domain");
+    mkdirSync(domain, { recursive: true });
+    cpSync(path.join(REPO, "backend/app/domain/enums.py"), path.join(domain, "enums.py"));
+    const run = () => spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui_guards.mjs")],
+      { cwd: frontend, encoding: "utf8" });
+    const file = path.join(frontend, "src/customers/GuardExample.css");
+    writeFileSync(file, "/* font-size: 28px */ .name { font: var(--font-card-title); }");
+    writeFileSync(path.join(frontend, "H5/GuardExample.css"), ".mobile { font-size: 30px; }");
+    const valid = run();
+    expect(valid.status, valid.stderr).toBe(0);
+    appendFileSync(file, "\n.name { font: 600 22px/1.4 sans-serif; font-size: var(--font-card-title); --desk-shadow: none; }");
+    const invalid = run();
+    expect(invalid.status).toBe(1);
+    for (const rule of ["pc-font-size", "pc-font-token", "pc-token-owner"]) {
+      expect(invalid.stderr).toContain(`[${rule}] src/customers/GuardExample.css:2`);
+    }
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});

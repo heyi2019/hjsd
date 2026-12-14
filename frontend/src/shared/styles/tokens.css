@@ -265,6 +265,8 @@
 
   /* iOS SF 文本阶梯（长度型，2026-09-09 全局统一唯一字号来源）。
      页面/组件禁止手写 px 字号；图标字形（×、图标符号）不入阶梯，用局部 px。 */
+  --fs-icon-xs: 0.5882rem; /* 10 · 行内下拉箭头 */
+  --fs-icon-sm: 0.8824rem; /* 15 · 行内操作图标 */
   --fs-large-title: 2rem; /* 34 · Large Title */
   --fs-title-1: 1.6471rem; /* 28 · Title 1（视图 H1 / KPI 大数字） */
   --fs-title-2: 1.2941rem; /* 22 · Title 2（指标数值） */

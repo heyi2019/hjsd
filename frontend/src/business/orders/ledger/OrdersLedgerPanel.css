@@ -97,7 +97,7 @@
   background: var(--brand-soft);
   border-radius: 16px;
 }
-.orders-ledger-actions .ledger-main-action .anticon { font-size: 15px; }
+.orders-ledger-actions .ledger-main-action .anticon { font-size: var(--fs-icon-sm); }
 .orders-ledger-actions .ledger-main-action:hover {
   color: var(--on-accent);
   background: var(--accent-grad);
@@ -108,7 +108,7 @@
   padding-inline: 6px;
 }
 .ledger-more-action:is(:hover, .ant-dropdown-open) { background: var(--brand-soft); }
-.ledger-more-action .anticon { font-size: 10px; }
+.ledger-more-action .anticon { font-size: var(--fs-icon-xs); }
 .orders-ledger-operation-menu { min-width: 148px; }
 
 /* 1280px 桌面保留十个常用字段，用户设置的具体像素列宽仍然优先。 */

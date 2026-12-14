@@ -19,7 +19,7 @@
   }
 
   .payroll-panel .payroll-toolbar { margin-bottom: 16px; }
-  .payroll-panel .payroll-period { color: var(--color-text-secondary); font-size: 14px; }
+  .payroll-panel .payroll-period { color: var(--color-text-secondary); font-size: var(--fs-14); }
   .payroll-panel .payroll-pending-warning { padding: 12px 16px; }
   .payroll-panel .payroll-pending-warning .ant-alert-description { margin-top: 4px; }
   .payroll-panel .payroll-pending-warning summary { color: var(--color-primary-text); cursor: pointer; }

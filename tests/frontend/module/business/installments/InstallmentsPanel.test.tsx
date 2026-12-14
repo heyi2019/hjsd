@@ -571,13 +571,13 @@ describe("InstallmentsPanel：分期合约", () => {
   it("已交付合约禁用「登记收款」，未结清合约禁用「换绑交付」", async () => {
     renderLight(<InstallmentsPanel />, { user: "admin" });
     await screen.findByText("HS0001-INS01");
-    const payButtons = screen.getAllByRole("button", { name: /登记收款/ });
-    const deliverButtons = screen.getAllByRole("button", { name: /换绑交付/ });
-    // 列表按最新合约在前排序，按钮状态断言不依赖行序：ACTIVE 可收款、DELIVERED 禁收款。
-    const payStates = payButtons.map((b) => (b as HTMLButtonElement).disabled);
-    expect(payStates).toContain(false); // ACTIVE
-    expect(payStates).toContain(true); // DELIVERED
-    expect(deliverButtons.every((b) => (b as HTMLButtonElement).disabled)).toBe(true); // 都不是 SETTLED
+    const active = screen.getByText("HS0001-INS01").closest("tr")!;
+    expect(within(active).getByRole("progressbar", { name: "回款进度" })).toHaveAttribute("value", "50");
+    expect(screen.getByRole("button", { name: "登记收款" })).toBeEnabled();
+    const delivered = screen.getByText("HS0002-INS01").closest("tr")!;
+    await userEvent.click(within(delivered).getByRole("button", { name: "更多" }));
+    expect(screen.getAllByRole("button", { name: "登记收款" }).some(button => button.hasAttribute("disabled"))).toBe(true);
+    expect(screen.getByRole("button", { name: "换绑交付" })).toBeDisabled();
   });
 
   it("SCHEDULED 合约已结清时「换绑交付」可点", async () => {
@@ -592,6 +592,7 @@ describe("InstallmentsPanel：分期合约", () => {
     installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...installments[0], status: "SETTLED" }]));
     renderLight(<InstallmentsPanel />, { user: "admin" });
     await screen.findByText("HS0001-INS01");
+    await userEvent.click(screen.getByRole("button", { name: "更多" }));
     expect(screen.getByRole("button", { name: /登记收款/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /终止分期并退款/ })).toBeDisabled();
   });
@@ -834,6 +835,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");
       // 在「登记违约」弹窗触发失败，错误残留于共享 write.error
+      await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       await ui.click(screen.getByRole("button", { name: /登记违约/ }));
       const defaultModal = openModal("登记违约");
       await ui.type(within(defaultModal).getByLabelText("违约原因"), "长期失联");
@@ -842,6 +844,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       // 注：motion-stub 下弹窗关闭动画不会收尾，A 弹窗在测试中仍可见、遮罩仍在；
       // pointerEventsCheck 已在本文件的 userEvent 配置中关闭，因此仍可直接切换到另一个弹窗。
       // 打开任一业务弹窗应清空共享错误态（含从 A 弹窗切到 B 弹窗的场景）。
+      await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       await ui.click(await screen.findByRole("button", { name: /提前结清/ }));
       const settleModal = openModal("提前结清");
       // 旧错误不应残留到新弹窗

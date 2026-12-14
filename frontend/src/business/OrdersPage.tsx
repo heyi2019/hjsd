@@ -1,3 +1,4 @@
+import { FieldTimeOutlined } from "@ant-design/icons";
 import "@h5/business/H5Business.css";
 /** 业务中心：库存中心、订单台账与分期回款。 */
 import { lazyPage } from "../shared/reload/moduleRecovery";
@@ -68,7 +69,7 @@ export function OrdersPage({ initialTab, initialMine = false, initialLedgerFilte
     }
   };
   const overdueAction = (
-    <PermissionButton permission="order.event.post" size="small" loading={markingOverdue} onClick={() => void markOverdue()}>
+    <PermissionButton permission="order.event.post" className="contract-mark-overdue" icon={<FieldTimeOutlined aria-hidden />} size="small" loading={markingOverdue} onClick={() => void markOverdue()}>
       标记逾期
     </PermissionButton>
   );

@@ -15,3 +15,79 @@
   width: calc(100cqi - var(--space-4) * 2);
   max-width: 100%;
 }
+
+.contract-menu .ant-btn, .contract-mark-overdue.ant-btn {
+  font: 500 14px/1.45 "PingFang SC", var(--font-sans);
+}
+.contract-metrics .ui-stat:has([data-kind="due"]) {
+  --ledger-tint: #ffaf3626;
+  --ledger-ink: var(--ledger-amber);
+}
+.contract-metrics .ui-stat:has([data-kind="paid"]) {
+  --ledger-tint: #28d99228;
+  --ledger-ink: var(--color-success);
+}
+.contract-metrics .ui-stat:has([data-kind="late"]) {
+  --ledger-tint: #ff565626;
+  --ledger-ink: var(--ledger-red);
+}
+.contract-mark-overdue.ant-btn {
+  color: var(--color-warning);
+  height: 36px;
+  padding-inline: 15px;
+}
+.contract-list .ledger-tools { margin-block: 10px; }
+.contract-list .ant-card-head-wrapper { flex-wrap: wrap; }
+.contract-list .ant-card-extra { max-width: 100%; }
+.contract-list .ant-card-head-title { min-width: 190px; }
+.contract-list .installment-contract-table { --ledger-cell-padding: clamp(6px, 4cqi - 34px, 15px); }
+.contract-list .contract-overdue .ui-money { color: var(--ledger-red); }
+.contract-progress, .contract-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.contract-progress { font-variant-numeric: tabular-nums; }
+.contract-progress progress {
+  appearance: none;
+  width: clamp(54px, 7cqi, 104px);
+  height: 9px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  accent-color: var(--color-primary);
+}
+.contract-progress progress::-webkit-progress-bar { background: var(--color-border); }
+.contract-progress progress::-webkit-progress-value { background: var(--color-primary); border-radius: 6px; }
+.contract-progress progress[value="100"]::-webkit-progress-value { background: var(--color-success); }
+.contract-status .ant-tag {
+  border: 0;
+  padding: 3px 10px;
+  border-radius: 20px;
+  margin: 0;
+  background: color-mix(in srgb, currentColor 10%, transparent) !important;
+}
+.contract-status .ant-tag::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+.contract-actions { justify-content: flex-end; }
+.contract-actions .ant-btn { color: var(--color-primary); }
+.contract-actions .ant-btn:not(.ant-btn-text) {
+  background: var(--brand-soft);
+  color: var(--primary-ink);
+  border: 0;
+  border-radius: 16px;
+  padding-inline: 13px;
+  box-shadow: none;
+}
+.contract-actions .ant-btn-text { gap: 4px; }
+.contract-menu .ant-btn { width: 100%; text-align: left; justify-content: start; border: none; box-shadow: none; }
+.contract-menu .ant-btn-dangerous:not(:disabled) { color: var(--color-error); }

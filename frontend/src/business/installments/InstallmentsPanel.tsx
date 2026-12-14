@@ -1,3 +1,7 @@
+import { ExportOutlined } from "@ant-design/icons";
+import { DesktopLedger } from "../shared/DesktopLedger";
+import { columnKey } from "../../shared/lib/listColumns";
+import { ContractMetricArt } from "./ContractMetricArt";
 import { H5Contracts } from "@h5/business/installments/H5Contracts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./InstallmentsPanel.css";
@@ -178,79 +182,87 @@ function ContractTable({
       </div>
     );
   };
+  const desktopColumns = [...columns];
+  const remaining = columns.findIndex(column => columnKey(column) === "remaining");
+  if (!mobile && ["paid_amount", "receivable"].every(key => columns.some(column => columnKey(column) === key))) {
+    desktopColumns.splice(remaining < 0 ? columns.length : remaining + 1, 0, {
+      title: "回款进度", key: "progress", render: (_, row) => {
+        const total = Number(row.total_receivable);
+        const paid = Number(row.paid_amount);
+        if (!(total > 0) || !Number.isFinite(paid)) return "—";
+        const percent = Math.min(paid < total ? 99 : 100, Math.max(0, Math.round(paid / total * 100)));
+        return <span className="contract-progress"><progress max={100} value={percent} aria-label="回款进度" />{percent}%</span>;
+      },
+    });
+  }
+  const datePicker = <BusinessDateRangeFilter
+      label="分期日期区间"
+      value={dateRange}
+      onChange={setDateRange}
+    />;
+  const sort = <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />;
+  const exportAction = can("installment.export") ? <Dropdown disabled={exporting} trigger={["click"]} menu={{
+      items: [{ key: "xlsx", label: "导出合约与逐期明细（工作簿）" }, { key: "csv", label: "导出完整表格（CSV）" }],
+      onClick: ({ key }) => void exportCsv(key === "xlsx" ? "xlsx" : "csv"),
+    }}>
+      <ExportButton icon={mobile ? undefined : <ExportOutlined aria-hidden />} permission="installment.export" aria-label="导出分期与回款数据" loading={exporting} />
+    </Dropdown> : null;
+  const filterTag = <>{status ? <Space size={4}>
+      <Typography.Text>合约状态：{configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}</Typography.Text>
+      <Typography.Link role="button" tabIndex={0} onClick={() => { setStatus(undefined); setPage(1); }} onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setStatus(undefined); setPage(1); }
+      }}>查看全部合约</Typography.Link>
+    </Space> : null}</>;
+  const stats = <StatRow className={mobile ? undefined : "ledger-metrics contract-metrics"}
+      items={[
+        { label: "合约数", icon: !mobile && <ContractMetricArt kind="total" />, kind: "count", amount: totalsLoading || totalsError || totalCount === null ? null : String(totalCount) },
+        { label: "总应收", icon: !mobile && <ContractMetricArt kind="due" />, amount: totalsLoading || totalsError ? null : totalReceivable },
+        { label: "已收合计", icon: !mobile && <ContractMetricArt kind="paid" />, amount: totalsLoading || totalsError ? null : totalPaid },
+        {
+          label: "逾期合约", icon: !mobile && <ContractMetricArt kind="late" />,
+          kind: "count",
+          amount: totalsLoading || totalsError || overdueCount === null ? null : String(overdueCount),
+          tone: !totalsLoading && !totalsError && overdueCount !== null && overdueCount > 0 ? "warn" : "plain",
+          onClick: !totalsLoading && !totalsError && overdueCount !== null ? () => { setStatus("OVERDUE"); setPage(1); } : undefined,
+        },
+      ]}
+    />;
+  const table = mobile ? <H5Contracts rows={rows} columns={columns} contractActions={contractActions} loading={loading} error={Boolean(listError)}
+    page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
+    onReload={() => load()}
+    onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
+    className="installment-contract-table inventory-table"
+    columns={desktopColumns}
+    rows={rows}
+    loading={loading}
+    page={page}
+    pageSize={pageSize}
+    total={pageTotal}
+    controlledPaging
+    emptyText={listError ? "分期合约数据不可用，请点击重新加载" : status || dateRange ? <div>
+      <div>没有符合条件的分期合约，请调整筛选条件</div>
+      <Button type="link" onClick={() => { setStatus(undefined); setDateRange(null); setPage(1); }}>清空分期筛选条件</Button>
+    </div> : "暂无分期合约"}
+    pagination={listError ? false : undefined}
+    onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
+    expandable={{
+      expandedRowRender: renderDetails,
+    }}
+  />;
   return (
     <section className="ui-stack">
       <ErrorBanner error={error} onRetry={() => void load()} />
       <ErrorBanner error={employeeError ? { ...employeeError, message: `员工目录加载失败：${employeeError.message}` } : null} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
       <ErrorBanner error={totalsError ? { ...totalsError, message: `合计加载失败：${totalsError.message}` } : null} onRetry={() => void load()} />
 
-      <ListPanelCard title="分期与回款" createAction={overdueAction}
-        activeFilterCount={Number(Boolean(status))}
-        primaryControl={
-          <BusinessDateRangeFilter
-            label="分期日期区间"
-            value={dateRange}
-            onChange={setDateRange}
-          />
-        }
-        filters={
-          <>
-            <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />
-          </>
-        }
-        exportAction={
-          can("installment.export") ? <Dropdown disabled={exporting} trigger={["click"]} menu={{
-            items: [{ key: "xlsx", label: "导出合约与逐期明细（工作簿）" }, { key: "csv", label: "导出完整表格（CSV）" }],
-            onClick: ({ key }) => void exportCsv(key === "xlsx" ? "xlsx" : "csv"),
-          }}>
-            <ExportButton permission="installment.export" aria-label="导出分期与回款数据" loading={exporting} />
-          </Dropdown> : null
-        }
-        stats={
-          <>{status ? <Space size={4}>
-            <Typography.Text>合约状态：{configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}</Typography.Text>
-            <Typography.Link role="button" tabIndex={0} onClick={() => { setStatus(undefined); setPage(1); }} onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setStatus(undefined); setPage(1); }
-            }}>查看全部合约</Typography.Link>
-          </Space> : null}<StatRow
-            items={[
-              { label: "合约数", kind: "count", amount: totalsLoading || totalsError || totalCount === null ? null : String(totalCount) },
-              { label: "总应收", amount: totalsLoading || totalsError ? null : totalReceivable },
-              { label: "已收合计", amount: totalsLoading || totalsError ? null : totalPaid },
-              {
-                label: "逾期合约",
-                kind: "count",
-                amount: totalsLoading || totalsError || overdueCount === null ? null : String(overdueCount),
-                tone: !totalsLoading && !totalsError && overdueCount !== null && overdueCount > 0 ? "warn" : "plain",
-                onClick: !totalsLoading && !totalsError && overdueCount !== null ? () => { setStatus("OVERDUE"); setPage(1); } : undefined,
-              },
-            ]}
-          /></>
-        }
-      >
-        {mobile ? <H5Contracts rows={rows} columns={columns} contractActions={contractActions} loading={loading} error={Boolean(listError)}
-          page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
-          onReload={() => load()}
-          onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
-          className="installment-contract-table"
-          columns={columns}
-          rows={rows}
-          loading={loading}
-          page={page}
-          pageSize={pageSize}
-          total={pageTotal}
-          controlledPaging
-          emptyText={listError ? "分期合约数据不可用，请点击重新加载" : status || dateRange ? <div>
-            <div>没有符合条件的分期合约，请调整筛选条件</div>
-            <Button type="link" onClick={() => { setStatus(undefined); setDateRange(null); setPage(1); }}>清空分期筛选条件</Button>
-          </div> : "暂无分期合约"}
-          pagination={listError ? false : undefined}
-          onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
-          expandable={{
-            expandedRowRender: renderDetails,
-          }}
-        />}
-      </ListPanelCard>
+      {mobile ? <ListPanelCard title="分期与回款" createAction={overdueAction}
+        activeFilterCount={Number(Boolean(status))} primaryControl={datePicker} filters={sort}
+        exportAction={exportAction} stats={<>{filterTag}{stats}</>}>{table}</ListPanelCard>
+        : <DesktopLedger title="分期合约" className="contract-list" total={loading || listError ? undefined : pageTotal}
+          metrics={stats} createAction={<div className="ledger-tools ui-filter-bar">{datePicker}{sort}{exportAction}</div>}>
+          {filterTag}
+          {table}
+        </DesktopLedger>}
 
       <ContractModals controller={controller} />
     </section>

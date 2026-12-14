@@ -27,6 +27,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
+  --ledger-text: "PingFang SC", var(--font-sans);
+  --ledger-number: "SF Pro Text", -apple-system, var(--ledger-text);
   --ledger-line: color-mix(in srgb, var(--color-border) 55%, transparent);
   --ledger-shadow: 0 4px 16px rgb(25 61 125 / 6%);
   --ledger-amber: #ad5200;
@@ -64,14 +66,14 @@
 .ledger-metrics .ui-stat__label {
   align-self: end;
   color: var(--color-text-primary);
+  font-family: var(--ledger-text);
   font-size: clamp(14px, 1.35cqi, 17px);
   font-weight: 600;
 }
 .ledger-metrics .ui-stat__value {
   color: var(--ledger-ink, var(--color-text-primary));
-  font-size: clamp(28px, 3.1cqi, 40px);
-  font-weight: 700;
-  line-height: 1.2;
+  font: 700 32px/1.2 "SF Pro Display", var(--ledger-number);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .desktop-ledger .ledger-metrics .ui-stat:has(:is([data-kind="stock"], [data-kind="total"])) {
@@ -107,7 +109,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 20px;
+  font: 600 22px/1.35 var(--ledger-text);
   color: var(--color-text-primary);
 }
 .ledger-list-title .ui-card-heading::before {
@@ -208,7 +210,27 @@
   border: 1px solid var(--color-border);
   border-radius: 9px;
 }
-.desktop-ledger .inventory-table { font-variant-numeric: tabular-nums; }
+.ledger-metrics .ui-stat__value .ui-money {
+  color: var(--ledger-ink, var(--color-text-primary));
+  font: inherit;
+  font-size: clamp(22px, 2.8cqi, 32px);
+  white-space: normal;
+  vertical-align: middle;
+}
+.ledger-metrics .ui-money::before { content: "¥"; }
+.desktop-ledger .inventory-table .ant-table-thead > tr > th:not(.ant-table-expanded-row *) {
+  font: 600 15px/1.45 var(--ledger-text);
+}
+.desktop-ledger .inventory-table .ant-table-row:not(.ant-table-expanded-row *) > td,
+.desktop-ledger .inventory-table td .ui-money:not(.ant-table-expanded-row *) {
+  font: 400 15px/1.5 var(--ledger-number);
+  font-variant-numeric: tabular-nums;
+}
+.desktop-ledger :is(.inventory-status, .ledger-status, .contract-status) .ant-tag,
+.desktop-ledger .inventory-age,
+.desktop-ledger :is(.inventory-row-actions, .orders-ledger-actions, .contract-actions) button {
+  font: 500 14px/1.45 var(--ledger-text);
+}
 /* 只调整台账主表的单元格，展开后的订单明细沿用各自密度。 */
 .desktop-ledger .inventory-table :is(.ant-table-thead > tr, .ant-table-row):not(.ant-table-expanded-row *) > .ant-table-cell {
   padding-inline: var(--ledger-cell-padding, clamp(8px, calc(10cqi - 92px), 21px)) !important;

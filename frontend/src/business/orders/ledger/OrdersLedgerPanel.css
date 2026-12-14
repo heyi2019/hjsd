@@ -7,14 +7,6 @@
   font-size: var(--fs-footnote);
 }
 
-.orders-ledger-panel .orders-ledger .ant-table-thead > tr > th {
-  font: var(--font-table-header);
-}
-
-.orders-ledger-panel .orders-ledger .ant-table-tbody > tr > td {
-  font: var(--font-body-s);
-}
-
 .order-metrics .ui-stat:has([data-kind="active"]) {
   --ledger-tint: #ffaf3624;
   --ledger-ink: var(--ledger-amber);
@@ -45,6 +37,7 @@
   cursor: pointer;
 }
 .orders-ledger { --ledger-cell-padding: 6px; }
+.orders-ledger .ant-table-thead th { --ledger-cell-padding: 4px; }
 .orders-ledger colgroup:not(.ant-table-expanded-row *) {
   --ledger-game-width: clamp(114px, 100cqi - 1030px, 185px);
 }
@@ -54,8 +47,6 @@
 .orders-ledger-panel .orders-ledger .ant-table-tbody > tr > td.ledger-parties {
   white-space: normal;
   overflow-wrap: anywhere;
-  font-size: 13px;
-  line-height: 18px;
 }
 .ledger-parties a { display: inline-block; max-width: 100%; }
 .ledger-parties > span { margin-inline-start: 4px; }
@@ -65,12 +56,10 @@
   gap: 5px;
   align-items: center;
   margin-inline-end: 0;
-  padding: 2px 7px;
+  padding: 2px 5px;
   border: none;
   border-radius: 20px;
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 550;
+
   background: color-mix(in srgb, currentColor 10%, transparent) !important;
 }
 .orders-ledger .ledger-status .ant-tag-default { color: var(--color-text-tertiary); }
@@ -97,8 +86,7 @@
   gap: 5px;
   height: 30px;
   border: 0;
-  font-size: 13px;
-  font-weight: 550;
+
   color: var(--color-primary);
   cursor: pointer;
 }
@@ -130,15 +118,12 @@
     --col-w-80: 72px;
     --col-w-90: 78px;
     /* 主表剩余宽度先分给客户，再分给产品名。 */
-    --ledger-parties-width: clamp(141px, 100cqi - 868px, 200px);
-    --ledger-game-width: clamp(100px, 100cqi - 968px, 175px);
-    --ledger-time-width: 121px;
+    --ledger-parties-width: clamp(116px, 100cqi - 893px, 200px);
+    --ledger-game-width: clamp(108px, 100cqi - 968px, 175px);
+    --ledger-time-width: 138px;
     --ledger-actions-width: 157px;
   }
-  .orders-ledger-panel .orders-ledger :is(.ant-table-tbody, .ant-table-thead) > tr > .ant-table-cell:not(.ant-table-expanded-row *) {
-    font-size: 13px;
-  }
-  .orders-ledger .ledger-status .ant-tag { font-size: 12px; padding-inline: 6px; }
+  .orders-ledger .ledger-status .ant-tag { gap: 3px; padding-inline: 4px; }
   .orders-ledger-actions { gap: 4px; }
   .orders-ledger-actions .ledger-main-action { min-width: 84px; padding-inline: 6px; }
   .orders-ledger-actions .ledger-more-action { padding-inline: 3px; }

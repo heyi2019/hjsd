@@ -82,7 +82,9 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   expect(Number(installment.paid_amount)).toBe(50);
   await page.goto("/#/business/collections");
   const row = page.getByRole("row").filter({ hasText: installment.inst_no });
-  await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
+  await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
   await row.getByRole("button", { name: "登记收款" }).click();
   const dialog = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
   await dialog.getByLabel("本次实收").fill(finish === "settle" ? "35" : "85");
@@ -95,7 +97,9 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   expect(detail.installment.status).toBe("ACTIVE");
   expect(Number(detail.schedule.received_amount)).toBe(finish === "settle" ? 35 : 85);
   await expect(dialog).toBeHidden();
-  await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
+  await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
   if (finish === "settle") {
     const beforeInvalid = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
     await row.getByRole("button", { name: "登记收款" }).click();
@@ -110,7 +114,9 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     expect(afterInvalid.items).toEqual(beforeInvalid.items);
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(dialog).toBeHidden();
-    await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+    await row.getByRole("button", { name: "更多" }).click();
+    await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+    await row.getByRole("button", { name: "更多" }).click();
   }
   await page.goto("/#/operations");
   await page.getByRole("tab", { name: "订单利润" }).click();
@@ -131,7 +137,8 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     expect(Number(finalDetail.schedule.received_amount)).toBe(85);
     await expect(dialog).toBeHidden();
   } else if (finish === "settle") {
-    await row.getByRole("button", { name: "提前结清" }).click();
+    await row.getByRole("button", { name: "更多" }).click();
+    await page.getByRole("button", { name: "提前结清" }).click();
     const settle = page.getByRole("dialog", { name: `提前结清 · ${installment.inst_no}` });
     await expect(settle.getByText("剩余应收将逐期记入本次选择的账户。")).toBeVisible();
     const settled = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/settle-early`) && r.request().method() === "POST");
@@ -143,7 +150,9 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     expect(Number(result.paid_amount)).toBe(220);
     expect(Number(result.remaining_receivable)).toBe(0);
     await expect(settle).toBeHidden();
-    await expect(row.getByRole("button", { name: "提前结清" })).toBeDisabled();
+    await row.getByRole("button", { name: "更多" }).click();
+    await expect(page.getByRole("button", { name: "提前结清" })).toBeDisabled();
+    await row.getByRole("button", { name: "更多" }).click();
     const beforeRetry = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
     const original = settledResponse.request();
     const replay = await request.post(`${base}/installments/${installment.id}/settle-early`, {
@@ -186,7 +195,9 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     expect(await replay.json()).toEqual(waiverResult);
     await expect(waiver).toBeHidden();
     if (finish === "partialWaive") {
-      await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+      await row.getByRole("button", { name: "更多" }).click();
+      await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+      await row.getByRole("button", { name: "更多" }).click();
       const beforeRemainder = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
       expect(beforeRemainder.items).toHaveLength(3);
       await row.getByRole("button", { name: "登记收款" }).click();

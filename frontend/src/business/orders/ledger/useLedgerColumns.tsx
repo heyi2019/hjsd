@@ -22,7 +22,7 @@ export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () 
   const { gameLabel } = useGameReferences();
   const mobile = useH5Viewport();
   const { arrange: arrangeLedgerColumns } = useListViewColumns("LEDGER");
-  const commonColumns: ColumnsType<Order> = [
+  const ledgerColumns: ColumnsType<Order> = [
     { title: "订单号", dataIndex: "order_no", width: "var(--col-w-80)", ellipsis: true },
     { title: "客户", key: "customers", width: "var(--ledger-parties-width, 156px)", className: "ledger-parties", render: (_value, row) => {
       const hasCustomers = Boolean(row.customers?.length);
@@ -48,9 +48,6 @@ export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () 
       ellipsis: true,
       render: (_, order) => renderLedgerRowActions(order, actions, can, mobile),
     },
-  ];
-  const ledgerColumns: ColumnsType<Order> = [
-    ...commonColumns,
     { title: "库存编号", dataIndex: "stock_no", width: "var(--col-w-86)", ellipsis: true, render: (v: string | null) => v || "-" },
     { title: "入库操作人", dataIndex: "inventory_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null, order) => v || (!order.account_id ? order.business_operator : null) || "待关联" },
     { title: "游戏账号/产品", dataIndex: "account_game_account", width: "var(--col-w-120)", ellipsis: true, render: (v: string | null, row) => v || (row.account_id ? "待补资料" : "待关联") },
@@ -71,6 +68,7 @@ export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () 
   ];
   const columns = arrangeLedgerColumns(ledgerColumns);
   // 按已授权、已配置的可见列生成临时视图，不恢复隐藏列，不修改共享的排序或固定位置。
+  const commonColumns = ledgerColumns.slice(0, ledgerColumns.findIndex(column => columnKey(column) === "actions") + 1);
   const rank = new Map(commonColumns.map((column, index) => [columnKey(column), index]));
   const priority = (column: ColumnsType<Order>[number]) => rank.get(columnKey(column)) ?? rank.size;
   const ordered = [...columns].sort((a, b) => priority(a) - priority(b));

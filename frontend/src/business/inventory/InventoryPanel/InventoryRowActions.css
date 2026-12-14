@@ -10,8 +10,6 @@
   padding-inline: 7px;
   gap: 5px;
   border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
 }
 .inventory-row-actions .inventory-action:not(:disabled) { color: var(--color-primary); }
 .inventory-row-actions .inventory-action:not(:disabled):hover {
@@ -19,7 +17,6 @@
   background: var(--brand-soft);
 }
 .inventory-row-actions .inventory-action--sale {
-  font-weight: 600;
   padding-inline: 10px;
   margin-inline-end: 3px;
 }

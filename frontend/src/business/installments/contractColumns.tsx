@@ -1,5 +1,7 @@
+import { WalletOutlined } from "@ant-design/icons";
 /** 分期合约表及期次表的列定义。 */
-import { Fragment, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { ContractRowActions } from "./ContractRowActions";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { FormInstance } from "antd";
@@ -55,6 +57,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
 <PermissionButton
             permission={paymentPermission}
             size="small"
+            icon={<WalletOutlined aria-hidden />}
             disabled={!can(row, "pay")}
             onClick={() => { payForm.resetFields(); setPayTarget(row); payForm.setFieldsValue({ paid_on: today() }); }}
           >
@@ -65,7 +68,6 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
 <PermissionButton
             permission="order.event.post"
             size="small"
-            type="primary"
             disabled={!can(row, "deliver")}
             onClick={() => openDeliver(row)}
           >
@@ -123,6 +125,45 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       {Boolean(row.pending_payments?.length) && <Typography.Text type="warning">待关联收款</Typography.Text>}
     </Space> },
     {
+      title: "还款客户",
+      key: "party",
+      render: (_v, row) => row.order.party_customers?.length ? <OrderPartyLinks customers={row.order.party_customers} showRole={false} separator="、" /> : row.order.party_name || "-",
+    },
+    {
+      title: "产品", width: 135, ellipsis: true,
+      key: "product",
+      render: (_v, row) => {
+        return [row.order.account_game_type ? gameLabel(row.order.account_game_type) : null, row.order.account_game_account].filter(Boolean).join(" / ") || "-";
+      },
+    },
+    {
+      title: "总应收",
+      key: "receivable",
+      align: "right",
+      dataIndex: "total_receivable",
+      render: (value: string) => <MoneyText value={value} />,
+    },
+    {
+      title: "已收",
+      dataIndex: "paid_amount",
+      align: "right",
+      render: (v: string) => <MoneyText value={v} />,
+    },
+    {
+      title: "剩余",
+      key: "remaining",
+      align: "right",
+      dataIndex: "remaining_receivable",
+      render: (value: string, row) => <span className={row.display_status === "OVERDUE" ? "contract-overdue" : undefined}><MoneyText value={value ?? "0.00"} /></span>,
+    },
+    { title: "状态", className: "contract-status", key: "status", dataIndex: "display_status", render: (status: string) =>
+      <StatusTag status={status} color={status === "ACTIVE" ? "blue" : status === "OVERDUE" ? "red" : status === "DELIVERED" ? "default" : undefined} label={configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)} /> },
+    {
+      title: "操作",
+      key: "actions",
+      render: (_v, row) => <ContractRowActions actions={contractActions(row)} available={row.available_actions} />,
+    },
+    {
       title: "订单",
       key: "order",
       render: (_v, row) => row.order.order_no,
@@ -140,25 +181,6 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       },
     },
     {
-      title: "产品",
-      key: "product",
-      render: (_v, row) => {
-        return [row.order.account_game_type ? gameLabel(row.order.account_game_type) : null, row.order.account_game_account].filter(Boolean).join(" / ") || "-";
-      },
-    },
-    {
-      title: "还款客户",
-      key: "party",
-      render: (_v, row) => row.order.party_customers?.length ? <OrderPartyLinks customers={row.order.party_customers} showRole={false} separator="、" /> : row.order.party_name || "-",
-    },
-    {
-      title: "总应收",
-      key: "receivable",
-      align: "right",
-      dataIndex: "total_receivable",
-      render: (value: string) => <MoneyText value={value} />,
-    },
-    {
       title: "服务费",
       dataIndex: "service_fee",
       align: "right",
@@ -171,33 +193,13 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       render: (v: string) => <MoneyText value={v ?? "0"} />,
     },
     {
-      title: "已收",
-      dataIndex: "paid_amount",
-      align: "right",
-      render: (v: string) => <MoneyText value={v} />,
-    },
-    {
       title: "坏账",
       key: "bad_debt",
       dataIndex: "bad_debt_amount",
       align: "right",
       render: (v: string | undefined) => <MoneyText value={v ?? "0"} />,
     },
-    {
-      title: "剩余",
-      key: "remaining",
-      align: "right",
-      dataIndex: "remaining_receivable",
-      render: (value: string) => <MoneyText value={value ?? "0.00"} />,
-    },
-    { title: "状态", key: "status", dataIndex: "display_status", render: (status: string) =>
-      <StatusTag status={status} label={configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)} /> },
     { title: "操作人", key: "operator", dataIndex: "operator", render: (v: string | null | undefined) => v || "-" },
-    {
-      title: "操作",
-      key: "actions",
-      render: (_v, row) => <Space size={2}>{contractActions(row).map(action => <Fragment key={action.key}>{action.button}</Fragment>)}</Space>,
-    },
   ];
 
   const scheduleColumns: ColumnsType<Schedule> = [

@@ -234,11 +234,13 @@ describe("InstallmentsPanel：动作与减免", () => {
       } else {
         actions = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
       }
+      if (!mobile && payment) await ui.click(within(actions).getByRole("button", { name: "更多" }));
+      const secondary = mobile ? within(actions) : screen;
       for (const name of ["登记收款", "提前结清"]) {
-        expect(Boolean(within(actions).queryByRole("button", { name }))).toBe(payment);
+        expect(Boolean((name === "登记收款" ? within(actions) : secondary).queryByRole("button", { name }))).toBe(payment);
       }
       for (const name of ["换绑交付", "登记回收", "终止分期并退款", "登记违约"]) {
-        expect(Boolean(within(actions).queryByRole("button", { name }))).toBe(manage);
+        expect(Boolean(secondary.queryByRole("button", { name }))).toBe(manage);
       }
       view.unmount();
     }
@@ -434,6 +436,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       ]));
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");
+      await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       expect(screen.getByRole("button", { name: /登记回收/ })).toBeDisabled();
       expect(screen.queryByRole("button", { name: /登记出售/ })).toBeNull();
     });
@@ -505,6 +508,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       });
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");
+      await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       await ui.click(screen.getByRole("button", { name: /终止分期并退款/ }));
       const modal = document.querySelector(".ant-modal-content") as HTMLElement;
       expect(within(modal).getByLabelText("实际退款金额")).toBeInTheDocument();

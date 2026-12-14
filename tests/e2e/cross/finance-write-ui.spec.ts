@@ -568,7 +568,9 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   const installment = await saleResponse.json();
   await page.goto("/#/business/collections");
   const row = page.getByRole("row").filter({ hasText: installment.inst_no });
-  await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
+  await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
   await row.getByRole("button", { name: "登记收款" }).click();
   const payment = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
   let paymentRequests = 0;
@@ -584,7 +586,9 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await payment.getByRole("button", { name: "确认收款" }).click();
   expect((await paid).status()).toBe(200);
   await expect(payment).toBeHidden();
-  await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
+  await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
@@ -826,11 +830,14 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await page.goto("/#/business/collections");
   const row = page.getByRole("row").filter({ hasText: installment.inst_no });
   // 合约按到期日实时展示逾期，手动标记前即可登记回收。
-  await expect(row.getByRole("button", { name: "登记回收" })).toBeEnabled();
+  await row.getByRole("button", { name: "更多" }).click();
+  await expect(page.getByRole("button", { name: "登记回收" })).toBeEnabled();
+  await row.getByRole("button", { name: "更多" }).click();
   const overdue = page.waitForResponse(r => r.url().includes("/installments/mark-overdue") && r.request().method() === "POST");
   await page.getByRole("button", { name: "标记逾期" }).click();
   expect((await overdue).status()).toBe(200);
-  await row.getByRole("button", { name: "登记违约" }).click();
+  await row.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("button", { name: "登记违约" }).click();
   const defaultDialog = page.getByRole("dialog", { name: `登记违约 · ${installment.inst_no}` });
   await expect(defaultDialog.getByText("登记后合约进入违约状态，可继续收款或登记回收，不可再交付。")).toBeVisible();
   await defaultDialog.getByLabel("违约原因").fill("客户逾期未付款");
@@ -838,7 +845,9 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await defaultDialog.getByRole("button", { name: "确认登记违约" }).click();
   expect((await marked).status()).toBe(200);
   await expect(defaultDialog).toBeHidden();
-  await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
+  await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
   await row.getByRole("button", { name: "登记收款" }).click();
   const defaultPayment = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
   await defaultPayment.getByLabel("本次实收").fill("40");
@@ -851,8 +860,11 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   expect(Number(defaultPaymentResult.installment.paid_amount)).toBe(90);
   expect(Number(defaultPaymentResult.installment.remaining_receivable)).toBe(110);
   await expect(defaultPayment).toBeHidden();
-  await expect(row.getByRole("button", { name: "换绑交付" })).toBeDisabled();
-  await row.getByRole("button", { name: "登记回收" }).click();
+  await row.getByRole("button", { name: "更多" }).click();
+  await expect(page.getByRole("button", { name: "换绑交付" })).toBeDisabled();
+  await row.getByRole("button", { name: "更多" }).click();
+  await row.getByRole("button", { name: "更多" }).click();
+  await page.getByRole("button", { name: "登记回收" }).click();
   const recovery = page.getByRole("dialog", { name: `逾期回收 · ${installment.inst_no}` });
   await expect(recovery.getByText("回收成本为账号估值，不产生现金流水；回收后生成新的库存订单。")).toBeVisible();
   const flowsBeforeRecovery = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: original.id } })).json();

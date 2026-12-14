@@ -115,6 +115,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       ]));
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");
+      await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       await ui.click(screen.getByRole("button", { name: /登记回收/ }));
       const modal = openModal("逾期回收");
       await ui.clear(within(modal).getByLabelText("回收日期"));
@@ -134,6 +135,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       installmentListFixture.mockResolvedValue(withBackendActions([{ ...baseInstallment, last_payment_pool_id: 2 }]));
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");
+      await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       await ui.click(screen.getByRole("button", { name: /提前结清/ }));
       const modal = openModal("提前结清");
       expect(await within(modal).findByText("收款账户乙")).toBeVisible();
@@ -154,6 +156,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...baseInstallment, status: "OVERDUE" }]));
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");
+      await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       await ui.click(screen.getByRole("button", { name: /登记违约/ }));
       const modal = openModal("登记违约");
       await ui.type(within(modal).getByLabelText("违约原因"), "长期失联");
@@ -169,6 +172,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...baseInstallment, status: "ACTIVE" }]));
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await screen.findByText("HS0001-INS01");
+      await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       expect(screen.getByRole("button", { name: /登记违约/ })).toBeDisabled();
     });
 

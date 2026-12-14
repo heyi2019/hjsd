@@ -48,7 +48,7 @@ function summarize(filters?: AiFinderFilters) {
     : "";
 }
 
-export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile?: boolean; onClose: () => void }) {
   const [requirement, setRequirement] = useState("");
   const [result, setResult] = useState<AiFinderResult | null>(null);
   const [original, setOriginal] = useState<AiFinderFilters>();
@@ -90,6 +90,7 @@ export function AiFinderModal({ open, onClose }: { open: boolean; onClose: () =>
 
   return (
     <Modal
+      wrapClassName={mobile ? undefined : "desktop-ai-finder"}
       title={
         <div className="ai-finder__title">
           <span>AI 找号</span>

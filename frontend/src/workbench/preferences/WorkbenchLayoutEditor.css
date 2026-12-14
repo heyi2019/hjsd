@@ -20,3 +20,84 @@
 .workbench-layout-button:disabled { opacity: 0.35; cursor: default; }
 .workbench-layout-button:hover:not(:disabled) { border-color: var(--color-primary); }
 .workbench-layout-save { background: var(--color-primary); color: white; }
+
+.desktop-layout-editor .ant-drawer-content-wrapper,
+.desktop-layout-editor .ant-drawer-content {
+  background: var(--color-antd-bg-container);
+  color: var(--color-text-primary);
+}
+.desktop-layout-editor .ant-drawer-body {
+  padding: 18px 22px;
+  font: var(--font-body-s);
+}
+.desktop-layout-editor .ant-drawer-body > .ant-typography-secondary {
+  display: block;
+  font: var(--font-caption);
+  line-height: 1.7;
+}
+.desktop-layout-editor .ant-drawer-body h5.ant-typography {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16px 0 6px;
+  font: var(--font-card-title) !important;
+}
+.desktop-layout-editor .layout-count {
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--color-primary-text);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+}
+.desktop-layout-editor .workbench-layout-line {
+  border-bottom: 1px solid var(--color-border);
+  padding: 3px 0;
+}
+.desktop-layout-editor .layout-metric > .ant-checkbox-wrapper { flex: 1; }
+.desktop-layout-editor .layout-index {
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+.desktop-layout-editor .layout-metric .workbench-layout-button {
+  background: var(--soft);
+  color: var(--color-primary-text);
+  border-color: transparent;
+}
+.desktop-layout-editor .layout-metric .workbench-layout-button:hover:enabled {
+  background: var(--brand-soft);
+}
+.desktop-layout-editor .layout-shortcuts { padding: 8px 0; }
+.desktop-layout-editor .layout-shortcuts > .ant-typography { min-width: 48px; }
+.desktop-layout-editor .layout-shortcuts > .ant-space {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.desktop-layout-editor .ant-checkbox-wrapper {
+  font: var(--font-body-s);
+  align-items: center;
+}
+.desktop-layout-editor .layout-shortcuts .ant-checkbox-wrapper > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 0;
+}
+.desktop-layout-editor .anticon.dock-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: var(--fs-14);
+  box-shadow: none;
+}
+.desktop-layout-editor .ant-drawer-footer .workbench-layout-line {
+  border: none;
+  font: var(--font-body-s);
+}
+.desktop-layout-editor .ant-drawer-footer .workbench-layout-button { padding-inline: 16px; }
+.desktop-layout-editor .workbench-layout-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}

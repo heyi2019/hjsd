@@ -1,5 +1,4 @@
-import { ShoppingCartOutlined, SyncOutlined, IdcardOutlined, ShopOutlined, WalletOutlined,
-  SafetyCertificateOutlined, SearchOutlined, TeamOutlined, PictureOutlined, FileTextOutlined } from "@ant-design/icons";
+import { ShortcutIcon } from "./ShortcutIcon";
 import { lazyForm } from "../../shared/ui/LazyForm";
 import { useState } from "react";
 import type { BusinessOrderType } from "../../shared/api/types/orders";
@@ -8,12 +7,6 @@ import { shortcutGroups } from "../preferences/workbenchLayout";
 import { useSession } from "../../shared/state/session";
 import { EntryCard, EntryRow } from "../../shared/ui";
 import { AiFinderModal } from "./AiFinderModal";
-
-const shortcutIcons = {
-  sell: ShoppingCartOutlined, HS: SyncOutlined, TH: IdcardOutlined, DG: ShopOutlined,
-  studio: WalletOutlined, deposit: SafetyCertificateOutlined, finder: SearchOutlined,
-  acquisition: TeamOutlined, artwork: PictureOutlined, describe: FileTextOutlined,
-};
 
 const DepositQuickRegister = lazyForm(() => import("../../finance/deposits/DepositQuickRegister")
   .then(({ DepositQuickRegister }) => DepositQuickRegister));
@@ -59,11 +52,10 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated, hidden
   };
   return (
     <>
-      {!!groups.length && !mobile && <div className="workbench-dock">
+      {!!groups.length && !mobile && <div className="workbench-dock" role="group" aria-label="快捷操作">
         {groups.flatMap(group => group.items.map(item => {
-          const Icon = shortcutIcons[item.id];
           return <button type="button" key={item.id} aria-label={item.label} title={item.label} onClick={actions[item.id]}>
-            <Icon className={`dock-icon dock-icon--${item.id}`} aria-hidden />
+            <ShortcutIcon id={item.id} />
             {item.id === "sell" ? group.label : item.label}
           </button>;
         }))}
@@ -82,7 +74,7 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated, hidden
           </section>
         ))}
       </EntryRow>}
-      {aiSearchOpen && <AiFinderModal open onClose={() => setAiSearchOpen(false)} />}
+      {aiSearchOpen && <AiFinderModal open mobile={mobile} onClose={() => setAiSearchOpen(false)} />}
       {depositOpen && <DepositQuickRegister onClose={() => setDepositOpen(false)} onCreated={onCreated} />}
       {studioOpen && <StudioQuickRegister onClose={() => setStudioOpen(false)} onCreated={onCreated} />}
       {createOpen ? (

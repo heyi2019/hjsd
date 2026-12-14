@@ -1,4 +1,4 @@
-import { ShoppingCartOutlined, BellOutlined } from "@ant-design/icons";
+import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined, InboxOutlined } from "@ant-design/icons";
 import { Card, List, Modal, Spin, Tabs, Typography } from "antd";
 import { useOptionSet } from "@/shared/lib/optionSets";
 import { useState } from "react";
@@ -10,8 +10,13 @@ import { isProfitNotification, useNotifications } from "./useNotifications";
 import { H5LatestMessages } from "@h5/workbench/notifications/H5LatestMessages";
 import "./notifications.css";
 
-const historicalReminder = (kind?: string | null) =>
-  ["INVENTORY_AGING", "INSTALLMENT_OVERDUE", "INSTALLMENT_DUE", "DEPOSIT_OUTSTANDING"].includes(kind ?? "");
+const reminderIcons = new Map([
+  ["INVENTORY_AGING", DatabaseOutlined],
+  ["INSTALLMENT_OVERDUE", ScheduleOutlined],
+  ["INSTALLMENT_DUE", ScheduleOutlined],
+  ["DEPOSIT_OUTSTANDING", SafetyCertificateOutlined],
+]);
+const historicalReminder = (kind?: string | null) => reminderIcons.has(kind ?? "");
 
 export function Notifications(props: Parameters<typeof useNotifications>[0] & { mobile?: boolean; onPartyNavigate?: (path: string) => void }) {
   const display = new Map(useOptionSet("BUSINESS_OVERVIEW_REMINDERS")?.map(({ value, label }) => [value, label]));
@@ -38,13 +43,14 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
             dataSource={ordered}
             renderItem={(item) => {
               const isProfit = isProfitNotification(item);
+              const Icon = isProfit ? ShoppingCartOutlined : reminderIcons.get(item.notification_type ?? "") ?? BellOutlined;
               const detail = notificationDetails[item.id];
               const message = displayMessage(item);
               return (
                 <List.Item>
                   <button type="button" className="notification__button notification__message" onClick={() => void openNotification(item)}>
-                    {!props.mobile && (isProfit ? <ShoppingCartOutlined className="message-icon" aria-hidden /> : <BellOutlined className="message-icon" aria-hidden />)}
-                    <span className="notification__title" title={message}>{item.is_pinned && <strong>置顶 · </strong>}{message}</span>
+                    {!props.mobile && <Icon className="message-icon" data-kind={item.notification_type} aria-hidden />}
+                    <span className="notification__title" title={message}>{item.is_pinned && <strong>{props.mobile ? "置顶 · " : "置顶"}</strong>}{message}</span>
                     <span className={item.read_at ? "notification__read" : "notification__unread"}>{item.read_at ? "已读" : "未读"}</span>
                     <span className="notification__details">{isProfit ? (detail
                       ? `成本 ${money(detail.cost_amount)} · 售出 ${money(detail.sale_amount)} · ${detail.allocation_block_reason ?? (detail.needs_adjustment ? "分润待调整" : `${item.notification_type === "PROFIT_PENDING" ? "待分配利润" : "可分配利润"} ${detail.allocatable_profit === null ? detail.rule_configured === false ? "未配置分润规则" : "未配置公司比例" : money(detail.allocatable_profit)}`)}`
@@ -56,7 +62,9 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
             }}
           />
         ) : (
-          notificationError || notificationLoading || hasMore ? null : <Typography.Text type="secondary">{display.get("inbox_empty") || "暂无消息"}</Typography.Text>
+          notificationError || notificationLoading || hasMore ? null : <Typography.Text type="secondary" className={props.mobile ? undefined : "notification-empty"}>
+            {!props.mobile && <InboxOutlined aria-hidden />}{display.get("inbox_empty") || "暂无消息"}
+          </Typography.Text>
         )}
         {notificationLoading ? <Spin size="small" /> : null}
         </div>
@@ -72,12 +80,17 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         {inbox}
       </H5LatestMessages> : inbox}
       {props.active !== false && ownerIsCurrent && selected?.notification_type === "PROFIT_ALLOCATED" && <ProfitNotificationModal
+        mobile={props.mobile}
         selected={selected}
         summary={notificationDetails[selected.id]}
         onClose={() => setSelected(null)}
         onPartyNavigate={props.onPartyNavigate ? (path) => { setSelected(null); props.onPartyNavigate?.(path); } : undefined}
       />}
-      {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <Modal open title={selected.title} onCancel={() => setSelected(null)} footer={null}>{displayMessage(selected)}{historicalReminder(selected.notification_type) && <p className="muted">提醒生成时的记录，当前状态可能已变化</p>}</Modal>}
+      {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <Modal open wrapClassName={props.mobile ? undefined : "desktop-notification-detail"} title={selected.title} onCancel={() => setSelected(null)} footer={null}>
+        {!props.mobile && <div className="notification-meta">通知时间 {formatDateTimeMinute(selected.created_at)}</div>}
+        {displayMessage(selected)}
+        {historicalReminder(selected.notification_type) && <p className="muted">提醒生成时的记录，当前状态可能已变化</p>}
+      </Modal>}
     </section>
   );
 }

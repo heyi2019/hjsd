@@ -304,3 +304,8 @@
   font-size: 12px;
   margin-bottom: 2px;
 }
+
+.desktop-ai-finder .ant-modal-content {
+  --glass: var(--color-antd-bg-container);
+  background: var(--color-antd-bg-container);
+}

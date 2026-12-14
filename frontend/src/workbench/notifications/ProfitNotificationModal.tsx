@@ -9,7 +9,7 @@ import { formatDateTimeMinute, money } from "../../shared/lib/format";
 import { CommissionDetailsTable } from "../../operations/reports/CommissionDetailsTable";
 import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
-export function ProfitNotificationModal({ selected, summary, onClose, onPartyNavigate }: { selected: NotificationItem; summary?: ProfitNotificationDetail; onClose: () => void; onPartyNavigate?: (path: string) => void }) {
+export function ProfitNotificationModal({ mobile, selected, summary, onClose, onPartyNavigate }: { mobile?: boolean; selected: NotificationItem; summary?: ProfitNotificationDetail; onClose: () => void; onPartyNavigate?: (path: string) => void }) {
   const [result, setResult] = useState<{ id: number; loading: boolean; error: boolean; detail: CommissionOrderGroup | null }>({ id: selected.id, loading: true, error: false, detail: null });
   const [attempt, setAttempt] = useState(0);
   const [showOrderDetail, setShowOrderDetail] = useState(false);
@@ -25,7 +25,7 @@ export function ProfitNotificationModal({ selected, summary, onClose, onPartyNav
   const detail = result.id === selected.id ? result.detail : null;
   return (
     <>
-      <Modal open title="订单分润通知详情" onCancel={onClose} footer={null} width={720} destroyOnHidden>
+      <Modal open wrapClassName={mobile ? undefined : "desktop-notification-detail"} title="订单分润通知详情" onCancel={onClose} footer={null} width={720} destroyOnHidden>
         {loading ? <div className="notifications-detail__loading"><Spin /></div> : !detail ? <div><Typography.Text type="warning">{result.error ? "订单详情暂时无法查看。" : summary?.allocation_block_reason ?? "订单详情暂时无法查看。"}</Typography.Text>{result.error && <Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>}</div> : (
           <section className="notifications-detail" aria-label={`订单 ${detail.order_no}`}>
             <Descriptions bordered size="small" column={2}>

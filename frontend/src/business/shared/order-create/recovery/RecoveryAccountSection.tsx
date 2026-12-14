@@ -11,15 +11,19 @@ import { DeliveryInfoSection } from "../../forms/DeliveryInfoSection";
 import { ResponsibleEmployeeSelect } from "../../../../shared/forms/ResponsibleEmployeeSelect";
 import { useLatestRequest } from "../../../../shared/hooks/useLatestRequest";
 import { readImageDataUrl } from "../../../../shared/lib/readImageDataUrl";
+import { evidenceAccept, isEvidenceVideo, readEvidence } from "../../forms/accountEvidence";
+import { AccountEvidenceVideo } from "../../forms/AccountEvidenceVideo";
 import "./RecoveryAccountSection.css";
 
-/** 佐证图上传：受控值即 data URL 数组，最多 3 张。二次验证与钱包实名注销共用。 */
-function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus }: {
+/** 佐证图上传：受控值即 data URL 数组，最多 3 个文件。二次验证与钱包实名注销共用。 */
+function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus, allowVideo }: {
   namePrefix: string;
+  allowVideo: boolean;
   value?: string[];
   onChange?: (next: string[]) => void;
   onReadStatus: (message: string) => void;
 }) {
+  const [video, setVideo] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [readError, setReadError] = useState("");
   const readRequest = useLatestRequest();
@@ -40,22 +44,29 @@ function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus }: {
     setReadError("");
     onReadStatus(sliced.length ? "图片正在读取，请稍后提交" : "");
     void Promise.all(sliced.map(async (file) => (
-      file.url ?? (file.originFileObj ? readImageDataUrl(file.originFileObj) : null)
+      file.url ?? (file.originFileObj ? (allowVideo ? readEvidence : readImageDataUrl)(file.originFileObj) : null)
     ))).then((urls) => {
       if (!readRequest.isCurrent(request)) return;
       onReadStatus("");
+      if (allowVideo) setFileList(sliced.map((file, i) => ({ ...file, url: urls[i] ?? undefined })));
       onChange?.(urls.filter((url): url is string => Boolean(url)));
-    }).catch(() => {
+    }).catch((error) => {
       if (!readRequest.isCurrent(request)) return;
-      onReadStatus("图片读取失败，请移除或重新选择");
-      setReadError("图片读取失败，请移除或重新选择");
+      const message = error instanceof RangeError ? error.message
+        : sliced.some(file => file.type?.startsWith("video/")) ? "视频读取失败，请移除或重新选择" : "图片读取失败，请移除或重新选择";
+      onReadStatus(message);
+      setReadError(message);
     });
   };
   return (
     <>
     <Upload
       listType="picture-card"
-      accept="image/*"
+      accept={allowVideo ? evidenceAccept : "image/*"}
+      multiple={allowVideo}
+      itemRender={(node, file, _, actions) => allowVideo && file.url && isEvidenceVideo(file.url)
+        ? <div><button type="button" onClick={() => setVideo(file.url!)}>播放视频</button>
+            <button type="button" onClick={actions.remove}>移除视频</button></div> : node}
       maxCount={3}
       fileList={fileList}
       beforeUpload={() => {
@@ -64,9 +75,11 @@ function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus }: {
       }}
       onChange={handleChange}
     >
-      <span aria-hidden="true">＋</span>
-      <div>上传图片</div>
+      {fileList.length < 3 ? <div><span aria-hidden="true">＋</span>
+        <div>{allowVideo ? "图片或录屏" : "上传图片"}</div></div> : null}
     </Upload>
+    {allowVideo && <Typography.Text type="secondary">最多 3 个文件，支持 MP4、MOV、WebM，单个视频不超过 14 MB</Typography.Text>}
+    {video && <AccountEvidenceVideo src={video} onClose={() => setVideo("")} />}
     {readError ? <div role="alert"><Typography.Text type="danger">{readError}</Typography.Text></div> : null}
     </>
   );
@@ -77,7 +90,7 @@ export function EvidenceImagesField({ name, title }: { name: string; title: stri
   return (
     <CfgItem name={name} label={name === "business_proof_images" ? title : title + "（选填）"} className="account-secondary-images"
       rules={[{ validator: async () => { if (status.current) throw new Error(status.current); } }]}>
-      <OptionalImagesUpload namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
+      <OptionalImagesUpload allowVideo={name === "secondary_images" || name === "wallet_realname_images"} namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>
   );
 }
@@ -181,7 +194,7 @@ export function RecoveryAccountSection(props: {
         <Select />
       </CfgItem>
       {showSecondaryImages ? (
-        <EvidenceImagesField name={fieldNames.secondaryImages} title="二次图片" />
+        <EvidenceImagesField name={fieldNames.secondaryImages} title="二次图片或录屏" />
       ) : null}
       <CfgItem name={fieldNames.walletRealname} label="钱包实名">
         <Select
@@ -194,7 +207,7 @@ export function RecoveryAccountSection(props: {
         />
       </CfgItem>
       {showWalletRealnameImages ? (
-        <EvidenceImagesField name={fieldNames.walletRealnameImages} title="钱包实名图片" />
+        <EvidenceImagesField name={fieldNames.walletRealnameImages} title="钱包实名图片或录屏" />
       ) : null}
       {props.businessResponsibleLabel ? <ResponsibleEmployeeSelect name="business_responsible_ids" label={props.businessResponsibleLabel} employees={props.employees ?? []} /> : null}
       <CfgItem name={fieldNames.accountNote} label="账号备注" className="business-registration-section__field--full">

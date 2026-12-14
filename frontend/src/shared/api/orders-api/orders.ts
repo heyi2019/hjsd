@@ -7,6 +7,18 @@ import type { EventPostResult } from "../types/order-events";
 import type { AllocationStatus, Order } from "../types/orders";
 import type { AccountExecutionDetail } from "../types/account-execution";
 
+// 网关按整个 JSON 请求体计算，编辑时还包含并发校验的原值。
+function checkEvidenceSize(payload: object, ...profiles: unknown[]) {
+  const hasVideo = profiles.some(profile => profile && typeof profile === "object" &&
+    ["secondary_images", "wallet_realname_images"].some(field => {
+      const files = (profile as Record<string, unknown>)[field];
+      return Array.isArray(files) && files.some(src => typeof src === "string" && src.startsWith("data:video/"));
+    }));
+  if (hasVideo && new Blob([JSON.stringify(payload)]).size > 20 * 1024 * 1024) {
+    throw new Error("提交内容超过 20 MB（含编码和编辑前原件），请压缩视频或减少文件后重试");
+  }
+}
+
 export interface OrderListParams {
   order_type?: string;
   status?: string;
@@ -114,8 +126,10 @@ export const ordersApi = {
     }),
   executionImage: (orderId: number, field: "secondary_images" | "wallet_realname_images" | "account_images", index: number, version?: string) =>
     api.get<{ image: string }>(`/orders/${orderId}/execution-images/${field}/${index}`, { refreshCache: true, params: { version } } as CacheAwareRequestConfig).then((r) => r.data.image),
-  updateExecution: (orderId: number, payload: OrderExecutionEditPayload) =>
-    api.patch<{ ok: boolean }>(`/orders/${orderId}/execution-edit`, payload).then((r) => r.data),
+  updateExecution: async (orderId: number, payload: OrderExecutionEditPayload) => {
+    checkEvidenceSize(payload, payload.profile, payload.expected_profile);
+    return api.patch<{ ok: boolean }>(`/orders/${orderId}/execution-edit`, payload).then((r) => r.data);
+  },
   cancel: (orderId: number, payload: { reason: string; form_extra?: Record<string, unknown> }) =>
     api.post<Order>(`/orders/${orderId}/cancel`, payload).then((r) => r.data),
   inventoryOffsale: (orderId: number, payload: {
@@ -127,7 +141,7 @@ export const ordersApi = {
     .then(r => r.data.items.filter(file => /^业务凭证-[1-3]\.(jpeg|png|webp)$/.test(file.file_name))),
   proofDownload: (id: number) => api.get<Blob>(`/attachments/${id}/download`,
     { responseType: "blob", bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
-  create: (payload: {
+  create: async (payload: {
     business_proof_images?: string[];
     order_type: string;
     trade_date: string;
@@ -197,7 +211,10 @@ export const ordersApi = {
       flow_category?: string;
       note?: string;
     }[];
-  }, key: string) => postWithConfirmation<Order>("/orders", payload, key),
+  }, key: string) => {
+    checkEvidenceSize(payload, payload.account_snapshot);
+    return postWithConfirmation<Order>("/orders", payload, key);
+  },
   postEvent: (
     orderId: number,
     payload: {

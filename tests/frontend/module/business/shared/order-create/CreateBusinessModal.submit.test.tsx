@@ -5,7 +5,7 @@ import { renderLight } from "@fixtures/render";
 import * as client from "@/shared/api/client";
 import { CreateBusinessModal } from "@/business/shared/order-create/CreateBusinessModal";
 import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
-import { RecoveryAccountSection } from "@/business/shared/order-create/recovery/RecoveryAccountSection";
+import { EvidenceImagesField, RecoveryAccountSection } from "@/business/shared/order-create/recovery/RecoveryAccountSection";
 import { Form } from "antd";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -739,7 +739,7 @@ it("图片读取期间阻止提交，读取完成后携带图片", async () => {
       <button type="submit">提交测试订单</button>
     </Form>,
   );
-  await screen.findByText("上传图片");
+  await screen.findByText("图片或录屏");
   await ui.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, new File(["x"], "test.png", { type: "image/png" }));
   await waitFor(() => expect(read).toHaveBeenCalled());
   await ui.click(screen.getByText("提交测试订单"));
@@ -750,7 +750,7 @@ it("图片读取期间阻止提交，读取完成后携带图片", async () => {
   await waitFor(() => expect(finish.mock.calls[0][0].secondary_images).toEqual(["data:image/png;base64,eA=="]));
   read.mockRejectedValueOnce(new Error("读取失败"));
   await ui.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, new File(["y"], "failed.png", { type: "image/png" }));
-  const imageField = screen.getByText("二次图片（选填）").closest(".ant-form-item")!;
+  const imageField = screen.getByText("二次图片或录屏（选填）").closest(".ant-form-item")!;
   expect(await within(imageField as HTMLElement).findByRole("alert")).toHaveTextContent("图片读取失败，请移除或重新选择");
   read.mockRestore();
 });
@@ -770,4 +770,27 @@ it("无可选区服且缺配置时允许提交", async () => {
   expect(screen.getByLabelText("渠道／区服")).toBeDisabled();
   await ui.click(screen.getByText("校验测试订单"));
   await waitFor(() => expect(finish).toHaveBeenCalled());
+});
+
+it("二次和钱包实名支持图片与录屏混选，业务凭证只选图片", async () => {
+  const finish = vi.fn();
+  renderLight(<Form onFinish={finish}>
+    <EvidenceImagesField name="secondary_images" title="二次图片" />
+    <EvidenceImagesField name="wallet_realname_images" title="钱包实名图片" />
+    <EvidenceImagesField name="business_proof_images" title="业务凭证" />
+    <button type="submit">提交凭证</button>
+  </Form>);
+  const [secondary, wallet, proof] = document.querySelectorAll<HTMLInputElement>('input[type="file"]');
+  expect(proof.accept).toBe("image/*");
+  const image = new File(["x"], "截图.png", { type: "image/png" });
+  const video = new File(["y"], "录屏.webm", { type: "video/webm" });
+  await ui.upload(secondary, [image, video]);
+  await ui.upload(wallet, video);
+  await waitFor(() => expect(screen.getAllByText("播放视频")).toHaveLength(2));
+  await ui.click(screen.getByText("提交凭证"));
+  await waitFor(() => expect(finish).toHaveBeenCalled());
+  expect(finish.mock.calls[0][0]).toMatchObject({
+    secondary_images: ["data:image/png;base64,eA==", "data:video/webm;base64,eQ=="],
+    wallet_realname_images: ["data:video/webm;base64,eQ=="],
+  });
 });

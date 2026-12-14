@@ -39,6 +39,24 @@ D = date(2026, 10, 4)
 
 
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
+def test_account_evidence_mixed_media_roundtrip(seeded_client, headers, order_type):
+    files = ["data:image/png;base64,eA==", "data:video/mp4;base64,AAAAFGZ0eXBpc29t"]
+    created = seeded_client.post("/api/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "order_type": order_type, "trade_date": D.isoformat(),
+        "account_snapshot": {"game_account": f"mixed-{order_type}", "has_secondary": True,
+                             "wallet_realname": "Y", "secondary_images": files, "wallet_realname_images": files[::-1]},
+    })
+    assert created.status_code == 201, created.text
+    url = f"/api/orders/{created.json()['id']}/execution-detail"
+    for previews in (True, False):
+        response = seeded_client.get(url, headers=headers, params={"image_previews": previews})
+        assert response.status_code == 200, response.text
+        account = response.json()["account"]
+        assert account["secondary_images"] == files
+        assert account["wallet_realname_images"] == files[::-1]
+
+
+@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
 def test_creation_proof_required_and_download(seeded_client, seeded_db, headers, order_type, tmp_path, monkeypatch):
     monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
     field = seeded_client.post("/api/order-form-fields", headers=headers, json={

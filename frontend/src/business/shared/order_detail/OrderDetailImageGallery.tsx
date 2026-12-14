@@ -3,6 +3,8 @@ import { Image, Space, Typography } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useKeyedLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
+import { evidenceAccept, isEvidenceVideo, readEvidence } from "../forms/accountEvidence";
+import { AccountEvidenceVideo } from "../forms/AccountEvidenceVideo";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { normalizeError } from "../../../shared/api/client";
 import { useImageOriginalLoader, type AccountImageField } from "./imageOriginalContext";
@@ -22,6 +24,8 @@ type ImageEntry = { id: number; src: string };
 
 /** 详情只读图片统一展示：空值用短横线，有值展示缩略图并支持预览。 */
 export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing = false, onChange, ownerKey, field, loadOriginal }: OrderDetailImageGalleryProps) {
+  const allowVideo = field === "secondary_images" || field === "wallet_realname_images";
+  const readFile = allowVideo ? readEvidence : readImageDataUrl;
   const visibleImages = images.slice(0, limit);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [previewSource, setPreviewSource] = useState("");
@@ -57,6 +61,13 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
 
   const openPreview = async (index: number) => {
     setImageError("");
+    if (allowVideo && isEvidenceVideo(visibleImages[index])) {
+      previewSession.invalidate();
+      setPreviewLoading(false);
+      setPreviewSource(visibleImages[index]);
+      setPreviewVisible(true);
+      return;
+    }
     const version = previewSession.start();
     setPreviewLoading(true);
     try {
@@ -77,14 +88,16 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
     if (!files?.length) return;
     setImageError("");
     const token = session.current();
-    const results = await Promise.allSettled(Array.from(files).map(readImageDataUrl));
+    const results = await Promise.allSettled(Array.from(files).map(readFile));
     if (!session.isCurrent(token)) return;
     const nextImages = results.filter((result): result is PromiseFulfilledResult<string> => result.status === "fulfilled").map((result) => result.value);
     const failed = results.length - nextImages.length;
-    if (failed) setImageError(`${failed} 张图片读取失败，请重新选择`);
+    const error = results.find(result => result.status === "rejected")?.reason;
+    if (error instanceof RangeError) setImageError(error.message);
+    else if (failed) setImageError(`${failed} 张图片读取失败，请重新选择`);
     const remaining = Math.max(0, limit - (currentImages.current?.length ?? 0));
     const omitted = Math.max(0, nextImages.length - remaining);
-    if (omitted) appMessage.warning(`最多添加 ${limit} 张图片，${omitted} 张未添加`);
+    if (omitted) appMessage.warning(allowVideo ? `最多添加 ${limit} 个文件，${omitted} 个未添加` : `最多添加 ${limit} 张图片，${omitted} 张未添加`);
     const added = nextImages.slice(0, remaining);
     if (added.length) {
       const next = [...(currentImages.current ?? []), ...added.map((src) => ({ id: ++nextImageId.current, src }))];
@@ -101,7 +114,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
     const token = session.current();
     const version = replacements.start(original.id);
     try {
-      const data = await readImageDataUrl(file);
+      const data = await readFile(file);
       if (!session.isCurrent(token) || !replacements.isCurrent(original.id, version)) return;
       const currentIndex = currentImages.current?.findIndex((entry) => entry.id === original.id) ?? -1;
       if (currentIndex < 0) return;
@@ -109,36 +122,40 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
       nextImages[currentIndex] = { ...original, src: data };
       currentImages.current = nextImages;
       onChange?.(nextImages.map((entry) => entry.src));
-    } catch {
+    } catch (error) {
       if (session.isCurrent(token) && replacements.isCurrent(original.id, version)
           && currentImages.current?.some((entry) => entry.id === original.id)) {
-        setImageError("图片读取失败，请重新选择");
+        setImageError(error instanceof RangeError ? error.message : "图片读取失败，请重新选择");
       }
     }
   };
 
   return (
     <>
+    {previewVisible && isEvidenceVideo(previewSource) &&
+      <AccountEvidenceVideo src={previewSource} onClose={() => { setPreviewVisible(false); setPreviewSource(""); }} />}
     <Image.PreviewGroup
-      items={previewSource ? [previewSource] : []}
+      items={previewSource && !isEvidenceVideo(previewSource) ? [previewSource] : []}
       preview={{
-        visible: previewVisible,
+        visible: previewVisible && !isEvidenceVideo(previewSource),
         onVisibleChange: setPreviewVisible,
       }}
     >
       <Space wrap className="order-detail__image-gallery">
         {visibleImages.map((src, index) => (
-          <span key={`${altPrefix}-${src}-${index}`} className="order-detail__image-card">
-            <Image src={src} alt={`${altPrefix} ${index + 1}`} preview={false} onClick={() => { if (!previewLoading) void openPreview(index); }} />
+          <span key={`${altPrefix}-${index}`} className="order-detail__image-card">
+            {allowVideo && isEvidenceVideo(src)
+              ? <span className="account-evidence-caption">视频 {index + 1}</span>
+              : <Image src={src} alt={`${altPrefix} ${index + 1}`} preview={false} onClick={() => { if (!previewLoading) void openPreview(index); }} />}
             <span className="order-detail__image-actions">
               <button
                 type="button"
                 className="order-detail__image-action"
-                aria-label={`预览${altPrefix} ${index + 1}`}
+                aria-label={allowVideo && isEvidenceVideo(src) ? `播放视频 ${index + 1}` : `预览${altPrefix} ${index + 1}`}
                 disabled={previewLoading}
                 onClick={() => void openPreview(index)}
               >
-                <EyeOutlined />
+                {allowVideo && isEvidenceVideo(src) ? "▶" : <EyeOutlined />}
               </button>
               {editing ? (
                 <>
@@ -147,7 +164,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
                     <input
                       className="order-detail__image-file-input"
                       type="file"
-                      accept="image/*"
+                      accept={allowVideo ? evidenceAccept : "image/*"}
                       aria-label={`替换${altPrefix} ${index + 1}`}
                       onChange={(event) => {
                         void replaceImage(index, event.currentTarget.files?.[0]);
@@ -177,11 +194,11 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
         {editing && images.length < limit ? (
           <label className="order-detail__image-upload">
             <PlusOutlined />
-            <span>上传图片</span>
+            <span>{allowVideo ? "图片或录屏" : "上传图片"}</span>
             <input
               className="order-detail__image-file-input"
               type="file"
-              accept="image/*"
+              accept={allowVideo ? evidenceAccept : "image/*"}
               multiple
               aria-label={`上传${altPrefix}`}
               onChange={(event) => {
@@ -191,7 +208,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
             />
           </label>
         ) : null}
-        {editing && !visibleImages.length ? <span className="order-detail__image-empty">暂无图片</span> : null}
+        {editing && !visibleImages.length ? <span className="order-detail__image-empty">{allowVideo ? "暂无凭证" : "暂无图片"}</span> : null}
       </Space>
     </Image.PreviewGroup>
     {imageError ? <div role="alert"><Typography.Text type="danger">{imageError}</Typography.Text></div> : null}

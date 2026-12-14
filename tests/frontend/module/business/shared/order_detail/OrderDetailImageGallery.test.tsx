@@ -190,3 +190,21 @@ describe("OrderDetailImageGallery", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("图片读取失败，请重新选择");
   });
 });
+
+it("钱包实名凭证可添加录屏、替换为图片和删除，普通账号图片仍限图片", async () => {
+  const user = userEvent.setup();
+  const change = vi.fn();
+  const video = "data:video/mp4;base64,eA==";
+  renderLight(<>
+    <OrderDetailImageGallery images={[video]} field="wallet_realname_images" altPrefix="钱包实名图片" editing onChange={change} />
+    <OrderDetailImageGallery images={[]} field="account_images" altPrefix="账号图片" editing />
+  </>, { user: "admin" });
+  expect(screen.getByLabelText("上传账号图片")).toHaveAttribute("accept", "image/*");
+  expect(screen.getByLabelText("播放视频 1")).toBeInTheDocument();
+  await user.upload(screen.getByLabelText("上传钱包实名图片"), new File(["y"], "录屏.mov", { type: "video/quicktime" }));
+  await waitFor(() => expect(change).toHaveBeenLastCalledWith([video, "data:video/quicktime;base64,eQ=="]));
+  await user.upload(screen.getByLabelText("替换钱包实名图片 1"), new File(["x"], "图.png", { type: "image/png" }));
+  await waitFor(() => expect(change).toHaveBeenLastCalledWith(["data:image/png;base64,eA==", "data:video/quicktime;base64,eQ=="]));
+  await user.click(screen.getByLabelText("删除钱包实名图片 1"));
+  expect(change).toHaveBeenLastCalledWith(["data:video/quicktime;base64,eQ=="]);
+});

@@ -229,3 +229,18 @@ __all__ = [
     "MonthlyPnlOut",
     "OrderProfitOut",
 ]
+
+
+class AnalysisRow(ReportModel):
+    key: str
+    name: str
+    kind: str | None = None
+    count: int
+    cost: Decimal
+    days: Decimal
+    overdue: int | None = None
+    income: Decimal | None = None
+    profit: Decimal | None = None
+    losses: int | None = None
+    average: Decimal | None = None
+    rate: Decimal | None = None

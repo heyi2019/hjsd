@@ -623,6 +623,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await expect(stock).toBeVisible();
   await expect(stock).toContainText("100.00");
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: order.order_no })).toHaveCount(0);
@@ -653,6 +654,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   }
   await expect(flows.getByRole("cell", { name: "250.00", exact: true })).toBeVisible();
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   const report = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(report.getByRole("cell", { name: "350.00", exact: true })).toBeVisible();
@@ -679,11 +681,13 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await expect(allocation).toBeHidden();
 
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "人员业绩" }).click();
   await page.getByRole("tab", { name: "分润对账" }).click();
   await page.getByText("全员分润", { exact: true }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const commission = page.getByRole("row").filter({ hasText: order.order_no }).first();
   await expect(commission).toContainText("200.00");
+  await page.getByRole("tab", { name: "经营总览" }).click();
   await page.getByRole("tab", { name: "经营损益" }).click();
   const month = String(allocationView.sale_date).slice(0, 7);
   const monthly = page.getByRole("row").filter({ hasText: month }).first();
@@ -770,6 +774,7 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await expect(flows).toHaveCount(4);
   for (const amount of ["20.00", "30.00", "100.00", "200.00"]) await expect(flows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const profit = page.getByRole("row").filter({ hasText: order.order_no });
@@ -927,6 +932,7 @@ test("提号分期逾期回收后重新售出，回收估值不生成现金流�
   await expect(resaleFlows).toHaveCount(1);
   await expect(resaleFlows.getByRole("cell", { name: "150.00", exact: true })).toBeVisible();
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   const originalReport = page.getByRole("row").filter({ hasText: original.order_no });
   for (const amount of ["170.00", "100.00", "70.00"]) await expect(originalReport.getByRole("cell", { name: amount, exact: true })).toBeVisible();
@@ -1050,6 +1056,7 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   await expect(flows).toHaveCount(3);
   for (const amount of ["50.00", "100.00", "150.00"]) await expect(flows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const profit = page.getByRole("row").filter({ hasText: order.order_no });

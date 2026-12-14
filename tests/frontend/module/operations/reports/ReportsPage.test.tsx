@@ -108,6 +108,7 @@ vi.mock("@/shared/ui", async (importOriginal) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(reportsApi.analysis).mockResolvedValue([]);
   vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
   // 每个用例重新挂桩，覆盖上一份用例 afterEach(resetAllMocks) 对桩实现的清空。
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
@@ -132,6 +133,8 @@ beforeEach(() => {
 });
 
 async function gotoTab(label: string) {
+  const parent = label === "订单利润" ? "业务分析" : label === "分润对账" ? "人员业绩" : "经营总览";
+  if (!screen.queryByRole("tab", { name: label })) await ui.click(screen.getByRole("tab", { name: parent }));
   await ui.click(screen.getByRole("tab", { name: label }));
 }
 
@@ -645,7 +648,7 @@ describe("ReportsPage：经营中心报表", () => {
       people: [{ user_id: 9, user_name: "离职同事", is_active: false }],
     });
     renderLight(<ReportsPage />, { user: "admin" });
-    await ui.click(screen.getByRole("tab", { name: "分润对账" }));
+    await gotoTab("分润对账");
     await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenLastCalledWith(expect.objectContaining({ all_people: true, ...currentReportPeriod() })));
     await waitFor(() => expect(vi.mocked(employeesApi.list)).toHaveBeenCalled());
     const personComboboxes = await screen.findAllByRole("combobox");
@@ -670,7 +673,7 @@ describe("ReportsPage：经营中心报表", () => {
   it("指定员工导出带 user_id，与列表同口径", async () => {
     vi.spyOn(appMessage, "success").mockImplementation((() => undefined) as never);
     renderLight(<ReportsPage />, { user: "admin" });
-    await ui.click(screen.getByRole("tab", { name: "分润对账" }));
+    await gotoTab("分润对账");
     await waitFor(() => expect(vi.mocked(employeesApi.list)).toHaveBeenCalled());
     const personComboboxes = await screen.findAllByRole("combobox");
     await ui.click(personComboboxes[personComboboxes.length - 1] as HTMLElement);
@@ -703,14 +706,10 @@ describe("ReportsPage：经营中心报表", () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
     expect(Array.from(screen.getAllByRole("tab")).map((tab) => tab.textContent)).toEqual([
-      "经营总览",
-      "每日经营",
-      "业务分析",
-      "订单利润",
-      "分润对账",
-      "经营损益",
+      "经营总览", "业务分析", "资金与库存", "人员业绩",
+      "经营概况", "每日经营", "经营损益",
     ]);
-    for (const label of ["经营损益", "分润对账", "订单利润", "经营总览", "业务分析", "每日经营"]) {
+    for (const label of ["经营损益", "经营概况", "人员业绩", "经营总览", "业务分析", "每日经营"]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
     expect(screen.queryByRole("tab", { name: "月度损益" })).toBeNull();
@@ -772,7 +771,7 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.click(screen.getByRole("combobox", { name: "人员筛选" }));
     await ui.click(await screen.findByText("全部人员", { selector: ".ant-select-item-option-content" }));
     expect(within(ranking).getAllByRole("listitem")).toHaveLength(3);
-    await gotoTab("经营总览");
+    await gotoTab("经营概况");
     await gotoTab("每日经营");
     await ui.click(screen.getByRole("button", { name: "2026-11-19" }));
     expect(screen.getByRole("tab", { name: "分润排行榜" })).toHaveAttribute("aria-selected", "true");
@@ -825,7 +824,7 @@ describe("ReportsPage：经营中心报表", () => {
     await gotoTab("经营总览");
     await gotoTab("分润对账");
     expect(screen.getByRole("tab", { name: "分润对账" })).toHaveAttribute("aria-selected", "true");
-    await gotoTab("经营总览");
+    await gotoTab("经营概况");
     await ui.click(screen.getByRole("button", { name: /订单总数/ }));
     const period = currentReportPeriod();
     expect(onNavigate).toHaveBeenCalledWith(`business/ledger?trade_date_from=${period.from}&trade_date_to=${period.to}`);
@@ -919,6 +918,9 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.getByText("工作室其他收入")).toBeInTheDocument();
     expect(screen.getByText("75.00")).toBeInTheDocument();
     await gotoTab("业务分析");
+    expect(screen.getAllByRole("tab").map(tab => tab.textContent).slice(4)).toEqual([
+      "业务类型", "订单利润", "客户分析", "游戏分析", "渠道分析",
+    ]);
     expect(await screen.findByText(/HS/)).toBeInTheDocument();
     expect(screen.getAllByText("800.00").length).toBeGreaterThanOrEqual(1);
   });
@@ -939,7 +941,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
       order_id: 11, order_no: "HS-2026-0011", order_type: "HS", trade_date: "2026-11-01", status: "COMPLETED", income: "600.00", cost: "450.00", rebate: "10.00", net_profit: "160.00",
     }], { income: "600.00", cost: "450.00", rebate: "10.00", net_profit: "160.00" }) as never);
     renderLight(<ReportsPage />, { user: "admin" });
-    await ui.click(await screen.findByRole("tab", { name: /订单利润/ }));
+    await gotoTab("订单利润");
     expect(await screen.findByText("HS-2026-0011")).toBeInTheDocument();
     expect(screen.getAllByText("成本").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("账号采购成本")).not.toBeInTheDocument();

@@ -66,11 +66,13 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
 
   );
   return (
-    <Card className="glass report-data-center" title={<h2 className="ui-card-heading">经营总览</h2>}>
+    <Card className="glass report-data-center" title={mobile ? undefined : <h2 className="ui-card-heading">经营总览</h2>}>
     <section className="ui-stack">
       <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />
 
-      {range ? <Space className="ui-filter-bar">{range.picker}</Space> : null}
+      {range && (mobile
+        ? <div className="ui-h5-list-query h5-overview-period">{range.picker}</div>
+        : <Space className="ui-filter-bar">{range.picker}</Space>)}
 
       <section className="ui-stack" aria-label="期间经营">
       <h3>期间经营<HelpHint label="期间经营">核算收入 − 核算支出 = 净利润；排除押金和内部划转，包含符合利润口径的非现金项目。</HelpHint></h3>
@@ -89,10 +91,10 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
           {orderLinks}
         </MetricRing>
       </div>}
-      {mobile && onOpenReport ? <Space wrap>
-        <PermissionButton permission="report.read" onClick={() => onOpenReport("profit")}>查看订单利润</PermissionButton>
-        <PermissionButton permission="report.read" onClick={() => onOpenReport("pnl")}>查看经营损益</PermissionButton>
-        <PermissionButton permission="report.read" onClick={() => onOpenReport("commission")}>查看分润对账</PermissionButton>
+      {mobile && onOpenReport ? <Space wrap className="h5-report-links">
+        <PermissionButton aria-label="查看订单利润" permission="report.read" onClick={() => onOpenReport("profit")}>订单利润</PermissionButton>
+        <PermissionButton aria-label="查看经营损益" permission="report.read" onClick={() => onOpenReport("pnl")}>经营损益</PermissionButton>
+        <PermissionButton aria-label="查看分润对账" permission="report.read" onClick={() => onOpenReport("commission")}>分润对账</PermissionButton>
       </Space> : null}
       </section>
 

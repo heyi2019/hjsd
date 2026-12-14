@@ -1,0 +1,49 @@
+/* 四字页签在 320px 宽度下也能同时显示五项。 */
+.h5-reports .report-subtabs > .ant-tabs-nav {
+  margin-bottom: var(--space-2);
+}
+.h5-reports .report-subtabs > .ant-tabs-nav .ant-tabs-nav-list {
+  width: 100%;
+  box-sizing: border-box;
+}
+.page-content .h5-reports .report-subtabs > .ant-tabs-nav .ant-tabs-nav-list .ant-tabs-tab {
+  flex: 1 1 0;
+  justify-content: center;
+  padding: var(--space-1) 0;
+  font-size: var(--fs-footnote);
+}
+
+.h5-reports .ui-h5-list-query.h5-overview-period { margin-bottom: 0; }
+.h5-reports .ui-h5-list-query > .ant-btn.h5-daily-switch,
+.h5-reports .ui-h5-list-query > .ant-btn.ant-btn-text {
+  margin-inline-start: 0;
+  padding-inline: var(--space-1);
+  min-height: var(--ui-control-height);
+}
+.h5-reports .analysis-records .h5-record__fields > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1);
+}
+.h5-reports .analysis-records .h5-record__fields dd {
+  font-size: var(--fs-14);
+  font-variant-numeric: tabular-nums;
+}
+.h5-reports .analysis-records .h5-record__fields [data-field-key="name"] {
+  grid-column: 1 / -1;
+}
+.h5-reports .analysis-records .h5-record__fields [data-field-key="name"] dd {
+  font-weight: 650;
+}
+
+.h5-reports .h5-report-links { display: flex; }
+.h5-reports .h5-report-links > .ant-space-item { flex: 1; }
+.h5-reports .h5-report-links .ant-btn { width: 100%; padding-inline: var(--space-1); }
+@media (max-width: 374px) {
+  .h5-reports .ui-h5-list-query:has(.h5-daily-switch) { column-gap: var(--space-1); }
+  .h5-reports .ui-h5-list-query:has(.h5-daily-switch) > .ant-btn {
+    padding-inline: var(--space-1);
+    font-size: var(--fs-footnote);
+  }
+}

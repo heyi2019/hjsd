@@ -121,3 +121,19 @@ export interface OrderProfitReport {
   count?: number;
   items: OrderProfitRow[];
 }
+
+export type AnalysisDimension = "game" | "channel" | "customer" | "efficiency" | "stock" | "age" | "risk" | "ranking" | "performance";
+export interface AnalysisRow {
+  key: string;
+  name: string;
+  kind: string | null;
+  count: number;
+  cost: string;
+  days: string;
+  overdue: number | null;
+  income: string | null;
+  profit: string | null;
+  losses: number | null;
+  average: string | null;
+  rate: string | null;
+}

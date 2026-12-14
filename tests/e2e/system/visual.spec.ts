@@ -274,14 +274,16 @@ test.describe("UI visual baseline", () => {
         await expect(card).toBeVisible();
         await expect(page.getByText("正在准备报表…", { exact: true })).toBeHidden();
         return card.evaluate((element) => {
-          const nav = element.closest(".ant-tabs")!.querySelector<HTMLElement>(":scope > .ant-tabs-nav")!;
+          const subnav = element.closest(".report-subtabs")?.querySelector<HTMLElement>(":scope > .ant-tabs-nav");
+          const nav = (element.closest(".ui-center-tabs") ?? element.closest(".ant-tabs"))!.querySelector<HTMLElement>(":scope > .ant-tabs-nav")!;
           const [first, second] = nav.querySelectorAll<HTMLElement>(".ant-tabs-tab");
           return {
             fontSize: getComputedStyle(first.querySelector('[role="tab"]')!).fontSize,
             padding: getComputedStyle(first).paddingInline,
             gap: Math.round(second.getBoundingClientRect().left - first.getBoundingClientRect().right),
             tabsTop: nav.getBoundingClientRect().top,
-            cardTop: element.getBoundingClientRect().top,
+            cardTop: (subnav ?? element).getBoundingClientRect().top,
+            subnavGap: subnav ? element.getBoundingClientRect().top - subnav.getBoundingClientRect().bottom : 0,
           };
         });
       }
@@ -292,6 +294,7 @@ test.describe("UI visual baseline", () => {
           const actual = await measure(path, tab);
           expect([actual.fontSize, actual.padding, actual.gap], tab).toEqual([funds.fontSize, funds.padding, funds.gap]);
           expect(Math.abs(actual.tabsTop - funds.tabsTop), `${tab}的页签起点`).toBeLessThanOrEqual(1);
+          expect(actual.subnavGap).toBeLessThanOrEqual(16);
           expect(Math.abs(actual.cardTop - funds.cardTop), `${tab}的首卡起点`).toBeLessThanOrEqual(1);
         }
       }
@@ -408,6 +411,7 @@ test.describe("UI visual baseline", () => {
     test("窄屏可从日历跨月设置两张损益报表的周期", async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto("/#/operations");
+      await page.getByRole("tab", { name: "经营总览" }).click();
       await page.getByRole("tab", { name: "经营损益" }).click();
       const panel = page.getByRole("tabpanel", { name: "经营损益" });
       await panel.getByRole("button", { name: "全部", exact: true }).click();
@@ -442,6 +446,7 @@ test.describe("UI visual baseline", () => {
 
     test("手机损益报表可以切换月度时序并在各自筛选中导出", async ({ page }) => {
       await page.goto("/#/operations");
+      await page.getByRole("tab", { name: "经营总览" }).click();
       await page.getByRole("tab", { name: "经营损益" }).click();
       let panel = page.getByRole("tabpanel", { name: "经营损益" });
       const monthly = panel.locator(".ant-card").filter({ hasText: "月度经营损益" });
@@ -505,6 +510,7 @@ test.describe("UI visual baseline", () => {
       } }));
       await page.route("**/api/orders/875/cashflow-details?*", (route) => route.fulfill({ json: [] }));
       await page.goto("/#/operations");
+      await page.getByRole("tab", { name: "业务分析" }).tap();
       await page.getByRole("tab", { name: "订单利润" }).tap();
       const order = page.getByRole("button", { name: "HS0875" });
       for (const viewport of [{ width: 320, height: 680 }, { width: 844, height: 390 }]) {
@@ -563,6 +569,7 @@ test.describe("UI visual baseline", () => {
         ["/#/operations", "分润对账", "分润合计"],
       ]) {
         await page.goto(path);
+        if (path === "/#/operations") await page.getByRole("tab", { name: tab === "订单利润" ? "业务分析" : "人员业绩" }).click();
         await page.getByRole("tab", { name: tab, exact: true }).click();
         const panel = page.getByRole("tabpanel", { name: tab, exact: true });
         const toggle = panel.getByRole("button", { name: /^筛选/ });

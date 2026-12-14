@@ -119,6 +119,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     await row.getByRole("button", { name: "更多" }).click();
   }
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const interimReport = page.getByRole("row").filter({ hasText: order.order_no });
@@ -261,6 +262,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   await expect(financeRows.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
   if (finish === "settle") await expect(financeRows.getByRole("cell", { name: "35.00", exact: true })).toBeVisible();
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const reportRow = page.getByRole("row").filter({ hasText: order.order_no });

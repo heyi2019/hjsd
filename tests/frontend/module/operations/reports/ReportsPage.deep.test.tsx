@@ -47,6 +47,7 @@ vi.mock("@/shared/ui", async (importOriginal) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(reportsApi.analysis).mockResolvedValue([]);
   vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
   resolveMock(vi.mocked(reportsApi.monthlyPnl), reportResponse([], {}));
   resolveMock(vi.mocked(reportsApi.commission), commissionResponse([], { order_count: 0, profit_base: "0" }));
@@ -62,6 +63,8 @@ beforeEach(() => {
 });
 
 async function gotoTab(label: string) {
+  const parent = label === "订单利润" ? "业务分析" : label === "分润对账" ? "人员业绩" : "经营总览";
+  if (!screen.queryByRole("tab", { name: label })) await ui.click(screen.getByRole("tab", { name: parent }));
   await ui.click(screen.getByRole("tab", { name: label }));
 }
 

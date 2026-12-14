@@ -14,7 +14,7 @@ const REPORT_NAMES: Record<string, string> = {
   "monthly-pnl": "月度经营损益", commission: "分润对账", "business-pnl": "业务级损益", "order-profit": "订单利润明细",
 };
 
-export function ReportExportButton({ name, params }: { name: string; params?: ReportExportParams }) {
+export function ReportExportButton({ name, params, filename }: { name: string; filename?: string; params?: ReportExportParams }) {
   const mounted = useMountedRef();
   const exportAction = useAsyncAction();
   const pageActive = useContext(ReportsActiveContext);
@@ -43,7 +43,7 @@ export function ReportExportButton({ name, params }: { name: string; params?: Re
         if (!blob?.size) throw new Error("导出文件为空，请重试");
         const period = from && to ? `${from}至${to}` : from ? `${from}起` : to ? `截至${to}` : "全部时间";
         const audience = params?.mine ? "-我的收益" : params?.user_id ? `-人员${params.user_id}` : "";
-        downloadBlob(blob, `${REPORT_NAMES[name] ?? name}${audience}-${period}.csv`);
+        downloadBlob(blob, `${filename ?? REPORT_NAMES[name] ?? name}${audience}-${period}.csv`);
         appMessage.success("报表已导出");
       } catch (err) {
         if (mounted.current && isCurrent()) appMessage.error(normalizeError(err).message);

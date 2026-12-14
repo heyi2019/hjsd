@@ -29,6 +29,7 @@ from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.settings.lists.scopes import report_scope
 from app.operations.reports.export import report_for_export
+from app.operations.reports.analysis import Dimension, analysis_csv, analysis_report
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.operations.reports.daily_pnl import daily_pnl_report
@@ -37,6 +38,7 @@ from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
 from app.operations.finance_overview import finance_overview_summary
 from app.operations.schemas import (
+    AnalysisRow,
     FinanceOverviewOut,
     BusinessPnlOut,
     CommissionOut,
@@ -146,6 +148,17 @@ def data_center(
     return data_center_summary(db, from_date=from_date, to_date=to_date, user=user)
 
 
+@router.get("/reports/analysis", response_model=list[AnalysisRow])
+def analysis(
+    dimension: Dimension,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = read_access,
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+):
+    return analysis_report(db, dimension, from_date, to_date, user)
+
+
 @router.get("/reports/order-profit", response_model=OrderProfitOut)
 def order_profit(
     db: Annotated[Session, Depends(get_db)],
@@ -158,6 +171,23 @@ def order_profit(
 ) -> OrderProfitOut:
     """订单利润明细：按核算日期筛选，金额汇总该订单全部收支。"""
     return order_profit_detail(db, from_date=from_date, to_date=to_date, user=user, limit=limit, offset=offset, sort_desc=sort_desc)
+
+
+@router.get("/reports/analysis/{dimension}/export.csv")
+def export_analysis(
+    dimension: Dimension,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = export_access,
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+):
+    rows = analysis_report(db, dimension, from_date, to_date, user)
+    csv_text = analysis_csv(db, dimension, rows)
+    record_audit(db, action="REPORT_EXPORT", entity_type="report_export", entity_id=dimension,
+                 actor=user.username, after={"report_name": dimension, "item_count": len(rows),
+                                            "from": from_date and from_date.isoformat(),
+                                            "to": to_date and to_date.isoformat()})
+    return file_response(csv_text, f"analysis-{dimension}-{date.today().isoformat()}.csv", CSV_MEDIA_TYPE)
 
 
 @router.get("/reports/{report_name}/export.csv")

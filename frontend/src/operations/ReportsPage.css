@@ -18,3 +18,25 @@
   font-size: var(--fs-subheadline);
 }
 .operations-desktop .ant-card p.muted { font: var(--font-caption); }
+
+.report-subtabs > .ant-tabs-nav {
+  margin-bottom: var(--space-4);
+}
+.report-subtabs > .ant-tabs-nav::before,
+.report-subtabs > .ant-tabs-nav .ant-tabs-ink-bar {
+  display: none;
+}
+.report-subtabs > .ant-tabs-nav .ant-tabs-nav-list {
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--color-antd-bg-container);
+}
+.report-subtabs > .ant-tabs-nav .ant-tabs-tab {
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+}
+.report-subtabs > .ant-tabs-nav .ant-tabs-tab + .ant-tabs-tab { margin: 0; }
+.report-subtabs > .ant-tabs-nav .ant-tabs-tab-active {
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}

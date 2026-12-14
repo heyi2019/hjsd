@@ -183,6 +183,7 @@ test("未售出回收和提号取消入库按实际退款保留资金明细", as
     await expect(rows.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
     if (scenario.refund !== "0") await expect(rows.getByRole("cell", { name: "40.00", exact: true })).toBeVisible();
     await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "业务分析" }).click();
     await page.getByRole("tab", { name: "订单利润" }).click();
     await page.getByRole("button", { name: "全部", exact: true }).click();
     await expect(page.getByRole("row").filter({ hasText: order.order_no })).toHaveCount(0);
@@ -412,6 +413,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await expect(financeRows.filter({ hasText: "160.00" })).toBeVisible();
 
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   const profitRow = page.getByRole("row").filter({ hasText: order!.order_no });
   await expect(profitRow).toBeVisible();
@@ -442,6 +444,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await expect(stockRow).toBeVisible();
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   await expect(profitRow).toHaveCount(0);
@@ -470,6 +473,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await expect(financeRows.getByRole("cell", { name: "160.00", exact: true })).toHaveCount(refundAmount === "160" ? 2 : 1);
   if (refundAmount === "60") await expect(financeRows.getByRole("cell", { name: "60.00", exact: true })).toBeVisible();
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   await expect(profitRow).toBeVisible();
   await expect(profitRow).toContainText("360.00");
@@ -600,6 +604,7 @@ test("提号分期售出回执丢失后重试，首付与利润只计一次", as
   await expect(financeRows).toHaveCount(3);
   for (const amount of ["50.00", "100.00", "150.00"]) await expect(financeRows.getByRole("cell", { name: amount, exact: true })).toBeVisible();
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   const report = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(report).toBeVisible();

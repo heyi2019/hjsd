@@ -1,7 +1,7 @@
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { AuditLogRow } from "./types/ops";
-import type { BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
+import type { AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "./types/reporting";
 
 type ReportPeriodParams = { from?: string; to?: string };
 type ReportPageParams = { limit?: number; offset?: number; sort_desc?: boolean };
@@ -29,6 +29,10 @@ export const reportsApi = {
     getFreshReport<BusinessPnlReport>("/reports/business-pnl", params),
   dataCenter: (params?: { from?: string; to?: string }) =>
     getFreshReport<DataCenterSummary>("/reports/data-center", params),
+  analysis: (dimension: AnalysisDimension, params: ReportPeriodParams) => {
+    const query = { ...params, dimension };
+    return getFreshReport<AnalysisRow[]>("/reports/analysis", query);
+  },
   orderProfit: (params?: ReportPeriodParams & ReportPageParams) =>
     getFreshReport<OrderProfitReport>("/reports/order-profit", params),
 };

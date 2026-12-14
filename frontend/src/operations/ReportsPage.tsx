@@ -4,6 +4,7 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/operations/H5Reports.css";
 import "./ReportsPage.css";
+import "@h5/operations/H5ReportNavigation.css";
 import { Tabs } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
@@ -16,6 +17,7 @@ import { Commission } from "./reports/CommissionReport";
 import { OrderProfit } from "./reports/OrderProfitReport";
 import { OperatingPnl } from "./reports/OperatingPnlReport";
 import { BusinessPnl } from "./reports/BusinessPnlReport";
+import { AnalysisReport } from "./reports/AnalysisReport";
 import { DailyCenter } from "./reports/DailyCenter";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
 
@@ -48,14 +50,33 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     picker: <BusinessPeriodPicker label="报表日期区间" state={periodState} showAll />,
     showAll: periodState.useAllPeriods,
   };
-  const tabItems = [
-    { key: "data-center", label: "经营总览", render: () => <DataCenterPanel onNavigate={onNavigate} onOpenReport={(tab) => { if (tab === "commission") setMyEarnings(false); setActiveTab(tab); }} range={reportRange} /> },
-    { key: "daily", label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
-    { key: "business-pnl", label: "业务分析", render: () => <BusinessPnl range={reportRange} /> },
-    { key: "profit", label: "订单利润", render: () => <OrderProfit range={reportRange} /> },
-    { key: "commission", label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
-    { key: "pnl", label: "经营损益", render: () => <OperatingPnl range={reportRange} /> },
-  ];
+  const groups = [
+    { key: "overview", label: "经营总览", tabs: [
+      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onNavigate={onNavigate} onOpenReport={(tab) => { if (tab === "commission") setMyEarnings(false); setActiveTab(tab); }} range={reportRange} /> },
+      { key: "daily", label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
+      { key: "pnl", label: "经营损益", render: () => <OperatingPnl range={reportRange} /> },
+    ] },
+    { key: "business", label: "业务分析", tabs: [
+      { key: "business-pnl", label: "业务类型", render: () => <BusinessPnl range={reportRange} /> },
+      { key: "profit", label: "订单利润", render: () => <OrderProfit range={reportRange} /> },
+      { key: "customer", label: "客户分析" },
+      { key: "game", label: "游戏分析" },
+      { key: "channel", label: "渠道分析" },
+    ] },
+    { key: "assets", label: "资金与库存", tabs: [
+      { key: "efficiency", label: "资金效率" },
+      { key: "stock", label: "库存分析" },
+      { key: "age", label: "库龄分析" },
+      { key: "risk", label: "风险分析" },
+    ] },
+    { key: "people", label: "人员业绩", tabs: [
+      { key: "ranking", label: "人员排名" },
+      { key: "performance", label: "业绩明细" },
+      { key: "commission", label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
+    ] },
+  ] as const;
+  const current = groups.find(group => group.tabs.some(tab => tab.key === activeTab)) ?? groups[0];
+  const selected = current.tabs.find(tab => tab.key === activeTab) ?? current.tabs[0];
   const entryReady = periodState.ready && appliedEntry === entryKey;
   const preparing = active && !entryReady && !periodState.error;
 
@@ -64,16 +85,24 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     <section className={mobile ? "ui-stack h5-reports" : "ui-stack desktop-center operations-desktop"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       {preparing ? <div role="status">正在准备报表…</div> : null}
-      <Tabs
-        className="ui-center-tabs"
-        activeKey={activeTab}
-        onChange={setActiveTab}
-        items={tabItems.map(({ render, ...item }) => ({
-          ...item,
-          // 隐藏 Tab 不挂载：避免首屏同时发起 13 组请求，也避免切换无关页面时产生状态更新。
-          children: activeTab === item.key ? <div hidden={!entryReady && !preparing}><DataTableLoadingProvider preparing={preparing}>{render()}</DataTableLoadingProvider></div> : null,
-        }))}
-      />
+      <Tabs className="ui-center-tabs" activeKey={current.key}
+        onChange={key => setActiveTab(groups.find(group => group.key === key)!.tabs[0].key)}
+        items={groups.map(group => ({
+          key: group.key, label: group.label,
+          children: current.key === group.key && (
+            <Tabs className="report-subtabs" activeKey={activeTab} onChange={setActiveTab}
+              items={current.tabs.map(({ key, label }) => ({
+                key, label,
+                children: key === activeTab && (
+                  <div hidden={!entryReady && !preparing}>
+                    <DataTableLoadingProvider preparing={preparing}>
+                      {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} range={reportRange} />}
+                    </DataTableLoadingProvider>
+                  </div>
+                ),
+              }))} />
+          ),
+        }))} />
     </section>
     </ReportsActiveContext.Provider>
   );

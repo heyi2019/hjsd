@@ -641,6 +641,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await expect(financeRows.filter({ hasText: "返点" }).getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
     await expect(financeRows.getByRole("cell", { name: "200.00", exact: true })).toBeVisible();
     await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "业务分析" }).click();
     await page.getByRole("tab", { name: "订单利润" }).click();
     const reportRow = page.getByRole("row").filter({ hasText: detail.order_no });
     await expect(reportRow).toBeVisible();
@@ -697,9 +698,11 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
     await expect(targetRow).toBeVisible();
     await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "业务分析" }).click();
     await page.getByRole("tab", { name: "订单利润" }).click();
     await page.getByRole("button", { name: "全部", exact: true }).click();
     await expect(reportRow).toHaveCount(0);
+    await page.getByRole("tab", { name: "人员业绩" }).click();
     await page.getByRole("tab", { name: "分润对账" }).click();
     await page.getByText("全员分润", { exact: true }).click();
     await expect(page.getByRole("row").filter({ hasText: order.order_no })).toHaveCount(0);
@@ -730,13 +733,16 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await expect(financeRows.getByRole("cell", { name: "200.00", exact: true })).toHaveCount(refundAmount === "200" ? 2 : 1);
     if (refundAmount === "80") await expect(financeRows.getByRole("cell", { name: "80.00", exact: true })).toBeVisible();
     await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "业务分析" }).click();
     await page.getByRole("tab", { name: "订单利润" }).click();
     for (const amount of ["600.00", "100.00", refundAmount === "80" ? "80.00" : "200.00", refundAmount === "80" ? "520.00" : "400.00"]) {
       await expect(reportRow.getByRole("cell", { name: amount, exact: true })).toBeVisible();
     }
+    await page.getByRole("tab", { name: "人员业绩" }).click();
     await page.getByRole("tab", { name: "分润对账" }).click();
     await page.getByText("全员分润", { exact: true }).click();
     await expect(page.getByRole("row").filter({ hasText: order.order_no }).first()).toContainText(refundAmount === "80" ? "520.00" : "400.00");
+    await page.getByRole("tab", { name: "业务分析" }).click();
     await page.getByRole("tab", { name: "订单利润" }).click();
     return reportRow;
   }
@@ -849,6 +855,7 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await expect(financeRow).toHaveCount(1);
   await expect(financeRow.getByRole("cell", { name: "100.00", exact: true })).toBeVisible();
   await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "业务分析" }).click();
   await page.getByRole("tab", { name: "订单利润" }).click();
   await page.getByRole("button", { name: "全部", exact: true }).click();
   const profit = page.getByRole("row").filter({ hasText: order.order_no });
@@ -1048,6 +1055,7 @@ test.describe("手机代挂退款链路", () => {
     await cancellation.getByRole("button", { name: "确认取消" }).tap();
     expect((await cancelled).status()).toBe(201);
     await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "业务分析" }).tap();
     await page.getByRole("tab", { name: "订单利润" }).tap();
     await expect(page.locator(".h5-record").filter({ hasText: order.order_no })).toHaveCount(0);
     await page.goto("/#/business/inventory");
@@ -1072,6 +1080,7 @@ test.describe("手机代挂退款链路", () => {
     await expect(finance).toHaveCount(4);
     for (const amount of ["80.00", "100.00", "200.00", "300.00"]) await expect(finance.getByText(amount, { exact: true })).toBeVisible();
     await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "业务分析" }).tap();
     await page.getByRole("tab", { name: "订单利润" }).tap();
     const report = page.locator(".order-profit-records .h5-record").filter({ hasText: order.order_no });
     await expect(report).toContainText("520.00");
@@ -1153,6 +1162,7 @@ test.describe("手机回收分期退款链路", () => {
     expect(cancelResponse.status()).toBe(200);
     expect(Number((await cancelResponse.json()).refund_amount)).toBe(50);
     await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "业务分析" }).tap();
     await page.getByRole("tab", { name: "订单利润" }).tap();
     await expect(page.locator(".h5-record").filter({ hasText: order.order_no })).toHaveCount(0);
     await page.goto("/#/business/inventory");
@@ -1180,6 +1190,7 @@ test.describe("手机回收分期退款链路", () => {
     await expect(flows.getByText("50.00", { exact: true })).toHaveCount(3);
     await expect(flows.getByText("250.00", { exact: true })).toBeVisible();
     await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "业务分析" }).tap();
     await page.getByRole("tab", { name: "订单利润" }).tap();
     const report = page.locator(".order-profit-records .h5-record").filter({ hasText: order.order_no });
     await expect(report).toContainText("200.00");

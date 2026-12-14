@@ -1,4 +1,6 @@
 /** 每日经营内部视图与单日分润排行联动。 */
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { Tabs } from "antd";
 import { useState } from "react";
 import { teamsApi } from "../../shared/api/org.api";
@@ -14,6 +16,7 @@ import { DailyPnl } from "./DailyPnlReport";
 import type { ReportRange } from "./shared";
 
 export function DailyCenter({ range }: { range: ReportRange }) {
+  const mobile = useH5Viewport();
   const [activeTab, setActiveTab] = useState("daily");
   const [rankingDay, setRankingDay] = useState<string | null>(null);
   const [teamId, setTeamId] = useState<number | null>(null);
@@ -36,11 +39,22 @@ export function DailyCenter({ range }: { range: ReportRange }) {
   const teamFilter = <ToolbarSelect aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
     onChange={(value) => setTeamId(Number(value) || null)}
     options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />;
+  const mobileRange = (source: ReportRange, target: string, label: string) => mobile ? {
+    ...source,
+    picker: <>{source.picker}<PermissionButton permission="report.read" className="h5-daily-switch" type="link" onClick={() => {
+      setRankingDay(null);
+      setActiveTab(target);
+    }}>{label}</PermissionButton></>,
+  } : source;
+  const daily = activeTab === "daily" && <DailyPnl range={mobileRange(dailyRange, "ranking", "分润排行")}
+    teamId={selectedTeam} teamFilter={teamFilter} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
+  const ranking = activeTab === "ranking" && <CommissionRanking range={mobileRange(rankingRange, "daily", "返回明细")}
+    teamId={selectedTeam} teamFilter={teamFilter} day={day} clearDay={() => setRankingDay(null)} />;
   return <div className="ui-stack">
     <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
-    <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
-      { key: "daily", label: "每日明细", children: activeTab === "daily" ? <DailyPnl range={dailyRange} teamId={selectedTeam} teamFilter={teamFilter} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} /> : null },
-      { key: "ranking", label: "分润排行榜", children: activeTab === "ranking" ? <CommissionRanking range={rankingRange} teamId={selectedTeam} teamFilter={teamFilter} day={day} clearDay={() => setRankingDay(null)} /> : null },
-    ]} />
+    {mobile ? daily || ranking : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
+      { key: "daily", label: "每日明细", children: daily },
+      { key: "ranking", label: "分润排行榜", children: ranking },
+    ]} />}
   </div>;
 }

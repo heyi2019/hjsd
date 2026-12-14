@@ -1,58 +1,71 @@
-/** 配置中心：顶部页签菜单 + 下方现有配置页面。 */
-.config-center {
-  align-items: stretch;
-}
-
+/* 仅桌面端使用分类导航，内容区也用于 H5 配置详情。 */
+.config-center { align-items: stretch; }
 .config-center__nav {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-3) var(--space-px20);
-  padding-bottom: 12px;
-  border-bottom: var(--border-w) solid var(--color-border);
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  background: var(--color-antd-bg-container);
+  border: 1px solid var(--desk-line);
+  border-radius: 16px;
+  box-shadow: var(--desk-shadow);
 }
-
-.config-center__group {
+.config-center__header {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: 0;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 6px 10px;
 }
-
+.config-center__header .ui-card-heading { margin: 0; font: var(--font-card-title); }
+.config-center__header .ant-input-affix-wrapper { width: min(300px, 63%); }
+.config-center__header .ant-input-prefix { color: var(--color-text-secondary); margin-right: 8px; }
+.config-center__nav > [role="status"] { padding: 24px; text-align: center; color: var(--color-text-secondary); }
+.config-center__group {
+  display: grid;
+  grid-template-columns: 142px minmax(0,1fr);
+  gap: 12px;
+  padding: 6px 12px;
+  border-radius: 10px;
+}
 .config-center__group-title {
-  font-weight: 600;
-  font-size: var(--fs-footnote);
-  color: var(--color-text-secondary);
-  margin: 0 var(--space-1) 0 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  align-self: start;
+  min-height: 36px;
+  font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
 }
-
+.config-center__group-title .anticon { color: var(--color-text-secondary); font-size: var(--fs-18); }
+.config-center__items { display: flex; flex-wrap: wrap; gap: 8px; }
 .config-center__item {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: auto;
-  text-align: center;
-  padding: var(--space-px5) var(--space-3);
-  border: var(--border-w) solid var(--color-border);
-  background: transparent;
-  border-radius: var(--radius-2xs);
+  gap: 5px;
+  padding: 6px 14px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--soft);
   cursor: pointer;
   color: var(--color-text-primary);
-  font-size: var(--fs-14);
+  font: 500 var(--fs-subheadline)/1.5 var(--font-sans);
 }
-
-.config-center__item:hover {
-  background: var(--brand-soft);
-  border-color: var(--color-primary);
-}
-
+.config-center__item .ant-tag { margin: 0; font: var(--font-caption); }
+.config-center__group:has(.config-center__item--active) { background: var(--desk-fill); }
+.config-center__group:has(.config-center__item--active) .config-center__group-title .anticon { color: var(--desk-blue); }
+.config-center__group:has(.config-center__item--active) .config-center__item:not([aria-pressed=true]) { background: var(--color-antd-bg-container); }
+.config-center__item:hover:not([aria-pressed=true]) { color: var(--color-primary-text); }
+.config-center__item:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .config-center__item--active {
-  background: var(--brand-soft);
-  color: var(--color-primary);
-  border-color: var(--color-primary);
+  color: white;
+  background: var(--desk-blue);
   font-weight: 600;
+  box-shadow: 0 3px 7px color-mix(in srgb, var(--desk-blue) 20%, transparent);
+}
+@media (max-width: 1199px) {
+  .config-center__group { grid-template-columns: 116px minmax(0,1fr); padding-inline: 6px; }
+  .config-center__item { padding-inline: 10px; }
 }
 
 .config-center__content {

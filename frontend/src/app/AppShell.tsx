@@ -295,6 +295,9 @@ function SignedInShell() {
         footer={null}
         destroyOnHidden
         onCancel={() => setUserCenterOpen(false)}
+        width={mobile ? undefined : 620}
+        centered={!mobile}
+        wrapClassName={mobile ? undefined : "desktop-user-center"}
         className="user-center-modal"
       >
         <UserCenterPage />

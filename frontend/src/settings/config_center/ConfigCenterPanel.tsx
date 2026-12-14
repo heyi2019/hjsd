@@ -1,3 +1,4 @@
+import { SearchOutlined, FormOutlined, AppstoreOutlined, SafetyCertificateOutlined, OrderedListOutlined, SettingOutlined } from "@ant-design/icons";
 import { Input } from "antd";
 import { StatusTag } from "@/shared/ui";
 import { useSession } from "../../shared/state/session";
@@ -5,6 +6,11 @@ import { useState } from "react";
 import { PANEL_REGISTRY } from "../panels/panelRegistry";
 import { filterConfigGroups, useConfigGroups } from "./useConfigGroups";
 import "./ConfigCenterPanel.css";
+
+const groupIcons = new Map([
+  ["FIELD", FormOutlined], ["MASTER", AppstoreOutlined], ["BUSINESS", SafetyCertificateOutlined],
+  ["SEQUENCE", OrderedListOutlined], ["PREFERENCES", SettingOutlined],
+]);
 
 export function ConfigCenterPanel() {
   const [selected, setSelected] = useState("order-types");
@@ -25,22 +31,29 @@ export function ConfigCenterPanel() {
   };
   return (
     <div className="ui-stack config-center">
-      <Input allowClear aria-label="搜索配置" placeholder="搜索配置名称或用途" value={query} onChange={event => setQuery(event.target.value)} />
-      {!matches.length && <span role="status">未找到匹配的配置</span>}
       <nav className="config-center__nav" aria-label="配置中心导航">
-        {matches.map((group) => (
-          <div key={group.code} className="config-center__group">
-            <div className="config-center__group-title">{group.label}</div>
-            {group.items.map((item) => (
-              <button key={item.key} type="button" data-testid={`center-nav-${item.key}`}
-                className={"config-center__item" + (selected === item.key ? " config-center__item--active" : "")}
-                aria-pressed={selected === item.key} onClick={() => navigate(item.key)}>
-                <span>{item.navLabel ?? item.label}</span>
-                {item.readOnly ? <StatusTag status="DISABLED" label="只读" /> : null}
-              </button>
-            ))}
-          </div>
-        ))}
+        <div className="config-center__header">
+          <h2 className="ui-card-heading">配置中心</h2>
+          <Input allowClear prefix={<SearchOutlined aria-hidden />} aria-label="搜索配置" placeholder="搜索配置名称或用途"
+            value={query} onChange={event => setQuery(event.target.value)} />
+        </div>
+        {!matches.length && <span role="status">未找到匹配的配置</span>}
+        {matches.map(group => {
+          const Icon = groupIcons.get(group.code) ?? SettingOutlined;
+          return <div key={group.code} className="config-center__group">
+            <div className="config-center__group-title"><Icon aria-hidden />{group.label}</div>
+            <div className="config-center__items">
+              {group.items.map((item) => (
+                <button key={item.key} type="button" data-testid={`center-nav-${item.key}`}
+                  className={"config-center__item" + (selected === item.key ? " config-center__item--active" : "")}
+                  aria-pressed={selected === item.key} onClick={() => navigate(item.key)}>
+                  <span>{item.navLabel ?? item.label}</span>
+                  {item.readOnly ? <StatusTag status="DISABLED" label="只读" /> : null}
+                </button>
+              ))}
+            </div>
+          </div>;
+        })}
       </nav>
       <section className="config-center__content" data-testid="center-content">
         {Object.entries(drafts).map(([draft, key]) => items.some(item => item.key === key) && (

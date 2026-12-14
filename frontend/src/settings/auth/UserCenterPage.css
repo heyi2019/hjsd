@@ -1,0 +1,51 @@
+.desktop-user-center .user-center-modal .ant-modal-content {
+  --glass: var(--color-antd-bg-container);
+  border-radius: 18px;
+  background: var(--color-antd-bg-container);
+  color: var(--color-text-primary);
+}
+.desktop-user-center .user-center-modal .ant-modal-header {
+  padding: 18px 24px;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--color-primary) 15%, var(--color-antd-bg-container)), var(--color-antd-bg-container));
+  border-bottom: 1px solid var(--color-border);
+}
+.desktop-user-center .user-center-modal .ant-modal-body {
+  padding: 18px 22px 22px;
+  max-height: calc(100dvh - 124px);
+  overscroll-behavior: contain;
+}
+.desktop-user-center .user-center { gap: 14px; max-width: none; grid-template-columns: minmax(0, 1fr); }
+.desktop-user-center .user-center__card {
+  background: var(--color-antd-bg-container);
+  box-shadow: none;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+}
+.desktop-user-center .user-center__card .ant-card-head-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: var(--font-card-title);
+}
+.desktop-user-center .user-center__card .ant-card-head-title::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  background: var(--color-primary);
+  border-radius: 4px;
+}
+.desktop-user-center .user-center__meta,
+.desktop-user-center .user-center__form .ant-form-item-label > label,
+.desktop-user-center .user-center__username { font: var(--font-body-s); }
+.desktop-user-center .user-center__meta dt { min-width: 96px; }
+.desktop-user-center .user-center__meta dd { font-weight: 600; }
+.desktop-user-center .user-center__perms { gap: 7px; margin-top: 14px; }
+.desktop-user-center .user-center__perms li {
+  padding: 4px 10px;
+  color: var(--color-primary-text);
+  background: var(--brand-soft);
+  font: var(--font-caption);
+}
+.desktop-user-center .user-center__form .ant-form-item-row { grid-template-columns: 100px minmax(0, 1fr); }
+.desktop-user-center .user-center__form > .ant-btn-primary { width: 100%; margin-top: 4px; }
+.desktop-user-center .user-center__form .ant-form-item-extra { font: var(--font-caption); padding-top: 4px; }

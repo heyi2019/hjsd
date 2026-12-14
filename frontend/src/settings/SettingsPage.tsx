@@ -55,7 +55,7 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
           ...item,
           // 隐藏 Tab 不挂载，避免打开设置页时提前请求所有管理数据。
           children: activeTab === item.key ? <>
-            {(["config-center", "game-knowledge", "ai-configuration", "organization", "roles"].includes(item.key)) &&
+            {(["game-knowledge", "ai-configuration", "organization", "roles"].includes(item.key)) &&
               <h2 className="settings-page__section-title">{item.label}</h2>}
             {render()}
           </> : null,

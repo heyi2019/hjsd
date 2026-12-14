@@ -26,7 +26,6 @@
   font-size: var(--fs-subheadline);
 }
 
-.settings-desktop .config-center__nav,
 .settings-desktop .dictionary-layout nav {
   display: grid;
   background: var(--color-antd-bg-container);
@@ -36,8 +35,6 @@
   padding: 16px 20px;
   gap: 10px;
 }
-.settings-desktop .config-center__group-title { min-width: 94px; font-size: var(--fs-subheadline); }
-.settings-desktop .config-center__item,
 .settings-desktop .dictionary-layout button {
   background: transparent;
   border: 0;
@@ -47,9 +44,7 @@
   color: var(--color-text-primary);
   cursor: pointer;
 }
-.settings-desktop .config-center__item:hover,
 .settings-desktop .dictionary-layout button:is(:hover,:focus) { background: var(--desk-fill); color: var(--color-primary-text); }
-.settings-desktop .config-center__item--active { color: white; background: var(--desk-blue); }
 .settings-desktop .dictionary-layout { display: grid; grid-template-columns: 180px minmax(0,1fr); gap: 20px; }
 .settings-desktop .dictionary-layout nav { position: sticky; align-self: start; top: 12px; padding: 10px; }
 .settings-desktop .dictionary-layout button { text-align: left; }

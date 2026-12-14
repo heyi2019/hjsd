@@ -1,3 +1,5 @@
+import { useListViewColumns } from "@/shared/lib/listColumns";
+import type { ColumnsType } from "antd/es/table";
 import { activePoolList } from "@/shared/lib/referenceOptions";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { Card, Form, Input, Space } from "antd";
@@ -117,6 +119,31 @@ export function UsersPanel() {
     if (!resetting) return;
     await resetAction.run(async () => { await usersApi.resetPassword(resetting.id, values.password); appMessage.success("密码已重置，下次登录需修改"); setResetting(null); resetForm.resetFields(); });
   };
+  const { arrange } = useListViewColumns("USERS", !mobile);
+  const columns: ColumnsType<User> = [
+    { title: "员工代码", dataIndex: "employee_code", render: (value?: string) => value || "-" },
+    { title: "用户名", dataIndex: "username" },
+    { title: "姓名", dataIndex: "display_name", render: (name: string) => mobile ? name : <span className="party-name"><span aria-hidden>{Array.from(name || "员")[0]}</span><strong>{name}</strong></span> },
+    { title: "手机号", dataIndex: "phone", render: (v?: string) => v || "-" },
+    { title: "角色", dataIndex: "role", render: (v: string) => { const role = managedRoles.find((item) => item.code === v); return role && role.name !== role.code ? role.name : USER_ROLE_LABEL[v] ?? v; } },
+    { title: "数据范围", dataIndex: "owner_scope", render: (v: string) => OWNER_SCOPE_LABEL[v] ?? v },
+    { title: "团队", key: "team_ids", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => teams.find((team) => team.id === id)?.name ?? id).join("、") || "-" },
+    { title: "资金账户", key: "pool_ids", render: (_: unknown, user: User) => user.role === "ADMIN" || user.owner_scope === "ALL" ? "全部" : (user.pool_ids ?? []).map((id) => pools.find((pool) => pool.id === id)?.name ?? id).join("、") || "-" },
+    { title: "状态", dataIndex: "is_active", render: (v: boolean) => <StatusTag status={v ? "ACTIVE" : "DISABLED"} label={v ? "启用" : "停用"} /> },
+    { title: "操作", key: "actions", render: (_: unknown, user: User) => <Space size={2}><PermissionButton permission="user.manage" size="small" disabled={loading || Boolean(loadError)} onClick={() => { editAction.clearError(); setEditing(user); editForm.setFieldsValue({ display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope, pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [] }); }}>编辑</PermissionButton><ConfirmButton
+          permission="user.manage"
+          size="small"
+          disabled={loading || Boolean(loadError)}
+          title={user.is_active ? "停用该用户" : "启用该用户"}
+          description={user.is_active
+            ? "停用后该用户立即无法登录，其在途业务不受影响。"
+            : "启用后该用户可重新登录。"}
+          danger={user.is_active}
+          onConfirm={() => toggleUser(user)}
+        >
+          {user.is_active ? "停用" : "启用"}
+        </ConfirmButton><PermissionButton permission="user.manage" size="small" disabled={loading || Boolean(loadError)} onClick={() => { resetAction.clearError(); resetForm.resetFields(); setResetting(user); }}>重置密码</PermissionButton></Space> },
+  ];
   return <>
     {!mobile && loaded && !loadError && <StatRow illustrations={["user", "shield", "team"]} items={[
       { label: "人员总数", kind: "count", amount: rows.length },
@@ -136,30 +163,7 @@ export function UsersPanel() {
       onPageChange={() => undefined}
       pagination={false}
       emptyText={loadError ? "用户数据不可用，请点击重新加载" : "暂无用户"}
-      columns={[
-        { title: "员工代码", dataIndex: "employee_code", render: (value?: string) => value || "-" },
-        { title: "用户名", dataIndex: "username" },
-        { title: "姓名", dataIndex: "display_name", render: (name: string) => mobile ? name : <span className="party-name"><span aria-hidden>{Array.from(name || "员")[0]}</span><strong>{name}</strong></span> },
-        { title: "手机号", dataIndex: "phone", render: (v?: string) => v || "-" },
-        { title: "角色", dataIndex: "role", render: (v: string) => { const role = managedRoles.find((item) => item.code === v); return role && role.name !== role.code ? role.name : USER_ROLE_LABEL[v] ?? v; } },
-        { title: "数据范围", dataIndex: "owner_scope", render: (v: string) => OWNER_SCOPE_LABEL[v] ?? v },
-        { title: "团队", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => teams.find((team) => team.id === id)?.name ?? id).join("、") || "-" },
-        { title: "资金账户", render: (_: unknown, user: User) => user.role === "ADMIN" || user.owner_scope === "ALL" ? "全部" : (user.pool_ids ?? []).map((id) => pools.find((pool) => pool.id === id)?.name ?? id).join("、") || "-" },
-        { title: "状态", dataIndex: "is_active", render: (v: boolean) => <StatusTag status={v ? "ACTIVE" : "DISABLED"} label={v ? "启用" : "停用"} /> },
-        { title: "操作", key: "actions", render: (_: unknown, user: User) => <Space size={2}><PermissionButton permission="user.manage" size="small" disabled={loading || Boolean(loadError)} onClick={() => { editAction.clearError(); setEditing(user); editForm.setFieldsValue({ display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope, pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [] }); }}>编辑</PermissionButton><ConfirmButton
-              permission="user.manage"
-              size="small"
-              disabled={loading || Boolean(loadError)}
-              title={user.is_active ? "停用该用户" : "启用该用户"}
-              description={user.is_active
-                ? "停用后该用户立即无法登录，其在途业务不受影响。"
-                : "启用后该用户可重新登录。"}
-              danger={user.is_active}
-              onConfirm={() => toggleUser(user)}
-            >
-              {user.is_active ? "停用" : "启用"}
-            </ConfirmButton><PermissionButton permission="user.manage" size="small" disabled={loading || Boolean(loadError)} onClick={() => { resetAction.clearError(); resetForm.resetFields(); setResetting(user); }}>重置密码</PermissionButton></Space> },
-      ]}
+      columns={arrange(columns)}
     />
     <div hidden={!editorOpen}><BusinessRegistrationForm className="settings-editor" name="createUser" form={form} layout="inline" onFinish={submit} disabled={creating}>
       <Form.Item name="username" label="用户名" rules={[{ required: true }]}><Input placeholder="用户名" /></Form.Item>

@@ -1,3 +1,5 @@
+import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
@@ -53,6 +55,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const categories = studioCategories(expenseHistory ?? expenseItems, incomeHistory ?? incomeItems);
 
   const { can } = useSession();
+  const mobile = useH5Viewport();
+  const { arrange } = useListViewColumns("STUDIO_CASHFLOW", !mobile);
   const columns: ColumnsType<Cashflow> = [
     { title: "流水号", dataIndex: "flow_no" },
     { title: "日期", dataIndex: "occurred_on" },
@@ -151,7 +155,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       >
         <DataTable<Cashflow>
           h5Summary={["category", "amount", "direction", "occurred_on"]}
-          columns={columns.filter((column) => column.key !== "actions" || can("deposit.post"))}
+          columns={arrange(columns.filter((column) => column.key !== "actions" || can("deposit.post")))}
           rows={error ? [] : flows}
           page={page}
           pageSize={pageSize}

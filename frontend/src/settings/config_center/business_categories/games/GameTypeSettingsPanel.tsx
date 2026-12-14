@@ -1,3 +1,5 @@
+import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { GameCatalogPanel } from "./GameCatalogPanel";
 import { CfgGroup, CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
@@ -122,6 +124,8 @@ export function GameTypeSettingsPanel() {
     void run(() => gameTypesApi.reorder(reordered, ids));
   };
 
+  const mobile = useH5Viewport();
+  const { arrange } = useListViewColumns("GAME_TYPES", !mobile);
   const columns: ColumnsType<GameTypeOption> = [
     { title: "名称", dataIndex: "name", width: 180, render: (name: string, _row, index) =>
       <span className="party-name"><span className="game-avatar" aria-hidden data-tone={index % 4}>{Array.from(name || "游")[0]}</span><strong>{name}</strong></span> },
@@ -214,7 +218,7 @@ export function GameTypeSettingsPanel() {
           h5Summary={["name", "sort_order"]}
           size="small"
           rowKey="id"
-          columns={columns.filter((column) => column.key !== "actions" || can("order-type.manage"))}
+          columns={arrange(columns.filter((column) => column.key !== "actions" || can("order-type.manage")))}
           rows={rows}
           loading={loading}
           page={1}

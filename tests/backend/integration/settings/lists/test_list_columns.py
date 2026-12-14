@@ -1,12 +1,13 @@
 """LIST-01 列表列显示配置（迁移 0051）：作用域清单、可见性与顺序保存。
 
 口径：
-- 列清单/中文名以 `app.settings.lists.scopes` 注册表为准，库只存 is_visible + sort_order；
+- 列清单/中文名以 `app.settings.lists.scopes` 注册表为准，库记录 is_visible、sort_order 和 fixed；
 - 缺行即默认可见（新增列无需数据迁移）；
 - 所有列均可隐藏与调序（无锁定约束）；未知列仍拒绝写入。
 """
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import select
 
 from app.domain.enums import AuditAction
@@ -208,6 +209,32 @@ def test_save_fixed(seeded_client, headers):
     assert cleared.status_code == 200, cleared.text
     cleared_by_key = {column["key"]: column for column in cleared.json()["columns"]}
     assert cleared_by_key["order_no"]["fixed"] is None
+
+
+@pytest.mark.parametrize("code", ["STUDIO_CASHFLOW", "USERS", "GAME_TYPES", "ORDER_IMPORT_HISTORY"])
+def test_desktop_actions_default_unpin_hide_and_reset(seeded_client, headers, code):
+    """桌面操作列缺省右固定，取消固定、隐藏可回读，恢复默认重新右固定。"""
+    scope = _scope(seeded_client, headers, code)
+    assert scope["desktop_only"] is True
+    columns = scope["columns"]
+    assert columns[-1]["key"] == "actions"
+    assert columns[-1]["fixed"] == "right" and columns[-1]["is_visible"]
+    assert all(item["fixed"] is None for item in columns[:-1])
+    items = [
+        {"column_key": col["key"], "is_visible": True, "sort_order": col["sort_order"], "fixed": None}
+        for col in columns
+    ]
+    for visible in (True, False):
+        items[-1]["is_visible"] = visible
+        response = _save(seeded_client, headers, code, items)
+        assert response.status_code == 200, response.text
+        saved = _scope(seeded_client, headers, code)["columns"][-1]
+        assert saved["fixed"] is None and saved["is_visible"] is visible
+
+    reset = seeded_client.delete(f"/api/list-columns/{code}", headers=headers)
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["columns"] == columns
+    assert _scope(seeded_client, headers, code) == scope
 
 
 def test_invalid_fixed_rejected(seeded_client, headers):

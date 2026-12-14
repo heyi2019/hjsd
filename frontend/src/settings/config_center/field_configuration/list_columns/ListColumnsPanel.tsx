@@ -42,7 +42,7 @@ const FIXED_OPTIONS = [
 export function ListColumnsPanel() {
   const mobile = useH5Viewport();
   const [showFieldKeys, setShowFieldKeys] = useState(false);
-  const controller = useListColumnsController();
+  const controller = useListColumnsController(mobile);
   const {
     scopes, activeScope, rows, error, saving,
     selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,

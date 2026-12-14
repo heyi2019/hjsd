@@ -1,3 +1,6 @@
+import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import type { ColumnsType } from "antd/es/table";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Alert, Card, Checkbox, Radio, Space, Typography } from "antd";
@@ -30,6 +33,23 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
     history, historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
     changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
   } = useOrderImport(!templateOnly);
+  const mobile = useH5Viewport();
+  const { arrange } = useListViewColumns("ORDER_IMPORT_HISTORY", !mobile && !templateOnly);
+  const columns: ColumnsType<ImportHistory> = [
+    { title: "导入时间", dataIndex: "imported_at", render: (value: string) => formatDateTimeMinute(value) },
+    { title: "文件", dataIndex: "file_name" },
+    { title: "操作人", key: "actor", dataIndex: "actor_display_name", render: operatorDisplayName },
+    { title: "处理结果", key: "result", render: (_, row) => `新建 ${row.created} · 更新 ${row.updated} · 跳过 ${row.skipped}` },
+    { title: "状态", key: "status", render: (_, row) => row.status === "reverted" ? "已撤回" : "已导入" },
+    { title: "操作", key: "actions", render: (_, row) => row.reversible ? <ConfirmButton
+      permission="order.create"
+      title="确认撤回本次导入？"
+      description="本次导入生成的数据将撤回；后续发生变更的记录不能直接撤回。"
+      okText="确认撤回"
+      disabled={executing || revertingId !== null}
+      onConfirm={() => revert(row.id)}
+    >撤回</ConfirmButton> : <Typography.Text type="secondary">{row.status === "reverted" ? "—" : row.reason || "不可撤回"}</Typography.Text> },
+  ];
   const orderNumbers = new Map(preview?.rows.map((row) => [String(row.row), row.order_no]));
   const templateControls = <div className="ui-stack">
         <Space wrap>
@@ -140,21 +160,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
         <ErrorBanner error={historyError ? { message: historyError } : null} onRetry={historyUnavailable ? () => void refreshHistory() : undefined} retrying={historyLoading} />
         <DataTable<ImportHistory> className="settings-summary-records" h5Summary={["file_name", "imported_at", "status"]}
           size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
-          page={1} pageSize={10} total={history.length} onPageChange={() => undefined} emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : "暂无导入记录"} scroll={{ x: 820 }} columns={[
-            { title: "导入时间", dataIndex: "imported_at", render: (value: string) => formatDateTimeMinute(value) },
-            { title: "文件", dataIndex: "file_name" },
-            { title: "操作人", key: "actor", dataIndex: "actor_display_name", render: operatorDisplayName },
-            { title: "处理结果", key: "result", render: (_, row) => `新建 ${row.created} · 更新 ${row.updated} · 跳过 ${row.skipped}` },
-            { title: "状态", key: "status", render: (_, row) => row.status === "reverted" ? "已撤回" : "已导入" },
-            { title: "操作", key: "actions", render: (_, row) => row.reversible ? <ConfirmButton
-              permission="order.create"
-              title="确认撤回本次导入？"
-              description="本次导入生成的数据将撤回；后续发生变更的记录不能直接撤回。"
-              okText="确认撤回"
-              disabled={executing || revertingId !== null}
-              onConfirm={() => revert(row.id)}
-            >撤回</ConfirmButton> : <Typography.Text type="secondary">{row.status === "reverted" ? "—" : row.reason || "不可撤回"}</Typography.Text> },
-          ]} />
+          page={1} pageSize={10} total={history.length} onPageChange={() => undefined} emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : "暂无导入记录"} scroll={mobile ? { x: 820 } : undefined} columns={arrange(columns)} />
       </div>
     </Card>
   );

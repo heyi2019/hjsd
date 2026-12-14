@@ -96,7 +96,8 @@ def _merge(
                 "value_labels": None,
                 "is_visible": row.is_visible if row is not None else True,
                 "sort_order": row.sort_order if row is not None else index * 10,
-                "fixed": row.fixed if row is not None else None,
+                # 已保存的空值表示主动取消固定，仅缺行时使用注册表默认值。
+                "fixed": row.fixed if row is not None else column.default_fixed,
             }
         )
     # 自定义列默认排在内置列之后；已配置过则沿用配置顺序，可与内置列交错。
@@ -124,7 +125,7 @@ def _merge(
     # 稳定排序后把 sort_order 归一成 0,10,20…，避免历史空档越拖越大。
     for position, item in enumerate(items):
         item["sort_order"] = position * 10
-    return {"code": scope.code, "label": scope.label, "columns": items}
+    return {"code": scope.code, "label": scope.label, "desktop_only": scope.desktop_only, "columns": items}
 
 
 def _config_snapshot(rows: Mapping[str, Any]) -> dict[str, dict[str, Any]]:

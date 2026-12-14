@@ -51,6 +51,10 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "FUND_POOLS": "finance/overview/OverviewTab.tsx",
     "DEPOSITS": "finance/deposits/DepositSection.tsx",
     "RECONCILIATIONS": "finance/reconciliation/ReconciliationTab.tsx",
+    "STUDIO_CASHFLOW": "finance/studio/StudioExpensePanel.tsx",
+    "USERS": "settings/users/UsersPanel.tsx",
+    "GAME_TYPES": "settings/config_center/business_categories/games/GameTypeSettingsPanel.tsx",
+    "ORDER_IMPORT_HISTORY": "settings/order-import/OrderImportPanel.tsx",
     "AUDIT_LOG": "settings/audit/AuditPanel.tsx",
     # 报表视图已从 ReportsPage.tsx 拆到 ./reports/*.tsx（壳文件只剩 Tab 与批量导出），
     # 列定义在各子文件里，映射必须落到子文件，否则这条守卫对 7 张报表形同不存在。
@@ -150,7 +154,7 @@ def panel_columns(scope: str) -> list[tuple[str, str | None]]:
     source = PANEL_SOURCES[scope]
     anchor_file, columns_file = source if isinstance(source, tuple) else (source, source)
     anchor_text = (_FRONTEND_SRC / anchor_file).read_text(encoding="utf-8")
-    marker = f'useListViewColumns("{scope}")'
+    marker = f'useListViewColumns("{scope}"'
     anchor = anchor_text.find(marker)
     assert anchor >= 0, f"{anchor_file} 里没有 {marker}：作用域改名或面板换实现时要同步本测试"
     # 列数组与锚点同文件时从锚点后找；分离时列数组文件从头找。

@@ -42,6 +42,7 @@ class ListViewSettings(BaseModel):
 
 
 class ListScopeOut(BaseModel):
+    desktop_only: bool = False
     view: ListViewSettings | None = None
     code: str
     label: str

@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 UI_ONLY_KEYS = frozenset({"actions"})
 
@@ -24,6 +25,7 @@ class ListColumn:
     label: str
     locked: bool = False
     value_set: str | None = None
+    default_fixed: Literal["left", "right"] | None = None
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,7 @@ class ListScope:
     code: str
     label: str
     columns: tuple[ListColumn, ...]
+    desktop_only: bool = False
 
 
 LIST_SCOPES: tuple[ListScope, ...] = (
@@ -286,6 +289,67 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("entity_id", "对象编号"),
             ListColumn("reason", "原因"),
             ListColumn("recovery", "处理"),
+        ),
+    ),
+    ListScope(
+        code="STUDIO_CASHFLOW",
+        label="工作室运营",
+        desktop_only=True,
+        columns=(
+            ListColumn("flow_no", "流水号"),
+            ListColumn("occurred_on", "日期"),
+            ListColumn("pool_name", "资金账户"),
+            ListColumn("direction", "收支"),
+            ListColumn("category", "科目"),
+            ListColumn("amount", "金额"),
+            ListColumn("source", "来源"),
+            ListColumn("occurred_at", "建立时间"),
+            ListColumn("operator_user_ids", "操作人"),
+            ListColumn("note", "备注"),
+            ListColumn("actions", "操作", default_fixed="right"),
+        ),
+    ),
+    ListScope(
+        code="USERS",
+        label="人员与团队·人员",
+        desktop_only=True,
+        columns=(
+            ListColumn("employee_code", "员工代码"),
+            ListColumn("username", "用户名"),
+            ListColumn("display_name", "姓名"),
+            ListColumn("phone", "手机号"),
+            ListColumn("role", "角色"),
+            ListColumn("owner_scope", "数据范围"),
+            ListColumn("team_ids", "团队"),
+            ListColumn("pool_ids", "资金账户"),
+            ListColumn("is_active", "状态"),
+            ListColumn("actions", "操作", default_fixed="right"),
+        ),
+    ),
+    ListScope(
+        code="GAME_TYPES",
+        label="游戏知识库",
+        desktop_only=True,
+        columns=(
+            ListColumn("name", "名称"),
+            ListColumn("sort_order", "排序"),
+            ListColumn("channel_regions", "渠道／区服"),
+            ListColumn("is_default", "默认"),
+            ListColumn("is_active", "状态"),
+            ListColumn("actions", "操作", default_fixed="right"),
+        ),
+    ),
+    ListScope(
+        code="ORDER_IMPORT_HISTORY",
+        label="订单导入·历史记录",
+        desktop_only=True,
+        columns=(
+            ListColumn("imported_at", "导入时间"),
+            ListColumn("file_name", "文件"),
+            ListColumn("actor", "操作人"),
+            ListColumn("result", "处理结果"),
+            ListColumn("status", "状态"),
+            ListColumn("actions", "操作", default_fixed="right"),
         ),
     ),
 )

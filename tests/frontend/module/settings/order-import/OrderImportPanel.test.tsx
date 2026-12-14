@@ -9,6 +9,11 @@ import { OrderImportPanel } from "@/settings/order-import/OrderImportPanel";
 import { useOrderImport } from "@/settings/order-import/useOrderImport";
 import * as downloads from "@/shared/api/download";
 import { api } from "@/shared/api/client";
+import { updateListColumnScope } from "@/shared/lib/listColumns";
+import type { ListScopeConfig } from "@/shared/api/types/forms";
+
+// 历史记录的网络重试用例按顺序模拟 api.get，列配置使用独立的接口替身。
+vi.mock("@/shared/api/orders-api/list-columns", () => ({ listColumnsApi: { all: async () => [] } }));
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),
@@ -111,8 +116,41 @@ it("导入记录加载失败后可原地重试并恢复批次", async () => {
   expect(screen.queryByText("记录加载失败")).not.toBeInTheDocument();
 });
 
+function setImportActions(fixed: "right" | null, visible: boolean) {
+  const config: ListScopeConfig = {
+    code: "ORDER_IMPORT_HISTORY", label: "订单导入·历史记录", desktop_only: true,
+    columns: [
+      ...["imported_at", "file_name", "actor", "result", "status"].map((key, index) => ({
+        key, label: key, locked: false, is_visible: true, sort_order: index * 10,
+      })),
+      { key: "actions", label: "操作", locked: false, is_visible: visible, sort_order: 50, fixed },
+    ],
+  };
+  act(() => updateListColumnScope(config));
+}
+
+it("桌面导入记录即时应用操作列固定、取消固定与隐藏配置", async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: [{
+    id: 18, file_name: "配置测试.csv", imported_at: "2026-07-30T10:00:00",
+    created: 2, updated: 0, skipped: 0, status: "imported", reversible: true,
+  }] });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await screen.findByText("配置测试.csv");
+  const action = () => screen.getByRole("button", { name: "撤回" }).closest("td");
+  setImportActions("right", true);
+  expect(action()).toHaveClass("ant-table-cell-fix-right");
+  setImportActions(null, true);
+  expect(action()).not.toHaveClass("ant-table-cell-fix-right");
+  setImportActions(null, false);
+  expect(screen.queryByRole("button", { name: "撤回" })).toBeNull();
+  expect(screen.getByText("配置测试.csv")).toBeVisible();
+  setImportActions("right", true);
+  expect(action()).toHaveClass("ant-table-cell-fix-right");
+});
+
 it("手机导入记录可展开查看操作人，并在摘要中发起撤回", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  setImportActions(null, false);
   const media = window.matchMedia("screen");
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
     ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -131,6 +169,7 @@ it("手机导入记录可展开查看操作人，并在摘要中发起撤回", a
   expect(screen.getByText("登记员工")).toBeVisible();
   await ui.click(revert);
   expect(await screen.findByRole("button", { name: "确认撤回" })).toBeVisible();
+  setImportActions("right", true);
 });
 
 it("订单导入记录展示批次并在撤回后更新状态", async () => {

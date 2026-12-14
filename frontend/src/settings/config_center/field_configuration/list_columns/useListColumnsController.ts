@@ -9,7 +9,7 @@ import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { distinguishFieldLabels } from "../../shared/fieldOptionLabels";
 
-export function useListColumnsController() {
+export function useListColumnsController(mobile: boolean) {
   const [scopes, setScopes] = useState<ListScopeConfig[]>([]);
   const [activeScope, setActiveScope] = useState<string>("");
   const rows = scopes.find((item) => item.code === activeScope)?.columns ?? [];
@@ -47,7 +47,10 @@ export function useListColumnsController() {
     updateListColumnScope(saved);
   }, []);
 
-  const load = useCallback(() => listColumnsApi.all(), []);
+  const load = useCallback(async () => {
+    const items = await listColumnsApi.all();
+    return mobile ? items.filter((item) => !item.desktop_only) : items;
+  }, [mobile]);
   const { data: loadedScopes, loading, error: loadError, reload } = useSettingsResource(load);
   const error = mutationError ?? loadError;
 

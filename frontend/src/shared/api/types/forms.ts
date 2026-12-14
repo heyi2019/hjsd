@@ -89,6 +89,7 @@ export interface ListViewSettings {
 }
 
 export interface ListScopeConfig {
+  desktop_only?: boolean;
   view?: ListViewSettings | null;
   code: string;
   label: string;

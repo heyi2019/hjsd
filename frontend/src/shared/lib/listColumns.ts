@@ -75,16 +75,19 @@ export interface ListViewColumns {
   arrange: <T extends { key?: unknown; dataIndex?: unknown }>(columns: T[]) => T[];
 }
 
-export function useListViewColumns(scope: string): ListViewColumns {
-  const [config, setConfig] = useState<ListScopeConfig | undefined>(() => scopeCache.get(scope));
+export function useListViewColumns(scope: string, enabled = true): ListViewColumns {
+  const [cachedConfig, setConfig] = useState<ListScopeConfig | undefined>(() => enabled ? scopeCache.get(scope) : undefined);
 
   useEffect(() => {
+    if (!enabled) return;
     const sync = () => setConfig(scopeCache.get(scope));
     const unsubscribe = subscribe(sync);
     sync();
     if (!scopeCache.has(scope)) void fetchAll();
     return unsubscribe;
-  }, [scope]);
+  }, [scope, enabled]);
+
+  const config = enabled ? cachedConfig : undefined;
 
   // config 引用由 setConfig(scopeCache.get(scope)) 写入：配置未变时同一引用（React 同值 bail out），
   // 设置页保存后 emit() → setConfig 拿到新引用。故以 config 为依赖即可让 arrange/isVisible 在配置

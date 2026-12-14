@@ -7,6 +7,9 @@
   margin-bottom: var(--space-3);
   background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 20%, var(--color-antd-bg-container)), var(--color-antd-bg-container));
 }
+.h5-business .ui-center-tabs:has(.ant-tabs-tabpane-active .inventory-h5-ledger) > .ant-tabs-nav {
+  background: transparent;
+}
 .h5-business .ui-center-tabs > .ant-tabs-nav .ant-tabs-tab {
   margin-inline-start: 0;
   padding-inline: var(--space-2);

@@ -1,5 +1,6 @@
-.inventory-h5-ledger .ui-stat-row {
-  margin-block-end: var(--space-3);
+.h5-business .inventory-h5-ledger .ui-stat-row {
+  margin-block-end: var(--space-1);
+  padding-block-end: 0;
 }
 
 .inventory-h5-list {
@@ -32,7 +33,13 @@
 .inventory-h5-row__customer { display: block; margin-top: var(--space-1-half); min-width: 0; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
 
 .inventory-h5-row__main:active { background: var(--brand-soft); }
-.inventory-h5-row__identity { grid-area: identity; font-weight: 650; }
+.inventory-h5-row__identity { grid-area: identity; font-weight: 600; }
+.inventory-h5-row__account {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-14);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .inventory-h5-row__ids { grid-area: ids; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
 .inventory-h5-row__identity, .inventory-h5-row__ids {
   min-width: 0;
@@ -53,9 +60,13 @@
 .inventory-h5-row__age[data-age-level="yellow"] { color: var(--color-warning); background: color-mix(in srgb, var(--color-warning) 14%, transparent); }
 .inventory-h5-row__age[data-age-level="red"] { color: var(--color-error); background: color-mix(in srgb, var(--color-error) 14%, transparent); }
 .inventory-h5-row__cost { grid-area: cost; }
-.inventory-h5-row__cost-label { color: var(--color-text-secondary); }
-.inventory-h5-row__cost .ui-money { font-weight: 600; }
-.inventory-h5-row__cost .ui-money { white-space: normal; overflow-wrap: anywhere; }
+.inventory-h5-row__cost-label { color: var(--color-text-secondary); font-size: var(--fs-caption-1); }
+.inventory-h5-row__cost .ui-money {
+  font-weight: 600;
+  font-size: var(--fs-subheadline);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .inventory-h5-row__arrow { grid-area: arrow; align-self: center; color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
 .inventory-h5-list__notice { padding: var(--space-4); color: var(--color-text-secondary); text-align: center; }
 .inventory-h5-list__paging { margin-block: var(--space-3); justify-content: end; flex-wrap: wrap; }

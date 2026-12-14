@@ -1,3 +1,29 @@
+.h5-workbench.workbench-page .ui-page-header {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
+}
+
+.h5-workbench .ui-page-header__title { overflow-wrap: anywhere; }
+.h5-workbench .ui-page-header__actions { width: auto; }
+.h5-workbench .ui-page-header .workbench-layout-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-title-2);
+}
+.h5-workbench .ui-page-header .workbench-layout-button:is(:hover, :active, :focus-visible) {
+  color: var(--color-primary-text);
+  background: var(--brand-soft);
+}
+
 .h5-workbench.workbench-page .ui-entry-row {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);

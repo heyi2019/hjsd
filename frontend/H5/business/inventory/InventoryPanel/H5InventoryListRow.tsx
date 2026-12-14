@@ -19,7 +19,9 @@ export function H5InventoryListRow({ row, visible, gameLabel, ageLevels, loading
 
   return <div className="inventory-h5-row">
     <button className="inventory-h5-row__main" type="button" onClick={onOpen} disabled={loading}>
-      <span className="inventory-h5-row__identity">{[game, account].filter(Boolean).join(" · ") || "库存详情"}</span>
+      <span className="inventory-h5-row__identity">
+        {game && account ? <>{game}<span className="inventory-h5-row__account"> · {account}</span></> : game || account || "库存详情"}
+      </span>
       <span className="inventory-h5-row__age" data-age-level={inventoryAgeLevel(age, ageLevels) ?? undefined}>{age != null && `在手 ${age} 天`}</span>
       <span className="inventory-h5-row__ids">{identifiers}</span>
       {visible.has("cost_amount") && <span className="inventory-h5-row__cost"><span className="inventory-h5-row__cost-label">成本 </span><MoneyText value={row.cost_amount} /></span>}

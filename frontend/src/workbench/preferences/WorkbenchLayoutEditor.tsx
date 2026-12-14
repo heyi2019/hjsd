@@ -37,7 +37,11 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
     }
   };
   return <>
-    <button type="button" className="workbench-layout-button" onClick={() => { setError(""); setDraft(layout); }}>{!mobile && <SettingOutlined aria-hidden />} 自定义工作台</button>
+    <button type="button" className="workbench-layout-button" aria-label="自定义工作台"
+      title={mobile ? "自定义工作台" : undefined} aria-haspopup="dialog" aria-expanded={!!draft}
+      onClick={() => { setError(""); setDraft(layout); }}>
+      <SettingOutlined aria-hidden />{!mobile && " 自定义工作台"}
+    </button>
     <Drawer title="自定义工作台" rootClassName={mobile ? undefined : "desktop-layout-editor"}
       width={mobile ? undefined : 480} open={!!draft} onClose={() => setDraft(null)} destroyOnClose
       footer={<div className="workbench-layout-line">

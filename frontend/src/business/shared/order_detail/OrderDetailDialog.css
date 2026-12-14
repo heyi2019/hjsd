@@ -17,3 +17,11 @@
   max-height: 70vh;
   overflow-y: auto;
 }
+
+.order-detail-dialog:not(.h5-order-detail) .ant-modal-title {
+  font: 600 var(--fs-title-3)/1.4 var(--font-sans);
+}
+
+.order-detail-dialog:not(.h5-order-detail) .ant-btn {
+  font: 400 var(--fs-subheadline)/1.5 var(--font-sans);
+}

@@ -396,3 +396,31 @@
 .order-detail__party-label { flex: 0 0 64px; text-align: end; color: var(--color-text-secondary); }
 .order-detail__party-row .ant-select { flex: 1; min-width: 0; }
 .order-detail__party-create { border-top: 1px solid var(--color-border, #eee); padding: var(--space-1) var(--space-2); }
+
+/* 桌面台账行内编辑与订单详情弹窗共用字号层级。 */
+.desktop-ledger .order-detail--editing,
+.order-detail-dialog:not(.h5-order-detail) .order-detail {
+  .order-detail__meta-group-title,
+  .order-detail__section-heading .ant-typography {
+    font: var(--font-card-title);
+  }
+  .ant-input-suffix {
+    font-size: var(--fs-subheadline);
+  }
+  :is(.ant-descriptions-item-label, .ant-descriptions-item-content, .ant-descriptions-item-content .ant-typography) {
+    font: 400 var(--fs-subheadline)/1.5 var(--font-sans);
+  }
+  .ant-table-thead > tr > th {
+    font: 600 var(--fs-footnote)/1.5 var(--font-sans);
+  }
+  .ant-table-tbody :is(td, .ui-money) {
+    font-size: var(--fs-subheadline);
+  }
+  .order-finance-summary__item {
+    font: var(--font-caption);
+  }
+  .order-finance-summary__item :is(strong, .ui-money) {
+    font: 600 var(--fs-title-2)/1.2 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -63,8 +63,8 @@
   gap: var(--space-compact);
   min-width: 0;
 }
-/* 标题必须在 .ant-modal-title 之后覆盖：compact 规格把标题定在 17px/600，视觉稿是 19px/650。 */
-.studio-ledger-modal .ant-modal-title .studio-ledger-head__title {
+/* 桌面标题继承业务弹窗规范，移动端沿用原有标题。 */
+.studio-ledger-modal:not(.desktop-business-modal) .ant-modal-title .studio-ledger-head__title {
   font-size: var(--fs-19);
   font-weight: 650;
   letter-spacing: 0.1px;
@@ -208,6 +208,9 @@
 .studio-ledger-modal .studio-ledger-form .money-input .ant-input-suffix {
   font-size: var(--fs-footnote);
   color: var(--color-text-secondary);
+}
+.studio-ledger-modal.desktop-business-modal .studio-ledger-form .money-input .ant-input-suffix {
+  font-size: var(--field-font-size, var(--fs-subheadline));
 }
 
 /* ⑥ 收支分段控件：选中态品牌色实心。

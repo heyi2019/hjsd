@@ -81,7 +81,7 @@ export function FundsActionModal({
     loading={write.pending} disabled={submitDisabled || (showOperator && !employeesReady) || Boolean(accounts && !accounts.ready)}
   >{submitLabel}</PermissionButton>;
   return (
-    <BusinessRegistrationModal h5Card title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={wrapClassName} open={open}
+    <BusinessRegistrationModal h5Card title={title} fieldCount={fieldCount + customFieldCount} wrapClassName={["funds-action-modal", wrapClassName].filter(Boolean).join(" ")} open={open}
       closable={!write.pending} maskClosable={!write.pending}
       onCancel={() => { if (!write.isPending()) onCancel(); }} footer={null}
       formProps={{

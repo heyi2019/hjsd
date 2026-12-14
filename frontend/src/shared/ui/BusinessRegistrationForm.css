@@ -518,3 +518,30 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* 桌面业务操作共用标题层级，字段字号仍由所在分区决定。 */
+.business-registration-modal.desktop-business-modal:is(
+  .order-create-modal, .inventory-rebate-modal, .inventory-operation-modal,
+  .cashflow-modal, .inventory-void-modal, .customer-form-modal, :has(.inventory-sale-modal),
+  .funds-action-modal, .studio-ledger-modal, .studio-delete-modal, .payroll-modal
+) {
+  & .ant-modal-title {
+    font: 600 var(--fs-title-3)/1.4 var(--font-sans);
+  }
+  & .business-registration-section__title { font: var(--font-card-title); }
+  & .business-registration-group__title {
+    font: 600 var(--fs-subheadline)/1.4 var(--font-sans);
+  }
+  & .ant-modal-body :is(.muted, .business-registration-section__description) {
+    font: var(--font-caption);
+  }
+  & .ant-modal-footer .ant-btn,
+  & .business-registration-form > .ant-btn[type="submit"],
+  & .funds-modal-actions--compact .ant-btn {
+    font-size: var(--fs-subheadline);
+    font-weight: 600;
+  }
+  & .business-registration-form :is(.ant-select-selection-search-input, .ant-radio-wrapper, .ant-radio-label) {
+    font-size: var(--field-font-size, var(--fs-subheadline));
+  }
+}

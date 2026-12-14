@@ -176,7 +176,7 @@
 .desktop-center .party-name > span[data-tone="2"] { --avatar: var(--desk-accent); }
 .desktop-center .party-name > span[data-tone="3"] { --avatar: var(--desk-amber); }
 
-.desktop-center { font: var(--font-caption); }
+.desktop-center { font: var(--font-body-s); }
 .desktop-center .ant-card .ant-card-head-title,
 .desktop-center .ant-card .ui-card-heading,
 .desktop-center .ant-card .ui-section-heading { font: var(--font-card-title); }

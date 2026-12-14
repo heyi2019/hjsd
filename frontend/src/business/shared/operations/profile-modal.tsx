@@ -148,6 +148,7 @@ export function OrderProfileModal({
 
   return (
     <BusinessRegistrationModal
+      wrapClassName="inventory-operation-modal"
       fieldCount={target.mode === "images" ? 1 : 2}
       width={900}
       h5Card

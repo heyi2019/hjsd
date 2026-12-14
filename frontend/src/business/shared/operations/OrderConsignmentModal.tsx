@@ -240,6 +240,7 @@ export function OrderConsignmentModal(props: {
 
   return (<>
     <BusinessRegistrationModal
+      wrapClassName="inventory-operation-modal"
       fieldCount={4 + customFieldCount}
       width={900}
       h5Card

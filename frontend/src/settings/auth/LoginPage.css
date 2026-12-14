@@ -90,7 +90,7 @@
 .login-shell .login-card .ant-card-body { display: flex; flex-direction: column; gap: var(--space-px28); padding: clamp(30px, 3.2vw, 42px) !important; }
 .login-shell .login-card-head { display: grid; gap: var(--space-px9); }
 .login-shell .login-card-head .login-kicker { justify-self: start; margin: 0; padding: var(--space-px5) var(--space-2-half); border-radius: var(--radius-pill); background: #eff6ff; color: #0a63d8; font-size: var(--fs-caption-1); letter-spacing: .08em; }
-.login-shell .login-card-head h2, .login-shell .login-card h1 { margin: 0; color: #172943; font-size: var(--fs-title-1); line-height: 1.25; letter-spacing: -.03em; }
+.login-shell .login-card-head h2, .login-shell .login-card h1 { margin: 0; color: #172943; font-size: var(--desktop-title-size, var(--fs-title-1)); line-height: 1.25; letter-spacing: -.03em; }
 .login-shell .login-card-head h2 { font-weight: 650; }
 .login-shell .login-card .login-sub { margin: 0; color: #60758f; font-size: var(--fs-14); line-height: 1.6; }
 .login-shell .login-card .ant-form { display: grid; gap: var(--space-compact); }
@@ -99,7 +99,7 @@
 .login-shell .login-card .ant-form-item .ant-form-item-row { flex-direction: column !important; }
 .login-shell .login-card .ant-form-item .ant-form-item-label { flex: none !important; max-width: none !important; overflow: visible !important; padding-block-end: var(--space-1); padding-right: 0 !important; text-align: left !important; }
 .login-shell .login-card .ant-form-item .ant-form-item-control { max-width: 100%; }
-.login-shell .login-card .ant-form-item .ant-form-item-label > label { color: #344b68 !important; font-size: var(--fs-footnote); font-weight: 600; white-space: nowrap; }
+.login-shell .login-card .ant-form-item .ant-form-item-label > label { color: #344b68 !important; font-size: var(--desktop-field-size, var(--fs-footnote)); font-weight: 600; white-space: nowrap; }
 .login-shell .login-card .ant-input:not(.ant-input-affix-wrapper .ant-input),
 .login-shell .login-card .ant-input-affix-wrapper {
   height: 36px !important;

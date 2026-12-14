@@ -12,14 +12,14 @@
 
 /* 桌面设置页的嵌套组件会重新应用组件库默认字号。 */
 .settings-desktop .settings-tabs :is(.ant-tabs-tabpane, .ant-card-body, .ant-collapse-content, .ant-descriptions-item-content, .ant-descriptions-item-label, p) {
-  font: var(--font-caption);
+  font: var(--font-body-s);
 }
 .settings-desktop .settings-tabs :is(strong, .ant-descriptions-item-label) { font-weight: 600; }
 .settings-desktop .settings-tabs :is(small, .business-dictionary__category-desc, .version-history__record-title time, .version-history__h5, .version-history__latest, .ant-slider-mark-text) {
   font: var(--font-caption-2);
 }
 .settings-desktop .settings-tabs :is(.business-dictionary, .order-import-panel) .ant-typography:not(.ui-section-heading) {
-  font-size: var(--fs-footnote);
+  font-size: var(--fs-subheadline);
 }
 .settings-desktop .settings-tabs :is(.order-import-file, .glass-sample),
 .settings-desktop .settings-tabs .version-history__record-title {
@@ -146,3 +146,27 @@
     radial-gradient(circle at 65% 10%,#8b96fa 0 80px,transparent 81px),linear-gradient(112deg,#8bd4ff,#cdc6ff);
 }
 .settings-desktop .glass-sample .glass { padding: 28px 10%; border: 1px solid #ffffff8a; border-radius: 14px; font-weight: 600; }
+
+/* 弹窗与抽屉挂载在页面容器之外，仅桌面设置浮层使用。 */
+.settings-overlay .ant-modal-content .ant-modal-title,
+.settings-overlay .ant-drawer-content .ant-drawer-title {
+  font: 600 var(--fs-title-3)/1.4 var(--font-sans);
+}
+.settings-overlay .business-registration-section__title { font: var(--font-card-title); }
+.settings-overlay .ant-modal-content .ant-modal-footer .ant-btn,
+.settings-overlay .ant-drawer-body :is(.ant-btn, .ant-input, .ant-checkbox-wrapper, .ant-pagination),
+.settings-overlay .ant-tabs-tab-btn,
+.settings-overlay .business-dictionary__editor-field,
+.settings-overlay .business-dictionary__editor-field textarea.ant-input {
+  font-family: var(--font-sans);
+  font-size: var(--fs-subheadline);
+}
+.settings-overlay .ant-tabs-tab .ant-tabs-tab-btn { font-weight: 500; }
+.settings-overlay .ant-tabs-tab-active .ant-tabs-tab-btn { font-weight: 600; }
+.settings-overlay .ant-modal-body .ant-typography,
+.settings-overlay .ant-drawer-body .ant-typography { font: var(--font-caption); }
+.settings-overlay .ant-modal-content .ant-form-item :is(.ant-input-password input, .ant-select-selection-search-input) {
+  font-size: var(--field-font-size, var(--fs-subheadline));
+}
+.settings-overlay .ant-modal-content .business-registration-form .ant-form-item .ant-form-item-extra,
+.settings-overlay .ant-drawer-body small { font: var(--font-caption-2); }

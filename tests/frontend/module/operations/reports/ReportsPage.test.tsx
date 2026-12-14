@@ -241,7 +241,7 @@ describe("ReportsPage：经营中心报表", () => {
       orders: [{ user_id: 1, user_name: "张三", order_id: 10, order_no: "HS0001", profit_base: null, rate: "20.00", allocation_unconfigured: true }],
     }], { order_count: 1, profit_base: "0.00" }));
     renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
-    expect(await screen.findByText("未配置")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "未配置" })).toBeInTheDocument();
   });
   it("分润待调整订单不显示自动缩减后的金额", async () => {
     resolveMockOnce(vi.mocked(reportsApi.commission), commissionResponse([{
@@ -250,7 +250,7 @@ describe("ReportsPage：经营中心报表", () => {
       orders: [{ user_id: 1, user_name: "张三", order_id: 10, order_no: "HS0001", profit_base: "159.75", rate: "55.00", needs_adjustment: true }],
     }], { order_count: 1, profit_base: "0.00" }));
     renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
-    expect(await screen.findByText("待调整")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "待调整" })).toBeInTheDocument();
     await ui.click(await screen.findByRole("button", { name: /展开.*HS0001/ }));
     const detail = within(document.querySelector(".commission-detail-table") as HTMLElement);
     expect(detail.getByText("待调整")).toBeInTheDocument();
@@ -683,7 +683,10 @@ describe("ReportsPage：经营中心报表", () => {
     ));
   });
 
-  it("经营中心展示业务分析与各报表入口", async () => {
+  it("经营中心展示业务分析与各报表入口", async ({ onTestFinished }) => {
+    // 固定在明细所在账期内，避免账期末日与近 30 日趋势使用相同的查询区间。
+    vi.setSystemTime(new Date(2026, 10, 22, 12));
+    onTestFinished(() => { vi.useRealTimers(); });
     const today = dayjs().format("YYYY-MM-DD");
     const trendFrom = dayjs().subtract(29, "day").format("YYYY-MM-DD");
     let tableCalls = 0;
@@ -796,7 +799,7 @@ describe("ReportsPage：经营中心报表", () => {
     await gotoTab("每日明细");
     await ui.click(screen.getByRole("button", { name: "2026-11-19" }));
     await gotoTab("每日明细");
-    const dailyCard = screen.getByRole("button", { name: "2026-11-19" }).closest(".ant-card") as HTMLElement;
+    const dailyCard = screen.getByRole("button", { name: "2026-11-19" }).closest('[role="tabpanel"]') as HTMLElement;
     await ui.click(within(dailyCard).getByRole("button", { name: "上期" }));
     await ui.click(within(dailyCard).getByRole("button", { name: "本期" }));
     await gotoTab("分润排行榜");
@@ -857,8 +860,8 @@ describe("ReportsPage：经营中心报表", () => {
     const successSpy = vi.spyOn(appMessage, "success").mockImplementation((() => undefined) as never);
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("经营损益");
-    const monthlyCard = screen.getByText("月度经营损益").closest(".ant-card") as HTMLElement;
-    await ui.click(within(monthlyCard).getByRole("button", { name: "导出" }));
+    const monthlyPanel = screen.getByRole("tabpanel", { name: "经营损益" });
+    await ui.click(within(monthlyPanel).getByRole("button", { name: "导出" }));
     await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenCalledWith("monthly-pnl", { ...currentReportPeriod(), sort_desc: true }));
     await waitFor(() => expect(successSpy).toHaveBeenCalledWith("报表已导出"));
   });
@@ -887,8 +890,8 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.getByRole("columnheader", { name: "业务模式" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "业务类型" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "已核算订单数" })).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
-    expect(screen.getByText("分销")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "3" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "分销" })).toBeInTheDocument();
   });
 
   it("经营损益与业务分析分别展示月度和业务数据", async () => {

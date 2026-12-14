@@ -209,6 +209,7 @@ export function CustomerDetailDrawer({
   </section> : null;
   return (
       <Drawer
+        rootClassName={mobile ? undefined : "customer-detail-drawer"}
         title={detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}
         open={selection !== null}
         onClose={() => { request.invalidate(); setState(null); onClose(); }}

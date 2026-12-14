@@ -182,7 +182,9 @@ export function OrderPlatformOffsaleModal(props: {
   };
 
   return (
-    <BusinessRegistrationModal fieldCount={4 + customFieldCount} width={customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
+    <BusinessRegistrationModal
+      wrapClassName="inventory-operation-modal"
+      fieldCount={4 + customFieldCount} width={customFieldCount <= 11 ? 900 : customFieldCount <= 15 ? 1080 : 1200}
       title={selectedMode === "SYSTEM" ? "出库" : "下架"}
       open={open}
       destroyOnHidden

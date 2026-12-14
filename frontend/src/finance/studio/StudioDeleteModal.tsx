@@ -13,6 +13,7 @@ export function StudioDeleteModal({ pools, actions, write }: {
     <>
       {deleteTarget && <BusinessActionModal
         size="compact"
+        wrapClassName="studio-delete-modal"
         title="删除工作室收支"
         open
         okText="确认删除"

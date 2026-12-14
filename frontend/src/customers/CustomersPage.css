@@ -39,5 +39,36 @@
   font-weight: 600;
 }
 .customers-desktop .ui-center-tabs .ant-table-cell :is(.profile-identity, .party-name) a.ant-typography {
-  font: var(--font-caption);
+  font: var(--font-body-s);
+}
+
+/* 客户表单既有独立页脚，也有直接放在表单中的提交按钮。 */
+.desktop-business-modal.customer-form-modal .business-registration-form :is(.ant-btn[type="submit"], .compact-form-actions .ant-btn) {
+  min-height: var(--ui-control-height);
+  height: var(--ui-control-height);
+  font-size: var(--fs-subheadline);
+  font-weight: 600;
+}
+.desktop-business-modal.customer-form-modal .business-registration-form :is(.ant-form-item-control-input-content, .ant-input-suffix, .ant-typography) {
+  font-size: var(--field-font-size, var(--fs-subheadline));
+}
+
+.customer-detail-drawer .ant-drawer-title {
+  font: 600 var(--fs-title-3)/1.4 var(--font-sans);
+}
+.customer-detail-drawer .ant-drawer-content :is(.ant-btn, .ant-descriptions-item-label, .ant-descriptions-item-content, .ant-typography, .ant-pagination) {
+  font-family: var(--font-sans);
+  font-size: var(--fs-subheadline);
+}
+.customer-detail-drawer .ui-stat__label {
+  font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
+}
+.customer-detail-drawer .ui-stat-row .ui-stat__value {
+  font: 600 var(--fs-title-2)/1.2 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.customer-detail-drawer .ui-stat__value .ui-money {
+  font: inherit;
+  white-space: normal;
 }

@@ -1,5 +1,5 @@
 .workbench-page:not(.h5-workbench) {
-  font: var(--font-caption);
+  font: var(--font-body-s);
   --panel-line: color-mix(in srgb, var(--color-border) 60%, transparent);
   --panel-shadow: 0 3px 14px #16396109;
   gap: 18px;

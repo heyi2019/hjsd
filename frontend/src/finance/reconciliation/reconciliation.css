@@ -24,6 +24,14 @@
   border-radius: var(--radius-sm);
 }
 
+.desktop-business-modal .reconciliation-modal__difference {
+  font: var(--font-caption);
+}
+.desktop-business-modal .reconciliation-modal__difference strong {
+  font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
 .reconciliation-modal__difference span {
   margin-left: 12px;
   color: var(--color-text-secondary);

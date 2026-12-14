@@ -169,8 +169,8 @@
   align-items: center;
   gap: 12px;
 }
-.wechat-directory-title strong { font-size: 17px; }
-.wechat-directory-title span, .wechat-contact > span { color: var(--color-text-secondary); font-size: 13px; }
+.wechat-directory-title strong { font-size: var(--desktop-heading-size, 17px); }
+.wechat-directory-title span, .wechat-contact > span { color: var(--color-text-secondary); font-size: var(--desktop-caption-size, 13px); }
 .wechat-workspace:has(.wechat-directory:not([hidden])) > [aria-label="批量分析任务"] {
   padding: 0;
 }

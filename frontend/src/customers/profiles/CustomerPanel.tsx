@@ -1,5 +1,5 @@
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
-import { useId, useMemo } from "react";
+import { useMemo } from "react";
 import { H5PartyList } from "@h5/customers/H5PartyList";
 import { columnKey } from "../../shared/lib/listColumns";
 import { partyDetailPath } from "../../shared/lib/partyNavigation";
@@ -24,21 +24,6 @@ import type { ReactNode } from "react";
 import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
 import { Button } from "antd";
 
-function ProfileIcon({ kind }: { kind: "group" | "month" | "today" }) {
-  const id = useId();
-  const person = <g><circle cx="48" cy="22" r="16" /><path d="M20 69a28 28 0 0 1 56 0Q48 78 20 69Z" /></g>;
-  return <svg aria-hidden viewBox="0 0 96 80" data-kind={kind} fill={`url(#${id})`} stroke="white" strokeWidth="1.5">
-    <defs><linearGradient id={id} x2="0.7" y2="1">
-      <stop stopColor="white"/><stop offset=".6" stopColor="currentColor"/><stop offset="1" stopColor="white"/>
-    </linearGradient></defs>
-    {kind === "group" && <><g transform="translate(-14 16) scale(.65)">{person}</g><g transform="translate(48 16) scale(.65)">{person}</g></>}
-    {kind === "month" ? <g transform="skewX(-7)">
-      <rect x="14" y="13" width="68" height="58" rx="12"/><path d="M15 30H81M31 6V20M65 6V20M28 44H36M45 44H53M28 56H36" strokeWidth="5" strokeLinecap="round"/>
-    </g> : person}
-    {kind !== "group" && <><circle cx="75" cy="58" r="17" fill="currentColor"/><path d="M66 58H84M75 49V67" strokeWidth="4"/></>}
-  </svg>;
-}
-
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, onClearCreatedPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode }) {
   const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("profiles");
   const { username } = useSession();
@@ -61,13 +46,13 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   const tableLoading = loading || initialLoading;
   const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
   const stats = (
-          <StatRow className={mobile ? undefined : "profile-metrics"}
-            items={[
-              { icon: !mobile && <ProfileIcon kind="group" />, label: "客户总数", kind: "count", amount: tableLoading ? null : error || rows === null ? "不可用" : String(total) },
-              { icon: !mobile && <ProfileIcon kind="month" />, label: "本月新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newThisMonthCount ?? 0) },
-              { icon: !mobile && <ProfileIcon kind="today" />, label: "今日新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newTodayCount ?? 0) },
-            ]}
-          />
+    <StatRow illustrations={mobile ? undefined : ["team", "calendar", "user"]}
+      items={[
+        { label: "客户总数", kind: "count", amount: tableLoading ? null : error || rows === null ? "不可用" : String(total) },
+        { label: "本月新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newThisMonthCount ?? 0) },
+        { label: "今日新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newTodayCount ?? 0) },
+      ]}
+    />
   );
   return (
     <>

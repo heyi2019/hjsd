@@ -1,9 +1,4 @@
-/*
- * 排版基线（Phase 1.6 + 2026-09-09 iOS 阶梯统一）
- * 字体栈统一走 tokens.css 的 --font-sans；body = --fs-footnote（13px ≈ iOS Footnote），
- * 落实 2026-09-03 用户裁定（正文小于左侧导航 15px）。body 字号唯一声明在此，
- * hierarchy.css 的旧 !important 覆盖已删除。
- */
+/* 字体栈和基础字号来自 tokens.css，桌面排版在下方按用途覆盖。 */
 
 html {
   font-family: var(--font-sans);
@@ -55,9 +50,43 @@ th,
   font: var(--font-table-header);
 }
 
-/* antd Statistic 内容值：antd 内部按 heading3 派生（fontSize 15 → 26px，阶梯外）。
-   统一收口到 iOS Title 1 · 28（与 .kpi-grid strong / .finance-metric-grid strong 同档）。
+/* antd Statistic 内容值走标题字号，桌面统一使用统计金额字号。
    antd css-in-js 运行时后注入，须加特异性 + !important 才能压过（项目 antd 覆盖惯例）。 */
 .ant-statistic .ant-statistic-content {
   font-size: var(--fs-title-1) !important;
+}
+
+/* 与 useH5Viewport 的手机条件互补，保留横屏手机字号。只调整文字，不缩放 rem 布局。 */
+@media (width > 640px) and (not ((orientation: landscape) and (max-height: 500px) and ((pointer: coarse) or ((pointer: fine) and (hover: none))))) {
+  :root {
+    --desktop-title-size: var(--fs-title-3);
+    --fs-title-2: var(--desktop-title-size);
+    --desktop-heading-size: var(--fs-callout);
+    --desktop-caption-size: var(--fs-caption-2);
+    --fs-headline: var(--desktop-heading-size);
+    --desktop-field-size: var(--fs-14);
+    --fs-subheadline: var(--desktop-field-size);
+    --font-size-body-s: var(--fs-14);
+    --font-size-caption: var(--desktop-caption-size);
+    --font-card-title: 600 var(--desktop-heading-size)/1.4 var(--font-sans);
+    --font-data-display-title: var(--font-card-title);
+    --font-nav-primary: 500 var(--fs-14)/1.4 var(--font-sans);
+    --font-body-m: 400 var(--fs-14)/1.6 var(--font-sans);
+    --font-body-s: 400 var(--fs-14)/1.5 var(--font-sans);
+    --font-caption: 400 var(--desktop-caption-size)/1.5 var(--font-sans);
+  }
+
+  body { font-size: var(--fs-14); }
+  .app-shell .topbar__page-title { font: var(--font-section); }
+  .app-shell .topbar-action:not(.inbox-link) { font: var(--font-body-s); }
+  .app-shell .sidebar .sidebar-foot { font-size: var(--fs-caption-2); }
+  .ant-modal .ant-modal-header .ant-modal-title,
+  .ant-drawer .ant-drawer-header .ant-drawer-title {
+    --fs-title-3: var(--fs-18);
+    font: 600 var(--fs-18)/1.4 var(--font-sans);
+  }
+  .ant-statistic .ant-statistic-content,
+  .desktop-center .ui-stat__value {
+    --fs-title-1: var(--fs-title-2);
+  }
 }

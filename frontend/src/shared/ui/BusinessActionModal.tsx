@@ -109,6 +109,7 @@ export function BusinessActionModal({
   const mergedWrapClassName = [
     "adaptive-business-modal",
     "business-registration-modal",
+    !mobile ? "desktop-business-modal" : null,
     hasH5Footer ? "h5-action-footer" : null,
     mobile && h5Card ? "h5-action-card" : null,
     instanceClass,

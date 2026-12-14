@@ -143,6 +143,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   </section> : null;
   return (
       <Drawer
+        rootClassName={mobile ? undefined : "customer-detail-drawer"}
         title={detailTarget ? `合作方档案 · ${detailTarget.counterparty_no}` : "合作方档案"}
         open={selection !== null}
         onClose={() => { request.invalidate(); setState(null); onClose(); }}

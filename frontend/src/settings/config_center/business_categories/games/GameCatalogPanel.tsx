@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { CatalogSuggestions } from "./CatalogSuggestions";
 import { CatalogImages } from "./CatalogImages";
@@ -15,6 +16,7 @@ const labels = { hero: "英雄", skin: "皮肤", item: "道具", term: "行业�
 
 export function GameCatalogPanel({ game, close }: { game: { id: number; name: string; is_active: boolean }; close: () => void }) {
   const { can } = useSession();
+  const mobile = useH5Viewport();
   const [priority, setPriority] = useState("");
   const [imageEntry, setImageEntry] = useState<number>();
   const session = useRequestSession(game.id);
@@ -89,7 +91,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const canPrioritize = kind === "skin" && game.is_active &&
     can("artwork.use") && can("artwork.value.manage");
   const drafting = !!editing || !!name || !!aliases || !!hero || !!rarity || !!grade || !active;
-  return <Drawer open title={game.name + "资料库"} width={960} onClose={() => { if (!saving) close(); }}>
+  return <Drawer rootClassName={mobile ? undefined : "settings-overlay"} open title={game.name + "资料库"} width={960} onClose={() => { if (!saving) close(); }}>
     {suggest && <CatalogSuggestions game={game.id} kind={kind} hero={hero} onPending={setSaving}
       title={[game.name, hero && heroes.get(hero), labels[kind]].filter(Boolean).join(" · ")}
       close={saved => {

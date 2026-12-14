@@ -13,6 +13,26 @@
   font-size: var(--fs-footnote);
 }
 
+/* 日期独占首行，期间快捷键与报表操作共用第二行。 */
+.h5-reports .ui-h5-list-query:has(> .ui-toolbar-period) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.h5-reports .ui-h5-list-query > .ui-toolbar-period { display: contents; }
+.h5-reports .ui-h5-list-query .ui-toolbar-period > .ant-space-item:has(.ant-picker-range) {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.h5-reports .ui-h5-list-query .ui-period-shortcut {
+  min-height: var(--ui-control-height);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--h5-accent-soft, var(--color-antd-bg-container));
+}
+.h5-reports .ui-h5-list-query:has(> .ui-toolbar-period) > .ant-btn:last-child {
+  margin-inline-start: auto;
+}
 .h5-reports .ui-h5-list-query.h5-overview-period { margin-bottom: 0; }
 .h5-reports .ui-h5-list-query > .ant-btn.h5-daily-switch,
 .h5-reports .ui-h5-list-query > .ant-btn.ant-btn-text {

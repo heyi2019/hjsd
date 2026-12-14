@@ -101,7 +101,7 @@ test("工作台查看全部库存和全部期间订单时显示完整列表", as
 test("工作台我的客户按订单期间查询档案和新增统计", async ({ page }) => {
   page.setDefaultTimeout(10000);
   await page.goto("/#/customers");
-  const search = page.getByPlaceholder("搜索客户编号 / 名字 / 手机 / 微信 / QQ");
+  const search = page.getByRole("searchbox", { name: "搜索客户", exact: true });
   await search.fill("客户筛选");
   await search.press("Enter");
   await navItem(page, "工作台").click();

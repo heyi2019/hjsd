@@ -18,6 +18,7 @@
 }
 .config-center__header .ui-card-heading { margin: 0; font: var(--font-card-title); }
 .config-center__header .ant-input-affix-wrapper { width: min(300px, 63%); }
+.settings-desktop .config-center__header .ant-input-affix-wrapper { width: min(var(--toolbar-search), 100%); border-radius: var(--space-px9); }
 .config-center__header .ant-input-prefix { color: var(--color-text-secondary); margin-right: 8px; }
 .config-center__nav > [role="status"] { padding: 24px; text-align: center; color: var(--color-text-secondary); }
 .config-center__group {

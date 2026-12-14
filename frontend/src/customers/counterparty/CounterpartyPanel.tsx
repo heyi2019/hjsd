@@ -177,7 +177,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         }
         primaryControl={
           <CustomerListSearch type="search" aria-label="搜索合作方" maxLength={128} value={searchInput}
-            placeholder="搜索合作方编号 / 名称 / 联系方式"
+            title="搜索合作方编号 / 名称 / 联系方式" placeholder="搜编号、名称或联系方式"
             setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
         }
         shortcuts={<ListKeywordFilters scope="COUNTERPARTY" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />}

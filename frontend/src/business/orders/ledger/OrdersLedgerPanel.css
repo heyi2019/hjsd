@@ -23,7 +23,6 @@
 .orders-ledger-card .ledger-categories .ant-segmented-item-label {
   padding-inline: clamp(8px, calc(3cqi - 23px), 16px);
 }
-.orders-ledger-card .ledger-categories .ui-filter-multi { flex: 1 0 122px; max-width: 190px; }
 .ledger-status-filter { margin-bottom: 12px; }
 .ledger-header-actions, .ledger-header-actions label {
   display: flex;
@@ -130,9 +129,8 @@
 }
 
 @container (max-width: 1010px) {
-  .orders-ledger-card .ledger-categories .ui-filter-multi { max-width: none; }
-  .orders-ledger-card .ledger-categories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+  .orders-ledger-card .ledger-categories { display: grid; grid-template-columns: var(--toolbar-person) minmax(0, 1fr) auto; }
   .orders-ledger-card .ledger-categories .ant-segmented { grid-column: span 2; width: max-content; }
   .orders-ledger-card .ledger-categories .ant-segmented + .ant-segmented { grid-column: span 1; }
-  .orders-ledger-card .ledger-categories .ui-filter-multi { width: 100% !important; min-width: 0; }
+  .orders-ledger-card .ledger-categories .ui-filter-multi { justify-self: start; }
 }

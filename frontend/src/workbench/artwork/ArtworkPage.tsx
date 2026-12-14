@@ -99,7 +99,7 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
   const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * 24}`, refresh, true);
   const change = (value: string, index = 1) => navigate(pathname + "?" + new URLSearchParams({ status: value, page: String(index) }));
   const mobile = useH5Viewport();
-  const filter = <Select aria-label="状态筛选" value={status} onChange={value => change(value)} options={[
+  const filter = <Select className="ui-toolbar-select" aria-label="状态筛选" value={status} onChange={value => change(value)} options={[
       { value: "", label: "全部" }, { value: "PENDING", label: learning ? "待学习" : "等待中" },
       { value: "RUNNING", label: learning ? "学习中" : "处理中" }, { value: "SUCCEEDED", label: learning ? "已学习" : "已完成" },
       { value: "FAILED", label: "失败" }, ...(!learning ? [{ value: "NEEDS_INPUT", label: "待补充" }] : []),

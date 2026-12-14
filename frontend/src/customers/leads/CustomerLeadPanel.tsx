@@ -130,7 +130,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       }
       primaryControl={
         <CustomerListSearch type="search" aria-label="搜索客户需求" maxLength={128} value={searchInput}
-          placeholder="搜索需求编号 / 客户 / 需求目标"
+          title="搜索需求编号 / 客户 / 需求目标" placeholder="搜需求编号、客户或目标"
           setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
       }
       shortcuts={<ListKeywordFilters scope="LEAD" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />}

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import "./DesktopToolbar.css";
 
 type Props = {
   criteria: ReactNode;

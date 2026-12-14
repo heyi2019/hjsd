@@ -82,7 +82,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
               </PermissionGate>
             )}
             value={searchInput}
-            placeholder="搜索客户编号 / 名字 / 手机 / 微信 / QQ"
+            title="搜索客户编号 / 名字 / 手机 / 微信 / QQ" placeholder="搜编号、姓名或联系方式"
             setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
         }
         shortcuts={<ListKeywordFilters scope="CUSTOMER" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />}

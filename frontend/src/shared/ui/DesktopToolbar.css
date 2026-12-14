@@ -1,14 +1,65 @@
+/* 桌面工具栏按用途定宽。手机保留独立的折叠和内容宽度。 */
+.page-content--desktop, .settings-overlay {
+  --toolbar-search: 220px;
+  --toolbar-search-max: 256px;
+  --toolbar-period: 256px;
+  --toolbar-select: 140px;
+  --toolbar-long: 180px;
+  --toolbar-person: 160px;
+  --toolbar-presets: 144px;
+  --toolbar-export: 78px;
+  --toolbar-gap: var(--space-2-half);
+}
+.page-content--desktop :is(.ui-filter-bar, .ui-toolbar-period, .ui-toolbar-tools) {
+  gap: var(--toolbar-gap);
+}
+.page-content--desktop :is(.ui-filter-bar, .ui-toolbar-period) .ant-picker-range {
+  width: var(--toolbar-period);
+  max-width: 100%;
+  flex: none;
+}
+.page-content--desktop .ui-toolbar-period .ui-toolbar-presets {
+  width: var(--toolbar-presets);
+  justify-content: space-between;
+}
+.settings-overlay .ui-filter-search.ant-input-affix-wrapper {
+  width: min(100%, var(--toolbar-search-max));
+  height: var(--ui-control-height);
+  border-radius: var(--space-px9);
+}
+.page-content--desktop .ui-desktop-toolbar :is(.ui-filter-search, .ui-ledger-search) {
+  flex: 1 1 var(--toolbar-search);
+  min-width: min(100%, var(--toolbar-search));
+  max-width: min(100%, var(--toolbar-search-max));
+  width: auto;
+}
+.page-content--desktop :is(.ui-desktop-toolbar .ant-select-single, .ui-toolbar-select) {
+  --select-size: var(--toolbar-select);
+  flex: none;
+  min-width: var(--select-size);
+  max-width: min(100%, var(--select-size));
+}
+.page-content--desktop .ant-select-single.ui-toolbar-select--long {
+  --select-size: var(--toolbar-long);
+}
+.page-content--desktop .ui-desktop-toolbar .ui-filter-multi {
+  flex: none;
+  min-width: min(100%, var(--toolbar-person));
+  max-width: 100%;
+}
+.page-content--desktop .ui-toolbar-select .ant-select-selector {
+  border-radius: var(--space-px9);
+}
+.page-content--desktop .ui-toolbar-tools .ui-export-button { width: var(--toolbar-export); }
+.page-content--desktop .ui-desktop-toolbar .ant-select-selection-placeholder {
+  color: var(--color-text-secondary);
+}
+
 .ui-desktop-toolbar {
   container-type: inline-size;
   min-width: 0;
   align-items: center;
   gap: var(--space-2-half);
-}
-.ui-filter-bar.ui-desktop-toolbar > .ui-filter-search {
-  flex: 1 1 195px;
-  min-width: min(100%, 180px);
-  width: auto;
-  max-width: none;
 }
 .ui-desktop-toolbar > .ui-toolbar-period { max-width: 100%; }
 .ui-desktop-toolbar .ui-toolbar-tools {
@@ -98,11 +149,3 @@
 }
 .ui-toolbar-tools .ledger-sort-actions .ant-btn { width: 28px; height: 26px; }
 .ui-toolbar-tools .ui-export-button .anticon { font-size: var(--fs-callout); }
-
-@container (max-width: 655px) {
-  .ui-filter-bar.ui-desktop-toolbar > .ui-filter-search { flex-basis: 180px; }
-  .ui-desktop-toolbar .ui-toolbar-period .ant-picker-range { width: var(--col-w-240); }
-  .ui-desktop-toolbar .ui-toolbar-presets .ui-period-shortcut { padding-inline: 5px; }
-  .ui-desktop-toolbar .ui-toolbar-tools { gap: var(--space-1-half); }
-  .ui-toolbar-tools :is(.ui-time-order, .ui-export-button) { padding-inline: var(--space-2); }
-}

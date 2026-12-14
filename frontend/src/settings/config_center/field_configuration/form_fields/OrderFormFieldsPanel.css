@@ -15,6 +15,19 @@
   width: 100%;
 }
 
+.settings-desktop .order-form-fields__toolbar {
+  gap: var(--toolbar-gap);
+}
+.settings-desktop .order-form-fields__toolbar :is(.ant-select-selector, .ant-segmented) {
+  border-radius: var(--space-px9);
+}
+.settings-desktop .order-form-fields__toolbar .ant-select {
+  width: var(--toolbar-long);
+}
+.settings-desktop .order-form-fields__toolbar .ant-select.ui-control-width-140 {
+  width: var(--toolbar-select);
+}
+
 .order-form-fields__toolbar > * {
   min-width: 0;
 }
@@ -67,6 +80,10 @@
 .order-form-fields__container .ant-table-wrapper,
 .order-form-fields__container .ui-table-wrap {
   margin-top: var(--space-3);
+}
+
+.settings-desktop .order-form-fields__container :is(.ant-table-wrapper, .ui-table-wrap) {
+  margin-top: var(--space-4);
 }
 
 .order-form-fields__create-container .ant-typography {

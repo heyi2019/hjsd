@@ -15,5 +15,5 @@ export function ToolbarSelect({ options, placeholder, className, style, ...props
   const width = Math.min(200, Math.max(96, ...labels.map((label) =>
     40 + toolbarLabelWidth(label),
   )));
-  return <Select {...props} options={options} placeholder={placeholder} className={["ui-toolbar-select", className].filter(Boolean).join(" ")} style={{ ...style, width }} />;
+  return <Select {...props} options={options} placeholder={placeholder} className={["ui-toolbar-select", width > 140 && "ui-toolbar-select--long", className].filter(Boolean).join(" ")} style={{ ...style, width }} />;
 }

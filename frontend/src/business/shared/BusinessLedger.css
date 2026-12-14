@@ -125,15 +125,7 @@
   gap: var(--space-2-half);
   grid-template-columns: minmax(0, 1fr);
 }
-.ledger-criteria {
-  display: grid;
-  grid-template-columns: minmax(224px, 1.65fr) minmax(244px, 1.25fr) minmax(145px, 1fr) minmax(140px, 1fr) minmax(114px, .86fr);
-  gap: var(--space-2-half);
-}
-.ledger-criteria > :is(.ui-ledger-search, .ant-select, .ant-picker) {
-  min-width: 0;
-  width: 100% !important;
-}
+.ledger-criteria,
 .ledger-categories,
 .desktop-ledger .inventory-type-filter--desktop {
   display: flex;
@@ -191,9 +183,6 @@
 .desktop-ledger .inventory-table .ant-table-row-expand-icon::before { inset-inline: 5px; }
 .desktop-ledger .inventory-table .ant-table-row-expand-icon::after { inset-block: 5px; }
 @container (max-width: 967px) {
-  .ledger-criteria { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .ledger-criteria > * { grid-column: span 2; }
-  .ledger-criteria > :is(.ant-picker, .ui-ledger-search) { grid-column: span 3; }
   .desktop-ledger .ledger-metrics { gap: 10px; }
 }
 /* 极窄 PC 下让业务模式与操作组同行，分类计数增多时仍能自然换行。 */
@@ -202,7 +191,6 @@
 }
 @container (max-width: 810px) {
   .ledger-categories .ant-segmented-item-label { padding-inline: 5px; }
-  .ledger-categories { gap: var(--space-1-half); }
   .desktop-ledger .ledger-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ledger-metrics svg[data-kind] { width: min(100%, 76px); }
 }

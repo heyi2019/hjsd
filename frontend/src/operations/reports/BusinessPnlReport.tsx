@@ -1,5 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { MetricBars, MetricRing } from "../../shared/ui/MetricCharts";
+import { BusinessCharts } from "./BusinessCharts";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { validTotals } from "./reportValidation";
 /** BusinessPnl：从 ReportsPage.tsx 拆出的单个报表视图。 */
@@ -66,16 +66,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       exportAction={can("report.export") && <ReportExportButton name="business-pnl" params={params} />}
     >
 
-      {!mobile && data?.items.length ? <div className="desktop-visuals">
-        <MetricRing title="订单分布" items={data.items.map(row => ({
-          label: [BUSINESS_MODE_LABEL[row.business_mode ?? ""], ORDER_TYPE_LABEL[row.order_type] ?? row.order_type].filter(Boolean).join(" · "),
-          value: row.order_count ?? 0,
-        }))} />
-        <MetricBars title="主营收入与成本" items={data.items.flatMap(row => {
-          const name = ORDER_TYPE_LABEL[row.order_type] ?? row.order_type;
-          return [{ label: name + "收入", value: row.main_income }, { label: name + "成本", value: row.cost }];
-        })} />
-      </div> : null}
+      {!mobile && data && <BusinessCharts report={data} />}
       <DataTable<BusinessPnlRow>
         className="business-pnl-records"
         h5Summary={["business_mode", "order_type", "main_profit", "order_count", "main_income", "cost"]}

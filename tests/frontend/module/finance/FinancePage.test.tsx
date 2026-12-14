@@ -61,6 +61,7 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     const name = await within(panel).findByText("经营主池");
+    expect(within(panel).queryByRole("region", { name: "资金构成" })).toBeNull();
     const record = name.closest(".h5-record") as HTMLElement;
     expect(record).not.toBeNull();
     expect([...record.querySelectorAll("[data-field-key]")].map((field) => field.getAttribute("data-field-key")))
@@ -73,11 +74,16 @@ describe("FinancePage：资金总览", () => {
       pool_name: `账户${index + 1}`, pool_type: "OPERATING", status: "ACTIVE", is_default: false, note: null,
     }));
     vi.mocked(poolsApi.overview).mockResolvedValueOnce({
-      items, available: "8400.00", deposit_held: "1200.00", in_transit_cost: "0.00", total_funds: "9600.00",
+      items, available: "8400.00", deposit_held: "1200.00", in_transit_cost: "650.00", total_funds: "10000.00",
     });
     renderLight(<FinancePage />, { user: "admin" });
     expect(await screen.findByRole("cell", { name: "账户12" })).toBeInTheDocument();
     const overview = screen.getByRole("tabpanel", { name: "总览" });
+    const ring = within(overview).getByRole("region", { name: "资金构成" });
+    expect(ring).toHaveTextContent("10,000.00");
+    expect(ring).toHaveTextContent("在途成本400.004.0%");
+    expect(ring).toHaveTextContent("押金占用1,200.0012.0%");
+    expect(ring).toHaveTextContent("已剔除重复计入的押金 250.00 元");
     expect(within(overview).getAllByRole("row")).toHaveLength(13);
     expect(overview.querySelector(".ant-pagination")).toBeNull();
   });

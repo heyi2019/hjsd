@@ -1,0 +1,68 @@
+.report-series {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--color-text-secondary);
+}
+.report-series span, .report-columns__labels span { display: inline-flex; align-items: center; gap: 5px; }
+.report-columns { font-variant-numeric: tabular-nums; }
+.report-columns > svg { display: block; width: 100%; height: 160px; }
+.report-columns rect:hover { opacity: .78; }
+.report-columns__labels {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  text-align: center;
+}
+.report-columns__labels > div { display: grid; justify-items: center; gap: 4px; overflow-wrap: anywhere; }
+.report-columns__labels svg { flex-shrink: 0; }
+.profit-waterfall .ui-stat {
+  border: none;
+  padding: 0;
+  box-shadow: none;
+  background: none;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.operations-desktop .profit-waterfall .ui-stat .ui-stat__value {
+  font-size: var(--fs-subheadline);
+  white-space: normal;
+  color: var(--color-text-primary);
+}
+.operations-desktop .profit-waterfall .ui-stat .ui-stat__label {
+  font: var(--font-caption);
+  flex: 1;
+  align-items: flex-start;
+  text-wrap: balance;
+  width: max-content;
+  max-width: calc(100% + 6px);
+  white-space: normal;
+}
+.report-data-center .metric-composition .ui-entry-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.report-data-center .metric-composition .ui-entry-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px;
+  color: var(--color-primary-text);
+  background: var(--desk-fill);
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+.report-data-center .metric-composition .ui-entry-card::after { content: "›"; }
+.report-data-center .metric-composition .ui-entry-card:hover { border-color: var(--color-primary); }
+.operations-desktop .report-data-center .metric-composition .ui-entry-card :is(.ui-entry-card__value,.ui-entry-card__title) {
+  font-size: var(--fs-subheadline);
+  color: inherit;
+}

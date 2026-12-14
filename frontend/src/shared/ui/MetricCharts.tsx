@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { money as formatMoney } from "../lib/format";
 import { MoneyText } from "./MoneyText";
 
 const palette = ["var(--desk-blue)", "var(--desk-mint)", "var(--desk-amber)", "var(--desk-accent)"];
@@ -22,27 +24,52 @@ export function MetricBars({ title, items }: { title: string; items: Datum[] }) 
   </section>;
 }
 
-export function MetricRing({ title, items, money = false }: { title: string; items: Datum[]; money?: boolean }) {
-  const total = items.reduce((sum, item) => sum + Number(item.value), 0);
-  if (!(total > 0) || items.some(item => Number(item.value) < 0)) return null;
+export function MetricRing({ title, total, caption, items, money = false, children }: {
+  title: string;
+  total: number | string;
+  caption: string;
+  items: Datum[];
+  money?: boolean;
+  children?: ReactNode;
+}) {
+  const base = Number(total);
+  const negative = items.some(item => Number(item.value) < 0);
+  const showShares = base > 0 && !negative;
+  const display = money ? formatMoney(total) : String(total);
   let offset = 0;
-  return <section className="visual-panel">
+  const segments = items.map((item, index) => {
+    const share = showShares ? Number(item.value) / base * 100 : 0;
+    const start = offset;
+    offset += share;
+    return { ...item, start, share, color: palette[index % palette.length] };
+  });
+  return <section className="visual-panel metric-composition" aria-label={title}>
     <h3>{title}</h3>
     <div className="visual-ring">
-      <svg viewBox="0 0 120 120" aria-hidden>
-        {items.map(({ value }, index) => {
-          const size = 100 * Number(value) / total;
-          const start = offset;
-          offset += size;
-          return <circle key={index} cx="60" cy="60" r="50" fill="none" strokeWidth="15"
-            stroke={palette[index % palette.length]} pathLength="100" transform="rotate(-90 60 60)"
-            strokeDasharray={`${size} ${100 - size}`} strokeDashoffset={-start} />;
-        })}
-      </svg>
-      <div className="visual-ring__legend">{items.map(({ label, value }, index) =>
-        <div key={index}><svg width="10" height="10" aria-hidden><circle cx="5" cy="5" r="5" fill={palette[index % palette.length]} /></svg>{label}
-          <b>{money ? <MoneyText value={value} /> : value}</b>
-        </div>)}</div>
+      <div className="visual-ring__dial">
+        <svg viewBox="0 0 120 120" aria-hidden>
+          <circle cx="60" cy="60" r="50" fill="none" stroke="var(--desk-fill)" strokeWidth="14" />
+          {segments.map(({ label, share, start, color }) => share > 0 && (
+            <circle key={label} cx="60" cy="60" r="50" fill="none" strokeWidth="14"
+              stroke={color} pathLength="100" transform="rotate(-90 60 60)"
+              strokeDasharray={`${share} ${100 - share}`} strokeDashoffset={-start} />
+          ))}
+        </svg>
+        <div className="visual-ring__center" data-length={display.length > 12 ? "long" : display.length > 8 ? "medium" : "short"}>
+          <strong title={display}>{display}</strong>
+          <span>{caption}</span>
+        </div>
+      </div>
+      <div className="visual-ring__legend">{segments.map(({ label, value, share, color }) =>
+        <div key={label}>
+          <svg width="10" height="10" aria-hidden><circle cx="5" cy="5" r="5" fill={color} /></svg>
+          <span>{label}</span>
+          <b>{money ? formatMoney(value) : `${value} 单`}</b>
+          {showShares && <span className="visual-ring__share">{share.toFixed(1)}%</span>}
+        </div>)}
+        {negative && <span>含负数，仅展示金额</span>}
+      </div>
     </div>
+    {children}
   </section>;
 }

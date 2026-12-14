@@ -884,9 +884,14 @@ describe("ReportsPage：各报表渲染与错误态", () => {
   it("业务级损益分别展示业务模式与业务类型", async () => {
     resolveMock(vi.mocked(reportsApi.businessPnl), reportResponse([
       { order_type: "TH", business_mode: "DISTRIBUTION", business_type: "PICKUP", order_count: 3, main_income: "800.00", cost: "300.00", main_profit: "500.00" },
-    ], {}));
+    ], { order_count: 3 }));
     renderLight(<BusinessPnl range={{ params: {}, picker: null }} />, { user: "admin" });
     expect(await screen.findByText("提号（TH）")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "订单分布" })).toHaveTextContent("提号3 单100.0%");
+    const comparison = screen.getByRole("region", { name: "主营收入与成本" });
+    expect(comparison.querySelectorAll("rect")).toHaveLength(2);
+    expect(comparison).toHaveTextContent("提号主营收入 800.00");
+    expect(comparison).toHaveTextContent("提号成本 300.00");
     expect(screen.getByRole("columnheader", { name: "业务模式" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "业务类型" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "已核算订单数" })).toBeInTheDocument();

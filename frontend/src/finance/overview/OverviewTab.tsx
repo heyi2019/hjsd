@@ -7,7 +7,25 @@ import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../.
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { POOL_STATUS_LABEL } from "../../shared/lib/labels";
-import type { Pool } from "../../shared/api/types/finance";
+import { formatHundredths, hundredths } from "../../shared/lib/money";
+import type { FinanceOverview, Pool } from "../../shared/api/types/finance";
+
+function FundsComposition({ overview }: { overview: FinanceOverview }) {
+  const { total_funds, available, deposit_held, in_transit_cost } = overview;
+  const [total, cash, held, cost] = [total_funds, available, deposit_held, in_transit_cost]
+    .map(value => typeof value === "string" ? hundredths(value) : null);
+  if (total == null || cash == null || held == null || cost == null) return null;
+  // 以服务端已扣重的资金总额切分扇区，保留押金全额。原始在途成本仍展示在顶部。
+  const transit = total - cash - held;
+  const overlap = cost - transit;
+  return <MetricRing title="资金构成" total={total_funds} caption="资金总额（元）" money items={[
+    { label: "可用余额", value: available },
+    { label: "在途成本", value: formatHundredths(transit) },
+    { label: "押金占用", value: deposit_held },
+  ]}>
+    {overlap > 0n && <p className="muted">图中在途成本已剔除重复计入的押金 {formatHundredths(overlap)} 元。</p>}
+  </MetricRing>;
+}
 
 export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
   const { pools, balances, overview, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
@@ -42,7 +60,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
   return <>
     {!mobile && stats}
     {!mobile && fundsReady && overview && !fundsError && <div className="desktop-visuals">
-      <MetricRing title="可用余额分布" money items={(overview.items ?? []).map(item => ({ label: item.pool_name, value: item.available }))} />
+      <FundsComposition overview={overview} />
       <MetricBars title="各账户可用余额" items={(overview.items ?? []).map(item => ({ label: item.pool_name, value: item.available }))} />
     </div>}
     <Card

@@ -1,3 +1,7 @@
+.account-check-panel {
+  margin-bottom: var(--space-3);
+}
+
 .reconciliation-modal .business-registration-form {
   row-gap: var(--space-3);
 }
@@ -32,7 +36,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.reconciliation-modal__difference span {
+.reconciliation-modal__difference > span {
   margin-left: 12px;
   color: var(--color-text-secondary);
   font-size: var(--fs-caption-1);
@@ -45,7 +49,7 @@
 }
 
 @media (max-width: 640px) {
-  .reconciliation-modal__difference span {
+  .reconciliation-modal__difference > span {
     display: block;
     margin: 4px 0 0;
   }

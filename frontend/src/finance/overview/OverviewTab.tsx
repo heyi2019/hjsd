@@ -44,6 +44,7 @@ function PeriodSummary({ overview }: { overview: FinanceOverview }) {
         <strong>本期内部划转</strong>
         <span>转入 <MoneyText value={period.transfer_in} /> 元</span>
         <span>转出 <MoneyText value={period.transfer_out} /> 元</span>
+        <span>本期余额校准 <MoneyText value={period.adjustment} /> 元</span>
       </Flex>
       <p><strong>累计待核销对账差异</strong>　{open_count} 笔{open_count > 0 && <>，逐笔绝对值合计 <MoneyText value={open_difference} strong /> 元</>}</p>
     </Flex>
@@ -67,7 +68,11 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
     { title: "收入", key: "income", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.income} /> },
     { title: "支出", key: "expense", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.expense} /> },
     { title: "押金", key: "deposit_held", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.deposit_held} /> },
-    { title: "可用余额", key: "available", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.available} strong /> },
+    { title: "可用余额", key: "available", align: "right", render: (_v, row) => <>
+      <MoneyText value={balances[row.id]?.available} strong />
+      {balances[row.id]?.adjustment && !/^-?0+(?:\.0+)?$/.test(balances[row.id].adjustment!) &&
+        <div className="muted">含累计校准 <MoneyText value={balances[row.id].adjustment} /></div>}
+    </> },
   ];
   const mobile = useH5Viewport();
   const stats = (

@@ -16,7 +16,7 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
 from app.shared.business_period import business_period, period_start_day
-from app.finance.balances import cashflow_totals_query, deposit_totals_query, pool_balance_from_row
+from app.finance.balances import account_totals_query, deposit_totals_query, pool_balance_from_row
 
 
 def _installment_occupied_query(session: Session, user: CurrentUser, pool_ids, cutoff: date):
@@ -61,7 +61,7 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     pool_ids = select(pools.c.id)
     cutoff = date.today()
     start, end = business_period(cutoff, period_start_day(session))
-    flows = cashflow_totals_query(pool_ids, as_of=cutoff, period_start=start).cte("pool_flows")
+    flows = account_totals_query(pool_ids, as_of=cutoff, period_start=start).cte("pool_flows")
     stock_orders = in_stock_order_ids_query(session, user=user).cte("in_stock_orders")
     stock_order_ids = select(stock_orders.c.id)
     deposits = deposit_totals_query(pool_ids, as_of=cutoff, in_stock_order_ids=stock_order_ids).cte("pool_deposits")
@@ -81,7 +81,7 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
         select(
             pools.c.id, pools.c.code, pools.c.name, pools.c.pool_type,
             anchor.c.open_count, anchor.c.open_difference,
-            flows.c.period_income, flows.c.period_expense,
+            flows.c.adjustment, flows.c.period_adjustment, flows.c.period_income, flows.c.period_expense,
             flows.c.transfer_period_income, flows.c.transfer_period_expense,
             pools.c.status, pools.c.is_default, pools.c.note,
             flows.c.income, flows.c.expense, flows.c.transfer_in,
@@ -115,6 +115,7 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
     overlap = sum((row.held_in_stock or zero for row in rows), zero)
     cost = to_money(rows[0].in_transit_cost)
     installment_occupied = to_money(rows[0].installment_occupied)
+    adjustment = sum((row.period_adjustment or zero for row in rows), zero)
     transfer_in = sum((row.transfer_period_income or zero for row in rows), zero)
     transfer_out = sum((row.transfer_period_expense or zero for row in rows), zero)
     income = sum((row.period_income or zero for row in rows), zero) - transfer_in
@@ -124,7 +125,8 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
             "end": end,
             "start": start,
             "as_of": cutoff,
-            "opening": available - (income - expense) - (transfer_in - transfer_out),
+            "opening": available - (income - expense) - (transfer_in - transfer_out) - adjustment,
+            "adjustment": adjustment,
             "inflow": income,
             "outflow": expense,
             "net": income - expense,

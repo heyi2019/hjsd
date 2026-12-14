@@ -1,4 +1,4 @@
-"""建单自定义字段输入规则、板块布局与列表偏好、合作方合并与档案状态。"""
+"""建单自定义字段输入规则、板块布局与列表偏好、合作方合并与档案状态、账户对账校准。"""
 from alembic import op
 import sqlalchemy as sa
 
@@ -15,6 +15,7 @@ def upgrade() -> None:
     op.execute("ALTER TABLE order_form_section_labels ADD COLUMN IF NOT EXISTS layout JSON")
     op.execute("ALTER TABLE order_form_fields ADD COLUMN IF NOT EXISTS input_rules JSON")
 
+    op.execute("ALTER TABLE reconciliations ADD COLUMN IF NOT EXISTS adjust_balance BOOLEAN NOT NULL DEFAULT FALSE")
     _upgrade_party_statuses()
 
 

@@ -40,6 +40,36 @@ const reasonError = {
 };
 
 describe("FinancePage：资金对账深覆盖", () => {
+  it("账户自动核对标记异常划转，余额校准须确认当前差额", async () => {
+    vi.mocked(reconciliationsApi.internalCheck).mockResolvedValue({
+      start: today(), as_of: today(), end: today(), items: [{
+        pool_name: "经营主池", pool_id: 1, opening: "10001", inflow: "0", outflow: "0", transfer_in: "0",
+        transfer_out: "1", adjustment: "0", calculated_balance: "10000", system_balance: "10000",
+        difference: "0", flow_count: 1, matched: false, invalid_transfer_flows: ["ZC00001"],
+      }],
+    });
+    vi.mocked(reconciliationsApi.preview).mockResolvedValue({ system_balance: "10000.00" });
+    const create = vi.mocked(reconciliationsApi.create).mockResolvedValueOnce({ adjust_balance: true } as never);
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    await ui.click(await screen.findByText("需核查"));
+    expect(await screen.findByText(/划转配对异常：ZC00001/)).toBeInTheDocument();
+    await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
+    const modal = within(modalContent());
+    await pickSelect(modalContent(), 0, /经营主池/);
+    const statement = modal.getByLabelText("账面余额");
+    await ui.type(statement, "995");
+    await ui.click(await modal.findByLabelText("以此余额校准"));
+    await ui.type(statement, "0");
+    expect(modal.getByLabelText("以此余额校准")).not.toBeChecked();
+    expect(await modal.findByText("-50.00")).toBeInTheDocument();
+    await ui.type(modal.getByLabelText("差异原因"), "实盘差额");
+    await ui.click(modal.getByLabelText("以此余额校准"));
+    await ui.click(modal.getByRole("button", { name: "确认校准余额" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      pool_id: 1, statement_balance: "9950", expected_system_balance: "10000.00", adjust_balance: true,
+    })));
+  });
+
   it("旧字段配置仍显示统一的资金账户名称", async () => {
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "FUNDRECON" ? [{
       id: 61, order_type_code: scope, field_key: "pool_id", label: "资金池", field_type: "SELECT",
@@ -178,7 +208,7 @@ describe("FinancePage：资金对账深覆盖", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
-    await ui.click(await screen.findByRole("button", { name: /核销/ }));
+    await ui.click(await screen.findByRole("button", { name: /^核\s*销$/ }));
     const modal = modalContent();
     await ui.type(within(modal).getByLabelText("处理说明"), "完成核对");
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "核销凭据");
@@ -197,9 +227,9 @@ describe("FinancePage：资金对账深覆盖", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
-    expect(await screen.findByText("未核销")).toBeInTheDocument();
-    expect(screen.getByText("已核销")).toBeInTheDocument();
-    const matched = screen.getByText("已对平").closest("tr")!;
+    expect(await screen.findByRole("cell", { name: "未核销" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "已核销" })).toBeInTheDocument();
+    const matched = screen.getByRole("cell", { name: "已对平" }).closest("tr")!;
     expect(within(matched).queryByRole("button", { name: "核销" })).toBeNull();
     // 不再出现质量域语义的「未结算/已处置」
     expect(screen.queryByText("已处置")).toBeNull();
@@ -231,7 +261,7 @@ describe("FinancePage：资金对账深覆盖", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
-    await ui.click(await screen.findByRole("button", { name: /核销/ }));
+    await ui.click(await screen.findByRole("button", { name: /^核\s*销$/ }));
     const modal = modalContent();
     await waitFor(() => expect(screen.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
     await ui.type(within(modal).getByLabelText("处理说明"), "已补录漏记流水");

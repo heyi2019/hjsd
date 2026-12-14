@@ -12,9 +12,9 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.enums import CashflowSourceType, Direction
+from app.domain.enums import CashflowSourceType, Direction, ReconciliationStatus
 from app.domain.foundation import Pool
-from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.order_amounts import business_cashflow_filter
 
@@ -49,6 +49,30 @@ def cashflow_totals_query(pool_ids, *, as_of: date | None = None, period_start: 
         .where(Cashflow.pool_id.in_(pool_ids), Cashflow.deleted_at.is_(None),
                Cashflow.occurred_on <= (as_of or date.today()), business_cashflow_filter())
         .group_by(Cashflow.pool_id)
+    )
+
+
+def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None):
+    """按账户合并独立聚合的流水和校准，保留尚无流水的账户。"""
+    flows = cashflow_totals_query(pool_ids, as_of=as_of, period_start=period_start).subquery()
+    amounts = [func.sum(Reconciliation.difference).label("adjustment")]
+    if period_start is not None:
+        amounts.append(func.sum(Reconciliation.difference).filter(
+            Reconciliation.reconciled_on >= period_start
+        ).label("period_adjustment"))
+    adjustments = select(Reconciliation.pool_id, *amounts).where(
+        Reconciliation.pool_id.in_(pool_ids), Reconciliation.adjust_balance.is_(True),
+        Reconciliation.status == ReconciliationStatus.RESOLVED.value,
+        Reconciliation.reconciled_on <= as_of,
+    ).group_by(Reconciliation.pool_id).subquery()
+    return (
+        select(Pool.id.label("pool_id"), *(
+            func.coalesce(column, 0).label(column.key)
+            for source in (flows, adjustments) for column in source.c if column.key != "pool_id"
+        )).select_from(Pool)
+        .outerjoin(flows, flows.c.pool_id == Pool.id)
+        .outerjoin(adjustments, adjustments.c.pool_id == Pool.id)
+        .where(Pool.id.in_(pool_ids))
     )
 
 
@@ -107,7 +131,8 @@ def pool_balance_from_row(row: Any) -> dict[str, Any]:
     """账户列表与资金总览共用同一余额口径。押金占用已计支出，不再扣减。"""
     income = to_money(row.income or 0)
     expense = to_money(row.expense or 0)
-    balance = income - expense
+    adjustment = to_money(row.adjustment or 0)
+    balance = income - expense + adjustment
     return {
         "pool_id": row.id,
         "pool_code": row.code,
@@ -116,6 +141,7 @@ def pool_balance_from_row(row: Any) -> dict[str, Any]:
         "expense": expense,
         "transfer_in": to_money(row.transfer_in or 0),
         "transfer_out": to_money(row.transfer_out or 0),
+        "adjustment": adjustment,
         "cash_balance": balance,
         "deposit_held": to_money(row.held or 0),
         "available": balance,
@@ -131,11 +157,11 @@ def pool_balances(
         return {}
     visible_ids = [pool_id for pool_id in ids if user is None or user.can_see_pool(pool_id)]
     cutoff = date.today()
-    flows = cashflow_totals_query(visible_ids, as_of=cutoff).subquery()
+    flows = account_totals_query(visible_ids, as_of=cutoff).subquery()
     deposits = deposit_totals_query(visible_ids, as_of=cutoff).subquery()
     stmt = (
         select(Pool.id, Pool.code, Pool.name, flows.c.income, flows.c.expense,
-               flows.c.transfer_in, flows.c.transfer_out, deposits.c.held)
+               flows.c.transfer_in, flows.c.transfer_out, flows.c.adjustment, deposits.c.held)
         .outerjoin(flows, flows.c.pool_id == Pool.id)
         .outerjoin(deposits, deposits.c.pool_id == Pool.id)
         .where(Pool.id.in_(visible_ids))

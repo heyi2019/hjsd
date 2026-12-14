@@ -20,6 +20,7 @@ export interface PoolBalance {
   expense: string;
   transfer_in: string;
   transfer_out: string;
+  adjustment?: string;
   cash_balance: string;
   deposit_held: string;
   available: string;
@@ -42,6 +43,7 @@ export interface FinanceOverview {
     inflow: string;
     outflow: string;
     net: string;
+    adjustment: string;
     transfer_in: string;
     transfer_out: string;
   };
@@ -165,4 +167,26 @@ export interface Rebate {
   form_extra?: Record<string, unknown> | null;
 }
 
-export interface Reconciliation { auto_matched?: boolean; id: number; pool_id: number; reconciled_on: string; account_label: string; system_balance: string; statement_balance: string; difference: string; status: string; reason?: string | null; note?: string | null; operator?: string | null; operation_operators?: DepositOperationOperator[] }
+export interface AccountCheckResult {
+  start: string;
+  end: string;
+  as_of: string;
+  items: Array<{
+    pool_id: number;
+    pool_name: string;
+    opening: string;
+    inflow: string;
+    outflow: string;
+    transfer_in: string;
+    transfer_out: string;
+    adjustment: string;
+    calculated_balance: string;
+    system_balance: string;
+    difference: string;
+    flow_count: number;
+    invalid_transfer_flows: string[];
+    matched: boolean;
+  }>;
+}
+
+export interface Reconciliation { adjust_balance?: boolean; auto_matched?: boolean; id: number; pool_id: number; reconciled_on: string; account_label: string; system_balance: string; statement_balance: string; difference: string; status: string; reason?: string | null; note?: string | null; operator?: string | null; operation_operators?: DepositOperationOperator[] }

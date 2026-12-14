@@ -149,6 +149,7 @@ class FinanceOverviewPoolOut(BaseModel):
     expense: Decimal
     transfer_in: Decimal
     transfer_out: Decimal
+    adjustment: Decimal
     cash_balance: Decimal
     deposit_held: Decimal
     available: Decimal
@@ -164,6 +165,7 @@ class FinancePeriodOut(BaseModel):
     net: Decimal
     transfer_in: Decimal
     transfer_out: Decimal
+    adjustment: Decimal
 
 
 class FinanceOverviewOut(BaseModel):

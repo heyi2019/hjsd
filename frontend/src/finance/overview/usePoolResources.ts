@@ -33,7 +33,7 @@ export function usePoolResources(active = true) {
         || !Number.isSafeInteger(result.open_count) || result.open_count < 0
         || ![result.available, result.deposit_held, result.in_transit_cost, result.total_funds,
           result.installment_occupied, result.inventory_occupied, result.deposit_overlap, result.open_difference,
-          period.opening, period.inflow, period.outflow, period.net, period.transfer_in, period.transfer_out].every(isDecimalString)
+          period.opening, period.inflow, period.outflow, period.net, period.adjustment, period.transfer_in, period.transfer_out].every(isDecimalString)
         || new Set(result.items.map((item) => item?.pool_id)).size !== result.items.length
         || !result.items.every((item) => item && Number.isSafeInteger(item.pool_id) && item.pool_id > 0
           && typeof item.pool_code === "string" && item.pool_code.trim() !== ""

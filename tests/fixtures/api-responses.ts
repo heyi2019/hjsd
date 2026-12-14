@@ -286,7 +286,7 @@ export function overviewMetrics(inventory = "0.00") {
     installment_occupied: "0.00", inventory_occupied: inventory, deposit_overlap: "0.00", open_count: 0, open_difference: "0.00",
     period: {
       start: "2026-11-21", end: "2026-12-20", as_of: "2026-12-15",
-      opening: "0.00", inflow: "0.00", outflow: "0.00", net: "0.00", transfer_in: "0.00", transfer_out: "0.00",
+      opening: "0.00", inflow: "0.00", outflow: "0.00", net: "0.00", adjustment: "0.00", transfer_in: "0.00", transfer_out: "0.00",
     },
   };
 }

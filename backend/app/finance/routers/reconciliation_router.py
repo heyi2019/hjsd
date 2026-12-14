@@ -19,7 +19,8 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.finance.reconciliation_schemas import BalanceSnapshotOut, ReconciliationCreate, ReconciliationOut, ReconciliationPreview, ReconciliationResolve
+from app.finance.reconciliation.internal_check import internal_check
+from app.finance.reconciliation_schemas import InternalCheck, BalanceSnapshotOut, ReconciliationCreate, ReconciliationOut, ReconciliationPreview, ReconciliationResolve
 from app.finance.transfers.transfer_schemas import TransferCreate, TransferOut, TransferRepair
 from app.finance.reconciliation.queries import (
     list_balance_snapshots as finance_list_balance_snapshots,
@@ -41,6 +42,12 @@ router = APIRouter(tags=["资金对账与划转"])
 read_access = require_permissions(PERM_FINANCE_READ)
 post_deposit = require_permissions(PERM_DEPOSIT_POST)
 post_transfer = require_permissions(PERM_TRANSFER_POST)
+
+
+@router.get("/reconciliations/internal-check", response_model=InternalCheck)
+def check_accounts(db: Session = Depends(get_db), user: CurrentUser = read_access) -> InternalCheck:
+    return internal_check(db, user)
+
 
 @router.get("/reconciliations/preview", response_model=ReconciliationPreview)
 def preview_reconciliation(
@@ -92,6 +99,8 @@ def create_reconciliation(
         pool_id=payload.pool_id,
         reconciled_on=payload.reconciled_on,
         statement_balance=payload.statement_balance,
+        adjust_balance=payload.adjust_balance,
+        expected_system_balance=payload.expected_system_balance,
         unmatched_flow_ids=payload.unmatched_flow_ids,
         reason=payload.reason,
         note=payload.note,

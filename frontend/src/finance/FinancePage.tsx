@@ -61,7 +61,7 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
           { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={ctrl.pools} ctrl={ctrl} periodState={periodState} /> },
           ...(can("payroll.read") ? [{ key: "payroll", label: "工资发放", children: <PayrollPanel pools={ctrl.pools} balances={ctrl.balances} fundsReady={ctrl.fundsReady} reloadFunds={ctrl.reloadFunds} /> }] : []),
           { key: "deposits", label: "押金", children: <DepositSection ctrl={ctrl} /> },
-          { key: "reconciliations", label: "对账", children: <ReconciliationTab ctrl={ctrl} /> },
+          { key: "reconciliations", label: "对账", children: <ReconciliationTab ctrl={ctrl} active={active && activeTab === "reconciliations" && !ctrl.fundsLoading} /> },
         ]}
       />
       <DepositModal ctrl={ctrl} />

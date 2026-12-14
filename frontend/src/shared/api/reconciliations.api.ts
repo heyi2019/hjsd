@@ -1,8 +1,9 @@
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
-import type { Reconciliation } from "./types/finance";
+import type { AccountCheckResult, Reconciliation } from "./types/finance";
 
 export const reconciliationsApi = {
+  internalCheck: () => api.get<AccountCheckResult>("/reconciliations/internal-check", { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   preview: (pool_id: number, reconciled_on: string) =>
     api.get<{ system_balance: string }>("/reconciliations/preview", { params: { pool_id, reconciled_on }, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   page: (params: { limit: number; offset: number }) =>

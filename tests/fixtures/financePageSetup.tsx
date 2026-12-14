@@ -57,6 +57,7 @@ beforeEach(() => {
     const items = await depositRows();
     return { items: items.slice(offset, offset + limit), total: items.length, limit, offset };
   });
+  vi.mocked(reconciliationsApi.internalCheck).mockResolvedValue({ start: "2026-11-21", end: "2026-12-20", as_of: "2026-12-15", items: [] });
   vi.mocked(reconciliationsApi.page).mockImplementation(async ({ limit, offset }) => {
     const items = await reconciliationRows();
     return { items: items.slice(offset, offset + limit), total: items.length, limit, offset };

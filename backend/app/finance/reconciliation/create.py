@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.core.input_validation import non_negative_amount
 from app.shared.audit import record_audit
-from app.finance.balances import cashflow_totals_query
+from app.finance.balances import account_totals_query
 from app.core.errors import NotFound, Validation
+from app.core.time import now_second
 from app.core.money import to_money
 from app.core.schemas import MAX_DATABASE_ID
 from app.shared.operation_operators import upsert_operation_operators
@@ -28,8 +29,8 @@ from .._common import _text
 
 # --------------------------------------------------------------------- 日对账
 def _system_balance_as_of(session: Session, pool_id: int, reconciled_on: date) -> Decimal:
-    totals = cashflow_totals_query([pool_id], as_of=reconciled_on).subquery()
-    value = session.scalar(select(totals.c.income - totals.c.expense))
+    totals = account_totals_query([pool_id], as_of=reconciled_on).subquery()
+    value = session.scalar(select(totals.c.income - totals.c.expense + totals.c.adjustment))
     return to_money(value or 0)
 
 
@@ -40,6 +41,8 @@ def create_reconciliation(
     reconciled_on: date,
     statement_balance: Any,
     actor: str,
+    adjust_balance: bool = False,
+    expected_system_balance: Decimal | None = None,
     unmatched_flow_ids: Iterable[int] | None = None,
     reason: str | None = None,
     note: str | None = None,
@@ -51,9 +54,9 @@ def create_reconciliation(
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     pool = assert_pool_usable(session, pool_id)
     statement = non_negative_amount(statement_balance, field="statement_balance")
-    # 同账户的对账检查与首次快照写入必须串行；不阻塞流水外键检查。
+    # 同账户的对账检查与首次快照写入必须串行，校准时同时阻止并发新增流水。
     pool_name = session.scalar(
-        select(Pool.name).where(Pool.id == pool.id).with_for_update(key_share=True)
+        select(Pool.name).where(Pool.id == pool.id).with_for_update(key_share=not adjust_balance)
     )
     duplicate = session.scalar(
         select(Reconciliation.id).where(
@@ -83,6 +86,14 @@ def create_reconciliation(
         )
     if len(raw_ids) != len(set(raw_ids)):
         raise Validation("未达流水不能重复", details={"field": "unmatched_flow_ids"})
+    if adjust_balance:
+        if raw_ids or reconciled_on > date.today():
+            raise Validation("有未达流水或对账日期晚于今天，无法校准余额")
+        if session.scalar(select(Reconciliation.id).where(
+            Reconciliation.pool_id == pool.id, Reconciliation.adjust_balance.is_(True),
+            Reconciliation.reconciled_on > reconciled_on,
+        ).limit(1)):
+            raise Validation("该日期之后已有余额校准记录，请核对日期")
     if raw_ids:
         eligible = and_(
             Cashflow.pool_id == pool.id, Cashflow.occurred_on <= reconciled_on, business_cashflow_filter(),
@@ -107,6 +118,10 @@ def create_reconciliation(
 
     system_balance = _system_balance_as_of(session, pool.id, reconciled_on)
     difference = to_money(statement - system_balance)
+    if adjust_balance and expected_system_balance != system_balance:
+        raise Validation("系统余额已变化，请重新核对并确认校准", details={"field": "expected_system_balance"})
+    if adjust_balance and not difference:
+        raise Validation("余额一致，无需校准")
     text_reason = _text(
         reason,
         field="reason",
@@ -121,7 +136,10 @@ def create_reconciliation(
         system_balance=system_balance,
         statement_balance=statement,
         difference=difference,
-        status=ReconciliationStatus.RESOLVED.value if difference == 0 else ReconciliationStatus.OPEN.value,
+        adjust_balance=adjust_balance,
+        resolved_at=now_second() if adjust_balance else None,
+        resolved_by=actor if adjust_balance else None,
+        status=ReconciliationStatus.RESOLVED.value if difference == 0 or adjust_balance else ReconciliationStatus.OPEN.value,
         reason=text_reason or None,
         unmatched_flow_ids=raw_ids,
         note=note,
@@ -167,6 +185,7 @@ def create_reconciliation(
             "system_balance": str(system_balance),
             "statement_balance": str(statement),
             "difference": str(difference),
+            "adjust_balance": adjust_balance,
             "status": item.status,
             "unmatched_flow_ids": raw_ids,
         },

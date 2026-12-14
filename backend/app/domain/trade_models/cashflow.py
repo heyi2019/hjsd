@@ -21,6 +21,7 @@ from datetime import (
     datetime,
 )
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -147,6 +148,7 @@ class Reconciliation(Base, AuditMixin):
     account_label: Mapped[str] = mapped_column(String(128), nullable=False)
     system_balance: Mapped[object] = mapped_column(Amount, nullable=False, default=0)
     statement_balance: Mapped[object] = mapped_column(Amount, nullable=False, default=0)
+    adjust_balance: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     difference: Mapped[object] = mapped_column(Amount, nullable=False, default=0)
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default=ReconciliationStatus.OPEN.value

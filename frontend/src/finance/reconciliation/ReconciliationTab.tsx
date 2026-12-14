@@ -13,9 +13,11 @@ import { RECONCILIATION_STATUS_LABEL } from "../../shared/lib/labels";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Reconciliation } from "../../shared/api/types/finance";
 
+import { AccountCheckPanel } from "./AccountCheckPanel";
+
 const OPERATION_LABEL: Record<string, string> = { CREATE: "创建", RESOLVE: "核销" };
 
-export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
+export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pick<FinancePageController, "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, reloadReconciliations, fundsReady } = ctrl;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const { can } = useSession();
@@ -33,7 +35,7 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
     { title: "系统余额", key: "system_balance", align: "right", render: (_v, row) => <MoneyText value={row.system_balance} /> },
     { title: "账面余额", key: "statement_balance", align: "right", render: (_v, row) => <MoneyText value={row.statement_balance} /> },
     { title: "差异", key: "difference", align: "right", render: (_v, row) => <MoneyText value={row.difference} /> },
-    { title: "状态", dataIndex: "status", render: (v: string, row) => <StatusTag status={v} label={row.auto_matched ? "已对平" : configurableLabel("RECONCILIATION_STATUS", v, RECONCILIATION_STATUS_LABEL)} /> },
+    { title: "状态", dataIndex: "status", render: (v: string, row) => <StatusTag status={v} label={row.adjust_balance ? "已校准" : row.auto_matched ? "已对平" : configurableLabel("RECONCILIATION_STATUS", v, RECONCILIATION_STATUS_LABEL)} /> },
     { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     {
       title: "动作操作人",
@@ -59,10 +61,13 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
   const pageCount = (test: (row: Reconciliation) => boolean) =>
     reconciliationUnavailable || reconciliationsLoading ? null : String(reconciliations.filter(test).length);
   return (
-    <ListPanelCard desktopLayout="summary" stats={!mobile && <StatRow illustrations={[["check", "green"], ["clock", "orange"], ["shield", "blue"]]} items={[
+    <>
+    <AccountCheckPanel active={active} />
+    <ListPanelCard desktopLayout="summary" stats={!mobile && <StatRow illustrations={[["check", "green"], ["clock", "orange"], ["shield", "blue"], ["wallet", "green"]]} items={[
         { label: "已对平", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => Boolean(row.auto_matched)) },
         { label: "未核销", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => row.status === "OPEN") },
-        { label: "已核销", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => row.status === "RESOLVED" && !row.auto_matched) },
+        { label: "已核销", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => row.status === "RESOLVED" && !row.auto_matched && !row.adjust_balance) },
+        { label: "已校准", kind: "count", hint: "当前分页中已将差额计入余额的记录。", amount: pageCount(row => Boolean(row.adjust_balance)) },
       ]} />} title="资金对账" showH5Title createAction={<PermissionButton permission="deposit.post" type="primary" disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>新增对账</PermissionButton>}>
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
       <DataTable<Reconciliation>
@@ -79,5 +84,6 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
         onPageChange={ctrl.setReconciliationsPage}
       />
     </ListPanelCard>
+    </>
   );
 }

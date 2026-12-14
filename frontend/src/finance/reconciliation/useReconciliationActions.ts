@@ -49,17 +49,20 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
         pool_id: poolId,
         reconciled_on: reconciledOn,
         statement_balance: values.statement_balance as string,
+        ...(values.adjust_balance === true ? {
+          adjust_balance: true, expected_system_balance: values.expected_system_balance,
+        } : {}),
         reason: values.reason as string,
         note: values.note as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,
       }).catch((error: unknown) => {
         const { code, details } = normalizeError(error);
-        if (submitReconciliationSession.isCurrent(token) && code === "VALIDATION_ERROR" && details?.field === "reason") onReasonError();
+        if (submitReconciliationSession.isCurrent(token) && code === "VALIDATION_ERROR" && (details?.field === "reason" || details?.field === "expected_system_balance")) onReasonError();
         throw error;
       });
       if (!submitReconciliationSession.isCurrent(token)) return;
-      appMessage.success(result.auto_matched ? "资金账户余额已对平" : "对账记录已提交");
+      appMessage.success(result.adjust_balance ? "资金账户余额已校准" : result.auto_matched ? "资金账户余额已对平" : "对账记录已提交");
       setReconciliationOpen(false);
       reconciliationForm.resetFields();
       await refreshAfterFinanceWrite(load);

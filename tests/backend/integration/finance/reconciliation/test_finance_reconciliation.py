@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -331,3 +331,73 @@ class TestReconciliationApi:
         assert len(rows) == 1
         assert rows[0]["balance"] == "500.00"
         assert rows[0]["reconciliation_id"] == created.json()["id"]
+
+
+def test_account_adjustment_rebases_balance_without_cashflow(seeded_client, seeded_db, headers):
+    pool = _pool(seeded_db, "pool_01")
+    today = date.today().isoformat()
+    def deposit(amount):
+        receipt = seeded_client.post(
+            "/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"pool_id": pool.id, "occurred_on": today, "direction": "IN",
+                  "category": "OTHER", "amount": amount},
+        )
+        assert receipt.status_code == 201, receipt.text
+
+    deposit("10000")
+    payload = dict(pool_id=pool.id, reconciled_on=today, statement_balance="9950",
+                   adjust_balance=True, expected_system_balance="9999", reason="实盘差额")
+    stale = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
+    assert stale.status_code in (400, 422) and "expected_system_balance" in stale.text
+    payload["expected_system_balance"] = "10000"
+    response = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
+    assert response.status_code == 201, response.text
+    item = response.json()
+    assert item["adjust_balance"] and not item["auto_matched"] and item["status"] == "RESOLVED"
+    assert item["difference"] == "-50.00" and item["resolved_at"]
+    assert seeded_client.post("/api/reconciliations", headers=headers, json=payload).status_code >= 400
+    preview = seeded_client.get("/api/reconciliations/preview", params={"pool_id": pool.id, "reconciled_on": today}, headers=headers)
+    assert preview.json()["system_balance"] == "9950.00"
+    assert seeded_client.get("/api/balance-snapshots", headers=headers).json()[0]["balance"] == "10000.00"
+    deposit("20")
+    overview = seeded_client.get("/api/finance/overview", headers=headers).json()
+    assert overview["available"] == overview["total_funds"] == "9970.00"
+    assert overview["period"]["adjustment"] == "-50.00" and overview["period"]["net"] == "10020.00"
+    assert overview["open_count"] == 0 and overview["period"]["opening"] == "0.00"
+    check = seeded_client.get("/api/reconciliations/internal-check", headers=headers)
+    assert check.status_code == 200, check.text
+    row = next(r for r in check.json()["items"] if r["pool_id"] == pool.id)
+    assert row["matched"] and row["flow_count"] == 2 and row["outflow"] == "0.00"
+    assert row["calculated_balance"] == row["system_balance"] == "9970.00"
+
+
+def test_account_check_prior_adjustment_and_broken_transfer(seeded_db, seeded_client, headers):
+    from app.core.tokens import build_access_token
+    from app.finance.balances import pool_balance
+    from app.finance.transfers.transfer_create import create_transfer
+    source, target = _pool(seeded_db, "pool_01"), _pool(seeded_db, "pool_02")
+    create_reconciliation(seeded_db, pool_id=source.id, reconciled_on=date.today() - timedelta(days=40),
+                          statement_balance="55", adjust_balance=True, expected_system_balance=Decimal(0),
+                          reason="实盘", actor="pytest")
+    assert pool_balance(seeded_db, source.id)["available"] == Decimal("55.00")
+    create_transfer(seeded_db, source_pool_id=source.id, target_pool_id=target.id,
+                    occurred_on=date.today(), amount="5", actor="pytest")
+    seeded_db.commit()
+
+    def checks():
+        result = seeded_client.get("/api/reconciliations/internal-check", headers=headers)
+        return {row["pool_id"]: row for row in result.json()["items"]}
+
+    rows = checks()
+    assert rows[source.id]["opening"] == "55.00" and rows[source.id]["matched"]
+    assert rows[source.id]["transfer_out"] == rows[target.id]["transfer_in"] == "5.00"
+    assert rows[source.id]["system_balance"] == "50.00"
+    limited = CurrentUser.build(id=99999, username="restricted", roles=["VIEWER"], pool_ids=frozenset({source.id}))
+    visible = seeded_client.get("/api/reconciliations/internal-check",
+                                headers={"Authorization": f"Bearer {build_access_token(limited)}"})
+    assert visible.json()["items"] == [rows[source.id]]
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.pool_id == target.id))
+    flow.amount = Decimal("4")
+    seeded_db.commit()
+    broken = checks()
+    assert not broken[source.id]["matched"] and broken[target.id]["invalid_transfer_flows"] == [flow.flow_no]

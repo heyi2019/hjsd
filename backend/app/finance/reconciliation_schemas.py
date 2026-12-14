@@ -11,7 +11,9 @@ from app.finance.operation_schemas import DepositOperationOperatorOut
 class ReconciliationCreate(RequestModel):
     pool_id: DatabaseId
     reconciled_on: date
-    statement_balance: Decimal
+    statement_balance: Decimal = Field(max_digits=18, decimal_places=2)
+    adjust_balance: bool = Field(default=False, strict=True)
+    expected_system_balance: Decimal | None = Field(default=None, max_digits=18, decimal_places=2)
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     unmatched_flow_ids: list[DatabaseId] = Field(default_factory=list)
     reason: str | None = None
@@ -49,6 +51,7 @@ class ReconciliationOut(BaseModel):
     account_label: str
     system_balance: Decimal
     statement_balance: Decimal
+    adjust_balance: bool
     difference: Decimal
     status: str
     reason: str | None = None
@@ -66,3 +69,27 @@ class ReconciliationOut(BaseModel):
     def auto_matched(self) -> bool:
         """人工核销始终落处置时间；自动对平只登记创建动作。"""
         return self.status == "RESOLVED" and self.difference == 0 and self.resolved_at is None
+
+
+class AccountCheck(BaseModel):
+    pool_id: int
+    pool_name: str
+    opening: Decimal
+    inflow: Decimal
+    outflow: Decimal
+    transfer_in: Decimal
+    transfer_out: Decimal
+    adjustment: Decimal
+    calculated_balance: Decimal
+    system_balance: Decimal
+    difference: Decimal
+    flow_count: int
+    invalid_transfer_flows: list[str]
+    matched: bool
+
+
+class InternalCheck(BaseModel):
+    start: date
+    end: date
+    as_of: date
+    items: list[AccountCheck]

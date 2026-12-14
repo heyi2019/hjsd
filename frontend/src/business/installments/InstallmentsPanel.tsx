@@ -215,11 +215,11 @@ function ContractTable({
     </Space> : null}</>;
   const stats = <StatRow className={mobile ? undefined : "ledger-metrics contract-metrics"}
       items={[
-        { label: "合约数", icon: !mobile && <ContractMetricArt kind="total" />, kind: "count", amount: totalsLoading || totalsError || totalCount === null ? null : String(totalCount) },
-        { label: "总应收", icon: !mobile && <ContractMetricArt kind="due" />, amount: totalsLoading || totalsError ? null : totalReceivable },
-        { label: "已收合计", icon: !mobile && <ContractMetricArt kind="paid" />, amount: totalsLoading || totalsError ? null : totalPaid },
+        { label: "合约数", icon: <ContractMetricArt kind="total" />, kind: "count", amount: totalsLoading || totalsError || totalCount === null ? null : String(totalCount) },
+        { label: "总应收", icon: <ContractMetricArt kind="due" />, amount: totalsLoading || totalsError ? null : totalReceivable },
+        { label: "已收合计", icon: <ContractMetricArt kind="paid" />, amount: totalsLoading || totalsError ? null : totalPaid },
         {
-          label: "逾期合约", icon: !mobile && <ContractMetricArt kind="late" />,
+          label: "逾期合约", icon: <ContractMetricArt kind="late" />,
           kind: "count",
           amount: totalsLoading || totalsError || overdueCount === null ? null : String(overdueCount),
           tone: !totalsLoading && !totalsError && overdueCount !== null && overdueCount > 0 ? "warn" : "plain",

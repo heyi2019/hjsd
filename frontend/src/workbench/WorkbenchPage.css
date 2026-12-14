@@ -149,10 +149,15 @@
 .workbench-tasks .task-contracts { width: 100%; border-top: 1px solid var(--panel-line); color: inherit; padding: 12px 0; }
 .task-contracts strong { margin-left: auto; }
 @container (max-width: 880px) {
-  .workbench-dock button { flex-basis: 20%; }
+  .workbench-page:not(.h5-workbench) {
+    & .workbench-dock { padding: 12px 4px; row-gap: 10px; }
+    & .workbench-dock button { flex-basis: 20%; gap: 5px; }
+    & .dock-icon { width: 40px; height: 40px; border-radius: 12px; }
+    & .ui-stat-row { gap: 8px; grid-auto-rows: auto; }
+    & .ui-stat-row .ui-stat { min-height: 84px; padding: 12px; }
+  }
   .workbench-inbox:has(.workbench-tasks) { grid-template-columns: minmax(0,1fr); }
   .task-inventory .task-art { max-width: 160px; }
-  .workbench-page:not(.h5-workbench) .ui-stat-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .workbench-page:not(.h5-workbench) .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px; padding-block: 10px; }
 }
 .workbench-page:not(.h5-workbench) .ui-stat-row--overview .ui-stat { position: relative; }
@@ -164,4 +169,8 @@
 .workbench-page:not(.h5-workbench) .ui-stat__value .ui-money::before { content: "¥"; }
 @container (max-width: 990px) {
   .ui-stat-row--overview .metric-icon { display: none; }
+}
+
+@container (max-width: 665px) {
+  .workbench-page:not(.h5-workbench) .ui-stat-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }

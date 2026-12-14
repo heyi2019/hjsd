@@ -1,0 +1,56 @@
+/* 沿用各页的指标顺序、列数和点击入口。图标只占标题行，金额独占下一行。 */
+.page-content:not(.page-content--desktop) :is(.h5-business, .h5-customers, .h5-finance, .h5-reports, .h5-workbench) .ui-stat-row:has(.desktop-metric-icon, svg[data-kind]) {
+  gap: var(--space-2);
+  border-bottom: 0;
+
+  & > .ui-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  & > .ui-stat {
+    --stat-accent: var(--color-primary);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    min-height: 78px;
+    padding: var(--space-2);
+    background: linear-gradient(120deg, transparent 10%, color-mix(in srgb, var(--stat-accent) 10%, transparent)), var(--color-antd-bg-container);
+    border: 1px solid color-mix(in srgb, var(--stat-accent) 16%, transparent);
+    border-radius: var(--radius-md);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--stat-accent) 6%, transparent);
+    container-type: inline-size;
+  }
+  & > .ui-stat:has([data-tint="teal"], [data-tint="green"], [data-kind="completed"], [data-kind="paid"], [data-kind="cost"]) { --stat-accent: #00987c; }
+  & > .ui-stat:has([data-tint="purple"]) { --stat-accent: #8056df; }
+  & > .ui-stat:has([data-tint="orange"], [data-kind="aging"], [data-kind="due"], [data-kind="active"], .anticon-dollar) { --stat-accent: #d87712; }
+  & > .ui-stat:is(.ui-stat--warn, :has([data-kind="late"], [data-kind="overdue"])) { --stat-accent: var(--color-error); }
+
+  & .ui-stat > :is(svg[data-kind], .desktop-metric-icon) {
+    display: inline-grid;
+    position: static;
+    grid-area: 1 / 2;
+    place-items: center;
+    width: clamp(22px, 22cqi, 32px);
+    height: clamp(22px, 22cqi, 32px);
+    font-size: var(--fs-title-3);
+    color: var(--stat-accent);
+    pointer-events: none;
+  }
+  & .ui-stat__label {
+    grid-area: 1 / 1;
+    font: var(--font-caption);
+    font-size: clamp(var(--fs-caption-1), 9cqi, var(--fs-subheadline));
+    text-wrap: balance;
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+  }
+  & :is(.ui-stat__value, .ui-stat__hint) { grid-column: 1 / -1; }
+  & .ui-stat__value {
+    font-size: clamp(var(--fs-subheadline), 13cqi, var(--fs-title-3));
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  & .ui-stat__value .ui-money { font: inherit; white-space: normal; }
+  & .ui-stat--interactive:active { border-color: var(--stat-accent); }
+}

@@ -8,6 +8,7 @@ export type EntryTone = "plain" | "primary" | "warn";
 
 export function EntryCard(props: {
   title: string;
+  icon?: ReactNode;
   /** 极短的场景标签：用于主入口层级，不承载说明段落。 */
   eyebrow?: string;
   /** 主数值（计数/金额字符串）；动作卡可省略。 */
@@ -39,7 +40,7 @@ export function EntryCard(props: {
       }}
     >
       {props.eyebrow ? <span className="ui-entry-card__eyebrow">{props.eyebrow}</span> : null}
-      <span className="ui-entry-card__title">{props.title}{props.help ? <HelpHint label={props.title}>{props.help}</HelpHint> : null}</span>
+      <span className="ui-entry-card__title">{props.icon}{props.title}{props.help ? <HelpHint label={props.title}>{props.help}</HelpHint> : null}</span>
       {props.value !== undefined && props.value !== null ? (
         <span className="ui-entry-card__value">{props.value}</span>
       ) : null}

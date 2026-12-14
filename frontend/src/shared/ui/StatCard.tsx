@@ -1,7 +1,7 @@
 /** 指标卡：资金/经营概览的统一容器，金额一律以字符串传入。 */
+import "@h5/shared/ui/H5StatCards.css";
 import type { ReactNode } from "react";
 import { CalendarOutlined, ClockCircleOutlined, ContainerOutlined, DollarOutlined, FundOutlined, SafetyCertificateOutlined, TeamOutlined, UserAddOutlined, WalletOutlined } from "@ant-design/icons";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { MetricArt, type MetricIllustration } from "./MetricArt";
 import { MoneyText } from "./MoneyText";
 import { HelpHint } from "./HelpHint";
@@ -65,13 +65,12 @@ export function StatRow(props: {
     tone?: StatTone | "auto";
   }[];
 }) {
-  const mobile = useH5Viewport(props.illustrations?.some(Array.isArray) ?? false);
   return (
     <div className={`ui-stat-row${props.className ? ` ${props.className}` : ""}`}>
       {props.items.map((item, index) => {
         const illustration = props.illustrations?.[index];
         const Icon = typeof illustration === "string" ? metricIcons[illustration] : null;
-        const artwork = Array.isArray(illustration) && !mobile
+        const artwork = Array.isArray(illustration)
           ? <MetricArt illustration={illustration} />
           : Icon && <Icon aria-hidden className="desktop-metric-icon" />;
         const kind = item.kind ?? (typeof item.amount === "number" ? "count" : "money");

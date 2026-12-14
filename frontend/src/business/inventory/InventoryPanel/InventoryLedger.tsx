@@ -79,14 +79,14 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
   const stats = (
     <StatRow className={mobile ? undefined : "ledger-metrics inventory-metrics"} items={[
       { label: "在库账号", kind: "count", amount: summary?.account_count ?? "—",
-        icon: !mobile && <InventoryMetricArt kind="stock" /> },
+        icon: <InventoryMetricArt kind="stock" /> },
       { label: "在途成本", kind: summary?.in_transit_cost != null ? "money" : "count", amount: summary?.in_transit_cost ?? "—",
-        icon: !mobile && <InventoryMetricArt kind="cost" />,
+        icon: <InventoryMetricArt kind="cost" />,
         onClick: summary ? () => { list.setNonzeroTransitCost(true); list.setPage(1); } : undefined },
       { label: "超7天库存账号", kind: "count", amount: summary?.over_7d_count ?? "—",
-        icon: !mobile && <InventoryMetricArt kind="aging" />, onClick: summary ? () => filterAge(7) : undefined },
+        icon: <InventoryMetricArt kind="aging" />, onClick: summary ? () => filterAge(7) : undefined },
       { label: "超30天库存账号", kind: "count", amount: summary?.over_30d_count ?? "—",
-        icon: !mobile && <InventoryMetricArt kind="overdue" />, onClick: summary ? () => filterAge(30) : undefined },
+        icon: <InventoryMetricArt kind="overdue" />, onClick: summary ? () => filterAge(30) : undefined },
     ]} />
   );
   let emptyText: ReactNode = "暂无账号";

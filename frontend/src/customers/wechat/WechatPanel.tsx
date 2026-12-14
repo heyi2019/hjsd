@@ -33,7 +33,7 @@ type Props = { active?: boolean; initialCustomerId?: number };
 export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const { can } = useSession();
   const mobile = useH5Viewport();
-  const { arrange } = useListViewColumns("WECHAT_CONVERSATIONS", !mobile);
+  const { arrange, view: listView } = useListViewColumns("WECHAT_CONVERSATIONS", !mobile);
   const [section, setSection] = useState("conversations");
   const canSync = !mobile && can("wechat.manage") && can("wechat.read");
   const view = section === "sync" && !canSync ? "conversations" : section;
@@ -71,7 +71,8 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const [rows, setRows] = useState<WechatConversation[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [selectedSize, setPageSize] = useState<number>();
+  const pageSize = selectedSize ?? listView?.page_size ?? 20;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [target, setTarget] = useState<WechatConversation | null>(null);
@@ -231,6 +232,13 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     await exportAction.run(async () => { const blob = await wechatApi.exportAnalyses(id); if (detailSession.isCurrent(token)) downloadBlob(blob, `微信分析-${id}.json`); });
   };
 
+  const clearConversationFilters = () => {
+    setPage(1);
+    setKeyword(""); setKeywordInput(""); setMessageKeyword(""); setMessageKeywordInput("");
+    setKind(undefined); setOwnerId(undefined); setCustomerId(undefined); setLinked(undefined);
+    setBusinessType(undefined); setIntention(undefined); setFollowupState(undefined);
+    setFollowupStatus(undefined); setMessagePeriod(null);
+  };
   const moreFilterCount = [kind, ownerId, customerId, linked, businessType, followupState, followupStatus, messagePeriod].filter((value) => value !== undefined && value !== null).length;
 
   return <section className="ui-stack" aria-label="AI获客分析">
@@ -278,6 +286,9 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     {filterCustomerError && <Alert type="error" showIcon message={filterCustomerError} />}
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
     <DataTable<WechatConversation> className="wechat-conversation-records" rowKey="id" rows={rows} loading={loading} page={page} pageSize={pageSize} total={total}
+      emptyText={mobile ? undefined : error ? "会话加载失败" : Object.keys(filters).length ? <div>没有符合条件的会话
+        <div><button type="button" className="ui-period-shortcut" onClick={clearConversationFilters}>清空筛选</button></div>
+      </div> : <div>暂无会话{canSync && <div><button type="button" className="ui-period-shortcut" onClick={() => setSection("sync")}>前往微信同步</button></div>}</div>}
       onPageChange={(next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); }} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} scroll={mobile ? undefined : { x: "max-content" }} columns={arrange(wechatConversationColumns({
         mobile, selectedConversations, setSelectedConversations, open,
       }))} />

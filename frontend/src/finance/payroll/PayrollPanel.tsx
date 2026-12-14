@@ -192,7 +192,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const actionsBlocked = periodChanging || loading || Boolean(error) || write.pending;
   const periodLocked = Boolean(action) || write.pending;
   const mobile = useH5Viewport();
-  const { arrange } = useListViewColumns("PAYROLL", !mobile);
+  const { arrange, view: listView } = useListViewColumns("PAYROLL", !mobile);
   const moneyCell = { align: "right" as const, render: (value: string) => <MoneyText value={value} /> };
   const columns: ColumnsType<PayrollDisplayRow> = [
     { title: "员工", dataIndex: "user_name", fixed: mobile ? "left" : undefined },
@@ -243,7 +243,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       { label: "待发", amount: total(rows, "remaining") },
     ]} />}
     {!loading && !error && mobile && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={total(rows, "payable")} /></span><span>已发 <MoneyText value={total(rows, "paid")} /></span><span>待发 <MoneyText value={total(rows, "remaining")} /></span></Space>}
-    <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(columns)} page={1} pageSize={20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
+    <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(columns)} page={1} pageSize={listView?.page_size ?? 20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
       expandable={{ expandedRowRender: row => <div className="payroll-detail">
         {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
         <Typography.Title level={3} className="ui-section-heading">订单分润</Typography.Title>

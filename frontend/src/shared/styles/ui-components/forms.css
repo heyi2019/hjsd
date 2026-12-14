@@ -237,3 +237,32 @@
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-20);
 }
+
+/* PC 长标题为关闭按钮留出空间，短窗口优先为正文留出滚动区。 */
+.desktop-business-modal .ant-modal-title {
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+}
+.desktop-business-modal:not(.desktop-form-dialog) .ant-modal-header { padding-inline-end: 32px; }
+.desktop-business-modal .ant-modal-body { scroll-padding-block: var(--space-4); }
+.desktop-business-modal .ant-modal-footer { flex-shrink: 0; }
+.desktop-business-modal .ant-modal-footer .ant-btn { white-space: normal; overflow-wrap: anywhere; }
+:root[data-theme="dark"] .desktop-business-modal .ant-modal-content {
+  --glass: var(--color-antd-bg-container);
+  color: var(--color-text-primary);
+  border-color: var(--color-border);
+}
+@media (max-height: 640px) {
+  .desktop-business-modal.business-registration-modal .ant-modal {
+    top: var(--space-3);
+    max-height: calc(100dvh - 24px);
+    padding-bottom: 0;
+  }
+  .desktop-business-modal.business-registration-modal .ant-modal-content { max-height: min(var(--resizable-modal-height), calc(100dvh - 24px)); }
+  .desktop-business-modal.business-registration-modal .ant-modal-footer { padding-block: var(--space-2); }
+  .desktop-business-modal.business-registration-modal .ant-modal-footer .ant-btn {
+    min-height: var(--ui-control-height);
+    height: auto;
+    font: var(--font-body-s);
+  }
+}

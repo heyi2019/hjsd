@@ -1,3 +1,4 @@
+import { Tooltip } from "antd";
 import type { ReactNode } from "react";
 import "./ReportColumns.css";
 
@@ -14,6 +15,7 @@ export function ReportColumns({ groups, linked = false }: { groups: Group[]; lin
   const y = (value: number) => 148 - (value - min) / span * 132;
   const width = groups.length * 100;
   return <div className="report-columns">
+    {min === 0 && max === 0 && <span className="report-columns__zero">各项均为零</span>}
     <svg viewBox={`0 0 ${width} 160`} preserveAspectRatio="none" aria-hidden>
       {[16, 60, 104, 148].map(level =>
         <line key={level} x2={width} y1={level} y2={level} stroke="var(--desk-line)" strokeDasharray="3 3" />)}
@@ -33,7 +35,10 @@ export function ReportColumns({ groups, linked = false }: { groups: Group[]; lin
       </g>)}
     </svg>
     <div className="report-columns__labels">
-      {groups.map(group => <div key={group.key}>{group.caption}</div>)}
+      {groups.map(group => <Tooltip key={group.key} trigger={["hover", "focus"]}
+        title={group.bars.map(bar => <div key={bar.description}>{bar.description}</div>)}>
+        <div tabIndex={0}>{group.caption}</div>
+      </Tooltip>)}
     </div>
   </div>;
 }

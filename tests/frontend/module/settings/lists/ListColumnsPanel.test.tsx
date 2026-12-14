@@ -137,6 +137,16 @@ describe("ListColumnsPanel", () => {
     }));
   });
 
+  it.each(["USERS", "TEAMS", "GAME_TYPES", "CONFIG_POOLS", "ORDER_TYPES", "OPTION_DICTIONARY", "AI_USAGE"])(
+    "全量或加载更多的 %s 隐藏每页条数，保留列宽配置", async (code) => {
+      vi.mocked(listColumnsApi.all).mockResolvedValue([{ ...ledger, code, desktop_only: true }]);
+      renderLight(<ListColumnsPanel />, { user: "admin" });
+      await userEvent.click(await screen.findByRole("button", { name: "列表偏好" }));
+      expect(screen.queryByLabelText("每页条数")).toBeNull();
+      expect(screen.getByLabelText("列宽（像素）")).toBeVisible();
+    },
+  );
+
   it("列表偏好保存后应用每页条数、时序和快捷筛选", async () => {
     const view = { widths: {}, marks: {}, keywords: ["微信"], page_size: 20, sort_desc: false };
     vi.mocked(listColumnsApi.all).mockResolvedValue([{ ...ledger, view }]);

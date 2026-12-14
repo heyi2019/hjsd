@@ -38,7 +38,9 @@ import { StudioDeleteModal } from "./StudioDeleteModal";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
 export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
-  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent } = useStudioLedger(periodState, ctrl?.active ?? true);
+  const mobile = useH5Viewport();
+  const { arrange, view: listView } = useListViewColumns("STUDIO_CASHFLOW", !mobile);
+  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent } = useStudioLedger(periodState, ctrl?.active ?? true, listView?.page_size ?? 10);
   const expenseHistory = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
   const incomeHistory = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET);
   const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: reloadCurrent, refreshFunds: ctrl?.load });
@@ -55,8 +57,6 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const categories = studioCategories(expenseHistory ?? expenseItems, incomeHistory ?? incomeItems);
 
   const { can } = useSession();
-  const mobile = useH5Viewport();
-  const { arrange } = useListViewColumns("STUDIO_CASHFLOW", !mobile);
   const columns: ColumnsType<Cashflow> = [
     { title: "流水号", dataIndex: "flow_no" },
     { title: "日期", dataIndex: "occurred_on" },

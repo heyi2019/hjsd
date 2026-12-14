@@ -116,8 +116,9 @@ it("导入记录加载失败后可原地重试并恢复批次", async () => {
   expect(screen.queryByText("记录加载失败")).not.toBeInTheDocument();
 });
 
-function setImportActions(fixed: "right" | null, visible: boolean) {
+function setImportActions(fixed: "right" | null, visible: boolean, pageSize?: number) {
   const config: ListScopeConfig = {
+    view: { widths: {}, marks: {}, keywords: [], page_size: pageSize },
     code: "ORDER_IMPORT_HISTORY", label: "订单导入·历史记录", desktop_only: true,
     columns: [
       ...["imported_at", "file_name", "actor", "result", "status"].map((key, index) => ({
@@ -146,6 +147,22 @@ it("桌面导入记录即时应用操作列固定、取消固定与隐藏配置"
   expect(screen.getByText("配置测试.csv")).toBeVisible();
   setImportActions("right", true);
   expect(action()).toHaveClass("ant-table-cell-fix-right");
+});
+
+it("桌面导入历史按后台每页条数展示，清除偏好后恢复十条", async () => {
+  const data = Array.from({ length: 21 }, (_, index) => ({
+    id: index + 1, file_name: "批次-" + (index + 1) + ".csv", imported_at: "2026-07-30T10:00:00",
+    created: 1, updated: 0, skipped: 0, status: "imported", reversible: false,
+  }));
+  vi.mocked(api.get).mockResolvedValue({ data });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await screen.findByText("批次-1.csv");
+  setImportActions("right", true, 20);
+  expect(await screen.findByText("批次-20.csv")).toBeVisible();
+  expect(screen.queryByText("批次-21.csv")).toBeNull();
+  setImportActions("right", true);
+  await waitFor(() => expect(screen.queryByText("批次-11.csv")).toBeNull());
+  expect(screen.getByText("批次-10.csv")).toBeVisible();
 });
 
 it("手机导入记录可展开查看操作人，并在摘要中发起撤回", async () => {

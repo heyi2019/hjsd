@@ -6,6 +6,7 @@
  *  - 服务端分页（controlledPaging=true）：调用方自管 page/pageSize 并向后端取数
  *    （如历史批次行用 offset 分页），DataTable 完全受控。
  */
+import { InboxOutlined } from "@ant-design/icons";
 import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -55,7 +56,7 @@ export function DataTable<T>(props: {
   size?: TableProps<T>["size"];
 }) {
   const loadingMode = useContext(TableLoadingContext);
-  const mobile = useH5Viewport(Boolean(props.h5Summary));
+  const mobile = useH5Viewport();
   const loading = Boolean(props.loading || loadingMode === "preparing");
   const showHeaderWhileLoading = props.showHeaderWhileLoading ?? loadingMode !== "default";
   const defaultRowKey = (row: T) => {
@@ -70,6 +71,7 @@ export function DataTable<T>(props: {
   // 前端分页自管状态：默认开启；显式 controlledPaging 时交回调用方做服务端分页。
   const [innerPage, setInnerPage] = useState(1);
   const [innerSize, setInnerSize] = useState(props.pageSize ?? 10);
+  const manualSize = useRef(false);
   const controlled = props.controlledPaging === true;
   // 记录调用方上一次传入的 page 值：仅当该值「真的发生变化」时才重置内部页码。
   // 不依赖 innerPage 判断，否则内部翻页（onChange→setInnerPage）会被立刻拉回 props.page，
@@ -90,8 +92,10 @@ export function DataTable<T>(props: {
   useEffect(() => {
     // 前端分页：尊重调用方期望的每页大小（缺省 10）；prop 变化时同步，覆盖初始值。
     // 受控分页（controlledPaging）完全由调用方驱动，无需内管页大小。
-    if (!controlled && props.pageSize) setInnerSize(props.pageSize);
-  }, [controlled, props.pageSize]);
+    if (controlled || !props.pageSize || (!mobile && manualSize.current)) return;
+    setInnerSize(props.pageSize);
+    if (!mobile) setInnerPage(1);
+  }, [controlled, props.pageSize, mobile]);
 
   useEffect(() => {
     // 前端分页时同步调用方的页码期望：仅当「调用方把 page 改成了新值」（如筛选变化后
@@ -108,13 +112,12 @@ export function DataTable<T>(props: {
     if (!controlled && props.resetKey !== undefined) setInnerPage(1);
   }, [controlled, props.resetKey]);
 
-  if (loading && !refreshing && !showHeaderWhileLoading) {
-    return (
-      <div className="ui-table-loading" role="status" aria-live="polite" aria-busy="true" aria-label="正在加载数据">
-        <Spin />
-      </div>
-    );
-  }
+  const loadingIndicator = (
+    <div className="ui-table-loading" role="status" aria-live="polite" aria-busy="true" aria-label="正在加载数据">
+      {mobile ? <Spin /> : <div className="ui-table-skeleton" aria-hidden="true"><span /><span /><span /></div>}
+    </div>
+  );
+  if (loading && !refreshing && !showHeaderWhileLoading) return loadingIndicator;
   const defaultPagination = controlled
     ? {
         current: props.page,
@@ -129,12 +132,16 @@ export function DataTable<T>(props: {
         total: props.total,
         showSizeChanger: true,
         onChange: (p: number, s: number) => {
+          if (!mobile && s !== innerSize) manualSize.current = true;
           setInnerPage(p);
           setInnerSize(s);
         },
       };
   const pagination = props.pagination !== undefined ? props.pagination : defaultPagination;
   const recordLayout = mobile && props.h5Summary;
+  const columns = mobile ? props.columns : props.columns.map(column =>
+    column.key === "actions" ? { ...column, className: [column.className, "ui-table-actions"].filter(Boolean).join(" ") } : column,
+  );
   const rightExpand = Boolean(recordLayout && props.expandable && props.h5ExpandRight);
   const tableScroll = displayedRows.length > 0 && !recordLayout ? (props.scroll ?? { x: "max-content" }) : undefined;
 
@@ -144,7 +151,7 @@ export function DataTable<T>(props: {
         <Table<T>
           aria-label={props.ariaLabel}
           size={props.size ?? "small"}
-          columns={recordLayout ? [...h5RecordColumns(props.columns, recordLayout), ...(rightExpand ? [Table.EXPAND_COLUMN] : [])] : props.columns}
+          columns={recordLayout ? [...h5RecordColumns(props.columns, recordLayout), ...(rightExpand ? [Table.EXPAND_COLUMN] : [])] : columns}
           showHeader={!recordLayout || Boolean(props.rowSelection)}
           tableLayout={recordLayout ? "fixed" : undefined}
           dataSource={displayedRows}
@@ -164,8 +171,8 @@ export function DataTable<T>(props: {
           pagination={pagination}
           locale={{
             emptyText: loading && !refreshing
-              ? <div className="ui-table-loading" role="status" aria-live="polite" aria-busy="true" aria-label="正在加载数据"><Spin /></div>
-              : <div className="ui-datatable__empty">{props.emptyText ?? "暂无数据"}</div>,
+              ? loadingIndicator
+              : <div className="ui-datatable__empty">{!mobile && <InboxOutlined aria-hidden className="ui-table-empty-icon" />}{props.emptyText ?? "暂无数据"}</div>,
           }}
         />
       </div>

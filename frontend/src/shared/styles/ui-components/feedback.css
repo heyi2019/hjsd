@@ -78,3 +78,49 @@
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
 }
+
+/* 桌面表格在首屏保留行高，后续刷新仍显示原有行。 */
+.ui-table-skeleton {
+  width: 100%;
+  padding: 0 16px;
+  display: grid;
+  gap: 24px;
+  box-sizing: border-box;
+}
+.ui-table-skeleton span {
+  height: 14px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--color-border) 0 18%, transparent 18% 22%,
+    var(--color-border) 22% 56%, transparent 56% 60%, var(--color-border) 60% 81%,
+    transparent 81% 85%, var(--color-border) 85% 100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-table-skeleton { animation: table-loading-pulse 1.4s ease-in-out infinite alternate; }
+}
+@keyframes table-loading-pulse { from { opacity: .48; } to { opacity: 1; } }
+.ui-datatable__empty:has(.ui-table-empty-icon) {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 8rem;
+  white-space: normal;
+  font: var(--font-body-s);
+}
+.ui-datatable__empty .ui-table-empty-icon { color: var(--color-text-tertiary); font-size: var(--fs-title-1); }
+.ui-datatable td.ui-table-actions > .ant-space-horizontal {
+  flex-wrap: wrap;
+  gap: 4px 8px !important;
+  max-width: min(100%, 380px);
+  vertical-align: middle;
+}
+.ui-datatable td.ui-table-actions :is(.ant-btn-dangerous:not(.ant-btn-primary), .inventory-action--void):enabled {
+  color: var(--color-error);
+}
+.ui-datatable td.ui-table-actions :is(.ant-btn-dangerous:not(.ant-btn-primary), .inventory-action--void):enabled:hover {
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+}
+.ui-datatable td.ui-table-actions button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}

@@ -34,7 +34,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
     changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
   } = useOrderImport(!templateOnly);
   const mobile = useH5Viewport();
-  const { arrange } = useListViewColumns("ORDER_IMPORT_HISTORY", !mobile && !templateOnly);
+  const { arrange, view: listView } = useListViewColumns("ORDER_IMPORT_HISTORY", !mobile && !templateOnly);
   const columns: ColumnsType<ImportHistory> = [
     { title: "导入时间", dataIndex: "imported_at", render: (value: string) => formatDateTimeMinute(value) },
     { title: "文件", dataIndex: "file_name" },
@@ -160,7 +160,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
         <ErrorBanner error={historyError ? { message: historyError } : null} onRetry={historyUnavailable ? () => void refreshHistory() : undefined} retrying={historyLoading} />
         <DataTable<ImportHistory> className="settings-summary-records" h5Summary={["file_name", "imported_at", "status"]}
           size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
-          page={1} pageSize={10} total={history.length} onPageChange={() => undefined} emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : "暂无导入记录"} scroll={mobile ? { x: 820 } : undefined} columns={arrange(columns)} />
+          page={1} pageSize={listView?.page_size ?? 10} total={history.length} onPageChange={() => undefined} emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : "暂无导入记录"} scroll={mobile ? { x: 820 } : undefined} columns={arrange(columns)} />
       </div>
     </Card>
   );

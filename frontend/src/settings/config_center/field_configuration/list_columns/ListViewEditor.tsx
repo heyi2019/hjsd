@@ -6,6 +6,11 @@ import { PermissionButton, Select } from "../../../../shared/ui";
 
 const keywordScopes = ["LEDGER", "INVENTORY", "CUSTOMER", "COUNTERPARTY", "LEAD"];
 const timeScopes = [...keywordScopes, "INSTALLMENT", "CASHFLOW", "RPT_MONTHLY_PNL", "RPT_COMMISSION", "RPT_ORDER_PROFIT"];
+// 全量展示和按游标加载更多的列表不消费页大小。保存其他偏好时保留原有值。
+const unpagedScopes = new Set([
+  "REBATE_DETAIL", "FUND_POOLS", "USERS", "TEAMS", "GAME_TYPES", "CONFIG_POOLS",
+  "ORDER_TYPES", "OPTION_DICTIONARY", "AI_USAGE",
+]);
 const emptyView: ListViewSettings = { widths: {}, marks: {}, keywords: [] };
 
 export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave }: {
@@ -41,7 +46,7 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
   return <section className="ui-stack" aria-label="列表偏好">
     {error && <Alert type="error" message={error} />}
     <div className="list-columns__toolbar">
-      {!["REBATE_DETAIL", "FUND_POOLS"].includes(scope) && <label>每页条数
+      {!unpagedScopes.has(scope) && <label>每页条数
         <Select aria-label="每页条数" disabled={disabled} allowClear placeholder="原默认值" className="ui-control-width-120"
           value={draft.page_size ?? undefined} options={[10, 20, 50, 100].map((value) => ({ value, label: String(value) }))}
           onChange={(page_size) => setDraft({ ...draft, page_size })} /></label>}

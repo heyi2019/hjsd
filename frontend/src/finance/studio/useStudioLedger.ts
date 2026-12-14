@@ -11,7 +11,7 @@ import { useOptionSetResource } from "../../shared/lib/optionSets";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 import { useActiveReload } from "../../shared/reload/useActiveReload";
 
-export function useStudioLedger(periodState: PeriodState, active: boolean) {
+export function useStudioLedger(periodState: PeriodState, active: boolean, defaultSize = 10) {
   const [sortDesc, setSortDesc] = useState(true);
   const [summary, setSummary] = useState<{
     income: string;
@@ -33,7 +33,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean) {
   const from = periodState.period?.from ?? "";
   const to = periodState.period?.to ?? "";
   const filterKey = JSON.stringify([from, to, category, sortDesc]);
-  const { page, pageSize, onPageChange, setPaging } = useFilterPagination(filterKey);
+  const { page, pageSize, onPageChange, setPaging } = useFilterPagination(filterKey, defaultSize);
 
   // 筛选条件变化会重新触发 load；用请求序号丢弃过期响应，避免切类目/改日期后
   // 旧请求后到覆盖新结果（与 useLedgerList 同一范式）。

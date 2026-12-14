@@ -94,7 +94,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const canPrioritize = kind === "skin" && game.is_active &&
     can("artwork.use") && can("artwork.value.manage");
   const drafting = !!editing || !!name || !!aliases || !!hero || !!rarity || !!grade || !active;
-  const { arrange } = useListViewColumns("GAME_CATALOG", !mobile);
+  const { arrange, view: listView } = useListViewColumns("GAME_CATALOG", !mobile);
   const columns: ColumnsType<CatalogEntry> = [
     { key: "name", title: kind === "term" ? "标准词" : "名称", render: (_, row) => <Space wrap>
       <span>{row.name}</span>
@@ -173,7 +173,11 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         : <small>停用游戏或英雄后，所属资料暂停用于 AI。保存资料后可添加参考图{canPrioritize ? "，并设置皮肤品质和展示优先级" : ""}。</small>}
       <Input className={mobile ? undefined : "ui-filter-search"} prefix={mobile ? undefined : <SearchOutlined aria-hidden />} allowClear title={kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级"} placeholder={kind === "term" ? "搜索标准词或别名" : "搜名称、简称、英雄或属性"}
         value={query} onChange={e => setQuery(e.target.value)} />
-      <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={12} total={filtered.length} onPageChange={() => undefined} pagination={{ pageSize: 12, showSizeChanger: false }} emptyText="暂无匹配资料"
+      <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={listView?.page_size ?? 12} total={filtered.length} onPageChange={() => undefined} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
+        resetKey={mobile ? undefined : JSON.stringify([kind, query])}
+        emptyText={!mobile && query.trim() && !error ? <div>暂无匹配资料
+          <div><button type="button" className="ui-period-shortcut" onClick={() => setQuery("")}>清空搜索</button></div>
+        </div> : "暂无匹配资料"}
         columns={arrange(columns)} />
     </Space>
     </div>

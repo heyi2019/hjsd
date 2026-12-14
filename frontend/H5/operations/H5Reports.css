@@ -324,9 +324,11 @@
 .h5-reports .commission-detail-container {
   inset-inline-start: 0;
   width: 100cqi;
-  padding: var(--space-1);
-  border-color: var(--h5-line);
-  background: var(--h5-accent-soft);
+  margin-block: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
 }
 .h5-reports .commission-detail-table .h5-record > .h5-record__fields:first-child {

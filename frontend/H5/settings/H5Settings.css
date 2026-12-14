@@ -72,7 +72,7 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  & > .ant-card-body { padding: var(--space-3) 0 0; }
+  & > .ant-card-body { padding: var(--space-3) 0 0 !important; }
 }
 
 .h5-settings .h5-drilldown-page > .ant-input-affix-wrapper {

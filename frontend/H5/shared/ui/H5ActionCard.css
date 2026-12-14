@@ -60,7 +60,7 @@
    返点的类型与金额分属不同容器，保留它们原有的跨组对齐。 */
 @supports (grid-template-columns: subgrid) {
   @container (max-width: 520px) {
-    :root[data-h5-period] :is(.adaptive-business-modal:not(.compact-form-modal), .order-create-modal)
+    :root[data-h5-period] :is(.adaptive-business-modal:not(.compact-form-modal), .order-create-modal, .h5-action-card)
     .business-registration-form:not(.inventory-rebate-form) {
       &:has(> .ant-form-item > .ant-form-item-row > .ant-form-item-label),
       & :is(
@@ -76,7 +76,7 @@
           grid-template-columns: subgrid;
           & > .ant-form-item-row {
             grid-column: 1 / -1;
-            grid-template-columns: subgrid;
+            grid-template-columns: subgrid !important;
           }
         }
       }

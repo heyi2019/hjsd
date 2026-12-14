@@ -29,6 +29,7 @@
 
   & .business-registration-section__fields { row-gap: var(--space-3); }
   & .money-input .ant-input { text-align: right; font-variant-numeric: tabular-nums; }
+  & .money-input .ant-input:placeholder-shown { text-align: left; }
 
   & .desktop-form-dialog__hint {
     display: inline-flex;

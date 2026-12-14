@@ -94,13 +94,19 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user):
     return sorted(groups.values(), key=lambda row: row["profit"], reverse=dimension != "risk")
 
 
-def analysis_csv(session, dimension, rows):
+def analysis_csv(session, dimension: Dimension, rows, *, desktop_columns: bool = False):
     """固定维度的汇总表，只导出当前维度可见的统计项。"""
     from app.core.report_csv import report_csv
     from app.shared.game_references import game_reference_labels
 
-    headings = {"game": "游戏", "stock": "游戏", "age": "库龄", "channel": "渠道区服", "customer": "购买频次",
-                "risk": "亏损业务", "efficiency": "业务类型", "ranking": "订单负责人", "performance": "订单负责人"}
+    from app.settings.lists.scopes import ANALYSIS_SCOPES
+    from app.settings.lists.services.configs import get_config
+
+    scope = ANALYSIS_SCOPES[dimension]
+    if desktop_columns:
+        fields = [(col["key"], col["label"]) for col in get_config(session, scope.code)["columns"] if col["is_visible"]]
+    else:
+        fields = [(col.key, col.label) for col in scope.columns]
     labels = {}
     if dimension in ("game", "stock", "channel"):
         games, channels = game_reference_labels(session)
@@ -108,16 +114,11 @@ def analysis_csv(session, dimension, rows):
     if dimension in ("risk", "efficiency", "performance"):
         labels["kind" if dimension == "performance" else "name"] = dict(
             session.execute(select(OrderTypeDef.code, OrderTypeDef.name)).all())
-    fields = [("name", headings[dimension])]
-    if dimension == "performance":
-        fields.append(("kind", "业务类型"))
-    if dimension in ("age", "stock"):
-        fields.extend([("count", "在库数"), ("cost", "在库占用"), ("days", "平均库龄（天）"), ("overdue", "超过 30 天")])
-    else:
-        fields.extend([("count", "订单数"), ("income", "收入"), ("cost", "支出"), ("profit", "订单利润"),
-                       ("average", "单均利润"), ("losses", "亏损单数"),
-                       ("rate", "成本回报率（%）" if dimension == "efficiency" else "利润率（%）")])
-        if dimension == "efficiency":
-            fields.append(("days", "平均周期（天）"))
-    return report_csv({"items": rows}, columns=[(k, name, True) for k, name in fields],
-                      value_labels=labels, include_row_type=False)
+    # 界面合并的负责人和业务类型在 CSV 中分列，显隐和顺序跟随同一配置。
+    columns = []
+    for key, caption in fields:
+        if key == "name" and dimension == "performance":
+            columns.extend([("name", "订单负责人", True), ("kind", "业务类型", True)])
+        else:
+            columns.append((key, caption + "（%）" if key == "rate" else caption, True))
+    return report_csv({"items": rows}, columns=columns, value_labels=labels, include_row_type=False)

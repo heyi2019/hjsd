@@ -36,6 +36,35 @@ class ListScope:
     desktop_only: bool = False
 
 
+_INVENTORY_METRICS = (
+    ListColumn("count", "在库数"), ListColumn("cost", "在库占用"),
+    ListColumn("days", "平均库龄（天）"), ListColumn("overdue", "超过 30 天"),
+)
+_PROFIT_METRICS = (
+    ListColumn("count", "订单数"), ListColumn("income", "收入"), ListColumn("cost", "支出"),
+    ListColumn("profit", "订单利润"), ListColumn("average", "单均利润"), ListColumn("losses", "亏损单数"),
+)
+_MARGIN_METRICS = (*_PROFIT_METRICS, ListColumn("rate", "利润率"))
+_EFFICIENCY_METRICS = (*_PROFIT_METRICS, ListColumn("rate", "成本回报率"), ListColumn("days", "平均周期（天）"))
+
+# 分析表共享指标定义，各维度独立保存列偏好。
+ANALYSIS_SCOPES = {
+    dimension: ListScope(f"RPT_ANALYSIS_{dimension.upper()}", f"报表·{title}",
+                         (ListColumn("name", heading), *metrics), desktop_only=True)
+    for dimension, title, heading, metrics in (
+        ("customer", "客户分析", "购买频次", _MARGIN_METRICS),
+        ("game", "游戏分析", "游戏", _MARGIN_METRICS),
+        ("channel", "渠道分析", "渠道区服", _MARGIN_METRICS),
+        ("efficiency", "资金效率", "业务类型", _EFFICIENCY_METRICS),
+        ("stock", "库存分析", "游戏", _INVENTORY_METRICS),
+        ("age", "库龄分析", "库龄", _INVENTORY_METRICS),
+        ("risk", "风险分析", "亏损业务", _MARGIN_METRICS),
+        ("ranking", "人员排名", "订单负责人", _MARGIN_METRICS),
+        ("performance", "业绩明细", "负责人 / 业务", _MARGIN_METRICS),
+    )
+}
+
+
 LIST_SCOPES: tuple[ListScope, ...] = (
     ListScope(
         code="LEDGER",
@@ -251,6 +280,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("rate", "费率"),
         ),
     ),
+    *ANALYSIS_SCOPES.values(),
     ListScope(
         code="RPT_DAILY_PNL",
         label="报表·每日经营",
@@ -506,6 +536,7 @@ def report_scope(report_name: str) -> ListScope | None:
 
 
 __all__ = [
+    "ANALYSIS_SCOPES",
     "LIST_SCOPES",
     "REPORT_COLUMN_SCOPES",
     "SCOPE_MAP",

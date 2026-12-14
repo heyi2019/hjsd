@@ -5,7 +5,7 @@ import type { AnalysisDimension, AnalysisRow, BusinessPnlReport, CommissionRepor
 
 type ReportPeriodParams = { from?: string; to?: string };
 type ReportPageParams = { limit?: number; offset?: number; sort_desc?: boolean };
-export type ReportExportParams = ReportPeriodParams & { mine?: boolean; all_people?: boolean; user_id?: number; sort_desc?: boolean };
+export type ReportExportParams = ReportPeriodParams & { desktop_columns?: boolean; mine?: boolean; all_people?: boolean; user_id?: number; sort_desc?: boolean };
 
 function getFreshReport<T>(url: string, params?: ReportPeriodParams): Promise<T> {
   // 报表走共享 GET 缓存（SWR）：写操作会 clearApiCache，切回页面时缓存必已失效；

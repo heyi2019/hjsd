@@ -180,9 +180,10 @@ def export_analysis(
     user: CurrentUser = export_access,
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
+    desktop_columns: bool = False,
 ):
     rows = analysis_report(db, dimension, from_date, to_date, user)
-    csv_text = analysis_csv(db, dimension, rows)
+    csv_text = analysis_csv(db, dimension, rows, desktop_columns=desktop_columns)
     record_audit(db, action="REPORT_EXPORT", entity_type="report_export", entity_id=dimension,
                  actor=user.username, after={"report_name": dimension, "item_count": len(rows),
                                             "from": from_date and from_date.isoformat(),

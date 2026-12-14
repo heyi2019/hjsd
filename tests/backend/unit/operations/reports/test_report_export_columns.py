@@ -209,3 +209,27 @@ def test_report_csv_treats_formula_like_text_as_text_and_keeps_numbers():
     assert [restore_spreadsheet_csv_text(row[1]) for row in rows[1:]] == values
     assert all(row[2:] == ["-12.50", "-12.50"] for row in rows[1:])
     assert all(rows[index][1].startswith("'") for index in range(1, 7))
+
+
+def test_analysis_export_respects_desktop_columns_and_keeps_mobile_defaults(monkeypatch):
+    """每日之外的维度报表按 PC 列设置导出，移动端仍导出默认字段。"""
+    from app.operations.reports.analysis import analysis_csv
+    from app.settings.lists.services import configs
+
+    def configured_columns(_session, code):
+        assert code == "RPT_ANALYSIS_CUSTOMER"
+        return {"columns": [
+            {"key": "rate", "label": "利润率", "is_visible": True},
+            {"key": "profit", "label": "订单利润", "is_visible": False},
+            {"key": "name", "label": "购买频次", "is_visible": True},
+        ]}
+
+    monkeypatch.setattr(configs, "get_config", configured_columns)
+    rows = [{"name": "期内复购", "rate": "10.00", "profit": "120.00"}]
+    desktop = analysis_csv(None, "customer", rows, desktop_columns=True)
+    assert list(csv.reader(io.StringIO(desktop.lstrip("\ufeff")))) == [
+        ["利润率（%）", "购买频次"], ["10.00", "期内复购"],
+    ]
+    assert _header(analysis_csv(None, "customer", rows)) == [
+        "购买频次", "订单数", "收入", "支出", "订单利润", "单均利润", "亏损单数", "利润率（%）",
+    ]

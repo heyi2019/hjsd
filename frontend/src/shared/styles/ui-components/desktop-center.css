@@ -65,6 +65,10 @@
   border-bottom-color: var(--desk-line);
   padding-block: var(--desk-cell-padding-y);
 }
+/* antd-adapter 的单元格简写会覆盖普通表的纵向留白。台账、展开内容和弹层独立控制密度。 */
+.page-content--desktop .ui-datatable .ant-table-tbody > tr.ant-table-row > td.ant-table-cell:not(:where(.desktop-ledger *, .ant-table-expanded-row *, .ant-modal *, .ant-drawer *)) {
+  padding-block: var(--desk-cell-padding-y, var(--space-2-half)) !important;
+}
 .desktop-center .ui-datatable .ant-table-tbody .ant-tag {
   border-radius: 20px;
   border: none;

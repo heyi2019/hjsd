@@ -30,6 +30,7 @@ export function ReportExportButton({ name, params, filename }: { name: string; f
     const exportParams: ReportExportParams = {
       from,
       to,
+      ...(params?.desktop_columns ? { desktop_columns: true } : {}),
       ...(params?.mine ? { mine: true } : {}),
       ...(params?.all_people ? { all_people: true } : {}),
       ...(params?.user_id ? { user_id: params.user_id } : {}),

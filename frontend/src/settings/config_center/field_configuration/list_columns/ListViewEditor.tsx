@@ -46,7 +46,7 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
   return <section className="ui-stack" aria-label="列表偏好">
     {error && <Alert type="error" message={error} />}
     <div className="list-columns__toolbar">
-      {!unpagedScopes.has(scope) && <label>每页条数
+      {!scope.startsWith("RPT_ANALYSIS_") && !unpagedScopes.has(scope) && <label>每页条数
         <Select aria-label="每页条数" disabled={disabled} allowClear placeholder="原默认值" className="ui-control-width-120"
           value={draft.page_size ?? undefined} options={[10, 20, 50, 100].map((value) => ({ value, label: String(value) }))}
           onChange={(page_size) => setDraft({ ...draft, page_size })} /></label>}

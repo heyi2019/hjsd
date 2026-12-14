@@ -54,7 +54,14 @@ describe("工资发放", () => {
     expect(employeesApi.list).toHaveBeenLastCalledWith({ fresh: true });
     const employee = dialog.getByRole("combobox", { name: "员工" });
     await waitFor(() => expect(employee).toBeEnabled());
+    vi.mocked(employeesApi.list).mockResolvedValue([
+      { id: 8, username: "staff", display_name: "员工甲", is_active: true },
+      { id: 9, username: "left", display_name: "离职员工", is_active: false },
+    ]);
+    const calls = vi.mocked(employeesApi.list).mock.calls.length;
     await userEvent.click(employee);
+    await waitFor(() => expect(employeesApi.list).toHaveBeenNthCalledWith(calls + 1, { fresh: true }));
+    expect(screen.queryByTitle("离职员工")).toBeNull();
     await userEvent.click(await screen.findByTitle("员工甲"));
     expect(dialog.getByTitle("员工甲")).toBeVisible();
     expect(payrollApi.month).toHaveBeenCalledTimes(1);
@@ -329,12 +336,16 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-09-16", period_start: "2026-09-16", period_end: "2026-10-15", items: [], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
-    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "员工", is_active: true }]);
+    vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "历史员工", is_active: false }]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     // 历史期次切换是异步的，等期间切换与加载结束后按钮才可用。
     const button = await screen.findByRole("button", { name: "登记历史工资" });
     await waitFor(() => expect(button).toBeEnabled());
     expect(screen.getByText(/发放后才生成资金流水/)).toBeInTheDocument();
+    await userEvent.click(button);
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("combobox", { name: "员工" }));
+    expect(await screen.findByTitle("历史员工")).toBeVisible();
   });
 
   it("已发工资流水只显示锁定状态，不提供撤销", async () => {

@@ -11,6 +11,7 @@ import { payrollApi, type PayrollProject, type PayrollRow } from "../../shared/a
 import type { Pool, PoolBalance } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { EmployeeSelectControl } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
@@ -66,7 +67,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const request = useRecoverableQuery(true);
   const periodRequest = useRecoverableQuery(true);
   const actionSession = useRequestSession(`${month}:${action ?? "page"}:${target?.user_id ?? ""}`);
-  const { employees, activeEmployees, error: employeeError, loading: employeesLoading, reloadFresh } = useEmployeeOptions();
+  const { employees, activeEmployees, error: employeeError, loading: employeesLoading, settled: employeesSettled, reloadFresh } = useEmployeeOptions();
   const displayRows = useMemo<PayrollDisplayRow[]>(() => {
     if (!month || error) return rows;
     const present = new Set(rows.map(row => row.user_id));
@@ -342,7 +343,13 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       ) : <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>)}
       <BusinessRegistrationSection title="工资信息">
       {action === "item" && <>
-        {!target && <Form.Item name="user_id" label="员工" rules={[{ required: true }]}><Select showSearch loading={employeesLoading} disabled={employeesLoading || Boolean(employeeError) || write.pending} optionFilterProp="label" options={employees.map(item => ({ value: item.id, label: item.display_name || item.username }))} /></Form.Item>}
+        {!target && <Form.Item name="user_id" label="员工" rules={[{ required: true }]}>
+          {mobile || isHistorical
+            ? <Select showSearch loading={employeesLoading} disabled={employeesLoading || Boolean(employeeError) || write.pending}
+                optionFilterProp="label" options={employees.map(item => ({ value: item.id, label: item.display_name || item.username }))} />
+            : <EmployeeSelectControl employees={activeEmployees} loading={employeesLoading}
+                disabled={!employeesSettled || Boolean(employeeError) || write.pending} />}
+        </Form.Item>}
         <Form.Item name="project_id" label="工资项目" rules={[{ required: true }]}><Select options={projects.filter(item => item.active).map(item => ({ value: item.id, label: `${item.name}（${item.kind === "BONUS" ? "奖金" : "扣款"}）` }))} /></Form.Item>
       </>}
       {action === "payment" && <>

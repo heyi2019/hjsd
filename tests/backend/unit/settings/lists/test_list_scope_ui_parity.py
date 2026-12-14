@@ -67,6 +67,9 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     # 报表视图已从 ReportsPage.tsx 拆到 ./reports/*.tsx（壳文件只剩 Tab 与批量导出），
     # 列定义在各子文件里，映射必须落到子文件，否则这条守卫对 7 张报表形同不存在。
     "RPT_MONTHLY_PNL": "operations/reports/MonthlyPnlReport.tsx",
+    **{f"RPT_ANALYSIS_{dim.upper()}": "operations/reports/AnalysisReport.tsx" for dim in (
+        "game", "channel", "customer", "efficiency", "stock", "age", "risk", "ranking", "performance",
+    )},
     "RPT_DAILY_PNL": "operations/reports/DailyPnlReport.tsx",
     "RPT_BUSINESS_PNL": "operations/reports/BusinessPnlReport.tsx",
     "RPT_ORDER_PROFIT": "operations/reports/OrderProfitReport.tsx",
@@ -167,6 +170,17 @@ def panel_columns(scope: str) -> list[tuple[str, str | None]]:
     source = PANEL_SOURCES[scope]
     anchor_file, columns_file = source if isinstance(source, tuple) else (source, source)
     anchor_text = (_FRONTEND_SRC / anchor_file).read_text(encoding="utf-8")
+    if scope.startswith("RPT_ANALYSIS_"):
+        assert 'useListViewColumns(`RPT_ANALYSIS_${dimension.toUpperCase()}`, !mobile)' in anchor_text
+        dimension = scope.removeprefix("RPT_ANALYSIS_").lower()
+        description = re.search(rf'^  {dimension}: \["[^"]+", "([^"]+)", "[^"]+", (\w+Metrics)\]', anchor_text, re.M)
+        assert description, f"缺少报表维度 {dimension}"
+        heading, metrics = description.groups()
+        found = [("name", heading)]
+        for group in ([metrics] if metrics == "inventoryMetrics" else ["profitMetrics", metrics]):
+            body = _array_body(anchor_text, anchor_text.index(f"const {group} = [") + len(f"const {group} = "))
+            found.extend(re.findall(r'\["(\w+)", "([^"]+)"\]', body))
+        return found
     marker = f'useListViewColumns("{scope}"'
     anchor = anchor_text.find(marker)
     assert anchor >= 0, f"{anchor_file} 里没有 {marker}：作用域改名或面板换实现时要同步本测试"

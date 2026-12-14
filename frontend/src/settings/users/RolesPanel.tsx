@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Card, Checkbox, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { rolesApi, type ManagedRole } from "../../shared/api/roles.api";
@@ -19,7 +20,16 @@ const PERMISSION_GROUPS: { name: string; codes: readonly string[] }[] = [
   { name: "设置", codes: ["policy.manage", "field-definition.manage", "audit.read", "pool.manage", "order-type.manage", "option-set.manage"] },
 ];
 
+// 与表单共用可分配权限清单，新增但尚未分类的权限仍归入设置。
+const assignablePermissions = ALL_PERMISSIONS.filter(code => code !== "user.manage");
+const permissionGroups = PERMISSION_GROUPS.map(group => ({
+  name: group.name,
+  codes: assignablePermissions.filter(code =>
+    (PERMISSION_GROUPS.find(item => item.codes.includes(code))?.name ?? "设置") === group.name),
+}));
+
 export function RolesPanel() {
+  const mobile = useH5Viewport();
   const load = useCallback(() => rolesApi.list(), []);
   const { data, loading, error, reload } = useSettingsResource(load);
   useReferenceRefresh("employees", reload);
@@ -30,6 +40,8 @@ export function RolesPanel() {
   }, [reload]);
   const [form] = Form.useForm<{ name: string; permissions: string[] }>();
   const permissions = Form.useWatch("permissions", form) ?? [];
+  const selected = new Set(permissions);
+  const selectedCount = assignablePermissions.filter(code => selected.has(code)).length;
   const warnings: string[] = [];
   if (permissions.includes("artwork.value.manage") && !permissions.includes("artwork.use")) warnings.push("维护皮肤价值还需要使用 AI作图权限。");
   if (permissions.some(code => ["artwork.configure", "artwork.usage.read"].includes(code)) && !permissions.includes("option-set.manage")) warnings.push("作图配置和用量位于 AI 配置中，进入该设置还需要选项集管理权限。");
@@ -80,9 +92,31 @@ export function RolesPanel() {
         <div className="roles-editor-fields"><Form.Item label="角色名称" name="name" rules={[{ required: true, whitespace: true, message: "请输入角色名称" }]}><Input maxLength={128} /></Form.Item>
         <Form.Item label="复制已有角色权限" hidden={Boolean(editing)}><Select aria-label="复制已有角色权限" allowClear value={copySource} placeholder="留空从空白开始" options={(data ?? []).map((r) => ({ value: r.code, label: roleName(r) }))} onChange={(code) => { setCopySource(code); form.setFieldValue("permissions", (data?.find((r) => r.code === code)?.permissions ?? []).filter((permission) => permission !== "user.manage")); }} /></Form.Item>
         </div>
-        <Form.Item label="权限" name="permissions" extra="用户与角色管理仅系统管理员可操作。"><Checkbox.Group className="roles-permission-groups">{PERMISSION_GROUPS.map((group) => <div className="roles-permission-group" role="group" aria-label={group.name} key={group.name}><span className="roles-permission-group__title">{group.name}</span><div className="roles-permission-group__items">{ALL_PERMISSIONS.filter((code) => code !== "user.manage" && (group.codes.includes(code) || (group.name === "设置" && !PERMISSION_GROUPS.some((item) => item.codes.includes(code))))).map((code) => <Checkbox key={code} value={code}>{PERMISSION_LABEL[code] ?? code}</Checkbox>)}</div></div>)}</Checkbox.Group></Form.Item>
+        <Form.Item label="权限" name="permissions" extra="用户与角色管理仅系统管理员可操作。">
+          <Checkbox.Group className="roles-permission-groups">
+            {permissionGroups.map(({ name, codes }) => (
+              <div className="roles-permission-group" role="group" aria-label={name} key={name}>
+                <span className="roles-permission-group__title">
+                  {name}
+                  {!mobile && <span className="roles-permission-group__count">
+                    {codes.filter(code => selected.has(code)).length}/{codes.length}
+                  </span>}
+                </span>
+                <div className="roles-permission-group__items">
+                  {codes.map(code => <Checkbox key={code} value={code}>{PERMISSION_LABEL[code] ?? code}</Checkbox>)}
+                </div>
+              </div>
+            ))}
+          </Checkbox.Group>
+        </Form.Item>
         {warnings.map((warning) => <Alert key={warning} type="warning" showIcon message={warning} />)}
-        <Space><PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={action.pending} disabled={loading || Boolean(error)}>保存</PermissionButton><PermissionButton permission="user.manage" disabled={action.pending} onClick={() => { setOpen(false); form.resetFields(); action.clearError(); }}>取消</PermissionButton></Space>
+        <Space className={mobile ? undefined : "roles-editor-actions"}>
+          {!mobile && <span className="roles-permission-total" role="status" aria-atomic="true">
+            已选择 <strong>{selectedCount}/{assignablePermissions.length}</strong> 项权限
+          </span>}
+          <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={action.pending} disabled={loading || Boolean(error)}>保存</PermissionButton>
+          <PermissionButton permission="user.manage" disabled={action.pending} onClick={() => { setOpen(false); form.resetFields(); action.clearError(); }}>取消</PermissionButton>
+        </Space>
       </Form>
     </section>}
   </Card>;

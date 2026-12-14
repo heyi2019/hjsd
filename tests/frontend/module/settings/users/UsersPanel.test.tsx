@@ -112,14 +112,19 @@ describe("UsersPanel：用户管理动作", () => {
     for (const name of ["编辑", "停用", "删除"]) expect(screen.getByRole("button", { name })).toBeDisabled();
   });
   it("可以复制已有角色并保存新角色的权限", async () => {
-    vi.mocked(client.api).get.mockResolvedValue({ data: [{ code: "OPERATOR", name: "OPERATOR", permissions: ["customer.read"], system: true }] });
+    vi.mocked(client.api).get.mockResolvedValue({ data: [{ code: "OPERATOR", name: "OPERATOR", permissions: ["customer.read", "user.manage"], system: true }] });
     renderLight(<RolesPanel />, { user: "admin" });
     await screen.findByText("业务经办人");
     expect(screen.queryByRole("button", { name: "复制" })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "新增" }));
     const dialog = screen.getByRole("region", { name: "新增角色" });
+    const count = within(dialog).getByRole("status");
+    expect(count).toHaveTextContent("已选择 0/35 项权限");
+    expect(within(dialog).getAllByRole("checkbox")).toHaveLength(35);
     await ui.click(within(dialog).getByRole("combobox", { name: "复制已有角色权限" }));
     await ui.click(await screen.findByText("业务经办人", { selector: ".ant-select-item-option-content" }));
+    expect(count).toHaveTextContent("已选择 1/35 项权限");
+    expect(within(dialog).getByRole("group", { name: "客户中心" })).toHaveTextContent("1/11");
     await ui.type(within(dialog).getByLabelText("角色名称"), "客户专员");
     await ui.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/roles", { name: "客户专员", permissions: ["customer.read"] }));
@@ -200,10 +205,17 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "编辑" }));
     const editor = within(screen.getByRole("region", { name: "编辑角色" }));
+    const count = editor.getByRole("status");
+    expect(count).toHaveTextContent("已选择 2/35 项权限");
+    expect(editor.getByRole("group", { name: "资金中心" })).toHaveTextContent("1/8");
     expect(editor.getByRole("checkbox", { name: "查看客户" })).toBeChecked();
     expect(editor.getByRole("checkbox", { name: "查看资金" })).toBeChecked();
     await ui.click(editor.getByRole("checkbox", { name: "查看客户" }));
+    expect(count).toHaveTextContent("已选择 1/35 项权限");
+    expect(editor.getByRole("group", { name: "客户中心" })).toHaveTextContent("0/11");
     await ui.click(editor.getByRole("checkbox", { name: "查看报表" }));
+    expect(count).toHaveTextContent("已选择 2/35 项权限");
+    expect(editor.getByRole("group", { name: "经营中心" })).toHaveTextContent("1/2");
     await ui.click(editor.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).put).toHaveBeenCalledWith("/roles/CUSTOM_EDIT", { name: "现有角色", permissions: expect.arrayContaining(["finance.read", "report.read"]) }));
     const payload = vi.mocked(client.api).put.mock.calls[0][1] as { permissions: string[] };

@@ -1,7 +1,7 @@
 import { activePoolList, currentActiveEmployeeId } from "@/shared/lib/referenceOptions";
 import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号售出：回收 / 提号 / 代挂账号从库存中心售出，按货源类型映射订单类型与买家角色。 */
-import { Form } from "antd";
+import { Alert, Form } from "antd";
 import dayjs from "dayjs";
 import { useCallback, useEffect, useId, useState } from "react";
 import { employeesApi } from "../../../shared/api/org.api";
@@ -13,7 +13,8 @@ import { currentDevUser, normalizeError } from "../../../shared/api/client";
 import { useSession } from "../../../shared/state/session";
 import { BusinessRegistrationModal, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
+import { isConditionActive, useConditionValues } from "../../../shared/forms/configurable-field/rules";
+import { FieldConfigScope, useFieldConfig } from "../../../shared/forms/configurable-field/context";
 import { buildCustomerDraft } from "../forms/customerDraft";
 import { CustomerSection } from "../forms/CustomerSection";
 import { ParticipantChoice, useParticipantChoice } from "../../../shared/forms/ParticipantChoice";
@@ -40,6 +41,16 @@ const SALE_SCOPE_BY_INVENTORY_TYPE: Record<string, string> = {
 /** 买家角色：代挂（CONSIGNMENT）为委托方 CONSIGNOR，其余（回收/提号）为买家 BUYER。 */
 function buyerRoleOf(inventoryType: string | null | undefined): "BUYER" | "CONSIGNOR" {
   return inventoryType === "CONSIGNMENT" ? "CONSIGNOR" : "BUYER";
+}
+
+function SaleCustomerNotice({ consignment }: { consignment: boolean }) {
+  const config = useFieldConfig();
+  const link = config.sale_customer_link;
+  const values = useConditionValues(config, "sale_customer_link");
+  if (!link?.is_active || link.is_custom || !(link.required || isConditionActive(link.required_when, values))) return null;
+  return <Alert type="info" showIcon message={consignment
+    ? "售出前须关联委托方。订单已关联委托方时无需重复选择。"
+    : "售出前须关联买家。订单已关联买家时无需重复选择。"} />;
 }
 
 interface InventorySaleModalProps {
@@ -237,6 +248,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
         </>
       )}
     >
+      <SaleCustomerNotice consignment={isConsignment} />
       <CustomerSection key={accountKey} createPermission="customer.create" title={buyerInfoTitle} customerOptional onPartyInteraction={choice.clear} />
       <DeliveryInfoSection showIntermediary employees={employees} showSaleOperator active={open} />
       <SaleFinanceCard

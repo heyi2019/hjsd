@@ -59,6 +59,8 @@ class OrderFormField(Base, AuditMixin):
     required: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=sa.false()
     )
+    # 字段输入限制，未配置时沿用默认校验。
+    input_rules: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     # 条件必填：{"field": 依赖字段键, "op": "eq|ne|filled", "values": [触发值]}
     # 与 required 互斥（required=True 时忽略并清空）；为空即纯选填。
     required_when: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -103,5 +105,6 @@ class OrderFormSectionLabel(Base, AuditMixin):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     order_type_code: Mapped[str] = mapped_column(String(16), nullable=False)
+    layout: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     section_key: Mapped[str] = mapped_column(String(32), nullable=False)
     label: Mapped[str] = mapped_column(String(128), nullable=False)

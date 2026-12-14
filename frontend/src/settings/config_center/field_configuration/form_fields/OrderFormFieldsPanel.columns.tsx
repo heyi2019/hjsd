@@ -57,7 +57,7 @@ export function buildOrderFormFieldColumns(params: {
       render: (value: OrderFormField["section"]) => orderedSectionOptions.find((item) => item.value === value)?.label ?? "其他补充信息",
     },
     { title: "排序", dataIndex: "sort_order", width: 72 },
-    { title: "类型", dataIndex: "field_type", render: (v: string, row) => isManagedOptionField(activeType, row.field_key) ? "联动选择" : configurableLabel("FIELD_TYPE", v, FIELD_TYPE_LABEL) },
+    { title: "类型", dataIndex: "field_type", render: (v: string, row) => !row.is_custom && row.field_key === "business_proof_images" ? "凭证图片" : !row.is_custom && row.field_key === "sale_customer_link" ? "关联检查" : isManagedOptionField(activeType, row.field_key) ? "联动选择" : configurableLabel("FIELD_TYPE", v, FIELD_TYPE_LABEL) },
     { title: "资金流向性质", dataIndex: "flow_direction", render: (value: OrderFormField["flow_direction"]) => FLOW_DIRECTION_OPTIONS.find((item) => item.value === value)?.label ?? "-" },
     {
       title: "必填",
@@ -78,11 +78,18 @@ export function buildOrderFormFieldColumns(params: {
           </PermissionGate>
           {row.required_when ? (
             <Typography.Text type="secondary" aria-label={`条件_${row.field_key}`}>
-              条件必填：{describeCondition(
+              {row.required_when.hide_when_unmet ? "满足时显示并必填：" : row.required_when.readonly_when_unmet ? "满足时可编辑并必填：" : "条件必填："}{describeCondition(
                 rows.find((item) => item.field_key === row.required_when?.field)?.label ?? row.required_when.field,
                 row.required_when,
                 conditionOptions(row.required_when.field),
               )}
+              {row.required_when.second && <>
+                {row.required_when.join === "any" ? " 或 " : " 且 "}
+                {describeCondition(
+                  rows.find((item) => item.field_key === row.required_when?.second?.field)?.label ?? row.required_when.second.field,
+                  row.required_when.second, conditionOptions(row.required_when.second.field),
+                )}
+              </>}
             </Typography.Text>
           ) : null}
         </Space>

@@ -1,6 +1,6 @@
 import { api } from "../client";
 import { notifyReferenceDataChanged } from "../../state/referenceDataEvents";
-import type { FormScope, OrderFormField } from "../types/forms";
+import type { FormScope, OrderFormField, SectionLayout } from "../types/forms";
 
 function fieldsChanged<T>(value: T): T {
   notifyReferenceDataChanged("formFields");
@@ -30,6 +30,10 @@ export const orderFormFieldsApi = {
       .then((r) => fieldsChanged(r.data)),
   remove: (id: number) => api.delete(`/order-form-fields/${id}`).then(fieldsChanged),
   /** 拉取某业务类型的板块标题覆盖映射（section_key -> 显示标题）。 */
+  listSectionLayouts: (orderTypeCode: string) =>
+    api.get<Record<string, SectionLayout>>("/order-form-fields/section-layouts", {
+      params: { order_type_code: orderTypeCode },
+    }).then((r) => r.data),
   listSectionLabels: (orderTypeCode: string) =>
     api
       .get<Record<string, string>>("/order-form-fields/section-labels", {
@@ -37,11 +41,11 @@ export const orderFormFieldsApi = {
       })
       .then((r) => r.data),
   /** 保存某业务类型的板块标题覆盖映射（section_key -> 显示标题；空串=恢复默认）。 */
-  saveSectionLabels: (payload: { order_type_code: string; labels: Record<string, string> }) =>
+  saveSectionLabels: (payload: { order_type_code: string; labels: Record<string, string>; layouts?: Record<string, SectionLayout> }) =>
     api
       .put<Record<string, string>>("/order-form-fields/section-labels", payload)
       .then((r) => sectionsChanged(r.data)),
-  renameSection: (payload: { order_type_code: string; from_key: string; to_key: string; label: string }) =>
+  renameSection: (payload: { order_type_code: string; from_key: string; to_key: string; label: string; layout?: SectionLayout }) =>
     api
       .post<Record<string, string>>("/order-form-fields/section-labels/rename", payload)
       .then((r) => sectionsChanged(fieldsChanged(r.data))),

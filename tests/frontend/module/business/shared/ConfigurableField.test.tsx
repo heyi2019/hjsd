@@ -174,6 +174,112 @@ describe("CustomFormField", () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
   });
 
+  it("建单板块按顺位移动且不重复，折叠的必填项出错自动展开", async () => {
+    const config = {
+      first: makeField({ id: 71, field_key: "first", label: "首项", section: "EXTRA", is_custom: true, required: true, input_rules: { column_span: 2 } }),
+      last: makeField({ id: 72, field_key: "last", label: "末项", section: "FINANCE", is_custom: true }),
+    };
+    const layouts = { FINANCE: { columns: 2, position: 2, collapsed: false }, EXTRA: { columns: 3, position: 1, collapsed: true } };
+    renderLight(<Form><FieldConfigContext.Provider value={config}><CustomFieldSectionsProvider layouts={layouts}>
+      <CustomFieldSection section="FINANCE" /><CustomFieldSection section="EXTRA" />
+      <CustomFieldSections excludeSections={["FINANCE", "EXTRA"]} />
+      <button type="submit">提交</button>
+    </CustomFieldSectionsProvider></FieldConfigContext.Provider></Form>);
+    const first = screen.getByLabelText("首项");
+    expect(first.compareDocumentPosition(screen.getByLabelText("末项")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(first.closest(".ant-form-item")).toHaveClass("custom-field-span-2");
+    const section = first.closest("section");
+    expect(section).toHaveAttribute("data-columns", "3");
+    expect(section).toHaveAttribute("data-collapsed", "true");
+    await ui.click(screen.getByText("提交"));
+    await waitFor(() => expect(section).not.toHaveAttribute("data-collapsed"));
+    expect(screen.getByText("首项必填")).toBeInTheDocument();
+  });
+
+  it("建单组合条件控制带入文本，手动清空后不再同步", async () => {
+    const source = makeField({ field_key: "origin", label: "来源文本", field_type: "TEXT", is_custom: true });
+    const target = makeField({ field_key: "memo", label: "带入文本", field_type: "TEXT", is_custom: true, required: false,
+      input_rules: { copy_from: "origin", max_length: 2 },
+      required_when: { field: "origin", op: "filled", join: "all", second: { field: "switcher", op: "filled" }, hide_when_unmet: true } });
+    const config = { origin: source, memo: target };
+    renderLight(<Form><FieldConfigContext.Provider value={config}><CustomFieldSectionsProvider>
+      <Form.Item name="switcher" label="开关"><Input /></Form.Item>
+      <CustomFormField def={source} /><CustomFormField def={target} />
+      <button type="submit">保存</button>
+    </CustomFieldSectionsProvider></FieldConfigContext.Provider></Form>);
+    const origin = screen.getByLabelText("来源文本");
+    await ui.type(origin, "甲");
+    expect(screen.queryByLabelText("带入文本")).toBeNull();
+    await ui.type(screen.getByLabelText("开关"), "启用");
+    const memo = await screen.findByLabelText("带入文本");
+    await waitFor(() => expect(memo).toHaveValue("甲"));
+    await ui.type(origin, "乙丙");
+    expect(memo).toHaveValue("甲乙丙");
+    await ui.click(screen.getByText("保存"));
+    expect(await screen.findByText("带入文本最多填写 2 个字符")).toBeInTheDocument();
+    const toggle = screen.getByLabelText("开关");
+    await ui.clear(toggle);
+    await ui.clear(origin);
+    await ui.type(origin, "丁");
+    await ui.type(toggle, "开");
+    const restored = await screen.findByLabelText("带入文本");
+    await waitFor(() => expect(restored).toHaveValue("丁"));
+    await ui.clear(restored);
+    await ui.clear(toggle);
+    await ui.type(origin, "戊");
+    await ui.type(toggle, "开");
+    expect(await screen.findByLabelText("带入文本")).toHaveValue("");
+    const values = { form_extra: { origin: "甲", memo: "备注" } };
+    expect(splitFormExtra(values, config).orderFormExtra).not.toHaveProperty("memo");
+    target.required_when!.join = "any";
+    expect(splitFormExtra(values, config).orderFormExtra.memo).toBe("备注");
+  });
+
+  it("建单数字条件只读时不提交，启用后显示提示并校验上下限", async () => {
+    const score = makeField({ field_key: "score", label: "评分", field_type: "NUMBER", is_custom: true, required: false,
+      input_rules: { hint: "请打分", minimum: 0, maximum: 10 },
+      required_when: { field: "source", op: "filled", readonly_when_unmet: true } });
+    const submit = vi.fn();
+    renderLight(<Form onFinish={submit}><FieldConfigContext.Provider value={{ score }}><CustomFieldSectionsProvider>
+      <Form.Item name="source" label="来源"><Input /></Form.Item>
+      <CustomFormField def={score} />
+      <button type="submit">保存</button>
+    </CustomFieldSectionsProvider></FieldConfigContext.Provider></Form>);
+    const input = screen.getByLabelText("评分");
+    expect(input).toBeDisabled();
+    await ui.type(screen.getByLabelText("来源"), "其他");
+    expect(input).toBeEnabled();
+    expect(screen.getByText("请打分")).toBeInTheDocument();
+    await ui.type(input, "11");
+    await ui.click(screen.getByText("保存"));
+    expect(await screen.findByText("评分不能大于 10")).toBeInTheDocument();
+    expect(submit).not.toHaveBeenCalled();
+    await ui.clear(screen.getByLabelText("来源"));
+    await ui.click(screen.getByText("保存"));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(splitFormExtra(submit.mock.calls[0][0], { score }).orderFormExtra).not.toHaveProperty("score");
+  });
+
+  it("建单条件隐藏字段切换后不提交账号和订单残留值", async () => {
+    const details = makeField({ field_key: "details", label: "补充说明", is_custom: true, required: false,
+      required_when: { field: "source", op: "filled", hide_when_unmet: true } });
+    const config = { details, account_note: { ...details, field_key: "account_note", section: "ACCOUNT_PRODUCT" } };
+    renderLight(<Form><FieldConfigContext.Provider value={config}><CustomFieldSectionsProvider>
+      <Form.Item name="source" label="来源"><Input /></Form.Item>
+      <CustomFormField def={details} />
+    </CustomFieldSectionsProvider></FieldConfigContext.Provider></Form>);
+    expect(screen.queryByLabelText("补充说明")).toBeNull();
+    await ui.type(screen.getByLabelText("来源"), "其他");
+    await ui.type(await screen.findByLabelText("补充说明"), "旧值");
+    await ui.clear(screen.getByLabelText("来源"));
+    expect(screen.queryByLabelText("补充说明")).toBeNull();
+    const form_extra = { details: "旧值", account_note: "默认值" };
+    expect(splitFormExtra({ form_extra }, config)).toMatchObject({ accountExtraValues: {}, orderFormExtra: {} });
+    expect(splitFormExtra({ form_extra }, config).orderFormExtra).not.toHaveProperty("details");
+    expect(splitFormExtra({ form_extra }, config).accountExtraValues).not.toHaveProperty("account_note");
+    expect(splitFormExtra({ source: "其他", form_extra }, config).orderFormExtra.details).toBe("旧值");
+  });
+
   it("TEXT 字段值归集到 form_extra.<field_key>", async () => {
     const def = makeField({ field_key: "vip_tag", label: "VIP标签", field_type: "TEXT", required: false });
     let captured: Record<string, unknown> | null = null;

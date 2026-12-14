@@ -40,7 +40,7 @@ def set_order_form_field_active(
         _reject_if_dependent(session, definition, action="停用")
     # 重新启用时校验条件必填依赖仍生效：字段停用期间其依赖字段可能已被停用/删除，
     # 此时直接启用会留下悬空依赖（条件永不命中），故启用前先确认。
-    if active and not definition.is_active and definition.required_when:
+    if active and not definition.is_active and (definition.required_when or definition.input_rules):
         _assert_dependency_active(session, definition)
     before = definition.is_active
     definition.is_active = active

@@ -1,5 +1,6 @@
 import { buildCustomerDraft } from "../../forms/customerDraft";
 import { today } from "../../../../shared/lib/format";
+import { isConditionActive } from "../../../../shared/forms/configurable-field/rules";
 import type { FieldConfigMap } from "../../../../shared/forms/configurable-field/context";
 import { optionHasBehavior } from "../../../../shared/lib/optionSets";
 import type { BusinessOrderType } from "../../../../shared/api/types/orders";
@@ -23,6 +24,9 @@ export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, 
     order_type: orderType,
     trade_date: businessDate,
     account_snapshot: buildAccountSnapshot(values, accountExtraValues),
+    ...(config.business_proof_images?.is_active && !config.business_proof_images.is_custom
+      && Array.isArray(values.business_proof_images) && values.business_proof_images.length
+      ? { business_proof_images: values.business_proof_images as string[] } : {}),
     confirm_repurchase: false,
     note: buildOrderNote(values, { isRecovery, isTh, isDg }),
     customer_input: customer,
@@ -38,6 +42,16 @@ export function buildCreateOrderPayload(values: Values, config: FieldConfigMap, 
 /** 账号自定义字段（ACCOUNT_PRODUCT）归集到 account_snapshot，其余留在订单 form_extra。 */
 export function splitFormExtra(values: Values, config: FieldConfigMap) {
   const formExtra = (values.form_extra as Record<string, unknown> | undefined) ?? {};
+  // 表单会保留已卸载控件的草稿，隐藏后不能把旧值或默认值写入账号或订单。
+  const visibleEntries = Object.entries(formExtra).filter(([key]) => {
+    const condition = config[key]?.required_when;
+    if (!config[key]?.is_custom || !(condition?.hide_when_unmet || condition?.readonly_when_unmet)) return true;
+    const dependencies: Values = {};
+    for (const { field } of condition.second ? [condition, condition.second] : [condition]) {
+      dependencies[field] = values[field] === undefined ? formExtra[field] : values[field];
+    }
+    return isConditionActive(condition, dependencies);
+  });
   const hasValue = (value: unknown) => value !== undefined
     && value !== null
     && value !== ""
@@ -48,10 +62,10 @@ export function splitFormExtra(values: Values, config: FieldConfigMap) {
       .map((field) => field.field_key),
   );
   const accountExtraValues = Object.fromEntries(
-    Object.entries(formExtra).filter(([key, value]) => accountExtraKeys.has(key) && hasValue(value)),
+    visibleEntries.filter(([key, value]) => accountExtraKeys.has(key) && hasValue(value)),
   );
   const orderFormExtra = Object.fromEntries(
-    Object.entries(formExtra).filter(([key, value]) => !accountExtraKeys.has(key) && hasValue(value)),
+    visibleEntries.filter(([key, value]) => !accountExtraKeys.has(key) && hasValue(value)),
   );
   for (const key of ["business_responsible_ids", "delivery_responsible_ids"]) {
     const responsibleIds = Array.isArray(values[key])

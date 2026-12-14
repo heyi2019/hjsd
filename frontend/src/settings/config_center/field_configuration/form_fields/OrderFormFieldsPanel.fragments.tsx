@@ -1,4 +1,16 @@
 /** OrderFormFieldsPanel 的共享常量 / 类型 / 纯函数（拆分自面板主组件）。 */
+export function operationPresets(scope: string): Array<{ key: string; label: string }> {
+  if (["HS", "TH", "DG"].includes(scope)) return [{ key: "business_proof_images", label: "业务凭证" }];
+  if (["SALEREC", "SALETH", "SALEDG"].includes(scope)) {
+    return [{ key: "sale_customer_link", label: scope === "SALEDG" ? "关联委托方" : "关联买家" }];
+  }
+  if (scope === "INSTDELIVER") return [
+    { key: "bound_phone", label: "换绑手机号" },
+    { key: "bound_phone_owner", label: "手机号绑定人" },
+  ];
+  return [];
+}
+
 export const OPTION_FIELD_TYPES = ["SELECT", "MULTI_SELECT"];
 // 这些字段的选项来自业务主数据或运行时上下文，不允许在字段配置里手工维护。
 const MANAGED_OPTION_FIELD_KEYS = [
@@ -46,6 +58,7 @@ export const ORDER_SCOPE_OPTIONS = [
 export const ORDER_SCOPE_CODES = new Set(ORDER_SCOPE_OPTIONS.map((item) => item.value));
 export const DEFAULT_SECTION_ORDER = FIELD_SECTION_OPTIONS.map((item) => item.value);
 export type SectionManagementRow = {
+  layout?: import("../../../../shared/api/types/forms").SectionLayout;
   value: string;
   label: string;
   count: number;
@@ -60,13 +73,13 @@ export const describeCondition = (fieldLabel: string, cond: { op: string; values
 };
 
 /** 校验后端规范化的 options 字段。 */
-export const normalizeOptionItems = (raw: unknown, allowEmptyValue = false): Array<{ value: string; label: string; disabled?: boolean }> => {
+export const normalizeOptionItems = (raw: unknown, allowEmptyValue = false): Array<{ value: string; label: string; disabled?: boolean; is_default?: boolean }> => {
   if (!Array.isArray(raw)) return [];
   return raw.map((item) => {
     if (!item || typeof item !== "object") {
       throw new Error("选项必须使用 value/label 对象");
     }
-    const option = item as { value?: unknown; label?: unknown; disabled?: unknown };
+    const option = item as { value?: unknown; label?: unknown; disabled?: unknown; is_default?: unknown };
     if (typeof option.value !== "string" || typeof option.label !== "string") {
       throw new Error("选项必须使用 value/label 对象");
     }
@@ -75,7 +88,7 @@ export const normalizeOptionItems = (raw: unknown, allowEmptyValue = false): Arr
     if ((!value && !allowEmptyValue) || !label) {
       throw new Error("选项名称不能为空");
     }
-    return { value, label, ...(typeof option.disabled === "boolean" ? { disabled: option.disabled } : {}) };
+    return { value, label, ...(option.is_default === true ? { is_default: true } : {}), ...(typeof option.disabled === "boolean" ? { disabled: option.disabled } : {}) };
   });
 };
 

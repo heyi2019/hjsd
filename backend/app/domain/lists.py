@@ -59,4 +59,12 @@ class ListCustomColumn(Base, AuditMixin):
     value_labels: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
-__all__ = ["ListColumnConfig", "ListCustomColumn"]
+class ListViewPreference(Base, AuditMixin):
+    """按列表保存查询默认值和显示规则，与列顺序独立更新。"""
+
+    __tablename__ = "list_view_preferences"
+    scope: Mapped[str] = mapped_column(String(32), primary_key=True)
+    settings: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
+__all__ = ["ListColumnConfig", "ListCustomColumn", "ListViewPreference"]

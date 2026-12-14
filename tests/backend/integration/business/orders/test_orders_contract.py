@@ -9,6 +9,10 @@ from __future__ import annotations
 
 from _order_contract_test_data import _order
 
+import base64
+from io import BytesIO
+
+from PIL import Image
 from datetime import date, datetime
 from decimal import Decimal
 import importlib
@@ -32,6 +36,41 @@ from app.business.orders.event_processing.events import post_event
 from app.business.orders.router_outputs.list_payload import order_list_payload
 
 D = date(2026, 10, 4)
+
+
+@pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
+def test_creation_proof_required_and_download(seeded_client, seeded_db, headers, order_type, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.settings.attachments.service._storage_root", lambda: tmp_path)
+    field = seeded_client.post("/api/order-form-fields", headers=headers, json={
+        "order_type_code": order_type, "field_key": "business_proof_images", "label": "业务凭证", "required": True,
+    })
+    assert field.status_code in (200, 201), field.text
+    assert not field.json()["is_custom"]
+    payload = {"order_type": order_type, "trade_date": D.isoformat(),
+               "account_snapshot": {"game_account": f"proof-{order_type}"}}
+
+    def submit(**extra):
+        return seeded_client.post("/api/orders", json={**payload, **extra},
+                                  headers={**headers, "Idempotency-Key": uuid4().hex})
+
+    missing = submit(form_extra={"business_proof_images": "fake"})
+    assert missing.status_code == 422 and "业务凭证" in missing.text
+    image = BytesIO()
+    Image.new("RGB", (2, 2)).save(image, "PNG")
+    encoded = "data:image/png;base64," + base64.b64encode(image.getvalue()).decode()
+    assert submit(business_proof_images=[encoded] * 4).status_code == 422
+    # seeded_client 复用会话，模拟生产 get_db 在请求失败时的回滚。
+    failed = seeded_db.begin_nested()
+    assert submit(business_proof_images=[encoded, "ZmFrZQ=="]).status_code == 422
+    failed.rollback()
+    assert not list(tmp_path.iterdir())
+    created = submit(business_proof_images=[encoded])
+    assert created.status_code == 201, created.text
+    files = seeded_client.get("/api/attachments", headers=headers, params={
+        "entity_type": "order", "entity_id": created.json()["order_no"],
+    }).json()["items"]
+    assert len(files) == 1 and files[0]["content_type"] == "image/png"
+    assert seeded_client.get(f"/api/attachments/{files[0]['id']}/download", headers=headers).content == image.getvalue()
 
 
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])

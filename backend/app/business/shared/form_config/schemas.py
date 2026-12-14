@@ -25,7 +25,7 @@ class FieldOption(BaseModel):
         return data
 
 
-class RequiredWhen(BaseModel):
+class FieldCondition(BaseModel):
     """条件必填条件：依赖同作用域内某个字段的取值。
 
     - op=eq：依赖字段值属于 values 任一 → 必填；
@@ -38,6 +38,40 @@ class RequiredWhen(BaseModel):
     field: str = Field(min_length=1, max_length=64)
     op: str = Field(default="eq", pattern="^(eq|ne|filled)$")
     values: list[str] | None = None
+
+
+class RequiredWhen(FieldCondition):
+    second: FieldCondition | None = None
+    join: Literal["all", "any"] = "all"
+    hide_when_unmet: bool = False
+    readonly_when_unmet: bool = False
+
+    @model_serializer(mode="wrap")
+    def serialize_condition(self, handler):
+        data = handler(self)
+        if self.second is None:
+            data.pop("second", None)
+            data.pop("join", None)
+        if not self.readonly_when_unmet:
+            data.pop("readonly_when_unmet", None)
+        if not self.hide_when_unmet:
+            data.pop("hide_when_unmet", None)
+        return data
+
+
+class InputRules(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
+    confirm_on_create: bool | None = Field(default=None, strict=True)
+    column_span: int | None = Field(default=None, strict=True, ge=1, le=4)
+    max_length: int | None = Field(default=None, strict=True, gt=0)
+    copy_from: str | None = Field(default=None, min_length=1, max_length=64)
+    hint: str | None = Field(default=None, max_length=160)
+    minimum: float | None = Field(default=None, strict=True)
+    maximum: float | None = Field(default=None, strict=True)
+
+    @model_serializer(mode="wrap")
+    def serialize_rules(self, handler):
+        return {key: value for key, value in handler(self).items() if value is not None}
 
 
 class OrderFormFieldOut(BaseModel):
@@ -62,6 +96,7 @@ class OrderFormFieldOut(BaseModel):
     section: str = "EXTRA"
     # 分润保存时是否用分润选中的人回写覆盖本字段（入库/售出默认允许，运营默认不允许）。
     override_allowed: bool = True
+    input_rules: InputRules | None = None
     note: str | None = None
 
     @model_validator(mode="after")
@@ -103,7 +138,15 @@ class OrderFormFieldCreate(BaseModel):
     is_custom: bool = True
     section: str = Field(default="EXTRA", pattern="^[A-Z][A-Z0-9_]{0,31}$")
     override_allowed: bool = True
+    input_rules: InputRules | None = None
     note: str | None = None
+
+
+class SectionLayout(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    columns: int = Field(default=2, ge=1, le=4)
+    position: int | None = Field(default=None, ge=1)
+    collapsed: bool = False
 
 
 class SectionLabelsSaveIn(BaseModel):
@@ -113,12 +156,14 @@ class SectionLabelsSaveIn(BaseModel):
 
     order_type_code: str = Field(min_length=2, max_length=16)
     labels: dict[str, str]
+    layouts: dict[str, SectionLayout] | None = None
 
 
 class SectionRenameIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     order_type_code: str = Field(min_length=2, max_length=16)
+    layout: SectionLayout | None = None
     from_key: str = Field(min_length=1, max_length=32)
     to_key: str = Field(min_length=1, max_length=32)
     label: str = Field(min_length=1, max_length=128)
@@ -142,4 +187,5 @@ class OrderFormFieldUpdate(BaseModel):
     sort_order: int | None = None
     section: str | None = Field(default=None, pattern="^[A-Z][A-Z0-9_]{0,31}$")
     override_allowed: bool | None = None
+    input_rules: InputRules | None = None
     note: str | None = None

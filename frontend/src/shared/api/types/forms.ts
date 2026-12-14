@@ -3,12 +3,22 @@
  * 金额一律以字符串传输，前端不做浮点数计算。 */
 
 export interface RequiredWhen {
+  second?: Pick<RequiredWhen, "field" | "op" | "values">;
+  join?: "all" | "any";
+  hide_when_unmet?: boolean;
+  readonly_when_unmet?: boolean;
   /** 依赖字段键（同作用域内其它字段） */
   field: string;
   /** eq=等于任一触发值；ne=不等于任一触发值；filled=依赖字段有值 */
   op: "eq" | "ne" | "filled";
   /** 触发值（op=filled 时必须为空） */
   values?: string[] | null;
+}
+
+export interface SectionLayout {
+  columns: number;
+  position?: number | null;
+  collapsed: boolean;
 }
 
 export interface FormScope {
@@ -28,6 +38,7 @@ export interface OrderFormField {
   required: boolean;
   /** 条件必填：与 required 互斥；为空即纯选填 */
   required_when?: RequiredWhen | null;
+  input_rules?: { confirm_on_create?: boolean | null; column_span?: number | null; max_length?: number | null; copy_from?: string | null; hint?: string | null; minimum?: number | null; maximum?: number | null } | null;
   is_active: boolean;
   sort_order: number;
   /** 核心字段锁定时不可删除或停用。 */

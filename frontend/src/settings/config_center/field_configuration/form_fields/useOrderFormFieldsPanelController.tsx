@@ -67,6 +67,8 @@ export function useOrderFormFieldsPanelController({
     ? [{ value: editingField.field_type, label: "联动选择（库内主数据）" }]
     : fieldTypeOptions;
   const condFieldKey = Form.useWatch("cond_field", form) as string | undefined;
+  const secondField = Form.useWatch("second_field", form) as string | undefined;
+  const secondOp = Form.useWatch("second_op", form) as string | undefined;
   const condOp = (Form.useWatch("cond_op", form) as string | undefined) ?? "eq";
   // 触发值候选取自依赖字段自身的选项；无选项时允许手输（tags 模式）。
   // 基础候选只保留「当前生效」的选项（过滤停用游戏/渠道与 disabled 字典项）；
@@ -101,9 +103,11 @@ export function useOrderFormFieldsPanelController({
       }
     }
     for (const row of rows) {
-      if (row.required_when?.field !== field) continue;
-      for (const value of row.required_when.values ?? []) {
-        if (!options.some((option) => option.value === value)) options.push({ value, label: labelOf(value) });
+      for (const condition of [row.required_when, row.required_when?.second]) {
+        if (condition?.field !== field) continue;
+        for (const value of condition.values ?? []) {
+          if (!options.some((option) => option.value === value)) options.push({ value, label: labelOf(value) });
+        }
       }
     }
     return options;
@@ -163,7 +167,7 @@ export function useOrderFormFieldsPanelController({
   }, [activeType, load]);
 
 
-  const { sectionError, sectionLoading, sectionSaving, sectionReady: sectionConfigReady,
+  const { layoutEnabled, layoutDraft, setLayoutDraft, sectionError, sectionLoading, sectionSaving, sectionReady: sectionConfigReady,
     editingSectionValue, setEditingSectionValue, addingSection, setAddingSection,
     sectionDraft, setSectionDraft, sectionKeyInputRef, sectionLabelInputRef,
     orderedSectionOptions, sectionManagementRows, editSection, beginAddSection,
@@ -172,7 +176,7 @@ export function useOrderFormFieldsPanelController({
     });
   const sectionReady = sectionConfigReady && rowsReady;
   const dependencyOptions = useMemo(() => distinguishFieldLabels(rows
-    .filter((row) => row.is_active && row.field_key !== editingField?.field_key)
+    .filter((row) => row.is_active && !row.required_when?.hide_when_unmet && !row.required_when?.readonly_when_unmet && row.field_key !== editingField?.field_key)
     .map((row) => ({
       value: row.field_key,
       fieldKey: row.field_key,
@@ -182,7 +186,7 @@ export function useOrderFormFieldsPanelController({
 
   const { toggleRequired, pendingIds, invalidate: invalidateToggle } = useOrderFormFieldToggle(activeType, load, setError);
 
-  const { submit, saving, invalidate: invalidateEditor } = useOrderFormFieldSave({
+  const { submit, addPreset, saving, invalidate: invalidateEditor } = useOrderFormFieldSave({
     scope: activeType, editingId, form, needsOptions, managedOptionField, load, setError,
     onSaved: () => { setEditingId(null); form.resetFields(); },
   });
@@ -195,6 +199,19 @@ export function useOrderFormFieldsPanelController({
       field_type: row.field_type,
       options: activeType === "LEAD" && row.field_key === "request_type" ? [] : normalizeOptionItems(row.options),
       required: Boolean(row.required),
+      column_span: row.input_rules?.column_span ?? undefined,
+      confirm_on_create: row.input_rules?.confirm_on_create ?? undefined,
+      max_length: row.input_rules?.max_length ?? undefined,
+      copy_from: row.input_rules?.copy_from ?? undefined,
+      second_field: row.required_when?.second?.field,
+      second_op: row.required_when?.second?.op ?? "filled",
+      second_values: row.required_when?.second?.values ?? [],
+      condition_join: row.required_when?.join ?? "all",
+      input_hint: row.input_rules?.hint ?? undefined,
+      minimum: row.input_rules?.minimum ?? undefined,
+      maximum: row.input_rules?.maximum ?? undefined,
+      readonly_when_unmet: Boolean(row.required_when?.readonly_when_unmet),
+      hide_when_unmet: Boolean(row.required_when?.hide_when_unmet),
       cond_field: row.required_when?.field,
       cond_op: row.required_when?.op ?? "eq",
       cond_values: row.required_when?.values ?? [],
@@ -222,13 +239,17 @@ export function useOrderFormFieldsPanelController({
   const editorForm = renderOrderFormFieldEditorForm({
     form, editorFormId, scope: activeType, submit: (values) => rowsReadyRef.current ? submit(values) : undefined, editingId, fixedLabelField, saving,
     sectionReady,
-    editorFieldTypeOptions, orderedSectionOptions, editorSection,
+    fieldType, editorFieldTypeOptions, orderedSectionOptions, editorSection,
     needsOptions, managedOptionField,
     onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigureCustomerSource,
+    secondField, secondOp, secondOptions: secondField ? conditionOptions(secondField) : [],
+    copyOptions: dependencyOptions.filter(({ value }) => rows.some((row) => row.field_key === value && row.is_custom && row.field_type === "TEXT")),
     editingField, condFieldKey, dependencyOptions, triggerOptions, condOp, cancelEditing,
   });
 
   return {
+    addPreset, configuredKeys: new Set(rows.map(row => row.field_key)),
+    layoutEnabled, layoutDraft, setLayoutDraft,
     groupedScopeOptions,
     activeType,
     changeScope,

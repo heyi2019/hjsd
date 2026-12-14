@@ -26,8 +26,9 @@ def _dependent_field_labels(session: Session, definition: OrderFormField) -> lis
     )
     labels: list[str] = []
     for row in rows:
-        condition = row.required_when
-        if isinstance(condition, dict) and condition.get("field") == definition.field_key:
+        condition = row.required_when or {}
+        if definition.field_key in (condition.get("field"), (condition.get("second") or {}).get("field"),
+                                    (row.input_rules or {}).get("copy_from")):
             labels.append(row.label)
     return sorted(labels)
 
@@ -39,12 +40,18 @@ def _assert_dependency_active(session: Session, definition: OrderFormField) -> N
     本字段已失效）；重新启用前必须确认依赖字段仍 active，否则条件必填永不命中，
     表现为「设置页显示条件必填、表单却永不转必填」。
     """
-    condition = definition.required_when
-    if not isinstance(condition, dict):
-        return
-    dep = condition.get("field")
-    if not dep:
-        return
+    condition = definition.required_when or {}
+    for item in (condition, condition.get("second") or {}):
+        if item.get("field"):
+            _check_source(session, definition, item["field"])
+    source = (definition.input_rules or {}).get("copy_from")
+    if source:
+        _check_source(session, definition, source, copying=True)
+
+
+def _check_source(session: Session, definition: OrderFormField, dep: str, *, copying: bool = False) -> None:
+    if dep == definition.field_key:
+        raise Validation("字段不能自动带入自身")
     dep_row = session.scalar(
         select(OrderFormField).where(
             OrderFormField.order_type_code == definition.order_type_code,
@@ -52,6 +59,23 @@ def _assert_dependency_active(session: Session, definition: OrderFormField) -> N
             OrderFormField.is_active.is_(True),
         )
     )
+    if dep_row is not None and any((dep_row.required_when or {}).get(key) for key in ("hide_when_unmet", "readonly_when_unmet")):
+        raise Validation("不能依赖可能被隐藏或只读的字段")
+    if copying and dep_row is not None:
+        if not dep_row.is_custom or dep_row.field_type != "TEXT":
+            raise Validation("自动带入来源必须是自定义文本字段")
+        seen = {definition.field_key}
+        source = dep_row
+        while source:
+            if source.field_key in seen:
+                raise Validation("自动带入不能循环引用")
+            seen.add(source.field_key)
+            key = (source.input_rules or {}).get("copy_from")
+            if not key:
+                break
+            source = session.scalar(select(OrderFormField).where(
+                OrderFormField.order_type_code == definition.order_type_code, OrderFormField.field_key == key,
+            ))
     if dep_row is None:
         raise Validation(
             f"字段「{definition.label}」的条件必填依赖「{dep}」不存在或已停用，无法启用；"

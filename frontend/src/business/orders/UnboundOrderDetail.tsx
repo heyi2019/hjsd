@@ -1,3 +1,4 @@
+import { OrderProofFiles } from "../shared/order_detail/OrderProofFiles";
 import { Descriptions, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
@@ -54,6 +55,7 @@ export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow }: {
     ...buildFormExtraDisplay(accountValues, definitions).map((item) => ({ ...item, source: "account" })),
   ].filter((item) => !fields.config[item.key] || fields.config[item.key].is_custom) : [];
   return <div className="order-detail">
+      {order.order_no && <OrderProofFiles key={order.order_no} orderNo={order.order_no} />}
     <Typography.Text type="secondary">该订单未关联库存账号，以下为订单记录。</Typography.Text>
     <Descriptions size="small" column={2}>
       <Descriptions.Item label="业务日期">{order.trade_date}</Descriptions.Item>

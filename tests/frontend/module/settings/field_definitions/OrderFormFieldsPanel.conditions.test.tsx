@@ -93,6 +93,64 @@ describe("OrderFormFieldsPanel 条件必填", () => {
     );
   });
 
+  it.each([
+    ["HS", "业务凭证", "business_proof_images"],
+    ["SALEREC", "关联买家", "sale_customer_link"],
+    ["SALETH", "关联买家", "sale_customer_link"],
+    ["SALEDG", "关联委托方", "sale_customer_link"],
+    ["INSTDELIVER", "换绑手机号", "bound_phone"],
+    ["INSTDELIVER", "手机号绑定人", "bound_phone_owner"],
+  ])("按业务表单添加选填预置项 %s %s", async (scope, label, key) => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<OrderFormFieldsPanel initialScope={scope} />, { user: "admin" });
+    const add = await screen.findByRole("button", { name: "添加" + label });
+    await waitFor(() => expect(add).toBeEnabled());
+    await ui.click(add);
+    expect(orderFormFieldsApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      field_key: key, order_type_code: scope, required: false,
+    }));
+  });
+
+  it("回显并保存双条件、自定义文本来源与字数限制", async () => {
+    const condition = { field: "origin", op: "filled" as const, values: null, join: "any" as const,
+      second: { field: "other", op: "filled" as const, values: null } };
+    vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
+      makeField({ id: 82, field_key: "origin", label: "原文" }),
+      makeField({ id: 83, field_key: "other", label: "其他" }),
+      makeField({ id: 84, field_key: "memo", label: "说明", required_when: condition,
+        input_rules: { copy_from: "origin", max_length: 20 } }),
+    ]);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑说明" }));
+    await ui.click(screen.getByLabelText("建单前复核"));
+    expect(screen.getByLabelText("最多字符数")).toHaveValue("20");
+    expect(screen.getByLabelText("组合方式")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: /保存字段/ }));
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(84, expect.objectContaining({
+      input_rules: { confirm_on_create: true, copy_from: "origin", max_length: 20 }, required_when: condition,
+    })));
+  });
+
+  it("保存建单数字提示和零下限，条件只读替换隐藏", async () => {
+    vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
+      makeField({ id: 80, field_key: "source", label: "来源" }),
+      makeField({ id: 81, field_key: "score", label: "评分", field_type: "NUMBER",
+        required_when: { field: "source", op: "filled", hide_when_unmet: true } }),
+    ]);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑评分" }));
+    await ui.type(screen.getByLabelText("输入提示"), "请打分");
+    await ui.type(screen.getByLabelText("最小值"), "0");
+    await ui.type(screen.getByLabelText("最大值"), "10");
+    await ui.click(screen.getByLabelText("建单时条件不满足则只读（不提交）"));
+    expect(screen.getByLabelText("建单时条件不满足则隐藏")).not.toBeChecked();
+    await ui.click(screen.getByRole("button", { name: /保存字段/ }));
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(81, expect.objectContaining({
+      input_rules: { hint: "请打分", minimum: 0, maximum: 10 },
+      required_when: { field: "source", op: "filled", values: null, readonly_when_unmet: true },
+    })));
+  });
+
   it("保存条件必填时提交 required_when 并把 required 置为 false", async () => {
     vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
       makeField({ id: 80, field_key: "customer_source", label: "客户来源", field_type: "SELECT", options: [{ value: "其他", label: "其他" }, { value: "微信", label: "微信" }] }),
@@ -106,6 +164,7 @@ describe("OrderFormFieldsPanel 条件必填", () => {
     const depSelect = screen.getByLabelText("条件必填·依赖字段");
     await ui.click(depSelect);
     await ui.click(await screen.findByTitle("客户来源"));
+    await ui.click(screen.getByLabelText("建单时条件不满足则隐藏"));
 
     await ui.click(screen.getByRole("button", { name: /保存字段/ }));
 
@@ -113,7 +172,7 @@ describe("OrderFormFieldsPanel 条件必填", () => {
     const [id, payload] = vi.mocked(orderFormFieldsApi).update.mock.calls[0];
     expect(id).toBe(81);
     expect(payload.required).toBe(false);
-    expect(payload.required_when).toMatchObject({ field: "customer_source", op: "eq" });
+    expect(payload.required_when).toMatchObject({ hide_when_unmet: true, field: "customer_source", op: "eq" });
   });
 });
 

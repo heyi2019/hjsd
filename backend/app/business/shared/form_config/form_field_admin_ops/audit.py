@@ -12,6 +12,7 @@ def field_audit_snapshot(definition: OrderFormField) -> dict[str, Any]:
         "required": definition.required,
         "required_when": definition.required_when,
         "sort_order": definition.sort_order,
+        "input_rules": definition.input_rules,
         "note": definition.note,
         "section": definition.section,
         "flow_direction": definition.flow_direction,

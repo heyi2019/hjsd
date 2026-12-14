@@ -122,6 +122,14 @@ class TestInstallmentsApi:
         assert missing.status_code == 422, missing.text
         assert "售出凭据" in missing.text
 
+        create_order_form_field(seeded_db, order_type_code=scope, field_key="sale_customer_link",
+                                label="关联售出客户", required=True, actor="pytest")
+        forged = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            **payload, "form_extra": {"sale_receipt": "凭据A", "sale_customer_link": 42},
+        })
+        assert forged.status_code == 422 and "关联售出客户" in forged.text
+        assert not seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
+        payload["customer_input"] = {"display_name": "售出客户", "role": "CONSIGNOR" if order_type == "DG" else "BUYER"}
         created = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"sale_receipt": "凭据A"}})
         assert created.status_code == 201, created.text
         event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))

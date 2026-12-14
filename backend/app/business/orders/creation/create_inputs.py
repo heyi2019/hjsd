@@ -109,6 +109,15 @@ def prepare_order_inputs(
             OrderFormField.is_active.is_(True),
         )).all()
         values = {**merged_extra, **account_values, **(account_snapshot or {}), **(form_context or {})}
+        proof = session.scalar(select(OrderFormField).where(
+            OrderFormField.order_type_code == order_type, OrderFormField.field_key == "business_proof_images",
+            OrderFormField.is_custom.is_(False), OrderFormField.is_active.is_(True),
+        ))
+        uploaded = (form_context or {}).get("business_proof_images")
+        if uploaded and not proof:
+            raise Validation("当前表单未启用业务凭证")
+        if proof and field_is_required(proof, values) and not uploaded:
+            raise Validation(f"请上传{proof.label}", details={"field_key": proof.field_key})
         for account_field in account_fields:
             value = (account_snapshot or {}).get(account_field.field_key, account_values.get(account_field.field_key, merged_extra.get(account_field.field_key)))
             values[account_field.field_key] = value

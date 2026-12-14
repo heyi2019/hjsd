@@ -1,4 +1,4 @@
-import { Card, Input, Space, Typography } from "antd";
+import { Card, Checkbox, Input, InputNumber, Space, Typography } from "antd";
 import { DataTable, PermissionButton, PermissionGate } from "../../../../shared/ui";
 import type { SectionManagementRow } from "./OrderFormFieldsPanel.fragments";
 import type { OrderFormFieldsPanelController } from "./useOrderFormFieldsPanelController";
@@ -6,6 +6,7 @@ import type { OrderFormFieldsPanelController } from "./useOrderFormFieldsPanelCo
 /** 板块管理卡片：板块清单 + 改键改名 + 新增板块。 */
 export function SectionManagementCard({ controller }: { controller: OrderFormFieldsPanelController }) {
   const {
+    layoutEnabled, layoutDraft, setLayoutDraft,
     addingSection,
     beginAddSection,
     editSection,
@@ -41,7 +42,11 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
                 render: (value: string) => value,
               },
               { title: "字段数量", dataIndex: "count", render: (value: number) => `${value} 个字段`, width: 110 },
-              { title: "排序", render: (_value, row) => row.index + 1, width: 72 },
+              { title: "排序", render: (_value, row) => layoutEnabled ? row.layout?.position ?? "原位" : row.index + 1, width: 72 },
+              ...(layoutEnabled ? [{ title: "补充字段布局", key: "layout", width: 140,
+                render: (_value: unknown, row: SectionManagementRow) =>
+                  `${row.layout?.columns ?? 2} 列 · ${row.layout?.collapsed ? "折叠" : "展开"}`,
+              }] : []),
               {
                 title: "操作",
                 key: "actions",
@@ -90,6 +95,15 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
                   className="ui-control-width-220"
                 />
               </label>
+              {layoutEnabled && <>
+                <label>每行列数<InputNumber aria-label="每行列数" min={1} max={4} precision={0} disabled={!sectionReady}
+                  value={layoutDraft.columns} onChange={(columns) => setLayoutDraft({ ...layoutDraft, columns: columns ?? 2 })} /></label>
+                <label>末尾排序<InputNumber aria-label="末尾排序" min={1} precision={0} disabled={!sectionReady} placeholder="原位"
+                  value={layoutDraft.position} onChange={(position) => setLayoutDraft({ ...layoutDraft, position })} /></label>
+                <Checkbox disabled={!sectionReady} checked={layoutDraft.collapsed}
+                  onChange={(e) => setLayoutDraft({ ...layoutDraft, collapsed: e.target.checked })}>默认折叠</Checkbox>
+                <Typography.Text type="secondary">仅影响建单补充字段。填写排序后移到表单末尾，数字小的在前。</Typography.Text>
+              </>}
               <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={!sectionReady} loading={sectionSaving} onClick={() => void saveSection()}>保存板块</PermissionButton>
               <PermissionButton permission="field-definition.manage" htmlType="button" onClick={() => { setEditingSectionValue(null); setAddingSection(false); setSectionDraft({ value: "", label: "" }); }}>取消编辑</PermissionButton>
             </div>

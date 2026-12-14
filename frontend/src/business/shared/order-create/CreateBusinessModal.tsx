@@ -7,18 +7,21 @@ import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { useEffect, useRef, useState } from "react";
 import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigContext, SectionLabelsContext, FieldConfigStatus, type FieldConfigMap } from "../../../shared/forms/configurable-field/context";
 import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider } from "../../../shared/forms/configurable-field/custom-fields";
+import { orderFormFieldsApi } from "../../../shared/api/orders-api/order-form-fields";
+import { useScopedReference } from "../../../shared/reload/useScopedReference";
+import type { SectionLayout } from "../../../shared/api/types/forms";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { normalizeError } from "../../../shared/api/client";
 import type { BusinessOrderType } from "../../../shared/api/types/orders";
 import { BusinessRegistrationModal, ConfirmDialog, ErrorBanner, PermissionButton } from "../../../shared/ui";
-import { RecoveryAccountSection } from "./recovery/RecoveryAccountSection";
+import { EvidenceImagesField, RecoveryAccountSection } from "./recovery/RecoveryAccountSection";
 import { CustomerSection } from "../forms/CustomerSection";
 import { RecoveryFeeSection } from "./recovery/RecoveryFeeSection";
 import { ThOrderSection } from "./th/ThOrderSection";
 import { DgOrderSection } from "./dg/DgOrderSection";
 import "./CreateBusinessModal.css";
 import "@h5/business/shared/order-create/H5CreateBusinessModal.css";
-import { buildCreateOrderPayload } from "./create/submit-helpers";
+import { buildCreateOrderPayload, splitFormExtra } from "./create/submit-helpers";
 import { useCreateBusinessLookups } from "./create/useCreateBusinessLookups";
 import { useCreateDraftBaseline } from "./create/useCreateDraftBaseline";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
@@ -63,16 +66,21 @@ export function CreateBusinessModal(props: {
   const [form] = Form.useForm();
   const submitErrorVisible = useRef(false);
   const [repurchasePrompt, setRepurchasePrompt] = useState<{ values: Record<string, unknown>; payload: Parameters<typeof ordersApi.create>[0]; config: FieldConfigMap; gameAccount: string } | null>(null);
+  const [review, setReview] = useState<{ lines: string[]; token: number; config: FieldConfigMap; values: Record<string, unknown> } | null>(null);
   const [abandonConfirmOpen, setAbandonConfirmOpen] = useState(false);
   const baseline = useCreateDraftBaseline();
   const formId = "business-order-form";
   // 弹窗打开时按业务类型读取字段配置。
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(orderType);
   const { labels } = useOrderFormSectionLabels(orderType);
+  const { data: layouts } = useScopedReference<Record<string, SectionLayout> | undefined>(
+    "formSections", props.open ? orderType : undefined, orderFormFieldsApi.listSectionLayouts, undefined,
+  );
   // 关闭弹窗即清空表单：antd Form 默认 preserve=true，destroyOnHidden 只销毁 DOM 不丢表单实例值，
   // 仅成功路径显式 resetFields；取消/点遮罩关闭会残留上次输入，故在 open 变 false 时统一 reset。
   useEffect(() => {
     if (!props.open) {
+      setReview(null);
       form.resetFields();
       setLoadError(null);
       setRepurchasePrompt(null);
@@ -90,6 +98,17 @@ export function CreateBusinessModal(props: {
       defaults.customer_role = "SELLER";
       defaults.counterparty_role = "PEER";
     }
+    if (configReady) {
+      const extra: Record<string, string | string[]> = {};
+      for (const field of Object.values(config)) {
+        if (!field.is_active || !field.is_custom || !["SELECT", "MULTI_SELECT"].includes(field.field_type)) continue;
+        const path = ["form_extra", field.field_key];
+        const option = field.options?.find((item) => item.is_default && !item.disabled);
+        if (!option || form.isFieldTouched(path) || form.getFieldValue(path) != null) continue;
+        extra[field.field_key] = field.field_type === "MULTI_SELECT" ? [option.value] : option.value;
+      }
+      if (Object.keys(extra).length) defaults.form_extra = extra;
+    }
     const defaultGameType = gameTypes.find((item) => item.is_default)?.value;
     const gameTypeField = "game_type";
     if (defaultGameType && form.getFieldValue(gameTypeField) == null) {
@@ -104,12 +123,12 @@ export function CreateBusinessModal(props: {
     if (firstInitialization) {
       // 只在打开时建立基线；异步选项返回不能把用户的输入视作初始值。
       baseline.initialize(form.getFieldsValue(true));
-    } else if (defaults[gameTypeField] !== undefined || defaults.payment_pool_id !== undefined) {
+    } else if (defaults.form_extra || defaults[gameTypeField] !== undefined || defaults.payment_pool_id !== undefined) {
       baseline.addDefaults(defaults);
     }
-  }, [form, gameTypes, pools, isRecovery, isTh, orderType, props.open]);
+  }, [form, configReady, config, gameTypes, pools, isRecovery, isTh, orderType, props.open]);
 
-  const submit = async (values: Record<string, unknown>, confirmedPayload?: Parameters<typeof ordersApi.create>[0]) => {
+  const submit = async (values: Record<string, unknown>, confirmedPayload?: Parameters<typeof ordersApi.create>[0], reviewed = false) => {
     if (!configReady || choice.needsChoice) return;
     const prefix = isTh ? "supplier_" : isDg ? "dg_customer_" : "customer_";
     const nicknameField = `${prefix}nickname`;
@@ -124,6 +143,20 @@ export function CreateBusinessModal(props: {
       return;
     }
     const submittedSession = session.current();
+    if (!reviewed && !confirmedPayload) {
+      const { orderFormExtra, accountExtraValues } = splitFormExtra(values, config);
+      const extra = { ...orderFormExtra, ...accountExtraValues };
+      const lines = Object.values(config).filter(field => field.is_custom && field.is_active
+        && field.input_rules?.confirm_on_create && Object.prototype.hasOwnProperty.call(extra, field.field_key)).map(field => {
+        const value = extra[field.field_key];
+        const display = (item: unknown) => field.options?.find(option => option.value === item)?.label ?? String(item);
+        return field.label + "：" + (Array.isArray(value) ? value.map(display).join("、") : display(value));
+      });
+      if (lines.length) {
+        setReview({ lines, token: submittedSession, values, config });
+        return;
+      }
+    }
     await write.run(async () => {
       if (submitErrorVisible.current) {
         submitErrorVisible.current = false;
@@ -261,12 +294,14 @@ export function CreateBusinessModal(props: {
     >
       <FieldConfigStatus scope={orderType} ready={configReady} error={configError} retry={retryConfig} />
       <FieldConfigContext.Provider value={config}>
-        <CustomFieldSectionsProvider>
+        <CustomFieldSectionsProvider layouts={layouts}>
           <SectionLabelsContext.Provider value={labels}>
             {isRecovery ? <RecoveryAccountSection gameTypes={gameTypes} employees={employees} businessResponsibleLabel="回收操作人" showIntermediaryDelivery active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} accountExtras={<CustomFieldSection section="ACCOUNT_PRODUCT" testIdSuffix="account" />}>
               <RecoveryFeeSection pools={pools} financeExtras={<CustomFieldSection section="FINANCE" testIdSuffix="finance" />} />
             </RecoveryAccountSection> : isTh ? <ThOrderSection pools={pools} gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} active={props.open} onDeliveryDefault={(name, value) => { baseline.addDefaults({ [name]: value }); }} /> : <DgOrderSection gameTypes={gameTypes} employees={employees} onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} />}
             {isRecovery ? <CustomerSection createPermission="order.create" onPartyInteraction={() => { baseline.markChanged(); choice.clear(); }} customerExtras={<CustomFieldSection section="PARTICIPANT" testIdSuffix="participant" />} /> : null}
+            {config.business_proof_images?.is_active && !config.business_proof_images.is_custom &&
+              <EvidenceImagesField key={orderType} name="business_proof_images" title="业务凭证" />}
             <CustomFieldSection section="EXTRA" testIdSuffix="extra" />
             <CustomFieldSections testIdSuffix="remaining" excludeSections={isDg
               ? ["ACCOUNT_PRODUCT", "BUSINESS", "DELIVER", "PARTICIPANT", "EXTRA"]
@@ -279,6 +314,23 @@ export function CreateBusinessModal(props: {
         嵌在 children 里时，主弹窗一旦 open=false，嵌套 Modal 的关闭渲染会被跳过：
         DOM 卡在可见状态，而 state 已是 false —— 之后点 X / 取消 都是幂等 setState，
         React 直接 bail out 不重渲染，表现为「弹窗看得见但怎么都关不掉」。 */}
+    <ConfirmDialog
+      open={Boolean(review && session.isCurrent(review.token))}
+      title="请复核建单信息"
+      description={review?.lines.map((line, index) => <div key={index}>{line}</div>)}
+      okText="确认建单"
+      cancelText="返回修改"
+      onCancel={() => setReview(null)}
+      onConfirm={async () => {
+        setReview(null);
+        if (!review || !session.isCurrent(review.token)) return;
+        if (!configReady || review.config !== config) {
+          setLoadError({ code: "FORM_VALIDATION", message: "字段配置已更新，请检查后重新提交" });
+          return;
+        }
+        await submit(review.values, undefined, true);
+      }}
+    />
     <ConfirmDialog
       open={Boolean(repurchasePrompt)}
       title="检测到重复游戏账号"

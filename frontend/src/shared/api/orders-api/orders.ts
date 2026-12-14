@@ -122,7 +122,13 @@ export const ordersApi = {
     reason: string; occurred_on: string; unlisted_at: string; operator_user_ids?: number[];
     form_extra?: Record<string, unknown>; amount?: string; pool_id?: number; portion?: string; offset_event_id?: number;
   }, key: string) => api.post<{ ok: boolean }>(`/orders/${orderId}/inventory-offsale`, payload, idempotencyConfig(key)).then((r) => r.data),
+  proofFiles: (orderNo: string) => api.get<{ items: { id: number; file_name: string }[] }>("/attachments",
+    { params: { entity_type: "order", entity_id: orderNo }, bypassCache: true } as CacheAwareRequestConfig)
+    .then(r => r.data.items.filter(file => /^业务凭证-[1-3]\.(jpeg|png|webp)$/.test(file.file_name))),
+  proofDownload: (id: number) => api.get<Blob>(`/attachments/${id}/download`,
+    { responseType: "blob", bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   create: (payload: {
+    business_proof_images?: string[];
     order_type: string;
     trade_date: string;
     account_snapshot?: {

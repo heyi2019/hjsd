@@ -229,6 +229,19 @@ describe("OrderFormFieldsPanel", () => {
     expect(orderFormFieldsApi.saveSectionLabels).not.toHaveBeenCalled();
   });
 
+  it("建单板块保存列数、排序与默认折叠", async () => {
+    vi.mocked(orderFormFieldsApi.listSectionLayouts).mockResolvedValueOnce({ OPERATION: { columns: 3, collapsed: false } });
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByLabelText("编辑运营信息"));
+    expect(screen.getByLabelText("每行列数")).toHaveValue("3");
+    await ui.type(screen.getByLabelText("末尾排序"), "2");
+    await ui.click(screen.getByLabelText("默认折叠"));
+    await ui.click(screen.getByText("保存板块"));
+    await waitFor(() => expect(orderFormFieldsApi.saveSectionLabels).toHaveBeenCalledWith(expect.objectContaining({
+      layouts: { OPERATION: { columns: 3, position: 2, collapsed: true } },
+    })));
+  });
+
   it("编辑板块名称调用 saveSectionLabels 落库（设置改板块名 → 建单同步显示）", async () => {
     vi.mocked(orderFormFieldsApi).listSectionLabels.mockResolvedValue({ FINANCE: "旧财务标题" });
     vi.mocked(orderFormFieldsApi).saveSectionLabels.mockResolvedValue({ FINANCE: "其他人更新的财务标题", OPERATION: "运营信息改名" });

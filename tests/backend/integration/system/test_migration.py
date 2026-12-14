@@ -35,7 +35,7 @@ def test_perf_probe_continues_sampling_after_missing_table(seeded_db, monkeypatc
     assert ids["present"] == "42"
 
 
-EXPECTED_HEAD = "0016"
+EXPECTED_HEAD = "0017"
 
 
 def test_wechat_option_snapshot_matches_actual_migration(migration_db):
@@ -406,6 +406,22 @@ def test_adds_idempotency_storage_to_existing_database_without_reseeding(migrati
         assert description == "现有自定义说明"
 
 
+def test_upgrade_form_input_rules_preserves_fields(migration_db):
+    engine, _, env = migration_db
+    with engine.begin() as connection:
+        count = connection.scalar(text("SELECT count(*) FROM order_form_fields"))
+        connection.execute(text("DROP TABLE list_view_preferences"))
+        connection.execute(text("ALTER TABLE order_form_section_labels DROP COLUMN layout"))
+        connection.execute(text("ALTER TABLE order_form_fields DROP COLUMN input_rules"))
+        connection.execute(text("UPDATE alembic_version SET version_num = '0016'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    with engine.connect() as connection:
+        assert "list_view_preferences" in inspect(engine).get_table_names()
+        assert "layout" in _column_names(engine, "order_form_section_labels")
+        assert connection.scalar(text("SELECT count(*) FROM order_form_fields WHERE input_rules IS NULL")) == count > 0
+
+
 def test_active_migration_chain_is_single_current_baseline():
     """活动链为基线、字典编码与分润规则有效期迁移。"""
     result = _alembic({}, "heads")
@@ -414,7 +430,7 @@ def test_active_migration_chain_is_single_current_baseline():
 
     active_dir = BACKEND_DIR / "alembic" / "squashed_versions"
     active_files = sorted(path.name for path in active_dir.glob("*.py"))
-    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py", "0013_consolidated_query_indexes.py", "0014_wechat_archive.py", "0015_artwork.py", "0016_game_catalog.py"]
+    assert active_files == ["0001_current_schema_baseline.py", "0002_dictionary_codes.py", "0003_profit_rule_periods.py", "0004_profit_rule_codes.py", "0005_deposit_partially_lost.py", "0006_remove_orderedit_config.py", "0007_cashflow_entry_source.py", "0008_consolidated.py", "0009_studio_cashflow_deletion.py", "0010_lead_status_label.py", "0011_consolidated.py", "0012_custom_roles.py", "0013_consolidated_query_indexes.py", "0014_wechat_archive.py", "0015_artwork.py", "0016_game_catalog.py", "0017_form_input_rules.py"]
 
 
 @pytest.mark.parametrize(("old_label", "expected_label"), [("未结算", "待跟进"), ("自定义待处理", "自定义待处理")])

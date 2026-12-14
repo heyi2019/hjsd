@@ -2,7 +2,7 @@ import type { InputRef } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { orderFormFieldsApi } from "../../../../shared/api/orders-api/order-form-fields";
-import type { OrderFormField } from "../../../../shared/api/types/forms";
+import type { OrderFormField, SectionLayout } from "../../../../shared/api/types/forms";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { useLatestRequest, useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../../../shared/ui/appFeedback";
@@ -23,7 +23,9 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
   setError: Dispatch<SetStateAction<NormalizedError | null>>;
   load: (scope: string) => Promise<void>;
 }) {
-  const [sectionConfig, setSectionConfig] = useState<{ scope: string; labels: Record<string, string> } | null>(null);
+  const layoutEnabled = ["HS", "TH", "DG"].includes(activeType);
+  const [layoutDraft, setLayoutDraft] = useState<SectionLayout>({ columns: 2, collapsed: false });
+  const [sectionConfig, setSectionConfig] = useState<{ scope: string; labels: Record<string, string>; layouts: Record<string, SectionLayout> } | null>(null);
   const [sectionLoading, setSectionLoading] = useState(true);
   const [savingScopes, setSavingScopes] = useState<Set<string>>(() => new Set());
   const sectionSaveInFlight = useRef(new Set<string>());
@@ -31,6 +33,7 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
   const sectionSession = useRequestSession(activeType);
   const [sectionError, setSectionError] = useState<{ message: string; code?: string } | null>(null);
   const sectionLabels = sectionConfig?.scope === activeType ? sectionConfig.labels : {};
+  const layouts = sectionConfig?.scope === activeType ? sectionConfig.layouts : {};
   const sectionReady = sectionConfig?.scope === activeType && !sectionLoading && !sectionSaving && !sectionError;
   const [editingSectionValue, setEditingSectionValue] = useState<string | null>(null);
   const [addingSection, setAddingSection] = useState(false);
@@ -51,6 +54,7 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
   }, [sectionLabels, rows]);
   const sectionManagementRows = orderedSectionOptions.map((section, index) => ({
     ...section,
+    layout: layouts[section.value],
     count: rows.filter((row) => (row.section ?? "EXTRA") === section.value).length,
     index,
   }));
@@ -59,12 +63,14 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
     const option = orderedSectionOptions.find((item) => item.value === value);
     if (!option) return;
     setAddingSection(false);
+    setLayoutDraft(layouts[value] ?? { columns: 2, collapsed: false });
     setEditingSectionValue(value);
     setSectionDraft({ value, label: sectionLabels[value] ?? option.label });
   };
 
   const beginAddSection = () => {
     setEditingSectionValue(null);
+    setLayoutDraft({ columns: 2, collapsed: false });
     setAddingSection(true);
     setSectionDraft({ value: "", label: "" });
   };
@@ -91,9 +97,14 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
     sectionSaveInFlight.current.add(scope);
     setSavingScopes(new Set(sectionSaveInFlight.current));
     try {
+      const original = previousKey ? layouts[previousKey] : undefined;
+      const changed = layoutDraft.columns !== (original?.columns ?? 2)
+        || layoutDraft.collapsed !== (original?.collapsed ?? false)
+        || (layoutDraft.position ?? null) !== (original?.position ?? null);
+      const layout = layoutEnabled && changed ? layoutDraft : undefined;
       const labels = previousKey && key !== previousKey
-        ? await orderFormFieldsApi.renameSection({ order_type_code: scope, from_key: previousKey, to_key: key, label: value })
-        : await orderFormFieldsApi.saveSectionLabels({ order_type_code: scope, labels: { [key]: value } });
+        ? await orderFormFieldsApi.renameSection({ order_type_code: scope, from_key: previousKey, to_key: key, label: value, ...(layout ? { layout } : {}) })
+        : await orderFormFieldsApi.saveSectionLabels({ order_type_code: scope, labels: { [key]: value }, ...(layout ? { layouts: { [key]: layout } } : {}) });
       if (!sectionSession.isCurrent(token)) {
         if (mountedRef.current && activeTypeRef.current === scope) {
           void load(scope);
@@ -115,7 +126,11 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
           (row.section ?? "EXTRA") === previousKey ? { ...row, section: key } : row
         )));
       }
-      setSectionConfig({ scope, labels });
+      const updated = { ...layouts };
+      if (previousKey) delete updated[previousKey];
+      const savedLayout = layout ?? original;
+      if (savedLayout) updated[key] = savedLayout;
+      setSectionConfig({ scope, labels, layouts: updated });
       setEditingSectionValue(null);
       setAddingSection(false);
       setSectionDraft({ value: "", label: "" });
@@ -137,12 +152,15 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
     setSectionLoading(true);
     setSectionError(null);
     try {
-      const labels = await orderFormFieldsApi.listSectionLabels(code);
+      const [labels, loadedLayouts] = await Promise.all([
+        orderFormFieldsApi.listSectionLabels(code),
+        ["HS", "TH", "DG"].includes(code) ? orderFormFieldsApi.listSectionLayouts(code) : {},
+      ]);
       if (!sectionLabelsSeqRef.isCurrent(seq) || activeTypeRef.current !== code) return;
       if (!isSectionLabels(labels)) {
         throw new Error("板块标题数据不完整，请重新加载");
       }
-      setSectionConfig({ scope: code, labels });
+      setSectionConfig({ scope: code, labels, layouts: loadedLayouts ?? {} });
     } catch (err) {
       if (sectionLabelsSeqRef.isCurrent(seq) && activeTypeRef.current === code) {
         setSectionConfig(null);
@@ -161,7 +179,7 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
     setAddingSection(false);
     setSectionDraft({ value: "", label: "" });
   };
-  return { sectionError, sectionLoading, sectionSaving, sectionReady,
+  return { layoutEnabled, layoutDraft, setLayoutDraft, sectionError, sectionLoading, sectionSaving, sectionReady,
     editingSectionValue, setEditingSectionValue, addingSection, setAddingSection,
     sectionDraft, setSectionDraft, sectionKeyInputRef, sectionLabelInputRef,
     orderedSectionOptions, sectionManagementRows, editSection, beginAddSection,

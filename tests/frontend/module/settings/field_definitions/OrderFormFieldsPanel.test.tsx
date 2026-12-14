@@ -349,9 +349,13 @@ describe("OrderFormFieldsPanel", () => {
     await ui.type(existing, "标准服务");
     await ui.click(screen.getByRole("button", { name: "添加选项" }));
     await ui.type(screen.getAllByPlaceholderText("选项名称")[1], "高级服务");
+    const defaults = screen.getAllByLabelText("建单默认");
+    await ui.click(defaults[0]);
+    await ui.click(defaults[1]);
+    expect(defaults[0]).not.toBeChecked();
     await ui.click(screen.getByRole("button", { name: "保存字段" }));
     await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(88, expect.objectContaining({
-      options: [{ value: "service_kind_01", label: "标准服务" }, { value: "", label: "高级服务" }],
+      options: [{ value: "service_kind_01", label: "标准服务" }, { value: "", label: "高级服务", is_default: true }],
     })));
   });
 

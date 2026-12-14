@@ -244,6 +244,11 @@ it.each(["HS", "TH"])("%s 建单带出默认资金账户", async (orderType) => 
 it.each(["HS", "TH", "DG"])("%s 建单展示未固定布局的自定义板块且不重复固定板块", async (orderType) => {
   vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => [
     ...allFormFields().filter((field) => field.order_type_code === scope),
+    ...["SELECT", "MULTI_SELECT"].map((field_type, index) => ({
+      id: 9100 + index, order_type_code: scope, field_key: "service_" + index, label: "服务" + index, field_type,
+      options: [{ value: "standard", label: "标准服务" + index, is_default: true }],
+      required: false, is_active: true, sort_order: 101 + index, locked: false, is_custom: true, section: "EXTRA",
+    })),
     { id: 9001, order_type_code: scope, field_key: "other_detail", label: "其他板块字段", field_type: "TEXT",
       required: true, is_active: true, sort_order: 99, locked: false, is_custom: true, section: "CUSTOM_SECTION" },
     { id: 9002, order_type_code: scope, field_key: "account_detail", label: "账号板块字段", field_type: "TEXT",
@@ -251,6 +256,8 @@ it.each(["HS", "TH", "DG"])("%s 建单展示未固定布局的自定义板块且
   ] as never);
   const { container } = await openTypedModal(orderType);
   expect(await within(container).findByLabelText("其他板块字段")).toBeInTheDocument();
+  expect(await within(container).findByText("标准服务0")).toBeInTheDocument();
+  expect(await within(container).findByText("标准服务1")).toBeInTheDocument();
   expect(within(container).getAllByLabelText("账号板块字段")).toHaveLength(1);
 });
 

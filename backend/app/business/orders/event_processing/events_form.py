@@ -3,9 +3,11 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.enums import EventType, OrderType
+from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.shared.form_field_rules import validate_compensation_required, validate_form_extra
 from app.shared.option_snapshots import option_label_maps
@@ -75,11 +77,18 @@ def _build_event_form_extra(
         OrderType.HS.value: "SALEREC", OrderType.TH.value: "SALETH", OrderType.DG.value: "SALEDG",
     }.get(order.order_type)
     scope = sale_scope if event_type == EventType.SELL.value and sale_scope else form_extra_scope
+    context = dict(form_extra_context or {})
+    selling = event_type == EventType.SELL.value and bool(sale_scope)
+    if selling:
+        role = "CONSIGNOR" if order.order_type == OrderType.DG.value else "BUYER"
+        context["payment_method"] = sale_mode
+        context["sale_customer_link"] = session.scalar(select(OrderCustomerRole.id).where(
+            OrderCustomerRole.order_id == order.id, OrderCustomerRole.role == role,
+        ).limit(1))
     event_form_extra = (
         validate_form_extra(
             session, order_type_code=scope, values=form_extra,
-            context={**(form_extra_context or {}),
-                     **({"payment_method": sale_mode} if event_type == EventType.SELL.value else {})},
+            context=context, required_preset_keys=("sale_customer_link",) if selling else (),
         )
         if scope else dict(form_extra or {})
     )

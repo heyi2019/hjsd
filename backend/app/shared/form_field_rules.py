@@ -126,7 +126,32 @@ def _normalize_required_when(
             "条件必填的依赖字段不存在或已停用",
             details={"field": "required_when.field", "value": dep},
         )
-    return {"field": dep, "op": op, "values": values or None}
+    if any((dep_row.required_when or {}).get(key) for key in ("hide_when_unmet", "readonly_when_unmet")):
+        raise Validation("不能依赖可能被隐藏或只读的字段", details={"field": "required_when.field"})
+    result: dict[str, Any] = {"field": dep, "op": op, "values": values or None}
+    if required_when.get("second") is not None:
+        if order_type_code not in {"HS", "TH", "DG"}:
+            raise Validation("组合条件仅适用于建单自定义字段")
+        second = required_when["second"]
+        if not isinstance(second, Mapping) or set(second) - {"field", "op", "values"}:
+            raise Validation("第二条件格式错误")
+        result["second"] = _normalize_required_when(
+            session, order_type_code=order_type_code, field_key=field_key, required_when=second,
+        )
+        result["join"] = required_when.get("join", "all")
+        if result["join"] not in ("all", "any"):
+            raise Validation("组合方式必须为全部或任一")
+    if required_when.get("hide_when_unmet") and required_when.get("readonly_when_unmet"):
+        raise Validation("条件隐藏和只读不能同时启用")
+    if required_when.get("readonly_when_unmet"):
+        if order_type_code not in {"HS", "TH", "DG"}:
+            raise Validation("条件只读仅适用于建单自定义字段")
+        result["readonly_when_unmet"] = True
+    if required_when.get("hide_when_unmet"):
+        if order_type_code not in {"HS", "TH", "DG"}:
+            raise Validation("条件隐藏仅适用于建单自定义字段")
+        result["hide_when_unmet"] = True
+    return result
 
 
 def _normalize_field_options(
@@ -203,6 +228,7 @@ def validate_form_extra(
     values: Mapping[str, Any] | None,
     context: Mapping[str, Any] | None = None,
     existing: Mapping[str, Any] | None = None,
+    required_preset_keys: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """校验任意设置→表单字段作用域的扩展值。
 
@@ -270,6 +296,11 @@ def validate_form_extra(
     ))
     for definition in preset_conditional:
         if scope == "TH" and definition.field_key == "supplier_source" and (context or {}).get("_existing_supplier"):
+            continue
+        # 操作前置条件只看调用方核实的上下文，不接受扩展字段代填。
+        if definition.field_key in required_preset_keys:
+            if field_is_required(definition, condition_values) and not has_field_value((context or {}).get(definition.field_key)):
+                raise Validation(f"字段 {definition.label} 必填", details={"field_key": definition.field_key})
             continue
         condition = definition.required_when
         if not (isinstance(condition, Mapping) and condition.get("field")):

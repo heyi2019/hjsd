@@ -83,7 +83,10 @@ def _merge_form_extra(
     values: Mapping[str, Any] | None,
     context: Mapping[str, Any] | None = None,
 ) -> None:
-    checked = validate_form_extra(session, order_type_code=scope, values=values, context=context)
+    checked = validate_form_extra(
+        session, order_type_code=scope, values=values, context=context,
+        required_preset_keys=("bound_phone", "bound_phone_owner") if scope == "INSTDELIVER" else (),
+    )
     if checked:
         installment.form_extra = {**(installment.form_extra or {}), **checked}
 

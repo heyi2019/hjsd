@@ -1,10 +1,11 @@
 /** 自定义字段渲染与选项解析；拆分自 ConfigurableField.tsx。 */
 import { Form, Input, InputNumber, Switch, Typography } from "antd";
+import type { Rule } from "antd/es/form";
 import type { InputProps, InputRef } from "antd";
-import { createContext, forwardRef, useContext, useMemo } from "react";
+import { createContext, forwardRef, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { DateField, dateValueFromEvent, dateValueProps, Select } from "../../ui";
-import type { OrderFormField } from "../../api/types/forms";
+import type { OrderFormField, SectionLayout } from "../../api/types/forms";
 import { useFieldConfig, useSectionLabels, type FieldConfigMap } from "./context";
 import { isConditionActive, useConditionFieldValue, type NestedFormRecord } from "./rules";
 import { requiredTextRules } from "../../lib/validators";
@@ -20,6 +21,7 @@ const CUSTOM_SECTION_LABEL: Record<NonNullable<OrderFormField["section"]>, strin
 };
 
 type SectionGroups = Map<string, OrderFormField[]>;
+const SectionLayouts = createContext<Record<string, SectionLayout>>({});
 const CustomFieldSectionsContext = createContext<{ config: FieldConfigMap; groups: SectionGroups } | null>(null);
 
 function groupCustomFields(config: FieldConfigMap): SectionGroups {
@@ -36,11 +38,13 @@ function groupCustomFields(config: FieldConfigMap): SectionGroups {
 }
 
 /** 多个独立板块共享当前表单的字段分组；每次表单重渲染时重新读取配置。 */
-export function CustomFieldSectionsProvider({ children }: { children: ReactNode }): ReactElement {
+export function CustomFieldSectionsProvider({ children, layouts }: { children: ReactNode; layouts?: Record<string, SectionLayout> }): ReactElement {
   const config = useFieldConfig();
   // config 引用稳定（EMPTY_FIELD_CONFIG / state.config）；缓存 value 避免每次渲染重跑分组并让所有消费者重渲染。
   const value = useMemo(() => ({ config, groups: groupCustomFields(config) }), [config]);
-  return <CustomFieldSectionsContext.Provider value={value}>{children}</CustomFieldSectionsContext.Provider>;
+  return <CustomFieldSectionsContext.Provider value={value}>
+    <SectionLayouts.Provider value={layouts ?? {}}>{children}</SectionLayouts.Provider>
+  </CustomFieldSectionsContext.Provider>;
 }
 
 /** 渲染当前作用域（FieldConfigContext）下的自定义字段区块；无自定义字段时不渲染。
@@ -48,6 +52,7 @@ export function CustomFieldSectionsProvider({ children }: { children: ReactNode 
 export function CustomFieldSection(props: { testIdSuffix?: string; section?: OrderFormField["section"] } = {}): ReactElement | null {
   const cfg = useFieldConfig();
   const cached = useContext(CustomFieldSectionsContext);
+  if (useContext(SectionLayouts)[props.section ?? "EXTRA"]?.position) return null;
   const defs = cached?.config === cfg
     ? cached.groups.get(props.section ?? "EXTRA") ?? []
     : Object.values(cfg).filter((field) => field.is_custom && field.is_active && (field.section ?? "EXTRA") === (props.section ?? "EXTRA"))
@@ -57,10 +62,30 @@ export function CustomFieldSection(props: { testIdSuffix?: string; section?: Ord
 
 function CustomFieldSectionContent({ defs, section, testIdSuffix }: { defs: OrderFormField[]; section: string; testIdSuffix?: string }): ReactElement | null {
   const sectionLabels = useSectionLabels();
+  const layout = useContext(SectionLayouts)[section];
+  const [expanded, setExpanded] = useState<boolean>();
+  const collapsed = !(expanded ?? !layout?.collapsed);
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const node = root.current;
+    if (!collapsed || !node) return;
+    // 折叠只隐藏控件，仍参与校验；出现错误时自动展开。
+    const revealErrors = () => {
+      if (node.querySelector(".ant-form-item-has-error, [aria-invalid=true]")) setExpanded(true);
+    };
+    revealErrors();
+    const observer = new MutationObserver(revealErrors);
+    observer.observe(node, { subtree: true, attributes: true, attributeFilter: ["class", "aria-invalid"], childList: true });
+    return () => observer.disconnect();
+  }, [collapsed, defs.length]);
   if (defs.length === 0) return null;
+  const title = sectionLabels[section] ?? CUSTOM_SECTION_LABEL[section] ?? section;
   return (
-    <section className="ui-stack custom-field-section" data-testid={`custom-fields${testIdSuffix ? `-${testIdSuffix}` : ""}`}>
-      <Typography.Text type="secondary" strong>{sectionLabels[section] ?? CUSTOM_SECTION_LABEL[section] ?? section}</Typography.Text>
+    <section ref={root} className="ui-stack custom-field-section" data-columns={layout?.columns}
+      data-collapsed={collapsed || undefined} data-testid={`custom-fields${testIdSuffix ? `-${testIdSuffix}` : ""}`}>
+      {layout ? <button type="button" className="custom-field-section__toggle" aria-expanded={!collapsed}
+        onClick={() => setExpanded(collapsed)}>{title}<span>{collapsed ? "展开" : "收起"}</span></button>
+        : <Typography.Text type="secondary" strong>{title}</Typography.Text>}
       {defs.map((def) => (
         <CustomFormField key={def.id} def={def} />
       ))}
@@ -74,7 +99,10 @@ export function CustomFieldSections({ testIdSuffix, excludeSections = [] }: { te
   const cached = useContext(CustomFieldSectionsContext);
   const excluded = new Set(excludeSections);
   const sections = cached?.config === cfg ? cached.groups : groupCustomFields(cfg);
-  return <>{[...sections].filter(([section]) => !excluded.has(section)).map(([section, defs]) => <CustomFieldSectionContent key={section} section={section}
+  const layouts = useContext(SectionLayouts);
+  const ordered = [...sections].filter(([section]) => !excluded.has(section) || layouts[section]?.position)
+    .sort(([left], [right]) => (layouts[left]?.position ?? 0) - (layouts[right]?.position ?? 0));
+  return <>{ordered.map(([section, defs]) => <CustomFieldSectionContent key={section} section={section}
     defs={defs}
     testIdSuffix={testIdSuffix ? `${testIdSuffix}-${section.toLowerCase()}` : undefined} />)}</>;
 }
@@ -96,21 +124,60 @@ const ValueTitleInput = forwardRef<InputRef, InputProps>(function ValueTitleInpu
   return <Input {...props} ref={ref} title={typeof props.value === "string" ? props.value : undefined} />;
 });
 
-export function CustomFormField({ def, flat = false, nested, showValueTitle = false }: { def: OrderFormField; flat?: boolean; nested?: NestedFormRecord; showValueTitle?: boolean }): ReactElement {
+/** 来源变化时只同步未手填的建单草稿，手动清空也算接管。 */
+function CopyTextDraft({ source, target, draft }: {
+  source: string; target: string; draft: { manual: boolean; previous?: string };
+}) {
+  const form = Form.useFormInstance();
+  const value = Form.useWatch(["form_extra", source], form);
+  useEffect(() => {
+    const path = ["form_extra", target];
+    const current = form.getFieldValue(path);
+    if (draft.manual || form.isFieldTouched(path) || (current != null && current !== draft.previous)) return;
+    const next = typeof value === "string" ? value : undefined;
+    if (current === next) return;
+    draft.previous = next;
+    form.setFields([{ name: path, value: next, touched: false, errors: [] }]);
+  }, [form, source, target, value, draft]);
+  return null;
+}
+
+export function CustomFormField({ def, flat = false, nested, showValueTitle = false }: { def: OrderFormField; flat?: boolean; nested?: NestedFormRecord; showValueTitle?: boolean }): ReactElement | null {
   const name = nested ? [nested.field, nested.extras, def.field_key] : flat ? def.field_key : ["form_extra", def.field_key];
   const condField = def.required_when?.field;
   const depValue = useConditionFieldValue(condField, nested);
-  const required =
-    def.required ||
-    isConditionActive(def.required_when, condField ? { [condField]: depValue } : undefined);
+  const second = def.required_when?.second?.field;
+  const secondValue = useConditionFieldValue(second, nested);
+  const dependencies = condField ? { [condField]: depValue, ...(second ? { [second]: secondValue } : {}) } : undefined;
+  const required = def.required || isConditionActive(def.required_when, dependencies);
+  const sections = useContext(CustomFieldSectionsContext);
+  // 字段隐藏时控件会卸载，草稿归属随建单字段保存到本次表单关闭。
+  const draft = useRef<{ manual: boolean; previous?: string }>({ manual: false });
+  const unmet = sections && !required && def.required_when && def.is_custom ? def.required_when : null;
+  if (unmet?.hide_when_unmet) return null;
+  const disabled = Boolean(unmet?.readonly_when_unmet);
+  const { hint, minimum, maximum, max_length, copy_from } = def.input_rules ?? {};
+  const span = sections && def.input_rules?.column_span;
+  const itemClass = span ? `custom-field-span-${span}` : undefined;
+  const extra = disabled ? "条件未满足，当前值不会提交" : hint || undefined;
   const baseRules = required ? [{ required: true, message: `${def.label}必填` }] : [];
-  const rules = def.field_type === "TEXT" ? requiredTextRules(baseRules) : baseRules;
+  const rules: Rule[] = def.field_type === "TEXT" ? requiredTextRules(baseRules) : baseRules;
+  if (def.field_type === "TEXT" && !disabled && max_length != null) {
+    rules.push({ validator: async (_, value) => {
+      if (typeof value === "string" && Array.from(value).length > max_length) {
+        throw new Error(`${def.label}最多填写 ${max_length} 个字符`);
+      }
+    } });
+  }
   const options = resolveOptionItems(def.options);
+  const numericRules = [...rules];
+  if (!disabled && minimum != null) numericRules.push({ type: "number", min: minimum, message: `${def.label}不能小于 ${minimum}` });
+  if (!disabled && maximum != null) numericRules.push({ type: "number", max: maximum, message: `${def.label}不能大于 ${maximum}` });
   switch (def.field_type) {
     case "NUMBER":
       return (
-        <Form.Item name={name} label={def.label} rules={rules}>
-          <InputNumber className="ui-control-full" />
+        <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={numericRules}>
+          <InputNumber disabled={disabled} className="ui-control-full" />
         </Form.Item>
       );
     case "DATE":
@@ -119,35 +186,37 @@ export function CustomFormField({ def, flat = false, nested, showValueTitle = fa
           name={name}
           label={def.label}
           rules={rules}
+          className={itemClass} extra={extra}
           getValueFromEvent={dateValueFromEvent}
           getValueProps={dateValueProps}
         >
-          <DateField />
+          <DateField disabled={disabled} />
         </Form.Item>
       );
     case "BOOLEAN":
       return (
-        <Form.Item name={name} label={def.label} valuePropName="checked" rules={rules}>
-          <Switch />
+        <Form.Item className={itemClass} extra={extra} name={name} label={def.label} valuePropName="checked" rules={rules}>
+          <Switch disabled={disabled} />
         </Form.Item>
       );
     case "SELECT":
       return (
-        <Form.Item name={name} label={def.label} rules={rules}>
-          <Select options={options} allowClear />
+        <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={rules}>
+          <Select disabled={disabled} options={options} allowClear />
         </Form.Item>
       );
     case "MULTI_SELECT":
       return (
-        <Form.Item name={name} label={def.label} rules={rules}>
-          <Select mode="multiple" options={options} allowClear />
+        <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={rules}>
+          <Select disabled={disabled} mode="multiple" options={options} allowClear />
         </Form.Item>
       );
     default:
-      return (
-        <Form.Item name={name} label={def.label} rules={rules}>
-          {showValueTitle ? <ValueTitleInput /> : <Input />}
+      return <>
+        {sections && copy_from && !flat && !nested && <CopyTextDraft key={copy_from} source={copy_from} target={def.field_key} draft={draft.current} />}
+        <Form.Item className={itemClass} extra={extra} name={name} label={def.label} rules={rules}>
+          {showValueTitle ? <ValueTitleInput disabled={disabled} /> : <Input disabled={disabled} onChange={() => { draft.current.manual = true; }} />}
         </Form.Item>
-      );
+      </>;
   }
 }

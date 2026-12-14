@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.actor import actor_name
 from app.core.errors import PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST
+from app.settings.attachments.service import create_attachment
 from app.settings.field_definitions.pools import require_default_pool
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.domain.trade_models.order import Order
@@ -50,6 +51,8 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
     if payload.initial_buy is not None:
         payment_pool_id = payload.initial_buy.pool_id or require_default_pool(db).id
     form_context = order_create_form_context(payload, normalized_order_type, payment_pool_id)
+    proofs = payload.business_proof_images or []
+    form_context["business_proof_images"] = len(proofs) or None
     if normalized_order_type == "TH":
         supplier_id = next((party_id for party_id, role in counterparty_roles if role == "PEER"), None)
         supplier_field = db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "TH", OrderFormField.field_key == "supplier_nickname"))
@@ -138,4 +141,10 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
             user=user,
         )
     post_initial_costs(db, order, payload.initial_costs, actor=actor_name(user), user=user)
+    for index, image in enumerate(proofs, 1):
+        create_attachment(
+            db, entity_type="order", entity_id=order.order_no, user=user,
+            file_name=f"业务凭证-{index}", content_type="image/jpeg", content_base64=image,
+            creation_proof=True, allow_duplicate=True,
+        )
     return order

@@ -10,7 +10,7 @@ import "../../shared/SettingsSubpanel.css";
 import "./OrderFormFieldsPanel.css";
 import { useOrderFormFieldsPanelController } from "./useOrderFormFieldsPanelController";
 import { SectionManagementCard } from "./OrderFormFieldsPanel.sections";
-import { ORDER_SCOPE_CODES, ORDER_SCOPE_OPTIONS, type OrderFormFieldsPanelProps } from "./OrderFormFieldsPanel.fragments";
+import { operationPresets, ORDER_SCOPE_CODES, ORDER_SCOPE_OPTIONS, type OrderFormFieldsPanelProps } from "./OrderFormFieldsPanel.fragments";
 export type { OrderFormFieldsPanelProps };
 
 export function OrderFormFieldsPanel({
@@ -61,6 +61,11 @@ export function OrderFormFieldsPanel({
       <div className="settings-subpanel order-form-fields__container">
         <div className="settings-list-header">
           <Typography.Text strong>已配置字段</Typography.Text>
+          {operationPresets(activeType).filter(item => !controller.configuredKeys.has(item.key)).map(item => (
+            <PermissionButton key={item.key} permission="field-definition.manage" htmlType="button"
+              loading={saving} disabled={saving || rowsLoading || Boolean(rowsError) || editingId !== null || createOpen}
+              onClick={() => controller.addPreset(item.key, item.label)}>添加{item.label}</PermissionButton>
+          ))}
           {!groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) &&
             <PermissionGate permission="field-definition.manage">
               <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={rowsLoading || Boolean(rowsError)} aria-label="新增自定义字段" onClick={() => setCreateOpen(true)}>新增</PermissionButton>

@@ -1,3 +1,4 @@
+import { OrderProofFiles } from "./OrderProofFiles";
 import { ConfigProvider, Space } from "antd";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -158,6 +159,7 @@ export function OrderDetailView({
 
   return (
     <div className="order-detail">
+      {meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
       <OrderDetailProfileSection meta={meta} detail={detail} account={account} />
       <OrderDetailDeliverySection meta={meta} detail={detail} account={account} employees={employees} operatorUsername={operatorUsername} />
         <OrderDetailOperationSection meta={meta} account={account} operationEvents={operationEvents} operatorUsername={operatorUsername} />

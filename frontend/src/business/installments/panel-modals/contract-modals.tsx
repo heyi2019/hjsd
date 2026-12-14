@@ -70,10 +70,10 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       }
     >
       <CfgItem name="bound_phone" label="换绑手机号">
-        <Input placeholder="可选填，默认带出建单信息" />
+        <Input placeholder="默认带出建单信息" />
       </CfgItem>
       <CfgItem name="bound_phone_owner" label="手机号绑定人">
-        <Input placeholder="可选填，默认带出建单信息" />
+        <Input placeholder="默认带出建单信息" />
       </CfgItem>
       <CfgItem
         name="delivered_on"

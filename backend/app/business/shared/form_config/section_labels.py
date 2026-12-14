@@ -38,11 +38,20 @@ def get_section_labels(session: Session, *, order_type_code: str) -> dict[str, s
     return {row.section_key: row.label for row in rows}
 
 
+def get_section_layouts(session: Session, *, order_type_code: str) -> dict[str, dict]:
+    code = order_type_code.strip().upper()
+    if code not in {"HS", "TH", "DG"}:
+        raise Validation("仅建单表单支持板块布局")
+    rows = session.scalars(select(OrderFormSectionLabel).where(OrderFormSectionLabel.order_type_code == code))
+    return {row.section_key: row.layout for row in rows if row.layout}
+
+
 def save_section_labels(
     session: Session,
     *,
     order_type_code: str,
     labels: Mapping[str, str],
+    layouts: Mapping[str, dict] | None = None,
     actor: str,
 ) -> dict[str, str]:
     """upsert 板块标题：空标题视为「恢复默认」并删除对应覆盖行；非空标题写入/更新。
@@ -75,6 +84,8 @@ def save_section_labels(
         label = "" if raw_label is None else str(raw_label).strip()
         normalized[key] = label
 
+    if layouts and (code not in {"HS", "TH", "DG"} or any(not normalized.get(key) for key in layouts)):
+        raise Validation("布局必须对应本次保存的建单板块")
     existing = {
         row.section_key: row
         for row in session.scalars(
@@ -82,6 +93,7 @@ def save_section_labels(
         )
     }
 
+    previous = {key: existing[key].layout for key in normalized if key in existing and existing[key].layout}
     for section_key, label in normalized.items():
         row = existing.get(section_key)
         if not label:
@@ -101,6 +113,8 @@ def save_section_labels(
         else:
             row.label = label
             row.updated_by = actor
+        if layouts and section_key in layouts:
+            row.layout = layouts[section_key]
     session.flush()
     record_audit(
         session,
@@ -108,14 +122,15 @@ def save_section_labels(
         entity_type="order_form_section_label",
         entity_id=code,
         actor=actor,
-        before=None,
-        after={"labels": dict(normalized)},
+        before={"layouts": previous} if previous else None,
+        after={"labels": dict(normalized), **({"layouts": dict(layouts)} if layouts else {})},
     )
     return get_section_labels(session, order_type_code=code)
 
 
 def rename_form_section(
     session: Session, *, order_type_code: str, from_key: str, to_key: str, label: str, actor: str,
+    layout: dict | None = None,
 ) -> dict[str, str]:
     """在同一事务中变更板块键、字段归属与标题。"""
     code = (order_type_code or "").strip().upper()
@@ -128,8 +143,11 @@ def rename_form_section(
     target = to_key.strip()
     if not label or not label.strip():
         raise Validation("板块名称不能为空", details={"field": "label"})
+    if layout is None and code in {"HS", "TH", "DG"}:
+        layout = get_section_layouts(session, order_type_code=code).get(source)
+    layouts = {target: layout} if layout else None
     if source == target:
-        return save_section_labels(session, order_type_code=code, labels={source: label}, actor=actor)
+        return save_section_labels(session, order_type_code=code, labels={source: label}, actor=actor, layouts=layouts)
 
     fields = list(session.scalars(
         select(OrderFormField).where(
@@ -155,5 +173,5 @@ def rename_form_section(
             before={"section": source}, after={"section": target},
         )
     return save_section_labels(
-        session, order_type_code=code, labels={source: "", target: label}, actor=actor,
+        session, order_type_code=code, labels={source: "", target: label}, actor=actor, layouts=layouts,
     )

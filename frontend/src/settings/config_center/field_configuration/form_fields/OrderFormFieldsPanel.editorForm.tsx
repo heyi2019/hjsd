@@ -1,7 +1,7 @@
 import { CfgGroup, CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
 /** 字段编辑表单 JSX：从 useOrderFormFieldsPanelController 逐字提取（纯渲染函数，不调用 hooks）。 */
-import { Form, Input, InputNumber, Space, Switch } from "antd";
+import { Checkbox, Form, Input, InputNumber, Space, Switch } from "antd";
 import type { FormInstance } from "antd";
 import type { ReactElement } from "react";
 import { PermissionButton, PermissionGate, BusinessRegistrationForm, Select } from "../../../../shared/ui";
@@ -22,6 +22,7 @@ export function renderOrderFormFieldEditorForm(params: {
   editorFieldTypeOptions: LabelOption[];
   orderedSectionOptions: LabelOption[];
   editorSection: string | undefined;
+  fieldType?: string;
   needsOptions: boolean;
   managedOptionField: boolean;
   onConfigureGameTypes?: () => void;
@@ -29,6 +30,10 @@ export function renderOrderFormFieldEditorForm(params: {
   onConfigurePools?: () => void;
   onConfigureCustomerSource?: () => void;
   editingField: OrderFormField | null;
+  secondField?: string;
+  secondOp?: string;
+  secondOptions: LabelOption[];
+  copyOptions: LabelOption[];
   condFieldKey: string | undefined;
   dependencyOptions: LabelOption[];
   triggerOptions: LabelOption[];
@@ -38,10 +43,12 @@ export function renderOrderFormFieldEditorForm(params: {
   const {
     form, editorFormId, scope, submit, editingId, fixedLabelField, sectionReady, saving,
     editorFieldTypeOptions, orderedSectionOptions, editorSection,
-    needsOptions, managedOptionField,
+    fieldType, needsOptions, managedOptionField,
     onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigureCustomerSource,
+    secondField, secondOp, secondOptions, copyOptions,
     editingField, condFieldKey, dependencyOptions, triggerOptions, condOp, cancelEditing,
   } = params;
+  const customOrder = ["HS", "TH", "DG"].includes(scope) && (!editingField || editingField.is_custom);
   const editorDisabled = !sectionReady || saving;
   return (
     <PermissionGate permission="field-definition.manage">
@@ -69,8 +76,31 @@ export function renderOrderFormFieldEditorForm(params: {
           <Input placeholder="页面显示名" disabled={fixedLabelField || editorDisabled} />
         </CfgItem>
         <CfgItem name="field_type" label="类型">
-          <Select options={editorFieldTypeOptions} className="ui-control-width-180" disabled={editingId !== null || editorDisabled} />
+          <Select options={editingField?.field_key === "business_proof_images" && !editingField.is_custom ? [{ label: "凭证图片", value: "TEXT" }] : editingField?.field_key === "sale_customer_link" && !editingField.is_custom ? [{ label: "关联检查", value: "TEXT" }] : editorFieldTypeOptions} className="ui-control-width-180" disabled={editingId !== null || editorDisabled} />
         </CfgItem>
+        {customOrder && <>
+          <Form.Item name="confirm_on_create" label="建单前复核" valuePropName="checked" tooltip="有值时，在创建订单前显示该字段并要求确认。">
+            <Switch disabled={editorDisabled} />
+          </Form.Item>
+          <Form.Item name="column_span" label="字段占列" tooltip="最多占满当前板块的一行">
+            <InputNumber min={1} max={4} precision={0} placeholder="1" />
+          </Form.Item>
+          <Form.Item name="input_hint" label="输入提示">
+            <Input maxLength={160} placeholder="显示在控件下方" disabled={editorDisabled} />
+          </Form.Item>
+          {fieldType === "TEXT" && <>
+            <Form.Item name="max_length" label="最多字符数">
+              <InputNumber min={1} precision={0} placeholder="不限" />
+            </Form.Item>
+            <Form.Item name="copy_from" label="自动带入来源" tooltip="仅限自定义文本字段。手动修改或清空后停止跟随。">
+              <Select allowClear showSearch optionFilterProp="label" options={copyOptions} placeholder="不带入" className="ui-control-width-180" />
+            </Form.Item>
+          </>}
+          {fieldType === "NUMBER" && <>
+            <Form.Item name="minimum" label="最小值"><InputNumber disabled={editorDisabled} /></Form.Item>
+            <Form.Item name="maximum" label="最大值"><InputNumber disabled={editorDisabled} /></Form.Item>
+          </>}
+        </>}
         <CfgItem name="section" label="归属板块">
           <Select
             options={orderedSectionOptions}
@@ -95,6 +125,17 @@ export function renderOrderFormFieldEditorForm(params: {
                       <Form.Item {...restField} name={[name, "label"]} noStyle rules={[{ required: true, whitespace: true, message: "请输入选项名称" }]}>
                         <Input placeholder="选项名称" className="ui-control-width-200" />
                       </Form.Item>
+                      {customOrder && (
+                        <Form.Item name={[name, "is_default"]} valuePropName="checked" noStyle>
+                          <Checkbox disabled={form.getFieldValue(["options", name, "disabled"])}
+                            onChange={(event) => {
+                              if (!event.target.checked) return;
+                              for (const field of fields) {
+                                if (field.name !== name) form.setFieldValue(["options", field.name, "is_default"], false);
+                              }
+                            }}>建单默认</Checkbox>
+                        </Form.Item>
+                      )}
                       <PermissionButton permission="field-definition.manage" danger size="small" onClick={() => remove(name)}>
                         删
                       </PermissionButton>
@@ -174,7 +215,7 @@ export function renderOrderFormFieldEditorForm(params: {
               } else {
                 // 清空依赖字段 = 取消条件必填，恢复为「必填」态（与 tooltip 文案一致，
                 // 否则 required 仍停留 false，用户还需再手动点一次开关）。
-                form.setFieldsValue({ required: true, cond_values: [] });
+                form.setFieldsValue({ required: true, cond_values: [], second_field: undefined, second_values: [], hide_when_unmet: false, readonly_when_unmet: false });
               }
             }}
           />
@@ -184,6 +225,18 @@ export function renderOrderFormFieldEditorForm(params: {
             <Select options={CONDITION_OP_OPTIONS} className="ui-control-width-110" classNames={{ popup: { root: "order-form-field-option-pop" } }} />
           </CfgItem>
         ) : null}
+        {condFieldKey && customOrder && <>
+          <Form.Item name="hide_when_unmet" valuePropName="checked">
+            <Checkbox disabled={editorDisabled} onChange={(e) => {
+              if (e.target.checked) form.setFieldValue("readonly_when_unmet", false);
+            }}>建单时条件不满足则隐藏</Checkbox>
+          </Form.Item>
+          <Form.Item name="readonly_when_unmet" valuePropName="checked">
+            <Checkbox disabled={editorDisabled} onChange={(e) => {
+              if (e.target.checked) form.setFieldValue("hide_when_unmet", false);
+            }}>建单时条件不满足则只读（不提交）</Checkbox>
+          </Form.Item>
+        </>}
         {condFieldKey && condOp !== "filled" ? (
           <CfgItem name="cond_values" label="触发值">
             <Select
@@ -196,6 +249,23 @@ export function renderOrderFormFieldEditorForm(params: {
             />
           </CfgItem>
         ) : null}
+        {condFieldKey && customOrder && <>
+          <Form.Item name="second_field" label="第二条件·依赖字段">
+            <Select allowClear showSearch optionFilterProp="label" options={dependencyOptions} placeholder="不启用"
+              onChange={() => form.setFieldsValue({ second_values: [], second_op: "filled" })} className="ui-control-width-180" />
+          </Form.Item>
+          {secondField && <>
+            <Form.Item name="second_op" label="第二条件" initialValue="filled">
+              <Select options={CONDITION_OP_OPTIONS} className="ui-control-width-110" />
+            </Form.Item>
+            {secondOp !== "filled" && <Form.Item name="second_values" label="第二触发值">
+              <Select mode="tags" optionFilterProp="label" options={secondOptions} className="ui-control-width-200" />
+            </Form.Item>}
+            <Form.Item name="condition_join" label="组合方式" initialValue="all">
+              <Select options={[{ label: "全部满足", value: "all" }, { label: "任一满足", value: "any" }]} />
+            </Form.Item>
+          </>}
+        </>}
         <CfgItem name="sort_order" label="排序"><InputNumber min={0} className="ui-control-width-90" /></CfgItem>
         <Form.Item>
           <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit" form={editorFormId} loading={saving} disabled={editorDisabled} aria-label={editingId === null ? "新增字段" : undefined}>

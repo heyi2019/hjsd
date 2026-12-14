@@ -67,6 +67,15 @@ def list_order_form_fields(
     ]
 
 
+@router.get("/order-form-fields/section-layouts", response_model=dict[str, schemas.SectionLayout])
+def list_section_layouts(
+    order_type_code: str, db: Session = Depends(get_db), _user: CurrentUser = read_form_config,
+):
+    import app.business.shared.form_config.section_labels as sections
+
+    return sections.get_section_layouts(db, order_type_code=order_type_code)
+
+
 @router.get(
     "/order-form-fields/section-labels",
     response_model=dict[str, str],
@@ -95,7 +104,8 @@ def save_section_labels(
     import app.business.shared.form_config.section_labels as sections
 
     return sections.save_section_labels(
-        db, order_type_code=payload.order_type_code, labels=payload.labels, actor=_user.username
+        db, order_type_code=payload.order_type_code, labels=payload.labels, actor=_user.username,
+        layouts={key: value.model_dump() for key, value in (payload.layouts or {}).items()},
     )
 
 
@@ -110,6 +120,7 @@ def rename_form_section(
     return sections.rename_form_section(
         db, order_type_code=payload.order_type_code, from_key=payload.from_key,
         to_key=payload.to_key, label=payload.label, actor=_user.username,
+        layout=payload.layout.model_dump() if payload.layout else None,
     )
 
 
@@ -144,6 +155,7 @@ def create_order_form_field(
             sort_order=payload.sort_order,
             section=payload.section,
             override_allowed=payload.override_allowed,
+            input_rules=payload.input_rules.model_dump(exclude_none=True) if payload.input_rules else None,
             note=payload.note,
         )
     )
@@ -172,6 +184,8 @@ def update_order_form_field(
         extra["flow_direction"] = payload.flow_direction if payload.flow_direction else None
     if "override_allowed" in payload.model_fields_set:
         extra["override_allowed"] = payload.override_allowed
+    if "input_rules" in payload.model_fields_set:
+        extra["input_rules"] = payload.input_rules.model_dump(exclude_none=True) if payload.input_rules else None
     if "note" in payload.model_fields_set:
         extra["note"] = payload.note
     if "expected_options" in payload.model_fields_set:

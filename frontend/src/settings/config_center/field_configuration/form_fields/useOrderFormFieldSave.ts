@@ -23,6 +23,23 @@ type FieldSaveOptions = {
 export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, managedOptionField, load, onSaved, setError }: FieldSaveOptions) {
   const session = useRequestSession(`${scope}:${editingId ?? "new"}`);
   const write = useAsyncAction();
+  const addPreset = async (field_key: string, label: string) => {
+    const token = session.current();
+    await write.run(async () => {
+      try {
+        await orderFormFieldsApi.create({
+          order_type_code: scope, field_key, field_type: "TEXT", label, required: false,
+          section: scope === "INSTDELIVER" ? "DELIVER" : "EXTRA",
+        });
+        if (!session.isCurrent(token)) return;
+        setError(null);
+        appMessage.success("已添加" + label + "，可在字段列表中设为必填");
+        await load(scope);
+      } catch (cause) {
+        if (session.isCurrent(token)) setError(normalizeError(cause));
+      }
+    });
+  };
   const submit = async (submitted: Record<string, unknown>) => {
     const token = session.current();
     await write.run(async () => {
@@ -30,8 +47,14 @@ export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, ma
         const values = { ...form.getFieldsValue(true), ...submitted };
         const condField = (values.cond_field as string | undefined) ?? undefined;
         const op = ((values.cond_op as string | undefined) ?? "eq") as "eq" | "ne" | "filled";
+        const secondOp = (values.second_op ?? "filled") as "eq" | "ne" | "filled";
+        const second = values.second_field ? {
+          field: String(values.second_field), op: secondOp,
+          values: secondOp === "filled" ? null : (values.second_values as string[] ?? []),
+        } : undefined;
         const requiredWhen = condField
-          ? { field: condField, op, values: op === "filled" ? null : ((values.cond_values as string[] | undefined) ?? []) }
+          ? { field: condField, op, ...(second ? { second, join: (values.condition_join ?? "all") as "all" | "any" } : {}), ...(values.hide_when_unmet ? { hide_when_unmet: true } : {}),
+              ...(values.readonly_when_unmet ? { readonly_when_unmet: true } : {}), values: op === "filled" ? null : ((values.cond_values as string[] | undefined) ?? []) }
           : null;
         const required = condField ? false : Boolean(values.required);
         const rawOptions = needsOptions ? normalizeOptionItems(values.options, true) : [];
@@ -40,7 +63,18 @@ export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, ma
         }
         // 动态主数据字段的空选项表示不修改配置。
         const options = needsOptions && rawOptions.length ? rawOptions : undefined;
+        const hint = String(values.input_hint ?? "").trim() || undefined;
+        const confirm_on_create = values.confirm_on_create === true || undefined;
+        const column_span = typeof values.column_span === "number" ? values.column_span : undefined;
+        const max_length = values.field_type === "TEXT" && typeof values.max_length === "number" ? values.max_length : undefined;
+        const copy_from = values.field_type === "TEXT" && values.copy_from ? String(values.copy_from) : undefined;
+        const minimum = values.field_type === "NUMBER" && typeof values.minimum === "number" ? values.minimum : undefined;
+        const maximum = values.field_type === "NUMBER" && typeof values.maximum === "number" ? values.maximum : undefined;
+        if (minimum !== undefined && maximum !== undefined && minimum > maximum) throw new Error("最小值不能大于最大值");
         const common = {
+          ...(["HS", "TH", "DG"].includes(scope) && ["confirm_on_create", "column_span", "input_hint", "minimum", "maximum", "max_length", "copy_from"].some((key) => values[key] !== undefined || form.isFieldTouched(key)) ? {
+            input_rules: column_span || hint || minimum !== undefined || maximum !== undefined || max_length || copy_from || confirm_on_create ? { confirm_on_create, column_span, hint, minimum, maximum, max_length, copy_from } : null,
+          } : {}),
           label: values.label as string,
           options,
           required,
@@ -77,5 +111,5 @@ export function useOrderFormFieldSave({ scope, editingId, form, needsOptions, ma
       }
     });
   };
-  return { submit, saving: write.pending, invalidate: session.invalidate };
+  return { submit, addPreset, saving: write.pending, invalidate: session.invalidate };
 }

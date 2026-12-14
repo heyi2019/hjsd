@@ -480,6 +480,91 @@ def test_create_with_required_when(seeded_db):
     assert created.required is False
     assert created.required_when == {"field": "src_pick", "op": "eq", "values": ["其他"]}
 
+def test_order_section_layout_survives_rename(seeded_client, headers):
+    url = "/api/order-form-fields/section-labels"
+    layout = {"columns": 3, "position": 2, "collapsed": True}
+    data = {"order_type_code": "HS", "labels": {"FIRST": "补充"}, "layouts": {"FIRST": layout}}
+    assert seeded_client.put(url, headers=headers, json=data).status_code == 200
+    renamed = {"order_type_code": "HS", "from_key": "FIRST", "to_key": "SECOND", "label": "其他信息"}
+    assert seeded_client.post(url + "/rename", headers=headers, json=renamed).status_code == 200
+    result = seeded_client.get("/api/order-form-fields/section-layouts?order_type_code=HS", headers=headers)
+    assert result.json() == {"SECOND": layout}
+    layout["columns"] = 5
+    assert seeded_client.put(url, headers=headers, json=data).status_code == 422
+
+
+def test_text_copy_length_and_combined_conditions(seeded_db, seeded_client, headers):
+    from app.shared.form_field_value import field_is_required, validate_field_value
+
+    _seed_dependency(seeded_db)
+    source = field_writes.create_order_form_field(
+        seeded_db, order_type_code="HS", field_key="copy_source", label="来源备注", actor="admin",
+    )
+    seeded_db.commit()
+    condition = {"field": "src_pick", "op": "eq", "values": ["其他"],
+                 "join": "all", "second": {"field": "copy_source", "op": "filled"}}
+    body = {"order_type_code": "HS", "field_key": "copy_target", "label": "带入备注", "required": False,
+            "input_rules": {"confirm_on_create": True, "max_length": 2, "copy_from": "copy_source"}, "required_when": condition}
+    response = seeded_client.post("/api/order-form-fields", headers=headers, json=body)
+    assert response.status_code in (200, 201), response.text
+    field = seeded_db.get(OrderFormField, response.json()["id"])
+    assert field.input_rules == body["input_rules"]
+    assert not field_is_required(field, {"src_pick": "其他"})
+    assert field_is_required(field, {"src_pick": "其他", "copy_source": "甲"})
+    assert validate_field_value(field, "甲😀", strict=True) == "甲😀"
+    with pytest.raises(Validation, match="最多填写"):
+        validate_field_value(field, "甲😀乙", strict=False)
+    url = f"/api/order-form-fields/{source.id}"
+    assert seeded_client.patch(url + "/active?active=false", headers=headers).status_code == 422
+    assert seeded_client.patch(url, headers=headers, json={"input_rules": {"copy_from": "copy_target"}}).status_code == 422
+    field_writes.update_order_form_field(seeded_db, field.id, actor="admin", required_when={**condition, "join": "any"})
+    assert field_is_required(field, {"copy_source": "甲"})
+    assert not field_is_required(field, {})
+
+
+def test_number_input_rules_and_readonly(seeded_db, seeded_client, headers):
+    from app.shared.form_field_value import validate_field_value, validate_field_value_for_edit
+
+    _seed_dependency(seeded_db)
+    body = {"order_type_code": "HS", "field_key": "score_custom", "field_type": "NUMBER",
+            "label": "评分", "required": False, "input_rules": {"minimum": 0, "maximum": 10, "hint": "请打分"},
+            "required_when": {"field": "src_pick", "op": "filled", "readonly_when_unmet": True}}
+    response = seeded_client.post("/api/order-form-fields", headers=headers, json=body)
+    assert response.status_code in (200, 201), response.text
+    row = response.json()
+    assert row["input_rules"] == body["input_rules"]
+    assert row["required_when"]["readonly_when_unmet"]
+    field = seeded_db.get(OrderFormField, row["id"])
+    for value in (0, 10):
+        assert validate_field_value(field, value, strict=True) == value
+    for value in (-1, 11):
+        with pytest.raises(Validation):
+            validate_field_value(field, value, strict=False)
+        assert validate_field_value_for_edit(field, value, value) == value
+    url = f"/api/order-form-fields/{field.id}"
+    assert seeded_client.patch(url, headers=headers, json={"input_rules": {"minimum": 2, "maximum": 1}}).status_code == 422
+    assert seeded_client.patch(url, headers=headers, json={"input_rules": None}).json()["input_rules"] is None
+
+
+def test_hide_custom_field_when_condition_unmet(seeded_db):
+    _seed_dependency(seeded_db)
+    condition = {"field": "src_pick", "op": "eq", "values": ["其他"], "hide_when_unmet": True}
+    payload = OrderFormFieldUpdate(required_when=condition)
+    field = field_writes.create_order_form_field(
+        seeded_db, order_type_code="HS", field_key="other_detail", label="其他说明",
+        actor="admin", required=False, required_when=payload.required_when.model_dump(),
+    )
+    seeded_db.refresh(field)
+    assert field.required_when == condition
+    with pytest.raises(Validation, match="可能被隐藏"):
+        field_writes.create_order_form_field(
+            seeded_db, order_type_code="HS", field_key="next_note", label="备注",
+            actor="admin", required=False, required_when={"field": "other_detail", "op": "filled"},
+        )
+    field_writes.update_order_form_field(seeded_db, field.id, actor="admin", required_when=None)
+    assert field.required_when is None
+
+
 def test_create_required_true_ignores_condition(seeded_db):
     _seed_dependency(seeded_db)
     created = field_writes.create_order_form_field(

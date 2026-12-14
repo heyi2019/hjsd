@@ -72,10 +72,10 @@ function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus }: {
   );
 }
 
-function EvidenceImagesField({ name, title }: { name: string; title: string }) {
+export function EvidenceImagesField({ name, title }: { name: string; title: string }) {
   const status = useRef("");
   return (
-    <CfgItem name={name} label={title + "（选填）"} className="account-secondary-images"
+    <CfgItem name={name} label={name === "business_proof_images" ? title : title + "（选填）"} className="account-secondary-images"
       rules={[{ validator: async () => { if (status.current) throw new Error(status.current); } }]}>
       <OptionalImagesUpload namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>

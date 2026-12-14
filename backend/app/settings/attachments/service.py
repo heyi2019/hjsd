@@ -17,7 +17,7 @@ from app.shared.audit import record_audit
 from app.shared.game_knowledge import CATALOG_IMAGE
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.core.time import now_second
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_ORDER_CREATE
 from app.core.settings import get_settings
 from app.domain.attachments import Attachment
 from app.domain.enums import AuditAction
@@ -63,15 +63,15 @@ def _validate_file(file_name: str, content_type: str) -> tuple[str, str]:
     return name, content
 
 
-def _catalog_image_type(payload: bytes) -> str:
+def _image_type(payload: bytes, label: str) -> str:
     try:
         with Image.open(BytesIO(payload), formats=["JPEG", "PNG", "WEBP"]) as image:
             if image.width * image.height > 40_000_000 or getattr(image, "is_animated", False):
-                raise Validation("仅支持不超过 4000 万像素的静态参考图")
+                raise Validation(f"仅支持不超过 4000 万像素的静态{label}")
             image.load()
             return Image.MIME[image.format]
     except (Image.DecompressionBombError, OSError, SyntaxError, ValueError) as exc:
-        raise Validation("请选择有效的 JPG、PNG 或 WebP 参考图") from exc
+        raise Validation(f"请选择有效的 JPG、PNG 或 WebP {label}") from exc
 
 
 def list_attachments(
@@ -122,14 +122,21 @@ def create_attachment(
     content_base64: str,
     user: CurrentUser,
     allow_duplicate: bool = False,
+    creation_proof: bool = False,
 ) -> Attachment:
     target = load_target(session, entity_type, entity_id)
-    assert_permission(user, target, write=True)
+    if creation_proof:
+        if target.entity_type != "order" or not (user.is_admin or user.has(PERM_ORDER_CREATE)):
+            raise PermissionDenied("无权登记建单凭证")
+    else:
+        assert_permission(user, target, write=True)
     assert_visible(session, user, target)
     name, content = _validate_file(file_name, content_type)
     payload = _decode_content(content_base64)
-    if target.entity_type == CATALOG_IMAGE:
-        content = _catalog_image_type(payload)
+    if creation_proof or target.entity_type == CATALOG_IMAGE:
+        content = _image_type(payload, "业务凭证" if creation_proof else "参考图")
+        if creation_proof:
+            name += "." + content.split("/")[1]
     digest = hashlib.sha256(payload).hexdigest()
     # Serialize identical uploads so two simultaneous requests cannot both skip the warning.
     lock_key = int.from_bytes(bytes.fromhex(digest[:16]), "big", signed=True)

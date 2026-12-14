@@ -256,6 +256,22 @@ class TestDeliverGuards:
         )
         assert contract.updated_by == "delivery"
 
+    def test_delivery_binding_requirements(self, seeded_db):
+        from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+
+        contract = self._settled(seeded_db, "binding")
+        for key, label in (("bound_phone", "换绑手机号"), ("bound_phone_owner", "手机号绑定人")):
+            create_order_form_field(seeded_db, order_type_code="INSTDELIVER", field_key=key,
+                                    label=label, required=True, actor="pytest")
+        args = dict(delivered_on=TODAY, note="换绑凭证", actor="pytest")
+        with pytest.raises(Validation, match="换绑手机号"):
+            inst_delivery.deliver(seeded_db, contract.id, **args, form_extra={"bound_phone": "伪造"})
+        with pytest.raises(Validation, match="手机号绑定人"):
+            inst_delivery.deliver(seeded_db, contract.id, **args, bound_phone="13800000001", bound_phone_owner="  ")
+        assert contract.status == InstallmentStatus.SETTLED.value
+        inst_delivery.deliver(seeded_db, contract.id, **args, bound_phone="13800000001", bound_phone_owner="王明")
+        assert contract.status == InstallmentStatus.DELIVERED.value
+
     def test_deliver_requires_note(self, seeded_db):
         contract = self._settled(seeded_db, "no-note")
         with pytest.raises(Validation) as exc:

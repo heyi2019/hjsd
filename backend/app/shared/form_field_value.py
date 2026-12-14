@@ -44,9 +44,11 @@ def has_field_value(value: Any) -> bool:
 
 
 def field_is_required(definition: Any, values: Mapping[str, Any]) -> bool:
-    required = definition.required
     condition = definition.required_when
-    if condition:
+    if not condition:
+        return definition.required
+
+    def matches(condition: Mapping[str, Any]) -> bool:
         dependency = values.get(condition.get("field"))
         if condition.get("op") == "filled":
             return has_field_value(dependency)
@@ -59,7 +61,12 @@ def field_is_required(definition: Any, values: Mapping[str, Any]) -> bool:
             return str(item)
         hit = any(condition_value(item) in (condition.get("values") or []) for item in current)
         return not hit if condition.get("op") == "ne" else hit
-    return required
+
+    first = matches(condition)
+    second = condition.get("second")
+    if not second:
+        return first
+    return (first or matches(second)) if condition.get("join") == "any" else (first and matches(second))
 
 
 def normalize_date_value(value: Any, definition: FieldDefinition) -> str:
@@ -97,6 +104,10 @@ def _option_values(definition: FieldDefinition) -> list[str]:
 
 def validate_field_value_for_edit(definition: FieldDefinition, value: Any, previous: Any, *, strict: bool = False) -> Any:
     """已有记录可保留已下线选项；新增选项仍按当前配置校验。"""
+    if definition.field_type == "TEXT" and isinstance(value, str) and value == previous:
+        return value
+    if definition.field_type == "NUMBER" and type(value) in (int, float) and type(previous) in (int, float) and value == previous:
+        return value
     if definition.field_type == "SELECT" and isinstance(value, str) and value == previous:
         return value
     if definition.field_type == "MULTI_SELECT" and isinstance(value, list) and isinstance(previous, list):
@@ -128,6 +139,12 @@ def validate_field_value(
                 f"字段 {definition.label} 必须为数字",
                 details={"field_key": definition.field_key, "value": str(value)[:64]},
             )
+        bounds = getattr(definition, "input_rules", None) or {}
+        low, high = bounds.get("minimum"), bounds.get("maximum")
+        if low is not None and not value >= low:
+            raise Validation(f"字段 {definition.label} 不能小于 {low:g}", details={"field_key": definition.field_key})
+        if high is not None and not value <= high:
+            raise Validation(f"字段 {definition.label} 不能大于 {high:g}", details={"field_key": definition.field_key})
         return value
     if kind == "BOOLEAN":
         if not isinstance(value, bool):
@@ -142,6 +159,9 @@ def validate_field_value(
                 f"字段 {definition.label} 必须为字符串",
                 details={"field_key": definition.field_key},
             )
+        limit = (getattr(definition, "input_rules", None) or {}).get("max_length")
+        if limit is not None and len(value) > limit:
+            raise Validation(f"字段 {definition.label} 最多填写 {limit} 个字符", details={"field_key": definition.field_key})
         return value
     if kind == "DATE":
         return normalize_date_value(value, definition)

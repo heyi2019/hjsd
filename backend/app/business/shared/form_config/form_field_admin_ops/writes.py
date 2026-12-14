@@ -14,8 +14,23 @@ from app.shared.form_field_rules import (
     FIELD_TYPES, FIELD_KEY_PATTERN, ORDER_TYPE_CODE_PATTERN, _UNSET,
     _validate_section, _normalize_required_when, _normalize_field_options, reject_retired_form_config_access,
 )
-from .guards import FIXED_LABEL_FIELD_KEYS
+from .guards import FIXED_LABEL_FIELD_KEYS, _reject_if_dependent, _check_source
 from .audit import field_audit_snapshot
+
+
+def _input_rules(scope: str, custom: bool, kind: str, rules: dict | None) -> dict | None:
+    if not rules:
+        return None
+    if scope not in {"HS", "TH", "DG"} or not custom:
+        raise Validation("输入规则仅适用于建单自定义字段")
+    if kind != "TEXT" and (rules.get("max_length") is not None or rules.get("copy_from")):
+        raise Validation("仅文本字段可以设置字数限制和自动带入")
+    low, high = rules.get("minimum"), rules.get("maximum")
+    if kind != "NUMBER" and (low is not None or high is not None):
+        raise Validation("仅数字字段可以设置上下限")
+    if low is not None and high is not None and low > high:
+        raise Validation("最小值不能大于最大值")
+    return rules
 
 
 def _allocate_field_options(session: Session, code: str, key: str, options: Sequence[Any] | None,
@@ -59,6 +74,7 @@ def create_order_form_field(
     sort_order: int = 0,
     section: str = "EXTRA",
     override_allowed: bool = True,
+    input_rules: dict | None = None,
     note: str | None = None,
 ) -> OrderFormField:
     """新增自定义表单字段；核心字段由种子锁定，不在 UI 暴露新增入口。"""
@@ -112,6 +128,12 @@ def create_order_form_field(
             session, order_type_code=code, field_key=key, required_when=required_when
         )
     )
+    proof = code in {"HS", "TH", "DG"} and key == "business_proof_images"
+    sale_link = code in {"SALEREC", "SALETH", "SALEDG"} and key == "sale_customer_link"
+    binding = code == "INSTDELIVER" and key in {"bound_phone", "bound_phone_owner"}
+    preset = proof or sale_link or binding
+    if preset and (field_type != "TEXT" or input_rules or normalized_condition):
+        raise Validation("请通过表单的专用入口添加预置字段")
     definition = OrderFormField(
         order_type_code=code,
         field_key=key,
@@ -124,13 +146,16 @@ def create_order_form_field(
         is_active=is_active,
         sort_order=sort_order,
         locked=False,
-        is_custom=True,
+        is_custom=not preset,
         section=section,
         override_allowed=override_allowed,
+        input_rules=_input_rules(code, True, field_type, input_rules),
         note=note,
         created_by=actor,
         updated_by=actor,
     )
+    if source := (definition.input_rules or {}).get("copy_from"):
+        _check_source(session, definition, source, copying=True)
     session.add(definition)
     session.flush()
     record_audit(
@@ -158,6 +183,7 @@ def update_order_form_field(
     sort_order: int | None = None,
     section: str | None = None,
     override_allowed: bool | None | object = _UNSET,
+    input_rules: Any = _UNSET,
     note: str | None | object = _UNSET,
     flow_direction: str | None | object = _UNSET,
 ) -> OrderFormField:
@@ -233,6 +259,12 @@ def update_order_form_field(
             # 必填与条件必填互斥：设为必填即清除条件。
             definition.required_when = None
     if required_when is not _UNSET:
+        if isinstance(required_when, dict) and required_when.get("second") and not definition.is_custom:
+            raise Validation("组合条件仅适用于建单自定义字段")
+        if isinstance(required_when, dict) and (required_when.get("hide_when_unmet") or required_when.get("readonly_when_unmet")):
+            if not definition.is_custom:
+                raise Validation("条件隐藏和只读仅适用于建单自定义字段")
+            _reject_if_dependent(session, definition, action="设置条件隐藏或只读")
         if required_when is not None and definition.required:
             raise Validation(
                 "字段已设为必填，不能再配置条件必填（请先设为选填）",
@@ -252,6 +284,10 @@ def update_order_form_field(
         if isinstance(sort_order, bool) or not isinstance(sort_order, int) or sort_order < 0:
             raise Validation("排序值必须为非负整数", details={"field": "sort_order"})
         definition.sort_order = sort_order
+    if input_rules is not _UNSET:
+        definition.input_rules = _input_rules(definition.order_type_code, definition.is_custom, next_type, input_rules)
+        if source := (definition.input_rules or {}).get("copy_from"):
+            _check_source(session, definition, source, copying=True)
     if note is not _UNSET:
         definition.note = note
     if override_allowed is not _UNSET:

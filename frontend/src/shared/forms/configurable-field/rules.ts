@@ -27,6 +27,10 @@ export function isConditionActive(
   values?: Record<string, unknown>,
 ): boolean {
   if (!cond) return false;
+  if (cond.second) {
+    const first = isConditionActive({ ...cond, second: undefined }, values);
+    return cond.join === "any" ? first || isConditionActive(cond.second, values) : first && isConditionActive(cond.second, values);
+  }
   const raw = values?.[cond.field];
   if (cond.op === "filled") {
     if (Array.isArray(raw)) return raw.length > 0;
@@ -53,6 +57,11 @@ export function resolveRules(
   const def = fieldConfigFor(config, key);
   const base = (baseRules ?? []).filter(Boolean) as Rule[];
   if (!def) return base;
+  if (key === "business_proof_images" && !def.is_custom) {
+    return def.required || (def.required_when && isConditionActive(def.required_when, values))
+      ? [...base, { type: "array", required: true, min: 1, message: def.label + "必填" }]
+      : base;
+  }
   // 金额类字段（NUMBER/MONEY）在「必填」语义下不允许为 0 / 负数；排序允许 0。
   // 选填（含条件必填未命中）时本规则不挂载，留空传 0 由后端按选填口径放行。
   const isMoney = def.field_type === "MONEY" || (def.field_type === "NUMBER" && def.field_key !== "sort_order");

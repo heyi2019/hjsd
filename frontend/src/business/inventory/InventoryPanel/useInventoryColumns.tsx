@@ -1,3 +1,4 @@
+import { Grid } from "antd";
 import { OrderPartyLinks } from "../../shared/order_detail/OrderPartyLinks";
 import { type ColumnsType } from "antd/es/table";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
@@ -12,6 +13,7 @@ import { renderInventoryRowActions, type InventoryActionContext } from "./Invent
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 
 export function useInventoryColumns(context: InventoryActionContext) {
+  const { xl } = Grid.useBreakpoint();
   const { can } = useSession();
   const { gameLabel } = useGameReferences();
   const { arrange: arrangeColumns } = useListViewColumns("INVENTORY");
@@ -51,7 +53,7 @@ export function useInventoryColumns(context: InventoryActionContext) {
     {
       title: "操作",
       key: "actions",
-      width: 420,
+      width: context.mobile || xl ? 420 : 226,
       render: (_value, row) => renderInventoryRowActions(row, context, can),
     },
   ];

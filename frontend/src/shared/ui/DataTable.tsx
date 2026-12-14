@@ -138,6 +138,15 @@ export function DataTable<T>(props: {
         },
       };
   const pagination = props.pagination !== undefined ? props.pagination : defaultPagination;
+  if (!mobile && !props.columns.length) {
+    return loading ? loadingIndicator : (
+      <div className="ui-datatable ui-datatable__empty" role="status">
+        <InboxOutlined aria-hidden className="ui-table-empty-icon" />
+        <strong>当前没有可显示的列</strong>
+        <span>请在「设置 → 配置中心 → 字段配置 → 列表字段」勾选需要显示的列，或联系管理员。</span>
+      </div>
+    );
+  }
   const recordLayout = mobile && props.h5Summary;
   const columns = mobile ? props.columns : props.columns.map(column =>
     column.key === "actions" ? { ...column, className: [column.className, "ui-table-actions"].filter(Boolean).join(" ") } : column,

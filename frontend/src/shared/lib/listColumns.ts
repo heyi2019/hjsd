@@ -9,7 +9,7 @@ import { createChangeListeners } from "../state/changeListeners";
  *    避免「新列因为没人配置而永远看不见」；
  *  - 设置页保存后通过订阅即时刷新已挂载的列表，不需要重新进入页面。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { listColumnsApi } from "../api/orders-api/list-columns";
 import type { ColumnMark, ListScopeConfig } from "../api/types/forms";
 
@@ -18,6 +18,12 @@ const scopeRevisions = new Map<string, number>();
 const { subscribe, notify: emit } = createChangeListeners();
 let inflight: Promise<void> | null = null;
 let revision = 0;
+let loadFailed = false;
+
+export function useListConfigStatus() {
+  const failed = useSyncExternalStore(subscribe, () => loadFailed, () => false);
+  return { failed, retry: fetchAll };
+}
 
 function fetchAll(): Promise<void> {
   if (inflight) return inflight;
@@ -27,6 +33,7 @@ function fetchAll(): Promise<void> {
   inflight = Promise.resolve()
     .then(() => listColumnsApi?.all?.())
     .then((scopes) => {
+      loadFailed = false;
       const received = new Set((scopes ?? []).map((scope) => scope.code));
       for (const code of scopeCache.keys()) {
         if (!received.has(code) && (scopeRevisions.get(code) ?? 0) <= startedAt) {
@@ -39,6 +46,7 @@ function fetchAll(): Promise<void> {
       }
     })
     .catch(() => {
+      loadFailed = true;
       // 接口不可用时保留上次缓存（若有），列表按原样渲染
     })
     .finally(() => {

@@ -1,13 +1,15 @@
 /* 保留每个授权动作的独立入口，避免操作列横向滚动后丢失焦点。 */
 .inventory-row-actions {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
   gap: 3px;
   align-items: center;
   white-space: nowrap;
 }
 .inventory-row-actions .inventory-action {
   height: 30px;
-  padding-inline: 7px;
+  padding-inline: 4px;
   gap: 5px;
   border-radius: 8px;
 }
@@ -17,7 +19,7 @@
   background: var(--brand-soft);
 }
 .inventory-row-actions .inventory-action--sale {
-  padding-inline: 10px;
+  padding-inline: 7px;
   margin-inline-end: 3px;
 }
 .inventory-row-actions .inventory-action--sale:not(:disabled) {

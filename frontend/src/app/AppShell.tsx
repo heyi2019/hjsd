@@ -7,6 +7,7 @@ import { MOBILE_NAV_ORDER, navigation } from "./navigation";
 import { useSession } from "../shared/state/session";
 import { useTheme } from "../shared/state/theme";
 import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
+import { ListConfigNotice } from "../shared/ui/ListConfigNotice";
 import { loadOptionSets } from "../shared/lib/optionSets";
 import { startPageLoadTiming } from "../shared/lib/pageLoadTiming";
 import { WorkbenchPage } from "../workbench/WorkbenchPage";
@@ -240,6 +241,7 @@ function SignedInShell() {
             if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) startTabTiming(event.target, true);
           }}
         >
+          {!mobile && <ListConfigNotice />}
           {/* 路由化 + keep-alive：
               1) 落点由 URL 决定（深链/刷新/前进后退可用），见 navigateTo。
               2) 访问过的页面持续挂载，仅非激活态 display:none，避免切导航重挂载丢状态（原 key={active} 的副作用）。

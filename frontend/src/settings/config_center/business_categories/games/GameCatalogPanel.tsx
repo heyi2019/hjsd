@@ -36,6 +36,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const [hero, setHero] = useState<number>();
   const [query, setQuery] = useState("");
   const [error, setError] = useState<NormalizedError | null>(null);
+  const [loadError, setLoadError] = useState<NormalizedError | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
@@ -43,9 +44,13 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   useEffect(() => {
     const token = session.start();
     gameCatalogApi.list(game.id).then(data => {
-      if (session.isCurrent(token)) setRows(data);
+      if (!session.isCurrent(token)) return;
+      setLoadError(null);
+      setRows(data);
     }).catch(reason => {
-      if (session.isCurrent(token)) setError(normalizeError(reason));
+      if (!session.isCurrent(token)) return;
+      if (mobile) setError(normalizeError(reason));
+      else setLoadError(normalizeError(reason));
     }).finally(() => {
       if (session.isCurrent(token)) setLoading(false);
     });
@@ -140,6 +145,10 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         items={Object.entries(labels).map(([key, label]) => ({
           key, disabled: saving, label: label + " (" + rows.filter(r => r.kind === key).length + ")",
         }))} />
+      <ErrorBanner error={loadError} retrying={loading} onRetry={saving ? undefined : () => {
+        setLoading(true);
+        setRefresh(n => n + 1);
+      }} />
       <ErrorBanner error={error} />
       <Space wrap>
         {kind === "skin" && <Select showSearch optionFilterProp="label" placeholder="所属英雄" aria-label="所属英雄"
@@ -175,7 +184,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         value={query} onChange={e => setQuery(e.target.value)} />
       <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={listView?.page_size ?? 12} total={filtered.length} onPageChange={() => undefined} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
         resetKey={mobile ? undefined : JSON.stringify([kind, query])}
-        emptyText={!mobile && query.trim() && !error ? <div>暂无匹配资料
+        emptyText={loadError ? "游戏资料加载失败" : !mobile && query.trim() && !error ? <div>暂无匹配资料
           <div><button type="button" className="ui-period-shortcut" onClick={() => setQuery("")}>清空搜索</button></div>
         </div> : "暂无匹配资料"}
         columns={arrange(columns)} />

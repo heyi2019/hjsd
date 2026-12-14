@@ -1,3 +1,5 @@
+import { useListViewColumns } from "@/shared/lib/listColumns";
+import type { ColumnsType } from "antd/es/table";
 import { SearchOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
@@ -92,6 +94,28 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const canPrioritize = kind === "skin" && game.is_active &&
     can("artwork.use") && can("artwork.value.manage");
   const drafting = !!editing || !!name || !!aliases || !!hero || !!rarity || !!grade || !active;
+  const { arrange } = useListViewColumns("GAME_CATALOG", !mobile);
+  const columns: ColumnsType<CatalogEntry> = [
+    { key: "name", title: kind === "term" ? "标准词" : "名称", render: (_, row) => <Space wrap>
+      <span>{row.name}</span>
+      {row.is_active === false ? <StatusTag status="DISABLED" label="已停用" />
+        : !game.is_active ? <StatusTag status="DISABLED" label="游戏已停用" />
+        : row.hero_id && inactiveHeroes.has(row.hero_id) ? <StatusTag status="DISABLED" label="英雄已停用" /> : null}
+    </Space> },
+    ...(kind === "skin" ? [{ key: "hero", title: "所属英雄", render: (_: unknown, row: CatalogEntry) => heroes.get(row.hero_id!) }] : []),
+    { key: "aliases", title: kind === "term" ? "别名" : "简称", render: (_, row) => row.aliases.join("、") || "—" },
+    ...(kind !== "term" ? [{ key: "grade", title: "稀有属性 / 价值等级", render: (_: unknown, row: CatalogEntry) =>
+      [row.rarity, row.value_grade].filter(Boolean).join(" / ") || "—" }] : []),
+    { key: mobile ? "edit" : "actions", title: "操作", render: (_, row) => <Space wrap>
+      <PermissionButton permission="order-type.manage" disabled={saving} onClick={() => edit(row)}>编辑</PermissionButton>
+      {kind !== "term" && <PermissionButton permission="order-type.manage" disabled={saving || drafting}
+        aria-label={fullName(row) + "参考图"} onClick={() => setImageEntry(row.id)}>参考图 ({row.reference_images?.length ?? 0})</PermissionButton>}
+      {canPrioritize && row.hero_id && heroes.has(row.hero_id) &&
+        <PermissionButton permission="artwork.value.manage" disabled={saving || drafting}
+          aria-label={fullName(row) + "展示优先级"}
+          onClick={() => setPriority(fullName(row))}>品质与展示优先级</PermissionButton>}
+    </Space> },
+  ];
   return <Drawer rootClassName={mobile ? undefined : "settings-overlay"} open title={game.name + "资料库"} width={960} onClose={() => { if (!saving) close(); }}>
     {suggest && <CatalogSuggestions game={game.id} kind={kind} hero={hero} onPending={setSaving}
       title={[game.name, hero && heroes.get(hero), labels[kind]].filter(Boolean).join(" · ")}
@@ -150,27 +174,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       <Input className={mobile ? undefined : "ui-filter-search"} prefix={mobile ? undefined : <SearchOutlined aria-hidden />} allowClear title={kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级"} placeholder={kind === "term" ? "搜索标准词或别名" : "搜名称、简称、英雄或属性"}
         value={query} onChange={e => setQuery(e.target.value)} />
       <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={12} total={filtered.length} onPageChange={() => undefined} pagination={{ pageSize: 12, showSizeChanger: false }} emptyText="暂无匹配资料"
-        columns={[
-          { key: "name", title: kind === "term" ? "标准词" : "名称", render: (_, row) => <Space wrap>
-            <span>{row.name}</span>
-            {row.is_active === false ? <StatusTag status="DISABLED" label="已停用" />
-              : !game.is_active ? <StatusTag status="DISABLED" label="游戏已停用" />
-              : row.hero_id && inactiveHeroes.has(row.hero_id) ? <StatusTag status="DISABLED" label="英雄已停用" /> : null}
-          </Space> },
-          ...(kind === "skin" ? [{ key: "hero", title: "所属英雄", render: (_: unknown, row: CatalogEntry) => heroes.get(row.hero_id!) }] : []),
-          { key: "aliases", title: kind === "term" ? "别名" : "简称", render: (_, row) => row.aliases.join("、") || "—" },
-          ...(kind !== "term" ? [{ key: "grade", title: "稀有属性 / 价值等级", render: (_: unknown, row: CatalogEntry) =>
-            [row.rarity, row.value_grade].filter(Boolean).join(" / ") || "—" }] : []),
-          { key: "edit", title: "操作", render: (_, row) => <Space wrap>
-            <PermissionButton permission="order-type.manage" disabled={saving} onClick={() => edit(row)}>编辑</PermissionButton>
-            {kind !== "term" && <PermissionButton permission="order-type.manage" disabled={saving || drafting}
-              aria-label={fullName(row) + "参考图"} onClick={() => setImageEntry(row.id)}>参考图 ({row.reference_images?.length ?? 0})</PermissionButton>}
-            {canPrioritize && row.hero_id && heroes.has(row.hero_id) &&
-              <PermissionButton permission="artwork.value.manage" disabled={saving || drafting}
-                aria-label={fullName(row) + "展示优先级"}
-                onClick={() => setPriority(fullName(row))}>品质与展示优先级</PermissionButton>}
-          </Space> },
-        ]} />
+        columns={arrange(columns)} />
     </Space>
     </div>
     {imageRow && <CatalogImages key={imageRow.id} entry={imageRow} title={fullName(imageRow)}

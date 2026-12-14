@@ -1,3 +1,4 @@
+import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { Alert, Form, Input, InputNumber, Space, Typography } from "antd";
@@ -190,18 +191,27 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const available = selectedPool && balances[selectedPool] ? hundredths(balances[selectedPool].available) : null;
   const actionsBlocked = periodChanging || loading || Boolean(error) || write.pending;
   const periodLocked = Boolean(action) || write.pending;
+  const mobile = useH5Viewport();
+  const { arrange } = useListViewColumns("PAYROLL", !mobile);
+  const moneyCell = { align: "right" as const, render: (value: string) => <MoneyText value={value} /> };
   const columns: ColumnsType<PayrollDisplayRow> = [
-    { title: "员工", dataIndex: "user_name", fixed: "left" as const },
-    ...[["分润", "profit"], ["奖金", "bonus"], ["扣款", "deduction"], ["上期结转", "carry"], ["扣款前工资", "gross"], ["应付实发", "payable"], ["已发", "paid"], ["待发", "remaining"]].map(([title, dataIndex]) => ({ title, dataIndex, align: "right" as const, render: (value: string) => <MoneyText value={value} /> })),
+    { title: "员工", dataIndex: "user_name", fixed: mobile ? "left" : undefined },
+    { title: "分润", dataIndex: "profit", ...moneyCell },
+    { title: "奖金", dataIndex: "bonus", ...moneyCell },
+    { title: "扣款", dataIndex: "deduction", ...moneyCell },
+    { title: "上期结转", dataIndex: "carry", ...moneyCell },
+    { title: "扣款前工资", dataIndex: "gross", ...moneyCell },
+    { title: "应付实发", dataIndex: "payable", ...moneyCell },
+    { title: "已发", dataIndex: "paid", ...moneyCell },
+    { title: "待发", dataIndex: "remaining", ...moneyCell },
     { title: "状态", dataIndex: "status", render: (value: PayrollRow["status"], row) => row.placeholder ? "未登记" : row.pending_orders.length ? "分润待处理" : STATUS[value] },
-    { title: "操作", key: "actions", fixed: "right", width: 250, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap>
+    { title: "操作", key: "actions", fixed: mobile ? "right" : undefined, width: 250, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap>
       {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
       {Number(row.payable) > 0 && Number(row.remaining) > 0 && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean(row.pending_orders.length || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
       {!row.placeholder && !row.locked_at && Number(row.payable) === 0 && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked || Boolean(row.pending_orders.length || unknownOrders.length)} onClick={() => void execute(() => payrollApi.settle(month, row.user_id))} loading={write.pending}>确认结算</PermissionButton>}
     </Space> },
   ];
 
-  const mobile = useH5Viewport();
   const choosingEmployee = action === "item" && !target;
   const employeeNotice = <ErrorBanner error={employeeError ? { ...employeeError, message: "员工名单加载失败" } : null}
     onRetry={() => void reloadFresh().catch(() => undefined)} retrying={employeesLoading} />;
@@ -233,7 +243,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       { label: "待发", amount: total(rows, "remaining") },
     ]} />}
     {!loading && !error && mobile && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={total(rows, "payable")} /></span><span>已发 <MoneyText value={total(rows, "paid")} /></span><span>待发 <MoneyText value={total(rows, "remaining")} /></span></Space>}
-    <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={columns} page={1} pageSize={20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
+    <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(columns)} page={1} pageSize={20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
       expandable={{ expandedRowRender: row => <div className="payroll-detail">
         {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
         <Typography.Title level={3} className="ui-section-heading">订单分润</Typography.Title>

@@ -1,3 +1,4 @@
+import { useListViewColumns } from "@/shared/lib/listColumns";
 import { ArrowDownOutlined, ArrowUpOutlined, InboxOutlined, LinkOutlined, ProductOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./OrderTypesPanel.css";
@@ -78,17 +79,17 @@ export function OrderTypesPanel() {
       {mobile ? label : <Icon aria-hidden />}
     </PermissionButton>;
   });
-  const nameColumn: ColumnsType<OrderType>[number] = { title: "名称", dataIndex: "name", width: 160,
-    render: (name: string, row) => {
-      if (mobile) return name;
-      const Icon = row.code === "HS" ? InboxOutlined : row.code === "DG" ? LinkOutlined : ProductOutlined;
-      return <span className="order-type-name" data-code={row.code}><Icon aria-hidden />{name}</span>;
-    },
-  };
-  const sortColumn: ColumnsType<OrderType>[number] = { title: "排序", key: "sort_order", width: 70,
-    render: (_value, _row, index) => mobile ? index + 1 : String(index + 1).padStart(2, "0") };
+  const { arrange } = useListViewColumns("ORDER_TYPES", !mobile);
   const columns: ColumnsType<OrderType> = [
-    ...(mobile ? [nameColumn, sortColumn] : [sortColumn, nameColumn]),
+    { title: "排序", key: "sort_order", width: 70,
+      render: (_value, _row, index) => mobile ? index + 1 : String(index + 1).padStart(2, "0") },
+    { title: "名称", dataIndex: "name", width: 160,
+      render: (name: string, row) => {
+        if (mobile) return name;
+        const Icon = row.code === "HS" ? InboxOutlined : row.code === "DG" ? LinkOutlined : ProductOutlined;
+        return <span className="order-type-name" data-code={row.code}><Icon aria-hidden />{name}</span>;
+      },
+    },
     {
       title: "零本金",
       dataIndex: "is_zero_principal",
@@ -105,6 +106,8 @@ export function OrderTypesPanel() {
         <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "启用" : "停用"} />
       ),
     },
+    ...(!mobile && can("order-type.manage") ? [{ title: "调整顺序", key: "move",
+      render: (_: unknown, row: OrderType) => <Space className="order-type-move" size={4}>{moveButtons(row)}</Space> }] : []),
     { title: "操作", key: "actions", render: (_v, row) => <PermissionGate permission="order-type.manage"><Space size={2}>
         {mobile && moveButtons(row)}
         <PermissionButton permission="order-type.manage" size="small" disabled={reorderAction.pending} onClick={() => { editAction.clearError(); setEditTarget(row); editForm.setFieldsValue(row); }}>编辑</PermissionButton>
@@ -124,10 +127,7 @@ export function OrderTypesPanel() {
       </Space></PermissionGate> },
   ];
 
-  if (!mobile && can("order-type.manage")) {
-    columns.splice(columns.length - 1, 0, { title: "调整顺序", key: "move",
-      render: (_, row) => <Space className="order-type-move" size={4}>{moveButtons(row)}</Space> });
-  }
+  if (mobile) [columns[0], columns[1]] = [columns[1], columns[0]];
 
   return (
     <section className="order-types-panel">
@@ -138,7 +138,7 @@ export function OrderTypesPanel() {
       <DataTable<OrderType>
         className="master-data-records"
         h5Summary={["name", "is_active"]}
-        columns={columns.filter((column) => column.key !== "actions" || can("order-type.manage"))}
+        columns={arrange(columns.filter((column) => column.key !== "actions" || can("order-type.manage")))}
         rows={rows}
         loading={loading}
         page={1}

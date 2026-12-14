@@ -26,7 +26,7 @@ export function wechatConversationColumns({ mobile, selectedConversations, setSe
   const advice = (row: WechatConversation) => <div className="wechat-conversation-records__text-content" tabIndex={0} aria-label="建议跟进">{row.latest_analysis?.follow_up || (row.latest_analysis ? "待确认" : "—")}</div>;
   const analyzedAt = (row: WechatConversation) => row.latest_analysis?.analyzed_at ? new Date(row.latest_analysis.analyzed_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) : "—";
   const action = (row: WechatConversation) => <PermissionButton permission="wechat.read" onClick={() => open(row)}>查看聊天</PermissionButton>;
-  return mobile ? [
+  if (mobile) return [
       { title: "选择", key: "select", render: (_, row) => selectRow(row) },
       { title: "会话", dataIndex: "name", className: "wechat-conversation-records__name" },
       { title: "类型", dataIndex: "kind", render: (value: string) => value === "GROUP" ? "交易群" : "私信" },
@@ -42,7 +42,8 @@ export function wechatConversationColumns({ mobile, selectedConversations, setSe
       { title: "建议跟进", key: "follow_up", className: "ui-col-mobile-hide wechat-conversation-records__text", render: (_, row) => advice(row) },
       { title: "分析时间", key: "analyzed_at", className: "ui-col-mobile-hide", render: (_, row) => analyzedAt(row) },
       { title: "操作", key: "action", render: (_, row) => action(row) },
-    ] : [
+    ];
+  const columns: TableColumnsType<WechatConversation> = [
       { title: "选择", key: "select", width: 54, align: "center", render: (_, row) => selectRow(row) },
       { title: "会话与客户", key: "name", render: (_, row) => <div className="wechat-contact">
         <strong>{row.name}</strong>
@@ -64,6 +65,7 @@ export function wechatConversationColumns({ mobile, selectedConversations, setSe
           <strong>建议跟进</strong>{advice(row)}
         </details>
       </div> },
-      { title: "操作", key: "action", width: 112, fixed: "right", render: (_, row) => action(row) },
-    ];
+      { title: "操作", key: "actions", width: 112, render: (_, row) => action(row) },
+  ];
+  return columns;
 }

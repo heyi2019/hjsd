@@ -211,24 +211,29 @@ def test_save_fixed(seeded_client, headers):
     assert cleared_by_key["order_no"]["fixed"] is None
 
 
-@pytest.mark.parametrize("code", ["STUDIO_CASHFLOW", "USERS", "GAME_TYPES", "ORDER_IMPORT_HISTORY"])
+@pytest.mark.parametrize("code", [s.code for s in LIST_SCOPES if any(c.key == "actions" for c in s.columns)])
 def test_desktop_actions_default_unpin_hide_and_reset(seeded_client, headers, code):
     """桌面操作列缺省右固定，取消固定、隐藏可回读，恢复默认重新右固定。"""
     scope = _scope(seeded_client, headers, code)
-    assert scope["desktop_only"] is True
+    legacy = {"LEDGER", "INVENTORY", "INSTALLMENT", "CUSTOMER", "COUNTERPARTY", "LEAD",
+              "REBATE_DETAIL", "DEPOSITS", "RECONCILIATIONS"}
+    assert scope["desktop_only"] == (code not in legacy)
     columns = scope["columns"]
-    assert columns[-1]["key"] == "actions"
-    assert columns[-1]["fixed"] == "right" and columns[-1]["is_visible"]
-    assert all(item["fixed"] is None for item in columns[:-1])
+    action_index = next(i for i, col in enumerate(columns) if col["key"] == "actions")
+    assert columns[action_index]["is_visible"]
+    expected = {"actions": "right"}
+    if code in {"PAYROLL", "AI_USAGE"}:
+        expected["user_name" if code == "PAYROLL" else "project"] = "left"
+    assert {c["key"]: c["fixed"] for c in columns if c["fixed"]} == expected
     items = [
         {"column_key": col["key"], "is_visible": True, "sort_order": col["sort_order"], "fixed": None}
         for col in columns
     ]
     for visible in (True, False):
-        items[-1]["is_visible"] = visible
+        items[action_index]["is_visible"] = visible
         response = _save(seeded_client, headers, code, items)
         assert response.status_code == 200, response.text
-        saved = _scope(seeded_client, headers, code)["columns"][-1]
+        saved = _scope(seeded_client, headers, code)["columns"][action_index]
         assert saved["fixed"] is None and saved["is_visible"] is visible
 
     reset = seeded_client.delete(f"/api/list-columns/{code}", headers=headers)
@@ -265,7 +270,7 @@ def test_reset_restores_registry_default(seeded_client, headers, seeded_db):
     reset = response.json()
     assert [column["key"] for column in reset["columns"]] == [column.key for column in _registry("LEDGER")]
     assert all(column["is_visible"] for column in reset["columns"])
-    assert all(column["fixed"] is None for column in reset["columns"])
+    assert {c["key"]: c["fixed"] for c in reset["columns"] if c["fixed"]} == {"actions": "right"}
 
     actions = [
         row.action

@@ -55,6 +55,14 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "USERS": "settings/users/UsersPanel.tsx",
     "GAME_TYPES": "settings/config_center/business_categories/games/GameTypeSettingsPanel.tsx",
     "ORDER_IMPORT_HISTORY": "settings/order-import/OrderImportPanel.tsx",
+    "PAYROLL": "finance/payroll/PayrollPanel.tsx",
+    "WECHAT_CONVERSATIONS": ("customers/wechat/WechatPanel.tsx", "customers/wechat/WechatConversationColumns.tsx"),
+    "AI_USAGE": "settings/ai_acquisition/WechatAiUsagePanel.tsx",
+    "TEAMS": "settings/users/TeamsPanel.tsx",
+    "CONFIG_POOLS": "settings/config_center/business_categories/fund_accounts/PoolsPanel.tsx",
+    "ORDER_TYPES": "settings/config_center/business_categories/order_types/OrderTypesPanel.tsx",
+    "GAME_CATALOG": "settings/config_center/business_categories/games/GameCatalogPanel.tsx",
+    "OPTION_DICTIONARY": "settings/config_center/shared/OptionDictionarySection.tsx",
     "AUDIT_LOG": "settings/audit/AuditPanel.tsx",
     # 报表视图已从 ReportsPage.tsx 拆到 ./reports/*.tsx（壳文件只剩 Tab 与批量导出），
     # 列定义在各子文件里，映射必须落到子文件，否则这条守卫对 7 张报表形同不存在。
@@ -134,10 +142,14 @@ def _collect_columns(items: list[str], found: list[tuple[str, str | None]]) -> N
     """递归收集列定义；`...(cond ? [] : [{...}])` 这类条件列展开后再取。"""
     for item in items:
         if item.startswith("..."):
-            for match in re.finditer(r"\[", item):
-                _collect_columns(_split_items(_array_body(item, match.start())), found)
+            # 条件列的 render 也可能创建数组；只扫描外层分支，避免把单元格数据当成列。
+            start = item.find("[")
+            while start >= 0:
+                branch = _array_body(item, start)
+                _collect_columns(_split_items(branch), found)
+                start = item.find("[", start + len(branch) + 2)
             continue
-        key = re.search(r'\bkey:\s*"([^"]+)"', item) or re.search(
+        key = re.search(r'\bkey:\s*(?:mobile\s*\?\s*"[^"]+"\s*:\s*)?"([^"]+)"', item) or re.search(
             r'dataIndex:\s*"([^"]+)"', item
         )
         label = re.search(r'title:\s*"([^"]+)"', item)

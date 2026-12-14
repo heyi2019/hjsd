@@ -1,3 +1,6 @@
+import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import type { ColumnsType } from "antd/es/table";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { Card, Form, Input } from "antd";
 import { useCallback, useRef, useState } from "react";
@@ -34,6 +37,25 @@ export function TeamsPanel() {
     finally { createInFlight.current = false; setCreating(false); }
   };
   const toggle = async (team: Team) => { try { await teamsApi.update(team.id, { is_active: !team.is_active }); appMessage.success(team.is_active ? "团队已停用" : "团队已启用"); await reload(); } catch (err) { appMessage.error(normalizeError(err).message); } };
+  const mobile = useH5Viewport();
+  const { arrange } = useListViewColumns("TEAMS", !mobile);
+  const columns: ColumnsType<Team> = [
+    { title: "编码", dataIndex: "code" },
+    { title: "团队名称", dataIndex: "name" },
+    { title: "说明", dataIndex: "description" },
+    { title: "状态", dataIndex: "is_active", render: (value: boolean) => <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "启用" : "停用"} /> },
+    { title: "操作", key: "actions", render: (_: unknown, team: Team) => <ConfirmButton
+          permission="user.manage"
+          size="small"
+          disabled={loading || Boolean(error)}
+          title={team.is_active ? "停用该团队" : "启用该团队"}
+          description={team.is_active ? "停用后团队成员的数据范围将受影响。" : "启用后恢复该团队的数据范围。"}
+          danger={team.is_active}
+          onConfirm={() => toggle(team)}
+        >
+          {team.is_active ? "停用" : "启用"}
+        </ConfirmButton> },
+  ];
   return <Card className="glass" title={<h3 className="ui-card-heading">已配置团队<HelpHint label="团队">维护人员所属团队及其状态。</HelpHint></h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || Boolean(error)} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <DataTable<Team>
@@ -47,23 +69,7 @@ export function TeamsPanel() {
       pagination={false}
       emptyText={error ? "团队数据不可用，请点击重新加载" : "暂无团队"}
       loading={loading}
-      columns={[
-        { title: "编码", dataIndex: "code" },
-        { title: "团队名称", dataIndex: "name" },
-        { title: "说明", dataIndex: "description" },
-        { title: "状态", dataIndex: "is_active", render: (value: boolean) => <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "启用" : "停用"} /> },
-        { title: "操作", key: "actions", render: (_: unknown, team: Team) => <ConfirmButton
-              permission="user.manage"
-              size="small"
-              disabled={loading || Boolean(error)}
-              title={team.is_active ? "停用该团队" : "启用该团队"}
-              description={team.is_active ? "停用后团队成员的数据范围将受影响。" : "启用后恢复该团队的数据范围。"}
-              danger={team.is_active}
-              onConfirm={() => toggle(team)}
-            >
-              {team.is_active ? "停用" : "启用"}
-            </ConfirmButton> },
-      ]}
+      columns={arrange(columns)}
     />
     <div hidden={!editorOpen}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
       <Form.Item name="name" rules={[{ required: true, message: "请输入团队名称" }]}><Input aria-label="团队名称" placeholder="团队名称" /></Form.Item>

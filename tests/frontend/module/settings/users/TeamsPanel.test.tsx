@@ -8,6 +8,8 @@ import { TeamsPanel } from "@/settings/users/TeamsPanel";
 let ui: ReturnType<typeof userEvent.setup>;
 
 import * as client from "@/shared/api/client";
+// 列配置独立加载，团队接口的调用次数只统计初次加载与保存后刷新。
+vi.mock("@/shared/api/orders-api/list-columns", () => ({ listColumnsApi: { all: async () => [] } }));
 vi.mock("@/shared/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/client")>()),
   api: {

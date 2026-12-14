@@ -37,12 +37,3 @@
 @container (max-width: 190px) {
   .desktop-center .metric-art { right: 3%; width: 42px; }
 }
-
-/* 四项指标在窄容器中两两排列，避免末项单独占一行。 */
-.desktop-center .ui-stat-row:has(> .ui-stat:nth-child(4):last-child > .metric-art) {
-  container: metric-row / inline-size;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-@container metric-row (max-width: 821px) {
-  .ui-stat:has(> .metric-art) { grid-column: span 2; }
-}

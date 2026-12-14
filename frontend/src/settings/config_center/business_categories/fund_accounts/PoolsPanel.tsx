@@ -1,3 +1,5 @@
+import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../../../shared/state/session";
 import { CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
@@ -152,6 +154,8 @@ export function PoolsPanel() {
     }
   });
 
+  const mobile = useH5Viewport();
+  const { arrange } = useListViewColumns("CONFIG_POOLS", !mobile);
   const columns: ColumnsType<Pool> = [
     { title: "名称", dataIndex: "name", width: 160 },
     { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
@@ -202,7 +206,7 @@ export function PoolsPanel() {
       <DataTable<Pool>
         className="master-data-records pool-settings-records"
         h5Summary={["name", "status"]}
-        columns={columns.filter((column) => column.key !== "actions" || can("pool.manage"))}
+        columns={arrange(columns.filter((column) => column.key !== "actions" || can("pool.manage")))}
         rows={rows}
         loading={loading}
         page={1}

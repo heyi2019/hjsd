@@ -9,20 +9,24 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 export function useLedgerExport(filters: OrderListParams, sortDesc: boolean) {
   const action = useAsyncAction();
 
-  async function downloadExport(request: () => Promise<Blob>, filename: () => string) {
-    await action.run(async () => {
+  async function downloadExport(request: () => Promise<Blob>, filename: () => string, inline = false) {
+    if (action.isPending()) return "正在导出，请稍候";
+    return action.run(async () => {
       try {
         downloadBlob(await request(), filename());
       } catch (error) {
-        appMessage.error(normalizeError(error).message);
+        const message = normalizeError(error).message;
+        if (inline) return message;
+        appMessage.error(message);
       }
     });
   }
 
-  function exportLedger(mode: "full" | "visible") {
+  function exportLedger(mode: "full" | "visible", template?: { fields: { key: string; label: string }[]; filename: string }) {
     return downloadExport(
-      () => ordersApi.exportCsv({ ...filters, sort_desc: sortDesc, mode }),
-      () => `订单台账-${mode === "visible" ? "可见列" : "完整明细"}-${today()}.csv`,
+      () => ordersApi.exportCsv({ ...filters, sort_desc: sortDesc, mode, ...(template ? { column_template: JSON.stringify(template.fields) } : {}) }),
+      () => template ? `${template.filename}-${today()}.csv` : `订单台账-${mode === "visible" ? "可见列" : "完整明细"}-${today()}.csv`,
+      Boolean(template),
     );
   }
 

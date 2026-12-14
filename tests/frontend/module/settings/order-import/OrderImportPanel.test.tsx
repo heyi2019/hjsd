@@ -1,5 +1,5 @@
 /** ORDERIMPORT-07 订单导入预检、执行与撤回。 */
-import { act, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -17,6 +17,57 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
 
 beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: [] });
+});
+
+it("导入模板在本地保存前拒绝保留列名、首尾空白和隐藏字符", async () => {
+  renderLight(<OrderImportPanel templateOnly />, { user: "admin" });
+  fireEvent.change(screen.getByLabelText("导入模板名称"), { target: { value: "无效列测试" } });
+  const source = screen.getByLabelText("业务类型来源列");
+  for (const value of ["参考示例（只读）", "__import_options_1__", " 外部类型", "外部\u200b类型"]) {
+    fireEvent.change(source, { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "保存模板" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(value.startsWith("参考") ? "标准列冲突" : "列名或默认值无效");
+  }
+});
+
+it("配置中心保存导入模板后已打开的订单导入页立即可用", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const business = renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.click(screen.getByText("导入模板设置"));
+  const settings = renderLight(<OrderImportPanel templateOnly />, { user: "admin" });
+  const editor = within(settings.container);
+  await ui.type(editor.getByLabelText("入库时间来源列"), "原入库日");
+  await ui.type(editor.getByLabelText("导入模板名称"), "跨页模板");
+  await ui.click(editor.getByRole("button", { name: "保存模板" }));
+  const page = within(business.container);
+  await ui.click(page.getByRole("combobox", { name: "选择导入模板" }));
+  await ui.click(await screen.findByText("跨页模板", { selector: ".ant-select-item-option-content" }));
+  expect(page.getByLabelText("入库时间来源列")).toHaveValue("原入库日");
+});
+
+it("导入模板保存并复用主表映射，修改映射后预检失效", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const post = vi.mocked(api.post).mockResolvedValueOnce({ data: { rows: [], detail_errors: [] } });
+  const first = renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.click(screen.getByText("导入模板设置"));
+  await ui.type(screen.getByLabelText("入库时间来源列"), "采购日期");
+  await ui.type(screen.getByLabelText("业务类型默认值"), "回收");
+  await ui.type(screen.getByLabelText("导入模板名称"), "采购表");
+  await ui.click(screen.getByRole("button", { name: "保存模板" }));
+  first.unmount();
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.click(screen.getByText("导入模板设置"));
+  await ui.click(screen.getByRole("combobox", { name: "选择导入模板" }));
+  await ui.click(await screen.findByText("采购表", { selector: ".ant-select-item-option-content" }));
+  expect(screen.getByLabelText("入库时间来源列")).toHaveValue("采购日期");
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["采购日期"], "订单.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  const body = post.mock.calls.find(call => call[0] === "/order-imports/preview")?.[1] as FormData;
+  expect(JSON.parse(String(body.get("mapping")))).toEqual({ aliases: { 入库时间: "采购日期" }, defaults: { 业务类型: "回收" } });
+  const confirm = screen.getByRole("button", { name: "确认导入" });
+  expect(confirm).toBeEnabled();
+  await ui.clear(screen.getByLabelText("入库时间来源列"));
+  expect(confirm).toBeDisabled();
 });
 
 it("导入页面卸载后旧历史刷新不再请求", async () => {

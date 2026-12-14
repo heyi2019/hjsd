@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { renderLight } from "@fixtures/render";
 import { OrdersPage } from "@/business/OrdersPage";
+import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { useLedgerList } from "@/business/orders/ledger/useLedgerList";
 
 import { installmentsApi } from "@/shared/api/installments.api";
@@ -1275,4 +1276,31 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
   });
 
 
+});
+
+it("订单台账自定义模板只导出所选可见列并保留筛选", async () => {
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:ledger");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+  vi.mocked(ordersApi.exportCsv).mockResolvedValue(new Blob(["csv"]));
+  updateListColumnScope({ code: "LEDGER", label: "订单台账", columns: [
+    { key: "order_no", label: "订单号", sort_order: 1, is_visible: true, locked: false },
+    { key: "stock_no", label: "库存编号", sort_order: 2, is_visible: true, locked: false },
+    { key: "cost_amount", label: "成本", sort_order: 3, is_visible: false, locked: false },
+  ] });
+  renderLight(<OrdersPage initialTab="ledger" initialMine />, { user: "admin" });
+  await ui.click(await screen.findByRole("button", { name: "导出" }));
+  fireEvent.click(await screen.findByText("自定义导出模板（CSV）"));
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(drawer.queryByRole("checkbox", { name: "成本" })).toBeNull();
+  await ui.click(drawer.getByRole("button", { name: "上移库存编号" }));
+  fireEvent.change(drawer.getByLabelText("库存编号导出列名"), { target: { value: "货\u200b号" } });
+  await ui.click(drawer.getByRole("button", { name: /导出所选列/ }));
+  expect(drawer.getByRole("alert")).toHaveTextContent("含不可显示字符");
+  expect(ordersApi.exportCsv).not.toHaveBeenCalled();
+  fireEvent.change(drawer.getByLabelText("库存编号导出列名"), { target: { value: "货号" } });
+  await ui.click(drawer.getByRole("button", { name: /导出所选列/ }));
+  await waitFor(() => expect(ordersApi.exportCsv).toHaveBeenCalledWith(expect.objectContaining({
+    mine: true, mode: "visible", column_template: JSON.stringify([{ key: "stock_no", label: "货号" }, { key: "order_no", label: "订单号" }]),
+  })));
 });

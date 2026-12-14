@@ -1,7 +1,7 @@
 """订单导入模板和只读预检。"""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -40,13 +40,14 @@ def order_import_revert(batch_id: int, db: Session = Depends(get_db), user: Curr
 @router.get("/template.xlsx")
 def order_import_template(
     sections: list[str] = Query(default=[]),
+    mapping: Annotated[str, Query(max_length=4096)] = "",
     db: Session = Depends(get_db),
     _user: CurrentUser = _create_orders,
 ):
     pools = db.scalars(select(Pool).where(Pool.status == "ACTIVE").order_by(Pool.code)).all()
     operators, games = active_template_options(db)
     content = build_order_import_template(
-        set(sections),
+        set(sections), mapping=mapping,
         pool_codes=[pool.code for pool in pools if _user.can_see_pool(pool.id)],
         operators=operators, games=games,
     )
@@ -60,6 +61,7 @@ async def order_import_preview(
     existing: Literal["skip", "update", "inventory"] = Form(...),
     sections: list[str] = Form(default=[]),
     edits: str = Form(""),
+    mapping: Annotated[str, Form(max_length=4096)] = "",
     db: Session = Depends(get_db),
     user: CurrentUser = _create_orders,
 ):
@@ -67,7 +69,7 @@ async def order_import_preview(
         content = await file.read(MAX_FILE_BYTES + 1)
         return await run_in_threadpool(
             lambda: preview_edited_orders(
-                db, read_edited_tables(file.filename or "", content, edits), editable=editable, edited=bool(edits),
+                db, read_edited_tables(file.filename or "", content, edits, mapping), editable=editable, edited=bool(edits),
                 existing=existing, sections=set(sections), user=user,
             )
         )
@@ -82,13 +84,14 @@ async def order_import_execute(
     existing: Literal["skip", "update", "inventory"] = Form(...),
     sections: list[str] = Form(default=[]),
     edits: str = Form(""),
+    mapping: Annotated[str, Form(max_length=4096)] = "",
     db: Session = Depends(get_db),
     user: CurrentUser = _create_orders,
 ):
     try:
         content = await file.read(MAX_FILE_BYTES + 1)
         return await run_in_threadpool(
-            lambda: execute_order_import(db, read_edited_tables(file.filename or "", content, edits), existing=existing,
+            lambda: execute_order_import(db, read_edited_tables(file.filename or "", content, edits, mapping), existing=existing,
                                          sections=set(sections), user=user, numbering_token=numbering_token, edited=bool(edits), file_name=file.filename or "订单文件")
         )
     finally:

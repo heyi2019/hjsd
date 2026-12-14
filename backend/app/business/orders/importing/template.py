@@ -18,15 +18,7 @@ from app.domain.enums import AccountingAttribute
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 from .parser import MAX_COLUMNS, MAX_ROWS, REFERENCE_HEADER
 from .template_choices import main_choices
-
-MAIN_FIELDS = (
-    ("business_mode", "业务模式"), ("inventory_type", "业务类型"),
-    ("account_game_type", "游戏/产品类型"), ("account_game_account", "游戏账号/产品"),
-    ("inventory_entry_at", "入库时间"), ("inventory_operator", "入库操作人"),
-    ("recovery_price", "回收价"), ("pickup_price", "提号价"),
-    ("sale_at", "售卖时间"), ("sale_operator", "售卖操作人"),
-    ("sale_amount", "售出金额"), ("profit_base", "代挂利润"),
-)
+from .template_mapping import MAIN_FIELDS, template_rules
 
 
 def _write_main_sheet(workbook, games: Sequence[str], operators: Sequence[str]) -> None:
@@ -60,7 +52,7 @@ def _write_main_sheet(workbook, games: Sequence[str], operators: Sequence[str]) 
     sheet.protection.autoFilter = False
 
 
-def build_order_import_template(sections: set[str], *, pool_codes: Sequence[str] = (),
+def build_order_import_template(sections: set[str], *, mapping: str = "", pool_codes: Sequence[str] = (),
                                 operators: Sequence[str] = (), games: Sequence[str] = ()) -> bytes:
     if unknown := sections - {"details", "events", "cashflows", "rebates"}:
         raise Validation("导入明细类型无效", details={"sections": sorted(unknown)})
@@ -126,4 +118,8 @@ def build_order_import_template(sections: set[str], *, pool_codes: Sequence[str]
             sheet.add_data_validation(validation)
             col = get_column_letter(headers[label])
             validation.add(f"{col}{header_row + 1}:{col}{header_row + MAX_ROWS}")
+    aliases, _ = template_rules(mapping)
+    for index, (_, label) in enumerate(MAIN_FIELDS, 2):
+        if label in aliases:
+            options.cell(1, index).value = aliases[label]
     return xlsx_bytes(workbook)

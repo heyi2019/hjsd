@@ -15,7 +15,19 @@ function importError(error: unknown): { message: string; preview?: ImportPreview
 }
 
 
-export function useOrderImport() {
+export interface OrderImportPreset {
+  mode: "ledger" | "details";
+  sections: ImportSection[];
+  existing: ExistingOrderAction;
+  mapping: { aliases: Record<string, string>; defaults: Record<string, string> };
+}
+
+const emptyMapping = { aliases: {}, defaults: {} };
+
+export function useOrderImport(loadHistory = true) {
+  const [mapping, setMapping] = useState<OrderImportPreset["mapping"]>(emptyMapping);
+  const rules = Object.keys(mapping.aliases).length || Object.keys(mapping.defaults).length
+    ? JSON.stringify(mapping) : undefined;
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<"ledger" | "details">("ledger");
   const [sections, setSections] = useState<ImportSection[]>([]);
@@ -63,7 +75,7 @@ export function useOrderImport() {
       if (historyRequest.isCurrent(token)) setHistoryLoading(false);
     }
   }, [historyRequest, mounted]);
-  useEffect(() => { void refreshHistory(); }, [refreshHistory]);
+  useEffect(() => { if (loadHistory) void refreshHistory(); }, [refreshHistory, loadHistory]);
 
   async function revert(id: number) {
     if (busy.current) return;
@@ -103,7 +115,7 @@ export function useOrderImport() {
     downloadingRef.current = true;
     setDownloading(true);
     try {
-      const file = await orderImportApi.template(selected);
+      const file = await orderImportApi.template(selected, rules);
       if (downloadRequest.isCurrent(token)) downloadBlob(file, "订单导入模板.xlsx");
     } catch (cause) {
       if (downloadRequest.isCurrent(token)) setError(importError(cause).message);
@@ -124,7 +136,7 @@ export function useOrderImport() {
     setError("");
     setPreviewing(true);
     try {
-      const data = await orderImportApi.preview(file, existing, selected, edits.current);
+      const data = await orderImportApi.preview(file, existing, selected, edits.current, rules);
       if (request.isCurrent(token)) setPreview(data);
     } catch (cause) {
       if (request.isCurrent(token)) setError(importError(cause).message);
@@ -148,7 +160,7 @@ export function useOrderImport() {
     setExecuting(true);
     setError("");
     try {
-      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token, edits.current);
+      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token, edits.current, rules);
       if (!mounted.current) return;
       setResult(data);
       setPreview(null);
@@ -185,10 +197,23 @@ export function useOrderImport() {
     invalidate();
     setExisting(value);
     if (value === "inventory") {
+      setMapping(emptyMapping);
+      edits.current = {};
       invalidateTemplate();
       setMode("ledger");
       setSections([]);
     }
+  }
+
+  function applyPreset(value: OrderImportPreset | null) {
+    if (busy.current) return;
+    invalidate();
+    invalidateTemplate();
+    edits.current = {};
+    setMapping(value?.mapping ?? emptyMapping);
+    setMode(value?.mode ?? "ledger");
+    setSections(value?.sections ?? []);
+    setExisting(value?.existing ?? "skip");
   }
 
   function changeFile(value: File | null) {
@@ -198,7 +223,7 @@ export function useOrderImport() {
   }
 
   return {
-    file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
+    mapping, applyPreset, file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
     history, historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
     changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
   };

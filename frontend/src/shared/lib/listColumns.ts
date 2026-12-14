@@ -65,6 +65,7 @@ export function columnKey(column: { key?: unknown; dataIndex?: unknown }): strin
 }
 
 export interface ListViewColumns {
+  columns?: ListScopeConfig["columns"];
   /** 配置是否已加载（未加载时按原样渲染，避免闪烁） */
   ready: boolean;
   /** 该列当前是否显示（未知列视为显示） */
@@ -101,6 +102,7 @@ export function useListViewColumns(scope: string): ListViewColumns {
   );
 
   return {
+    columns: config?.columns,
     ready: Boolean(config),
     isVisible,
     arrange,

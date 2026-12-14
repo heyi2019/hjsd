@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { LedgerExportTemplate } from "./LedgerExportTemplate";
 import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
 import { Dropdown, Segmented, Tag } from "antd";
 import { SearchInput } from "../../../shared/ui/SearchInput";
@@ -43,6 +44,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
     setSaleOperatorIds, submitSearch, summaryError, summaryLoading,
   } = list;
 
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const statValue = (value: number | undefined) => (summaryLoading ? "—" : summaryError || typeof value !== "number" || !Number.isFinite(value) ? "不可用" : String(value));
   const typeCount = (key: BusinessFilterKey) => summaryLoading || summaryError || !ledgerSummary ? "—" : key === "all"
     ? ledgerSummary.type_total ?? "—"
@@ -126,12 +128,14 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
         trigger={["click"]}
         menu={{
           items: [
+            { key: "templates", label: "自定义导出模板（CSV）" },
             { key: "visible", label: "导出页面可见列（CSV，日常查看）" },
             { key: "readable", label: "导出明细工作簿（日常查看）" },
             { key: "xlsx", label: "导出工作簿（完整订单及明细，可用于回流）" },
             { key: "csv", label: "导出表格（完整明细 CSV，可用于回流）" },
           ],
           onClick: ({ key }) => {
+            if (key === "templates") return setTemplatesOpen(true);
             if (key === "xlsx" || key === "readable") void exportLedgerXlsx(key === "readable" ? "readable" : "full");
             else void exportLedger(key === "visible" ? "visible" : "full");
           },
@@ -154,5 +158,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
     }
   >
     {children}
+    {templatesOpen && <LedgerExportTemplate close={() => setTemplatesOpen(false)} pending={ledgerExporting}
+      download={preset => exportLedger("visible", preset)} />}
   </ListPanelCard>;
 }

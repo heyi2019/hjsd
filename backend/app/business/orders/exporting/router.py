@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
 from app.core.database import get_db
+from app.core.errors import Validation
 from app.core.security import (
     PERM_FINANCE_READ,
     PERM_ORDER_CREATE,
@@ -40,6 +41,7 @@ export_access = require_permissions(PERM_REPORT_EXPORT)
 @export_router.get("/orders/export.csv")
 def export_orders_csv(
     mode: Literal["full", "visible"] = Query(...),
+    column_template: str | None = Query(None, max_length=8192),
     filters: dict = Depends(order_list_filters),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_orders,
@@ -47,6 +49,8 @@ def export_orders_csv(
 ) -> Response:
     """订单台账按「设置 → 列表字段」的可见列导出 CSV：同 /orders 筛选口径，全量不分页。
     mine=true 时与「我的订单」视图一致，只导出我负责/我执行的订单。"""
+    if column_template is not None and mode != "visible":
+        raise Validation("完整回流文件不能使用自定义导出列")
     orders = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
     rows = order_list_payload(db, orders)
     if mode == "full":
@@ -64,7 +68,7 @@ def export_orders_csv(
         rows,
         extra_columns=[*import_identity_columns(config, include_profit_rule=True), *ORDER_DETAIL_EXPORT_COLUMNS] if mode == "full" else None,
         include_row_type=mode == "full",
-        readable_values=mode == "visible",
+        readable_values=mode == "visible", column_template=column_template,
     )
     record_audit(
         db,
@@ -72,7 +76,8 @@ def export_orders_csv(
         entity_type="list_export",
         entity_id="LEDGER",
         actor=_user.username,
-        after={"rows": len(rows), "column_count": meta["column_count"], "mode": mode},
+        after={"rows": len(rows), "column_count": meta["column_count"], "mode": mode,
+               **({"column_template": column_template} if column_template else {})},
     )
     return file_response(csv_text, f"订单台账-{date.today().isoformat()}.csv", CSV_MEDIA_TYPE)
 

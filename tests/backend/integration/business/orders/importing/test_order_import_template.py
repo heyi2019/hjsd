@@ -11,6 +11,15 @@ from app.business.orders.importing.parser import parse_order_import
 from app.business.orders.importing.template import build_order_import_template
 from app.core.errors import Validation
 
+def test_import_mapping_rejects_collisions_and_unsafe_defaults():
+    from app.business.orders.importing.preview.editing import read_edited_tables
+
+    for mapping in ('{"aliases":{"业务类型":"订单号"}}', '{"defaults":{"回收价":"100"}}',
+                    '{"aliases":{"业务类型":"外部类型"}}', '{"aliases":{"业务类型":"=SUM(1)"}}'):
+        with pytest.raises(Validation):
+            read_edited_tables("订单.csv", "业务类型,外部类型\n回收,提号".encode(), "", mapping)
+
+
 def test_import_template_uses_inventory_entry_date():
     workbook = load_workbook(BytesIO(build_order_import_template(set())))
     headers = [cell.value for cell in workbook["主订单信息"][1]]
@@ -241,16 +250,18 @@ def test_template_preview_assigns_order_and_inventory_numbers_and_reuses_them(se
     create_pool(seeded_db, name="导入资金账户", actor="pytest", is_default=True)
     seeded_db.commit()
     sections = ["details", "events", "cashflows", "rebates"]
-    download = seeded_client.get("/api/order-imports/template.xlsx", params={"sections": sections}, headers=headers)
+    mapping = '{"aliases":{"入库时间":"采购日期"},"defaults":{"业务模式":"自营"}}'
+    download = seeded_client.get("/api/order-imports/template.xlsx", params={"sections": sections, "mapping": mapping}, headers=headers)
     assert download.status_code == 200
     book = load_workbook(BytesIO(download.content))
     sheet = book["主订单信息"]
-    for row, values in enumerate([{"业务模式": "自营", "业务类型": "回收", "回收价": 100,
+    assert "采购日期" in [cell.value for cell in sheet[1]]
+    for row, values in enumerate([{"业务类型": "回收", "回收价": 100,
                                    "售卖时间": "2026-10-03 14:00", "售卖操作人": "admin", "售出金额": 180},
                                   {"业务模式": "分销", "业务类型": "提号", "提号价": 200},
                                   {"业务模式": "分销", "业务类型": "代挂"}], 2):
         for cell in sheet[1]:
-            value = {**values, "入库时间": "2026-10-01", "入库操作人": "admin"}.get(cell.value)
+            value = {**values, "采购日期": "2026-10-01", "入库操作人": "admin"}.get(cell.value)
             if value is not None:
                 sheet.cell(row, cell.column, value)
     detail = book["详情信息"]
@@ -260,7 +271,7 @@ def test_template_preview_assigns_order_and_inventory_numbers_and_reuses_them(se
     stream = BytesIO()
     book.save(stream)
     files = {"file": ("订单.xlsx", stream.getvalue())}
-    data = {"existing": "skip", "sections": sections}
+    data = {"existing": "skip", "sections": sections, "mapping": mapping}
 
     def post(action):
         return seeded_client.post(f"/api/order-imports/{action}", headers=headers, data=data, files=files)

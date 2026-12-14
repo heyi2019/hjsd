@@ -83,7 +83,7 @@ export const ordersApi = {
   ledgerRow: (orderId: number) =>
     api.get<Order>(`/orders/${orderId}/ledger-row`).then((r) => r.data),
   /** 导出按当前筛选取全部匹配订单，不受页面大小影响。 */
-  exportCsv: (params: OrderExportParams<"full" | "visible">) =>
+  exportCsv: (params: OrderExportParams<"full" | "visible"> & { column_template?: string }) =>
     api
       .get<Blob>("/orders/export.csv", { params: { ...params, _t: Date.now() }, paramsSerializer: { indexes: null }, responseType: "blob" })
       .then((r) => r.data),

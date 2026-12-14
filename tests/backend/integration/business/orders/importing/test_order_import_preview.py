@@ -126,7 +126,7 @@ def test_import_processing_does_not_block_the_event_loop(monkeypatch):
         release = threading.Event()
         timed_out = []
 
-        def slow_parse(_filename, _content, _edits):
+        def slow_parse(_filename, _content, _edits, _mapping):
             started.set()
             if not release.wait(timeout=3):
                 timed_out.append(True)

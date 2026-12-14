@@ -133,6 +133,16 @@ def test_orders_export_uses_chinese_visible_columns(seeded_client, headers, seed
     assert "游戏/产品类型" in header
     assert "操作" not in header  # UI 列不导出
     assert "HS9801" in body  # 明细行带订单号
+    template = '[{"key":"account_game_type","label":"产品"},{"key":"order_no","label":"单据号"}]'
+    def export(raw, mode="visible"):
+        return seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": mode, "column_template": raw})
+    custom = export(template)
+    assert custom.status_code == 200 and _headers(custom.text) == ["产品", "单据号"]
+    assert "HS9801" in custom.text
+    assert export(template, "full").status_code == 422
+    for invalid in ('[]', '[{"key":"actions"}]', '[{"key":"order_no","label":"=BAD"}]',
+                    '[{"key":"order_no"},{"key":"order_no"}]'):
+        assert export(invalid).status_code == 422
 
 
 @pytest.mark.parametrize("descending", [True, False])

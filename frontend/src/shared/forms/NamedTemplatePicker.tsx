@@ -1,0 +1,90 @@
+import { Alert, Input, Space } from "antd";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { createChangeListeners } from "../state/changeListeners";
+import { useSession } from "../state/session";
+import { ConfirmButton, PermissionButton, Select } from "../ui";
+import { appMessage } from "../ui/appFeedback";
+
+const changes = createChangeListeners();
+
+function subscribeTemplates(refresh: () => void) {
+  const unsubscribe = changes.subscribe(refresh);
+  window.addEventListener("storage", refresh);
+  return () => {
+    unsubscribe();
+    window.removeEventListener("storage", refresh);
+  };
+}
+
+type Props<T> = {
+  kind: "导入" | "导出"; value: T; disabled?: boolean;
+  apply: (value: T | null) => void;
+  validate: (value: T) => string | undefined;
+};
+
+export function NamedTemplatePicker<T>(props: Props<T>) {
+  const { dataOwnerKey } = useSession();
+  const storageKey = "orders.templates.v1." + props.kind + "." + dataOwnerKey;
+  return <TemplateList key={storageKey} {...props} storageKey={storageKey} />;
+}
+
+function TemplateList<T>({ storageKey, kind, value, disabled, apply, validate }: Props<T> & { storageKey: string }) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const raw = useSyncExternalStore(subscribeTemplates, () => {
+    try { return localStorage.getItem(storageKey); } catch { return null; }
+  });
+  const items = useMemo<Array<{ name: string; data: T }> | null>(() => {
+    try {
+      const saved = JSON.parse(raw ?? "[]");
+      return Array.isArray(saved) && saved.every(item => typeof item?.name === "string" && item.data) ? saved : null;
+    } catch { return null; }
+  }, [raw]);
+  if (!items) return <Alert type="error" message="本地模板数据格式异常，已暂停写入以保留原数据。" />;
+  const key = name.trim();
+  const exists = items.some(item => item.name === key);
+  const permission = kind === "导入" ? "order.create" : "report.export";
+  const persist = (remove: boolean) => {
+    try {
+      const message = remove ? undefined : validate(value);
+      if (message) return setError(message);
+      if (localStorage.getItem(storageKey) !== raw) {
+        changes.notify();
+        return setError("模板列表已变化，请核对后重试。");
+      }
+      const next = items.filter(item => item.name !== key);
+      if (!remove) next.push({ name: key, data: value });
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      changes.notify();
+      setError("");
+      if (remove) setName("");
+      appMessage.success(remove ? "模板已删除" : "模板已保存到当前浏览器");
+    } catch { setError("模板保存失败，请检查浏览器存储权限。"); }
+  };
+  return <>
+    <Space wrap>
+      <Select aria-label={"选择" + kind + "模板"} placeholder="载入模板" className="ui-control-width-180"
+        disabled={disabled} value={exists ? key : undefined} options={items.map(item => ({ value: item.name, label: item.name }))}
+        onChange={selected => {
+          const item = items.find(entry => entry.name === selected);
+          if (!item) return;
+          try {
+            setName(item.name);
+            const message = validate(item.data);
+            if (message) return setError(message);
+            apply(item.data);
+            setError("");
+          } catch { setError("模板已失效，请重新配置。"); }
+        }} />
+      <Input aria-label={kind + "模板名称"} placeholder="模板名称" maxLength={40} value={name} disabled={disabled}
+        onChange={e => setName(e.target.value)} />
+      {exists ? <ConfirmButton permission={permission} disabled={disabled} title={"覆盖模板「" + key + "」？"}
+        onConfirm={async () => persist(false)}>覆盖模板</ConfirmButton>
+        : <PermissionButton permission={permission} disabled={disabled || !key} onClick={() => persist(false)}>保存模板</PermissionButton>}
+      {exists && <ConfirmButton permission={permission} disabled={disabled} danger title={"删除模板「" + key + "」？"}
+        description="只删除当前浏览器保存的模板。" onConfirm={async () => persist(true)}>删除模板</ConfirmButton>}
+      <PermissionButton permission={permission} disabled={disabled} onClick={() => { apply(null); setName(""); setError(""); }}>恢复标准模板</PermissionButton>
+    </Space>
+    {error && <Alert type="error" message={error} />}
+  </>;
+}

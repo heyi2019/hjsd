@@ -26,7 +26,19 @@
 }
 
 .orders-h5-row__main:active { background: var(--brand-soft); }
-.orders-h5-row__identity { grid-area: identity; font-weight: 650; }
+.orders-h5-row__identity { grid-area: identity; font-weight: 600; }
+.orders-h5-row__account {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-14);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.orders-h5-row__group > span:has(.orders-h5-row__amount) { font-size: var(--fs-caption-1); }
+.orders-h5-row__amount {
+  color: var(--color-text-primary);
+  font-size: var(--fs-subheadline);
+  font-weight: 600;
+}
 .orders-h5-row__status { grid-area: status; min-width: 0; }
 .orders-h5-row__status .ant-tag { display: block; max-width: 100%; margin-inline-end: 0; }
 .orders-h5-row__arrow { grid-area: arrow; color: var(--color-text-secondary); font-size: var(--fs-caption-2); }

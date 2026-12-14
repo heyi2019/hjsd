@@ -35,14 +35,13 @@ export function H5OrdersList({ rows, columns, loading, error, page, pageSize, to
     <H5PullToRefresh onRefresh={onReload} disabled={loading}>
       <section className="orders-h5-list" aria-label="订单列表" aria-busy={loading}>
         {!error && rows.map((order) => {
-          const game = order.account_game_type_label || (order.account_game_type && gameLabel(order.account_game_type));
-          const identity = [
-            visible.has("account_game_type") && game,
-            visible.has("account_game_account") && order.account_game_account,
-          ].filter(Boolean).join(" · ");
+          const game = visible.has("account_game_type") && (order.account_game_type_label || (order.account_game_type && gameLabel(order.account_game_type)));
+          const account = visible.has("account_game_account") && order.account_game_account;
           return <div className="orders-h5-row" key={order.id}>
             <button className="orders-h5-row__main" type="button" disabled={loading} onClick={() => onOpen(order)}>
-            <span className="orders-h5-row__identity">{identity || "订单详情"}</span>
+            <span className="orders-h5-row__identity">
+              {game && account ? <>{game}<span className="orders-h5-row__account"> · {account}</span></> : game || account || "订单详情"}
+            </span>
             {visible.has("status") && <span className="orders-h5-row__status"><StatusTag status={order.status} optionSet="ORDER_STATUS" /></span>}
             <span className="orders-h5-row__fields">
               <span className="orders-h5-row__group">

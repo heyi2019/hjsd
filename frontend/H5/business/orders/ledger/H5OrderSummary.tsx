@@ -4,7 +4,7 @@ import { money } from "@/shared/lib/format";
 import { INSTALLMENT_STATUS_LABEL } from "@/shared/lib/labels";
 
 function amount(value: string | null | undefined) {
-  return value?.trim() ? `¥${money(value)}` : "—";
+  return value?.trim() ? <strong className="orders-h5-row__amount">¥{money(value)}</strong> : "—";
 }
 
 export function H5OrderSummary({ order, visible, statusLabel }: {

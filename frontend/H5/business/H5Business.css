@@ -5,9 +5,6 @@
 
 .h5-business .ui-center-tabs > .ant-tabs-nav {
   margin-bottom: var(--space-3);
-  background: linear-gradient(110deg, color-mix(in srgb, var(--color-primary) 20%, var(--color-antd-bg-container)), var(--color-antd-bg-container));
-}
-.h5-business .ui-center-tabs:has(.ant-tabs-tabpane-active .inventory-h5-ledger) > .ant-tabs-nav {
   background: transparent;
 }
 .h5-business .ui-center-tabs > .ant-tabs-nav .ant-tabs-tab {
@@ -22,6 +19,7 @@
     border-bottom: var(--border-w) solid var(--color-border);
     padding-block: var(--space-2);
   }
+  .h5-business .ui-list-card--h5:not(.inventory-h5-ledger) .ui-stat-row { padding-block-end: var(--space-1); }
   .h5-business .ui-list-card--h5 .ui-stat-row > .ui-stat {
     min-width: 0;
     min-height: 0;
@@ -76,8 +74,21 @@
   .contract-h5-summary [data-field-key="remaining"] dd { display: inline; }
   .contract-h5-summary dd { font-size: var(--fs-caption-2); overflow-wrap: anywhere; }
   .contract-h5-summary :is([data-field-key="party"], [data-field-key="remaining"]) dd { font-size: var(--fs-14); }
-  .contract-h5-summary [data-field-key="inst_no"] { font-weight: 650; }
-  .contract-h5-summary [data-field-key="inst_no"] dd { font-size: var(--fs-14); }
+  .contract-h5-summary [data-field-key="inst_no"] dd {
+    font-size: var(--fs-subheadline);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .contract-h5-summary [data-field-key="remaining"] dt {
+    font-size: var(--fs-caption-1);
+    color: var(--color-text-secondary);
+  }
+  .contract-h5-summary [data-field-key="remaining"] .ui-money {
+    font-size: var(--fs-subheadline);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: normal;
+  }
   .contract-h5-summary .ant-tag { margin-inline-end: 0; }
   .contract-h5-row > .anticon { position: relative; pointer-events: none; color: var(--color-text-secondary); font-size: var(--fs-caption-2); }
   .h5-contract-drawer .ant-drawer-header {

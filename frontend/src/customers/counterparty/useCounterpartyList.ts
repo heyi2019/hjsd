@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { counterpartiesApi } from "../../shared/api/customers.api";
@@ -16,9 +17,8 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [counts, setCounts] = useState<{ month?: number; today?: number }>({});
   const [total, setTotal] = useState(0);
-  const [sortDesc, setSortDesc] = useState(true);
+  const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("COUNTERPARTY");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
   const request = useRecoverableQuery(active);
   const mounted = useMountedRef();
 

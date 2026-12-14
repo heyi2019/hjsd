@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validOrderProfit } from "./reportValidation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -18,9 +19,9 @@ import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetai
 
 export function OrderProfit({ range }: { range: ReportRange }) {
   const { params, picker } = range;
-  const [sortDesc, setSortDesc] = useState(true);
+  const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
-  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, sortDesc]));
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, sortDesc]), defaultPageSize);
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
     () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
     [params.from, params.to, page, pageSize, sortDesc],

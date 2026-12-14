@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { assertPageResponse } from "@/shared/lib/pageResponse";
@@ -22,7 +23,7 @@ const FLOW_DIRECTION_OPTIONS = [
 
 /** 资金流水查询域：筛选、服务端汇总、导出和列表状态集中在这里。 */
 export function useCashflowResources(active: boolean, periodState: PeriodState, initialKeyword?: string) {
-  const [cashflowSortDesc, setCashflowSortDesc] = useState(true);
+  const { sortDesc: cashflowSortDesc, setSortDesc: setCashflowSortDesc, pageSize: defaultPageSize } = useListDefaults("CASHFLOW");
   const [cashflows, setCashflows] = useState<Cashflow[]>([]);
   const [cashflowTotal, setCashflowTotal] = useState(0);
   const [cashflowTotals, setCashflowTotals] = useState({ income: "0.00", expense: "0.00" });
@@ -52,7 +53,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const cashflowTo = cashflowPeriodState.period?.to ?? "";
   const exportAction = useAsyncAction();
   const filterKey = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory, cashflowKeyword, cashflowSortDesc]);
-  const { page: cashflowPage, pageSize: cashflowPageSize, onPageChange: setCashflowPage, setPaging } = useFilterPagination(filterKey);
+  const { page: cashflowPage, pageSize: cashflowPageSize, onPageChange: setCashflowPage, setPaging } = useFilterPagination(filterKey, defaultPageSize);
   useEffect(() => {
     setAppliedKeyword(initialKeyword);
     if (!initialKeyword) return;

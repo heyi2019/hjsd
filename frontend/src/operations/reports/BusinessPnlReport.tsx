@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { validTotals } from "./reportValidation";
 /** BusinessPnl：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
@@ -20,6 +21,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
     [params.from, params.to],
     validTotals,
   );
+  const { pageSize } = useListDefaults("RPT_BUSINESS_PNL");
   const { arrange: arrangeBusinessPnl } = useListViewColumns("RPT_BUSINESS_PNL");
   const columns: ColumnsType<BusinessPnlRow> = [
     {
@@ -69,7 +71,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         loading={loading}
         resetKey={JSON.stringify([params.from, params.to])}
         page={1}
-        pageSize={10}
+        pageSize={pageSize}
         total={data?.items.length ?? 0}
         emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无业务数据" range={range} />}
         onPageChange={() => undefined}

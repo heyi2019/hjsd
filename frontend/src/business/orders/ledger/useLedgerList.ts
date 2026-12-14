@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "../../../shared/reload/useActiveReload";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -45,9 +46,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const requestSequence = useRecoverableQuery(active);
   const mounted = useMountedRef();
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
   // 已出库订单按出库时间排序，未出库订单在后按入库时间倒序。
-  const [ledgerSortDesc, setLedgerSortDesc] = useState(true);
+  const { sortDesc: ledgerSortDesc, setSortDesc: setLedgerSortDesc, pageSize, setPageSize } = useListDefaults("LEDGER");
   const [orderTypeFilter, setOrderTypeFilter] = useState<BusinessFilterKey>("all");
   const [orderStatusFilter, setOrderStatusFilter] = useState(initialStatus ?? "all");
   const [businessModeFilter, setBusinessModeFilter] = useState<BusinessModeFilterKey>("all");

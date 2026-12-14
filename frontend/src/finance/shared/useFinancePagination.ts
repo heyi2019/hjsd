@@ -1,5 +1,5 @@
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
@@ -14,9 +14,9 @@ async function readPage<T>(fetchPage: (params: PageRequest) => Promise<PageResul
 }
 
 /** 资金域分页：旧请求失效、页大小变更及末页回退。 */
-export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Promise<PageResult<T>>, active = true) {
+export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Promise<PageResult<T>>, active = true, defaultSize = 10) {
   const [items, setItems] = useState<T[]>([]);
-  const [paging, setPaging] = useState({ page: 1, pageSize: 10, total: 0 });
+  const [paging, setPaging] = useState({ page: 1, pageSize: defaultSize, total: 0 });
   const pagingRef = useRef(paging);
   pagingRef.current = paging;
   const [ready, setReady] = useState(false);
@@ -57,8 +57,18 @@ export function useFinancePagination<T>(fetchPage: (params: PageRequest) => Prom
     }
   }, [fetchPage, mounted, request]);
 
+  const manualPage = useRef(false);
+  useEffect(() => {
+    if (manualPage.current || pagingRef.current.pageSize === defaultSize) return;
+    const next = { ...pagingRef.current, page: 1, pageSize: defaultSize };
+    pagingRef.current = next;
+    setPaging(next);
+    if (active) void load();
+  }, [defaultSize, active, load]);
+
   const setPage = (page: number, pageSize: number) => {
     if (!mounted.current) return;
+    manualPage.current = true;
     const next = { ...pagingRef.current, page: pageSize === pagingRef.current.pageSize ? page : 1, pageSize };
     pagingRef.current = next;
     setPaging(next);

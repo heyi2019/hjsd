@@ -1,3 +1,4 @@
+import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { HelpHint } from "@/shared/ui";
 import { ListFilterBar } from "../../../shared/ui/ListPanelCard";
 import { Segmented } from "antd";
@@ -64,6 +65,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
   );
   const filters = (
     <>
+      <ListKeywordFilters scope="INVENTORY" value={keyword} onChange={(next) => { list.setKeyword(next); setPage(1); }} />
       <BusinessDateRangeFilter
         label="库存日期区间"
         value={dateRange}

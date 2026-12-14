@@ -1,14 +1,17 @@
 """lists.services.configs：列表列显示配置的读取、整表保存与恢复默认。"""
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
 from typing import Any
+
+from sqlalchemy import select
 
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.domain.enums import AuditAction
-from app.domain.lists import ListColumnConfig
+from app.domain.lists import ListColumnConfig, ListViewPreference
 from app.settings.lists.scopes import LIST_SCOPES, get_scope
 from app.settings.lists.services._shared import (
     _AUDIT_ENTITY_TYPE,
@@ -25,8 +28,10 @@ def list_configs(session: Session) -> list[dict[str, Any]]:
     """列出全部列表作用域及其列配置（设置页与各列表页共用）。"""
     grouped = _all_custom_rows(session)
     current_labels = _current_field_option_labels(session, (item for rows in grouped.values() for item in rows.values()))
+    views = {row.scope: row.settings for row in session.scalars(select(ListViewPreference))}
     return [
-        _merge(scope, _rows_for_scope(session, scope.code), grouped.get(scope.code, {}), current_labels)
+        {**_merge(scope, _rows_for_scope(session, scope.code), grouped.get(scope.code, {}), current_labels),
+         "view": views.get(scope.code)}
         for scope in LIST_SCOPES
     ]
 
@@ -36,8 +41,11 @@ def get_config(session: Session, scope_code: str) -> dict[str, Any]:
     if scope is None:
         raise NotFound(f"列表 {scope_code} 不存在", details={"scope": scope_code})
     customs = _custom_rows_for_scope(session, scope_code)
-    return _merge(scope, _rows_for_scope(session, scope_code), customs,
-                  _current_field_option_labels(session, customs.values()))
+    result = _merge(scope, _rows_for_scope(session, scope_code), customs,
+                    _current_field_option_labels(session, customs.values()))
+    view = session.get(ListViewPreference, scope_code)
+    result["view"] = view.settings if view else None
+    return result
 
 
 def reset_config(session: Session, scope_code: str, *, actor: str) -> dict[str, Any]:
@@ -52,7 +60,10 @@ def reset_config(session: Session, scope_code: str, *, actor: str) -> dict[str, 
 
     rows = _rows_for_scope(session, scope_code)
     customs = _custom_rows_for_scope(session, scope_code)
-    if rows:
+    view = session.get(ListViewPreference, scope_code)
+    if rows or view:
+        if view:
+            session.delete(view)
         before = _config_snapshot(rows)
         for row in rows.values():
             session.delete(row)
@@ -63,7 +74,7 @@ def reset_config(session: Session, scope_code: str, *, actor: str) -> dict[str, 
             entity_type=_AUDIT_ENTITY_TYPE,
             entity_id=scope_code,
             actor=actor,
-            before={"scope": scope_code, "columns": before},
+            before={"scope": scope_code, "columns": before, **({"view": view.settings} if view else {})},
             after={"scope": scope_code, "columns": {}},
         )
     return _merge(scope, {}, customs, _current_field_option_labels(session, customs.values()))
@@ -150,6 +161,36 @@ def save_config(
             before={"scope": scope_code, "columns": before},
             after={"scope": scope_code, "columns": after},
         )
-    customs = _custom_rows_for_scope(session, scope_code)
-    return _merge(scope, _rows_for_scope(session, scope_code), customs,
-                  _current_field_option_labels(session, customs.values()))
+    return get_config(session, scope_code)
+
+
+def save_view(session: Session, scope_code: str, settings: dict[str, Any], *, actor: str) -> dict[str, Any]:
+    config = get_config(session, scope_code)
+    known = {column["key"] for column in config["columns"]}
+    if (settings["widths"].keys() | settings["marks"].keys()) - known:
+        raise Validation("显示规则包含未知列")
+    if any(not 60 <= width <= 800 for width in settings["widths"].values()):
+        raise Validation("列宽须在 60 至 800 像素之间")
+    for mark in settings["marks"].values():
+        if mark["op"] in ("gt", "lt"):
+            try:
+                if not Decimal(mark["value"]).is_finite():
+                    raise InvalidOperation
+            except InvalidOperation:
+                raise Validation("大于或小于条件须填写数字") from None
+    keywords = list(dict.fromkeys(word.strip() for word in settings["keywords"]))
+    if any(not word or len(word) > 50 for word in keywords):
+        raise Validation("快捷关键词须为 1 至 50 个字符")
+    if keywords and scope_code not in {"LEDGER", "INVENTORY", "LEAD", "CUSTOMER", "COUNTERPARTY"}:
+        raise Validation("该列表不支持快捷关键词")
+    settings["keywords"] = keywords
+    row = session.get(ListViewPreference, scope_code)
+    if row is None:
+        row = ListViewPreference(scope=scope_code, created_by=actor)
+        session.add(row)
+    row.settings = settings
+    row.updated_by = actor
+    session.flush()
+    record_audit(session, action=AuditAction.LIST_COLUMNS_UPDATE, entity_type=_AUDIT_ENTITY_TYPE,
+                 entity_id=scope_code, actor=actor, before={"view": config["view"]}, after={"view": settings})
+    return get_config(session, scope_code)

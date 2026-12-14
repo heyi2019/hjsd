@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
 import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -17,9 +18,8 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   const [total, setTotal] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [keyword, setKeyword] = useState("");
-  const [sortDesc, setSortDesc] = useState(true);
+  const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("LEAD");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
   const listRequest = useRecoverableQuery(active);
   const summaryRequest = useRecoverableQuery(active);
   const mounted = useMountedRef();

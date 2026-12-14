@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 /** 审计查询：按对象、动作、操作人、时间追溯操作记录，数据范围由后端权限控制。 */
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
@@ -110,7 +111,7 @@ import "./AuditPanel.css";
 export function AuditPanel() {
   const [rows, setRows] = useState<AuditLogRow[]>([]);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const { pageSize, setPageSize } = useListDefaults("AUDIT_LOG", 20);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const requestRef = useRecoverableQuery(true);

@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { installmentsApi } from "../../shared/api/installments.api";
@@ -23,9 +24,8 @@ export function useContractTableController(params: { contractType: string; reloa
   const dateTo = dateRange?.[1] ?? "";
   const [rows, setRows] = useState<Installment[]>([]);
   const [totals, setTotals] = useState<InstallmentTotals | null>(null);
-  const [sortDesc, setSortDesc] = useState(true);
+  const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("INSTALLMENT");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
   const [pageTotal, setPageTotal] = useState(0);
   const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
   const { can } = useSession();

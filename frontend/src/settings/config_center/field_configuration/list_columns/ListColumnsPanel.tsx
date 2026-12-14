@@ -29,6 +29,7 @@ import {
 } from "../../../../shared/ui";
 import "./ListColumnsPanel.css";
 import { useListColumnsController } from "./useListColumnsController";
+import { ListViewEditor } from "./ListViewEditor";
 import { AddColumnDialog } from "./AddColumnDialog";
 
 const FIXED_OPTIONS = [
@@ -222,7 +223,7 @@ export function ListColumnsPanel() {
           key={activeScope}
           permission="field-definition.manage"
           title="恢复默认列配置"
-          description="清空该列表的全部显示配置，回到初始顺序与全列显示（自定义列定义保留）。此操作不可撤销，会记入审计。"
+          description="清空该列表的列宽、颜色、快捷筛选、分页、默认时序及全部显示配置，回到初始顺序与全列显示（自定义列定义保留）。此操作不可撤销，会记入审计。"
           okText="确认恢复"
           danger
           aria-label="恢复默认列配置"
@@ -233,6 +234,11 @@ export function ListColumnsPanel() {
         </ConfirmButton>
       </div>
 
+      {activeScope && <PermissionGate permission="field-definition.manage">
+        <ListViewEditor key={JSON.stringify([activeScope, scopes.find((item) => item.code === activeScope)?.view, rows.map((row) => row.key).sort()])} scope={activeScope} columns={rows}
+          saved={scopes.find((item) => item.code === activeScope)?.view} disabled={loading || saving}
+          saving={saving} onSave={controller.saveView} />
+      </PermissionGate>}
       <div className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>
           className="settings-summary-records"

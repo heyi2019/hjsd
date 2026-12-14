@@ -25,7 +25,24 @@ class ListColumnOut(BaseModel):
     value_labels: dict[str, str] | None = None
 
 
+class ColumnMark(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    op: Literal["eq", "contains", "gt", "lt"]
+    value: str = Field(min_length=1, max_length=100)
+    color: Literal["red", "green", "amber", "blue"]
+
+
+class ListViewSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    page_size: Literal[10, 20, 50, 100] | None = None
+    sort_desc: bool | None = None
+    keywords: list[str] = Field(default_factory=list, max_length=10)
+    widths: dict[str, int] = Field(default_factory=dict)
+    marks: dict[str, ColumnMark] = Field(default_factory=dict)
+
+
 class ListScopeOut(BaseModel):
+    view: ListViewSettings | None = None
     code: str
     label: str
     columns: list[ListColumnOut]

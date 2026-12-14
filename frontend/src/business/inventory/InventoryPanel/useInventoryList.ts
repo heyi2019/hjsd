@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "../../../shared/reload/useActiveReload";
 import { type Dayjs } from "dayjs";
@@ -27,12 +28,11 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [searchRevision, setSearchRevision] = useState(0);
   const submitSearch = () => setSearchRevision((value) => value + 1);
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
-  const [sortDesc, setSortDesc] = useState(true);
+  const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("INVENTORY");
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
   const [serverGameTypes, setServerGameTypes] = useState<string[]>([]);
   const locallyRemovedIdsRef = useRef(new Set<number>());
   const removalOriginsRef = useRef(new Map<number, string>());

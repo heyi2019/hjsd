@@ -1,5 +1,5 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { validMonthly } from "./reportValidation";
-import { useState } from "react";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** MonthlyPnl：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
@@ -15,7 +15,7 @@ import { ProfitTrendChart } from "./ProfitTrendChart";
 
 export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
   const { params, picker } = range;
-  const [sortDesc, setSortDesc] = useState(true);
+  const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_MONTHLY_PNL");
   const { data, loading, error, reload } = useReport<MonthlyPnlReport>(
     () => reportsApi.monthlyPnl(params),
     [params.from, params.to],
@@ -63,7 +63,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
         loading={loading}
         resetKey={JSON.stringify([params.from, params.to, sortDesc])}
         page={1}
-        pageSize={10}
+        pageSize={defaultPageSize}
         total={data?.items.length ?? 0}
         emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无数据" range={range} />}
         onPageChange={() => undefined}

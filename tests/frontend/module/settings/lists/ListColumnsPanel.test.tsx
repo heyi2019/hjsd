@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import type { ListColumnConfig, ListScopeConfig } from "@/shared/api/types/forms";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { updateListColumnScope, useListViewColumns } from "@/shared/lib/listColumns";
+import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
+import { updateListColumnScope, useListViewColumns, useListDefaults } from "@/shared/lib/listColumns";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -134,6 +135,26 @@ describe("ListColumnsPanel", () => {
         fixed: item.fixed ?? null,
       })),
     }));
+  });
+
+  it("列表偏好保存后应用每页条数、时序和快捷筛选", async () => {
+    const view = { widths: {}, marks: {}, keywords: ["微信"], page_size: 20, sort_desc: false };
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{ ...ledger, view }]);
+    vi.mocked(listColumnsApi.saveView).mockImplementation(async (_code, next) => ({ ...ledger, view: next }));
+    const onChange = vi.fn();
+    function Consumer() {
+      const { pageSize, sortDesc } = useListDefaults("LEDGER");
+      return <><span>{pageSize}条{sortDesc ? "降序" : "升序"}</span>
+        <ListKeywordFilters scope="LEDGER" value="" onChange={onChange} /></>;
+    }
+    renderLight(<><ListColumnsPanel /><Consumer /></>, { user: "admin" });
+    await userEvent.click(await screen.findByRole("button", { name: "列表偏好" }));
+    await userEvent.type(screen.getByLabelText("列宽（像素）"), "160");
+    await userEvent.click(screen.getByRole("button", { name: "保存列表偏好" }));
+    await waitFor(() => expect(listColumnsApi.saveView).toHaveBeenCalledWith("LEDGER", { ...view, widths: { order_no: 160 } }));
+    expect(await screen.findByText("20条升序")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "微信" }));
+    expect(onChange).toHaveBeenCalledWith("微信");
   });
 
   it("工具栏与明细表都约束在设置面板宽度内", async () => {

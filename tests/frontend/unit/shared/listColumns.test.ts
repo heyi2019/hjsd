@@ -14,6 +14,16 @@ const config: ListScopeConfig = {
   ],
 };
 
+it("列宽与阈值标记保留原单元格属性，空值不参与数字比较", () => {
+  const [column] = applyColumnConfig([{ dataIndex: "order_no", width: 80,
+    onCell: (_row: { order_no: string | null }) => ({ className: "original", title: "详情" }) }], {
+    ...config, view: { widths: { order_no: 160 }, keywords: [], marks: { order_no: { op: "lt", color: "red", value: "2" } } },
+  });
+  expect(column.width).toBe(160);
+  expect(column.onCell({ order_no: "1" })).toEqual({ className: "original ui-list-mark-red", title: "详情" });
+  for (const value of ["2", null, "", "12"]) expect(column.onCell({ order_no: value }).className).toBe("original");
+});
+
 const columns = [
   { dataIndex: "order_no" },
   { dataIndex: "trade_date" },

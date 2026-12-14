@@ -74,7 +74,22 @@ export interface ListColumnConfig {
   value_labels?: Record<string, string> | null;
 }
 
+export interface ColumnMark {
+  op: "eq" | "contains" | "gt" | "lt";
+  color: "red" | "green" | "amber" | "blue";
+  value: string;
+}
+
+export interface ListViewSettings {
+  page_size?: number | null;
+  sort_desc?: boolean | null;
+  keywords: string[];
+  widths: Record<string, number>;
+  marks: Record<string, ColumnMark>;
+}
+
 export interface ListScopeConfig {
+  view?: ListViewSettings | null;
   code: string;
   label: string;
   columns: ListColumnConfig[];

@@ -1,3 +1,4 @@
+import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { useMemo } from "react";
 import { H5PartyList } from "@h5/customers/H5PartyList";
 import { columnKey } from "../../shared/lib/listColumns";
@@ -74,6 +75,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         }
         filters={
           <>
+            <ListKeywordFilters scope="CUSTOMER" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />
             {createdPicker}
             {orderFilter ? <span className="customer-order-filter">订单操作人：{creatorOptions?.find((item) => item.value === username)?.label || username} · 订单日期：{orderFilter.from && orderFilter.to ? `${orderFilter.from} 至 ${orderFilter.to}` : "全部时间"}<button type="button" aria-label="清除订单筛选" onClick={onClearOrderFilter}>×</button></span> : null}
             <ToolbarSelect

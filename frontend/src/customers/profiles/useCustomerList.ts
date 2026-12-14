@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useMemo, useState } from "react";
@@ -23,9 +24,8 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   const [summaryError, setSummaryError] = useState<{ message: string; code?: string } | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [sortDesc, setSortDesc] = useState(true);
+  const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("CUSTOMER");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
   const [searchInput, setSearchInput] = useState("");
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>();

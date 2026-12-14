@@ -11,7 +11,7 @@ import { createChangeListeners } from "../state/changeListeners";
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listColumnsApi } from "../api/orders-api/list-columns";
-import type { ListScopeConfig } from "../api/types/forms";
+import type { ColumnMark, ListScopeConfig } from "../api/types/forms";
 
 const scopeCache = new Map<string, ListScopeConfig>();
 const scopeRevisions = new Map<string, number>();
@@ -66,6 +66,7 @@ export function columnKey(column: { key?: unknown; dataIndex?: unknown }): strin
 
 export interface ListViewColumns {
   columns?: ListScopeConfig["columns"];
+  view?: ListScopeConfig["view"];
   /** 配置是否已加载（未加载时按原样渲染，避免闪烁） */
   ready: boolean;
   /** 该列当前是否显示（未知列视为显示） */
@@ -103,9 +104,39 @@ export function useListViewColumns(scope: string): ListViewColumns {
 
   return {
     columns: config?.columns,
+    view: config?.view,
     ready: Boolean(config),
     isVisible,
     arrange,
+  };
+}
+
+/** 个人在本次页面内的选择优先于异步返回的列表默认值。 */
+export function useListDefaults(scope: string, fallbackSize = 10) {
+  const { view } = useListViewColumns(scope);
+  const [size, setPageSize] = useState<number>();
+  const [desc, setSortDesc] = useState<boolean>();
+  return { pageSize: size ?? view?.page_size ?? fallbackSize, setPageSize,
+    sortDesc: desc ?? view?.sort_desc ?? true, setSortDesc };
+}
+
+function matchesMark(value: unknown, mark: ColumnMark) {
+  if (value == null || typeof value === "object") return false;
+  const text = String(value).trim();
+  if (!text) return false;
+  if (mark.op === "eq") return text === mark.value;
+  if (mark.op === "contains") return text.includes(mark.value);
+  if (!Number.isFinite(Number(text)) || !Number.isFinite(Number(mark.value))) return false;
+  return mark.op === "gt" ? Number(text) > Number(mark.value) : Number(text) < Number(mark.value);
+}
+
+function markedCell(column: { dataIndex?: unknown }, key: string, mark: ColumnMark) {
+  const previous = (column as { onCell?: (row: unknown, index?: number) => { className?: string } }).onCell;
+  return (row: unknown, index?: number) => {
+    const props = previous?.(row, index) ?? {};
+    const field = typeof column.dataIndex === "string" ? column.dataIndex : key;
+    const value = key.startsWith("extra:") ? readCustomValue(row, key.slice(6)) : (row as Record<string, unknown>)[field];
+    return matchesMark(value, mark) ? { ...props, className: [props.className, `ui-list-mark-${mark.color}`].filter(Boolean).join(" ") } : props;
   };
 }
 
@@ -201,11 +232,15 @@ export function applyColumnConfig<T extends { key?: unknown; dataIndex?: unknown
     .map((column, index) => {
       const key = columnKey(column);
       const fixedOverride = fixed.get(key);
+      const width = config.view?.widths[key];
+      const mark = config.view?.marks[key];
       const merged =
-        fixedOverride == null
+        fixedOverride == null && !width && !mark
           ? column
           : ({
               ...column,
+              ...(width ? { width } : {}),
+              ...(mark ? { onCell: markedCell(column, key, mark) } : {}),
               ...(fixedOverride ? { fixed: fixedOverride } : {}),
             } as T);
       return { column: merged, index, key };

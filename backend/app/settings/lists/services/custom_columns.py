@@ -234,6 +234,15 @@ def remove_custom_column(
             ListColumnConfig.column_key == column_key,
         )
     )
+    from app.domain.lists import ListViewPreference
+
+    view = session.get(ListViewPreference, scope_code)
+    if view:
+        updated = dict(view.settings)
+        for group in ("marks", "widths"):
+            updated[group] = {k: v for k, v in updated.get(group, {}).items() if k != definition.column_key}
+        view.settings = updated
+        view.updated_by = actor
     session.delete(definition)
     if config_row is not None:
         session.delete(config_row)

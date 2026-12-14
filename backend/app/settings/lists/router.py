@@ -86,6 +86,15 @@ def remove_custom_column(
     return schemas.ListScopeOut.model_validate(result)
 
 
+@router.put("/list-columns/{scope}/view", response_model=schemas.ListScopeOut)
+def save_list_view(
+    scope: str, payload: schemas.ListViewSettings, db: Session = Depends(get_db),
+    user: CurrentUser = manage_list_columns,
+) -> schemas.ListScopeOut:
+    result = configs.save_view(db, scope, payload.model_dump(exclude_none=True), actor=user.username)
+    return schemas.ListScopeOut.model_validate(result)
+
+
 @router.put("/list-columns/{scope}", response_model=schemas.ListScopeOut)
 def save_column_config(
     scope: str,

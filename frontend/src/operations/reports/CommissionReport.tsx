@@ -1,3 +1,4 @@
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validCommission } from "./reportValidation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -25,10 +26,10 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const { can, role, ownerScope } = useSession();
   const canViewAll = role === "admin" || ownerScope === "ALL";
   const mine = requestedMine || !canViewAll;
-  const [sortDesc, setSortDesc] = useState(true);
+  const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_COMMISSION");
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<number>(0);
-  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, mine, selectedUserId, sortDesc]));
+  const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, mine, selectedUserId, sortDesc]), defaultPageSize);
   const commissionParams = {
     ...(params.from ? { from: params.from } : {}),
     ...(params.to ? { to: params.to } : {}),

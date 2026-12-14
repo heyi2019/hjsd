@@ -1,3 +1,4 @@
+import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/H5PartyList";
 import { H5LeadDetail } from "@h5/customers/H5LeadDetail";
@@ -122,6 +123,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       }
       filters={
         <>
+          <ListKeywordFilters scope="LEAD" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />
           {createdPicker}
           <TimeOrderControl descending={sortDesc} onChange={(value) => { setSortDesc(value); setPage(1); }} />
         </>

@@ -30,6 +30,24 @@ def _save(client, headers, code: str, items: list[dict]):
     return client.put(f"/api/list-columns/{code}", json={"items": items}, headers=headers)
 
 
+def test_list_view_roundtrip_and_reset(seeded_client, headers, viewer_headers):
+    url = "/api/list-columns/LEDGER/view"
+    payload = {"page_size": 20, "sort_desc": False, "keywords": ["测试", "测试"],
+               "widths": {"order_no": 160}, "marks": {"cost_amount": {"op": "gt", "value": "10", "color": "red"}}}
+    assert seeded_client.put(url, headers=viewer_headers, json=payload).status_code == 403
+    result = seeded_client.put(url, headers=headers, json=payload)
+    assert result.status_code == 200, result.text
+    expected = {**payload, "keywords": ["测试"]}
+    assert result.json()["view"] == expected
+    assert _save(seeded_client, headers, "LEDGER", [{"column_key": "order_no", "is_visible": True, "sort_order": 0}]).json()["view"] == expected
+    for invalid in ({"widths": {"unknown": 100}}, {"widths": {"order_no": 59}}, {"page_size": 0},
+                    {"marks": {"order_no": {"op": "lt", "value": "NaN", "color": "red"}}}):
+        assert seeded_client.put(url, headers=headers, json=invalid).status_code == 422
+    assert _scope(seeded_client, headers, "LEDGER")["view"] == expected
+    assert seeded_client.delete("/api/list-columns/LEDGER", headers=headers).json()["view"] is None
+    assert _scope(seeded_client, headers, "LEDGER")["view"] is None
+
+
 def test_list_scopes_match_registry(seeded_client, headers):
     response = seeded_client.get("/api/list-columns", headers=headers)
     assert response.status_code == 200, response.text

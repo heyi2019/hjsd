@@ -1,3 +1,9 @@
+/* 列表条件标记保留原有金额颜色、固定列背景与行交互。 */
+.ui-datatable td.ui-list-mark-red { box-shadow: inset 4px 0 var(--color-error); }
+.ui-datatable td.ui-list-mark-green { box-shadow: inset 4px 0 var(--color-success); }
+.ui-datatable td.ui-list-mark-amber { box-shadow: inset 4px 0 var(--color-warning); }
+.ui-datatable td.ui-list-mark-blue { box-shadow: inset 4px 0 var(--color-primary); }
+
 /* ── 页面纵向栈与筛选条 ───────────────────────────────────── */
 .ui-stack {
   display: flex;

@@ -1,9 +1,11 @@
 import { reconciliationsApi } from "../../shared/api/reconciliations.api";
+import { useListDefaults } from "@/shared/lib/listColumns";
 import { useFinancePagination } from "../shared/useFinancePagination";
 
 /** 资金对账读取域：对账记录列表。 */
 export function useReconciliationResources(active = true) {
-  const resource = useFinancePagination(reconciliationsApi.page, active);
+  const { pageSize } = useListDefaults("RECONCILIATIONS");
+  const resource = useFinancePagination(reconciliationsApi.page, active, pageSize);
   return {
     reconciliations: resource.items,
     reconciliationsReady: resource.ready,

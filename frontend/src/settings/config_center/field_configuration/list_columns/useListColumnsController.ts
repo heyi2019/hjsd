@@ -1,7 +1,7 @@
 /** 列表列配置面板的状态与交互逻辑（抽取自 ListColumnsPanel，保持行为逐字等价）。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listColumnsApi } from "../../../../shared/api/orders-api/list-columns";
-import type { ListColumnConfig, ListCustomFieldOption, ListScopeConfig } from "../../../../shared/api/types/forms";
+import type { ListColumnConfig, ListCustomFieldOption, ListScopeConfig, ListViewSettings } from "../../../../shared/api/types/forms";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { updateListColumnScope } from "../../../../shared/lib/listColumns";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
@@ -196,6 +196,16 @@ export function useListColumnsController() {
   };
 
   /** 恢复默认：清空该列表显示配置，回到注册表顺序与全列可见（自定义列定义保留）。 */
+  const saveView = async (view: ListViewSettings) => {
+    setMutationError(null);
+    try {
+      return await saveScope((scope) => listColumnsApi.saveView(scope, view), "列表偏好已保存");
+    } catch (err) {
+      if (activeScopeRef.current === activeScope) setMutationError(normalizeError(err));
+      return false;
+    }
+  };
+
   const resetAll = async () => {
     await saveScope((scope) => listColumnsApi.reset(scope), "已恢复默认列配置");
   };
@@ -277,7 +287,7 @@ export function useListColumnsController() {
     selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
     setAddOpen, setSelectedField, setCustomLabel,
     reloadPanel, switchScope, toggle, setFixed, move, showAll,
-    batchSetVisible, resetAll, openAdd, submitAdd, removeCustom, loadFields,
+    batchSetVisible, saveView, resetAll, openAdd, submitAdd, removeCustom, loadFields,
     groupedFieldOptions, selectedOptionLabel,
   };
 }

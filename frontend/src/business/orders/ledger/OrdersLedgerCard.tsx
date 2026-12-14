@@ -1,3 +1,4 @@
+import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { useState, type ReactNode } from "react";
 import { LedgerExportTemplate } from "./LedgerExportTemplate";
 import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
@@ -76,6 +77,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children }: {
     }
     filters={
       <>
+        <ListKeywordFilters scope="LEDGER" value={keyword} onChange={(next) => { setKeyword(next); setPage(1); }} />
         <BusinessDateRangeFilter
           label="订单日期区间"
           value={dateRange}

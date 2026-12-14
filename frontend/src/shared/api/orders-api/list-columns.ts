@@ -1,8 +1,10 @@
 import { api } from "../client";
-import type { ListColumnConfig, ListCustomFieldOption, ListScopeConfig } from "../types/forms";
+import type { ListColumnConfig, ListCustomFieldOption, ListScopeConfig, ListViewSettings } from "../types/forms";
 
 export const listColumnsApi = {
   all: () => api.get<ListScopeConfig[]>("/list-columns").then((r) => r.data),
+  saveView: (scope: string, view: ListViewSettings) =>
+    api.put<ListScopeConfig>(`/list-columns/${scope}/view`, view).then((r) => r.data),
   save: (
     scope: string,
     items: Array<Pick<ListColumnConfig, "key" | "is_visible" | "sort_order" | "fixed">>,

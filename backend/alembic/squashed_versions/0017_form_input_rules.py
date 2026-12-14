@@ -1,8 +1,9 @@
-"""建单自定义字段输入规则、板块布局与列表偏好、合作方合并与档案状态、账户对账校准。"""
+"""建单自定义字段输入规则、板块布局与列表偏好、合作方合并与档案状态、账户对账校准及更正。"""
 from alembic import op
 import sqlalchemy as sa
 
 from app.domain.lists import ListViewPreference
+from app.domain.trade_models.cashflow import CalibrationCorrection
 
 revision = "0017"
 down_revision = "0016"
@@ -17,6 +18,7 @@ def upgrade() -> None:
 
     op.execute("ALTER TABLE reconciliations ADD COLUMN IF NOT EXISTS adjust_balance BOOLEAN NOT NULL DEFAULT FALSE")
     op.execute("ALTER TABLE reconciliations ADD COLUMN IF NOT EXISTS calibration_flow_ids INTEGER[]")
+    CalibrationCorrection.__table__.create(op.get_bind(), checkfirst=True)
     _upgrade_party_statuses()
 
 
@@ -35,7 +37,7 @@ def _upgrade_party_statuses() -> None:
     conn = op.get_bind()
     codes = ("CUSTOMER_STATUS", "COUNTERPARTY_STATUS", "AUDIT_ACTION")
     for code, items in conn.execute(sa.select(options).where(options.c.code.in_(codes))):
-        labels = ({"COUNTERPARTY_MERGE": "合并合作方"} if code == "AUDIT_ACTION" else
+        labels = ({"COUNTERPARTY_MERGE": "合并合作方", "CALIBRATION_CORRECT": "更正校准余额"} if code == "AUDIT_ACTION" else
                   {"ACTIVE": "正常", "DISABLED": "已拉黑", "MERGED": "已合并"})
         updated = [{**item, "label": labels.pop(item["value"])} if item["value"] in labels else item
                    for item in (items or [])]

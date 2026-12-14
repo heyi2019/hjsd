@@ -817,6 +817,13 @@ def test_release_audit_labels_allow_only_declared_system_updates():
     with pytest.raises(ValueError):
         verify_audit_action_options(before, expected, labels, migration_applied=False)
     verify_audit_action_options(None, None, labels, migration_applied=True)
+    upgraded = before + [{"value": "COUNTERPARTY_MERGE", "label": "合并合作方"},
+                         {"value": "CALIBRATION_CORRECT", "label": "更正校准余额"}]
+    verify_audit_action_options(before, upgraded, labels, migration_applied=False, crossed_0017=True)
+    with pytest.raises(ValueError):
+        verify_audit_action_options(before, upgraded, labels, migration_applied=False)
+    with pytest.raises(ValueError):
+        verify_audit_action_options(before, upgraded[:-1], labels, migration_applied=False, crossed_0017=True)
 
 
 def test_lead_status_migration_only_changes_the_legacy_open_label():

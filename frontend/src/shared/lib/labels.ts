@@ -311,6 +311,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   REBATE_VOID: "取消返点",
   RECONCILIATION_CREATE: "登记对账",
   RECONCILIATION_RESOLVE: "处置对账差异",
+  CALIBRATION_CORRECT: "更正校准余额",
   CASHFLOW_CREATE: "登记资金流水",
   CASHFLOW_UPDATE: "编辑资金流水",
   CASHFLOW_DELETE: "删除资金流水",

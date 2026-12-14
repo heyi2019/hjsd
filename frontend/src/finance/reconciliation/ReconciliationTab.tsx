@@ -1,7 +1,7 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 资金对账 Tab：对账记录列表、创建与处理。 */
 import { Space } from "antd";
@@ -13,12 +13,14 @@ import { RECONCILIATION_STATUS_LABEL } from "../../shared/lib/labels";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Reconciliation } from "../../shared/api/types/finance";
 
+import { CalibrationCorrectionModal, CalibrationHistory } from "./CalibrationCorrectionModal";
 import { AccountCheckPanel } from "./AccountCheckPanel";
 
 const OPERATION_LABEL: Record<string, string> = { CREATE: "创建", RESOLVE: "核销" };
 
-export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pick<FinancePageController, "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
+export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pick<FinancePageController, "load" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, reloadReconciliations, fundsReady } = ctrl;
+  const [correction, setCorrection] = useState<Reconciliation | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const { can } = useSession();
   const reconciliationUnavailable = !reconciliationsReady || Boolean(reconciliationsError);
@@ -33,8 +35,8 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
     } },
     { title: "对账日期", dataIndex: "reconciled_on" },
     { title: "系统余额", key: "system_balance", align: "right", render: (_v, row) => <MoneyText value={row.system_balance} /> },
-    { title: "账面余额", key: "statement_balance", align: "right", render: (_v, row) => <MoneyText value={row.statement_balance} /> },
-    { title: "差异", key: "difference", align: "right", render: (_v, row) => <MoneyText value={row.difference} /> },
+    { title: "账面余额", key: "statement_balance", align: "right", render: (_v, row) => <CalibrationHistory row={row} /> },
+    { title: "差异", key: "difference", align: "right", render: (_v, row) => <MoneyText value={row.effective_difference ?? row.difference} /> },
     { title: "状态", dataIndex: "status", render: (v: string, row) => <StatusTag status={v} label={row.adjust_balance ? "已校准" : row.auto_matched ? "已对平" : configurableLabel("RECONCILIATION_STATUS", v, RECONCILIATION_STATUS_LABEL)} /> },
     { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     {
@@ -50,6 +52,11 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
       key: "actions",
       render: (_v, row) => (
         <Space size={2}>
+          {row.adjust_balance && row.status === "RESOLVED" && (
+            <PermissionButton permission="deposit.post" size="small"
+              disabled={reconciliationsLoading || !fundsReady || !pools.some(pool => pool.id === row.pool_id && pool.status === "ACTIVE")}
+              onClick={() => setCorrection(row)}>更正余额</PermissionButton>
+          )}
           {row.status === "OPEN" ? (
             <PermissionButton permission="deposit.post" size="small" onClick={() => ctrl.setResolveTarget(row)}>核销</PermissionButton>
           ) : null}
@@ -84,6 +91,8 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
         onPageChange={ctrl.setReconciliationsPage}
       />
     </ListPanelCard>
+    {correction && <CalibrationCorrectionModal key={correction.id} row={correction}
+      onClose={() => setCorrection(null)} load={ctrl.load} />}
     </>
   );
 }

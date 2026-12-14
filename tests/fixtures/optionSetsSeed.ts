@@ -190,6 +190,7 @@ export const OPTION_SET_SEED: SeedOptionSet[] = [
     { value: "REBATE_VOID", label: "取消返点" },
     { value: "RECONCILIATION_CREATE", label: "登记对账" },
     { value: "RECONCILIATION_RESOLVE", label: "处置对账差异" },
+    { value: "CALIBRATION_CORRECT", label: "更正校准余额" },
     { value: "CASHFLOW_CREATE", label: "登记资金流水" },
     { value: "CASHFLOW_REVERSE", label: "冲销流水" },
     { value: "TRANSFER_CREATE", label: "发起资金划转" },

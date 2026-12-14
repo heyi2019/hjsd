@@ -15,7 +15,7 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType, Direction, ReconciliationStatus
 from app.domain.foundation import Pool
-from app.domain.trade_models.cashflow import Cashflow, Reconciliation
+from app.domain.trade_models.cashflow import CalibrationCorrection, Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.order_amounts import business_cashflow_filter
 
@@ -55,9 +55,13 @@ def cashflow_totals_query(pool_ids, *, as_of: date | None = None, period_start: 
 
 def _effective_adjustments(pool_ids, cutoff: date):
     """最后一次实盘余额减去其覆盖的最新有效流水净额，得到累计校准额。"""
+    corrected = select(CalibrationCorrection.statement_balance).where(
+        CalibrationCorrection.reconciliation_id == Reconciliation.id
+    ).order_by(CalibrationCorrection.id.desc()).limit(1).correlate(Reconciliation).scalar_subquery()
     latest = (
         select(Reconciliation.pool_id, Reconciliation.reconciled_on,
-               Reconciliation.statement_balance, Reconciliation.calibration_flow_ids)
+               func.coalesce(corrected, Reconciliation.statement_balance).label("statement_balance"),
+               Reconciliation.calibration_flow_ids)
         .where(Reconciliation.pool_id.in_(pool_ids), Reconciliation.adjust_balance.is_(True),
                Reconciliation.status == ReconciliationStatus.RESOLVED.value,
                Reconciliation.reconciled_on <= cutoff)

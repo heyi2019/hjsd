@@ -3,7 +3,7 @@ from datetime import date
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Path, Query
 from sqlalchemy.orm import Session
 
 from app.shared.idempotency import reserve_idempotency, complete_idempotency, confirmed_response
@@ -20,6 +20,8 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.finance.reconciliation.internal_check import internal_check
+from app.finance.reconciliation.corrections import correct_calibration, correction_history
+from app.finance.reconciliation_schemas import CalibrationCorrectionCreate
 from app.finance.reconciliation_schemas import InternalCheck, BalanceSnapshotOut, ReconciliationCreate, ReconciliationOut, ReconciliationPreview, ReconciliationResolve
 from app.finance.transfers.transfer_schemas import TransferCreate, TransferOut, TransferRepair
 from app.finance.reconciliation.queries import (
@@ -71,7 +73,11 @@ def page_reconciliations(
     items, total = finance_list_reconciliations(db, pool_id=pool_id, user=user, limit=limit, offset=offset)
     operators = list_operation_operators_bulk(db, entity_type="reconciliation", entity_ids=[item.id for item in items])
     creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
-    rows = [_reconciliation_out(item, db, operation_operators=operators.get(str(item.id), []), creator_names=creators) for item in items]
+    history = correction_history(db, items)
+    rows = [_reconciliation_out(
+        item, db, operation_operators=operators.get(str(item.id), []),
+        creator_names=creators, corrections=history.get(item.id),
+    ) for item in items]
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
 
 
@@ -132,6 +138,21 @@ def resolve_reconciliation(
         user=user,
     )
     return _reconciliation_out(item, db)
+
+
+@router.post("/reconciliations/{reconciliation_id}/corrections", response_model=ReconciliationOut, status_code=201)
+def correct_reconciliation_balance(
+    reconciliation_id: Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)],
+    payload: CalibrationCorrectionCreate,
+    db: Session = Depends(get_db),
+    user: CurrentUser = post_deposit,
+) -> ReconciliationOut:
+    item = correct_calibration(
+        db, reconciliation_id, actor=_actor(user), user=user,
+        statement_balance=payload.statement_balance, expected_correction_id=payload.expected_correction_id,
+        reason=payload.reason,
+    )
+    return _reconciliation_out(item, db, corrections=correction_history(db, [item])[item.id])
 
 
 @router.post("/transfers/confirmation", response_model=TransferOut | None)

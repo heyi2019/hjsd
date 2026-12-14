@@ -40,6 +40,37 @@ const reasonError = {
 };
 
 describe("FinancePage：资金对账深覆盖", () => {
+  it("更正已校准余额展示历次原因、按分预览并携带最新版本", async () => {
+    vi.mocked(reconciliationRows).mockResolvedValue([{
+      id: 71, pool_id: 1, account_label: "经营主池", reconciled_on: today(), status: "RESOLVED",
+      adjust_balance: true, system_balance: "10000.00", statement_balance: "9900.00", difference: "-100.00",
+      effective_balance: "9950.00", effective_difference: "-50.00", reason: "初次实盘",
+      corrections: [{ id: 81, statement_balance: "9950.00", operator: "管理员", created_at: today(), reason: "上次更正" }],
+    }]);
+    const correct = vi.mocked(reconciliationsApi.correct).mockResolvedValueOnce({} as never);
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    await ui.click(await screen.findByText(/更正记录/));
+    expect(screen.getByText(/上次更正/)).toBeVisible();
+    await ui.click(await screen.findByRole("button", { name: "更正余额" }));
+    const modal = within(await screen.findByRole("dialog", { name: "更正校准余额" }));
+    const input = modal.getByLabelText("正确余额");
+    await ui.type(input, "9950");
+    const submit = modal.getByRole("button", { name: "确认更正" });
+    expect(submit).toBeDisabled();
+    await ui.clear(input);
+    await ui.type(input, "9980.01");
+    expect(await modal.findByText("30.01")).toBeVisible();
+    await ui.click(submit);
+    expect(await modal.findByText("请填写更正原因")).toBeVisible();
+    expect(correct).not.toHaveBeenCalled();
+    await ui.type(modal.getByLabelText("更正原因"), "复核笔误");
+    await ui.click(submit);
+    await waitFor(() => expect(correct).toHaveBeenCalledWith(71, {
+      expected_correction_id: 81, statement_balance: "9980.01", reason: "复核笔误",
+    }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("账户自动核对标记异常划转，余额校准须确认当前差额", async () => {
     vi.mocked(reconciliationsApi.internalCheck).mockResolvedValue({
       start: today(), as_of: today(), end: today(), items: [{

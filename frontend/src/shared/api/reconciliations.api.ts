@@ -9,6 +9,8 @@ export const reconciliationsApi = {
   page: (params: { limit: number; offset: number }) =>
     api.get<{ items: Reconciliation[]; total: number; limit: number; offset: number }>("/reconciliations/page", { params }).then((r) => r.data),
   create: (data: Record<string, unknown>) => api.post<Reconciliation>("/reconciliations", data).then(r => r.data),
+  correct: (id: number, data: { statement_balance: string; expected_correction_id: number | null; reason: string }) =>
+    api.post<Reconciliation>(`/reconciliations/${id}/corrections`, data).then(r => r.data),
   resolve: (id: number, reason: string, operator_user_ids?: number[], form_extra?: Record<string, unknown>) =>
     api.post<Reconciliation>(`/reconciliations/${id}/resolve`, { reason, operator_user_ids, form_extra }).then(r => r.data),
 };

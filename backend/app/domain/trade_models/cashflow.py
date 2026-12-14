@@ -165,6 +165,21 @@ class Reconciliation(Base, AuditMixin):
     form_extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
+class CalibrationCorrection(Base, AuditMixin):
+    """校准更正只追加，按同一对账记录的主键顺序取最新实盘额。"""
+
+    __tablename__ = "calibration_corrections"
+    __table_args__ = (
+        Index("ix_calibration_corrections_record", "reconciliation_id", "id"),
+        CheckConstraint("statement_balance >= 0", name="calibration_balance_nonneg"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reconciliation_id: Mapped[int] = mapped_column(ForeignKey("reconciliations.id", ondelete="RESTRICT"))
+    statement_balance: Mapped[object] = mapped_column(Amount, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class BalanceSnapshot(Base, AuditMixin):
     """资金账户对账时点余额快照（FIN-01-05）：随对账固化，不可篡改。
 

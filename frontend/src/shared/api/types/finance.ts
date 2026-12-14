@@ -189,4 +189,16 @@ export interface AccountCheckResult {
   }>;
 }
 
-export interface Reconciliation { adjust_balance?: boolean; auto_matched?: boolean; id: number; pool_id: number; reconciled_on: string; account_label: string; system_balance: string; statement_balance: string; difference: string; status: string; reason?: string | null; note?: string | null; operator?: string | null; operation_operators?: DepositOperationOperator[] }
+export interface CalibrationCorrection {
+  id: number;
+  statement_balance: string;
+  reason: string;
+  operator: string;
+  created_at: string;
+}
+
+export interface Reconciliation {
+  effective_balance?: string;
+  effective_difference?: string;
+  corrections?: CalibrationCorrection[];
+  adjust_balance?: boolean; auto_matched?: boolean; id: number; pool_id: number; reconciled_on: string; account_label: string; system_balance: string; statement_balance: string; difference: string; status: string; reason?: string | null; note?: string | null; operator?: string | null; operation_operators?: DepositOperationOperator[] }

@@ -25,6 +25,20 @@ class ReconciliationPreview(BaseModel):
     system_balance: Decimal
 
 
+class CalibrationCorrectionCreate(RequestModel):
+    statement_balance: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
+    expected_correction_id: DatabaseId | None
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class CalibrationCorrectionOut(BaseModel):
+    id: int
+    statement_balance: Decimal
+    reason: str
+    operator: str
+    created_at: datetime
+
+
 class ReconciliationResolve(RequestModel):
     reason: str
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
@@ -52,6 +66,7 @@ class ReconciliationOut(BaseModel):
     system_balance: Decimal
     statement_balance: Decimal
     adjust_balance: bool
+    corrections: list[CalibrationCorrectionOut] = Field(default_factory=list)
     difference: Decimal
     status: str
     reason: str | None = None
@@ -63,6 +78,16 @@ class ReconciliationOut(BaseModel):
     operator: str
     form_extra: dict[str, Any] | None = None
     operation_operators: list[DepositOperationOperatorOut] = Field(default_factory=list)
+
+    @computed_field
+    @property
+    def effective_balance(self) -> Decimal:
+        return self.corrections[-1].statement_balance if self.corrections else self.statement_balance
+
+    @computed_field
+    @property
+    def effective_difference(self) -> Decimal:
+        return self.effective_balance - self.system_balance
 
     @computed_field
     @property

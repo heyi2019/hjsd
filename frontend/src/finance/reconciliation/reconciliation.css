@@ -54,3 +54,14 @@
     margin: 4px 0 0;
   }
 }
+
+.calibration-history {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: var(--font-caption);
+}
+
+.calibration-history summary {
+  cursor: pointer;
+  color: var(--color-primary);
+}

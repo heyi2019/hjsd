@@ -475,3 +475,77 @@ def test_latest_calibration_keeps_opening_and_period_adjustment_separate(seeded_
     checks = seeded_client.get("/api/reconciliations/internal-check", headers=headers).json()["items"]
     row = next(row for row in checks if row["pool_id"] == pool.id)
     assert row["matched"] and row["opening"] == "1000.00" and row["calculated_balance"] == "955.00"
+
+
+def test_correct_calibration_preserves_cutoff_snapshot_and_audit(seeded_db, seeded_client, headers):
+    """更正只改实盘基准，同日后续流水保留；重复请求和旧版本不得覆盖新金额。"""
+    from app.domain.foundation import AuditLog
+    from app.finance.balances import pool_balance
+
+    pool = _pool(seeded_db, "pool_01")
+    today = date.today()
+    seeded_db.add(Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=today, direction="IN",
+                           amount=Decimal("10000")))
+    seeded_db.flush()
+    item = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=today, actor="pytest",
+                                 statement_balance=9950, adjust_balance=True,
+                                 expected_system_balance=Decimal("10000"), reason="实盘")
+    seeded_db.add(Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=today, direction="IN",
+                           amount=Decimal("20")))
+    seeded_db.commit()
+    url = f"/api/reconciliations/{item.id}/corrections"
+    data = dict(expected_correction_id=None, statement_balance="9980", reason="录入笔误")
+    for invalid in [dict(reason=" "), dict(statement_balance="-1"), dict(statement_balance="9950")]:
+        assert seeded_client.post(url, headers=headers, json={**data, **invalid}).status_code == 422
+    result = seeded_client.post(url, headers=headers, json=data)
+    assert result.status_code == 201, result.text
+    record = result.json()
+    assert record["statement_balance"] == "9950.00" and record["difference"] == "-50.00"
+    correction = record["corrections"][0]
+    assert correction["statement_balance"] == "9980.00" and correction["operator"]
+    assert record["effective_balance"] == "9980.00" and record["effective_difference"] == "-20.00"
+    assert pool_balance(seeded_db, pool.id)["available"] == Decimal("10000")
+    stale = seeded_client.post(url, headers=headers, json={**data, "statement_balance": "0"})
+    assert stale.status_code == 422 and "expected_correction_id" in stale.text
+    second = seeded_client.post(url, headers=headers, json={
+        **data, "statement_balance": "0", "expected_correction_id": correction["id"], "reason": "再次复核",
+    })
+    assert second.status_code == 201, second.text
+    page = seeded_client.get("/api/reconciliations/page", headers=headers).json()
+    assert page["total"] == 1 and page["items"][0]["corrections"] == second.json()["corrections"]
+    assert len(second.json()["corrections"]) == 2
+    overview = seeded_client.get("/api/finance/overview", headers=headers).json()
+    assert overview["available"] == "20.00" and overview["period"]["net"] == "10020.00"
+    assert seeded_client.get("/api/balance-snapshots", headers=headers).json()[0]["balance"] == "10000.00"
+    logs = seeded_db.scalars(select(AuditLog).where(AuditLog.action == "CALIBRATION_CORRECT").order_by(AuditLog.id)).all()
+    assert len(logs) == 2 and logs[0].before_json["statement_balance"] == "9950.00"
+    assert logs[1].after_json["statement_balance"] == "0.00" and logs[1].reason == "再次复核"
+
+
+def test_calibration_correction_scope_and_newer_calibration(seeded_db, seeded_client, headers):
+    from app.core.tokens import build_access_token
+    from app.finance.reconciliation.create import _system_balance_as_of
+
+    pool = _pool(seeded_db, "pool_01")
+    today = date.today()
+    previous = today - timedelta(days=1)
+    first = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=previous, actor="pytest",
+                                  statement_balance=100, adjust_balance=True, expected_system_balance=Decimal(0), reason="实盘")
+    create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=today, actor="pytest",
+                          statement_balance=120, adjust_balance=True, expected_system_balance=Decimal(100), reason="新实盘")
+    ordinary = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=previous - timedelta(days=1),
+                                     actor="pytest", statement_balance=0)
+    seeded_db.commit()
+    data = dict(statement_balance="80", reason="更正历史实盘", expected_correction_id=None)
+    url = f"/api/reconciliations/{first.id}/corrections"
+    viewer = CurrentUser.build(id=99999, username="reader", roles=["VIEWER"], pool_ids=frozenset({pool.id}))
+    denied = seeded_client.post(url, json=data, headers={"Authorization": f"Bearer {build_access_token(viewer)}"})
+    assert denied.status_code == 403
+    other = CurrentUser.build(id=99998, username="finance", roles=["FINANCE"], owner_scope="SELF",
+                              pool_ids=frozenset({_pool(seeded_db, "pool_02").id}))
+    hidden = seeded_client.post(url, json=data, headers={"Authorization": f"Bearer {build_access_token(other)}"})
+    assert hidden.status_code == 404
+    assert seeded_client.post(f"/api/reconciliations/{ordinary.id}/corrections", headers=headers, json=data).status_code == 422
+    assert seeded_client.post(url, headers=headers, json=data).status_code == 201
+    assert _system_balance_as_of(seeded_db, pool.id, previous) == Decimal("80")
+    assert _system_balance_as_of(seeded_db, pool.id, today) == Decimal("120")

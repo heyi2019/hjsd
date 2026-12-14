@@ -169,7 +169,9 @@ crossed_0010 = any(revision.revision == '0010' for revision in scripts.iterate_r
 verify_lead_status_options(before_lead[0] if before_lead else None, after_lead[0] if after_lead else None, migration_applied=crossed_0010)
 crossed_0008 = any(revision.revision == '0008' for revision in scripts.iterate_revisions(after_revision, before_revision))
 labels = run_path('/candidate/backend/alembic/steps_0008/0010_audit_action_labels.py')['LABELS']
-verify_audit_action_options(before_audit[0] if before_audit else None, after_audit[0] if after_audit else None, labels, migration_applied=crossed_0008)
+crossed_0017 = any(revision.revision == '0017' for revision in scripts.iterate_revisions(after_revision, before_revision))
+verify_audit_action_options(before_audit[0] if before_audit else None, after_audit[0] if after_audit else None,
+                            labels, migration_applied=crossed_0008, crossed_0017=crossed_0017)
 subprocess.run(['python3', '-m', 'scripts.ensure_idempotency_records', '--apply'], env=env, check=True)
 subprocess.run(['python3', '/candidate/deploy/scripts/schema_diff.py', name], env=env, check=True)
 expected = ScriptDirectory.from_config(cfg).get_current_head()

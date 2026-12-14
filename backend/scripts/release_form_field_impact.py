@@ -129,7 +129,7 @@ def verify_lead_status_options(before, after, *, migration_applied):
         raise ValueError("需求状态字典发生未声明的变更")
 
 
-def verify_audit_action_options(before, after, labels, *, migration_applied):
+def verify_audit_action_options(before, after, labels, *, migration_applied, crossed_0017=False):
     """只允许已跨越迁移声明的系统动作文案变更，其他配置逐项保持。"""
     if before is None:
         if after is not None:
@@ -142,6 +142,12 @@ def verify_audit_action_options(before, after, labels, *, migration_applied):
         if migration_applied and item["value"] in labels else item
         for item in before
     ]
+    if crossed_0017:
+        additions = {"COUNTERPARTY_MERGE": "合并合作方", "CALIBRATION_CORRECT": "更正校准余额"}
+        for index, item in enumerate(expected):
+            if item["value"] in additions:
+                expected[index] = {**item, "label": additions.pop(item["value"])}
+        expected.extend({"value": code, "label": label} for code, label in additions.items())
     if after != expected:
         raise ValueError("审计动作字典存在未声明的变更")
 

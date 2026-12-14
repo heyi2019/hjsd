@@ -1,0 +1,53 @@
+.inventory-metrics .ui-stat__value .ui-money {
+  font: inherit;
+  font-size: clamp(19px, 2.15cqi, 30px);
+  white-space: normal;
+  vertical-align: middle;
+}
+.inventory-metrics .ui-money::before { content: "¥"; }
+
+.inventory-metrics .ui-stat:has([data-kind="cost"]) { --ledger-tint: #26cd9222; }
+.inventory-metrics .ui-stat:has([data-kind="aging"]) {
+  --ledger-tint: #ffa43922;
+  --ledger-ink: var(--ledger-amber);
+}
+.inventory-metrics .ui-stat:has([data-kind="overdue"]) {
+  --ledger-tint: #ff725b24;
+  --ledger-ink: var(--ledger-red);
+}
+
+.inventory-list .inventory-filter-summary {
+  margin-bottom: 12px;
+  color: var(--color-text-secondary);
+  flex-wrap: wrap;
+}
+
+.inventory-age,
+.inventory-status .ant-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.inventory-status .ant-tag {
+  margin-inline-end: 0;
+  border: 0;
+  background: color-mix(in srgb, currentColor 10%, transparent) !important;
+}
+.inventory-age::before,
+.inventory-status .ant-tag::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dot, currentColor);
+}
+.inventory-age[data-tone="orange"] { --dot: #ff9400; color: var(--ledger-amber); background: #ffa31822; }
+.inventory-age[data-tone="red"] { --dot: #ff463a; color: var(--ledger-red); background: #ff47371c; }

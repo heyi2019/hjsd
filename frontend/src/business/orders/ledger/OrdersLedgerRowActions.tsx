@@ -1,4 +1,5 @@
-import { Dropdown, Space } from "antd";
+import { DownOutlined, PartitionOutlined, RightOutlined, ShoppingCartOutlined } from "@ant-design/icons";
+import { Dropdown, type MenuProps } from "antd";
 import type { Order } from "../../../shared/api/types/orders";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import { PermissionButton } from "../../../shared/ui";
@@ -21,9 +22,8 @@ export type LedgerActionContext = {
   openOrderOffsale: (order: Order) => void;
 };
 
-function actionButton({ key, label, permission, disabled, title, danger, run }: OrderRowAction) {
-  return <PermissionButton key={key} permission={permission} type="link" size="small" disabled={disabled} title={title} danger={danger}
-    onClick={(event) => { event.stopPropagation(); run(); }}>{label}</PermissionButton>;
+function menuItem({ key, label, title, disabled, danger, run }: OrderRowAction) {
+  return { key, label, title, disabled, danger, onClick: run };
 }
 
 export function renderLedgerRowActions(order: Order, context: LedgerActionContext, can: (permission: string) => boolean, mobile: boolean) {
@@ -86,15 +86,34 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     return <H5OrderActions actions={actions.filter((action) => !action.disabled)} onOpen={refreshOperations} />;
   }
 
-  return <Space size={4} className="orders-ledger-actions">
-    {sale.map(actionButton)}
-    {operations.length > 0 && <Dropdown trigger={["click"]} placement="bottomLeft"
-      onOpenChange={(open) => { if (open) refreshOperations(); }}
-      menu={{ className: "orders-ledger-operation-menu", items: operations.map(({ key, label, run }) => ({ key, label, onClick: run })),
-        onClick: ({ domEvent }) => domEvent.stopPropagation() }}>
-      <PermissionButton permission="order.event.post" type="link" size="small" aria-label="运营"
-        onClick={(event) => event.stopPropagation()}>运营</PermissionButton>
-    </Dropdown>}
-    {[rebate, ...finance, ...last].map(actionButton)}
-  </Space>;
+  const allowed = (action: OrderRowAction) => can(action.permission);
+  const allocation = finance.find((action) => action.key === "allocation");
+  const primary = (financeFirst ? [allocation, ...sale] : [...sale, allocation])
+    .find((action) => action && !action.disabled && allowed(action));
+  const secondary = [...sale, rebate, ...finance, ...last].filter((action) => action !== primary && allowed(action));
+  const items: MenuProps["items"] = [];
+  if (operations.length) items.push({ key: "operations", label: "运营", children: operations.map(menuItem) });
+  for (const action of secondary) {
+    if (action.danger && items.length) items.push({ type: "divider" });
+    items.push(menuItem(action));
+  }
+  if (!primary && !items.length) return null;
+  return (
+    <div className="orders-ledger-actions" onClick={(event) => event.stopPropagation()}>
+      {primary && <PermissionButton permission={primary.permission} type="text" size="small"
+        className="ledger-main-action" aria-label={primary.label}
+        icon={primary.key === "sale" ? <ShoppingCartOutlined aria-hidden /> : <PartitionOutlined aria-hidden />}
+        onClick={primary.run}>{primary.label}</PermissionButton>}
+      {items.length > 0 && <Dropdown trigger={["click"]} placement="bottomRight" destroyOnHidden
+        menu={{
+          className: "orders-ledger-operation-menu", items, triggerSubMenuAction: "click",
+          expandIcon: <RightOutlined aria-hidden />,
+          onOpenChange: (keys) => { if (keys.includes("operations")) refreshOperations(); },
+          onClick: ({ domEvent }) => domEvent.stopPropagation(),
+        }}
+      >
+        <button type="button" className="ledger-more-action" aria-haspopup="menu">更多<DownOutlined aria-hidden /></button>
+      </Dropdown>}
+    </div>
+  );
 }

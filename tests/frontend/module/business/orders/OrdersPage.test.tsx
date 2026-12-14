@@ -145,6 +145,16 @@ async function openLedger(user?: string) {
   await waitFor(() => expect(vi.mocked(ordersApi.ledgerSummary)).toHaveBeenCalled());
 }
 
+async function openMore(row: HTMLElement) {
+  await ui.click(within(row).getByRole("button", { name: "更多" }));
+  return within(await screen.findByRole("menu"));
+}
+
+async function openOperations(row: HTMLElement) {
+  const menu = await openMore(row);
+  await ui.click(menu.getByRole("menuitem", { name: "运营" }));
+}
+
 describe("OrdersPage：四类订单台账", () => {
   it("客户名称可打开对应客户详情", async () => {
     setupLedgerApi([{ ...orders[0], customers: [{ id: 12, name: "卖家甲", role: "SELLER" }, { id: 13, name: "买家乙", role: "BUYER" }] }]);
@@ -301,10 +311,15 @@ describe("OrdersPage：四类订单台账", () => {
   });
 
   it.each([["admin", true], ["operator", true], ["employee", false], ["finance", false], ["auditor", false], ["viewer", false]] as const)("%s 订单动作入口与事件及导出权限一致", async (role, allowed) => {
+    setupLedgerApi([{ ...orders[0], account_id: 99 }]);
     await openLedger(role);
     const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))!.closest("tr") as HTMLElement;
     expect(Boolean(within(row).queryByRole("button", { name: "售出" }))).toBe(allowed);
-    expect(Boolean(within(row).queryByRole("button", { name: "运营" }))).toBe(allowed);
+    expect(Boolean(within(row).queryByRole("button", { name: "更多" }))).toBe(allowed);
+    if (allowed) {
+      const menu = await openMore(row);
+      expect(menu.getByRole("menuitem", { name: "运营" })).toBeInTheDocument();
+    }
     expect(Boolean(screen.queryByRole("button", { name: "导出" }))).toBe(["admin", "operator", "finance", "auditor"].includes(role));
   });
   it("分润状态列和筛选联动", async () => {
@@ -653,9 +668,11 @@ describe("OrdersPage：四类订单台账", () => {
     expect(within(dutyRow).getByText("回收")).toBeInTheDocument();
 
     // 默认视图下的核心识别列与取值（完整列清单属配置能力，不在前端锁死）
-    for (const label of ["订单号", "售出金额", "库存状态", "操作"]) {
-      expect(screen.getAllByRole("columnheader", { name: label }).length).toBeGreaterThan(0);
-    }
+    const headers = screen.getAllByRole("columnheader").map((header) => header.textContent?.trim()).filter(Boolean);
+    expect(headers.slice(0, 10)).toEqual([
+      "订单号", "客户", "游戏/产品类型", "入库时间", "成本", "售出金额", "利润", "订单状态", "分润状态", "操作",
+    ]);
+    expect(headers).toContain("库存状态");
     expect(screen.queryByRole("columnheader", { name: "日期" })).toBeNull();
     expect(document.querySelector(".orders-ledger .ant-table-content > table")).toHaveStyle({ tableLayout: "fixed" });
     const ledgerColumnWidths = Array.from(document.querySelectorAll(".orders-ledger .ant-table-content > table col")).map((column) => column.getAttribute("style"));
@@ -718,6 +735,9 @@ describe("OrdersPage：四类订单台账", () => {
       ["已取消订单", "1"],
     ];
     const ledger = screen.getByRole("tabpanel", { name: "订单台账" });
+    const heading = within(ledger).getByRole("heading", { name: "订单列表" });
+    expect(heading.closest(".ant-card-head")).toHaveTextContent(/共\s*3\s*条/);
+    expect(within(ledger).getByText("订单总量").compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const [label, value] of expectedStats) {
       const card = within(ledger).getByText(label).closest(".ui-stat") as HTMLElement | null;
       expect(card).not.toBeNull();
@@ -941,26 +961,32 @@ describe("OrdersPage：四类订单台账", () => {
   });
 
   it("操作列提供统一编辑、分润配置、资金收支、取消入口", async () => {
+    setupLedgerApi([{ ...orders[0], account_id: 99 }, { ...orders[1], profit_allocation_allowed: true }]);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: { id: 99, source_order_id: 1, inventory_type: "RECOVERY", status: "WAITING" },
+      orders: [{ order_id: 1, active_consignments: [], events: [] }],
+    } as never);
     await openLedger("admin");
 
-    // 不再有「更多」收纳入口
-    expect(screen.queryAllByRole("button", { name: "更多" })).toHaveLength(0);
-    for (const label of ["编辑", "分润配置", "资金收支", "运营", "取消"]) {
-      const buttons = screen.getAllByRole("button", { name: label });
-      expect(buttons).toHaveLength(label === "编辑" ? 1 : 2);
-      expect(buttons.every((button) => button.classList.contains("ant-btn-sm"))).toBe(true);
-      expect(buttons[0]).toBeInTheDocument();
+    const firstRow = screen.getByText("HS-2026-0001").closest("tr")!;
+    const secondRow = screen.getByText("TH-2026-0002").closest("tr")!;
+    expect(within(firstRow).getByRole("button", { name: "售出" })).toBeEnabled();
+    expect(within(secondRow).getByRole("button", { name: "分润配置" })).toBeEnabled();
+    const menu = await openMore(firstRow);
+    for (const label of ["运营", "返点", "资金收支", "分润配置", "编辑", "取消"]) {
+      expect(menu.getByRole("menuitem", { name: label })).toBeInTheDocument();
     }
-    const firstRow = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))!.closest("tr")!;
-    const actionLabels = Array.from(firstRow.querySelectorAll(".orders-ledger-actions button")).map((button) => button.textContent?.trim());
-    expect(actionLabels.slice(0, 6)).toEqual(["售出", "运营", "返点", "资金收支", "分润配置", "编辑"]);
-    expect(actionLabels.indexOf("取消")).toBeGreaterThan(actionLabels.indexOf("编辑"));
-    expect(actionLabels).not.toContain("删除");
-    await ui.click(within(firstRow).getByRole("button", { name: "运营" }));
+    expect(menu.queryByRole("menuitem", { name: "售出" })).toBeNull();
+    expect(menu.queryByRole("menuitem", { name: "删除" })).toBeNull();
+    expect(menu.getByText("编辑").compareDocumentPosition(menu.getByText("取消")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+    await ui.click(menu.getByRole("menuitem", { name: "运营" }));
+    expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { imagePreviews: true, fresh: true });
     for (const label of ["寄售（上架）", "描述", "作图"]) {
-      expect(screen.getByRole("menuitem", { name: label })).toBeInTheDocument();
+      expect(await screen.findByRole("menuitem", { name: label })).toBeInTheDocument();
     }
     expect(screen.queryByRole("menuitem", { name: "下架" })).toBeNull();
+    expect(firstRow.querySelector(".ant-table-row-expand-icon")).toHaveAttribute("aria-expanded", "false");
   });
 
   it("待售代挂订单的操作入口显示下架而不是取消", async () => {
@@ -998,12 +1024,12 @@ describe("OrdersPage：四类订单台账", () => {
 
     const row = screen.getAllByText("DG-2026-0003").find((element) => element.closest("tr"))?.closest("tr");
     expect(row).not.toBeNull();
-    fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "运营" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "下架" }));
+    const menu = await openMore(row!);
+    expect(menu.queryByRole("menuitem", { name: "取消" })).toBeNull();
+    await ui.click(menu.getByRole("menuitem", { name: "运营" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "下架" }));
     expect(await screen.findByText("下架")).toBeInTheDocument();
     expect(await screen.findByText("寄售平台A")).toBeInTheDocument();
-    // 只断言这一行不提供「取消」入口；页面上其它行/库存中心自带「取消」按钮，不能全局查。
-    expect(within(row as HTMLElement).queryByText("取消")).toBeNull();
   });
 
   it("回收订单有活跃寄售记录时运营菜单显示下架（与库存中心对齐）", async () => {
@@ -1029,7 +1055,7 @@ describe("OrdersPage：四类订单台账", () => {
 
     const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))?.closest("tr");
     expect(row).not.toBeNull();
-    await ui.click(within(row as HTMLElement).getByRole("button", { name: "运营" }));
+    await openOperations(row!);
     await waitFor(() => expect(screen.getByRole("menuitem", { name: "下架" })).toBeInTheDocument());
   });
 
@@ -1057,7 +1083,7 @@ describe("OrdersPage：四类订单台账", () => {
     // 随后在别处登记了寄售；回到台账点开运营下拉应拿到最新详情并显示下架。
     vi.mocked(ordersApi.executionDetail).mockResolvedValue(fresh as never);
     const refreshedRow = screen.getAllByText("HS-2026-0001").find((e) => e.closest("tr"))?.closest("tr");
-    await ui.click(within(refreshedRow as HTMLElement).getByRole("button", { name: "运营" }));
+    await openOperations(refreshedRow!);
     await waitFor(() => expect(screen.getByRole("menuitem", { name: "下架" })).toBeInTheDocument());
   });
 
@@ -1078,7 +1104,7 @@ describe("OrdersPage：四类订单台账", () => {
     const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))!.closest("tr")!;
     fireEvent.click(row.querySelector(".ant-table-row-expand-icon") as Element);
     await waitFor(() => expect(document.querySelector(".order-detail__section--operation")).toHaveTextContent("千寻"));
-    await ui.click(within(row).getByRole("button", { name: "运营" }));
+    await openOperations(row);
     await ui.click(await screen.findByRole("menuitem", { name: "下架" }));
     await ui.click(await screen.findByRole("combobox", { name: "下架平台" }));
     await ui.click(await screen.findByText(/千寻（上架于/, { selector: ".ant-select-item-option-content" }));
@@ -1104,7 +1130,7 @@ describe("OrdersPage：四类订单台账", () => {
     const row = screen.getAllByText("DG-2026-0003").find((element) => element.closest("tr"))!.closest("tr")!;
     fireEvent.click(row.querySelector(".ant-table-row-expand-icon") as Element);
     await waitFor(() => expect(document.querySelector(".order-detail__section--operation")).toBeInTheDocument());
-    await ui.click(within(row).getByRole("button", { name: "运营" }));
+    await openOperations(row);
     await ui.click(await screen.findByRole("menuitem", { name: "下架" }));
     await ui.click(await screen.findByRole("combobox", { name: "下架平台" }));
     await ui.click(await screen.findByText(/本系统（上架于/, { selector: ".ant-select-item-option-content" }));
@@ -1125,6 +1151,10 @@ describe("OrdersPage：四类订单台账", () => {
       account_status: "SOLD",
     };
     setupLedgerApi([...orders, soldConsignment]);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: { id: 10, source_order_id: 4, inventory_type: "CONSIGNMENT", status: "SOLD" },
+      orders: [{ order_id: 4, active_consignments: [], events: [] }],
+    } as never);
     vi.mocked(ordersApi.get).mockResolvedValue({
       ...soldConsignment,
       events: [{ id: 401, order_id: 4, event_no: "EV-401", event_type: "SELL", amount: "500.00", is_posted: true, cancellable_amount: "500.00" }],
@@ -1138,9 +1168,11 @@ describe("OrdersPage：四类订单台账", () => {
 
     const row = screen.getAllByText("DG-2026-0004").find((element) => element.closest("tr"))?.closest("tr");
     expect(row).not.toBeNull();
-    expect(within(row as HTMLElement).getByRole("button", { name: "取消" })).toBeInTheDocument();
-    expect(screen.queryByText("下架")).toBeNull();
-    fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "取消" }));
+    const menu = await openMore(row!);
+    await ui.click(menu.getByRole("menuitem", { name: "运营" }));
+    expect(await screen.findByRole("menuitem", { name: "描述" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "下架" })).toBeNull();
+    fireEvent.click(menu.getByRole("menuitem", { name: "取消" }));
     const modal = await screen.findByRole("dialog");
     expect(within(modal).getByText("取消 · DG-2026-0004")).toBeInTheDocument();
     expect(within(modal).getByLabelText("退款金额")).toBeInTheDocument();
@@ -1182,7 +1214,7 @@ describe("OrdersPage：四类订单台账", () => {
     const trigger = await screen.findByRole("button", { name: "新建订单" });
     expect(trigger.closest(".ant-card-head")).toHaveTextContent("库存中心");
     await ui.click(screen.getByRole("tab", { name: "订单台账" }));
-    expect((await screen.findByRole("button", { name: "新建订单" })).closest(".ant-card-head")).toHaveTextContent("订单台账");
+    expect((await screen.findByRole("button", { name: "新建订单" })).closest(".ant-card-head")).toHaveTextContent("订单列表");
   });
 
   it("订单操作通过取消按钮进入取消并提交原因", async () => {
@@ -1193,10 +1225,9 @@ describe("OrdersPage：四类订单台账", () => {
     ] as never);
 
     await openLedger("admin");
-    // 默认页签是库存中心（保持挂载），首个「取消」按钮不属于台账行 —— 必须按行定位。
     const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))?.closest("tr");
     expect(row).not.toBeNull();
-    fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "取消" }));
+    fireEvent.click((await openMore(row!)).getByRole("menuitem", { name: "取消" }));
 
     expect(await screen.findByText("取消 · HS-2026-0001")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("取消原因"), { target: { value: "客户取消" } });
@@ -1218,7 +1249,8 @@ describe("OrdersPage：四类订单台账", () => {
     ] as never);
 
     await openLedger("admin");
-    fireEvent.click(screen.getAllByRole("button", { name: "取消" })[0]);
+    const row = screen.getByText("HS-2026-0001").closest("tr")!;
+    fireEvent.click((await openMore(row)).getByRole("menuitem", { name: "取消" }));
 
     const modal = await screen.findByRole("dialog");
     expect(within(modal).getByLabelText("退回金额")).toBeInTheDocument();
@@ -1269,13 +1301,34 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     await waitFor(() => expect(screen.getAllByText("HS-2026-0001").length).toBeGreaterThanOrEqual(1));
     const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))?.closest("tr");
     expect(row).not.toBeNull();
-    await accountUi.click(within(row as HTMLElement).getByRole("button", { name: "编辑" }));
+    const menu = await openMore(row!);
+    expect(menu.queryByRole("menuitem", { name: "编辑账号" })).toBeNull();
+    await accountUi.click(menu.getByRole("menuitem", { name: "编辑" }));
     expect(await screen.findByRole("button", { name: "保存修改" })).toBeInTheDocument();
     expect(screen.queryByLabelText("编辑游戏账号/产品")).toBeNull();
     expect(screen.queryByRole("button", { name: "编辑账号" })).toBeNull();
   });
 
 
+});
+
+it("订单台账常用列优先保留隐藏列设置，关闭后恢复原列序", async () => {
+  updateListColumnScope({ code: "LEDGER", label: "订单台账", columns: [
+    { key: "stock_no", label: "库存编号", sort_order: 0, is_visible: true, fixed: "left", locked: false },
+    { key: "order_no", label: "订单号", sort_order: 1, is_visible: true, locked: false },
+    { key: "cost_amount", label: "成本", sort_order: 2, is_visible: false, locked: false },
+  ] });
+  await openLedger("admin");
+  const toggle = screen.getByRole("switch", { name: "常用列优先" });
+  const headers = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent).filter(Boolean);
+  const original = headers();
+  expect(original.slice(0, 2)).toEqual(["库存编号", "订单号"]);
+  await ui.click(toggle);
+  expect(headers().slice(0, 3)).toEqual(["订单号", "客户", "游戏/产品类型"]);
+  expect(headers()).not.toContain("成本");
+  expect(headers()).toContain("库存编号");
+  await ui.click(toggle);
+  expect(headers()).toEqual(original);
 });
 
 it("订单台账自定义模板只导出所选可见列并保留筛选", async () => {

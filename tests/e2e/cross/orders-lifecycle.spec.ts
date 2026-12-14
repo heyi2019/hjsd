@@ -1,4 +1,5 @@
 import { orderParticipant } from "../support/order-participant";
+import { chooseLedgerAction } from "../support/order-ledger";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { navItem } from "../support/api-stub";
@@ -109,7 +110,7 @@ test("订单台账下架弹窗使用后端当前上架记录", async ({ page, re
   await page.getByRole("button", { name: "执行订单搜索" }).click();
   const row = page.locator(".orders-ledger tbody tr").filter({ hasText: order.order_no }).first();
   await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "运营" }).click();
+  await chooseLedgerAction(row, "运营");
   await page.getByRole("menuitem", { name: "下架" }).click();
   await expect(page.getByRole("dialog", { name: "下架" }).getByText("千寻")).toBeVisible();
 });
@@ -256,7 +257,7 @@ test("编辑订单资金明细时金额和长备注完整可见", async ({ page,
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
   const row = page.locator(".orders-ledger tbody tr").filter({ hasText: order.order_no }).first();
-  await row.getByRole("button", { name: "编辑", exact: true }).click();
+  await chooseLedgerAction(row, "编辑");
   // BUY 事件的金额/备注落在操作明细区（非资金明细表），label 带动作名后缀。
   const amount = page.getByLabel(/编辑执行金额/).first();
   const note = page.getByLabel(/编辑执行备注/).first();
@@ -311,7 +312,7 @@ test("提号入库直接保存新日期后，库存列表和操作明细都保�
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
   const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
-  await row.getByRole("button", { name: "编辑", exact: true }).click();
+  await chooseLedgerAction(row, "编辑");
   const picker = page.getByLabel("编辑执行时间 提号入库");
   const expected = "2026-12-06 " + (await picker.inputValue()).slice(11);
   await picker.click();
@@ -347,7 +348,7 @@ test("售出动作改时分后订单台账直接显示新时间", async ({ page,
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
   const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
-  await row.getByRole("button", { name: "编辑", exact: true }).click();
+  await chooseLedgerAction(row, "编辑");
   await page.getByLabel("编辑执行时间 账号售出").click();
   await page.getByTitle("2026-10-18", { exact: true }).click();
   await page.locator('[data-type="hour"] [data-value="16"]').click();

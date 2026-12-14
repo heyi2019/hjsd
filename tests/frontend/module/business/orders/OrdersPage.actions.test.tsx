@@ -235,7 +235,10 @@ describe("OrdersPage：操作与筛选分支", () => {
   });
   it("订单台账保留凭证，管理员也不显示物理删除入口", async () => {
     await openLedger();
-    expect(within(tableRow("HS-2026-0001")).queryByRole("button", { name: "删除" })).toBeNull();
+    const row = within(tableRow("HS-2026-0001"));
+    expect(row.queryByRole("button", { name: "删除" })).toBeNull();
+    await ui.click(row.getByRole("button", { name: "更多" }));
+    expect(within(await screen.findByRole("menu")).queryByRole("menuitem", { name: "删除" })).toBeNull();
   });
   it("分期订单展示售出金额而不是买入金额合计", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
@@ -347,7 +350,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       },
     ]));
     await openLedger();
-    await ui.click(within(tableRow("HS-2026-0001")).getByRole("button", { name: "编辑" }));
+    await openRowMenu("HS-2026-0001", "编辑");
     expect(await screen.findByRole("button", { name: "保存修改" })).toBeInTheDocument();
     expect(screen.queryByLabelText("编辑游戏账号/产品")).toBeNull();
   });
@@ -505,8 +508,9 @@ describe("OrdersPage：操作与筛选分支", () => {
 
   it("运营：订单台账提供描述快捷入口并登记 DESCRIPTION 业务事件", async () => {
     await openLedger();
-    await ui.click(within(tableRow("HS-2026-0001")).getByRole("button", { name: "运营" }));
-    await ui.click(screen.getByRole("menuitem", { name: "描述" }));
+    await ui.click(within(tableRow("HS-2026-0001")).getByRole("button", { name: "更多" }));
+    await ui.click(await screen.findByRole("menuitem", { name: "运营" }));
+    await ui.click(await screen.findByRole("menuitem", { name: "描述" }));
     const descriptionInput = await screen.findByPlaceholderText("补充账号等级、资源、限制等信息");
     const modal = descriptionInput.closest(".ant-modal-content") as HTMLElement;
     await ui.type(descriptionInput, "台账补充描述");

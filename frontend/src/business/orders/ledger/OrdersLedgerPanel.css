@@ -1,9 +1,9 @@
 /* 订单台账与库存中心共用同一套列表密度。 */
-.orders-ledger-panel .orders-ledger-card .ant-input,
-.orders-ledger-panel .orders-ledger-card .ant-picker,
-.orders-ledger-panel .orders-ledger-card .ant-select-selector,
-.orders-ledger-panel .orders-ledger-card .ant-segmented,
-.orders-ledger-panel .orders-ledger-card .ant-btn {
+.orders-ledger-panel .orders-ledger-card.ui-list-card--h5 .ant-input,
+.orders-ledger-panel .orders-ledger-card.ui-list-card--h5 .ant-picker,
+.orders-ledger-panel .orders-ledger-card.ui-list-card--h5 .ant-select-selector,
+.orders-ledger-panel .orders-ledger-card.ui-list-card--h5 .ant-segmented,
+.orders-ledger-panel .orders-ledger-card.ui-list-card--h5 .ant-btn {
   font-size: var(--fs-footnote);
 }
 
@@ -15,19 +15,139 @@
   font: var(--font-body-s);
 }
 
+.order-metrics .ui-stat:has([data-kind="active"]) {
+  --ledger-tint: #ffaf3624;
+  --ledger-ink: var(--ledger-amber);
+}
+.order-metrics .ui-stat:has([data-kind="completed"]) {
+  --ledger-tint: #2edb9524;
+  --ledger-ink: var(--color-success);
+}
+.order-metrics .ui-stat:has([data-kind="cancelled"]) {
+  --ledger-tint: #648de02b;
+  --ledger-ink: var(--color-text-secondary);
+}
+.orders-ledger-card .ledger-categories { gap: 10px; }
+.orders-ledger-card .ledger-categories .ant-segmented-item-label {
+  padding-inline: clamp(8px, calc(3cqi - 23px), 16px);
+}
+.orders-ledger-card .ledger-categories .ui-filter-multi { flex: 1 0 122px; max-width: 190px; }
+.ledger-status-filter { margin-bottom: 12px; }
+.ledger-header-actions, .ledger-header-actions label {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.ledger-header-actions label {
+  gap: 7px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.orders-ledger { --ledger-cell-padding: 6px; }
+.orders-ledger colgroup:not(.ant-table-expanded-row *) {
+  --ledger-game-width: clamp(114px, 100cqi - 1030px, 185px);
+}
+.orders-ledger .ledger-status, .orders-ledger .ledger-actions-cell {
+  --ledger-cell-padding: 4px;
+}
+.orders-ledger-panel .orders-ledger .ant-table-tbody > tr > td.ledger-parties {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 18px;
+}
+.ledger-parties a { display: inline-block; max-width: 100%; }
+.ledger-parties > span { margin-inline-start: 4px; }
+.ledger-parties .ant-btn { padding-inline: 3px; }
+.orders-ledger .ledger-status .ant-tag {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  margin-inline-end: 0;
+  padding: 2px 7px;
+  border: none;
+  border-radius: 20px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 550;
+  background: color-mix(in srgb, currentColor 10%, transparent) !important;
+}
+.orders-ledger .ledger-status .ant-tag-default { color: var(--color-text-tertiary); }
+.orders-ledger .ledger-status .ant-tag::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.orders-ledger .ledger-status .ant-tag-orange::before { background: #fb9400; }
 .orders-ledger-actions {
-  flex-wrap: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
   white-space: nowrap;
 }
-
-.orders-ledger-actions .ant-btn-link {
-  min-height: var(--sz-30);
-  padding-inline: var(--space-1);
+.orders-ledger-actions .ledger-main-action,
+.orders-ledger-actions .ledger-more-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  border: 0;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+.orders-ledger-actions .ledger-main-action {
+  min-width: 92px;
+  padding-inline: 9px;
   color: var(--primary-ink);
-  font-size: var(--fs-caption-2);
+  background: var(--brand-soft);
+  border-radius: 16px;
+}
+.orders-ledger-actions .ledger-main-action .anticon { font-size: 15px; }
+.orders-ledger-actions .ledger-main-action:hover {
+  color: var(--on-accent);
+  background: var(--accent-grad);
+}
+.ledger-more-action {
+  background: none;
+  border-radius: 8px;
+  padding-inline: 6px;
+}
+.ledger-more-action:is(:hover, .ant-dropdown-open) { background: var(--brand-soft); }
+.ledger-more-action .anticon { font-size: 10px; }
+.orders-ledger-operation-menu { min-width: 148px; }
+
+/* 1280px 桌面保留十个常用字段，用户设置的具体像素列宽仍然优先。 */
+@container (max-width: 1143px) {
+  .orders-ledger > div { --ledger-cell-padding: 4px; }
+  .orders-ledger colgroup:not(.ant-table-expanded-row *) {
+    --col-w-80: 72px;
+    --col-w-90: 78px;
+    /* 主表剩余宽度先分给客户，再分给产品名。 */
+    --ledger-parties-width: clamp(141px, 100cqi - 868px, 200px);
+    --ledger-game-width: clamp(100px, 100cqi - 968px, 175px);
+    --ledger-time-width: 121px;
+    --ledger-actions-width: 157px;
+  }
+  .orders-ledger-panel .orders-ledger :is(.ant-table-tbody, .ant-table-thead) > tr > .ant-table-cell:not(.ant-table-expanded-row *) {
+    font-size: 13px;
+  }
+  .orders-ledger .ledger-status .ant-tag { font-size: 12px; padding-inline: 6px; }
+  .orders-ledger-actions { gap: 4px; }
+  .orders-ledger-actions .ledger-main-action { min-width: 84px; padding-inline: 6px; }
+  .orders-ledger-actions .ledger-more-action { padding-inline: 3px; }
 }
 
-.orders-ledger-actions .ant-btn-link:hover {
-  background: var(--soft);
-  border-radius: var(--radius-compact);
+@container (max-width: 1010px) {
+  .orders-ledger-card .ledger-categories .ui-filter-multi { max-width: none; }
+  .orders-ledger-card .ledger-categories { display: grid; grid-template-columns: 1fr 1fr auto; }
+  .orders-ledger-card .ledger-categories .ant-segmented { grid-column: span 1; width: max-content; }
+  .orders-ledger-card .ledger-categories .ant-segmented + .ant-segmented { grid-column: span 2; }
+  .orders-ledger-card .ledger-categories .ui-filter-multi { width: 100% !important; min-width: 0; }
 }

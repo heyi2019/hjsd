@@ -101,7 +101,7 @@ export function useOrdersPageController(params: {
 
 
   // —— 台账列定义域：纯展示配置 + 点击转发 ——
-  const { visibleLedgerColumns } = useLedgerColumns({
+  const ledgerColumns = useLedgerColumns({
     ledgerDetails: inlineEdit.ledgerDetails,
     loadLedgerDetail,
     openLedgerEditor,
@@ -134,7 +134,7 @@ export function useOrdersPageController(params: {
     activeTab,
     installmentRefreshKey,
     inventoryRefreshKey,
-    ledger: { list, editor: inlineEdit, columns: visibleLedgerColumns, operatorUsername: username },
+    ledger: { list, editor: inlineEdit, ...ledgerColumns, operatorUsername: username },
     modals,
     setActiveTab,
     setCreateType: changeCreateType,

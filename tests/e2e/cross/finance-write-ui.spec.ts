@@ -1,4 +1,5 @@
 import { fillOrderAccount } from "../support/order-account";
+import { chooseLedgerAction, openLedgerMenu } from "../support/order-ledger";
 import { submitWithoutReceipt } from "../support/write-confirmation";
 import { orderParticipant } from "../support/order-participant";
 import { test, expect, type Locator } from "@playwright/test";
@@ -430,7 +431,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await page.getByLabel("搜索订单").fill(orderNo);
     await page.getByLabel("搜索订单").press("Enter");
     const orderRow = page.getByRole("row").filter({ hasText: orderNo }).first();
-    await orderRow.getByRole("button", { name: "返点", exact: true }).click();
+    await chooseLedgerAction(orderRow, "返点");
     const dialog = page.getByRole("dialog", { name: "登记返点" });
     await expect(dialog).toBeVisible();
     await fillByLabel(dialog, "返点金额", "10.00");
@@ -588,8 +589,9 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
   const beforeCancel = page.getByRole("row").filter({ hasText: order.order_no }).first();
-  await expect(beforeCancel.getByRole("button", { name: "分润配置" })).toBeDisabled();
-  await beforeCancel.getByRole("button", { name: "取消", exact: true }).click();
+  const beforeMenu = await openLedgerMenu(beforeCancel);
+  await expect(beforeMenu.getByRole("menuitem", { name: "分润配置" })).toBeDisabled();
+  await beforeMenu.getByRole("menuitem", { name: "取消", exact: true }).click();
   const cancel = page.getByRole("dialog", { name: `取消 · ${installment.inst_no}` });
   await cancel.getByLabel("实际退款金额").fill("50");
   await cancel.getByLabel("退款账户").click();
@@ -601,7 +603,8 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   expect(cancelResponse.status()).toBe(200);
   expect(Number((await cancelResponse.json()).refund_amount)).toBe(50);
   await expect(cancel).toBeHidden();
-  await expect(beforeCancel.getByRole("button", { name: "分润配置" })).toBeDisabled();
+  const afterMenu = await openLedgerMenu(beforeCancel);
+  await expect(afterMenu.getByRole("menuitem", { name: "分润配置" })).toBeDisabled();
   const cancelledFlows = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
   const paymentAndRefunds = cancelledFlows.items
     .filter((flow: { category: string }) => ["INSTALLMENT_PAYMENT", "REFUND"].includes(flow.category))

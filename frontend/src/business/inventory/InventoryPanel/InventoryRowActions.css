@@ -1,0 +1,47 @@
+/* 保留每个授权动作的独立入口，避免操作列横向滚动后丢失焦点。 */
+.inventory-row-actions {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  white-space: nowrap;
+}
+.inventory-row-actions .inventory-action {
+  height: 30px;
+  padding-inline: 7px;
+  gap: 5px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.inventory-row-actions .inventory-action:not(:disabled) { color: var(--color-primary); }
+.inventory-row-actions .inventory-action:not(:disabled):hover {
+  color: var(--color-primary-text);
+  background: var(--brand-soft);
+}
+.inventory-row-actions .inventory-action--sale {
+  font-weight: 600;
+  padding-inline: 10px;
+  margin-inline-end: 3px;
+}
+.inventory-row-actions .inventory-action--sale:not(:disabled) {
+  color: var(--primary-ink);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-antd-bg-container));
+}
+.inventory-row-actions .inventory-action--sale:not(:disabled):hover {
+  color: var(--on-accent);
+  background: var(--accent-grad);
+}
+.inventory-action--sale .anticon { font-size: 16px; }
+.inventory-action--menu .anticon { font-size: 10px; }
+.inventory-row-actions .inventory-action--void:not(:first-child) { margin-inline-start: 11px; }
+.inventory-row-actions .inventory-action--void:not(:first-child)::before {
+  position: absolute;
+  content: "";
+  inset-inline-start: -8px;
+  width: 1px;
+  height: 14px;
+  background: var(--color-border);
+}
+.inventory-row-actions .inventory-action--void:not(:disabled):hover {
+  background: color-mix(in srgb, var(--color-error) 9%, transparent);
+}

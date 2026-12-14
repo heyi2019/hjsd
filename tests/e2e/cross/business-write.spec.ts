@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { fillOrderAccount } from "../support/order-account";
+import { chooseLedgerAction } from "../support/order-ledger";
 import { orderParticipant } from "../support/order-participant";
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
@@ -423,7 +424,7 @@ async function verifyPickupRefundAndResale(page: Page, request: APIRequestContex
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order!.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
   const ledgerRow = page.getByRole("row").filter({ hasText: order!.order_no }).first();
-  await ledgerRow.getByRole("button", { name: "取消", exact: true }).click();
+  await chooseLedgerAction(ledgerRow, "取消");
   const cancellation = page.getByRole("dialog", { name: `取消 · ${order!.order_no}` });
   await cancellation.getByLabel("取消原因").fill("客户退款回库");
   await cancellation.getByLabel("退款金额").fill("200");
@@ -691,7 +692,7 @@ test("订单台账按登记顺序区分重开入库取消和再售退款", async
     await page.goto("/#/business/ledger");
     await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
     await page.getByRole("button", { name: "执行订单搜索" }).click();
-    await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "取消", exact: true }).click();
+    await chooseLedgerAction(page.getByRole("row").filter({ hasText: order.order_no }).first(), "取消");
     const dialog = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
     const amountLabel = resold ? "退款金额" : "退回金额";
     const expectedAmount = resold ? "300.00" : "80.00";
@@ -741,7 +742,7 @@ test("售出部分退款回库后再次取消入库按买入流水处理", async
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
-  await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "取消", exact: true }).click();
+  await chooseLedgerAction(page.getByRole("row").filter({ hasText: order.order_no }).first(), "取消");
   const dialog = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
   await expect(dialog.getByLabel("退回金额")).toHaveValue("100.00");
   await dialog.getByLabel("取消原因").fill("取消回库库存");

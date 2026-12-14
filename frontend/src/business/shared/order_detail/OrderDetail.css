@@ -1,10 +1,5 @@
 .inventory-table .ant-table-tbody > tr.ant-table-row > td { vertical-align: middle; }
 .inventory-empty-cell { display: inline-block; min-width: 100%; text-align: center; color: var(--color-text-secondary); }
-.inventory-row-actions { flex-wrap: nowrap; white-space: nowrap; }
-.inventory-row-actions .ant-space-item { display: inline-flex; }
-.inventory-row-actions .ant-btn-link { min-height: var(--sz-30); padding-inline: var(--space-1); color: var(--primary-ink); font-size: var(--fs-caption-2); }
-.inventory-row-actions .ant-space-item:first-child .ant-btn-link { font-weight: 650; color: var(--color-primary-text); }
-.inventory-row-actions .ant-btn-link:hover { background: var(--soft); border-radius: var(--radius-compact); }
 .order-detail {
   width: min(100%, 1200px);
   min-width: min(680px, calc(100% - var(--space-6) * 2));

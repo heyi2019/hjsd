@@ -1,4 +1,5 @@
 import { fillOrderAccount } from "../support/order-account";
+import { chooseLedgerAction, openLedgerMenu } from "../support/order-ledger";
 import { orderParticipant } from "../support/order-participant";
 import { selectParty } from "../support/party-selection";
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
@@ -410,9 +411,8 @@ test("已交付分期订单可从页面登记退款，手机操作随分期结�
   await page.getByRole("tab", { name: "订单台账" }).click();
   await page.getByLabel("搜索订单").fill(order.order_no);
   const row = page.getByRole("row").filter({ hasText: order.order_no }).first();
-  // 订单台账行内动作现为**直接按钮**（编辑 / 分润配置 / 分润 / 资金收支 / 取消），不再有「更多⌄」下拉。
   await page.route("**/api/order-form-fields?*order_type_code=REFUND*", route => route.fulfill({ status: 503, json: { detail: "配置暂不可用" } }));
-  await row.getByRole("button", { name: "资金收支", exact: true }).click();
+  await chooseLedgerAction(row, "资金收支");
   const modal = page.getByRole("dialog", { name: /资金收支/ });
   await expect(modal.getByText(/字段配置加载失败/)).toBeVisible();
   await expect(modal.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
@@ -602,7 +602,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await page.getByRole("button", { name: "执行订单搜索" }).click();
     const ledgerRow = page.getByRole("row").filter({ hasText: order.order_no }).first();
     await expect(ledgerRow).toContainText("1,000.00");
-    await ledgerRow.getByRole("button", { name: "返点", exact: true }).click();
+    await chooseLedgerAction(ledgerRow, "返点");
     const rebate = page.getByRole("dialog", { name: "登记返点" });
     await rebate.getByLabel("返点金额").fill("100");
     // 同时中断核单响应，验证手动重试沿用原草稿。
@@ -661,7 +661,7 @@ test.describe.serial("重写入用例（串行隔离）", () => {
     await allocation.locator(".ant-modal-footer .ant-btn-primary").click();
     expect((await allocated).status()).toBe(200);
     await expect(allocation).toBeHidden();
-    await refundLedgerRow.getByRole("button", { name: "取消", exact: true }).click();
+    await chooseLedgerAction(refundLedgerRow, "取消");
     const cancellation = page.getByRole("dialog", { name: `取消 · ${order.order_no}` });
     await cancellation.getByLabel("取消原因").fill("客户退款后回库");
     const flowsBeforeRejection = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
@@ -857,7 +857,8 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
-  await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "返点", exact: true }).click();
+  const historicalOrderRow = page.getByRole("row").filter({ hasText: order.order_no }).first();
+  await chooseLedgerAction(historicalOrderRow, "返点");
   const historical = page.getByRole("dialog", { name: "登记返点" });
   await expect(historical.getByText("已取消订单不可新增返点，已有返点仍可编辑。")).toBeVisible();
   await expect(historical.getByRole("button", { name: "确认登记" })).toBeDisabled();
@@ -879,7 +880,7 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   expect(Number(editedFlows.items[0].amount)).toBe(110);
   await historical.getByRole("button", { name: "Close", exact: true }).click();
   await page.route("**/api/rebates?*", route => route.fulfill({ status: 503, json: { detail: "返点明细暂不可用" } }));
-  await page.getByRole("row").filter({ hasText: order.order_no }).first().getByRole("button", { name: "返点", exact: true }).click();
+  await chooseLedgerAction(historicalOrderRow, "返点");
   await expect(historical.getByRole("button", { name: "重试加载" })).toBeVisible();
   await expect(historical.getByRole("table", { name: "返点明细表" })).toHaveCount(0);
   await page.unroute("**/api/rebates?*");
@@ -1206,8 +1207,9 @@ test("已取消但仍在库的代挂单可从订单台账办理系统出库", as
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
   const row = page.getByRole("row").filter({ hasText: order.order_no }).first();
-  await expect(row.getByRole("button", { name: "售出", exact: true })).toBeDisabled();
-  await row.getByRole("button", { name: "运营" }).click();
+  const menu = await openLedgerMenu(row);
+  await expect(menu.getByRole("menuitem", { name: "售出", exact: true })).toBeDisabled();
+  await menu.getByRole("menuitem", { name: "运营", exact: true }).click();
   await page.getByRole("menuitem", { name: "下架", exact: true }).click();
   const offsale = page.getByRole("dialog", { name: /^(下架|出库)$/ });
   await offsale.getByRole("combobox", { name: "下架平台" }).click();

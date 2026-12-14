@@ -145,7 +145,12 @@ describe("OrdersPage：订单分润", () => {
       { ...order3, id: 4, order_no: "HS-2026-0004", status: "INSTALLMENT", profit_allocation_allowed: true },
     ]));
     await openLedger();
-    expect(within(tableRow("HS-2026-0001")).getByRole("button", { name: "分润配置" })).toBeDisabled();
+    const waitingRow = within(tableRow("HS-2026-0001"));
+    expect(waitingRow.getByRole("button", { name: "售出" })).toBeEnabled();
+    await ui.click(waitingRow.getByRole("button", { name: "更多" }));
+    const unavailable = await screen.findByRole("menuitem", { name: "分润配置" });
+    expect(unavailable).toHaveAttribute("aria-disabled", "true");
+    expect(unavailable).toHaveAttribute("title", "当前订单暂不可配置分润");
     expect(within(tableRow("HS-2026-0004")).getByRole("button", { name: "分润配置" })).toBeEnabled();
   });
   it("分润超额时提示待调整并允许重新配置", async () => {
@@ -166,7 +171,12 @@ describe("OrdersPage：订单分润", () => {
         installment_status: "SETTLED", profit_allocation_allowed: true },
     ]));
     await openLedger();
-    expect(within(tableRow("HS-2026-0003")).getByRole("button", { name: "分润配置" })).toBeDisabled();
+    const ongoingRow = within(tableRow("HS-2026-0003"));
+    expect(ongoingRow.queryByRole("button", { name: "分润配置" })).toBeNull();
+    await ui.click(ongoingRow.getByRole("button", { name: "更多" }));
+    const unavailable = await screen.findByRole("menuitem", { name: "分润配置" });
+    expect(unavailable).toHaveAttribute("aria-disabled", "true");
+    expect(unavailable).toHaveAttribute("title", "分期结束后才能配置分润");
     expect(within(tableRow("HS-2026-0004")).getByRole("button", { name: "分润配置" })).toBeEnabled();
   });
 

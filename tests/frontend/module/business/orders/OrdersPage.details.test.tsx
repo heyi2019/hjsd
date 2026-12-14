@@ -304,7 +304,8 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     renderLight(<OrdersPage />, { user: "admin" });
     await accountUi.click(await screen.findByRole("tab", { name: "订单台账" }));
     const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))?.closest("tr");
-    await accountUi.click(within(row as HTMLElement).getByRole("button", { name: "编辑" }));
+    await accountUi.click(within(row as HTMLElement).getByRole("button", { name: "更多" }));
+    await accountUi.click(await screen.findByRole("menuitem", { name: "编辑" }));
     await screen.findByRole("button", { name: "保存修改" });
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { fresh: true });
@@ -339,7 +340,8 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     fireEvent.click(row.querySelector(".ant-table-row-expand-icon") as Element);
     await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1));
     const refreshedRow = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))!.closest("tr")!;
-    await accountUi.click(within(refreshedRow).getByRole("button", { name: "编辑" }));
+    await accountUi.click(within(refreshedRow).getByRole("button", { name: "更多" }));
+    await accountUi.click(await screen.findByRole("menuitem", { name: "编辑" }));
     await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1));
     resolveFirst(detail);
     await screen.findByRole("button", { name: "保存修改" });
@@ -349,12 +351,22 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
   it("未关联库存账号的订单不显示「编辑账号」入口", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([
       { id: 1, order_no: "HS-2026-0001", order_type: "HS", trade_date: "2026-10-01", status: "ACTIVE", account_game_type: "原神", account_game_account: "seller-001", account_status: "WAITING" },
-      { id: 2, order_no: "TH-2026-0002", order_type: "TH", trade_date: "2026-10-02", status: "COMPLETED" },
+      { id: 2, order_no: "TH-2026-0002", order_type: "TH", trade_date: "2026-10-02", status: "COMPLETED", profit_allocation_allowed: true },
     ]) as never);
-    renderLight(<OrdersPage />);
+    renderLight(<OrdersPage />, { user: "admin" });
     await accountUi.click(await screen.findByRole("tab", { name: "订单台账" }));
     await waitFor(() => expect(screen.getAllByText("TH-2026-0002").length).toBeGreaterThanOrEqual(1));
     expect(screen.queryAllByRole("button", { name: "编辑账号" }).length).toBe(0);
+    const completed = within(screen.getByText("TH-2026-0002").closest("tr")!);
+    expect(completed.getByRole("button", { name: "分润配置" })).toBeEnabled();
+    await accountUi.click(completed.getByRole("button", { name: "更多" }));
+    const menu = within(await screen.findByRole("menu"));
+    for (const label of ["运营", "资金收支", "取消"]) {
+      expect(menu.getByRole("menuitem", { name: label })).toBeInTheDocument();
+    }
+    for (const label of ["编辑账号", "编辑", "分润配置"]) {
+      expect(menu.queryByRole("menuitem", { name: label })).toBeNull();
+    }
   });
 
   it("未绑定库存的历史订单展开时仍可查看订单与资金明细", async () => {

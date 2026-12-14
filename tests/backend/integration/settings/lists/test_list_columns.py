@@ -54,7 +54,11 @@ def test_list_scopes_match_registry(seeded_client, headers):
     payload = response.json()
     assert {item["code"] for item in payload} == {scope.code for scope in LIST_SCOPES}
     ledger = next(item for item in payload if item["code"] == "LEDGER")
-    assert [column["key"] for column in ledger["columns"][:2]] == ["stock_no", "order_no"]
+    assert [column["key"] for column in ledger["columns"][:10]] == [
+        "order_no", "customers", "account_game_type", "inventory_entry_at", "cost_amount",
+        "sale_amount", "profit_base", "status", "allocation_status", "actions",
+    ]
+    assert any(column["key"] == "stock_no" for column in ledger["columns"])
     assert next(column for column in ledger["columns"] if column["key"] == "account_status")["label"] == "库存状态"
     # 缺行默认可见（不播种也能用）
     assert all(column["is_visible"] for column in ledger["columns"])
@@ -225,7 +229,9 @@ def test_reset_restores_registry_default(seeded_client, headers, seeded_db):
         for index, column in enumerate(reversed(ledger["columns"]))
     ]
     assert _save(seeded_client, headers, "LEDGER", items).status_code == 200
-    assert _scope(seeded_client, headers, "LEDGER")["columns"][0]["key"] == "actions"
+    assert [col["key"] for col in _scope(seeded_client, headers, "LEDGER")["columns"]] == [
+        item["column_key"] for item in items
+    ]
 
     response = seeded_client.delete("/api/list-columns/LEDGER", headers=headers)
     assert response.status_code == 200, response.text

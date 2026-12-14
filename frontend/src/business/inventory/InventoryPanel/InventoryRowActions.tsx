@@ -1,4 +1,5 @@
-import { Dropdown, Space } from "antd";
+import { DownOutlined, EditOutlined, ShoppingCartOutlined } from "@ant-design/icons";
+import { Dropdown } from "antd";
 import type { Dispatch, SetStateAction } from "react";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -8,6 +9,7 @@ import { H5OrderActions, type OrderRowAction } from "@h5/business/shared/H5Order
 import { authorizedOrderOperationItems } from "../../shared/operations/menu";
 import { operationMenuItems, type InventoryActionKey } from "./helpers";
 import type { InventoryOrderRow } from "./types";
+import "./InventoryRowActions.css";
 
 export type InventoryActionContext = {
   mobile: boolean;
@@ -24,7 +26,10 @@ export type InventoryActionContext = {
 };
 
 function actionButton(action: OrderRowAction) {
-  return <PermissionButton key={action.key} permission={action.permission} type="link" size="small"
+  const icon = action.key === "sale" ? <ShoppingCartOutlined aria-hidden />
+    : action.key === "edit" ? <EditOutlined aria-hidden /> : undefined;
+  return <PermissionButton key={action.key} permission={action.permission} type="text" size="small"
+    className={`inventory-action inventory-action--${action.key}`} icon={icon}
     aria-label={action.label} disabled={action.disabled} danger={action.danger}
     onClick={(event) => { event.stopPropagation(); action.run(); }}>
     {action.label}
@@ -79,15 +84,15 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
       onClick: ({ domEvent }) => domEvent.stopPropagation(),
     }}
   >
-    <PermissionButton permission="order.event.post" type="link" size="small"
+    <PermissionButton permission="order.event.post" type="text" size="small" className="inventory-action inventory-action--menu"
       aria-label="运营" aria-haspopup="menu"
       onClick={(event) => event.stopPropagation()}>
-      运营
+      运营 <DownOutlined aria-hidden />
     </PermissionButton>
   </Dropdown> : null;
-  return <Space className="inventory-row-actions" size={4}>
+  return <div className="inventory-row-actions">
     {sale.map(actionButton)}
     {menu}
     {otherActions.map(actionButton)}
-  </Space>;
+  </div>;
 }

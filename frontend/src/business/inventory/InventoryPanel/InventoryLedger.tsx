@@ -1,5 +1,6 @@
 import { H5InventoryLedger } from "@h5/business/inventory/InventoryPanel/H5InventoryLedger";
-import { Button, Card, Dropdown } from "antd";
+import { ExportOutlined } from "@ant-design/icons";
+import { Button, Dropdown } from "antd";
 import { useState, type ReactNode } from "react";
 import { DataTable, ExportButton, StatRow } from "../../../shared/ui";
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
@@ -7,7 +8,9 @@ import { ReferenceDataErrors } from "../../shared/order_detail/editing/Reference
 import type { InventoryController } from "./useInventoryController";
 import { inventoryRowKey, type InventoryOrderRow } from "./types";
 import { InventoryToolbar } from "./InventoryToolbar";
-import "../../shared/BusinessLedger.css";
+import { InventoryMetricArt } from "./InventoryMetricArt";
+import { DesktopLedger } from "../../shared/DesktopLedger";
+import "./InventoryLedger.css";
 
 export function InventoryLedger({ list, detail, actions, createAction }: {
   list: InventoryController["list"];
@@ -62,21 +65,30 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
         onClick: ({ key }) => void handleExport(key === "visible" ? "visible" : key === "xlsx" ? "xlsx" : "full"),
       }}
     >
-      <ExportButton permission="report.export" aria-label="导出" loading={exporting} />
+      <ExportButton permission="report.export" aria-label="导出" loading={exporting}
+        icon={mobile ? undefined : <ExportOutlined aria-hidden />} />
     </Dropdown>
   );
-  const stats = (<>
-    {(list.activeFilterCount > 0 || list.keyword.trim()) && <div className="inventory-filter-summary">
+  const filterSummary = (list.activeFilterCount > 0 || list.keyword.trim()) && (
+    <div className="inventory-filter-summary">
       <span role="status">当前筛选结果{list.ageGtDays ? ` · 超过 ${list.ageGtDays} 天` : ""}</span>
       {list.nonzeroTransitCost && <Button size="small" onClick={() => { list.setNonzeroTransitCost(false); list.setPage(1); }}>清除在途成本筛选</Button>}
-    </div>}
-    <StatRow items={[
-      { label: "在库账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.account_count) : "—" },
-      { label: "在途成本", amount: list.listLoading ? "—" : list.inventoryStats?.in_transit_cost ?? "—", onClick: !list.listLoading && list.inventoryStats ? () => { list.setNonzeroTransitCost(true); list.setPage(1); } : undefined },
-      { label: "超7天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_7d_count) : "—", onClick: !list.listLoading && list.inventoryStats ? () => filterAge(7) : undefined },
-      { label: "超30天库存账号", kind: "count", amount: !list.listLoading && list.inventoryStats ? String(list.inventoryStats.over_30d_count) : "—", onClick: !list.listLoading && list.inventoryStats ? () => filterAge(30) : undefined },
+    </div>
+  );
+  const summary = list.listLoading || list.listError ? null : list.inventoryStats;
+  const stats = (
+    <StatRow className={mobile ? undefined : "ledger-metrics inventory-metrics"} items={[
+      { label: "在库账号", kind: "count", amount: summary?.account_count ?? "—",
+        icon: !mobile && <InventoryMetricArt kind="stock" /> },
+      { label: "在途成本", kind: summary?.in_transit_cost != null ? "money" : "count", amount: summary?.in_transit_cost ?? "—",
+        icon: !mobile && <InventoryMetricArt kind="cost" />,
+        onClick: summary ? () => { list.setNonzeroTransitCost(true); list.setPage(1); } : undefined },
+      { label: "超7天库存账号", kind: "count", amount: summary?.over_7d_count ?? "—",
+        icon: !mobile && <InventoryMetricArt kind="aging" />, onClick: summary ? () => filterAge(7) : undefined },
+      { label: "超30天库存账号", kind: "count", amount: summary?.over_30d_count ?? "—",
+        icon: !mobile && <InventoryMetricArt kind="overdue" />, onClick: summary ? () => filterAge(30) : undefined },
     ]} />
-  </>);
+  );
   let emptyText: ReactNode = "暂无账号";
   if (list.listError) {
     emptyText = "库存数据不可用，请点击重新加载";
@@ -125,13 +137,14 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       expanded={filtersExpanded} onToggle={() => setFiltersExpanded((open) => !open)} />
   );
   if (mobile) return (<>
-    <H5InventoryLedger list={list} detail={detail} toolbar={toolbar} stats={stats} emptyText={emptyText} createAction={createAction}
+    <H5InventoryLedger list={list} detail={detail} toolbar={toolbar} stats={<>{filterSummary}{stats}</>} emptyText={emptyText} createAction={createAction}
       renderDetail={renderDetail} onLeaveDetail={(row) => void handleExpand(false, row)} />
   </>);
   return (
-    <Card className="glass" title={<h2 className="ui-card-heading">库存中心</h2>} extra={createAction}>
+    <DesktopLedger title="库存列表" className="inventory-list" total={summary ? list.totalCount : undefined}
+      metrics={stats} createAction={createAction}>
       {toolbar}
-      {stats}
+      {filterSummary}
       <DataTable
         className="ui-datatable--expandable inventory-table"
         columns={displayColumns}
@@ -152,6 +165,6 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
         pagination={list.listError ? false : undefined}
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
       />
-    </Card>
+    </DesktopLedger>
   );
 }

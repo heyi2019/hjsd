@@ -182,7 +182,14 @@ export function tableRow(orderNo: string): HTMLElement {
 }
 
 export async function openRowMenu(orderNo: string, item: string) {
-  fireEvent.click(within(tableRow(orderNo)).getByRole("button", { name: item }));
+  const row = within(tableRow(orderNo));
+  const primary = row.queryByRole("button", { name: item });
+  if (primary) {
+    fireEvent.click(primary);
+    return;
+  }
+  fireEvent.click(row.getByRole("button", { name: "更多" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
 }
 
 export async function modalOf(titlePattern: RegExp): Promise<HTMLElement> {

@@ -31,6 +31,7 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
   return (
     <DataTable
       columns={columns}
+      scroll={columns.every((column) => column.width) ? { x: "100%" } : undefined}
       rows={orders}
       loading={loading}
       page={page}
@@ -48,6 +49,7 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
       pagination={list.loadError ? false : undefined}
       className="ui-datatable--expandable inventory-table orders-ledger"
       expandable={{
+        columnWidth: 40,
         expandedRowKeys: expandedOrderIds,
         expandRowByClick: true,
         onExpand: handleLedgerExpand,

@@ -21,6 +21,222 @@
   }
 }
 
-.inventory-type-filter--desktop {
-  display: contents;
+/* 桌面台账按工作区宽度布局。折叠导航时无需监听窗口大小。 */
+.desktop-ledger {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  --ledger-line: color-mix(in srgb, var(--color-border) 55%, transparent);
+  --ledger-shadow: 0 4px 16px rgb(25 61 125 / 6%);
+  --ledger-amber: #ad5200;
+  --ledger-red: #cd351e;
+}
+:root[data-theme="dark"] .desktop-ledger {
+  --ledger-amber: #ffc16b;
+  --ledger-red: #ff978b;
+}
+.desktop-ledger .ledger-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.desktop-ledger .ledger-metrics .ui-stat {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  min-height: clamp(106px, 10cqi, 128px);
+  padding: 14px clamp(14px, 1.6cqi, 24px);
+  gap: 6px;
+  border-radius: 16px;
+  border-color: var(--ledger-line);
+  box-shadow: var(--ledger-shadow);
+  background-image: radial-gradient(ellipse at 94% 77%, var(--ledger-tint), transparent 64%);
+}
+.ledger-metrics svg[data-kind] {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  justify-self: end;
+  width: min(100%, 7.4cqi, 104px);
+  height: auto;
+  pointer-events: none;
+}
+.ledger-metrics .ui-stat__label {
+  align-self: end;
+  color: var(--color-text-primary);
+  font-size: clamp(14px, 1.35cqi, 17px);
+  font-weight: 600;
+}
+.ledger-metrics .ui-stat__value {
+  color: var(--ledger-ink, var(--color-text-primary));
+  font-size: clamp(28px, 3.1cqi, 40px);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.desktop-ledger .ledger-metrics .ui-stat:has(:is([data-kind="stock"], [data-kind="total"])) {
+  --ledger-ink: white;
+  background-image:
+    radial-gradient(ellipse 100% 83% at 98% 125%, #ffffff17 70%, #ffffff60 71%, transparent 72%),
+    radial-gradient(ellipse 115% 62% at 66% 123%, #66dfff24 78%, #a0dfff70 79%, transparent 80%),
+    linear-gradient(120deg, #0977f5, #1257ec 65%, #228aff);
+  border-color: transparent;
+  box-shadow: 0 5px 16px #1769e522;
+}
+.ledger-metrics .ui-stat:has(:is([data-kind="stock"], [data-kind="total"])) .ui-stat__label { color: white; }
+.desktop-ledger .ledger-metrics .ui-stat--interactive:hover {
+  box-shadow: 0 6px 18px #246bb41a;
+  border-color: var(--color-primary);
+}
+
+.desktop-ledger .ledger-list.ant-card > .ant-card-head {
+  min-height: 62px !important;
+  border: 0;
+  background: transparent;
+}
+.desktop-ledger .ledger-list.ant-card > .ant-card-body { padding-top: 0 !important; }
+.ledger-list-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--color-text-tertiary);
+  font-size: 14px;
+  font-weight: 400;
+}
+.ledger-list-title .ui-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  color: var(--color-text-primary);
+}
+.ledger-list-title .ui-card-heading::before {
+  content: "";
+  width: 5px;
+  height: 1.1em;
+  border-radius: 5px;
+  background: linear-gradient(#429dff, #175aff);
+}
+.ledger-list > .ant-card-head .ant-btn-primary { padding-inline: 20px; }
+.ledger-list > .ant-card-head .ant-btn-primary::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat,
+              linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat;
+}
+.desktop-ledger .ledger-filters {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ledger-criteria {
+  display: grid;
+  grid-template-columns: minmax(224px, 1.65fr) minmax(244px, 1.25fr) minmax(145px, 1fr) minmax(140px, 1fr) minmax(114px, .86fr);
+  gap: 12px;
+}
+.ledger-criteria > :is(.ui-ledger-search, .ant-select, .ant-picker) {
+  min-width: 0;
+  width: 100% !important;
+}
+.ledger-criteria .ant-input-group {
+  display: flex;
+  align-items: center;
+  flex-direction: row-reverse;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-antd-bg-container);
+}
+.ledger-criteria .ant-input-group:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+/* 搜索图标和输入区共用外框，避免输入框和清除按钮容器各画一层聚焦光晕。 */
+.ledger-criteria .ant-input-search .ant-input-affix-wrapper,
+.ledger-criteria .ant-input-search .ant-input {
+  --focus-glow: none;
+  outline: none;
+}
+.ledger-criteria .ant-input-search .ant-input-affix-wrapper {
+  min-width: 0;
+  height: 34px;
+  padding-inline-start: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.ledger-criteria .ant-input-search .ant-input-group-addon { width: auto; inset-inline-start: auto; }
+.ledger-criteria .ant-input-search .ant-input-group-addon .ant-btn {
+  --accent-grad: transparent;
+  --on-accent: var(--color-text-secondary);
+  width: 38px;
+  height: 34px !important;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.ledger-criteria .ant-input-search .ant-input-group-addon .ant-btn:hover { --on-accent: var(--color-primary); }
+.ledger-criteria .ant-input-search .ant-input-group-addon .ant-btn:focus-visible {
+  --on-accent: var(--color-primary);
+  --accent-grad: var(--brand-soft);
+  outline: none;
+}
+.ledger-categories,
+.ledger-tools,
+.desktop-ledger .inventory-type-filter--desktop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.desktop-ledger .inventory-type-filter--desktop { gap: 4px; }
+.ledger-categories .ant-segmented {
+  max-width: 100%;
+  padding: 3px;
+  background: color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container));
+  border: 1px solid var(--ledger-line);
+  border-radius: 9px;
+}
+.ledger-categories .ant-segmented-group { flex-wrap: wrap; }
+.ledger-categories .ant-segmented-item-label { padding-inline: clamp(10px, 1.35cqi, 18px); line-height: 28px; }
+.ledger-categories .ant-segmented-item-selected { color: var(--color-primary); font-weight: 600; }
+.ledger-tools { margin-inline-start: auto; }
+.ledger-tools > .ant-space, .ledger-tools .ui-export-button {
+  height: 36px;
+  padding-inline: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+}
+.desktop-ledger .inventory-table { font-variant-numeric: tabular-nums; }
+/* 只调整台账主表的单元格，展开后的订单明细沿用各自密度。 */
+.desktop-ledger .inventory-table :is(.ant-table-thead > tr, .ant-table-row):not(.ant-table-expanded-row *) > .ant-table-cell {
+  padding-inline: var(--ledger-cell-padding, clamp(8px, calc(10cqi - 92px), 21px)) !important;
+}
+.desktop-ledger .inventory-table .ant-table-row:not(.ant-table-expanded-row *) > td {
+  border-bottom-color: var(--ledger-line);
+  padding-block: 5px !important;
+}
+.desktop-ledger .inventory-table .ant-table-row-expand-icon {
+  border-radius: 50%;
+  border-color: color-mix(in srgb, var(--color-text-secondary) 45%, transparent);
+  color: var(--color-text-secondary);
+}
+.desktop-ledger .inventory-table .ant-table-row-expand-icon::before { inset-inline: 5px; }
+.desktop-ledger .inventory-table .ant-table-row-expand-icon::after { inset-block: 5px; }
+.ledger-tools .ledger-sort-actions .ant-btn[aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-radius: 6px;
+}
+.ledger-tools .ledger-sort-actions .ant-btn { width: 28px; height: 26px; }
+.ledger-tools .ui-export-button .anticon { font-size: 16px; }
+@container (max-width: 967px) {
+  .ledger-criteria { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .ledger-criteria > * { grid-column: span 2; }
+  .ledger-criteria > :is(.ant-picker, .ui-ledger-search) { grid-column: span 3; }
+  .desktop-ledger .ledger-metrics { gap: 10px; }
+}
+@container (max-width: 810px) {
+  .desktop-ledger .ledger-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ledger-metrics svg[data-kind] { width: min(100%, 76px); }
 }

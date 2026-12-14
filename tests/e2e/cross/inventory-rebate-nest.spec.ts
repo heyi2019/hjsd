@@ -1,4 +1,5 @@
 import { orderParticipant } from "../support/order-participant";
+import { chooseLedgerAction } from "../support/order-ledger";
 import { expect, test } from "@playwright/test";
 
 // 使用隔离测试库，验证库存和台账共用的返点行内编辑及历史收入保留。
@@ -59,14 +60,14 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   await page.goto("/#/business/ledger");
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   const ledgerRow = page.getByRole("row").filter({ hasText: order.order_no }).first();
-  await ledgerRow.getByRole("button", { name: "返点", exact: true }).click();
+  await chooseLedgerAction(ledgerRow, "返点");
   await table.getByRole("button", { name: "编辑" }).click();
   await table.getByLabel("编辑返点金额").fill("130.00");
   await table.getByRole("button", { name: "保存" }).click();
   await expect(table.getByText("130.00")).toBeVisible();
   await modal.getByRole("button", { name: "Close" }).click();
   await expect(modal).toBeHidden();
-  await ledgerRow.getByRole("button", { name: "编辑", exact: true }).click();
+  await chooseLedgerAction(ledgerRow, "编辑");
   // 资金明细已改为独立表格：返点行走「编辑」按钮进入行内编辑，金额 label 为「编辑金额」。
   await expect(page.locator(".inventory-execution-table").getByRole("row").filter({ hasText: "返点" })).toHaveCount(0);
   const rebateRow = page.locator(".cashflow-details-table tbody").getByRole("row");

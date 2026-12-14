@@ -1,5 +1,9 @@
 .operations-desktop .ant-card h3 { font: var(--font-card-title); }
-.operations-desktop .report-data-center .ui-stat-row:has(+ .desktop-visuals) {
+/* 堆叠容器已提供 16px 间距，去掉卡片和工具栏自带的下边距。 */
+.operations-desktop .report-data-center .ui-stat-row:has(+ .desktop-visuals),
+.operations-desktop .report-data-center .ui-stack > .desktop-visuals,
+.operations-desktop .ui-stack > .desktop-report-bar:has(+ .ui-stat-row),
+.operations-desktop .ui-stack > .desktop-report-bar + .ui-stat-row {
   margin-bottom: 0;
 }
 .operations-desktop .report-data-center :is(.ui-entry-card__title, .ui-stat__label) {

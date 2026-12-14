@@ -1,3 +1,4 @@
+import "./AiTrainingPanel.css";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { useCallback, useState } from "react";
 import { Card, Empty, Input, Pagination, Space, Typography } from "antd";
@@ -75,7 +76,7 @@ function TrainingLibrary({ feature }: { feature: TrainingFeature }) {
       <PermissionButton permission={manage} disabled={locked} onClick={() => { action.clearError(); void reload(); }}>刷新</PermissionButton>
       <PermissionButton permission={manage} disabled={locked} onClick={() => setEdit("create")}>新增样本</PermissionButton>
     </Space>}>
-    <div className="ui-stack">
+    <div className="ui-stack ai-training-samples">
       <LibraryTransfer example={{ feature, game: null, input: "替换为业务情境", output: "替换为参考结果", feedback: "sample", correction: "" }}
         title={featureNames[feature] + "样本"} target={{ feature }} disabled={locked || games.loading}
         reload={() => { setPage(1); setStatus("all"); setGame(-1); setQuery(""); void reload(); }}

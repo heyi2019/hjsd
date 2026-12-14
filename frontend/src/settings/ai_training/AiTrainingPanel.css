@@ -1,0 +1,9 @@
+.ai-training-samples > .ui-desktop-toolbar {
+  margin-bottom: 0;
+}
+/* 仅覆盖全局空状态的上边距，保留下方留白。 */
+@media (min-width: 641px) {
+  .ai-training-samples > :is(.ui-desktop-toolbar, .ant-space) + .ant-empty {
+    margin-block-start: 0 !important;
+  }
+}

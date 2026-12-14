@@ -67,6 +67,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     # 报表视图已从 ReportsPage.tsx 拆到 ./reports/*.tsx（壳文件只剩 Tab 与批量导出），
     # 列定义在各子文件里，映射必须落到子文件，否则这条守卫对 7 张报表形同不存在。
     "RPT_MONTHLY_PNL": "operations/reports/MonthlyPnlReport.tsx",
+    "RPT_DAILY_PNL": "operations/reports/DailyPnlReport.tsx",
     "RPT_BUSINESS_PNL": "operations/reports/BusinessPnlReport.tsx",
     "RPT_ORDER_PROFIT": "operations/reports/OrderProfitReport.tsx",
 }

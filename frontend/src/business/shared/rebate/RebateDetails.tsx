@@ -5,6 +5,7 @@ import dayjs from "dayjs";
 import type { Rebate } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
+import { useSession } from "@/shared/state/session";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
 import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
 import { EmployeeSelectControl } from "../../../shared/forms/ResponsibleEmployeeSelect";
@@ -25,6 +26,7 @@ type RebateDetailsProps = {
 };
 
 export function RebateDetails({ rebates, employees, editTarget, editForm, editError, editSubmitting, configReady, formId, onSave, onStartEdit, onCancelEdit }: RebateDetailsProps) {
+  const { can } = useSession();
   const { arrange: arrangeRebateColumns } = useListViewColumns("REBATE_DETAIL");
   const rebateColumns: ColumnsType<Rebate> = [
     { title: "类型", dataIndex: "rebate_type", width: 150, render: (value: string) => value === "BUY" ? "买号返点" : "卖号返点" },
@@ -64,7 +66,7 @@ export function RebateDetails({ rebates, employees, editTarget, editForm, editEr
           ariaLabel="返点明细表"
           className="inventory-rebate-table ui-editable-records"
           h5Summary={["amount", "rebate_type", "collected_on", "operator", "actions"]}
-          columns={arrangeRebateColumns(rebateColumns)}
+          columns={arrangeRebateColumns(mobile || can("order.event.post") ? rebateColumns : rebateColumns.filter(column => column.key !== "actions"))}
           rows={rebates}
           rowKey="id"
           size="small"

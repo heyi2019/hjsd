@@ -2,6 +2,7 @@
 /** 表单字段配置面板：按表单作用域（33 个业务表单）配置字段的
  *  新增、删除、必填态（必填/条件必填/选填）、停用/启用。字段可配置必填态与启用态；
  *  仅自定义字段可删除（预置字段受保护）。 */
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Checkbox, Segmented, Typography } from "antd";
 import { useState } from "react";
 import type { OrderFormField } from "../../../../shared/api/types/forms";
@@ -20,6 +21,7 @@ export function OrderFormFieldsPanel({
   onConfigurePools,
   onConfigureCustomerSource,
 }: OrderFormFieldsPanelProps = {}) {
+  const mobile = useH5Viewport();
   const [showFieldKeys, setShowFieldKeys] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const controller = useOrderFormFieldsPanelController({
@@ -122,9 +124,14 @@ export function OrderFormFieldsPanel({
           rows={visibleRows}
           loading={rowsLoading}
           page={1}
+          pagination={mobile ? undefined : false}
           pageSize={Math.max(visibleRows.length, 10)}
           total={visibleRows.length}
-          emptyText="该表单暂无字段配置"
+          emptyText={mobile ? "该表单暂无字段配置" : rowsError ? "表单字段不可用，请点击重新加载"
+            : activeFilter !== "ALL" || sectionFilter !== "ALL" ? <div>
+              没有符合条件的字段
+              <div><button className="ui-period-shortcut" type="button" onClick={() => { setActiveFilter("ALL"); setSectionFilter("ALL"); }}>清空筛选</button></div>
+            </div> : "该表单暂无字段配置"}
           onPageChange={() => undefined}
           expandable={{
             expandedRowKeys: editingId === null ? [] : [String(editingId)],

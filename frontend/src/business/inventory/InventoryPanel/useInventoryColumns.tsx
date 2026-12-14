@@ -3,7 +3,7 @@ import { OrderPartyLinks } from "../../shared/order_detail/OrderPartyLinks";
 import { type ColumnsType } from "antd/es/table";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { MoneyText, StatusTag } from "../../../shared/ui";
-import { INVENTORY_AGE_COLOR } from "../../shared/inventory/inventory-logic";
+import { canActOnInventory, INVENTORY_AGE_COLOR } from "../../shared/inventory/inventory-logic";
 import { BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL } from "../../../shared/lib/labels";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
 import { inventoryCellValue } from "./helpers";
@@ -57,5 +57,5 @@ export function useInventoryColumns(context: InventoryActionContext) {
       render: (_value, row) => renderInventoryRowActions(row, context, can),
     },
   ];
-  return arrangeColumns(columns);
+  return arrangeColumns(context.mobile || canActOnInventory(can) ? columns : columns.filter(column => column.key !== "actions"));
 }

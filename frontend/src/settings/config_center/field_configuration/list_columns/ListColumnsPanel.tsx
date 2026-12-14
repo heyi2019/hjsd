@@ -15,6 +15,7 @@
  *  - 注意：部分列表（报表/审计等）的行数据不带扩展字段，新增的列会显示为空（"-"）。
  */
 import { Checkbox, Space, Typography } from "antd";
+import { useSession } from "@/shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useState } from "react";
 import type { ColumnsType } from "antd/es/table";
@@ -41,6 +42,8 @@ const FIXED_OPTIONS = [
 
 export function ListColumnsPanel() {
   const mobile = useH5Viewport();
+  const { can } = useSession();
+  const showControls = mobile || can("field-definition.manage");
   const [showFieldKeys, setShowFieldKeys] = useState(false);
   const controller = useListColumnsController(mobile);
   const {
@@ -98,7 +101,7 @@ export function ListColumnsPanel() {
           aria-label={`固定_${row.key}`}
           value={fixed ?? "none"}
           options={FIXED_OPTIONS}
-          disabled={saving}
+          disabled={saving || !showControls}
           onChange={(next) => setFixed(row.key, String(next))}
         />
       ),
@@ -249,23 +252,24 @@ export function ListColumnsPanel() {
         <DataTable<ListColumnConfig>
           className="settings-summary-records"
           h5Summary={["label", "key", "position", "is_visible"]}
-          columns={columns}
+          columns={showControls ? columns : columns.filter(column => column.key !== "actions")}
           rows={rows}
           rowKey="key"
           page={1}
+          pagination={mobile ? undefined : false}
           pageSize={Math.max(rows.length, 10)}
           total={rows.length}
           loading={loading || saving}
-          emptyText="该列表暂无可配置的列"
+          emptyText={!mobile && error ? "列表字段不可用，请点击重新加载" : "该列表暂无可配置的列"}
           onPageChange={() => undefined}
-          rowSelection={{
+          rowSelection={!showControls ? undefined : {
             selectedRowKeys,
             onChange: (keys) => setSelectedRowKeys(keys),
             // 所有列（含身份列/操作列）均可勾选批量切换显示，与单行隐藏按钮同口径（#15）。
             getCheckboxProps: () => ({ disabled: saving }),
           }}
           /** 整行拖拽排序：拖起记录来源键，drop 到目标行位置后整表重排提交。 */
-          onRow={(row) => ({
+          onRow={!showControls ? undefined : (row) => ({
             draggable: true,
             onDragStart: () => startDrag(row.key),
             onDragOver: (event) => event.preventDefault(),

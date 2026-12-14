@@ -103,10 +103,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   const desktopColumns: typeof columns = [];
   for (const column of visible) {
     const key = columnKey(column);
-    if (key === "actions") {
-      desktopColumns.push({ ...column, fixed: column.fixed ?? (column === visible[visible.length - 1] ? "right" : undefined) });
-      continue;
-    }
+    if (key === "actions" && !canActOnLead) continue;
     desktopColumns.push(column);
     if (key === "status") desktopColumns.push({
       title: "订单利润", key: "list_profit", align: "right", fixed: column.fixed,

@@ -9,6 +9,7 @@ import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { isMoneyString } from "../../shared/lib/money";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import type { Permission } from "../../shared/state/session";
 import { useContractActions } from "./useContractActions";
@@ -171,7 +172,11 @@ export function useContractTableController(params: { contractType: string; reloa
     setPayTarget, setRecoverTarget, setCancelTarget, setSettleTarget, setDefaultTarget,
     setWaiveTarget, setExtendTarget, openDeliver, paymentPermission]);
   // 列编排收敛到 controller 一次完成（arrange 引用由共享模块稳定），Panel 直接用 columns。
-  const columns = useMemo(() => arrangeColumns(rawColumns), [arrangeColumns, rawColumns]);
+  const mobile = useH5Viewport();
+  const showActions = mobile || can(paymentPermission) || can("order.update");
+  const columns = useMemo(() => arrangeColumns(
+    showActions ? rawColumns : rawColumns.filter(column => column.key !== "actions"),
+  ), [arrangeColumns, rawColumns, showActions]);
 
   return {
     rows,

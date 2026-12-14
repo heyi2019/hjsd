@@ -252,6 +252,23 @@ LIST_SCOPES: tuple[ListScope, ...] = (
         ),
     ),
     ListScope(
+        code="RPT_DAILY_PNL",
+        label="报表·每日经营",
+        desktop_only=True,
+        columns=(
+            ListColumn("date", "日期"),
+            ListColumn("inbound_order_count", "入库订单"),
+            ListColumn("inbound_occupied", "入库资金占用"),
+            ListColumn("outbound_order_count", "出库订单"),
+            ListColumn("outbound_profit", "出库利润"),
+            ListColumn("new_customer_count", "新增客户数"),
+            ListColumn("new_lead_count", "新增需求数"),
+            ListColumn("recognized_income", "核算收入"),
+            ListColumn("recognized_expense", "核算支出"),
+            ListColumn("net_profit", "净利润"),
+        ),
+    ),
+    ListScope(
         code="RPT_BUSINESS_PNL",
         label="报表·业务损益",
         columns=(

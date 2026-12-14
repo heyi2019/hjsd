@@ -141,11 +141,7 @@ export function useCustomerColumns({ mobile, h5Detail, fieldConfigResource, fiel
         title: "累计利润", key: "list_profit", align: "right", fixed: column.fixed,
         render: (_, row) => row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} />,
       });
-      if (key === "actions" && column === visible[visible.length - 1]) {
-        result.push({ ...column, fixed: column.fixed ?? "right" });
-      } else {
-        result.push(column);
-      }
+      result.push(column);
     }
     return result;
   }

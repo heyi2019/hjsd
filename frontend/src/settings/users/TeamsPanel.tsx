@@ -1,4 +1,5 @@
 import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useSession } from "@/shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { ColumnsType } from "antd/es/table";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -37,6 +38,7 @@ export function TeamsPanel() {
     finally { createInFlight.current = false; setCreating(false); }
   };
   const toggle = async (team: Team) => { try { await teamsApi.update(team.id, { is_active: !team.is_active }); appMessage.success(team.is_active ? "团队已停用" : "团队已启用"); await reload(); } catch (err) { appMessage.error(normalizeError(err).message); } };
+  const { can } = useSession();
   const mobile = useH5Viewport();
   const { arrange } = useListViewColumns("TEAMS", !mobile);
   const columns: ColumnsType<Team> = [
@@ -69,7 +71,7 @@ export function TeamsPanel() {
       pagination={false}
       emptyText={error ? "团队数据不可用，请点击重新加载" : "暂无团队"}
       loading={loading}
-      columns={arrange(columns)}
+      columns={arrange(columns.filter(column => column.key !== "actions" || mobile || can("user.manage")))}
     />
     <div hidden={!editorOpen}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
       <Form.Item name="name" rules={[{ required: true, message: "请输入团队名称" }]}><Input aria-label="团队名称" placeholder="团队名称" /></Form.Item>

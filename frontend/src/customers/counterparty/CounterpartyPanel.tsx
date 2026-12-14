@@ -132,10 +132,6 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
   const desktopColumns: typeof columns = [];
   for (const column of visible) {
     const key = columnKey(column);
-    if (key === "actions") {
-      desktopColumns.push({ ...column, fixed: column.fixed ?? (column === visible[visible.length - 1] ? "right" : undefined) });
-      continue;
-    }
     if (h5Columns.has("counterparty_no") && h5Columns.has("display_name")) {
       if (key === "display_name") continue;
       if (key === "counterparty_no") {

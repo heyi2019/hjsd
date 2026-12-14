@@ -1,3 +1,4 @@
+import { useSession } from "@/shared/state/session";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
@@ -191,7 +192,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const available = selectedPool && balances[selectedPool] ? hundredths(balances[selectedPool].available) : null;
   const actionsBlocked = periodChanging || loading || Boolean(error) || write.pending;
   const periodLocked = Boolean(action) || write.pending;
+  const { can } = useSession();
   const mobile = useH5Viewport();
+  const showActions = mobile || can("payroll.manage") || can("payroll.pay");
   const { arrange, view: listView } = useListViewColumns("PAYROLL", !mobile);
   const moneyCell = { align: "right" as const, render: (value: string) => <MoneyText value={value} /> };
   const columns: ColumnsType<PayrollDisplayRow> = [
@@ -243,7 +246,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       { label: "待发", amount: total(rows, "remaining") },
     ]} />}
     {!loading && !error && mobile && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={total(rows, "payable")} /></span><span>已发 <MoneyText value={total(rows, "paid")} /></span><span>待发 <MoneyText value={total(rows, "remaining")} /></span></Space>}
-    <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(columns)} page={1} pageSize={listView?.page_size ?? 20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
+    <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(showActions ? columns : columns.filter(column => column.key !== "actions"))}
+      emptyText={!mobile && error ? "工资数据不可用，请点击重试" : undefined}
+      page={1} pageSize={listView?.page_size ?? 20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
       expandable={{ expandedRowRender: row => <div className="payroll-detail">
         {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
         <Typography.Title level={3} className="ui-section-heading">订单分润</Typography.Title>

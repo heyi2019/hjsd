@@ -198,11 +198,14 @@
   [data-collapsed="true"] .sidebar :is(.nav-item, .sidebar-foot, .app-brand) { justify-content: center; padding-inline: 0; gap: 0; }
   [data-collapsed="true"] .sidebar .app-brand { font-size: 0; }
   [data-collapsed="true"] .sidebar :is(.nav-item__label, .sidebar-foot > span, .app-brand span:not(.app-brand__mark)) { display: none; }
+}
+
+@media (min-width: 641px) {
   .topbar .theme-label, .topbar .profile-label {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
   .topbar .theme-switch-options button, .topbar .inbox-link { font-size: 17px; }
-  .profile-avatar {
+  .topbar .profile-avatar {
     display: inline-grid; place-items: center; border-radius: 50%; width: 36px; height: 36px;
     background: #dceaff; color: #174393; font-weight: 600;
   }

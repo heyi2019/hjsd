@@ -2,7 +2,7 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2);
-  padding-block: var(--space-1);
+  padding-block: 0;
 }
 
 .h5-workbench .ui-page-header__title { overflow-wrap: anywhere; }

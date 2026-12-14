@@ -9,13 +9,16 @@
 .workbench-page:not(.h5-workbench) .ui-page-header {
   padding: 8px 4px;
   align-items: center;
+  flex-wrap: nowrap;
 }
+.workbench-page:not(.h5-workbench) .ui-page-header__actions { width: auto; }
 .workbench-page:not(.h5-workbench) :is(.ui-page-header__title, .ui-card-heading) {
   font: var(--font-card-title);
   letter-spacing: 0;
 }
 .workbench-page:not(.h5-workbench) .ui-page-header__title {
   font: 600 var(--fs-title-3)/1.4 var(--font-sans);
+  overflow-wrap: anywhere;
 }
 .workbench-page:not(.h5-workbench) :is(.ui-period-shortcut, .ant-picker input, .workbench-layout-button, .ant-btn) {
   font: 500 var(--fs-subheadline)/1.45 var(--font-sans);
@@ -150,6 +153,18 @@
 .task-contracts strong { margin-left: auto; }
 @container (max-width: 880px) {
   .workbench-page:not(.h5-workbench) {
+    & .workbench-layout-label { display: none; }
+    & .ui-page-header .workbench-layout-button {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      background: transparent;
+      border: 0;
+      color: var(--color-text-secondary);
+      font-size: var(--fs-title-2);
+    }
     & .workbench-dock { padding: 12px 4px; row-gap: 10px; }
     & .workbench-dock button { flex-basis: 20%; gap: 5px; }
     & .dock-icon { width: 40px; height: 40px; border-radius: 12px; }

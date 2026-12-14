@@ -1,3 +1,4 @@
+import { useInlineEditorFocus } from "./useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Card, Checkbox, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useState } from "react";
@@ -57,6 +58,9 @@ export function RolesPanel() {
   const [copySource, setCopySource] = useState<string | undefined>();
   const [open, setOpen] = useState(false);
   const action = useAsyncAction();
+  const { firstField, triggerId } = useInlineEditorFocus(
+    mobile, open ? (editing ? `edit-${editing.code}` : "create") : null, loading || action.pending,
+  );
   const begin = (role?: ManagedRole) => {
     action.clearError();
     setEditing(role ?? null);
@@ -72,7 +76,7 @@ export function RolesPanel() {
     setOpen(false);
     await reload();
   });
-  return <Card className={open ? "glass roles-split" : "glass"} title={<h3 className="ui-card-heading">已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></h3>} extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)} onClick={() => begin()}>新增</PermissionButton>} loading={loading && !data}>
+  return <Card className={open ? "glass roles-split" : "glass"} title={<h3 className="ui-card-heading">已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></h3>} extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)} id={triggerId("create")} onClick={() => begin()}>新增</PermissionButton>} loading={loading && !data}>
     <ErrorBanner error={error} onRetry={() => void reload()} />
     <DataTable<ManagedRole> className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" page={1} pageSize={Math.max(data?.length ?? 0, 20)} total={data?.length ?? 0} onPageChange={() => undefined} pagination={false} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} h5Summary={["name", "permissions", "status"]} columns={[
       { title: "名称", key: "name", render: (_: unknown, role: ManagedRole) => roleName(role) },
@@ -80,7 +84,7 @@ export function RolesPanel() {
       { title: "使用人数", key: "users", render: (_: unknown, role: ManagedRole) => role.user_count ?? 0 },
       { title: "状态", key: "status", render: (_: unknown, role: ManagedRole) => <StatusTag status={role.is_active === false ? "DISABLED" : "ACTIVE"} label={role.is_active === false ? "停用" : "启用"} /> },
       { key: "actions", render: (_: unknown, role: ManagedRole) => <Space size={4} wrap>
-        {role.code !== "ADMIN" && <PermissionButton permission="user.manage" size="small" disabled={action.pending || loading || Boolean(error)} onClick={() => begin(role)}>编辑</PermissionButton>}
+        {role.code !== "ADMIN" && <PermissionButton permission="user.manage" size="small" disabled={action.pending || loading || Boolean(error)} id={triggerId(`edit-${role.code}`)} onClick={() => begin(role)}>编辑</PermissionButton>}
         {role.code !== "ADMIN" && <ConfirmButton permission="user.manage" size="small" disabled={action.pending || loading || Boolean(error)} title={role.is_active === false ? "启用角色" : "停用角色"} description={role.is_active === false ? "启用后该角色可重新分配和使用。" : "停用后使用该角色的用户将无法继续使用，且不能再分配该角色。"} onConfirm={async () => { await action.run(async () => { await rolesApi.setStatus(role.code, role.is_active === false); await reload(); }); }}>{role.is_active === false ? "启用" : "停用"}</ConfirmButton>}
         <span title={role.code === "ADMIN" ? "系统管理员角色不可删除" : role.user_count ? "仍有用户使用，请先调整用户角色" : undefined}><ConfirmButton permission="user.manage" size="small" disabled={action.pending || loading || Boolean(error) || role.code === "ADMIN" || (role.user_count ?? 0) > 0} danger title="删除角色" description="删除后不可恢复；仍有用户使用的角色不能删除。" onConfirm={async () => { await action.run(async () => { await rolesApi.remove(role.code); await reload(); }); }}>删除</ConfirmButton></span>
       </Space> },
@@ -89,7 +93,7 @@ export function RolesPanel() {
     {open && <section role="region" aria-label={editing ? "编辑角色" : "新增角色"}>
       <ErrorBanner error={action.error} />
       <Form form={form} layout="vertical" onFinish={submit} disabled={action.pending} initialValues={{ permissions: [] }}>
-        <div className="roles-editor-fields"><Form.Item label="角色名称" name="name" rules={[{ required: true, whitespace: true, message: "请输入角色名称" }]}><Input maxLength={128} /></Form.Item>
+        <div className="roles-editor-fields"><Form.Item label="角色名称" name="name" rules={[{ required: true, whitespace: true, message: "请输入角色名称" }]}><Input ref={firstField} maxLength={128} /></Form.Item>
         <Form.Item label="复制已有角色权限" hidden={Boolean(editing)}><Select aria-label="复制已有角色权限" allowClear value={copySource} placeholder="留空从空白开始" options={(data ?? []).map((r) => ({ value: r.code, label: roleName(r) }))} onChange={(code) => { setCopySource(code); form.setFieldValue("permissions", (data?.find((r) => r.code === code)?.permissions ?? []).filter((permission) => permission !== "user.manage")); }} /></Form.Item>
         </div>
         <Form.Item label="权限" name="permissions" extra="用户与角色管理仅系统管理员可操作。">

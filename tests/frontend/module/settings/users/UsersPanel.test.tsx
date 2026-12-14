@@ -205,6 +205,7 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<RolesPanel />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "编辑" }));
     const editor = within(screen.getByRole("region", { name: "编辑角色" }));
+    expect(editor.getByRole("textbox")).toHaveFocus();
     const count = editor.getByRole("status");
     expect(count).toHaveTextContent("已选择 2/35 项权限");
     expect(editor.getByRole("group", { name: "资金中心" })).toHaveTextContent("1/8");
@@ -218,6 +219,7 @@ describe("UsersPanel：用户管理动作", () => {
     expect(editor.getByRole("group", { name: "经营中心" })).toHaveTextContent("1/2");
     await ui.click(editor.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).put).toHaveBeenCalledWith("/roles/CUSTOM_EDIT", { name: "现有角色", permissions: expect.arrayContaining(["finance.read", "report.read"]) }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toHaveFocus());
     const payload = vi.mocked(client.api).put.mock.calls[0][1] as { permissions: string[] };
     expect(payload.permissions).not.toContain("customer.read");
   });
@@ -460,6 +462,13 @@ describe("UsersPanel：用户管理动作", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     await screen.findByText("operator01");
     await ui.click(screen.getByRole("button", { name: /新增/ }));
+    expect(screen.getByPlaceholderText("用户名")).toHaveFocus();
+    for (const label of ["角色", "数据范围", "所属团队", "可见资金账户"]) {
+      expect(screen.getByText(label, { selector: "label" })).toBeVisible();
+    }
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.getByRole("button", { name: "新增" })).toHaveFocus();
+    await ui.click(screen.getByRole("button", { name: "新增" }));
     await ui.click(screen.getByRole("button", { name: "保存" }));
     // 必填校验拦截：出现字段级错误标记，且不发创建请求
     await waitFor(() => expect(document.querySelector(".ant-form-item-explain-error")).toBeTruthy());

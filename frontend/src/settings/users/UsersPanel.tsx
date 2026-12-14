@@ -46,6 +46,7 @@ const PHONE_RULES = [
 // 否则本页的 phone / password 在「新增」「编辑」「重置密码」之间会重复成同一个 DOM id，
 // 导致 <label for> 绑定到错误的输入框（点标签聚焦错位、读屏播报错乱）。
 import { StatRow } from "../../shared/ui/StatCard";
+import { useInlineEditorFocus } from "./useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 
 export function UsersPanel() {
@@ -120,6 +121,7 @@ export function UsersPanel() {
     if (!resetting) return;
     await resetAction.run(async () => { await usersApi.resetPassword(resetting.id, values.password); appMessage.success("密码已重置，下次登录需修改"); setResetting(null); resetForm.resetFields(); });
   };
+  const { firstField, triggerId } = useInlineEditorFocus(mobile, editorOpen ? "create" : null, loading || creating);
   const { arrange } = useListViewColumns("USERS", !mobile);
   const columns: ColumnsType<User> = [
     { title: "员工代码", dataIndex: "employee_code", render: (value?: string) => value || "-" },
@@ -151,7 +153,7 @@ export function UsersPanel() {
       { label: "启用人员", kind: "count", amount: rows.filter(user => user.is_active).length },
       { label: "团队数量", kind: "count", amount: teams.length },
     ]} />}
-    <Card className="glass" title={<h3 className="ui-card-heading">已配置人员</h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || !loaded || Boolean(loadError)} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
+    <Card className="glass" title={<h3 className="ui-card-heading">已配置人员</h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || !loaded || Boolean(loadError)} id={triggerId("create")} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
     <DataTable<User>
       h5Summary={["display_name", "username", "role"]}
@@ -167,19 +169,20 @@ export function UsersPanel() {
       columns={arrange(columns)}
     />
     <div hidden={!editorOpen}><BusinessRegistrationForm className="settings-editor" name="createUser" form={form} layout="inline" onFinish={submit} disabled={creating}>
-      <Form.Item name="username" label="用户名" rules={[{ required: true }]}><Input placeholder="用户名" /></Form.Item>
+      <Form.Item name="username" label="用户名" rules={[{ required: true }]}><Input ref={firstField} placeholder="用户名" /></Form.Item>
       <Form.Item name="display_name" label="姓名" rules={[{ required: true }]}><Input placeholder="姓名" /></Form.Item>
       <Form.Item name="phone" label="手机号" rules={PHONE_RULES}><Input placeholder="手机号（用于免密登录）" autoComplete="tel" /></Form.Item>
       <Form.Item name="password" label="初始密码" rules={[{ required: true, min: 8 }]}><Input.Password placeholder="初始密码（至少 8 位）" /></Form.Item>
-      <Form.Item name="role" initialValue="VIEWER" rules={[{ validator: (_rule, value: string | undefined) => roleOptions.some((option) => option.value === value && !option.disabled) ? Promise.resolve() : Promise.reject(new Error("请选择可用角色")) }]}><Select options={roleOptions} aria-label="角色" placeholder="请选择角色" className="ui-control-width-140" onOpenChange={(open) => { if (open) void refreshOptions("roles"); }} /></Form.Item>
-      <Form.Item name="owner_scope" initialValue="SELF"><Select options={scopeOptions} aria-label="数据范围" className="ui-control-width-100" /></Form.Item>
-      <Form.Item name="team_ids"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} placeholder="所属团队" className="ui-control-min-180" /></Form.Item>
-      <Form.Item name="pool_ids"><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={activePoolList(pools).map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
+      <Form.Item name="role" label={mobile ? undefined : "角色"} initialValue="VIEWER" rules={[{ validator: (_rule, value: string | undefined) => roleOptions.some((option) => option.value === value && !option.disabled) ? Promise.resolve() : Promise.reject(new Error("请选择可用角色")) }]}><Select options={roleOptions} aria-label="角色" placeholder="请选择角色" className="ui-control-width-140" onOpenChange={(open) => { if (open) void refreshOptions("roles"); }} /></Form.Item>
+      <Form.Item name="owner_scope" label={mobile ? undefined : "数据范围"} initialValue="SELF"><Select options={scopeOptions} aria-label="数据范围" className="ui-control-width-100" /></Form.Item>
+      <Form.Item name="team_ids" label={mobile ? undefined : "所属团队"}><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={teams.filter((team) => team.is_active).map((team) => ({ value: team.id, label: team.name }))} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} placeholder="所属团队" className="ui-control-min-180" /></Form.Item>
+      <Form.Item name="pool_ids" label={mobile ? undefined : "可见资金账户"}><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={activePoolList(pools).map((pool) => ({ value: pool.id, label: pool.name }))} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} placeholder="可见资金账户" className="ui-control-min-180" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || !loaded || Boolean(loadError) || creating}>保存</PermissionButton>
       <PermissionButton permission="user.manage" disabled={creating} onClick={() => { setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton>
     </BusinessRegistrationForm></div>
     <BusinessRegistrationModal title={`编辑用户：${editing?.display_name ?? ""}`} wrapClassName={mobile ? "user-edit-modal" : "user-edit-modal settings-overlay"} fieldCount={6} open={Boolean(editing)} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden
       desktopPresentation={{ icon: <UserOutlined aria-hidden /> }}
+      afterOpenChange={visible => { if (visible && !mobile) editForm.focusField("display_name"); }}
       formProps={{
         name: "editUser",
         form: editForm,
@@ -216,6 +219,7 @@ export function UsersPanel() {
     </BusinessRegistrationModal>
     <BusinessRegistrationModal wrapClassName={mobile ? undefined : "settings-overlay"} size="compact" title={`重置密码：${resetting?.display_name ?? ""}`} open={Boolean(resetting)} onCancel={() => { if (!resetAction.isPending()) setResetting(null); }} onOk={() => resetForm.submit()} confirmLoading={resetAction.pending} okButtonProps={{ disabled: resetAction.pending }} destroyOnHidden
       desktopPresentation={{ icon: <LockOutlined aria-hidden /> }}
+      afterOpenChange={visible => { if (visible && !mobile) resetForm.focusField("password"); }}
       formProps={{
         name: "resetUser",
         form: resetForm,

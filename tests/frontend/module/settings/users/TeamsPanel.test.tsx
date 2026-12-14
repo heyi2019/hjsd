@@ -67,6 +67,9 @@ describe("TeamsPanel：团队管理", () => {
     await screen.findByText("T01");
     expect(screen.queryByPlaceholderText("团队编码")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "新增" }));
+    expect(screen.getByPlaceholderText("团队名称")).toHaveFocus();
+    expect(screen.getByText("团队名称", { selector: "label" })).toBeVisible();
+    expect(screen.getByText("团队说明", { selector: "label" })).toBeVisible();
     await ui.type(screen.getByPlaceholderText("团队名称"), "新团队");
     await ui.type(screen.getByPlaceholderText("说明（可选）"), "测试");
     await ui.click(screen.getByRole("button", { name: "保存" }));
@@ -76,6 +79,7 @@ describe("TeamsPanel：团队管理", () => {
         { name: "新团队", description: "测试" },
       ),
     );
+    await waitFor(() => expect(screen.getByRole("button", { name: "新增" })).toHaveFocus());
     // 成功后重新加载（api.get 至少被调两次：初次 + 写回）。
     expect(vi.mocked(client.api).get).toHaveBeenCalledTimes(2);
     expect(vi.mocked(message.success)).toHaveBeenCalledWith("团队已创建");

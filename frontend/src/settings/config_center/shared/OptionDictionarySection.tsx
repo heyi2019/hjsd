@@ -1,3 +1,4 @@
+import { useInlineEditorFocus } from "@/settings/shared/useInlineEditorFocus";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useSession } from "@/shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -108,6 +109,9 @@ export function OptionDictionarySection({ code, title, description, linkedField,
   };
   const { can } = useSession();
   const mobile = useH5Viewport();
+  const editorRef = useRef<HTMLDivElement>(null);
+  const { triggerId } = useInlineEditorFocus(mobile,
+    editorOpen ? (editingValue === null ? "create" : `edit-${editingValue}`) : null, saving || loading, editorRef);
   const { arrange } = useListViewColumns("OPTION_DICTIONARY", !mobile);
   const columns: ColumnsType<OptionItem> = [
     { title: "名称", dataIndex: "label", width: 160 },
@@ -124,7 +128,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
         <PermissionButton permission={permission} size="small" disabled={!canEdit || rows[0]?.value === row.value} onClick={() => void move(row.value, -1)}>上移</PermissionButton>
         <PermissionButton permission={permission} size="small" disabled={!canEdit || rows[rows.length - 1]?.value === row.value} onClick={() => void move(row.value, 1)}>下移</PermissionButton>
       </>}
-      <PermissionButton permission={permission} size="small" disabled={!canEdit} onClick={() => {
+      <PermissionButton permission={permission} size="small" id={triggerId(`edit-${row.value}`)} disabled={!canEdit} onClick={() => {
         const keepDraft = editorStale && editingValue === row.value;
         setEditorOpen(true);
         setEditorStale(false);
@@ -160,12 +164,12 @@ export function OptionDictionarySection({ code, title, description, linkedField,
   const submitLabel = `保存${title}`;
   return <Card className="dictionary-section glass" title={<h3 className="ui-card-heading">已配置{title}{description ? <HelpHint label={title}>{description}</HelpHint> : null}</h3>} extra={
       !editorOpen && !renameOnly && <PermissionGate permission={permission}>
-        <PermissionButton permission={permission} type="primary" htmlType="button" disabled={!canEdit}
+        <PermissionButton permission={permission} type="primary" htmlType="button" id={triggerId("create")} disabled={!canEdit}
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>
       </PermissionGate>}>
     <ErrorBanner error={error} onRetry={() => void reloadSection()} />
     <DataTable<OptionItem> className="master-data-records" h5Summary={["label", "sort_order"]} columns={arrange(columns.filter(column => column.key !== "actions" || mobile || can(permission)))} rows={rows} loading={loading} page={1} pageSize={Math.max(rows.length, 10)} total={rows.length} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} onPageChange={() => undefined} pagination={false} rowKey="value" />
-    <PermissionGate permission={permission}><div hidden={!editorOpen}>{editorStale && <Alert type="warning" showIcon message="选项已刷新，请重新选择要编辑的选项；当前输入已保留。" />}<FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} disabled={!canEdit}>
+    <PermissionGate permission={permission}><div ref={editorRef} hidden={!editorOpen}>{editorStale && <Alert type="warning" showIcon message="选项已刷新，请重新选择要编辑的选项；当前输入已保留。" />}<FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} disabled={!canEdit}>
       <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>
       {allowDefault && editingValue === null && <Form.Item name="is_default" label="默认" valuePropName="checked"><Switch checkedChildren="是" unCheckedChildren="否" /></Form.Item>}
       <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit" loading={saving} disabled={editorStale} aria-label={submitLabel} aria-busy={saving}>保存</PermissionButton></Form.Item>

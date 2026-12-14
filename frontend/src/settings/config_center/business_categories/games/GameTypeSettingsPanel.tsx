@@ -1,3 +1,4 @@
+import { useInlineEditorFocus } from "@/settings/shared/useInlineEditorFocus";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { GameCatalogPanel } from "./GameCatalogPanel";
@@ -125,6 +126,8 @@ export function GameTypeSettingsPanel() {
   };
 
   const mobile = useH5Viewport();
+  const { triggerId } = useInlineEditorFocus(mobile,
+    editorOpen ? (editingId === null ? "create" : `edit-${editingId}`) : null, busy || loading, editorRef);
   const { arrange } = useListViewColumns("GAME_TYPES", !mobile);
   const columns: ColumnsType<GameTypeOption> = [
     { title: "名称", dataIndex: "name", width: 180, render: (name: string, _row, index) =>
@@ -162,7 +165,7 @@ export function GameTypeSettingsPanel() {
             <PermissionButton
               permission="order-type.manage"
               size="small"
-              aria-label={`编辑${row.name}`}
+              id={triggerId(`edit-${row.id}`)} aria-label={`编辑${row.name}`}
               disabled={busy || unavailable}
               onClick={() => startEditing(row)}
             >
@@ -209,7 +212,7 @@ export function GameTypeSettingsPanel() {
       <Card className="glass game-type-settings__container" title={<h3 className="ui-card-heading">已配置游戏类型</h3>} extra={
           !editorOpen && <PermissionGate permission="order-type.manage">
             <PermissionButton permission="order-type.manage" type="primary" htmlType="button" disabled={busy || unavailable}
-              aria-label="新增游戏类型" onClick={() => { setMutationError(null); setEditingId(null); setEditingSnapshot(null); form.resetFields(); setEditorOpen(true); focusEditor(); }}>
+              id={triggerId("create")} aria-label="新增游戏类型" onClick={() => { setMutationError(null); setEditingId(null); setEditingSnapshot(null); form.resetFields(); setEditorOpen(true); focusEditor(); }}>
               新增
             </PermissionButton>
           </PermissionGate>}>

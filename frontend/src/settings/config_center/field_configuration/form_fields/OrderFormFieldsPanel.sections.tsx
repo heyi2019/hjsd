@@ -1,3 +1,6 @@
+import { useInlineEditorFocus } from "@/settings/shared/useInlineEditorFocus";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useRef } from "react";
 import { Card, Checkbox, Input, InputNumber, Space, Typography } from "antd";
 import { DataTable, PermissionButton, PermissionGate } from "../../../../shared/ui";
 import type { SectionManagementRow } from "./OrderFormFieldsPanel.fragments";
@@ -24,10 +27,13 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
     setSectionFilter,
   } = controller;
 
+  const region = useRef<HTMLDivElement>(null);
+  const { triggerId } = useInlineEditorFocus(useH5Viewport(),
+    addingSection ? "create" : editingSectionValue ? `edit-${editingSectionValue}` : null, sectionSaving || !sectionReady, region);
   return (
       <Card className="glass order-form-section-management" title={<h3 className="ui-card-heading">已配置板块</h3>} extra={
         <PermissionGate permission="field-definition.manage">
-          <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={!sectionReady} aria-label="新增板块" onClick={beginAddSection}>新增</PermissionButton>
+          <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={!sectionReady} id={triggerId("create")} aria-label="新增板块" onClick={beginAddSection}>新增</PermissionButton>
         </PermissionGate>
       }>
         <div data-testid="form-section-management">
@@ -53,7 +59,7 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
                 render: (_value, row) => (
                   <PermissionGate permission="field-definition.manage">
                     <Space size={2}>
-                      <PermissionButton permission="field-definition.manage" size="small" aria-label={`编辑${row.label}`} disabled={!sectionReady} onClick={() => editSection(row.value)}>编辑</PermissionButton>
+                      <PermissionButton permission="field-definition.manage" size="small" id={triggerId(`edit-${row.value}`)} aria-label={`编辑${row.label}`} disabled={!sectionReady} onClick={() => editSection(row.value)}>编辑</PermissionButton>
                       <PermissionButton permission="field-definition.manage" size="small" onClick={() => setSectionFilter(row.value)}>查看字段</PermissionButton>
                     </Space>
                   </PermissionGate>
@@ -71,7 +77,7 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
         </div>
         <PermissionGate permission="field-definition.manage">
           {editingSectionValue || addingSection ? (
-            <div className="ui-form-spaced order-form-section-management__editor">
+            <div ref={region} className="ui-form-spaced order-form-section-management__editor">
               <label>
                 板块键
                 <Input

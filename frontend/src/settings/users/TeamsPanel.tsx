@@ -1,6 +1,6 @@
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useSession } from "@/shared/state/session";
-import { useInlineEditorFocus } from "./useInlineEditorFocus";
+import { useInlineEditorFocus } from "../shared/useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { ColumnsType } from "antd/es/table";
 import { appMessage } from "../../shared/ui/appFeedback";

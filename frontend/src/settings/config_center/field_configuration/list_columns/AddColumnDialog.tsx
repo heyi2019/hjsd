@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { TableOutlined } from "@ant-design/icons";
 import { Input, Modal, Typography } from "antd";
@@ -16,10 +18,21 @@ export function AddColumnDialog({
   fieldError, loadFields, fieldsLoading, setSelectedField, groupedFieldOptions,
   customLabel, selectedOptionLabel, setCustomLabel,
 }: AddColumnDialogProps) {
+  const mobile = useH5Viewport();
+  const fields = useRef<HTMLDivElement>(null);
+  const [awaitingFocus, setAwaitingFocus] = useState(false);
+  useEffect(() => {
+    if (!awaitingFocus || fieldsLoading) return;
+    setAwaitingFocus(false);
+    const root = fields.current;
+    if (!addOpen || mobile || !root || root.closest(".ant-modal")?.firstElementChild !== document.activeElement) return;
+    root.querySelector<HTMLInputElement>("input:not(:disabled):not([type=hidden])")?.focus();
+  }, [addOpen, awaitingFocus, fieldsLoading, mobile]);
   return (
       <Modal
         title={<OverlayTitle icon={<TableOutlined />}>{bindingColumn ? "指定字段来源" : "新增自定义列"}</OverlayTitle>}
         open={addOpen}
+        afterOpenChange={mobile ? undefined : setAwaitingFocus}
         onCancel={() => { if (!saving) setAddOpen(false); }}
         onOk={() => void submitAdd()}
         okText={bindingColumn ? "确认来源" : "确认新增"}
@@ -36,7 +49,7 @@ export function AddColumnDialog({
           没有字段值的记录显示「-」。列名留空时使用字段标签，新增后可隐藏、排序与固定。
           </>}
         </Typography.Paragraph>
-        <div className="list-columns__add-fields">
+        <div ref={fields} className="list-columns__add-fields">
           <Typography.Text strong>来源字段</Typography.Text>
           <Select
             aria-label="自定义列来源字段"

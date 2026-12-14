@@ -23,7 +23,6 @@ export function OrderFormFieldsPanel({
 }: OrderFormFieldsPanelProps = {}) {
   const mobile = useH5Viewport();
   const [showFieldKeys, setShowFieldKeys] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
   const controller = useOrderFormFieldsPanelController({
     initialScope,
     onConfigureGameTypes,
@@ -36,6 +35,7 @@ export function OrderFormFieldsPanel({
     activeType,
     columns,
     changeScope,
+    createOpen, setCreateOpen, triggerId,
     editingId,
     editorRef,
     editorForm,
@@ -70,7 +70,7 @@ export function OrderFormFieldsPanel({
           ))}
           {!groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) &&
             <PermissionGate permission="field-definition.manage">
-              <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={rowsLoading || Boolean(rowsError)} aria-label="新增自定义字段" onClick={() => setCreateOpen(true)}>新增</PermissionButton>
+              <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={rowsLoading || Boolean(rowsError) || (!mobile && editingId !== null)} id={triggerId("create")} aria-label="新增自定义字段" onClick={() => setCreateOpen(true)}>新增</PermissionButton>
             </PermissionGate>}
         </div>
         <div className="order-form-fields__toolbar">
@@ -151,7 +151,7 @@ export function OrderFormFieldsPanel({
         />
       </div>
       {createOpen && editingId === null && !groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) ? (
-        <div className="settings-subpanel order-form-fields__container order-form-fields__create-container">
+        <div ref={mobile ? undefined : editorRef} className="settings-subpanel order-form-fields__container order-form-fields__create-container">
           <Typography.Title level={3} className="ui-section-heading">新增自定义字段</Typography.Title>
           {editorForm}
           <PermissionButton permission="field-definition.manage" htmlType="button" disabled={saving} onClick={() => setCreateOpen(false)}>取消新增</PermissionButton>

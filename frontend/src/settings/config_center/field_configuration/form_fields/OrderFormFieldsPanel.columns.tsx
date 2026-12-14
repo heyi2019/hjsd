@@ -36,6 +36,7 @@ export function buildOrderFormFieldColumns(params: {
   intermediaryTypeNames: ReferenceNames;
   compensationTypeNames: ReferenceNames;
   load: (code: string) => Promise<void>;
+  triggerId: (key: string) => string | undefined;
   startEditing: (row: OrderFormField) => void;
 }): ColumnsType<OrderFormField> {
   const {
@@ -128,7 +129,7 @@ export function buildOrderFormFieldColumns(params: {
             <PermissionButton
               permission="field-definition.manage"
               size="small"
-              aria-label={`编辑${row.label}`}
+              id={params.triggerId(`edit-${row.id}`)} aria-label={`编辑${row.label}`}
               disabled={!rowsReady || pendingIds.has(row.id)}
               onClick={() => startEditing(row)}
             >

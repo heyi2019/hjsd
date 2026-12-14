@@ -1,3 +1,5 @@
+import { useInlineEditorFocus } from "@/settings/shared/useInlineEditorFocus";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { Form } from "antd";
@@ -31,6 +33,8 @@ export function useOrderFormFieldsPanelController({
   onConfigurePools,
   onConfigureCustomerSource,
 }: OrderFormFieldsPanelProps = {}) {
+  const mobile = useH5Viewport();
+  const [createOpen, setCreateOpen] = useState(false);
   const editorFormId = "order-form-field-editor";
   const { editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   // 字段类型必须来自后端词典。
@@ -188,11 +192,12 @@ export function useOrderFormFieldsPanelController({
 
   const { submit, addPreset, saving, invalidate: invalidateEditor } = useOrderFormFieldSave({
     scope: activeType, editingId, form, needsOptions, managedOptionField, load, setError,
-    onSaved: () => { setEditingId(null); form.resetFields(); },
+    onSaved: () => { if (!mobile) setCreateOpen(false); setEditingId(null); form.resetFields(); },
   });
 
   const startEditing = (row: OrderFormField) => {
     invalidateEditor();
+    if (!mobile) setCreateOpen(false);
     setEditingId(row.id);
     form.setFieldsValue({
       label: row.label,
@@ -229,7 +234,10 @@ export function useOrderFormFieldsPanelController({
     form.resetFields();
   };
 
+  const { triggerId } = useInlineEditorFocus(mobile,
+    editingId !== null ? `edit-${editingId}` : createOpen ? "create" : null, saving || rowsLoading, editorRef);
   const columns = buildOrderFormFieldColumns({
+    triggerId,
     orderedSectionOptions, pendingIds, toggleRequired, activeType, rows, conditionOptions,
     rowsReady, isRowsReady: () => rowsReadyRef.current,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
@@ -248,6 +256,7 @@ export function useOrderFormFieldsPanelController({
   });
 
   return {
+    createOpen, setCreateOpen, triggerId,
     addPreset, configuredKeys: new Set(rows.map(row => row.field_key)),
     layoutEnabled, layoutDraft, setLayoutDraft,
     groupedScopeOptions,

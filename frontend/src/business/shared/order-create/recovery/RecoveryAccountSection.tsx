@@ -10,15 +10,13 @@ import { sectionLabel } from "../../../../shared/forms/configurable-field/contex
 import { DeliveryInfoSection } from "../../forms/DeliveryInfoSection";
 import { ResponsibleEmployeeSelect } from "../../../../shared/forms/ResponsibleEmployeeSelect";
 import { useLatestRequest } from "../../../../shared/hooks/useLatestRequest";
-import { readImageDataUrl } from "../../../../shared/lib/readImageDataUrl";
 import { evidenceAccept, isEvidenceVideo, readEvidence } from "../../forms/accountEvidence";
 import { AccountEvidenceVideo } from "../../forms/AccountEvidenceVideo";
 import "./RecoveryAccountSection.css";
 
-/** 佐证图上传：受控值即 data URL 数组，最多 3 个文件。二次验证与钱包实名注销共用。 */
-function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus, allowVideo }: {
+/** 凭证上传：受控值即 data URL 数组，最多 3 个文件。二次验证、钱包实名注销与业务凭证共用。 */
+function EvidenceUpload({ value, onChange, namePrefix, onReadStatus }: {
   namePrefix: string;
-  allowVideo: boolean;
   value?: string[];
   onChange?: (next: string[]) => void;
   onReadStatus: (message: string) => void;
@@ -44,11 +42,11 @@ function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus, allow
     setReadError("");
     onReadStatus(sliced.length ? "图片正在读取，请稍后提交" : "");
     void Promise.all(sliced.map(async (file) => (
-      file.url ?? (file.originFileObj ? (allowVideo ? readEvidence : readImageDataUrl)(file.originFileObj) : null)
+      file.url ?? (file.originFileObj ? readEvidence(file.originFileObj) : null)
     ))).then((urls) => {
       if (!readRequest.isCurrent(request)) return;
       onReadStatus("");
-      if (allowVideo) setFileList(sliced.map((file, i) => ({ ...file, url: urls[i] ?? undefined })));
+      setFileList(sliced.map((file, i) => ({ ...file, url: urls[i] ?? undefined })));
       onChange?.(urls.filter((url): url is string => Boolean(url)));
     }).catch((error) => {
       if (!readRequest.isCurrent(request)) return;
@@ -62,9 +60,9 @@ function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus, allow
     <>
     <Upload
       listType="picture-card"
-      accept={allowVideo ? evidenceAccept : "image/*"}
-      multiple={allowVideo}
-      itemRender={(node, file, _, actions) => allowVideo && file.url && isEvidenceVideo(file.url)
+      accept={evidenceAccept}
+      multiple
+      itemRender={(node, file, _, actions) => file.url && isEvidenceVideo(file.url)
         ? <div><button type="button" onClick={() => setVideo(file.url!)}>播放视频</button>
             <button type="button" onClick={actions.remove}>移除视频</button></div> : node}
       maxCount={3}
@@ -76,9 +74,9 @@ function OptionalImagesUpload({ value, onChange, namePrefix, onReadStatus, allow
       onChange={handleChange}
     >
       {fileList.length < 3 ? <div><span aria-hidden="true">＋</span>
-        <div>{allowVideo ? "图片或录屏" : "上传图片"}</div></div> : null}
+        <div>图片或录屏</div></div> : null}
     </Upload>
-    {allowVideo && <Typography.Text type="secondary">最多 3 个文件，支持 MP4、MOV、WebM，单个视频不超过 14 MB</Typography.Text>}
+    <Typography.Text type="secondary">最多 3 个文件，支持 MP4、MOV、WebM，单个视频不超过 14 MB</Typography.Text>
     {video && <AccountEvidenceVideo src={video} onClose={() => setVideo("")} />}
     {readError ? <div role="alert"><Typography.Text type="danger">{readError}</Typography.Text></div> : null}
     </>
@@ -90,7 +88,7 @@ export function EvidenceImagesField({ name, title }: { name: string; title: stri
   return (
     <CfgItem name={name} label={name === "business_proof_images" ? title : title + "（选填）"} className="account-secondary-images"
       rules={[{ validator: async () => { if (status.current) throw new Error(status.current); } }]}>
-      <OptionalImagesUpload allowVideo={name === "secondary_images" || name === "wallet_realname_images"} namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
+      <EvidenceUpload namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>
   );
 }

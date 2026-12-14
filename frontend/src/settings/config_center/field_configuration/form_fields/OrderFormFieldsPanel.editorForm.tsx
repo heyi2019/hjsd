@@ -76,7 +76,7 @@ export function renderOrderFormFieldEditorForm(params: {
           <Input placeholder="页面显示名" disabled={fixedLabelField || editorDisabled} />
         </CfgItem>
         <CfgItem name="field_type" label="类型">
-          <Select options={editingField?.field_key === "business_proof_images" && !editingField.is_custom ? [{ label: "凭证图片", value: "TEXT" }] : editingField?.field_key === "sale_customer_link" && !editingField.is_custom ? [{ label: "关联检查", value: "TEXT" }] : editorFieldTypeOptions} className="ui-control-width-180" disabled={editingId !== null || editorDisabled} />
+          <Select options={editingField?.field_key === "business_proof_images" && !editingField.is_custom ? [{ label: "图片或视频", value: "TEXT" }] : editingField?.field_key === "sale_customer_link" && !editingField.is_custom ? [{ label: "关联检查", value: "TEXT" }] : editorFieldTypeOptions} className="ui-control-width-180" disabled={editingId !== null || editorDisabled} />
         </CfgItem>
         {customOrder && <>
           <Form.Item name="confirm_on_create" label="建单前复核" valuePropName="checked" tooltip="有值时，在创建订单前显示该字段并要求确认。">

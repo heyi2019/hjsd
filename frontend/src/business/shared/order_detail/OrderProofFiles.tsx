@@ -1,3 +1,5 @@
+import { AccountEvidenceVideo } from "../forms/AccountEvidenceVideo";
+import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import { Space } from "antd";
 import { useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -9,6 +11,7 @@ import { ErrorBanner, PermissionButton } from "../../../shared/ui";
 
 export function OrderProofFiles({ orderNo }: { orderNo: string }) {
   const [files, setFiles] = useState<Awaited<ReturnType<typeof ordersApi.proofFiles>>>();
+  const [video, setVideo] = useState("");
   const action = useAsyncAction();
   const session = useRequestSession(orderNo);
   const load = () => action.run(async () => {
@@ -25,8 +28,14 @@ export function OrderProofFiles({ orderNo }: { orderNo: string }) {
     {files?.map(file => <PermissionButton permission={permission} key={file.id} disabled={action.pending} onClick={() => action.run(async () => {
       const token = session.current();
       const blob = await ordersApi.proofDownload(file.id);
-      if (session.isCurrent(token)) downloadBlob(blob, file.file_name);
-    })}>下载{file.file_name}</PermissionButton>)}
+      if (!session.isCurrent(token)) return;
+      if (/\.(mp4|mov|webm)$/.test(file.file_name)) {
+        const type = file.file_name.endsWith(".mov") ? "video/quicktime" : file.file_name.endsWith(".webm") ? "video/webm" : "video/mp4";
+        const src = await readImageDataUrl(blob.slice(0, blob.size, type));
+        if (session.isCurrent(token)) setVideo(src);
+      } else downloadBlob(blob, file.file_name);
+    })}>{/\.(mp4|mov|webm)$/.test(file.file_name) ? "播放" : "下载"}{file.file_name}</PermissionButton>)}
+    {video && <AccountEvidenceVideo src={video} onClose={() => setVideo("")} />}
     <ErrorBanner error={action.error} />
   </Space>;
 }

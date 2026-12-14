@@ -82,13 +82,26 @@ def test_creation_proof_required_and_download(seeded_client, seeded_db, headers,
     assert submit(business_proof_images=[encoded, "ZmFrZQ=="]).status_code == 422
     failed.rollback()
     assert not list(tmp_path.iterdir())
-    created = submit(business_proof_images=[encoded])
+    # Chromium MediaRecorder 生成的 16×16 纯色 WebM。
+    video = (
+        "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAFFEU2bdLlNu4tTq4QVSalmU6yBbk"
+        "27i1OrhBZUrmtTrIGTTbuLU6uEH0O2dVOsgdRNu4xTq4QcU7trU6yCATPsrgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBEiYQ/gAAATYCGQ2hyb21lV0GGQ2hyb21lFlSua7yuut"
+        "eBAXPFh8AbmiubfjWDgQFV7oEBhoVWX1ZQOOCdsIEQuoEQU8CBAVWwkFWxgQFVuYECVbqBDVW7gQEfQ7Z1AQAAAAAA"
+        "AFPngQCgzqGjgQAAABACAJ0BKhAAEAAABwiFhYiZhIgBJBAAYGsA/v+6/0B1oaampO6BAaWfEAIAnQEqEAAQAAAHCI"
+        "WFiJmEiAEkEABgawD+/7qDABxTu2uNu4uzgQC3hveBAfGB1A=="
+    )
+    created = submit(business_proof_images=[encoded, "data:video/webm;base64," + video])
     assert created.status_code == 201, created.text
     files = seeded_client.get("/api/attachments", headers=headers, params={
         "entity_type": "order", "entity_id": created.json()["order_no"],
     }).json()["items"]
-    assert len(files) == 1 and files[0]["content_type"] == "image/png"
-    assert seeded_client.get(f"/api/attachments/{files[0]['id']}/download", headers=headers).content == image.getvalue()
+    assert len(files) == 2
+    expected = {"业务凭证-1.png": ("image/png", image.getvalue()), "业务凭证-2.webm": ("video/webm", base64.b64decode(video))}
+    for file in files:
+        mime, content = expected[file["file_name"]]
+        assert file["content_type"] == mime
+        assert seeded_client.get(f"/api/attachments/{file['id']}/download", headers=headers).content == content
 
 
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])

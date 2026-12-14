@@ -141,10 +141,10 @@ def create_order_transaction(db: Session, payload: OrderCreate, *, user: Current
             user=user,
         )
     post_initial_costs(db, order, payload.initial_costs, actor=actor_name(user), user=user)
-    for index, image in enumerate(proofs, 1):
+    for index, proof in enumerate(proofs, 1):
         create_attachment(
             db, entity_type="order", entity_id=order.order_no, user=user,
-            file_name=f"业务凭证-{index}", content_type="image/jpeg", content_base64=image,
+            file_name=f"业务凭证-{index}", content_type="application/octet-stream", content_base64=proof,
             creation_proof=True, allow_duplicate=True,
         )
     return order

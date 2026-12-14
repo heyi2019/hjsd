@@ -701,7 +701,7 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     expect(await screen.findByText("业务凭证必填")).toBeVisible();
     expect(ordersApi.create).not.toHaveBeenCalled();
     const upload = screen.getByText("业务凭证").closest(".ant-form-item")!.querySelector("input[type=file]") as HTMLInputElement;
-    await ui.upload(upload, new File(["png"], "proof.png", { type: "image/png" }));
+    await ui.upload(upload, [new File(["png"], "proof.png", { type: "image/png" }), new File(["x"], "proof.mp4", { type: "video/mp4" })]);
     await waitFor(() => expect(screen.queryByText("业务凭证必填")).not.toBeInTheDocument());
     await ui.click(screen.getByRole("button", { name: /创建订单/ }));
     expect(await screen.findByText("自定义凭据：凭据A")).toBeVisible();
@@ -711,7 +711,7 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     await ui.click(await screen.findByRole("button", { name: "确认建单" }));
     await waitFor(() => expect(vi.mocked(ordersApi.create)).toHaveBeenCalled());
     const payload = vi.mocked(ordersApi.create).mock.calls[0][0] as Record<string, unknown>;
-    expect(payload.business_proof_images).toEqual(["data:image/png;base64,cG5n"]);
+    expect(payload.business_proof_images).toEqual(["data:image/png;base64,cG5n", "data:video/mp4;base64,eA=="]);
     const formExtra = (payload.form_extra ?? {}) as Record<string, unknown>;
     expect(formExtra.intermediary_platform).toBe("intermediary_platform_02");
     expect(formExtra.intermediary_platform_other).toBe("星河平台");
@@ -772,7 +772,7 @@ it("无可选区服且缺配置时允许提交", async () => {
   await waitFor(() => expect(finish).toHaveBeenCalled());
 });
 
-it("二次和钱包实名支持图片与录屏混选，业务凭证只选图片", async () => {
+it("二次、钱包实名和业务凭证都支持图片与录屏混选", async () => {
   const finish = vi.fn();
   renderLight(<Form onFinish={finish}>
     <EvidenceImagesField name="secondary_images" title="二次图片" />
@@ -781,16 +781,18 @@ it("二次和钱包实名支持图片与录屏混选，业务凭证只选图片"
     <button type="submit">提交凭证</button>
   </Form>);
   const [secondary, wallet, proof] = document.querySelectorAll<HTMLInputElement>('input[type="file"]');
-  expect(proof.accept).toBe("image/*");
+  expect(proof.accept).toContain("video/mp4");
   const image = new File(["x"], "截图.png", { type: "image/png" });
   const video = new File(["y"], "录屏.webm", { type: "video/webm" });
   await ui.upload(secondary, [image, video]);
   await ui.upload(wallet, video);
-  await waitFor(() => expect(screen.getAllByText("播放视频")).toHaveLength(2));
+  await ui.upload(proof, [image, video]);
+  await waitFor(() => expect(screen.getAllByText("播放视频")).toHaveLength(3));
   await ui.click(screen.getByText("提交凭证"));
   await waitFor(() => expect(finish).toHaveBeenCalled());
   expect(finish.mock.calls[0][0]).toMatchObject({
     secondary_images: ["data:image/png;base64,eA==", "data:video/webm;base64,eQ=="],
     wallet_realname_images: ["data:video/webm;base64,eQ=="],
+    business_proof_images: ["data:image/png;base64,eA==", "data:video/webm;base64,eQ=="],
   });
 });

@@ -23,6 +23,7 @@ from app.domain.attachments import Attachment
 from app.domain.enums import AuditAction
 from app.settings.attachments.access import assert_permission, assert_visible, load_target
 from app.settings.attachments.storage import track_file
+from app.settings.attachments.proof_video import proof_video_type
 
 
 MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
@@ -133,10 +134,16 @@ def create_attachment(
     assert_visible(session, user, target)
     name, content = _validate_file(file_name, content_type)
     payload = _decode_content(content_base64)
-    if creation_proof or target.entity_type == CATALOG_IMAGE:
-        content = _image_type(payload, "业务凭证" if creation_proof else "参考图")
-        if creation_proof:
-            name += "." + content.split("/")[1]
+    if creation_proof:
+        video = proof_video_type(payload)
+        if video:
+            content, extension = video
+        else:
+            content = _image_type(payload, "业务凭证图片或 MP4、MOV、WebM 视频")
+            extension = content.split("/")[1]
+        name += "." + extension
+    elif target.entity_type == CATALOG_IMAGE:
+        content = _image_type(payload, "参考图")
     digest = hashlib.sha256(payload).hexdigest()
     # Serialize identical uploads so two simultaneous requests cannot both skip the warning.
     lock_key = int.from_bytes(bytes.fromhex(digest[:16]), "big", signed=True)

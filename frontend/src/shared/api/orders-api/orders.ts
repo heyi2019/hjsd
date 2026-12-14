@@ -10,7 +10,7 @@ import type { AccountExecutionDetail } from "../types/account-execution";
 // 网关按整个 JSON 请求体计算，编辑时还包含并发校验的原值。
 function checkEvidenceSize(payload: object, ...profiles: unknown[]) {
   const hasVideo = profiles.some(profile => profile && typeof profile === "object" &&
-    ["secondary_images", "wallet_realname_images"].some(field => {
+    ["secondary_images", "wallet_realname_images", "business_proof_images"].some(field => {
       const files = (profile as Record<string, unknown>)[field];
       return Array.isArray(files) && files.some(src => typeof src === "string" && src.startsWith("data:video/"));
     }));
@@ -138,7 +138,7 @@ export const ordersApi = {
   }, key: string) => api.post<{ ok: boolean }>(`/orders/${orderId}/inventory-offsale`, payload, idempotencyConfig(key)).then((r) => r.data),
   proofFiles: (orderNo: string) => api.get<{ items: { id: number; file_name: string }[] }>("/attachments",
     { params: { entity_type: "order", entity_id: orderNo }, bypassCache: true } as CacheAwareRequestConfig)
-    .then(r => r.data.items.filter(file => /^业务凭证-[1-3]\.(jpeg|png|webp)$/.test(file.file_name))),
+    .then(r => r.data.items.filter(file => /^业务凭证-[1-3]\.(jpeg|png|webp|mp4|mov|webm)$/.test(file.file_name))),
   proofDownload: (id: number) => api.get<Blob>(`/attachments/${id}/download`,
     { responseType: "blob", bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   create: async (payload: {
@@ -212,7 +212,7 @@ export const ordersApi = {
       note?: string;
     }[];
   }, key: string) => {
-    checkEvidenceSize(payload, payload.account_snapshot);
+    checkEvidenceSize(payload, payload.account_snapshot, payload);
     return postWithConfirmation<Order>("/orders", payload, key);
   },
   postEvent: (

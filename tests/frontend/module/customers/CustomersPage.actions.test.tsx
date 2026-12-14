@@ -96,10 +96,12 @@ describe("CustomersPage：行内动作", () => {
       });
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+      await ui.click(await screen.findByRole("button", { name: "合并" }));
       const dialog = await screen.findByRole("dialog");
       await ui.click(dialog.querySelector(".ant-modal-close") as Element);
-      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+      await ui.click(await screen.findByRole("button", { name: "合并" }));
       await waitFor(() => expect(candidateRequests).toBe(2));
       await act(async () => { finishFirst([{ ...customers[0], id: 3, customer_no: "CUS-0003", display_name: "旧名单" }]); await first; });
       const reopened = await screen.findByRole("dialog");
@@ -111,7 +113,8 @@ describe("CustomersPage：行内动作", () => {
       vi.mocked(customersApi.options).mockResolvedValueOnce({} as never).mockResolvedValueOnce([customers[1]]);
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+      await ui.click(await screen.findByRole("button", { name: "合并" }));
       const modal = await screen.findByRole("dialog");
       expect(await within(modal).findByText("客户选项数据不完整，请重新加载")).toBeVisible();
       await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
@@ -122,7 +125,8 @@ describe("CustomersPage：行内动作", () => {
       vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword === "李四" ? [customers[1]] : [{ ...customers[1], display_name: "旧候选" }]);
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+      await ui.click(await screen.findByRole("button", { name: "合并" }));
       const modal = await screen.findByRole("dialog");
       const input = within(modal).getByLabelText("目标客户（需为有效客户）");
       await ui.click(input);
@@ -137,7 +141,8 @@ describe("CustomersPage：行内动作", () => {
         .mockResolvedValueOnce([customers[1]]);
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+      await ui.click(await screen.findByRole("button", { name: "合并" }));
       const modal = await screen.findByRole("dialog");
       expect(await within(modal).findByText(/候选加载失败/)).toBeVisible();
       const input = within(modal).getByLabelText("目标客户（需为有效客户）");
@@ -152,7 +157,8 @@ describe("CustomersPage：行内动作", () => {
         .mockResolvedValueOnce([customers[1]]);
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: /合并/ })[0]);
+      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+      await ui.click(await screen.findByRole("button", { name: "合并" }));
       const modal = await screen.findByRole("dialog");
       const input = within(modal).getByLabelText("目标客户（需为有效客户）");
       await ui.click(input);
@@ -314,7 +320,8 @@ describe("CustomersPage：行内动作", () => {
     it("拉黑 ACTIVE 客户：确认后调用 setStatus(DISABLED) 并提示", async () => {
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: /拉\s*黑/ })[0]);
+      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+      await ui.click(await screen.findByRole("button", { name: /拉\s*黑/ }));
       const confirm = await screen.findByRole("button", { name: /确\s*定|确\s*认/ });
       await ui.click(confirm);
       await waitFor(() => expect(vi.mocked(customersApi.setStatus)).toHaveBeenCalledWith(1, "DISABLED"));
@@ -326,7 +333,8 @@ describe("CustomersPage：行内动作", () => {
       vi.mocked(customersApi.merge).mockReturnValueOnce(pending);
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: /合\s*并/ })[0]);
+      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+      await ui.click(await screen.findByRole("button", { name: "合并" }));
       const modal = await screen.findByRole("dialog");
       await ui.click(modal.querySelector(".ant-select-selector") as Element);
       await ui.click(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" }));
@@ -341,7 +349,8 @@ describe("CustomersPage：行内动作", () => {
         await act(async () => { finish(); await pending; });
       }
       await waitFor(() => expect(customersApi.page).toHaveBeenCalledTimes(2));
-      await ui.click(screen.getAllByRole("button", { name: /合\s*并/ })[1]);
+      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[1]);
+      await ui.click(await screen.findByRole("button", { name: "合并" }));
       expect(await screen.findByText("合并客户 · CUS-0002")).toBeInTheDocument();
       expect(screen.getByLabelText("合并原因")).toHaveValue("");
     });
@@ -349,7 +358,8 @@ describe("CustomersPage：行内动作", () => {
     it("合并客户：选择目标与原因后提交调用 merge", async () => {
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: /合\s*并/ })[0]);
+      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+      await ui.click(await screen.findByRole("button", { name: "合并" }));
       await waitFor(() => expect(vi.mocked(customersApi.options)).toHaveBeenCalledWith(""));
       const modal = await screen.findByRole("dialog");
       const selector = modal.querySelector(".ant-select-selector") as Element;

@@ -189,7 +189,7 @@ describe("CustomersPage：客户档案", () => {
     renderLight(<CustomersPage />, { user: "admin" });
     const row = (await screen.findByText("张三")).closest("tr");
     expect(row).not.toBeNull();
-    expect(within(row as HTMLElement).getByText("累计利润")).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "累计利润" })).toBeVisible();
     expect(within(row as HTMLElement).getByText("-275.00")).toBeVisible();
   });
   it("首屏先显示客户表头，数据返回后在同一表格内显示", async () => {
@@ -201,7 +201,7 @@ describe("CustomersPage：客户档案", () => {
     vi.mocked(customersApi.page).mockReturnValueOnce(pagePending);
 
     const { container } = renderLight(<CustomersPage />, { user: "admin" });
-    expect(screen.getByRole("columnheader", { name: "客户编号" })).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "客户" })).toBeVisible();
     const table = container.querySelector(".customer-table");
     expect(table).not.toBeNull();
     expect(screen.getByRole("status", { name: "正在加载数据" })).toBeVisible();
@@ -211,7 +211,7 @@ describe("CustomersPage：客户档案", () => {
     await act(async () => { finishConfig({ code: "BUSINESS_PERIOD", options: [{ value: "start_day", label: "16" }] } as never); });
     await waitFor(() => expect(customersApi.page).toHaveBeenCalled());
     expect(container.querySelector(".customer-table")).toBe(table);
-    expect(screen.getByRole("columnheader", { name: "客户编号" })).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "客户" })).toBeVisible();
     expect(screen.queryByText("CUS-0001")).not.toBeInTheDocument();
 
     await act(async () => { finishPage(pageResponse(customers)); await pagePending; });
@@ -783,8 +783,10 @@ describe("CustomersPage：权限门控与写操作", () => {
       const row = mobile ? (await screen.findByText("客户详情")).closest("section")! : item.closest("tr")!;
       if (mobile) await within(row).findByText("经营概览");
       if (!mobile) expect(within(row).getByRole("button", { name: "详情" })).toBeInTheDocument();
-      expect(Boolean(within(row).queryByRole("button", { name: "合并" }))).toBe(merge);
-      expect(Boolean(within(row).queryByRole("button", { name: "拉黑" }))).toBe(update);
+      if (!mobile && (merge || update)) await ui.click(within(row).getByRole("button", { name: "更多客户操作" }));
+      const actions = mobile ? within(row) : screen;
+      expect(Boolean(actions.queryByRole("button", { name: "合并" }))).toBe(merge);
+      expect(Boolean(actions.queryByRole("button", { name: "拉黑" }))).toBe(update);
       view.unmount();
     }
     matchMedia.mockRestore();
@@ -794,10 +796,12 @@ describe("CustomersPage：权限门控与写操作", () => {
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");
     expect(screen.getByRole("button", { name: /新建/ })).toBeInTheDocument();
-    const mergeButtons = screen.getAllByRole("button", { name: /合\s*并/ });
-    expect(mergeButtons.length).toBe(2);
-    expect(mergeButtons.some((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
-    expect(mergeButtons.some((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+    const more = screen.getAllByRole("button", { name: "更多客户操作" });
+    expect(more).toHaveLength(2);
+    await ui.click(more[0]);
+    expect(await screen.findByRole("button", { name: "合并" })).toBeEnabled();
+    await ui.click(more[1]);
+    expect(await screen.findByRole("button", { name: "合并" })).toBeDisabled();
   });
 
   it("viewer 无 customer.create 权限 → 新建入口不渲染", async () => {
@@ -838,14 +842,15 @@ describe("CustomersPage：权限门控与写操作", () => {
     ]);
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");
-    const mergeButtons = screen.getAllByRole("button", { name: /合\s*并/ });
-    await ui.click(mergeButtons[0]);
+    await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+    await ui.click(await screen.findByRole("button", { name: "合并" }));
     const dialog = await screen.findByRole("dialog");
     await ui.click(within(dialog).getByLabelText("目标客户（需为有效客户）").closest(".ant-form-item")!.querySelector(".ant-select-selector") as Element);
     await ui.click(await screen.findByText("CUS-0002 李四", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(dialog).getByLabelText("合并原因"), "重复建档，保留李四");
     await ui.click(dialog.querySelector(".ant-modal-close") as Element);
-    await ui.click(screen.getAllByRole("button", { name: /合\s*并/ })[0]);
+    await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+    await ui.click(await screen.findByRole("button", { name: "合并" }));
     await waitFor(() => {
       const dialogs = document.querySelectorAll<HTMLElement>(".ant-modal-content");
       const reopened = Array.from(dialogs).find((el) => el.textContent?.includes("合并客户 · CUS-0001"));

@@ -1,15 +1,16 @@
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { H5PartyList } from "@h5/customers/H5PartyList";
 import { columnKey } from "../../shared/lib/listColumns";
 import { partyDetailPath } from "../../shared/lib/partyNavigation";
-import { h5CustomerColumns } from "@h5/customers/h5CustomerColumns";
+
 import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
-import { SearchOutlined } from "@ant-design/icons";
+import "./CustomerPanel.css";
+import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import type { Customer } from "../../shared/api/types/customers";
 import { DataTable, ErrorBanner, ExportButton, PermissionButton, PermissionGate, StatRow } from "../../shared/ui";
 import { CustomerCreateModal } from "./CustomerCreateModal";
@@ -22,6 +23,21 @@ import { useSession } from "../../shared/state/session";
 import type { ReactNode } from "react";
 import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
 import { Button } from "antd";
+
+function ProfileIcon({ kind }: { kind: "group" | "month" | "today" }) {
+  const id = useId();
+  const person = <g><circle cx="48" cy="22" r="16" /><path d="M20 69a28 28 0 0 1 56 0Q48 78 20 69Z" /></g>;
+  return <svg aria-hidden viewBox="0 0 96 80" data-kind={kind} fill={`url(#${id})`} stroke="white" strokeWidth="1.5">
+    <defs><linearGradient id={id} x2="0.7" y2="1">
+      <stop stopColor="white"/><stop offset=".6" stopColor="currentColor"/><stop offset="1" stopColor="white"/>
+    </linearGradient></defs>
+    {kind === "group" && <><g transform="translate(-14 16) scale(.65)">{person}</g><g transform="translate(48 16) scale(.65)">{person}</g></>}
+    {kind === "month" ? <g transform="skewX(-7)">
+      <rect x="14" y="13" width="68" height="58" rx="12"/><path d="M15 30H81M31 6V20M65 6V20M28 44H36M45 44H53M28 56H36" strokeWidth="5" strokeLinecap="round"/>
+    </g> : person}
+    {kind !== "group" && <><circle cx="75" cy="58" r="17" fill="currentColor"/><path d="M66 58H84M75 49V67" strokeWidth="4"/></>}
+  </svg>;
+}
 
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, onClearCreatedPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode }) {
   const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("profiles");
@@ -44,14 +60,25 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   const initialLoading = rows === null && !error && (active || waitingForPeriod);
   const tableLoading = loading || initialLoading;
   const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
+  const stats = (
+          <StatRow className={mobile ? undefined : "profile-metrics"}
+            items={[
+              { icon: !mobile && <ProfileIcon kind="group" />, label: "客户总数", kind: "count", amount: tableLoading ? null : error || rows === null ? "不可用" : String(total) },
+              { icon: !mobile && <ProfileIcon kind="month" />, label: "本月新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newThisMonthCount ?? 0) },
+              { icon: !mobile && <ProfileIcon kind="today" />, label: "今日新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newTodayCount ?? 0) },
+            ]}
+          />
+  );
   return (
     <>
-      <div hidden={Boolean(h5Selection)}><ListPanelCard
-        title="客户档案"
+      <div hidden={Boolean(h5Selection)}>{!mobile && stats}<ListPanelCard
+        className={mobile ? undefined : "profile-list"}
+        title={mobile ? "客户档案" : "客户列表"}
+        titleExtra={!mobile && rows && !error ? <span className="profile-count">共 {total} 条</span> : null}
         filterClassName="customer-list-filters"
         activeFilterCount={[createdPeriod, orderFilter, statusFilter, creatorFilter.length].filter(Boolean).length}
         createAction={
-          <PermissionButton permission="customer.create" type="primary" disabled={Boolean(error) || rows === null} onClick={() => { clearActionError(); setCreateOpen(true); }}>
+          <PermissionButton icon={mobile ? undefined : <PlusOutlined aria-hidden />} permission="customer.create" type="primary" disabled={Boolean(error) || rows === null} onClick={() => { clearActionError(); setCreateOpen(true); }}>
             {mobile ? "新建" : "新建客户"}
           </PermissionButton>
         }
@@ -110,13 +137,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           <ExportButton permission="customer.export" aria-label="导出客户数据" loading={exporting} disabled={Boolean(error) || rows === null} onClick={() => void exportCustomers()} />
         }
         stats={
-          <StatRow
-            items={[
-              { label: "客户总数", kind: "count", amount: tableLoading ? null : error || rows === null ? "不可用" : String(total) },
-              { label: "本月新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newThisMonthCount ?? 0) },
-              { label: "今日新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newTodayCount ?? 0) },
-            ]}
-          />
+          mobile ? stats : null
         }
       >
         {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "客户详情"} number={(row) => h5Columns.has("customer_no") ? row.customer_no : ""}
@@ -127,7 +148,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           onOpen={(row) => openH5(partyDetailPath("customer", row.id, true))} /> : (
         <DataTable<Customer>
           h5Summary={["display_name", "status", "customer_no", "created_at", "list_profit", "actions"]}
-          columns={mobile ? h5CustomerColumns(arrangeColumns(columns), "累计利润", row => row.cumulative_profit) : arrangeColumns(columns)}
+          columns={arrangeColumns(columns)}
           rows={error ? [] : rows ?? []}
           loading={tableLoading}
           showHeaderWhileLoading

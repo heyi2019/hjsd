@@ -40,8 +40,9 @@ export function ListFilterBar({ primaryControl, filters, activeFilterCount = 0, 
   </>;
 }
 
-export function ListPanelCard({ title, help, headingLevel = 2, showH5Title = false, className = "", notices, createAction, stats, children, ...toolbar }: ToolbarProps & {
+export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH5Title = false, className = "", notices, createAction, stats, children, ...toolbar }: ToolbarProps & {
   title: string;
+  titleExtra?: ReactNode;
   help?: ReactNode;
   headingLevel?: 2 | 3;
   createAction?: ReactNode;
@@ -55,7 +56,7 @@ export function ListPanelCard({ title, help, headingLevel = 2, showH5Title = fal
   const [expanded, setExpanded] = useState(false);
   const showHeader = !mobile || showH5Title || Boolean(createAction) || Boolean(help);
   const heading = headingLevel === 3 ? <h3 className="ui-card-heading" aria-label={title}>{title}{help ? <HelpHint label={title}>{help}</HelpHint> : null}</h3> : <h2 className="ui-card-heading" aria-label={title}>{title}{help ? <HelpHint label={title}>{help}</HelpHint> : null}</h2>;
-  return <Card className={`glass ${className}${mobile ? " ui-list-card--h5" : ""}`} title={showHeader ? heading : undefined} extra={createAction}>
+  return <Card className={`glass ${className}${mobile ? " ui-list-card--h5" : ""}`} title={showHeader ? <>{heading}{titleExtra}</> : undefined} extra={createAction}>
     {notices}
     <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
     {stats}

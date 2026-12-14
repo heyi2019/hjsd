@@ -72,6 +72,11 @@ export function DesktopTrendChart({ points, label, unit, monthly = false }: {
   }).join(" ");
   // SVG 横向自适应，文字、提示框和圆点保持原始像素比例。
   const ratio = 600 / width;
+  // 标签以像素绘制，限制文字中心而不移动数据点。过密时通过悬停或键盘读取。
+  const halfLabel = spacing / 2;
+  const centers = labels.map(p => Math.max(halfLabel, Math.min(width - halfLabel, p.x / ratio)));
+  const showValues = monthly && !active && labels.length === data.length && width >= spacing
+    && centers.every((x, i) => !i || x - centers[i - 1] >= spacing - 8);
   const tip = active ? `${active.date}：${active.display} ${unit}` : "";
   const tipWidth = Math.min(width, tip.length * 8 + 24);
   const tipX = active ? Math.max(tipWidth / 2, Math.min(width - tipWidth / 2, active.x / ratio)) : 0;
@@ -82,13 +87,13 @@ export function DesktopTrendChart({ points, label, unit, monthly = false }: {
     <div className="desktop-trend__plot" ref={plot}>
       <svg role="img" aria-label={label} viewBox="0 0 600 175" preserveAspectRatio="none"
         onPointerMove={pointAt} onPointerDown={pointAt} onPointerLeave={event => { if (event.pointerType !== "touch") setCursor(null); }}
-        tabIndex={0} onBlur={() => setCursor(null)} onKeyDown={event => {
+        tabIndex={0} onFocus={() => setCursor(current => current ?? 0)} onBlur={() => setCursor(null)} onKeyDown={event => {
           if (event.key === "Escape") setCursor(null);
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
           event.preventDefault();
           setCursor(event.key === "ArrowRight" ? Math.min((cursor ?? -1) + 1, data.length - 1) : Math.max((cursor ?? data.length) - 1, 0));
         }}>
-        <desc>{data.map(p => p.date + "：" + p.display).join("；")}</desc>
+        <desc>{data.map(p => p.date + "：" + p.display + " " + unit).join("；")}</desc>
         <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1="25" x2="0" y2="150">
           <stop stopColor="currentColor" stopOpacity=".21" />
           <stop offset="100%" stopColor="currentColor" stopOpacity=".025" />
@@ -106,9 +111,9 @@ export function DesktopTrendChart({ points, label, unit, monthly = false }: {
         {data.map(p => <circle key={p.date} cx={p.x} cy={p.y} r={active === p ? 5 : 3}
           transform={`translate(${p.x} 0) scale(${ratio} 1) translate(${-p.x} 0)`}
           className="desktop-trend__dot" opacity={monthly || active === p ? 1 : 0} />)}
-        {labels.map(p => <g key={p.date} className="desktop-trend__label" transform={`translate(${p.x} 0) scale(${ratio} 1)`}>
+        {labels.map((p, index) => <g key={p.date} className="desktop-trend__label" transform={`translate(${p.x} 0) scale(${ratio} 1)`}>
           <text y="171">{monthly ? (multiYear ? p.date : Number(p.date.slice(5)) + "月") : p.date.slice(5).replace("-", "/")}</text>
-          {monthly && !active && labels.length === data.length && <text className="desktop-trend__value"
+          {showValues && <text className="desktop-trend__value" x={centers[index] - p.x / ratio}
             y={p.value < 0 && p.y < 138 ? p.y + 18 : p.y - 10}>{p.display}</text>}
         </g>)}
         {active && <g className="desktop-trend__tooltip" transform={`scale(${ratio} 1) translate(${tipX} ${active.y - 10})`}>

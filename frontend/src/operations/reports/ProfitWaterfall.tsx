@@ -24,7 +24,7 @@ export function ProfitWaterfall({ summary }: { summary: DataCenterSummary | null
       const amount = sign ? sign + money(value).replace(/^-/, "") : money(value);
       return {
         key: label,
-        bars: [{ start, end, color, description: label + " " + amount }],
+        bars: [{ start, end, color, description: label + " " + amount + " 元" }],
         caption: <StatCard label={label} value={amount} />,
       };
     })} />}

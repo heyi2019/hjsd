@@ -890,8 +890,8 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.getByRole("region", { name: "订单分布" })).toHaveTextContent("提号3 单100.0%");
     const comparison = screen.getByRole("region", { name: "主营收入与成本" });
     expect(comparison.querySelectorAll("rect")).toHaveLength(2);
-    expect(comparison).toHaveTextContent("提号主营收入 800.00");
-    expect(comparison).toHaveTextContent("提号成本 300.00");
+    expect(comparison).toHaveTextContent("提号主营收入 800.00 元");
+    expect(comparison).toHaveTextContent("提号成本 300.00 元");
     expect(screen.getByRole("columnheader", { name: "业务模式" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "业务类型" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "已核算订单数" })).toBeInTheDocument();
@@ -911,7 +911,14 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("经营损益");
     expect((await screen.findAllByText("2026-09")).length).toBeGreaterThan(0);
-    expect(screen.getByRole("img", { name: /净利润趋势/ })).toHaveTextContent("2026-10：-40.00");
+    const trend = screen.getByRole("img", { name: /净利润趋势/ });
+    expect(trend).toHaveTextContent("2026-10：-40.00 元");
+    fireEvent.focus(trend);
+    expect(trend.querySelector(".desktop-trend__tooltip")).toHaveTextContent("2026-09：1,475.00 元");
+    fireEvent.keyDown(trend, { key: "ArrowRight" });
+    expect(trend.querySelector(".desktop-trend__tooltip")).toHaveTextContent("2026-10：-40.00 元");
+    fireEvent.keyDown(trend, { key: "Escape" });
+    expect(trend.querySelector(".desktop-trend__tooltip")).toBeNull();
     expect(Array.from(screen.getByRole("img", { name: /净利润趋势/ }).querySelectorAll("circle")).map((point) => point.getAttribute("cx"))).toEqual(["30", "165", "570"]);
     expect(screen.getByRole("img", { name: /净利润趋势/ }).querySelectorAll(".profit-trend__line--gap")).toHaveLength(1);
     expect(screen.getAllByText("2,000.00").length).toBeGreaterThanOrEqual(1);

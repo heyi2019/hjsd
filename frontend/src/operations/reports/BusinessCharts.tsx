@@ -25,7 +25,7 @@ export function BusinessCharts({ report }: { report: BusinessPnlReport }) {
         key: row.order_type,
         bars: series.map(item => ({
           start: 0, end: Number(row[item.key]), color: item.color,
-          description: row.label + item.label + " " + money(row[item.key]),
+          description: row.label + item.label + " " + money(row[item.key]) + " 元",
         })),
         caption: <><b>{row.label}</b>{series.map(item => <span key={item.key} aria-label={item.label + money(row[item.key])}>
           <svg width="8" height="8" aria-hidden><circle cx="4" cy="4" r="4" fill={item.color} /></svg>

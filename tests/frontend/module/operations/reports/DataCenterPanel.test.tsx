@@ -54,8 +54,8 @@ describe("DataCenterPanel：经营指标", () => {
     expect(screen.getByText("经营利润").closest(".ui-stat")?.textContent).toContain("50.00");
     expect(screen.getByText("净利润").closest(".ui-stat")?.textContent).toContain("80.00");
     const waterfall = screen.getByRole("region", { name: "利润构成" });
-    expect(waterfall).toHaveTextContent("+20.00");
-    expect(waterfall).toHaveTextContent("−30.00");
+    expect(waterfall).toHaveTextContent("工作室其他收入 +20.00 元");
+    expect(waterfall).toHaveTextContent("工作室成本 −30.00 元");
     expect(waterfall.querySelectorAll("rect")).toHaveLength(4);
     expect(screen.getByRole("region", { name: "期间订单" })).toHaveTextContent("进行中订单1 单50.0%");
     const ui = userEvent.setup({ pointerEventsCheck: 0 });

@@ -48,7 +48,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
   ];
   const mobile = useH5Viewport();
   const stats = (
-      <StatRow illustrations={["wallet", "coins", "shield", "list"]}
+      <StatRow illustrations={[["wallet", "blue"], ["coins", "teal"], ["shield", "orange"], ["box", "purple"]]}
         items={[
           { label: "资金总额", amount: overview?.total_funds ?? unavailable },
           { label: "可用余额合计", amount: totalAvailable },

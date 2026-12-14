@@ -46,7 +46,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   const tableLoading = loading || initialLoading;
   const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
   const stats = (
-    <StatRow illustrations={mobile ? undefined : ["team", "calendar", "user"]}
+    <StatRow illustrations={[["team", "blue"], ["calendar", "orange"], ["user", "green"]]}
       items={[
         { label: "客户总数", kind: "count", amount: tableLoading ? null : error || rows === null ? "不可用" : String(total) },
         { label: "本月新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newThisMonthCount ?? 0) },

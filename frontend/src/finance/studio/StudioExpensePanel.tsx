@@ -138,7 +138,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           </>
         }
         stats={
-          <StatRow illustrations={["wallet", "coins", "chart", "list"]}
+          <StatRow illustrations={[["wallet", "blue"], ["coins", "orange"], ["chart", "purple"], ["list", "teal"]]}
             items={[
               // 失败态一律显示「—」（amount: null），不把未知状态当成可信 0
               { label: "收入", amount: summaryUnavailable ? null : income },

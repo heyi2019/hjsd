@@ -141,7 +141,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         </>
       }
       stats={
-        <StatRow illustrations={["list", "clock"]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
+        <StatRow illustrations={[["list", "blue"], ["clock", "orange"]]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
       {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => h5Columns.has("customer_display_name") ? row.customer_display_name || String(row.customer_id) : "需求详情"} number={(row) => h5Columns.has("lead_no") ? row.lead_no : ""}

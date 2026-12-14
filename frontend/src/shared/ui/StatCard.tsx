@@ -1,6 +1,8 @@
 /** 指标卡：资金/经营概览的统一容器，金额一律以字符串传入。 */
 import type { ReactNode } from "react";
 import { CalendarOutlined, ClockCircleOutlined, ContainerOutlined, DollarOutlined, FundOutlined, SafetyCertificateOutlined, TeamOutlined, UserAddOutlined, WalletOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { MetricArt, type MetricIllustration } from "./MetricArt";
 import { MoneyText } from "./MoneyText";
 import { HelpHint } from "./HelpHint";
 
@@ -46,7 +48,7 @@ const metricIcons = {
 };
 
 export function StatRow(props: {
-  illustrations?: (keyof typeof metricIcons)[];
+  illustrations?: (keyof typeof metricIcons | MetricIllustration)[];
   className?: string;
   items: {
     label: string;
@@ -63,11 +65,15 @@ export function StatRow(props: {
     tone?: StatTone | "auto";
   }[];
 }) {
+  const mobile = useH5Viewport(props.illustrations?.some(Array.isArray) ?? false);
   return (
     <div className={`ui-stat-row${props.className ? ` ${props.className}` : ""}`}>
       {props.items.map((item, index) => {
-        const name = props.illustrations?.[index];
-        const Icon = name && metricIcons[name];
+        const illustration = props.illustrations?.[index];
+        const Icon = typeof illustration === "string" ? metricIcons[illustration] : null;
+        const artwork = Array.isArray(illustration) && !mobile
+          ? <MetricArt illustration={illustration} />
+          : Icon && <Icon aria-hidden className="desktop-metric-icon" />;
         const kind = item.kind ?? (typeof item.amount === "number" ? "count" : "money");
         const isBlank = item.amount === undefined || item.amount === null;
         const value = isBlank ? (
@@ -84,7 +90,7 @@ export function StatRow(props: {
           <StatCard
             key={item.label}
             label={item.label}
-            icon={item.icon ?? (Icon && <Icon aria-hidden className="desktop-metric-icon" />)}
+            icon={item.icon ?? artwork}
             value={value}
             hint={item.hint}
             hintPersistent={item.hintPersistent}

@@ -227,7 +227,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {!choosingEmployee && employeeNotice}
     {!action && <InlineError error={write.error} />}
     {unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={<details><summary>查看 {unknownOrders.length} 笔待处理订单</summary><Space wrap>{unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}</Space></details>} />}
-    {!loading && !error && !mobile && <StatRow illustrations={["wallet", "coins", "clock"]} items={[
+    {!loading && !error && !mobile && <StatRow illustrations={[["wallet", "blue"], ["coins", "green"], ["clock", "orange"]]} items={[
       { label: "应发", amount: total(rows, "payable") },
       { label: "已发", amount: total(rows, "paid") },
       { label: "待发", amount: total(rows, "remaining") },

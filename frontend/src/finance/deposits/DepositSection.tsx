@@ -86,7 +86,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
   const mobile = useH5Viewport();
   const totals = depositsUnavailable ? undefined : ctrl.depositTotals;
   return (
-    <><ListPanelCard desktopLayout="summary" stats={!mobile && <StatRow illustrations={["shield", "wallet", "coins", "chart"]} items={[
+    <><ListPanelCard desktopLayout="summary" stats={!mobile && <StatRow illustrations={[["shield", "blue"], ["wallet", "purple"], ["coins", "green"], ["pie", "orange"]]} items={[
         { label: "剩余占用", amount: totals?.held },
         { label: "押金总额", amount: totals?.paid },
         { label: "已释放", amount: totals?.returned },

@@ -59,7 +59,7 @@ export function ReconciliationTab({ ctrl }: { ctrl: Pick<FinancePageController, 
   const pageCount = (test: (row: Reconciliation) => boolean) =>
     reconciliationUnavailable || reconciliationsLoading ? null : String(reconciliations.filter(test).length);
   return (
-    <ListPanelCard desktopLayout="summary" stats={!mobile && <StatRow illustrations={["shield", "clock", "list"]} items={[
+    <ListPanelCard desktopLayout="summary" stats={!mobile && <StatRow illustrations={[["check", "green"], ["clock", "orange"], ["shield", "blue"]]} items={[
         { label: "已对平", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => Boolean(row.auto_matched)) },
         { label: "未核销", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => row.status === "OPEN") },
         { label: "已核销", kind: "count", hint: "仅统计当前分页中的记录，翻页后随列表更新。", amount: pageCount(row => row.status === "RESOLVED" && !row.auto_matched) },

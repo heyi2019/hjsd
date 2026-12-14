@@ -168,7 +168,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
         </>
       }
       stats={
-        <StatRow illustrations={["wallet", "coins", "list"]}
+        <StatRow illustrations={[["wallet", "blue"], ["coins", "orange"], ["list", "purple"]]}
           items={[
             { label: "总收入", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.income },
             { label: "总支出", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.expense },

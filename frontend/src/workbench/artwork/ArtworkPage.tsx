@@ -1,3 +1,5 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { ArrowLeftOutlined, PictureOutlined, FileTextOutlined, BookOutlined, AppstoreOutlined, CloudOutlined, DesktopOutlined } from "@ant-design/icons";
 import { Select } from "@/shared/ui";
 import { useState } from "react";
 import { Alert, Card, Empty, Pagination, Segmented, Spin, Tabs } from "antd";
@@ -27,6 +29,7 @@ export function ArtworkPage() {
 }
 
 function Page() {
+  const mobile = useH5Viewport();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const parts = pathname.slice(base.length + 1).split("/");
@@ -45,27 +48,34 @@ function Page() {
   const training = describe && tab === "samples";
   const modes = [{ value: "", label: describe ? "生成描述" : "截图作图" }, ...libraryModes];
   if (describe && !tab && input === "training") return <Navigate to={route("samples")} replace />;
+  const icons = [describe ? FileTextOutlined : PictureOutlined, BookOutlined, AppstoreOutlined];
   const config = data?.mode === "LOCAL" ? "本地电脑" : "云端";
   if (!modes.some(item => item.value === tab) || (id && tab !== "works" && !learning) || (id && !/^[1-9]\d*$/.test(id))) {
     return <Navigate to={base} replace />;
   }
-  return <section className="art-page ui-stack">
-    <Link to={id ? route(tab) + search : "/workbench"}>‹ 返回{!id ? "工作台" : learning ? "学习库" : "作品库"}</Link>
-    <Tabs activeKey={describe ? "describe" : ""} items={tabs} onChange={key => navigate(key ? base + "/describe" : base)} />
-    {runtime.error && <Alert type="error" message={runtime.error} />}
-    {!id && <Segmented block className="art-mode" aria-label={describe ? "AI描述功能" : "AI作图功能"}
-      value={tab} options={modes} onChange={value => {
+  const navigation = <>
+    <Segmented block={mobile} className="art-mode" aria-label={describe ? "AI描述功能" : "AI作图功能"}
+      value={tab} options={mobile ? modes : modes.map((item, index) => {
+        const Icon = icons[index];
+        return { ...item, icon: <Icon aria-hidden /> };
+      })} onChange={value => {
         if (describe && (training || value === "samples")) setVisitedTraining(true);
         if (describe && !tab) setLastInput(mode);
         navigate(route(value) + (describe && !value && lastInput ? "?input=" + lastInput : ""));
-      }} />}
-    {describe && !tab && <Segmented aria-label="描述来源" value={mode}
+      }} />
+    {describe && !tab && <Segmented className={mobile ? undefined : "art-source"} aria-label="描述来源" value={mode}
       options={[{ label: "文字输入", value: "text" }, { label: "图片提炼", value: "images" }]}
       onChange={value => navigate(section + "?input=" + value, { replace: true })} />}
+  </>;
+  return <section className="art-page ui-stack">
+    <Link to={id ? route(tab) + search : "/workbench"}>{mobile || id ? "‹ " : <ArrowLeftOutlined aria-hidden />}返回{!id ? "工作台" : learning ? "学习库" : "作品库"}</Link>
+    <Tabs activeKey={describe ? "describe" : ""} items={tabs} onChange={key => navigate(key ? base + "/describe" : base)} />
+    {runtime.error && <Alert type="error" message={runtime.error} />}
+    {!id && (mobile ? navigation : <div className="art-navigation">{navigation}</div>)}
     {!id && (describe || tab !== "works") && <div hidden={describe && (!!tab || mode !== "images")}><Card title={learning ? "王者荣耀 · 上传样图" : describe ? "图片提炼描述" : "王者荣耀 · 账号截图"}>
-      <div className="ui-stack">
+      <div className={mobile ? "ui-stack" : "ui-stack art-input-panel"}>
         {data && (!data.mode ? <Alert type="info" message="模型尚未配置，仍可用文字转描述或上传学习样图。" />
-          : <div>{config}执行{data.status === "WAITING_DEVICE" ? " · 电脑离线，任务将等待上线" : ""}。图片将发送至 {data.provider}。</div>)}
+          : <div className={mobile ? undefined : "art-runtime"}>{!mobile && (data.mode === "LOCAL" ? <DesktopOutlined aria-hidden /> : <CloudOutlined aria-hidden />)}{config}执行{data.status === "WAITING_DEVICE" ? " · 电脑离线，任务将等待上线" : ""}。图片将发送至 {data.provider}。</div>)}
         {!learning && <small>{describe ? "上传同一账号的游戏主页、皮肤截图或卖号清单图。多张清单按上传顺序提取，可在作品详情校对原文。" : "生成图片时同步附上可编辑的账号描述。"}</small>}
         <ArtworkUpload describe={describe} key={describe ? "describe" : tab} learning={learning} disabled={!learning && !data?.mode}
           onSaved={job => learning ? setRefresh(value => value + 1) : navigate(route("works") + "/" + job)} />
@@ -88,12 +98,17 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
   const path = learning ? "samples?" : describe ? "jobs?kind=DESCRIBE&" : "jobs?kind=GENERATE&";
   const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * 24}`, refresh, true);
   const change = (value: string, index = 1) => navigate(pathname + "?" + new URLSearchParams({ status: value, page: String(index) }));
-  return <>
-    <Select aria-label="状态筛选" value={status} onChange={value => change(value)} options={[
+  const mobile = useH5Viewport();
+  const filter = <Select aria-label="状态筛选" value={status} onChange={value => change(value)} options={[
       { value: "", label: "全部" }, { value: "PENDING", label: learning ? "待学习" : "等待中" },
       { value: "RUNNING", label: learning ? "学习中" : "处理中" }, { value: "SUCCEEDED", label: learning ? "已学习" : "已完成" },
       { value: "FAILED", label: "失败" }, ...(!learning ? [{ value: "NEEDS_INPUT", label: "待补充" }] : []),
-    ]} />
+    ]} />;
+  return <>
+    {mobile ? filter : <div className="art-gallery-heading">
+      <strong>{learning ? "学习样图" : describe ? "描述作品" : "作图作品"}</strong>
+      {data && <span>共 {data.total} 项</span>}{filter}
+    </div>}
     {error ? <Alert type="error" message={error} /> : !data ? <Spin /> : <>
       {!data.items.length && <Empty description={learning ? "暂无匹配的学习样图" : describe ? "暂无匹配的描述" : "暂无匹配的作品"} />}
       <div className="art-gallery">{data.items.map(item => <Link key={item.id} to={pathname + "/" + item.id + search}>
@@ -104,7 +119,7 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
         <strong>{jobLabel(item)}</strong>
         <small>{item.created_by} · {item.created_at.slice(0,16).replace("T"," ")}</small>
       </Link>)}</div>
-      <Pagination current={page} total={data.total} pageSize={24} showSizeChanger={false} onChange={value => change(status, value)} />
+      <Pagination hideOnSinglePage={!mobile} current={page} total={data.total} pageSize={24} showSizeChanger={false} onChange={value => change(status, value)} />
     </>}
   </>;
 }

@@ -1,3 +1,5 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { CloudUploadOutlined, PictureOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { PermissionButton } from "@/shared/ui";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Checkbox, Input } from "antd";
@@ -10,6 +12,7 @@ type Pick = { file: File; key: string; purpose: UploadPurpose; url: string; id?:
 type Props = { describe?: boolean; learning?: boolean; disabled?: boolean; supplement?: { id: number; revision: number; keep: number[] }; onSaved: (id: number) => void };
 
 export function ArtworkUpload({ describe, learning, disabled, supplement, onSaved }: Props) {
+  const mobile = useH5Viewport();
   const [items, setItems] = useState<Pick[]>([]);
   const [paired, setPaired] = useState(false);
   const [note, setNote] = useState("");
@@ -24,7 +27,10 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
   }, []);
 
   function choose(purpose: UploadPurpose, label: string) {
-    return <label className="art-picker">{label}
+    return <label className="art-picker">
+      {!mobile && <span className="art-upload-symbol" aria-hidden><PictureOutlined /><CloudUploadOutlined /></span>}
+      {label}
+      {!mobile && <small>{paired && purpose !== "PAIRED" ? "选择一张成品图" : "点击或拖入图片，可多选"} · JPG / PNG / WebP · 单张最大 19 MB</small>}
       <input type="file" disabled={action.pending} aria-label={label} multiple={!paired || purpose === "PAIRED"}
         accept="image/jpeg,image/png,image/webp" onChange={event => {
           const selected = Array.from(event.target.files ?? []);
@@ -91,6 +97,9 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
   const waiting = items.filter(x => !x.saved);
   return <div className={learning || supplement ? "ui-stack" : "art-compose"}>
     <div className="ui-stack">
+    {!mobile && !learning && !supplement && <div className="art-field-heading">
+      <strong>账号截图</strong><span>已选 {items.length} 张</span>
+    </div>}
     {learning && <Checkbox checked={paired} disabled={!!items.length || action.pending} onChange={e => setPaired(e.target.checked)}>成品与原图配对学习</Checkbox>}
     {(!paired || !items.length) && choose(learning ? "REFERENCE" : "ACCOUNT", learning ? "＋ 选择学习样图" : "＋ 选择账号截图")}
     {paired && !!items.length && choose("PAIRED", "＋ 添加对应原图")}
@@ -104,13 +113,16 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     </div>)}</div>
     </div>
     <div className="ui-stack">
-    {!learning && !supplement && <Input.TextArea value={note} maxLength={1000} rows={3} disabled={action.pending}
+    {!mobile && !learning && !supplement && <div className="art-field-heading">
+      <strong>{describe ? "描述要求" : "作图要求"}（选填）</strong><span>{note.length} / 1000</span>
+    </div>}
+    {!learning && !supplement && <Input.TextArea aria-label={mobile ? undefined : describe ? "描述要求" : "作图要求"} value={note} maxLength={1000} rows={3} disabled={action.pending}
       placeholder={describe ? "优先展示的皮肤（选填），例如典藏优先。售价和缺款说明可在生成后补充。" : "默认生成长图。需要 16∶9 封面时，请以“横版封面”开头，例如“横版封面，典藏优先”"} onChange={e => setNote(e.target.value)} />}
     {progress && <div role="status">{progress}</div>}
     {action.error && <Alert type="error" message={action.error.message} />}
-    <PermissionButton permission="artwork.use" type="primary" loading={action.pending} disabled={disabled || (!waiting.length && !supplement?.keep.length) || (paired && waiting.length < 2)}
+    <PermissionButton permission="artwork.use" icon={mobile || learning || supplement ? undefined : <ThunderboltOutlined aria-hidden />} type="primary" loading={action.pending} disabled={disabled || (!waiting.length && !supplement?.keep.length) || (paired && waiting.length < 2)}
       onClick={submit}>{supplement ? "提交补图" : learning ? "上传学习样图" : describe ? "生成账号描述" : "AI 一键作图"}</PermissionButton>
-    <small>JPG、PNG 或 WebP，单张最大 19 MB。提交后有权限的员工共享。</small>
+    <small>{mobile && "JPG、PNG 或 WebP，单张最大 19 MB。"}提交后有权限的员工共享。</small>
     </div>
   </div>;
 }

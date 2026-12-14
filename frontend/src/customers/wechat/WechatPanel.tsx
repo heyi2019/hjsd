@@ -1,3 +1,4 @@
+import { SearchOutlined, FilterOutlined } from "@ant-design/icons";
 import { BUSINESS_LABELS, INTENTION_LABELS, wechatConversationColumns } from "./WechatConversationColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { HelpHint, DataTable, PermissionButton, Select } from "@/shared/ui";
@@ -247,15 +248,15 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     {rulesError && <Alert type="error" showIcon message={`业务分类加载失败：${rulesError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadRules()}>重新加载分类</PermissionButton>} />}
     {followupStatusError && <Alert type="error" showIcon message={`跟进状态加载失败：${followupStatusError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadFollowupStatuses()}>重新加载状态</PermissionButton>} />}
     <div className="wechat-directory-title"><strong>已同步会话</strong><span>共 {total} 个</span></div>
-    <Space wrap>
+    <Space wrap className={mobile ? undefined : "wechat-search"}>
       <Input aria-label="搜索会话" value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} onPressEnter={() => { setPage(1); setKeyword(keywordInput.trim()); setMessageKeyword(messageKeywordInput.trim()); }} placeholder="搜索会话名称" maxLength={128} />
       <Input aria-label="搜索聊天内容" value={messageKeywordInput} onChange={(event) => setMessageKeywordInput(event.target.value)} onPressEnter={() => { setPage(1); setKeyword(keywordInput.trim()); setMessageKeyword(messageKeywordInput.trim()); }} placeholder="聊天内容关键词" maxLength={128} />
-      <PermissionButton permission="wechat.read" onClick={() => { setPage(1); setKeyword(keywordInput.trim()); setMessageKeyword(messageKeywordInput.trim()); }}>搜索会话</PermissionButton>
+      <PermissionButton permission="wechat.read" type={mobile ? undefined : "primary"} icon={mobile ? undefined : <SearchOutlined aria-hidden />} onClick={() => { setPage(1); setKeyword(keywordInput.trim()); setMessageKeyword(messageKeywordInput.trim()); }}>搜索会话</PermissionButton>
       <Select aria-label="合作意向" allowClear placeholder="全部意向" value={intention} options={Object.entries(INTENTION_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setIntention(value as WechatIntention | undefined); }} />
-      <PermissionButton permission="wechat.read" aria-expanded={showMoreFilters} onClick={() => setShowMoreFilters((value) => !value)}>{showMoreFilters ? "收起筛选" : "更多筛选"}{moreFilterCount ? `（${moreFilterCount}）` : ""}</PermissionButton>
+      <PermissionButton permission="wechat.read" icon={mobile ? undefined : <FilterOutlined aria-hidden />} aria-expanded={showMoreFilters} onClick={() => setShowMoreFilters((value) => !value)}>{showMoreFilters ? "收起筛选" : "更多筛选"}{moreFilterCount ? `（${moreFilterCount}）` : ""}</PermissionButton>
       <HelpHint label="筛选">关键词包含已完成的语音转写和图片识别文本。AI 判断仅供参考；群聊分析反映会话内容，不能直接认定每位关联客户的意向。跟进筛选默认按会话整体；选择关联客户后按该客户的跟进状态筛选。</HelpHint>
     </Space>
-    {showMoreFilters && <Space wrap>
+    {showMoreFilters && <Space wrap className={mobile ? undefined : "wechat-filters"}>
       <Select aria-label="会话类型" allowClear placeholder="全部类型" value={kind} options={[{ value: "PRIVATE", label: "私信" }, { value: "GROUP", label: "交易群" }]} onChange={(value) => { setPage(1); setKind(value as "PRIVATE" | "GROUP" | undefined); }} />
       <Select aria-label="来源员工" allowClear showSearch optionFilterProp="label" placeholder="全部员工" value={ownerId} options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))} onChange={(value) => { setPage(1); setOwnerId(value as number | undefined); }} />
       <Select aria-label="关联客户筛选" allowClear showSearch filterOption={false} placeholder="搜索客户" value={customerId} options={[...(customerId && !filterCustomers.some((customer) => customer.id === customerId) ? [{ value: customerId, label: `客户 #${customerId}` }] : []), ...filterCustomers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))]} onSearch={(value) => void searchFilterCustomers(value)} onFocus={() => void searchFilterCustomers("")} onChange={(value) => { setPage(1); setCustomerId(value as number | undefined); }} />
@@ -266,7 +267,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       <DatePicker.RangePicker aria-label="最近沟通时间" placeholder={["沟通开始日期", "沟通结束日期"]} format="YYYY-MM-DD" value={messagePeriod ? [dayjs(messagePeriod[0]), dayjs(messagePeriod[1])] : null} onChange={(dates) => { setPage(1); setMessagePeriod(dates?.[0] && dates[1] ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")] : null); }} />
     </Space>}
     {selectionAction.error && <Alert type="error" showIcon message={selectionAction.error.message} />}
-    <Space wrap><PermissionButton permission="wechat.read" loading={selectionAction.pending} onClick={() => void selectFiltered()}>选中筛选结果</PermissionButton><PermissionButton permission="wechat.read" onClick={() => setSelectedConversations([])}>清空选择</PermissionButton><Typography.Text>已选 {selectedConversations.length} 个可维护会话</Typography.Text></Space>
+    <Space wrap className={mobile ? undefined : "wechat-selection"}><PermissionButton permission="wechat.read" loading={selectionAction.pending} onClick={() => void selectFiltered()}>选中筛选结果</PermissionButton><PermissionButton permission="wechat.read" onClick={() => setSelectedConversations([])}>清空选择</PermissionButton><Typography.Text>已选 {selectedConversations.length} 个可维护会话</Typography.Text></Space>
     </div>
     {active && <WechatBatchAnalysis conversationIds={selectedConversations} enabled={autoEnabled} onComplete={() => void load()}
       view={view === "tasks" ? "tasks" : "selection"} onStarted={() => setSection("tasks")} />}

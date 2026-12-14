@@ -1,3 +1,5 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { FileTextOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { Alert, Checkbox, Input, Space } from "antd";
 import { useNavigate } from "react-router-dom";
@@ -15,6 +17,7 @@ const fields = [
 export function ListingText({ runtime, original = "", sourceId, initialDetails }: {
   runtime?: Runtime; original?: string; sourceId?: number; initialDetails?: ListingDetails;
 }) {
+  const mobile = useH5Viewport();
   const [text, setText] = useState(original);
   const [details, setDetails] = useState<ListingDetails>(initialDetails ?? {});
   const grouped = /【(?:稀有英雄|荣耀水晶|荣耀典藏|典藏|珍品无双|无双皮?|珍品传说|珍传|传说皮?|珍宝阁皮?)】/.test(text);
@@ -47,18 +50,19 @@ export function ListingText({ runtime, original = "", sourceId, initialDetails }
       if (session.isCurrent(token)) navigate("/workbench/artwork/describe/works/" + id);
     });
   }
-  return <section className="ui-stack">
+  return <section className={mobile ? "ui-stack" : "ui-stack art-text-input"}>
+    {!mobile && <div className="art-field-heading"><strong>账号原文</strong><span>{text.trim().length} / 2000 字</span></div>}
     <Input.TextArea aria-label="账号原文" placeholder="粘贴原文，例如：售价3688，苹果QQ 无双V10，满皮西施，瑶差无双"
-      autoSize={{ minRows: 4, maxRows: 14 }} disabled={action.pending} value={text} onChange={e => change(e.target.value)} />
+      autoSize={{ minRows: mobile ? 4 : 7, maxRows: 14 }} disabled={action.pending} value={text} onChange={e => change(e.target.value)} />
     <Space wrap>
-      <label className="art-picker">导入 TXT
+      <label className="art-picker">{!mobile && <FileTextOutlined aria-hidden />}导入 TXT
         <input type="file" aria-label="导入 TXT" accept=".txt,text/plain" disabled={action.pending} onChange={e => {
           const file = e.target.files?.[0];
           e.target.value = "";
           if (file) read(file);
         }} />
       </label>
-      <small>{text.trim().length} / 2000 字 · 导入会追加到原文</small>
+      <small>{mobile && text.trim().length + " / 2000 字 · "}导入会追加到原文</small>
     </Space>
     {text.trim().length > 2000 && <Alert type="warning" message="请精简至 2000 字以内再生成" />}
     <details>

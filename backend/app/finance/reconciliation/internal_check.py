@@ -6,9 +6,9 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.enums import CashflowSourceType, Direction, ReconciliationStatus
+from app.domain.enums import CashflowSourceType, Direction
 from app.domain.foundation import Pool
-from app.domain.trade_models.cashflow import Cashflow, Reconciliation
+from app.domain.trade_models.cashflow import Cashflow
 from app.finance.balances import account_totals_query
 from app.finance.pool_scope import visible_pool_ids
 from app.finance.reconciliation_schemas import AccountCheck, InternalCheck
@@ -49,19 +49,15 @@ def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
     ).outerjoin(pairs, pairs.c.source_id == Cashflow.source_id).where(
         *valid, Cashflow.pool_id.in_(ids), Cashflow.occurred_on <= today,
     ).group_by(Cashflow.pool_id).subquery()
-    prior_adjustment = select(Reconciliation.pool_id, func.sum(Reconciliation.difference).label("amount")).where(
-        Reconciliation.pool_id.in_(ids), Reconciliation.adjust_balance.is_(True),
-        Reconciliation.status == ReconciliationStatus.RESOLVED.value, Reconciliation.reconciled_on < start,
-    ).group_by(Reconciliation.pool_id).subquery()
     query = select(
-        Pool.id, Pool.name, ledger, prior_adjustment.c.amount, totals.c.period_adjustment,
+        Pool.id, Pool.name, ledger, totals.c.opening_adjustment, totals.c.period_adjustment,
         (totals.c.income - totals.c.expense + totals.c.adjustment).label("balance"),
     ).select_from(Pool).join(totals, totals.c.pool_id == Pool.id).outerjoin(
         ledger, ledger.c.pool_id == Pool.id
-    ).outerjoin(prior_adjustment, prior_adjustment.c.pool_id == Pool.id).order_by(Pool.id)
+    ).order_by(Pool.id)
     items = []
     for row in session.execute(query):
-        opening = to_money((row.prior or 0) + (row.amount or 0))
+        opening = to_money((row.prior or 0) + (row.opening_adjustment or 0))
         inflow, outflow = to_money(row.inflow or 0), to_money(row.outflow or 0)
         received, sent = to_money(row.received or 0), to_money(row.sent or 0)
         closing = opening + inflow - outflow + received - sent + row.period_adjustment

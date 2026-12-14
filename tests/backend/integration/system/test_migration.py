@@ -410,7 +410,7 @@ def test_upgrade_form_input_rules_preserves_fields(migration_db):
     engine, _, env = migration_db
     with engine.begin() as connection:
         count = connection.scalar(text("SELECT count(*) FROM order_form_fields"))
-        connection.execute(text("ALTER TABLE reconciliations DROP COLUMN adjust_balance"))
+        connection.execute(text("ALTER TABLE reconciliations DROP COLUMN adjust_balance, DROP COLUMN calibration_flow_ids"))
         connection.execute(text("DROP TABLE list_view_preferences"))
         connection.execute(text("ALTER TABLE order_form_section_labels DROP COLUMN layout"))
         connection.execute(text("ALTER TABLE order_form_fields DROP COLUMN input_rules"))
@@ -419,7 +419,7 @@ def test_upgrade_form_input_rules_preserves_fields(migration_db):
     assert result.returncode == 0, result.stderr
     with engine.connect() as connection:
         assert "list_view_preferences" in inspect(engine).get_table_names()
-        assert "adjust_balance" in _column_names(engine, "reconciliations")
+        assert {"adjust_balance", "calibration_flow_ids"} <= _column_names(engine, "reconciliations")
         assert "layout" in _column_names(engine, "order_form_section_labels")
         assert connection.scalar(text("SELECT count(*) FROM order_form_fields WHERE input_rules IS NULL")) == count > 0
 

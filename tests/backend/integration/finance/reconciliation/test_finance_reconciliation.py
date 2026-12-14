@@ -401,3 +401,77 @@ def test_account_check_prior_adjustment_and_broken_transfer(seeded_db, seeded_cl
     seeded_db.commit()
     broken = checks()
     assert not broken[source.id]["matched"] and broken[target.id]["invalid_transfer_flows"] == [flow.flow_no]
+
+
+def test_calibration_absorbs_historical_corrections_but_keeps_new_receipts(seeded_client, seeded_db, headers):
+    """实盘前的补录、改额与删除只改变有效校准额，原差异与首次快照不变。"""
+    from app.core.time import now_second
+    from app.finance.balances import pool_balance
+    from app.finance.reconciliation.create import _system_balance_as_of
+
+    pool = _pool(seeded_db, "pool_01")
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+
+    def post(day, direction, amount):
+        flow = Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=day, direction=direction,
+                        category="OTHER", amount=Decimal(amount))
+        seeded_db.add(flow)
+        seeded_db.flush()
+        return flow
+
+    original = post(today, "IN", "10000")
+    item = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=today, actor="pytest",
+                                 statement_balance="9950", expected_system_balance=Decimal("10000"),
+                                 adjust_balance=True, reason="实盘")
+    assert item.calibration_flow_ids == [original.id]
+    backfill = post(yesterday, "OUT", "100")
+    assert _system_balance_as_of(seeded_db, pool.id, yesterday) == Decimal("-100")
+    balance = pool_balance(seeded_db, pool.id)
+    assert balance["available"] == Decimal("9950") and balance["adjustment"] == Decimal("50")
+    receipt = post(today, "IN", "20")
+    receipt.created_at = item.created_at
+    original.amount = Decimal("9990")
+    backfill.amount = Decimal("125")
+    seeded_db.flush()
+    assert pool_balance(seeded_db, pool.id)["available"] == Decimal("9970")
+    original.deleted_at = backfill.deleted_at = now_second()
+    seeded_db.commit()
+    overview = seeded_client.get("/api/finance/overview", headers=headers).json()
+    assert overview["available"] == "9970.00" and overview["period"]["adjustment"] == "9950.00"
+    assert overview["period"]["net"] == "20.00"
+    checks = seeded_client.get("/api/reconciliations/internal-check", headers=headers).json()["items"]
+    row = next(row for row in checks if row["pool_id"] == pool.id)
+    assert row["matched"] and row["system_balance"] == "9970.00"
+    assert item.difference == Decimal("-50") and item.system_balance == Decimal("10000")
+    assert seeded_client.get("/api/balance-snapshots", headers=headers).json()[0]["balance"] == "10000.00"
+
+
+def test_latest_calibration_keeps_opening_and_period_adjustment_separate(seeded_client, seeded_db, headers):
+    """跨期多次校准时只按最近实盘续算，两期校准额按差值衔接。"""
+    from app.finance.reconciliation.create import _system_balance_as_of
+    from app.shared.business_period import business_period, period_start_day
+
+    pool = _pool(seeded_db, "pool_01")
+    today = date.today()
+    start, _ = business_period(today, period_start_day(seeded_db))
+    previous = start - timedelta(days=1)
+    for day, expected, target in [(previous, 0, 1000), (today, 1000, 980)]:
+        create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=day, actor="pytest",
+                              adjust_balance=True, expected_system_balance=Decimal(expected),
+                              statement_balance=target, reason="实际余额")
+    seeded_db.add_all([
+        Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=previous,
+                 direction="OUT", category="OTHER", amount=Decimal("120")),
+        Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=today,
+                 direction="OUT", category="OTHER", amount=Decimal("25")),
+    ])
+    seeded_db.commit()
+    assert _system_balance_as_of(seeded_db, pool.id, previous) == Decimal("1000")
+    overview = seeded_client.get("/api/finance/overview", headers=headers).json()
+    period = overview["period"]
+    assert period["opening"] == "1000.00" and period["adjustment"] == "-20.00"
+    assert period["outflow"] == "25.00" and overview["available"] == "955.00"
+    checks = seeded_client.get("/api/reconciliations/internal-check", headers=headers).json()["items"]
+    row = next(row for row in checks if row["pool_id"] == pool.id)
+    assert row["matched"] and row["opening"] == "1000.00" and row["calculated_balance"] == "955.00"

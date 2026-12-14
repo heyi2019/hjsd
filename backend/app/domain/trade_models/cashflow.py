@@ -21,6 +21,7 @@ from datetime import (
     datetime,
 )
 from sqlalchemy import (
+    ARRAY,
     Boolean,
     CheckConstraint,
     Date,
@@ -148,6 +149,8 @@ class Reconciliation(Base, AuditMixin):
     account_label: Mapped[str] = mapped_column(String(128), nullable=False)
     system_balance: Mapped[object] = mapped_column(Amount, nullable=False, default=0)
     statement_balance: Mapped[object] = mapped_column(Amount, nullable=False, default=0)
+    # 当日校准已纳入的流水，空数组表示当天尚无流水。补登历史日按整日截取。
+    calibration_flow_ids: Mapped[list[int] | None] = mapped_column(ARRAY(Integer), nullable=True)
     adjust_balance: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     difference: Mapped[object] = mapped_column(Amount, nullable=False, default=0)
     status: Mapped[str] = mapped_column(

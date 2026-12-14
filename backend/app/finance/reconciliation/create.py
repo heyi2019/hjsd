@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.core.input_validation import non_negative_amount
@@ -116,7 +116,21 @@ def create_reconciliation(
                 details={"field": "unmatched_flow_ids", "invalid": invalid},
             )
 
-    system_balance = _system_balance_as_of(session, pool.id, reconciled_on)
+    calibration_flow_ids = None
+    if adjust_balance and reconciled_on == date.today():
+        # 与余额共用语句快照，避免同一秒内的新流水被当成校准前的流水。
+        totals = account_totals_query([pool.id], as_of=reconciled_on).subquery()
+        included = select(func.array_agg(Cashflow.id)).where(
+            Cashflow.pool_id == pool.id, Cashflow.occurred_on == reconciled_on,
+            Cashflow.deleted_at.is_(None), business_cashflow_filter(),
+        ).scalar_subquery()
+        balance, ids = session.execute(select(
+            totals.c.income - totals.c.expense + totals.c.adjustment, included
+        )).one()
+        system_balance = to_money(balance)
+        calibration_flow_ids = ids or []
+    else:
+        system_balance = _system_balance_as_of(session, pool.id, reconciled_on)
     difference = to_money(statement - system_balance)
     if adjust_balance and expected_system_balance != system_balance:
         raise Validation("系统余额已变化，请重新核对并确认校准", details={"field": "expected_system_balance"})
@@ -137,6 +151,7 @@ def create_reconciliation(
         statement_balance=statement,
         difference=difference,
         adjust_balance=adjust_balance,
+        calibration_flow_ids=calibration_flow_ids,
         resolved_at=now_second() if adjust_balance else None,
         resolved_by=actor if adjust_balance else None,
         status=ReconciliationStatus.RESOLVED.value if difference == 0 or adjust_balance else ReconciliationStatus.OPEN.value,

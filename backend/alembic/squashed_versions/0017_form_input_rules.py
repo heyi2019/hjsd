@@ -16,6 +16,7 @@ def upgrade() -> None:
     op.execute("ALTER TABLE order_form_fields ADD COLUMN IF NOT EXISTS input_rules JSON")
 
     op.execute("ALTER TABLE reconciliations ADD COLUMN IF NOT EXISTS adjust_balance BOOLEAN NOT NULL DEFAULT FALSE")
+    op.execute("ALTER TABLE reconciliations ADD COLUMN IF NOT EXISTS calibration_flow_ids INTEGER[]")
     _upgrade_party_statuses()
 
 

@@ -1,0 +1,47 @@
+.desktop-trend {
+  display: grid;
+  grid-template-columns: max-content minmax(0,1fr);
+  gap: 12px;
+  margin: 6px 0 18px;
+  padding-right: 14px;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+}
+.desktop-trend__axis {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  align-items: flex-end;
+  height: 125px;
+  margin-top: 25px;
+  line-height: 0;
+}
+.desktop-trend__plot { position: relative; }
+.desktop-trend svg { display: block; width: 100%; height: 175px; color: var(--color-primary); overflow: visible; }
+.desktop-trend svg:focus-visible { outline: 2px solid currentColor; border-radius: var(--radius-md); }
+.desktop-trend__grid { stroke: var(--color-border); vector-effect: non-scaling-stroke; }
+.desktop-trend__dot { stroke: currentColor; stroke-width: 2; fill: var(--color-antd-bg-container); }
+.desktop-trend__line {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.desktop-trend text {
+  font: var(--font-caption);
+  fill: var(--color-text-secondary);
+  text-anchor: middle;
+}
+.desktop-trend text.desktop-trend__value {
+  fill: var(--color-text-primary);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--color-antd-bg-container);
+  stroke-width: 3px;
+}
+.desktop-trend__tooltip { pointer-events: none; fill: #1f3658; }
+.desktop-trend__tooltip text { fill: white; }
+.desktop-trend__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.desktop-trend__heading h3 { margin: 0; }
+.desktop-trend__unit { margin-left: auto; color: var(--color-text-secondary); font: var(--font-caption); }

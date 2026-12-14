@@ -332,11 +332,11 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
             <div className="wc-empty-title"><strong>本机会话</strong><span>{!session ? "等待连接" : autoEnabled ? "自动同步中" : hasRead ? "已读取" : "等待读取"}</span></div>
             <div className="wc-empty">
               <svg width="68" height="68" viewBox="0 0 68 68" aria-hidden="true" fill="none">
-                <rect width="68" height="68" rx="22" fill="#def5eb"/>
-                <path d="M23 45l-8 4 2-9a17 15 0 1 1 6 5" fill="#087962"/>
-                <circle cx="26" cy="29" r="2" fill="white"/><circle cx="37" cy="29" r="2" fill="white"/>
-                <path d="M48 51l7 3-2-7a13 11 0 1 0-5 4" fill="white" stroke="#087962" strokeWidth="2"/>
-                <path d="M38 41h9" stroke="#087962" strokeWidth="2" strokeLinecap="round"/>
+                <rect width="68" height="68" rx="22" fill="var(--wc-success-fill)"/>
+                <path d="M23 45l-8 4 2-9a17 15 0 1 1 6 5" fill="var(--color-success)"/>
+                <circle cx="26" cy="29" r="2" fill="var(--color-antd-bg-container)"/><circle cx="37" cy="29" r="2" fill="var(--color-antd-bg-container)"/>
+                <path d="M48 51l7 3-2-7a13 11 0 1 0-5 4" fill="var(--color-antd-bg-container)" stroke="var(--color-success)" strokeWidth="2"/>
+                <path d="M38 41h9" stroke="var(--color-success)" strokeWidth="2" strokeLinecap="round"/>
               </svg>
               <strong>{!session ? "连接微信，选择业务会话" : autoEnabled ? "正在按原有范围自动同步" : hasRead ? "没有可读取的业务会话" : "读取微信会话"}</strong>
               <span>{!session ? "连接后可按私聊、群聊和同步状态筛选，勾选后再同步。" : autoEnabled ? "停止自动同步后可重新读取会话。" : hasRead ? "请调整读取数量或切换微信账号后重试。" : "请在上方确认微信账号和读取数量，再点击读取微信会话。"}</span>

@@ -98,6 +98,15 @@
     padding-inline: 0 !important;
   }
 
+  /* 操作区距右边缘 2px，展开框仍与左侧留白对齐。 */
+  & .h5-record--secondary-actions > .h5-record__controls > .h5-record__toggle {
+    margin-inline-end: var(--space-half);
+  }
+  & .h5-record--secondary-actions:has(.h5-record__toggle) > .h5-record__fields:not(:first-child) {
+    margin-inline-end: var(--space-1);
+    margin-block-end: var(--space-half);
+  }
+
   & .h5-record {
     position: relative;
     padding: 0;
@@ -211,10 +220,7 @@
     align-items: start;
   }
 
-  & .h5-record__controls {
-    gap: 0;
-    & .ant-space-item { display: flex; }
-  }
+  & .h5-record__controls .ant-space-item { display: flex; }
   & .h5-record__controls .ant-btn {
     min-width: 48px;
   }
@@ -246,6 +252,9 @@
   & .studio-expense-shell .h5-record__fields dt { font: var(--font-caption-2); }
   & .studio-expense-shell .h5-record__fields dd,
   & .studio-expense-shell .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
+  & .studio-expense-shell .h5-record > .h5-record__fields:not(:first-child) :is(dt, dd) {
+    font: var(--font-caption);
+  }
 
   & .payroll-panel .ui-datatable--records .ant-table-row > .ant-table-row-expand-icon-cell {
     vertical-align: middle;

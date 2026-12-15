@@ -27,4 +27,4 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    raise RuntimeError("独立的盈亏有效期不能自动合并，请恢复迁移前备份")
+    raise RuntimeError("0018 不能自动降级，盈利和亏损的独立有效期无法自动合并，请恢复迁移前备份")

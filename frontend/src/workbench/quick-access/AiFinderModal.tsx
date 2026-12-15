@@ -3,10 +3,11 @@ import { FileSearchOutlined } from "@ant-design/icons";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { Alert, Empty, Input, Modal, Spin, Typography } from "antd";
 import { useCallback, useEffect, useId, useState } from "react";
-import { aiFinderApi, type AiFinderMatch, type AiFinderDetail as Detail, type AiFinderFilters, type AiFinderResult } from "../../shared/api/aiFinder.api";
+import { aiFinderApi, type AiFinderItem, type AiFinderDetail as Detail, type AiFinderFilters, type AiFinderResult } from "../../shared/api/aiFinder.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { ErrorBanner, PermissionButton } from "../../shared/ui";
+import { ErrorBanner, MoneyText, PermissionButton } from "../../shared/ui";
+import { finderRecommendations } from "./finderRecommendations";
 import { AiFinderDetail } from "./AiFinderDetail";
 import { AiFinderConditions } from "./AiFinderConditions";
 import "./AiFinderModal.css";
@@ -32,9 +33,12 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
   const [result, setResult] = useState<AiFinderResult | null>(null);
   const [original, setOriginal] = useState<AiFinderFilters>();
   const [editingConditions, setEditingConditions] = useState(false);
-  const [verified, setVerified] = useState<Record<number, AiFinderMatch>>({});
+  const [verified, setVerified] = useState<Record<number, Partial<AiFinderItem>>>({});
   const onVerified = useCallback((detail: Detail) => {
-    setVerified((previous) => ({ ...previous, [detail.id]: detail.verification }));
+    setVerified((previous) => ({ ...previous, [detail.id]: {
+      ...detail.verification, price_basis: detail.price_basis ?? null,
+      ...(detail.price ? { price: detail.price } : {}),
+    } }));
   }, []);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -67,7 +71,9 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
   const requirementId = useId();
   const conditionSummary = summarize(result?.filters);
   const originalSummary = summarize(original);
-  const matches = result?.items.map((item) => verified[item.id] ?? item) ?? [];
+  const matches = result?.items.map((item) => ({ ...item, ...verified[item.id] })) ?? [];
+  const recommendations = finderRecommendations(matches);
+  const originals = new Map(result?.items.map(item => [item.id, item]));
   const hasPending = matches.some((item) => item.match_score === null);
 
   return (
@@ -165,7 +171,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
               <button type="button" className="ai-finder__expand" onClick={() => setEditingConditions((value) => !value)}>
                 {editingConditions ? "收起条件" : "修改条件"}
               </button>
-              <Typography.Text type="secondary">{hasPending
+              <Typography.Text type="secondary">{hasPending || recommendations.some(row => row.misses > 0)
                 ? `扫描 ${result.scanned} 个账号，找到 ${result.matched} 个候选`
                 : `扫描 ${result.scanned} 个候选，命中 ${result.matched} 个`}</Typography.Text>
               {result.items.length > 0 && hasPending && (
@@ -187,8 +193,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
               <Empty description="没有符合条件的账号，试试放宽要求" />
             ) : (
               <div className="ai-finder__results">
-                {result.items.map((original) => {
-                  const item = { ...original, ...verified[original.id] };
+                {recommendations.map(({ item, relaxed, count, lowest, bestPrice }) => {
                   const expanded = expandedId === item.id;
                   return (
                     <div key={item.id} className={`ai-finder__card${expanded ? " ai-finder__card--expanded" : ""}`}>
@@ -203,11 +208,17 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
                             <Typography.Text className="ai-finder__price">¥{item.price}</Typography.Text>
                           </div>
                           {item.skin_count != null && <Typography.Text type="secondary">皮肤数量：{item.skin_count}</Typography.Text>}
+                          {count > 1 && item.price_basis && (
+                            <div className="ai-finder__comparison">
+                              同条件比价 · {item.price_basis.area} {item.price_basis.server} · {item.price_basis.identity} · {count} 个账号
+                              {bestPrice ? <strong> · 同条件最低价</strong> : <> · 最低 ¥<MoneyText value={lowest} /></>}
+                            </div>
+                          )}
                           {item.matched_conditions.length > 0 && (
                             <div className="ai-finder__matched">已命中：{item.matched_conditions.join("、")}</div>
                           )}
                           {item.missed_conditions.length > 0 && (
-                            <div className="ai-finder__missed">未满足：{item.missed_conditions.join("、")}</div>
+                            <div className="ai-finder__missed">{relaxed ? "推荐备选，已放宽偏好：" : "未满足："}{item.missed_conditions.join("、")}</div>
                           )}
                           {(item.unverified_conditions?.length ?? 0) > 0 && (
                             <div className="ai-finder__missed">待核实：{item.unverified_conditions?.join("、")}</div>
@@ -224,7 +235,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
                           </button>
                         </div>
                       </div>
-                      {expanded && <AiFinderDetail onVerified={onVerified} item={original} fullscreen={fullscreen} />}
+                      {expanded && <AiFinderDetail onVerified={onVerified} item={originals.get(item.id)!} fullscreen={fullscreen} />}
                     </div>
                   );
                 })}

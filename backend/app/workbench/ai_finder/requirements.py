@@ -137,6 +137,31 @@ def _preserve_required_intent(result: FinderFilters, requirement: str, entries: 
             result.keywords[index] = f'必须:{word}'
 
 
+def explicit_preferences(filters: FinderFilters, text: str, entries: list[dict]) -> list[str]:
+    """只放宽原话明确标为偏好的关键词。保留手改必选、数量门槛及全收集约束。"""
+    if filters.game != "王者荣耀":
+        return []
+    clauses = [re.sub(r"\s+", "", part.lower()) for part in re.split(r"[，,；;。！]", text)]
+    result = []
+    for word in dict.fromkeys(filters.keywords):
+        if re.fullmatch(r"皮肤偏好\s*\d+\s*个?", word):
+            result.append(word)
+            continue
+        if (word.startswith("必须:") or word in matching.COLLECTION_TERMS
+                or matching.skin_minimum(word) is not None or matching.skin_range(word) is not None):
+            continue
+        forms = [re.escape(f) for f in matching.keyword_forms(word, entries) if f]
+        if not forms:
+            continue
+        term = "(?:" + "|".join(forms) + ")"
+        marker = r"(?:最好|优先|尽量|希望|偏好)"
+        mentions = [part for part in clauses if re.search(term, part)]
+        if mentions and all(re.search(rf"(?:{marker}(?:能有|有|要|带)?{term}|{term}{marker}(?:有)?)$", part)
+                            and not re.search(r"必须|一定|不要|排除|不希望|不优先|不偏好", part) for part in mentions):
+            result.append(word)
+    return result
+
+
 def _preserve_face_intent(result: FinderFilters, requirement: str) -> None:
     parts = re.split(r"[，,；;。]", requirement)
     relaxed = r"\s*(?:(?:可以|能接受)\s*二次(?:人脸(?:验证)?)?|二次(?:人脸(?:验证)?)?\s*无所谓)\s*"
@@ -198,11 +223,42 @@ def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = No
     return result
 
 
+def _preserve_hero_and_skin(result: FinderFilters, text: str, entries: list[dict]) -> None:
+    """只处理明确并列的英雄和皮肤。‘小乔的天鹅之梦’仅限定归属。"""
+    if result.game not in glossary.GAME_ALIASES["王者荣耀"] or not re.search(r"[和+＋、]|以及", text):
+        return
+    assets = {}
+    for entry in entries:
+        if (entry.get("game") == "王者荣耀" and entry.get("type") in {"hero", "skin"}
+                and entry.get("canonical")):
+            for label in (entry["canonical"], entry.get("alias")):
+                if label:
+                    assets[label] = (entry["type"], entry["canonical"])
+    for clause in re.split(r"[,，；;。]", text):
+        if re.search(r"不|无|排除|或|任选|最好|希望|优先|尽量|偏好|可选", clause):
+            continue
+        compact = _PLATFORM.sub("", re.sub(r"\s+", "", clause))
+        parts = re.split(r"和|[+＋、]|以及", compact)
+        if len(parts) != 2:
+            continue
+        names = [re.sub(r"^(?:王者荣耀|王者|必须|要|有|带|想|需要|英雄|皮肤|还|也)+", "", p) for p in parts]
+        if any(n not in assets for n in names) or {assets[n][0] for n in names} != {"hero", "skin"}:
+            continue
+        requested = [assets[n][1] for n in names]
+        if any(assets.get(w, ("", w))[1] in requested for w in result.exclude_keywords):
+            continue
+        result.keywords = [w for w in result.keywords
+                           if assets.get(w.removeprefix("必须:"), ("", ""))[1] not in requested
+                           and w.removeprefix("必须:") not in (clause.strip(), compact)]
+        result.keywords.extend("必须:" + w for w in requested)
+
+
 def preserve_intent(result: FinderFilters, requirement: str, entries: list[dict] | None) -> None:
     """保留明确表达的关键条件，模型解析和游戏确认后的降级搜索共用。"""
     _preserve_collection_intent(result, requirement, entries)
     _preserve_face_intent(result, requirement)
     _preserve_required_intent(result, requirement, entries)
+    _preserve_hero_and_skin(result, requirement, entries or [])
 
 
 _PLATFORM = re.compile(r"(安卓|苹果)\s*(QQ|微信|Q(?![a-z]))", re.IGNORECASE)

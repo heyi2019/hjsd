@@ -20,7 +20,7 @@ def product(item_id, owned=8, total=8, *, count=400, price=1800, status="已上�
                                ]}}}
 
 
-def run_search(products, filters, *, limit=3, title="安卓QQ 露娜全皮 皮肤数:400"):
+def run_search(products, filters, *, limit=3, title="安卓QQ 露娜全皮 皮肤数:400", requirement="王者"):
     requests = []
 
     def request(path, params):
@@ -40,9 +40,68 @@ def run_search(products, filters, *, limit=3, title="安卓QQ 露娜全皮 皮�
 
     with patch.object(service.client, "call_api", side_effect=request), \
          patch.object(service.requirements, "parse_with_ai", return_value=filters) as parse:
-        _, items, scanned, matched, _, notice = service.search(None, "王者", "https://yxjyzh.com/#/game/shop?id=1", limit)
+        _, items, scanned, matched, _, notice = service.search(None, requirement, "https://yxjyzh.com/#/game/shop?id=1", limit)
     parse.assert_called_once()
     return items, scanned, matched, notice, sorted(requests)
+
+
+def test_price_basis_checks_requested_hero_separately_from_owned_skin(monkeypatch):
+    """两份图鉴都要有证据；总数不同也可比，只有皮肤或未知英雄不能比价。"""
+    entries = [dict(type="hero", game="王者荣耀", alias="小乔", canonical="小乔"),
+               dict(type="skin", game="王者荣耀", hero="小乔", alias="黑鹅", canonical="天鹅之梦")]
+    monkeypatch.setattr(service.glossary, "search_entries", lambda _: entries)
+    products = {}
+    for i, price in enumerate(["1200.10", "999.99", "10"], 1):
+        data = product(i, count=350 + i * 50, price=price)
+        data["server"] = "默认服"
+        skins, heroes = data["propertyDetail"]["propertiesInfo"]["fps"]
+        skins["sps"][0].update(id=32, pvs=[{"id": 9, "title": "小乔"}])
+        skins["ups"] = [{"title": "天鹅之梦", "relations": [{"spId": 32, "pvId": 9}]}]
+        heroes.update(hasNum=1, ups=[{"title": "小乔" if i != 3 else "李白"}])
+        products[i] = data
+    filters = FinderFilters(game="王者荣耀", keywords=["必须:小乔", "必须:天鹅之梦"])
+    items, _, _, _, _ = run_search(products, filters, title="安卓QQ 小乔 天鹅之梦")
+    assert [item.id for item in items] == [2, 1]
+    assert items[0].price_basis == items[1].price_basis
+    assert items[0].price_basis.model_dump() == {"area": "安卓QQ", "server": "默认服", "identity": "可二次实名"}
+    products[4] = product(4)
+    items, *_, calls = run_search(products, filters, title="安卓QQ 小乔 天鹅之梦")
+    assert calls == [1, 2, 3] and items[-1].id == 4
+    assert items[-1].match_score is None
+    assert set(items[-1].unverified_conditions) == {"必须:小乔", "必须:天鹅之梦"}
+    del products[4]
+    products[1]["propertyDetail"]["propertiesInfo"]["fps"][1].pop("ups")
+    products[2]["propertyDetail"]["propertiesInfo"]["fps"][0]["ups"][0]["relations"] = []
+    items, *_ = run_search(products, filters, title="安卓QQ 小乔 天鹅之梦")
+    assert len(items) == 2 and all(i.price_basis is None and i.match_score is None for i in items)
+
+
+def test_partial_hero_album_cannot_disprove_requested_hero_or_qualify_for_comparison(monkeypatch):
+    """属性写了更多英雄时，图鉴缺项不能据以剔除；明确列出的英雄仍可核对。"""
+    entries = [dict(type="hero", game="王者荣耀", alias="小乔", canonical="小乔")]
+    monkeypatch.setattr(service.glossary, "search_entries", lambda _: entries)
+    products = {i: product(i, price=price) for i, price in enumerate(["800", "1200", "0"], 1)}
+    for i, data in products.items():
+        data["server"] = "默认服"
+        data["propertyDetail"]["basePropertyPairs"].append({"name": "英雄数", "value": 131})
+        data["propertyDetail"]["propertiesInfo"]["fps"][1].update(
+            hasNum=1, ups=[{"title": "李白" if i == 1 else "小乔"}])
+    items, *_ = run_search(products, FinderFilters(game="王者荣耀", keywords=["必须:小乔"]), title="小乔")
+    by_id = {item.id: item for item in items}
+    assert by_id[1].unverified_conditions == ["必须:小乔"] and by_id[1].price_basis is None
+    assert by_id[2].price_basis is not None and by_id[3].price_basis is None
+
+
+def test_relax_only_explicit_preferences_and_refresh_skin_count_from_detail():
+    """无完全匹配时允许低于偏好，详情仍守住必选、皮肤下限和预算。"""
+    filters = FinderFilters(game="王者荣耀", platform="安卓QQ", price_max=2000,
+                            keywords=["必须:露娜全皮", "皮肤至少350个", "皮肤偏好500个", "天鹅之梦"])
+    items, *_ = run_search({1: product(1, count=410), 2: product(2, price=2001), 3: product(3, count=349)},
+                           filters, title="安卓QQ 露娜全皮 皮肤数:510",
+                           requirement="王者必须露娜全皮，至少350个皮肤，最好500个，优先有天鹅之梦")
+    assert [i.id for i in items] == [1]
+    assert set(items[0].missed_conditions) == set(items[0].preferences) == {"皮肤偏好500个", "天鹅之梦"}
+    assert items[0].match_score < 100
 
 
 def test_review_top_three_removes_wrong_hero_and_refills_from_list():

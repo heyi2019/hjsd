@@ -171,6 +171,58 @@ describe("QuickAccess 快捷入口", () => {
     expect(within(dialog).getByText("已命中：游戏:王者荣耀、皮肤")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "查看详情（不用跳站）" })).toBeInTheDocument();
   });
+  it("王者同区服同实名且指定英雄和皮肤相同才比价，展开详情改价后重排", async () => {
+    const basis = { area: "安卓QQ", server: "默认服", identity: "可二次实名" };
+    const match = { matched_conditions: ["小乔", "天鹅之梦"], missed_conditions: [], match_score: 100 };
+    const items = ["1200.10", "999.99", "800", "700", "600", "500"].map((price, index) => ({
+      ...match, id: index + 1, title: "测试号" + index, sub_title: "", price, skin_count: 400 + 50 * index,
+      price_basis: [basis, basis, { ...basis, server: "28区" }, { ...basis, identity: "不可二次实名" }, null, basis][index],
+      image: null, source_url: "", ...(index === 5 ? { match_score: null, unverified_conditions: ["小乔"] } : {}),
+    }));
+    vi.mocked(aiFinderApi.search).mockResolvedValueOnce({
+      filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords: ["小乔", "天鹅之梦"], exclude_keywords: [] },
+      items, scanned: 6, matched: 6, ai_parsed: true, notice: null,
+    });
+    renderLight(<QuickAccess />, { user: "employee" });
+    fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByRole("textbox"), { target: { value: "王者小乔和天鹅之梦" } });
+    fireEvent.click(dialog.getByRole("button", { name: "开始找号" }));
+    await dialog.findByText(/同条件最低价/);
+    expect(dialog.getAllByText(/同条件比价/)).toHaveLength(2);
+    expect(dialog.getAllByText(/^测试号/)[0]).toHaveTextContent("测试号1");
+    vi.mocked(aiFinderApi.detail).mockResolvedValueOnce({
+      ...basis, id: 1, game: "王者荣耀", price: "990", status: "已上架", title: "", description: "",
+      cover: null, screenshots: [], properties: [], safety: [], listed_at: null, source_url: "",
+      verification: match, price_basis: basis,
+    });
+    fireEvent.click(dialog.getAllByRole("button", { name: /查看详情/ })[1]);
+    await waitFor(() => expect(dialog.getAllByText(/^测试号/)[0]).toHaveTextContent("测试号0"));
+    expect(dialog.getByText("990.00")).toBeInTheDocument();
+  });
+  it("无全匹配时仅推荐放宽偏好最少的账号，有全匹配时不放宽", async () => {
+    const preferences = ["天鹅之梦", "皮肤偏好500个"];
+    const filters = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null,
+      keywords: ["必须:小乔", ...preferences], exclude_keywords: [] };
+    const items = [preferences, ["天鹅之梦"], ["必须:小乔"], []].map((missed, i) => ({
+      id: i + 1, title: "候选" + i, sub_title: "", price: "1100", image: null, source_url: "",
+      match_score: [33, 67, 67, 100][i], matched_conditions: filters.keywords.filter(k => !missed.includes(k)),
+      missed_conditions: missed, preferences,
+    }));
+    const response = { filters, items, scanned: 4, matched: 4, ai_parsed: true, notice: null };
+    vi.mocked(aiFinderApi.search).mockResolvedValueOnce({ ...response, items: items.slice(0, 3) }).mockResolvedValueOnce(response);
+    renderLight(<QuickAccess />, { user: "employee" });
+    fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByRole("textbox"), { target: { value: "王者必须小乔，最好天鹅之梦，最好有500个皮肤" } });
+    fireEvent.click(dialog.getByRole("button", { name: "开始找号" }));
+    expect(await dialog.findByText(/已放宽偏好：天鹅之梦$/)).toBeInTheDocument();
+    expect(dialog.getAllByText(/已放宽偏好/)).toHaveLength(1);
+    expect(dialog.getAllByText(/^候选/)[0]).toHaveTextContent("候选1");
+    fireEvent.click(dialog.getByRole("button", { name: "开始找号" }));
+    await dialog.findByText("候选3");
+    expect(dialog.queryByText(/已放宽偏好/)).toBeNull();
+  });
   it("模糊要求待核实时不显示百分百命中", async () => {
     vi.mocked(aiFinderApi.search).mockResolvedValue({
       filters: { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: null, keywords: ["皮肤多", "全英雄"], exclude_keywords: [] },

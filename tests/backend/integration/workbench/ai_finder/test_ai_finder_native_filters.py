@@ -57,11 +57,31 @@ def website(monkeypatch):
     return data, calls
 
 
-def search(filters, *, ai=False):
+def search(filters, *, ai=False, text="王者找号"):
     with patch.object(service.requirements, "parse_with_ai", return_value=filters) as parse:
-        result = service.search(None, "王者找号", "https://yxjyzh.com/#/game/shop?id=9", 20, None if ai else filters)
+        result = service.search(None, text, "https://yxjyzh.com/#/game/shop?id=9", 20, None if ai else filters)
         assert parse.called == ai
         return result
+
+
+def test_preferred_skin_can_fall_back_without_loosening_budget_platform_or_exclusions(website):
+    """原站只有偏好属性时也能找到备选，同样执行区服、预算、排除及手改必选条件。"""
+    data, calls = website
+    data["items"] = lambda params: [] if "property" in params or params["page"] > 1 else [
+        {"id": 1, "price": 1200, "title": "苹果微信28区"},
+        {"id": 2, "price": 1400, "title": "苹果微信28区"},
+        {"id": 3, "price": 900, "title": "苹果微信29区"},
+        {"id": 4, "price": 800, "title": "苹果微信28区 青蛇"}]
+    filters = FinderFilters(game="王者荣耀", platform="苹果微信", region="28区", price_max=1300,
+                            keywords=["天鹅之梦"], exclude_keywords=["青蛇"])
+    text = "王者苹果微信28区1300以内，最好有黑鹅，不要青蛇"
+    _, items, *_ = search(filters, ai=True, text=text)
+    assert [item.id for item in items] == [1]
+    assert items[0].preferences == ["天鹅之梦"]
+    assert "property" in calls[0] and any("property" not in call for call in calls)
+    assert all(call["price_end"] == "1300" and call["server_id"] == 71 for call in calls)
+    filters.keywords = ["必须:天鹅之梦"]
+    assert not search(filters, text=text)[1]
 
 
 @pytest.mark.parametrize("ai", [True, False])

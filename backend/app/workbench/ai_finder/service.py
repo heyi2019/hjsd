@@ -94,7 +94,9 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
     context = {"account_id": account_id}
     if game_id is not None:
         context["game_id"] = str(game_id)
-    queries, degraded = native_filters.prepare(context, match_filters, entries)
+    preferences = requirements.explicit_preferences(match_filters, requirement, entries)
+    required = match_filters.model_copy(update={"keywords": [k for k in match_filters.keywords if k not in preferences]})
+    queries, degraded = native_filters.prepare(context, match_filters, entries, frozenset(preferences))
     pages = deque((query, 1) for query in queries)
     candidates: dict[int, tuple[dict, frozenset[str]]] = {}
     scanned = 0
@@ -132,7 +134,7 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
     if degraded:
         notice = "；".join(filter(None, [notice, "选号站部分筛选不可用，已改用本地核对，可能遗漏商品"]))
     raw_items = [(item, evidence) for item, evidence in candidates.values()
-                 if matching.matches(item, match_filters, entries, native=evidence)]
+                 if matching.matches(item, required, entries, native=evidence)]
     raw_items.sort(key=lambda pair: matching.rank_key(
         pair[0], match_filters, game_id is not None, entries, native=pair[1]))
     items = []
@@ -142,6 +144,7 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
         score, matched_conditions, missed_conditions, unverified_conditions = matching.requirement_match(
             item, match_filters, game_id is not None, entries, native=evidence)
         items.append(FinderItem(
+            preferences=preferences,
             id=int(item.get("id")),
             title=str(item.get("title") or ""),
             price=str(item.get("price") or ""),
@@ -157,7 +160,7 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
     removed = 0
     if auto_review:
         items, removed, report = detail_review.review_top(
-            items, limit, match_filters.keywords, lambda item: get_verified_detail(item.id, website_url, item, entries),
+            items, limit, required.keywords, lambda item: get_verified_detail(item.id, website_url, item, entries), entries,
         )
         notice = "；".join(filter(None, [notice, report]))
     return filters, items, scanned, len(raw_items) - removed, ai_parsed, notice
@@ -170,8 +173,7 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
 def get_verified_detail(item_id: int, website_url: str, conditions: FinderVerificationIn | FinderItem,
                         entries: list[dict]) -> FinderVerifiedDetailOut:
     detail, groups = _read_detail(item_id, website_url)
-    verification = detail_review.verify(detail, groups, conditions, glossary.scope_entries(entries, detail.game))
-    return FinderVerifiedDetailOut(**detail.model_dump(), verification=verification)
+    return detail_review.verify(detail, groups, conditions, glossary.scope_entries(entries, detail.game))
 
 
 def _read_detail(item_id: int, website_url: str) -> tuple[FinderDetailOut, list[dict]]:

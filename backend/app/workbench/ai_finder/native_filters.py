@@ -122,7 +122,8 @@ def _attribute(keyword: str, properties: list[dict], game: str, entries: list[di
     return next(iter(choices.values())) if len(choices) == 1 else None
 
 
-def _queries(base: dict, filters: FinderFilters, properties: list[dict], entries: list[dict]) -> list[Query]:
+def _queries(base: dict, filters: FinderFilters, properties: list[dict], entries: list[dict],
+             preferences: frozenset[str] = frozenset()) -> list[Query]:
     required = {}
     alternatives = {}
     for word in dict.fromkeys(filters.keywords):
@@ -137,7 +138,7 @@ def _queries(base: dict, filters: FinderFilters, properties: list[dict], entries
 
     # 站点同组多选取交集。普通关键词允许任选，轮流取页；存在硬条件时保留仅满足硬条件的候选。
     branches = [{word: attr} for word, attr in alternatives.items() if attr]
-    if not branches or len(branches) < len(alternatives) or required:
+    if not branches or len(branches) < len(alternatives) or required or preferences.intersection(alternatives):
         branches.append({})
     queries = []
     for branch in branches:
@@ -156,7 +157,8 @@ def _queries(base: dict, filters: FinderFilters, properties: list[dict], entries
     return queries
 
 
-def prepare(context: dict, filters: FinderFilters, entries: list[dict]) -> tuple[list[Query], bool]:
+def prepare(context: dict, filters: FinderFilters, entries: list[dict],
+            preferences: frozenset[str] = frozenset()) -> tuple[list[Query], bool]:
     """只按目标游戏读取一次所需目录，未识别到的条件仍交给本地匹配。"""
     base = {}
     for name, amount in (("price_start", filters.price_min), ("price_end", filters.price_max)):
@@ -184,4 +186,4 @@ def prepare(context: dict, filters: FinderFilters, entries: list[dict]) -> tuple
             properties = _directory(PROPERTIES, {**context, "show_search": 1})
         except client.FinderUpstreamError:
             degraded = True
-    return _queries(base, filters, properties, entries) if properties else [Query(base)], degraded
+    return _queries(base, filters, properties, entries, preferences) if properties else [Query(base)], degraded

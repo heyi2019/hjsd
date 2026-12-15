@@ -5,6 +5,20 @@ from app.workbench.ai_finder import model_client, requirements, service
 from app.workbench.ai_finder.schemas import FinderFilters
 
 
+def test_separately_requested_hero_and_skin_are_both_required_without_changing_choices():
+    """客户点名英雄与皮肤时补回被模型合并掉的英雄，保留任选和偏好。"""
+    terms = [dict(game="王者荣耀", type="hero", alias="小乔", canonical="小乔"),
+             dict(game="王者荣耀", type="skin", hero="小乔", alias="黑鹅", canonical="天鹅之梦")]
+    for text in ("王者荣耀 安卓QQ 有小乔和天鹅之梦", "王者荣耀，小乔＋黑鹅"):
+        filters = FinderFilters(game="王者荣耀", keywords=["天鹅之梦"])
+        requirements.preserve_intent(filters, text, terms)
+        assert set(filters.keywords) == {"必须:小乔", "必须:天鹅之梦"}
+    for text in ("王者荣耀，小乔或天鹅之梦", "王者荣耀，小乔的天鹅之梦", "王者荣耀，最好有小乔和天鹅之梦"):
+        filters = FinderFilters(game="王者荣耀", keywords=["天鹅之梦"])
+        requirements.preserve_intent(filters, text, terms)
+        assert filters.keywords == ["天鹅之梦"]
+
+
 def test_similar_phrases_keep_current_search_constraints():
     """只学习本次提到的简称，不携带旧预算、区服、其他商品或排除条件。"""
     rows = [dict(purpose="train", status="approved",

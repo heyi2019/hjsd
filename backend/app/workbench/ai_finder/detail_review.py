@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from app.workbench.ai_finder import client, matching
 from app.workbench.ai_finder.schemas import (
-    FinderDetailOut, FinderItem, FinderMatch, FinderVerificationIn, FinderVerifiedDetailOut,
+    FinderDetailOut, FinderItem, FinderPriceBasis, FinderVerificationIn, FinderVerifiedDetailOut,
 )
 
 REVIEW_LIMIT = 3
@@ -82,11 +82,28 @@ def _skin_owned(group: dict, owners: list[dict], hero: str, skin: str) -> bool |
     return None
 
 
+def _hero_owned(detail: FinderDetailOut, groups: list[dict], name: str) -> bool | None:
+    rows = [g for g in groups if g.get("title") == "英雄" and g.get("countType") == "ALL"]
+    if len(rows) != 1:
+        return None
+    group = rows[0]
+    heroes = _rows(group.get("ups"))
+    names = {row["title"] for row in heroes if isinstance(row.get("title"), str) and row["title"].strip()}
+    if name in names:
+        return True
+    # 选号站有时只展示稀有英雄。图鉴与商品总数不一致时不能从缺项推断没有。
+    if (isinstance(group.get("ups"), list) and len(group["ups"]) == len(names)
+            and any(c.name == "英雄" and c.complete is not None and c.owned == len(names)
+                    for c in detail.collections)):
+        return False
+    return None
+
+
 def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerificationIn | FinderItem,
-           entries: list[dict]) -> FinderMatch:
+           entries: list[dict]) -> FinderVerifiedDetailOut:
     evidence = {term: group.complete for group in detail.collections for term in group.terms}
     if detail.game != "王者荣耀":
-        return matching.verify_conditions(conditions, evidence)
+        return FinderVerifiedDetailOut(**detail.model_dump(), verification=matching.verify_conditions(conditions, evidence))
 
     skins = [g for g in groups if g.get("title") == "皮肤" and g.get("countType") == "ALL"]
     group = skins[0] if len(skins) == 1 else {}
@@ -94,6 +111,9 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
     by_hero = [p for s in owners for p in _rows(s.get("pvs"))]
     counts = _counts(detail)
     skin_names = _skin_names(entries)
+    hero_names = {label: e["canonical"] for e in entries if e.get("type") == "hero" and e.get("canonical")
+                  for label in (e.get("alias"), e["canonical"]) if label}
+    assets = set(matching.COLLECTION_TERMS)
     identity = {p.value for p in detail.safety if p.name == "实名"}
     price = _price(detail.price)
     labels = conditions.matched_conditions + conditions.missed_conditions + conditions.unverified_conditions
@@ -104,14 +124,18 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
             continue
         hero = re.fullmatch(r"(.+?)(?:满皮|全皮肤?)", word)
         lower = matching.skin_minimum(word)
+        preferred = re.fullmatch(r"皮肤偏好\s*(\d+)\s*个?", word)
         bounds = matching.skin_range(word)
         if hero:
+            assets.add(word)
             rows = [p for p in by_hero if p.get("title") == hero[1]]
             evidence[word] = None
             if len(rows) == 1:
                 owned, total = _number(rows[0].get("hasNum")), _number(rows[0].get("total"))
                 if owned is not None and total and owned <= total:
                     evidence[word] = owned == total
+        elif preferred:
+            evidence[word] = _consensus({n >= int(preferred[1]) for n in counts})
         elif lower is not None:
             evidence[word] = _consensus({n >= lower for n in counts})
         elif bounds:
@@ -129,12 +153,28 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
             bound = _price(word[3:])
             if bound is not None:
                 evidence[word] = None if price is None else (price >= bound if word[2] == "≥" else price <= bound)
+        elif word in hero_names:
+            assets.add(word)
+            evidence[word] = _hero_owned(detail, groups, hero_names[word])
         elif word in skin_names:
+            assets.add(word)
             known = skin_names[word]
             evidence[word] = _skin_owned(group, owners, *next(iter(known))) if len(known) == 1 else None
             if evidence[word] is False and len(counts) > 1:
                 evidence[word] = None
-    return matching.verify_conditions(conditions, evidence)
+    verified = matching.verify_conditions(conditions, evidence)
+    # 组内只比较客户点名的资产。列表文字、缺失实名或不确定的条件不能单独作为比价依据。
+    terms = {label.removeprefix("必须:").strip() for label in verified.matched_conditions
+             if not label.startswith("排除:")}
+    basis = None
+    if (terms & assets and all(evidence.get(term) is True for term in terms)
+            and not verified.unverified_conditions and not verified.missed_conditions
+            and detail.status in {"已上架", "在售", "出售中"} and price is not None and price > 0
+            and re.fullmatch(r"\d+(?:\.\d{1,2})?", detail.price)
+            and detail.area.strip() not in {"", "-", "未知"} and detail.server.strip() not in {"", "-", "未知"}
+            and len(identity) == 1 and identity <= {"可二次实名", "不可二次实名", "可修改", "不可修改"}):
+        basis = FinderPriceBasis(area=detail.area.strip(), server=detail.server.strip(), identity=next(iter(identity)))
+    return FinderVerifiedDetailOut(**detail.model_dump(), verification=verified, price_basis=basis)
 
 
 def _reject(detail: FinderVerifiedDetailOut, keywords: list[str]) -> bool:
@@ -154,6 +194,7 @@ def _reject(detail: FinderVerifiedDetailOut, keywords: list[str]) -> bool:
 
 def review_top(
     items: list[FinderItem], limit: int, keywords: list[str], load: Callable[[FinderItem], FinderVerifiedDetailOut],
+    entries: list[dict],
 ) -> tuple[list[FinderItem], int, str]:
     """并行核对首批候选。仅把商品数据交给工作线程，不跨线程共享数据库会话。"""
     jobs = [(item, _POOL.submit(load, item)) for item in items[:min(limit, REVIEW_LIMIT)]]
@@ -176,6 +217,7 @@ def review_top(
         if _reject(detail, keywords):
             continue
         changes = detail.verification.model_dump()
+        changes["price_basis"] = detail.price_basis
         if _price(detail.price) is not None:
             changes["price"] = detail.price
         counts = _counts(detail)
@@ -190,6 +232,12 @@ def review_top(
         parts.append(f"前 {len(reviewed)} 个已读取详情")
     if failed:
         parts.append(f"{len(failed)} 个详情暂不可用，待核实")
-    if len(items) > len(jobs) and len(reviewed) + len(failed) < limit:
+    remaining = items[len(jobs):len(jobs) + limit - len(reviewed) - len(failed)]
+    if remaining:
         parts.append("其余候选按列表筛选")
-    return (reviewed + failed + items[len(jobs):])[:limit], dropped, "，".join(parts)
+        # 标题中的英雄可能只是皮肤归属。未读取图鉴时，不能把它当作已拥有英雄的证据。
+        pending = {label: None for e in entries if e.get("type") in {"hero", "skin"}
+                   for label in (e.get("alias"), e.get("canonical")) if label}
+        remaining = [item.model_copy(update=matching.verify_conditions(item, pending).model_dump())
+                     for item in remaining]
+    return reviewed + failed + remaining, dropped, "，".join(parts)

@@ -26,7 +26,15 @@ export interface AiFinderMatch {
   unverified_conditions?: string[];
 }
 
+interface AiFinderPriceBasis {
+  area: string;
+  server: string;
+  identity: string;
+}
+
 export interface AiFinderItem extends AiFinderMatch {
+  preferences?: string[];
+  price_basis?: AiFinderPriceBasis | null;
   id: number;
   title: string;
   price: string;
@@ -57,6 +65,7 @@ export interface AiFinderCollection {
 
 export interface AiFinderDetail {
   verification: AiFinderMatch;
+  price_basis?: AiFinderPriceBasis | null;
   collections?: AiFinderCollection[];
   id: number;
   game: string;

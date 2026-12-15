@@ -44,7 +44,16 @@ class FinderMatch(BaseModel):
     unverified_conditions: list[str] = Field(default_factory=list, description="无法仅凭现有信息确认的条件")
 
 
+class FinderPriceBasis(BaseModel):
+    """有详情证据的比价维度，指定配置以本次已核对的条件为准。"""
+    area: str
+    server: str
+    identity: str
+
+
 class FinderItem(FinderMatch):
+    preferences: list[str] = Field(default_factory=list)
+    price_basis: FinderPriceBasis | None = None
     id: int
     title: str
     price: str
@@ -96,3 +105,4 @@ class FinderDetailOut(BaseModel):
 
 class FinderVerifiedDetailOut(FinderDetailOut):
     verification: FinderMatch
+    price_basis: FinderPriceBasis | None = None

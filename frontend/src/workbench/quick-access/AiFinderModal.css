@@ -118,11 +118,14 @@
 
 .ai-finder__card-head {
   display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
 }
 
 .ai-finder__price {
+  white-space: nowrap;
   color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -223,6 +226,8 @@
 
 .ai-finder__results {
   max-height: none;
+  flex-shrink: 0;
+  overflow: visible;
 }
 
 .ai-finder__title {
@@ -240,9 +245,7 @@
 }
 
 .ai-finder--fullscreen .ai-finder__results {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  flex: 1 0 auto;
 }
 
 .ai-finder__fullscreen {
@@ -294,6 +297,17 @@
   font-weight: 600;
 }
 
+.ai-finder__comparison {
+  margin-block: 4px;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-caption-2);
+  overflow-wrap: anywhere;
+}
+
+.ai-finder__comparison strong {
+  color: var(--color-primary);
+}
+
 .ai-finder__matched {
   color: var(--color-success);
   font-size: var(--fs-caption-2);
@@ -332,5 +346,4 @@
   color: var(--color-primary-text);
 }
 .desktop-ai-finder .ai-finder__card { background: var(--color-antd-bg-container); }
-.desktop-ai-finder .ai-finder__card-head { flex-wrap: wrap; }
 .desktop-ai-finder .ai-finder__expand { min-height: var(--ui-control-height-sm); color: var(--color-primary-text); }

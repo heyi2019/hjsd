@@ -163,7 +163,8 @@ describe("SequencesPanel", () => {
     vi.mocked(sequencesApi.list).mockRejectedValueOnce({ isAxiosError: true, message: "sequences down" });
     renderLight(<SequencesPanel />, { user: "admin" });
 
-    expect(await screen.findByText("编号序列数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
+    expect(screen.queryByText("编号序列数据不可用，请点击重新加载")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /重新加载/ })).toBeInTheDocument();
   });
 });

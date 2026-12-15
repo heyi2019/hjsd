@@ -60,7 +60,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
     >
 
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
-      <DataTable<OrderProfitRow>
+      <DataTable<OrderProfitRow> loadFailed={Boolean(error)}
         className="order-profit-records"
         h5Summary={["order_no", "net_profit", "trade_date", "status"]}
          columns={arrangeOrderProfit(columns)}

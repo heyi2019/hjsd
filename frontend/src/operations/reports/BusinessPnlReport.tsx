@@ -67,7 +67,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
     >
 
       {!mobile && data && <BusinessCharts report={data} />}
-      <DataTable<BusinessPnlRow>
+      <DataTable<BusinessPnlRow> loadFailed={Boolean(error)}
         className="business-pnl-records"
         h5Summary={["business_mode", "order_type", "main_profit", "order_count", "main_income", "cost"]}
         columns={arrangeBusinessPnl(columns)}

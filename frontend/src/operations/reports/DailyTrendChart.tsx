@@ -7,7 +7,7 @@ import dayjs from "dayjs";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { DailyPnlRow } from "../../shared/api/types/reporting";
 import { useSession } from "../../shared/state/session";
-import { ErrorBanner, HelpHint } from "../../shared/ui";
+import { HelpHint } from "../../shared/ui";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 import { useReport } from "./shared";
 import "./DailyTrendChart.css";
@@ -22,7 +22,18 @@ const metrics = [
 ] as const;
 type Metric = (typeof metrics)[number];
 
-export function DailyTrendChart({ teamId }: { teamId: number | null }) {
+export function useDailyTrend(teamId: number | null) {
+  const end = dayjs().format("YYYY-MM-DD");
+  const start = dayjs(end).subtract(29, "day").format("YYYY-MM-DD");
+  const query = useReport<{ items: DailyPnlRow[] }>(
+    () => reportsApi.dailyPnl({ from: start, to: end, ...(teamId != null ? { team_id: teamId } : {}) }), [start, end, teamId],
+    validDaily,
+  );
+  return { start, end, ...query };
+}
+
+export function DailyTrendChart({ trend }: { trend: ReturnType<typeof useDailyTrend> }) {
+  const { start, end, data, loading, error } = trend;
   const { can } = useSession();
   const mobile = useH5Viewport();
   const [metricKey, setMetricKey] = useState<Metric["key"]>("outbound_profit");
@@ -30,12 +41,6 @@ export function DailyTrendChart({ teamId }: { teamId: number | null }) {
   const available = metrics.filter((item) => !("customer" in item) || can("customer.read"));
   const metric = available.find((item) => item.key === metricKey) ?? metrics[0];
   const unit = metric.money ? "元" : metric.key.startsWith("new_") ? "个" : "单";
-  const end = dayjs().format("YYYY-MM-DD");
-  const start = dayjs(end).subtract(29, "day").format("YYYY-MM-DD");
-  const { data, loading, error, reload } = useReport<{ items: DailyPnlRow[] }>(
-    () => reportsApi.dailyPnl({ from: start, to: end, ...(teamId != null ? { team_id: teamId } : {}) }), [start, end, teamId],
-    validDaily,
-  );
   const byDay = new Map((data?.items ?? []).map((item) => [item.date, item]));
   const points = Array.from({ length: 30 }, (_, index) => {
     const date = dayjs(start).add(index, "day").format("YYYY-MM-DD");
@@ -60,7 +65,6 @@ export function DailyTrendChart({ teamId }: { teamId: number | null }) {
       <ToolbarSelect aria-label="趋势指标" value={metric.key} onChange={(value) => setMetricKey(value as Metric["key"])}
         options={available.map((item) => ({ value: item.key, label: item.label }))} />
     </div>
-    <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {loading ? <p className="muted">趋势加载中…</p> : !error && data ? !mobile
       ? <DesktopTrendChart key={metric.key} label={`近30日${metric.label}趋势`} unit={unit}
           points={points.map((p, offset) => ({ ...p, offset, display: format(p.value) }))} />

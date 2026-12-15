@@ -103,6 +103,15 @@ describe("UsersPanel：用户管理动作", () => {
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     await waitFor(() => expect(screen.getByRole("button", { name: "删除" })).toBeEnabled());
   });
+  it("角色列表首次加载失败仅展示一次错误并可重试", async () => {
+    vi.mocked(client.api).get.mockRejectedValueOnce(new Error("角色读取失败")).mockResolvedValue({ data: [] });
+    renderLight(<RolesPanel />, { user: "admin" });
+    expect(await screen.findByText("角色读取失败")).toBeVisible();
+    expect(screen.queryByText(/角色数据不可用/)).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("暂无角色")).toBeVisible();
+  });
+
   it("角色列表刷新失败时禁用旧角色的操作", async () => {
     vi.mocked(client.api).get.mockResolvedValue({ data: [{ code: "CUSTOM_1", name: "旧角色", permissions: [], system: false, is_active: true, user_count: 0 }] });
     renderLight(<RolesPanel />, { user: "admin" });

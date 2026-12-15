@@ -11,12 +11,15 @@ import { useMountedRef } from "../../shared/hooks/useMountedRef";
 export type ReportRange = { params: { from?: string; to?: string }; picker: ReactNode; showAll?: () => void };
 
 /** 报表无结果时提供直接扩展时间范围的操作；全时段本身没有更宽的日期范围。 */
-export function ReportEmpty({ message, range, clearPerson }: { message: string; range: ReportRange; clearPerson?: () => void }) {
+export function ReportEmpty({ message, range, clearPerson, clearTeam }: {
+  message: string; range: ReportRange; clearPerson?: () => void; clearTeam?: () => void;
+}) {
   const canShowAll = Boolean((range.params.from || range.params.to) && range.showAll);
   return <div>
     <div>{message}</div>
     {canShowAll ? <div><Button type="link" onClick={range.showAll}>查看全部时间</Button></div> : null}
-    {clearPerson ? <div><Button type="link" onClick={clearPerson}>清空人员筛选</Button></div> : null}
+    {clearPerson && <div><Button type="link" onClick={clearPerson}>清空人员筛选</Button></div>}
+    {clearTeam && <div><Button type="link" onClick={clearTeam}>清空团队筛选</Button></div>}
   </div>;
 }
 

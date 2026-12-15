@@ -135,7 +135,7 @@ export function OrderTypesPanel() {
         {!mobile && loadedRows && <span className="order-type-count">共 {rows.length} 项</span>}</>}
         extra={!mobile && <span className="order-type-path">业务分类 / 业务类型</span>}>
       <ErrorBanner error={reorderAction.error ?? error} onRetry={() => void reloadPanel()} retrying={loading} />
-      <DataTable<OrderType>
+      <DataTable<OrderType> loadFailed={Boolean(loadError)}
         className="master-data-records"
         h5Summary={["name", "is_active"]}
         columns={arrange(columns.filter((column) => column.key !== "actions" || can("order-type.manage")))}

@@ -157,7 +157,8 @@ describe("TeamsPanel：团队管理", () => {
     vi.mocked(client.api).get.mockRejectedValueOnce(new Error("teams down"));
     renderLight(<TeamsPanel />, { user: "admin" });
 
-    expect(await screen.findByText("团队数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
+    expect(screen.queryByText("团队数据不可用，请点击重新加载")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /新增/ })).toBeDisabled();
   });
   it("已有团队刷新失败时禁止基于旧数据切换状态", async () => {

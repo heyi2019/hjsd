@@ -61,7 +61,7 @@ export function TeamsPanel() {
   ];
   return <Card className="glass" title={<h3 className="ui-card-heading">已配置团队<HelpHint label="团队">维护人员所属团队及其状态。</HelpHint></h3>} extra={createButton}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
-    <DataTable<Team>
+    <DataTable<Team> loadFailed={Boolean(error)}
       h5Summary={["name", "is_active"]}
       className="ui-admin-table settings-summary-records"
       rows={rows}

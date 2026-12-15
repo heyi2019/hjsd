@@ -138,6 +138,6 @@ describe("UsersPanel.deep：写路径与失败分支", () => {
     renderLight(<UsersPanel />, { user: "admin" });
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /新增/ })).toBeDisabled();
-    expect(screen.getByText("用户数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(screen.queryByText("用户数据不可用，请点击重新加载")).not.toBeInTheDocument();
   });
 });

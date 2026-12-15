@@ -216,7 +216,7 @@ export function GameTypeSettingsPanel() {
               新增
             </PermissionButton>
           </PermissionGate>}>
-        <DataTable<GameTypeOption>
+        <DataTable<GameTypeOption> loadFailed={Boolean(loadError)}
           className="master-data-records game-settings-records"
           h5Summary={["name", "sort_order"]}
           size="small"

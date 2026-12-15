@@ -120,7 +120,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         }))} /> : <p className="muted">所选范围暂无已确认人员分润</p>}
       </section> : null}
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
-      <DataTable<CommissionOrderGroup>
+      <DataTable<CommissionOrderGroup> loadFailed={Boolean(error)}
          h5Summary={["order_no", "profit_base", "user_name", "inventory_date", "outbound_date"]}
          h5ExpandRight
          className="ui-datatable--expandable commission-records"

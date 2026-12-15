@@ -444,7 +444,7 @@ describe("AuditPanel：审计记录", () => {
     vi.mocked(auditApi.list).mockRejectedValueOnce(new Error("audit down"));
     renderLight(<AuditPanel />, { user: "admin" });
     expect(await screen.findByText(/audit down/)).toBeInTheDocument();
-    expect(screen.getByText("审计记录加载失败，请重新加载")).toBeInTheDocument();
+    expect(screen.queryByText("审计记录加载失败，请重新加载")).not.toBeInTheDocument();
     expect(screen.queryByText("暂无审计记录")).toBeNull();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("审计经办人")).toBeInTheDocument();
@@ -455,7 +455,7 @@ describe("AuditPanel：审计记录", () => {
     await selectEntityId("1");
     expect(await screen.findByText(/filter down/)).toBeInTheDocument();
     expect(screen.queryByText("审计经办人")).toBeNull();
-    expect(screen.getByText("审计记录加载失败，请重新加载")).toBeInTheDocument();
+    expect(screen.queryByText("审计记录加载失败，请重新加载")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("审计经办人")).toBeInTheDocument();
   });

@@ -15,7 +15,16 @@ import { validCommission } from "./reportValidation";
 import { ReportEmpty, type ReportRange, useReport } from "./shared";
 import "./CommissionRankingReport.css";
 
-function Ranking({ day, range, teamId, teamFilter, clearDay }: { day: string | null; range: ReportRange; teamId: number | null; teamFilter: ReactNode; clearDay: () => void }) {
+type RankingProps = {
+  day: string | null;
+  range: ReportRange;
+  teamId: number | null;
+  teamFilter: ReactNode;
+  clearDay: () => void;
+  clearTeam?: () => void;
+};
+
+function Ranking({ day, range, teamId, teamFilter, clearDay, clearTeam }: RankingProps) {
   const mobile = useH5Viewport();
   const from = day ?? range.params.from;
   const to = day ?? range.params.to;
@@ -76,7 +85,7 @@ function Ranking({ day, range, teamId, teamFilter, clearDay }: { day: string | n
         </li>;
       })}
     </ol> : !error && (mobile ? <p className="muted">{empty}</p> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description={<ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearPerson={personId ? () => setPersonId(0) : undefined} />} />)}
+      description={<ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam} clearPerson={personId ? () => setPersonId(0) : undefined} />} />)}
     {data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
       ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}
   </section>;
@@ -89,10 +98,11 @@ function Ranking({ day, range, teamId, teamFilter, clearDay }: { day: string | n
   </Card>;
 }
 
-export function CommissionRanking({ day, range, teamId, teamFilter, clearDay }: { day: string | null; range: ReportRange; teamId: number | null; teamFilter: ReactNode; clearDay: () => void }) {
+export function CommissionRanking(props: RankingProps) {
+  const { range, teamId, teamFilter } = props;
   const { role, ownerScope } = useSession();
   const canViewAll = role === "admin" || ownerScope === "ALL";
-  if (canViewAll) return <Ranking day={day} range={range} teamId={teamId} teamFilter={teamFilter} clearDay={clearDay} />;
+  if (canViewAll) return <Ranking {...props} />;
   return <ListPanelCard desktopLayout="report" className="commission-ranking-panel" title="分润排行榜" primaryControl={range.picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}>
     <p className="muted">全员分润排行榜仅对有全员数据权限的用户开放。</p>
   </ListPanelCard>;

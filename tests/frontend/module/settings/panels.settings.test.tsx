@@ -219,7 +219,8 @@ describe("PoolsPanel：失败态与空态", () => {
     vi.mocked(poolsApi).list.mockRejectedValueOnce(new Error("pools down"));
     renderLight(<PoolsPanel />, { user: "admin" });
 
-    expect(await screen.findByText("资金账户数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
+    expect(screen.queryByText("资金账户数据不可用，请点击重新加载")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /新增资金账户/ })).toBeDisabled();
   });
 });
@@ -403,7 +404,8 @@ describe("设置面板：游戏类型", () => {
   it("游戏类型加载失败时显示不可用并暂停写入，重试后恢复", async () => {
     vi.mocked(gameTypesApi.list).mockRejectedValueOnce(new Error("游戏类型读取失败"));
     renderLight(<GameTypeSettingsPanel />, { user: "admin" });
-    expect(await screen.findByText("游戏类型数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
+    expect(screen.queryByText("游戏类型数据不可用，请点击重新加载")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增游戏类型" })).toBeDisabled();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("王者荣耀")).toBeInTheDocument();

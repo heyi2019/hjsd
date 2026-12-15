@@ -40,10 +40,11 @@ export function DailyCenter({ range }: { range: ReportRange }) {
       setActiveTab(target);
     }}>{label}</PermissionButton></>,
   } : source;
+  const clearTeam = selectedTeam == null ? undefined : () => setTeamId(null);
   const daily = activeTab === "daily" && <DailyPnl range={mobileRange(dailyRange, "ranking", "分润排行")}
-    teamId={selectedTeam} teamFilter={teamFilter} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
+    teamId={selectedTeam} teamFilter={teamFilter} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
   const ranking = activeTab === "ranking" && <CommissionRanking range={mobileRange(rankingRange, "daily", "返回明细")}
-    teamId={selectedTeam} teamFilter={teamFilter} day={day} clearDay={() => setRankingDay(null)} />;
+    teamId={selectedTeam} teamFilter={teamFilter} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
   return <div className="ui-stack">
     <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
     {mobile ? daily || ranking : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[

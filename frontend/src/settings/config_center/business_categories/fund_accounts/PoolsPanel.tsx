@@ -208,7 +208,7 @@ export function PoolsPanel() {
         }}>新增</PermissionButton>
     </PermissionGate>}>
       <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
-      <DataTable<Pool>
+      <DataTable<Pool> loadFailed={Boolean(loadError)}
         className="master-data-records pool-settings-records"
         h5Summary={["name", "status"]}
         columns={arrange(columns.filter((column) => column.key !== "actions" || can("pool.manage")))}

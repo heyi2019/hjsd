@@ -98,9 +98,7 @@ const READ_ONLY_BUTTONS = new Map([
   ["src/operations/reports/shared.tsx", [
     '<Button type="link" onClick={range.showAll}>查看全部时间</Button>',
     '<Button type="link" onClick={clearPerson}>清空人员筛选</Button>',
-  ]],
-  ["src/settings/audit/AuditPanel.tsx", [
-    '<Button type="link" onClick={() => { setConfigItem(""); setEntityType(""); setEntityId(""); setEntityKeyword(""); setAction(""); setActor(""); setFromDate(""); setToDate(""); setPage(1); }}>清空审计筛选条件</Button>',
+    '<Button type="link" onClick={clearTeam}>清空团队筛选</Button>',
   ]],
   ["src/business/orders/ledger/OrdersLedgerExpandedRow.tsx", [
     '<Button size="small" onClick={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</Button>',

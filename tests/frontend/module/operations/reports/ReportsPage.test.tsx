@@ -99,9 +99,9 @@ vi.mock("@/business/shared/order_detail/OrderDetail", () => ({
 vi.mock("@/shared/ui", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const { LightweightDataTable } = await import("@fixtures/LightweightDataTable");
-  const DataTable = (props: Parameters<typeof LightweightDataTable>[0] & { emptyText?: ReactNode }) => <>
+  const DataTable = (props: Parameters<typeof LightweightDataTable>[0] & { emptyText?: ReactNode; loadFailed?: boolean }) => <>
     <LightweightDataTable {...props} />
-    {!props.loading && props.rows.length === 0 && <div>{props.emptyText ?? "暂无数据"}</div>}
+    {!props.loadFailed && !props.loading && props.rows.length === 0 && <div>{props.emptyText ?? "暂无数据"}</div>}
   </>;
   return { ...actual, DataTable };
 });
@@ -302,7 +302,8 @@ describe("ReportsPage：经营中心报表", () => {
   ] as const)("%s 区分请求失败和空数据", async (_title, Component, apiName, emptyText) => {
     vi.mocked(reportsApi[apiName]).mockRejectedValueOnce(new Error("请求失败"));
     renderLight(<Component range={{ params: {}, picker: null }} />, { user: "admin" });
-    expect(await screen.findByText("报表数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
+    expect(screen.queryByText("报表数据不可用，请点击重新加载")).not.toBeInTheDocument();
     expect(screen.queryByText(emptyText)).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: /重新加载/ }));
     expect(await screen.findByText(emptyText)).toBeInTheDocument();
@@ -324,6 +325,44 @@ describe("ReportsPage：经营中心报表", () => {
     expect(await screen.findByText(emptyText)).toBeVisible();
   });
 
+  it("每日经营清空团队筛选保留统计期间", async () => {
+    const clearTeam = vi.fn();
+    const showAll = vi.fn();
+    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [] });
+    renderLight(<DailyPnl range={{ params: currentReportPeriod(), picker: null, showAll }}
+      teamId={2} teamFilter={null} onClearTeam={clearTeam} onSelectDay={vi.fn()} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "清空团队筛选" }));
+    expect(clearTeam).toHaveBeenCalledTimes(1);
+    expect(showAll).not.toHaveBeenCalled();
+  });
+
+  it("每日经营相同失败只显示一次且一键重试明细和趋势", async () => {
+    const query = vi.mocked(reportsApi.dailyPnl).mockRejectedValue(new Error("经营读取失败"));
+    renderLight(<DailyPnl range={{ params: {}, picker: null }} teamId={null} teamFilter={null} onSelectDay={vi.fn()} />, { user: "admin" });
+    const retry = await screen.findByRole("button", { name: "重新加载明细和趋势" });
+    expect(screen.getAllByText("经营读取失败")).toHaveLength(1);
+    expect(query).toHaveBeenCalledTimes(2);
+    query.mockResolvedValue({ items: [] });
+    await ui.click(retry);
+    expect(await screen.findByText("所选区间无经营数据")).toBeVisible();
+    await waitFor(() => expect(query).toHaveBeenCalledTimes(4));
+    expect(screen.queryByText("经营读取失败")).toBeNull();
+  });
+
+  it("每日经营趋势失败只重试趋势", async () => {
+    const query = vi.mocked(reportsApi.dailyPnl).mockImplementation(async params => {
+      if (params?.from) throw new Error("趋势失败");
+      return { items: [] };
+    });
+    renderLight(<DailyPnl range={{ params: {}, picker: null }} teamId={null} teamFilter={null} onSelectDay={vi.fn()} />, { user: "admin" });
+    const retry = await screen.findByRole("button", { name: "重新加载趋势" });
+    expect(await screen.findByText("所选区间无经营数据")).toBeVisible();
+    query.mockResolvedValue({ items: [] });
+    await ui.click(retry);
+    await waitFor(() => expect(query).toHaveBeenCalledTimes(3));
+    expect(query.mock.lastCall?.[0]?.from).toBeTruthy();
+  });
+
   it("每日经营重试后可区分明细缺失和当天无记录", async () => {
     let detailRequests = 0;
     vi.mocked(reportsApi.dailyPnl).mockImplementation(async params => {
@@ -332,8 +371,8 @@ describe("ReportsPage：经营中心报表", () => {
     });
     renderLight(<DailyPnl range={{ params: {}, picker: null }} teamId={null} teamFilter={null} onSelectDay={vi.fn()} />, { user: "admin" });
     expect(await screen.findByText("报表数据不完整，请重新加载")).toBeVisible();
-    expect(screen.getByText("每日经营数据不可用，请重新加载")).toBeVisible();
-    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(screen.queryByText("每日经营数据不可用，请重新加载")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "重新加载明细" }));
     expect(await screen.findByText("所选区间无经营数据")).toBeVisible();
     expect(detailRequests).toBe(2);
   });
@@ -356,7 +395,7 @@ describe("ReportsPage：经营中心报表", () => {
     await act(async () => fail(new Error("分润加载失败")));
     await screen.findByText(/分润加载失败/);
     expect(orderCount).toHaveTextContent("-");
-    expect(screen.getByText("分润数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(screen.queryByText("分润数据不可用，请点击重新加载")).not.toBeInTheDocument();
   });
 
   it("数据中心加载中不显示数据不可用，失败后才显示不可用", async () => {

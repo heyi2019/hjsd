@@ -21,6 +21,7 @@ export function ErrorBanner(props: {
   error?: NormalizedError | null;
   onRetry?: () => void;
   retrying?: boolean;
+  retryText?: string;
 }) {
   const ref = useModalErrorScroll(props.error);
   const message = props.error?.message;
@@ -50,7 +51,7 @@ export function ErrorBanner(props: {
       action={
         canRetry ? (
           <Button type="link" size="small" loading={props.retrying} onClick={props.onRetry}>
-            重新加载
+            {props.retryText ?? "重新加载"}
           </Button>
         ) : undefined
       }

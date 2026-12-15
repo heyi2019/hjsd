@@ -154,7 +154,7 @@ export function UsersPanel() {
     ]} />}
     <Card className="glass" title={<h3 className="ui-card-heading">已配置人员</h3>} extra={createButton}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
-    <DataTable<User>
+    <DataTable<User> loadFailed={Boolean(loadError)}
       h5Summary={["display_name", "username", "role"]}
       className="ui-admin-table settings-summary-records"
       rows={rows}

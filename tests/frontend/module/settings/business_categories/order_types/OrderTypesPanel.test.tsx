@@ -102,7 +102,7 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     vi.mocked(orderTypesApi.list).mockRejectedValue(new Error("types down"));
     renderLight(<OrderTypesPanel />, { user: "admin" });
     expect(await screen.findByText(/types down/)).toBeInTheDocument();
-    expect(screen.getByText("业务类型数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(screen.queryByText("业务类型数据不可用，请点击重新加载")).not.toBeInTheDocument();
   });
 
   it("停用：二次确认后调用 setActive(false) 并刷新列表", async () => {

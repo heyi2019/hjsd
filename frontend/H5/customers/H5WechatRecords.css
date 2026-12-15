@@ -76,13 +76,7 @@
     & > .ant-space-item:has([aria-label="搜索会话"]) { grid-column: 1 / -1; }
     & > .ant-space-item:has([aria-label="搜索聊天内容"]) + .ant-space-item {
       grid-column: 2 / -1;
-      & .ant-btn {
-        width: 100%;
-        color: var(--color-primary-text);
-        border-color: transparent;
-        background: var(--h5-accent-soft);
-        font-weight: 600;
-      }
+      & .ant-btn { width: 100%; }
     }
     & .ant-select { width: 100%; }
   }

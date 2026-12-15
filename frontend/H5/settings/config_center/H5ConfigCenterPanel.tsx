@@ -1,5 +1,4 @@
-import { SearchOutlined } from "@ant-design/icons";
-import { Input } from "antd";
+import { SearchField } from "@/shared/ui/SearchInput";
 import { useState } from "react";
 import { StatusTag } from "@/shared/ui";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -62,7 +61,7 @@ export function H5ConfigCenterPanel() {
   if (!slug) {
     return (
       <H5DrilldownPage title="配置中心" parent="/settings" parentLabel="设置">
-        <Input allowClear prefix={<SearchOutlined aria-hidden />} aria-label="搜索配置" placeholder="搜索配置名称或用途" value={query} onChange={event => setQuery(event.target.value)} />
+        <SearchField aria-label="搜索配置" placeholder="搜索配置名称或用途" value={query} onChange={event => setQuery(event.target.value)} />
         {!matches.length && <span role="status">未找到匹配的配置</span>}
         <nav className="h5-page-menu" aria-label="配置分组">
           {query.trim() ? matches.flatMap(group => group.items.map(item => (

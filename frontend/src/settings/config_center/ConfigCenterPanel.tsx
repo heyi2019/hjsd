@@ -1,5 +1,5 @@
-import { SearchOutlined, FormOutlined, AppstoreOutlined, SafetyCertificateOutlined, OrderedListOutlined, SettingOutlined } from "@ant-design/icons";
-import { Input } from "antd";
+import { FormOutlined, AppstoreOutlined, SafetyCertificateOutlined, OrderedListOutlined, SettingOutlined } from "@ant-design/icons";
+import { SearchField } from "@/shared/ui/SearchInput";
 import { StatusTag } from "@/shared/ui";
 import { useSession } from "../../shared/state/session";
 import { useState } from "react";
@@ -34,7 +34,7 @@ export function ConfigCenterPanel() {
       <nav className="config-center__nav" aria-label="配置中心导航">
         <div className="config-center__header">
           <h2 className="ui-card-heading">配置中心</h2>
-          <Input allowClear prefix={<SearchOutlined aria-hidden />} aria-label="搜索配置" placeholder="搜索配置名称或用途"
+          <SearchField aria-label="搜索配置" placeholder="搜索配置名称或用途"
             value={query} onChange={event => setQuery(event.target.value)} />
         </div>
         {!matches.length && <span role="status">未找到匹配的配置</span>}

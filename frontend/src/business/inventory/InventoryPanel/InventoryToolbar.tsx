@@ -54,14 +54,12 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
   const employeeNames = indexEmployeeNames(employees);
   const search = (
     <SearchInput
-      allowClear
-      searchButtonLabel="搜索库存账号"
-      onSearch={(_value, _event, info) => { if (info?.source !== "clear") list.submitSearch(); }}
+      onSearch={() => list.submitSearch()}
       value={keyword}
       placeholder={mobile ? "搜账号、产品或单号" : "搜索账号 / 产品 / 游戏类型"}
       title="支持搜索账号、产品、游戏类型、区服、成本、订单号或库存编号"
       aria-label="搜索库存账号"
-      className="ui-ledger-search ui-filter-search"
+      className="ui-ledger-search"
       onChange={(event) => { list.setKeyword(event.target.value); setPage(1); }}
     />
   );

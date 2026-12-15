@@ -809,6 +809,34 @@ test.describe("UI visual baseline", () => {
       }
     });
 
+    test("手机深浅色下窄屏搜索可清空，筛选按钮不挤出屏幕", async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 720 });
+      await page.goto("/#/settings/config-center");
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
+        await page.goto("/#/settings/config-center");
+        await page.reload();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const field = page.getByRole("textbox", { name: "搜索配置" });
+        await field.fill("无匹配配置-000");
+        await expect(page.getByText("未找到匹配的配置")).toBeVisible();
+        const box = page.locator(".ui-search-field").filter({ has: field });
+        await expect(box).toHaveCSS("height", "36px");
+        await box.locator(".ant-input-clear-icon").tap();
+        await expect(field).toHaveValue("");
+        await expect(page.getByRole("link", { name: "工作台与偏好" })).toBeVisible();
+
+        await page.goto("/#/business/inventory");
+        const query = page.locator(".ui-h5-list-query:visible");
+        const search = query.getByRole("searchbox", { name: "搜索库存账号" });
+        await search.fill("HS0001");
+        await expect(query.getByRole("button", { name: /^筛选/ })).toBeInViewport({ ratio: 0.99 });
+        await expect.poll(() => query.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await query.locator(".ant-input-clear-icon").tap();
+        await expect(search).toHaveValue("");
+      }
+    });
+
     test("库存和订单统计在列表卡内排在筛选之后、数据之前，台账、分期和客户列表可以收起筛选并保留时序选择", async ({ page }) => {
       const business = page.locator(".orders-page");
       for (const [entry, tab, belowStats, action, exportLabel] of [
@@ -830,6 +858,11 @@ test.describe("UI visual baseline", () => {
         for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
           await page.setViewportSize(viewport);
           if (tab !== "分期与回款") {
+            const query = panel.locator(".ui-h5-list-query");
+            await expect(query.locator(".ant-input-affix-wrapper")).toHaveCSS("height", "36px");
+            await expect(query.locator(".ant-input-search-button")).toHaveCSS("height", "36px");
+            await expect(filters).toHaveCSS("height", "36px");
+            await expect.poll(() => query.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
             await expect(head.locator(".ant-card-head-title")).toHaveText(tab);
             await expect(head).toHaveCSS("border-bottom-width", "1px");
             await expect(head).toHaveCSS("border-bottom-style", "solid");

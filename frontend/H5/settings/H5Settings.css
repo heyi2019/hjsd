@@ -159,17 +159,6 @@
   & > .ant-card-body { padding: var(--space-3) 0 0 !important; }
 }
 
-.h5-settings .h5-drilldown-page > .ant-input-affix-wrapper {
-  min-height: var(--ui-control-height);
-  border-color: var(--h5-line);
-  background: var(--color-antd-bg-container);
-}
-.h5-settings .h5-drilldown-page > .ant-input-affix-wrapper:focus-within { border-color: var(--color-primary); }
-.h5-settings .h5-drilldown-page > .ant-input-affix-wrapper .ant-input-prefix {
-  color: var(--color-text-secondary);
-  margin-inline-end: var(--space-2);
-}
-
 .h5-settings .organization-create-editor {
   scroll-margin-block-start: calc(env(safe-area-inset-top) + var(--sz-48) + var(--space-2));
 }

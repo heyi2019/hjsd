@@ -15,7 +15,7 @@ export function CustomerListSearch({ setSearchInput, setKeyword, setPage, ...pro
     setKeyword(value);
     setPage(1);
   }
-  return <SearchInput className="ui-filter-search" {...props} placeholder={mobile ? props["aria-label"] : props.placeholder} onSearch={search}
+  return <SearchInput {...props} placeholder={mobile ? props["aria-label"] : props.placeholder} onSearch={search}
     onChange={({ target }) => {
       setSearchInput(target.value);
       if (!target.value) search("");

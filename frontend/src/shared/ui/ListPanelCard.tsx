@@ -17,6 +17,18 @@ type ToolbarProps = {
   exportAction?: ReactNode;
 };
 
+export function ListFilterToggle({ expanded, panelId, onToggle, children }: {
+  expanded: boolean;
+  panelId: string;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return <Button className="ui-filter-toggle" icon={<FilterOutlined aria-hidden />}
+    aria-expanded={expanded} aria-controls={expanded ? panelId : undefined} onClick={onToggle}>
+    {children}
+  </Button>;
+}
+
 export function ListFilterBar({ primaryControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, mobile, expanded, onToggle }: ToolbarProps & {
   mobile: boolean;
   expanded: boolean;
@@ -38,9 +50,9 @@ export function ListFilterBar({ primaryControl, filters, shortcuts, sortAction, 
   return <>
     <div className="ui-h5-list-query">
       {primaryControl}
-      <Button icon={<FilterOutlined aria-hidden />} aria-expanded={expanded} aria-controls={expanded ? filterId : undefined} onClick={onToggle}>
+      <ListFilterToggle expanded={expanded} panelId={filterId} onToggle={onToggle}>
         {activeFilterCount ? `筛选 · ${activeFilterCount}` : "筛选"}
-      </Button>
+      </ListFilterToggle>
     </div>
     {expanded && bar}
   </>;

@@ -1,6 +1,6 @@
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { useTrainingPagination } from "./useTrainingPagination";
-import { SearchOutlined } from "@ant-design/icons";
+import { SearchField } from "@/shared/ui/SearchInput";
 import "./AiTrainingPanel.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DesktopToolbar } from "@/shared/ui/DesktopToolbar";
@@ -8,7 +8,7 @@ import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { useCallback, useRef, useState } from "react";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { TrainingLearningLibrary } from "./TrainingLearningLibrary";
-import { Card, Empty, Input, Space, Tabs, Typography } from "antd";
+import { Card, Empty, Space, Tabs, Typography } from "antd";
 import { aiTrainingApi, type TrainingFeature, type TrainingLibrary as LibraryData, type TrainingSample, type TrainingStats } from "@/shared/api/aiTraining.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
@@ -108,8 +108,8 @@ function SampleList({ feature, resource, records }: {
       onChange={value => { setGame(value); setPage(1); }}
       options={[{ label: "全部游戏", value: -1 }, { label: "通用", value: 0 }, ...games.data.map(g => ({ value: g.id, label: g.name }))]} />
   </>;
-  const search = <Input prefix={mobile ? undefined : <SearchOutlined aria-hidden />} className={mobile ? undefined : "ui-filter-search"}
-    aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked} allowClear
+  const search = <SearchField className={mobile ? undefined : "ui-filter-search"}
+    aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked}
     onChange={e => { setQuery(e.target.value); setPage(1); }} />;
   return <Card className="glass" title={<h3 className="ui-card-heading">{featureNames[feature]}{records ?? "专项样本"}</h3>}
     extra={<Space wrap>

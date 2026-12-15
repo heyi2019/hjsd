@@ -21,6 +21,8 @@ import { StatCard, StatRow } from "@/shared/ui/StatCard";
 import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { BusinessActionModal } from "@/shared/ui/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
+import { SearchInput } from "@/shared/ui/SearchInput";
+import { ListFilterBar } from "@/shared/ui/ListPanelCard";
 import { H5Actions, H5ActionMenu } from "@h5/shared/ui/H5Actions";
 import { Select } from "@/shared/ui/Select";
 import { dateValueFromEvent, dateValueProps } from "@/shared/ui/DateField";
@@ -503,5 +505,33 @@ describe("H5Actions", () => {
     await ui.click(screen.getByRole("button", { name: "移除" }));
     await ui.click(await screen.findByRole("button", { name: "取消" }));
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe("列表搜索与筛选", () => {
+  it("回车与按钮提交当前关键词，清空只更新输入而不重复提交", async () => {
+    const submit = vi.fn();
+    const change = vi.fn();
+    const { container } = renderLight(<SearchInput aria-label="查找订单" searchButtonLabel="执行查询"
+      onChange={event => change(event.target.value)} onSearch={submit} />);
+    await ui.type(screen.getByRole("searchbox"), "HS0010{Enter}");
+    await ui.click(screen.getByRole("button", { name: "执行查询" }));
+    expect(submit.mock.calls.map(([value]) => value)).toEqual(["HS0010", "HS0010"]);
+    await ui.click(container.querySelector(".ant-input-clear-icon")!);
+    expect(change).toHaveBeenLastCalledWith("");
+    expect(submit).toHaveBeenCalledTimes(2);
+  });
+
+  it("手机筛选初始收起，展开按钮关联对应面板并显示条件数", async () => {
+    const onToggle = vi.fn();
+    const props = { mobile: true, filters: <span>订单状态</span>, activeFilterCount: 2, onToggle };
+    const { rerender } = renderLight(<ListFilterBar {...props} expanded={false} />);
+    const button = screen.getByRole("button", { name: "筛选 · 2", expanded: false });
+    expect(screen.queryByText("订单状态")).toBeNull();
+    await ui.click(button);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    rerender(<ListFilterBar {...props} expanded />);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(button.getAttribute("aria-controls")!)).toContainElement(screen.getByText("订单状态"));
   });
 });

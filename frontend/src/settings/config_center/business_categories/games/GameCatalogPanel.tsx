@@ -1,7 +1,8 @@
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import type { ColumnsType } from "antd/es/table";
-import { EllipsisOutlined, SearchOutlined, ReadOutlined } from "@ant-design/icons";
+import { SearchField } from "@/shared/ui/SearchInput";
+import { EllipsisOutlined, ReadOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -175,7 +176,8 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   </>;
   const hint = kind === "term" ? "行业术语仅在本游戏生效。多个别名可用逗号分隔，英雄、皮肤和道具的简称请在对应分类维护。"
     : `停用游戏或英雄后，所属资料暂停用于 AI。保存资料后可添加参考图${canPrioritize ? "，并设置皮肤品质和展示优先级" : ""}。`;
-  const search = <Input className={mobile ? undefined : "ui-filter-search"} prefix={<SearchOutlined aria-hidden />} allowClear title={kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级"} placeholder={kind === "term" ? "搜索标准词或别名" : mobile ? "搜名称、简称或属性" : "搜名称、简称、英雄或属性"}
+  const searchTitle = kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级";
+  const search = <SearchField className={mobile ? undefined : "ui-filter-search"} aria-label={searchTitle} title={searchTitle} placeholder={kind === "term" ? "搜索标准词或别名" : mobile ? "搜名称、简称或属性" : "搜名称、简称、英雄或属性"}
         value={query} onChange={e => setQuery(e.target.value)} />;
   return <Drawer extra={mobile && !priority && !imageRow && !suggest && (
     <PermissionButton permission="order-type.manage" type="text" disabled={saving} aria-expanded={transferOpen}

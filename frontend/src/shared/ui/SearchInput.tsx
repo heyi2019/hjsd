@@ -7,7 +7,17 @@ type SearchInputProps = ComponentProps<typeof Input.Search> & {
   searchButtonLabel?: string;
 };
 
-/** 工具栏搜索框：统一搜索按钮名称与图标，搜索时机由调用方决定。 */
-export function SearchInput({ searchButtonLabel, enterButton, allowClear = true, ...props }: SearchInputProps) {
-  return <Input.Search {...props} allowClear={allowClear} enterButton={enterButton ?? <span aria-label={searchButtonLabel ?? props["aria-label"]}><SearchOutlined /></span>} />;
+/** 独立提交按钮。清空已触发 onChange，避免再提交一次旧草稿。 */
+export function SearchInput({ searchButtonLabel, enterButton, allowClear = true, className, onSearch, ...props }: SearchInputProps) {
+  return <Input.Search {...props} className={className ? `ui-filter-search ${className}` : "ui-filter-search"}
+    allowClear={allowClear} onSearch={(value, event, info) => {
+      if (info?.source !== "clear") onSearch?.(value, event, info);
+    }}
+    enterButton={enterButton ?? <span aria-label={searchButtonLabel ?? props["aria-label"]}><SearchOutlined /></span>} />;
+}
+
+/** 即时过滤或多个输入框共用一次提交，查询时机由页面控制。 */
+export function SearchField({ className, ...props }: ComponentProps<typeof Input> & { "aria-label": string }) {
+  return <Input allowClear prefix={<SearchOutlined aria-hidden />} {...props}
+    className={className ? `ui-search-field ${className}` : "ui-search-field"} />;
 }

@@ -85,6 +85,7 @@ export function ReconciliationTab({ ctrl, active }: { active: boolean; ctrl: Pic
       ]} />} title="资金对账" showH5Title createAction={<PermissionButton permission="deposit.post" type="primary" disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>新增对账</PermissionButton>}>
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
       <DataTable<Reconciliation>
+        loadFailed={Boolean(reconciliationsError)}
         h5Summary={["pool", "status", "difference", "reconciled_on"]}
         columns={arrangeReconciliationColumns(reconciliationColumns).filter((column) => column.key !== "actions" || can("deposit.post"))}
         rows={reconciliationUnavailable ? [] : reconciliations}

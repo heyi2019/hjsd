@@ -2,11 +2,6 @@
   align-items: center;
 }
 
-.inventory-query-empty {
-  display: grid;
-  justify-items: center;
-}
-
 .inventory-filter-summary {
   display: flex;
   align-items: center;

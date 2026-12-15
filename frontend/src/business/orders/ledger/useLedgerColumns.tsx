@@ -5,7 +5,8 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { Order } from "../../../shared/api/types/orders";
 import { formatDateTimeMinute, money } from "../../../shared/lib/format";
 import { StatusTag } from "../../../shared/ui";
-import { renderLedgerRowActions, type LedgerActionContext } from "./OrdersLedgerRowActions";
+import { actionColumnWidth } from "../../../shared/lib/actionColumnWidth";
+import { hasLedgerPrimary, renderLedgerRowActions, type LedgerActionContext } from "./OrdersLedgerRowActions";
 import { inventoryTypeOfOrder } from "../../inventory/InventoryPanel/types";
 import { ACCOUNT_STATUS_LABEL, BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL } from "../../../shared/lib/labels";
 import { ALLOCATION_STATUS_LABEL, formatOrderAmount, getLedgerProfit } from "../helpers";
@@ -18,7 +19,7 @@ import { OrderPartyLink } from "./OrderPartyLink";
  * 库存与订单字段按台账配置显示；桌面表格、手机摘要和详情使用同一组可见列。
  * 弹窗动作由调用方传入，本模块负责列展示与点击转发。
  */
-export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () => Promise<void>) {
+export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () => Promise<void>, orders: Order[]) {
   const { can } = useSession();
   const { gameLabel } = useGameReferences();
   const mobile = useH5Viewport();
@@ -45,7 +46,9 @@ export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () 
       key: "actions",
       className: "ledger-actions-cell",
       align: "center",
-      width: "var(--ledger-actions-width, 178px)",
+      width: mobile ? 178 : actionColumnWidth(orders, order => [
+        hasLedgerPrimary(order, can) && 88, 49,
+      ], { gap: 4, padding: 4 }),
       ellipsis: true,
       render: (_, order) => renderLedgerRowActions(order, actions, can, mobile),
     },

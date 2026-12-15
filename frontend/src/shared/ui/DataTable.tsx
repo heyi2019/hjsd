@@ -32,6 +32,8 @@ export function DataTable<T>(props: {
   h5ExpandRight?: boolean;
   rows: T[];
   loading?: boolean;
+  /** 外部已有重试提示时，桌面端不再渲染失败的空表。 */
+  loadFailed?: boolean;
   /** 首次加载或空列表刷新时保留表头，在表格内容区显示加载状态。 */
   showHeaderWhileLoading?: boolean;
   page: number;
@@ -128,6 +130,7 @@ export function DataTable<T>(props: {
       loadingContent={mobile ? <Spin /> : <div className="ui-table-skeleton" aria-hidden="true"><span /><span /><span /></div>}
       emptyText={<>{!mobile && <InboxOutlined aria-hidden className="ui-table-empty-icon" />}{emptyContent}</>} />
   );
+  if (!mobile && props.loadFailed && !loading && !displayedRows.length) return null;
   if (noColumns || (initialLoading && !showHeaderWhileLoading)) return tableState;
   const defaultPagination = controlled
     ? {

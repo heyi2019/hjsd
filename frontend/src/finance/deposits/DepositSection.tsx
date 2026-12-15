@@ -11,6 +11,7 @@ import { useListViewColumns } from "../../shared/lib/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Deposit } from "../../shared/api/types/finance";
 import { PartyLinkModal } from "../../shared/forms/party-input/PartyLinkModal";
+import { actionColumnWidth } from "../../shared/lib/actionColumnWidth";
 import { depositsApi } from "../../shared/api/deposits.api";
 
 const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失", CANCEL: "取消" } as const;
@@ -21,6 +22,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
   const [linkTarget, setLinkTarget] = useState<number | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const { can } = useSession();
+  const mobile = useH5Viewport();
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
   const { arrange: arrangeDepositColumns } = useListViewColumns("DEPOSITS");
   const depositColumns: ColumnsType<Deposit> = [
@@ -50,10 +52,12 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     },
     {
       title: "操作",
-      width: 360,
+      width: mobile ? 360 : actionColumnWidth(deposits, row => [
+        row.counterparty_id == null && 58, 44, 44, 72,
+      ]),
       key: "actions",
       render: (_v, row) => (
-        <Space size={2}>
+        <Space size={mobile ? 2 : 8} wrap>
           {row.counterparty_id == null && <PermissionButton permission="deposit.post" size="small" onClick={() => setLinkTarget(row.id)}>补关联</PermissionButton>}
           <PermissionButton
             permission="deposit.post"
@@ -83,7 +87,6 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
       ),
     },
   ];
-  const mobile = useH5Viewport();
   const totals = depositsUnavailable ? undefined : ctrl.depositTotals;
   return (
     <><ListPanelCard desktopLayout="summary" stats={!mobile && <StatRow illustrations={[["shield", "blue"], ["wallet", "purple"], ["coins", "green"], ["pie", "orange"]]} items={[
@@ -102,6 +105,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
     >
       <ErrorBanner error={depositsError} onRetry={() => void reloadDeposits()} retrying={depositsLoading} />
       <DataTable<Deposit>
+        loadFailed={Boolean(depositsError)}
         className="finance-deposit-records"
         h5Summary={["ledger_type", "status", "counterparty", "customer", "remaining"]}
         columns={arrangeDepositColumns(depositColumns).filter((column) => column.key !== "actions" || can("deposit.post"))}

@@ -145,6 +145,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           onReload={() => load()}
           onOpen={(row) => openH5(partyDetailPath("customer", row.id, true))} /> : (
         <DataTable<Customer>
+          loadFailed={Boolean(error)}
           h5Summary={["display_name", "status", "customer_no", "created_at", "list_profit", "actions"]}
           columns={arrangeColumns(columns)}
           rows={error ? [] : rows ?? []}

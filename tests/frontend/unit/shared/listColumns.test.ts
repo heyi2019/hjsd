@@ -2,6 +2,7 @@
 /** applyColumnConfig：按列表列配置过滤 + 排序的纯函数。
  *  口径：无配置原样返回；未知列视为可见并排末尾；隐藏列剔除。 */
 import { describe, expect, it } from "vitest";
+import { actionColumnWidth } from "@/shared/lib/actionColumnWidth";
 import { applyColumnConfig, columnKey, formatCustomValue, readCustomValue } from "@/shared/lib/listColumns";
 import type { ListScopeConfig } from "@/shared/api/types/forms";
 
@@ -13,6 +14,18 @@ const config: ListScopeConfig = {
     { key: "order_no", label: "订单号", locked: true, is_visible: true, sort_order: 10 },
   ],
 };
+
+it("操作列按最宽按钮组合预留空间，后台列宽、固定和隐藏设置优先", () => {
+  const width = actionColumnWidth([false, true], extra => [extra && 58, 44, 44, 72]);
+  expect(width).toBe(278);
+  expect(actionColumnWidth([false], extra => [extra && 58, 44, 44, 72])).toBe(212);
+  expect(actionColumnWidth([false], primary => [primary && 88, 49], { gap: 4, padding: 4 })).toBe(80);
+  const actions = { key: "actions", label: "操作", locked: false, is_visible: true, sort_order: 1, fixed: "left" as const };
+  const view = { widths: { actions: 124 }, keywords: [], marks: {} };
+  const source = [{ key: "actions", width }];
+  expect(applyColumnConfig(source, { ...config, columns: [actions], view })[0]).toMatchObject({ width: 124, fixed: "left" });
+  expect(applyColumnConfig(source, { ...config, columns: [{ ...actions, is_visible: false }], view })).toEqual([]);
+});
 
 it("列宽与阈值标记保留原单元格属性，空值不参与数字比较", () => {
   const [column] = applyColumnConfig([{ dataIndex: "order_no", width: 80,

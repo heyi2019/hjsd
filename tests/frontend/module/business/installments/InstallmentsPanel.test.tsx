@@ -314,7 +314,7 @@ describe("InstallmentsPanel：分期合约", () => {
     await userEvent.click(screen.getByRole("button", { name: "最旧在前" }));
     expect(await screen.findByText(/列表请求失败/)).toBeVisible();
     expect(screen.queryByText("HS0001-INS01")).not.toBeInTheDocument();
-    expect(screen.getByText("分期合约数据不可用，请点击重新加载")).toBeVisible();
+    expect(screen.queryByText("分期合约数据不可用，请点击重新加载")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("HS0001-INS01")).toBeVisible();
     expect(screen.queryByText("分期合约数据不可用，请点击重新加载")).not.toBeInTheDocument();

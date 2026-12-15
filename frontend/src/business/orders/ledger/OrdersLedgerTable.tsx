@@ -1,5 +1,5 @@
+import { FilteredListEmpty } from "../../../shared/ui/FilteredListEmpty";
 import type { ColumnsType } from "antd/es/table";
-import { Button } from "antd";
 import type { ReactNode } from "react";
 import type { Order } from "../../../shared/api/types/orders";
 import { DataTable } from "../../../shared/ui";
@@ -38,14 +38,13 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
       pageSize={pageSize}
       total={pageTotal}
       controlledPaging
-      emptyText={list.loadError ? "订单数据不可用，请点击重新加载" : filtered ? <div>
-        <div>没有符合条件的订单，请调整搜索或筛选条件</div>
-        <Button type="link" onClick={() => {
+      loadFailed={Boolean(list.loadError)}
+      emptyText={filtered ? <FilteredListEmpty
+        subject="订单" clearLabel="清空订单筛选条件" onClear={() => {
           list.setKeyword(""); list.setDateRange(null); list.setOrderStatusFilter("all"); list.setOrderTypeFilter("all");
           list.setBusinessModeFilter("all"); list.setGameTypeFilter("all"); list.setAllocationStatus("all");
           list.setInventoryStatusFilter("all"); list.setInventoryOperatorIds([]); list.setSaleOperatorIds([]); list.setMineOrders(false); setPage(1);
-        }}>清空订单筛选条件</Button>
-      </div> : "暂无业务订单"}
+        }} /> : "暂无业务订单"}
       pagination={list.loadError ? false : undefined}
       className="ui-datatable--expandable inventory-table orders-ledger"
       expandable={{

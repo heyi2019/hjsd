@@ -101,7 +101,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(screen.getByRole("button", { name: "最旧在前" }));
     expect(await screen.findByText(/库存筛选失败/)).toBeVisible();
     expect(screen.queryByText("acc-1")).not.toBeInTheDocument();
-    expect(screen.getByText("库存数据不可用，请点击重新加载")).toBeVisible();
+    expect(screen.queryByText("库存数据不可用，请点击重新加载")).not.toBeInTheDocument();
     expect(screen.getByText("在库账号").closest(".ui-stat")).toHaveTextContent("—");
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("acc-1")).toBeVisible();

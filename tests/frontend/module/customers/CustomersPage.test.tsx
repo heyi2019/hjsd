@@ -326,7 +326,7 @@ describe("CustomersPage：客户档案", () => {
     await user.click(screen.getByRole("button", { name: "上期" }));
     expect(await screen.findByText(/客户筛选失败/)).toBeVisible();
     expect(screen.queryByText("CUS-0001")).toBeNull();
-    expect(screen.getByText("客户数据不可用，请点击重新加载")).toBeVisible();
+    expect(screen.queryByText("客户数据不可用，请点击重新加载")).not.toBeInTheDocument();
     expect(screen.getByText("客户总数").closest(".ui-stat")).toHaveTextContent("不可用");
     expect(periodStat()).toHaveTextContent("不可用");
     await user.click(screen.getByRole("button", { name: "重新加载" }));
@@ -587,7 +587,8 @@ describe("CustomersPage：客户档案", () => {
     vi.mocked(customerRows).mockRejectedValueOnce({ isAxiosError: true, message: "customers down" });
     renderLight(<CustomersPage />, { user: "admin" });
 
-    expect(await screen.findByText("客户数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
+    expect(screen.queryByText("客户数据不可用，请点击重新加载")).not.toBeInTheDocument();
     const stats = document.querySelector(".ui-stat-row") as HTMLElement;
     expect(within(stats).getAllByText("不可用")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "导出客户数据" })).toBeDisabled();

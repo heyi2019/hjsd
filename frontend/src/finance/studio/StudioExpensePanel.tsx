@@ -1,3 +1,4 @@
+import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
@@ -161,10 +162,9 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           pageSize={pageSize}
           total={flowCount}
           controlledPaging
-          emptyText={error ? "工作室收支数据不可用，请点击重新加载" : category || periodState.period ? <div>
-            <span role="status">没有符合条件的工作室收支，请调整筛选条件</span>
-            <div><button type="button" className="ui-period-shortcut" onClick={() => { setCategory(undefined); periodState.useAllPeriods(); }}>清空工作室筛选条件</button></div>
-          </div> : "暂无工作室收支"}
+          loadFailed={Boolean(error)}
+          emptyText={error ? "工作室收支数据不可用，请点击重新加载" : category || periodState.period ? <FilteredListEmpty compact={mobile}
+            subject="工作室收支" clearLabel="清空工作室筛选条件" onClear={() => { setCategory(undefined); periodState.useAllPeriods(); }} /> : "暂无工作室收支"}
           loading={loading}
           pagination={error ? false : undefined}
           onPageChange={onPageChange}

@@ -21,6 +21,7 @@ import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { compareMoney, hundredths } from "../../shared/lib/money";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
+import { actionColumnWidth } from "../../shared/lib/actionColumnWidth";
 import { StatRow, StatusTag, DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -206,7 +207,14 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const periodLocked = Boolean(action) || write.pending;
   const { can } = useSession();
   const mobile = useH5Viewport();
-  const showActions = mobile || can("payroll.manage") || can("payroll.pay");
+  const canManage = can("payroll.manage");
+  const canPay = can("payroll.pay");
+  const showActions = mobile || canManage || canPay;
+  const payable = (row: PayrollDisplayRow) => Number(row.payable) > 0 && Number(row.remaining) > 0;
+  const canSettleRow = (row: PayrollDisplayRow) => !row.placeholder && !row.locked_at && Number(row.payable) === 0;
+  const actionWidth = mobile ? 250 : actionColumnWidth(displayRows, row => [
+    canManage && !row.locked_at && 76, canPay && payable(row) && 72, canManage && canSettleRow(row) && 72,
+  ]);
   const desktopPayment = !mobile && action === "payment";
   const { arrange, view: listView } = useListViewColumns("PAYROLL", !mobile);
   const moneyCell = { align: "right" as const, render: (value: string) => <MoneyText value={value} /> };
@@ -227,10 +235,10 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         : value === "PAID" ? "success" : value === "PARTIAL" || value === "UNPAID" ? "processing" : "default";
       return <StatusTag status={value} color={color} label={label} />;
     } },
-    { title: "操作", key: "actions", fixed: mobile ? "right" : undefined, width: 250, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap>
+    { title: "操作", key: "actions", fixed: mobile ? "right" : undefined, width: actionWidth, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap size={8}>
       {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
-      {Number(row.payable) > 0 && Number(row.remaining) > 0 && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean(row.pending_orders.length || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
-      {!row.placeholder && !row.locked_at && Number(row.payable) === 0 && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked || Boolean(row.pending_orders.length || unknownOrders.length)} onClick={() => void execute(() => payrollApi.settle(month, row.user_id))} loading={write.pending}>确认结算</PermissionButton>}
+      {payable(row) && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean(row.pending_orders.length || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
+      {canSettleRow(row) && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked || Boolean(row.pending_orders.length || unknownOrders.length)} onClick={() => void execute(() => payrollApi.settle(month, row.user_id))} loading={write.pending}>确认结算</PermissionButton>}
     </Space> },
   ];
 

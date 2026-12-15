@@ -398,7 +398,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(await screen.findByText(/筛选读取失败/)).toBeVisible();
     expect(screen.queryByText("CF-001")).toBeNull();
     expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
-    expect(screen.getByText("工作室收支数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(screen.queryByText("工作室收支数据不可用，请点击重新加载")).not.toBeInTheDocument();
     vi.mocked(studioExpensesApi.summary).mockResolvedValueOnce(studioExpenseSummary([expenseFlows[1]] as never));
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("CF-002")).toBeInTheDocument();

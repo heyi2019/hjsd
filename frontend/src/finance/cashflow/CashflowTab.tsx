@@ -1,3 +1,4 @@
+import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { studioCategories } from "../shared/studioCategories";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { SearchInput } from "../../shared/ui/SearchInput";
@@ -162,7 +163,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
           <ErrorBanner error={cashflowError} onRetry={() => void fetchCashflows()} retrying={cashflowLoading} />
           {viewLoading ? (
             <Typography.Text type="secondary">正在加载资金流水…</Typography.Text>
-          ) : cashflowUnavailable ? (
+          ) : cashflowUnavailable && !cashflowError ? (
             <Typography.Text type="warning">资金流水数据不可用，请点击“重新加载”。</Typography.Text>
           ) : null}
         </>
@@ -185,13 +186,12 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
         pageSize={cashflowPageSize}
         total={cashflowUnavailable ? 0 : cashflowTotal}
         controlledPaging
-        emptyText={cashflowUnavailable ? "资金流水数据不可用，请点击重新加载" : hasFilters ? <div>
-          <span role="status">没有符合条件的资金流水，请调整筛选条件</span>
-          <div><button type="button" className="ui-period-shortcut" onClick={() => {
+        loadFailed={Boolean(cashflowError)}
+        emptyText={cashflowUnavailable ? "资金流水数据不可用，请点击重新加载" : hasFilters ? <FilteredListEmpty compact={mobile}
+          subject="资金流水" clearLabel="清空资金流水筛选条件" onClear={() => {
             periodState.useAllPeriods(); setCashflowKeyword(""); setCashflowPoolId(undefined); setCashflowDirection(undefined);
             setCashflowLedgerType(""); setCashflowAttribute(""); setCashflowCategory("");
-          }}>清空资金流水筛选条件</button></div>
-        </div> : "暂无资金流水"}
+          }} /> : "暂无资金流水"}
         loading={viewLoading}
         onPageChange={setCashflowPage}
       />

@@ -616,7 +616,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     view.rerender(<CustomerLeadPanel createdPeriod={{ from: "2026-11-01", to: "2026-11-30" }} />);
     expect(await screen.findByText(/需求筛选失败/)).toBeVisible();
     expect(screen.queryByText("LD-1")).toBeNull();
-    expect(screen.getByText("客户需求数据不可用，请点击重新加载")).toBeVisible();
+    expect(screen.queryByText("客户需求数据不可用，请点击重新加载")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("LD-1")).toBeInTheDocument();
   });

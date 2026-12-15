@@ -200,7 +200,7 @@ describe("CustomersPage：客户档案", () => {
     await screen.findByText("CUS-0001");
     await user.click(screen.getByRole("tab", { name: /合作方/ }));
     expect(await screen.findByText(/合作方读取失败/)).toBeVisible();
-    expect(screen.getByText("合作方数据不可用，请点击重新加载")).toBeVisible();
+    expect(screen.queryByText("合作方数据不可用，请点击重新加载")).not.toBeInTheDocument();
     vi.mocked(counterpartiesApi.page).mockResolvedValueOnce(pageResponse(counterparties));
     await user.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("CP-0001")).toBeInTheDocument();

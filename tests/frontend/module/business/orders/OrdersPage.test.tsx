@@ -218,7 +218,7 @@ describe("OrdersPage：四类订单台账", () => {
   it("搜索无结果时提示调整条件，清除关键词后恢复订单", async () => {
     await openLedger("admin");
     fireEvent.change(screen.getByRole("searchbox", { name: "搜索订单" }), { target: { value: "无匹配订单" } });
-    expect(await screen.findByText("没有符合条件的订单，请调整搜索或筛选条件")).toBeVisible();
+    expect(await screen.findByText("没有符合条件的订单，请调整筛选条件")).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "清空订单筛选条件" }));
     expect(screen.getByRole("searchbox", { name: "搜索订单" })).toHaveValue("");
     expect(await screen.findByText("HS-2026-0001")).toBeVisible();
@@ -340,6 +340,7 @@ describe("OrdersPage：四类订单台账", () => {
     fireEvent.change(screen.getByLabelText("搜索订单"), { target: { value: "不存在" } });
     await ui.click(screen.getByRole("button", { name: "执行订单搜索" }));
     expect(await screen.findByText(/订单查询失败/)).toBeVisible();
+    expect(screen.queryByText(/订单数据不可用/)).toBeNull();
     expect(screen.queryByText("HS-2026-0001")).not.toBeInTheDocument();
   });
 

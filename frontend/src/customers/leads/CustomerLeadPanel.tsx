@@ -158,6 +158,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         emptyText={emptyText} page={page} pageSize={pageSize} total={error ? 0 : total}
         onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onReload={() => load()} onOpen={(row) => openH5(`/customers/leads/${row.id}`)} /> : (
       <DataTable<Lead>
+        loadFailed={Boolean(error)}
         h5Summary={["customer_display_name", "status", "lead_no", "budget", "list_profit", "actions"]}
         columns={desktopColumns}
         rows={error ? [] : rows}

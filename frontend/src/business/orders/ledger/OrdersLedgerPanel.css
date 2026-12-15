@@ -73,8 +73,9 @@
 .orders-ledger-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
   white-space: nowrap;
 }
 .orders-ledger-actions .ledger-main-action,
@@ -90,8 +91,8 @@
   cursor: pointer;
 }
 .orders-ledger-actions .ledger-main-action {
-  min-width: 92px;
-  padding-inline: 9px;
+  min-width: 84px;
+  padding-inline: 6px;
   color: var(--primary-ink);
   background: var(--brand-soft);
   border-radius: 16px;
@@ -104,7 +105,7 @@
 .ledger-more-action {
   background: none;
   border-radius: 8px;
-  padding-inline: 6px;
+  padding-inline: 3px;
 }
 .ledger-more-action:is(:hover, .ant-dropdown-open) { background: var(--brand-soft); }
 .ledger-more-action .anticon { font-size: var(--fs-icon-xs); }
@@ -120,12 +121,8 @@
     --ledger-parties-width: clamp(116px, 100cqi - 893px, 200px);
     --ledger-game-width: clamp(108px, 100cqi - 968px, 175px);
     --ledger-time-width: 138px;
-    --ledger-actions-width: 157px;
   }
   .orders-ledger .ledger-status .ant-tag { gap: 3px; padding-inline: 4px; }
-  .orders-ledger-actions { gap: 4px; }
-  .orders-ledger-actions .ledger-main-action { min-width: 84px; padding-inline: 6px; }
-  .orders-ledger-actions .ledger-more-action { padding-inline: 3px; }
 }
 
 @container (max-width: 1010px) {

@@ -209,6 +209,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           onReload={() => load()}
           onOpen={(row) => openH5(partyDetailPath("counterparty", row.id, true))} /> : (
         <DataTable<Counterparty>
+          loadFailed={Boolean(error)}
           h5Summary={["display_name", "status", "counterparty_no", "type", "list_profit", "actions"]}
           columns={desktopColumns}
           rows={error ? [] : rows ?? []}

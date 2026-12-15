@@ -63,7 +63,8 @@ describe("FinancePage：资金对账", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
 
-    expect(await screen.findByText("资金对账数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
+    expect(screen.queryByText("资金对账数据不可用，请点击重新加载")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /新增对账/ })).toBeDisabled();
   });
 

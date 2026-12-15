@@ -1,3 +1,4 @@
+import { FilteredListEmpty } from "../../../shared/ui/FilteredListEmpty";
 import { H5InventoryLedger } from "@h5/business/inventory/InventoryPanel/H5InventoryLedger";
 import { Button, Dropdown } from "antd";
 import { useState, type ReactNode } from "react";
@@ -91,12 +92,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
   if (list.listError) {
     emptyText = "库存数据不可用，请点击重新加载";
   } else if (!list.listLoading && list.inventoryStats && list.totalCount === 0 && (list.activeFilterCount > 0 || list.keyword.trim())) {
-    emptyText = (
-      <div className="inventory-query-empty">
-        <span role="status">没有符合条件的库存</span>
-        <Button type="link" onClick={clearQuery}>清空查询条件</Button>
-      </div>
-    );
+    emptyText = <FilteredListEmpty subject="库存" shortHint={mobile} clearLabel="清空查询条件" onClear={clearQuery} />;
   }
   const renderDetail = (row: InventoryOrderRow) => (<>
     {inlineEditId === row.account.id ? <ReferenceDataErrors employeeError={detail.employeeError} poolError={detail.poolError} retryEmployees={detail.retryEmployees} retryPools={detail.retryPools} /> : null}
@@ -147,6 +143,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
         className="ui-datatable--expandable inventory-table"
         columns={displayColumns}
         rows={rows}
+        loadFailed={Boolean(list.listError)}
         loading={list.listLoading}
         rowKey={(row) => inventoryRowKey(row.id, row.account.id)}
         page={page}

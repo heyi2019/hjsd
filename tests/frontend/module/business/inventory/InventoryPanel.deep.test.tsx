@@ -39,7 +39,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     renderInventory("admin");
     const search = await screen.findByRole("searchbox", { name: "搜索库存账号" });
     await ui.type(search, "无匹配账号");
-    expect(await screen.findByText("没有符合条件的库存")).toBeVisible();
+    expect(await screen.findByText("没有符合条件的库存，请调整筛选条件")).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "清空查询条件" }));
     await waitFor(() => expect(search).toHaveValue(""));
   });

@@ -425,7 +425,8 @@ describe("FinancePage：资金明细展示与筛选", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
 
-    expect(await screen.findByText("资金流水数据不可用，请点击“重新加载”。")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
+    expect(screen.queryByText("资金流水数据不可用，请点击“重新加载”。")).not.toBeInTheDocument();
     expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("不可用");
     expect(screen.getByRole("combobox", { name: "流水方向" })).toBeDisabled();
   });

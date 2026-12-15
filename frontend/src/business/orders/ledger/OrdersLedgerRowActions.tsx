@@ -27,6 +27,16 @@ function menuItem({ key, label, title, disabled, danger, run }: H5Action) {
   return { key, label, title, disabled, danger, onClick: run };
 }
 
+function saleAvailable(order: Order) {
+  return order.account_id != null && ["ACTIVE", "INSTALLMENT", "COMPLETED"].includes(order.status)
+    && order.account_status === "WAITING";
+}
+
+export function hasLedgerPrimary(order: Order, can: (permission: string) => boolean) {
+  return (canSellInventory(can) && can("order.create") && saleAvailable(order))
+    || (can("order.event.post") && Boolean(order.profit_allocation_allowed));
+}
+
 export function renderLedgerRowActions(order: Order, context: LedgerActionContext, can: (permission: string) => boolean, mobile: boolean) {
   const hasAccount = order.account_id != null;
   const acceptsEvents = ["ACTIVE", "INSTALLMENT", "COMPLETED"].includes(order.status);
@@ -38,7 +48,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
 
   const sale: H5Action[] = canSellInventory(can) ? [{
     key: "sale", label: "售出", permission: "order.create",
-    disabled: !hasAccount || !acceptsEvents || order.account_status !== "WAITING" || (mobile && hasInstallment),
+    disabled: !saleAvailable(order) || (mobile && hasInstallment),
     run: () => context.openOrderSale(order),
   }] : [];
   const operationItems = (mobile && (!canOperate || order.account_status === "VOID") ? [] : authorizedOrderOperationItems(

@@ -120,7 +120,7 @@ export function useOrdersPageController(params: {
     openOrderConsignment,
     openCancelTransaction,
     openOrderOffsale,
-  }, load);
+  }, load, list.orders);
 
   const changeCreateType = (value: Parameters<typeof setCreateType>[0]) => {
     actionRequest.invalidate();

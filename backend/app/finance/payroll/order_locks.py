@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.profit_allocation.calculation import calculate_distribution
+from app.business.profit_allocation.rule_distribution import distribution_for_rule
 from app.business.profit_allocation.rules import rules_for_orders
 from app.business.profit_allocation.terms import company_rate_for_order
 from app.core.errors import Validation
@@ -33,7 +33,7 @@ def lock_orders(session: Session, order_ids: list[int], *, month, actor: str) ->
         profit = profits.get(order.id, Decimal("0.00"))
         rule = rules.get(order.id)
         rate = company_rate_for_order(profit, rule=rule, allocations=rows)
-        _, amounts, rates, pending = calculate_distribution(rows, profit, rate)
+        rows, amounts, rates, pending = distribution_for_rule(rows, profit, rate, rule)
         if not rows or rate is None or pending:
             raise Validation("存在未配置或待调整的分润，请先处理")
         by_user = defaultdict(lambda: Decimal("0.00"))

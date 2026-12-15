@@ -14,8 +14,8 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.order_sale import order_sale_dates
 
-from .rule_dates import in_period, rule_dates
-from .terms import order_profit_of
+from .rule_dates import crosses_sale_period, in_period, rule_dates
+from .terms import MatchedRule, order_profit_of
 
 _RULES_LOCK = 730264812
 
@@ -37,7 +37,7 @@ def _match_date(rules: list[ProfitAllocationRule], day: date) -> ProfitAllocatio
     return matches[0] if matches else None
 
 
-def assign_sale_rule(session: Session, order: Order, sale_date: date) -> ProfitAllocationRule | None:
+def assign_sale_rule(session: Session, order: Order, sale_date: date) -> MatchedRule | None:
     """售出流水入账后绑定规则；后续收支改变盈亏方向时，读取按当前利润重新匹配。"""
     lock_rules(session, shared=True)
     rule = rules_for_orders(session, [order], sale_dates={order.id: sale_date}).get(order.id)
@@ -48,7 +48,7 @@ def assign_sale_rule(session: Session, order: Order, sale_date: date) -> ProfitA
 def rules_for_orders(
     session: Session, orders: Iterable[Order], *, sale_dates: dict[int, date] | None = None,
     profits: dict[int, Decimal] | None = None,
-) -> dict[int, ProfitAllocationRule]:
+) -> dict[int, MatchedRule]:
     bound = {order.id: order.profit_rule_id for order in orders}
     if not bound:
         return {}
@@ -72,17 +72,15 @@ def rules_for_orders(
             rule = _match_date(rules, day) if day is not None else None
         if rule is None:
             continue
-        if snapshot and rule.rule_type == "profit_allocation_rule_02" and snapshot.get("company_rate") is not None:
-            rate = Decimal(snapshot["company_rate"])
-            rule = ProfitAllocationRule(
-                id=rule.id, rule_type=rule.rule_type, starts_on=rule.starts_on, ends_on=rule.ends_on,
-                profit_rate=rate, loss_rate=rate,
-            )
-        result[oid] = rule
+        result[oid] = MatchedRule(
+            id=rule.id, rule_type=rule.rule_type, profit_rate=rule.profit_rate, loss_rate=rule.loss_rate,
+            cross_period_loss=not snapshot and crosses_sale_period(rule, sale_dates.get(oid)),
+            snapshot=snapshot,
+        )
     return result
 
 
-def order_rule_context(session: Session, order: Order) -> tuple[date | None, Decimal, ProfitAllocationRule | None]:
+def order_rule_context(session: Session, order: Order) -> tuple[date | None, Decimal, MatchedRule | None]:
     """分润表单读取和保存共用同一利润及规则口径，保留出库日用于展示。"""
     sales = order_sale_dates(session, [order.id])
     profit = order_profit_of(session, order)

@@ -9,10 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import OrderProfitAllocation
-from app.domain.payroll import PayrollOrderLock
 from app.shared.order_access import get_order
 from app.shared.profit_allocation import order_allocation_block_reason
-from .calculation import calculate_distribution
+from .rule_distribution import distribution_for_rule
 from .candidates import allocation_candidates, allocation_override_flags
 from .listing import allocation_form_rows, summarize_allocations_by_type
 from .rules import order_rule_context
@@ -34,15 +33,11 @@ def get_allocations_view(
     use_remainder = rule is not None
     stored = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id).order_by(OrderProfitAllocation.id)).all())
     terms = allocation_terms(profit, rule=rule, allocations=stored)
-    rows, amounts, rates, needs_adjustment = calculate_distribution(
-        stored, terms["order_profit"], terms["company_rate"],
+    rows, amounts, rates, needs_adjustment = distribution_for_rule(
+        stored, profit, terms["company_rate"], rule,
     )
-    payroll_lock = session.scalar(select(PayrollOrderLock).where(PayrollOrderLock.order_id == order.id))
-    if payroll_lock:
-        amounts = {int(key): Decimal(value) for key, value in payroll_lock.snapshot["row_amounts"].items()}
-        rates = {int(key): Decimal(value) for key, value in payroll_lock.snapshot["row_rates"].items()}
-        needs_adjustment = False
-    zero_profit = (Decimal(payroll_lock.snapshot["profit"]) == 0) if payroll_lock else terms["order_profit"] == 0
+    snapshot = rule.snapshot if rule else None
+    zero_profit = Decimal(snapshot["profit"]) == 0 if snapshot else profit == 0
     # 明细行只承载金额、不展示比例：正常利润下比例可由金额反推，故明细行 rate 恒填 0，
     # 比例信息统一放到按类型汇总层 totals_by_type 承载（分润 UI 是「按动作四档」视图，
     # 一个类型一行，比例天然是类型级汇总）。仅利润为 0 时金额无法反推，明细行才回退展示真实比例。
@@ -70,7 +65,7 @@ def get_allocations_view(
     configured_staff = [row for row in stored if row.user_id is not None and row.allocation_type in {"BUY", "SELL", "OPERATION"}]
     last = max(configured_staff, key=lambda row: row.id) if use_remainder and configured_staff else None
     block_reason = order_allocation_block_reason(session, order)
-    if payroll_lock:
+    if snapshot:
         block_reason = "该订单利润分配已随工资结算锁定，不可更改"
     return {"items": items, "total": len(items), "totals_by_type": totals_by_type,
             "action_candidates": candidates,

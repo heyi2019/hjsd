@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy.orm import Session
@@ -13,9 +14,21 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
-from app.domain.trade_models.profit_rule import ProfitAllocationRule
 
 from app.shared.order_access import get_order
+
+
+@dataclass(frozen=True)
+class MatchedRule:
+    """订单匹配结果。跨期标记和工资快照只属于本单，不写入共享的规则对象。"""
+    id: int
+    rule_type: str
+    profit_rate: Decimal | None
+    loss_rate: Decimal | None
+    cross_period_loss: bool
+    snapshot: dict | None
+
+
 def validate_amount_directions(amounts: list[Decimal], profit: Decimal) -> None:
     """每笔金额均须与订单盈亏方向一致，禁止正负互抵掩盖超额分配。"""
     if any((profit > 0 and amount < 0) or (profit < 0 and amount > 0) or (profit == 0 and amount != 0) for amount in amounts):
@@ -23,11 +36,13 @@ def validate_amount_directions(amounts: list[Decimal], profit: Decimal) -> None:
 
 
 def company_rate_for_order(
-    order_profit: Decimal, *, rule: ProfitAllocationRule | None, allocations: list[OrderProfitAllocation],
+    order_profit: Decimal, *, rule: MatchedRule | None, allocations: list[OrderProfitAllocation],
 ) -> Decimal | None:
     """规则 1 使用该订单的公司比例，规则 2 使用公司设置。"""
     if rule is None:
         return None
+    if rule.snapshot and rule.snapshot.get("company_rate") is not None:
+        return Decimal(rule.snapshot["company_rate"])
     if rule.rule_type == "profit_allocation_rule_01":
         company = next((row for row in allocations if row.user_id is None and row.allocation_type in {None, "COMPANY"}), None)
         if company is None:
@@ -63,7 +78,7 @@ def company_amount_for(order_profit: Decimal, company_rate: Decimal) -> Decimal:
 
 
 def allocation_terms(
-    order_profit: Decimal, *, rule: ProfitAllocationRule | None, allocations: list[OrderProfitAllocation],
+    order_profit: Decimal, *, rule: MatchedRule | None, allocations: list[OrderProfitAllocation],
 ) -> dict[str, Decimal | None]:
     """根据同一次读取的利润、规则和分配记录计算口径。"""
     company_rate = company_rate_for_order(
@@ -111,6 +126,7 @@ def convert_action_allocation(
 
 
 __all__ = [
+    "MatchedRule",
     "allocatable_profit_for",
     "allocation_terms",
     "company_amount_for",

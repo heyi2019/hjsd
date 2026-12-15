@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.business.profit_allocation.calculation import calculate_distribution
+from app.business.profit_allocation.rule_distribution import distribution_for_rule
 from app.business.profit_allocation.candidates import allocation_candidates
 from app.business.profit_allocation.rules import rules_for_orders
 from app.business.profit_allocation.terms import company_rate_for_order
@@ -72,7 +72,7 @@ def period_commissions(session: Session, period: str) -> dict:
         configured = rows[order.id]
         profit = profits.get(order.id, Decimal("0.00"))
         rate = company_rate_for_order(profit, rule=rules.get(order.id), allocations=configured)
-        _, distribution, _, needs_adjustment = calculate_distribution(configured, profit, rate)
+        _, distribution, _, needs_adjustment = distribution_for_rule(configured, profit, rate, rules.get(order.id))
         if not configured or rate is None or needs_adjustment:
             if profit_start and order.id in sale_dates and sale_dates[order.id] < profit_start:
                 continue

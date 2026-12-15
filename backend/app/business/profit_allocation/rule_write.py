@@ -76,7 +76,9 @@ def save_rule(
         before = _snapshot(row)
         if impact.used_ids and (row.profit_rate != profit_rate or row.loss_rate != loss_rate):
             assert profit_rate is not None and loss_rate is not None
-            rescaled = rescale_orders(session, impact.used_ids, row, profit_rate=profit_rate, loss_rate=loss_rate)
+            rescaled = rescale_orders(
+                session, impact, row, profit_rate=profit_rate, loss_rate=loss_rate,
+            )
     else:
         row = ProfitAllocationRule(created_by=actor, updated_by=actor)
         session.add(row)

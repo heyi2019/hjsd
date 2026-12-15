@@ -17,7 +17,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order, OrderEvent
-from app.domain.trade_models.profit_rule import ProfitAllocationRule
+from app.business.profit_allocation.terms import MatchedRule
 from app.shared.rebate_links import rebate_timestamps
 from app.business.orders.router_outputs._shared import _operator_names
 
@@ -33,7 +33,7 @@ class DetailBatch:
     attachments: dict[tuple[str, str], list[Attachment]] = field(default_factory=lambda: defaultdict(list))
     audits: dict[str, list[AuditLog]] = field(default_factory=lambda: defaultdict(list))
     rebate_times: dict[str, datetime] = field(default_factory=dict)
-    profit_rules: dict[int, ProfitAllocationRule] = field(default_factory=dict)
+    profit_rules: dict[int, MatchedRule] = field(default_factory=dict)
     operator_names: dict[int, str] = field(default_factory=dict)
     pool_codes: dict[int, str] = field(default_factory=dict)
 

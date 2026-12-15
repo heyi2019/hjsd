@@ -10,20 +10,19 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
 from app.shared.profit_allocation import allocation_block_reason
 from app.domain.trade_models.order import Order
-from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.order_amounts import order_cashflow_profit_by_order
 from app.shared.order_sale import order_sale_dates
 from app.shared.reminder_config import read_reminder_config
-from .calculation import calculate_distribution
+from .rule_distribution import distribution_for_rule
 from .rules import rules_for_orders
-from .terms import company_rate_for_order
+from .terms import MatchedRule, company_rate_for_order
 
 AllocationStatus = Literal["pending", "allocated"]
 
 
 def confirmed_allocation_ids(
     db: Session, orders: list[Order], *, profits: dict[int, Decimal] | None = None,
-    rules: dict[int, ProfitAllocationRule] | None = None,
+    rules: dict[int, MatchedRule] | None = None,
 ) -> set[int]:
     if not orders:
         return set()
@@ -43,7 +42,7 @@ def confirmed_allocation_ids(
         profit = profits.get(order_id, Decimal(0))
         rate = company_rate_for_order(profit, rule=rules.get(order_id), allocations=rows)
         if rate is not None:
-            _, _, _, needs_adjustment = calculate_distribution(rows, profit, rate)
+            _, _, _, needs_adjustment = distribution_for_rule(rows, profit, rate, rules.get(order_id))
             if not needs_adjustment:
                 confirmed.add(order_id)
     return confirmed

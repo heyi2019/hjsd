@@ -485,3 +485,105 @@ def test_settled_loss_keeps_rule_when_entry_date_changes(seeded_db):
     assign_sale_rule(seeded_db, order, D)
     assert order.profit_rule_id == original_id
     assert get_allocations_view(seeded_db, oid)["company_rate"] == 50
+
+
+def _historical_loss(seeded_db, entry_rate, items, *, sell="600"):
+    """按出库期保存历史分润，再还原跨期的实际入库时间。"""
+    from app.business.profit_allocation.rule_write import save_rule
+    from app.business.profit_allocation.rules import list_rules
+    from app.domain.trade_models.account import Account
+
+    early = next(r for r in list_rules(seeded_db) if r.rule_type.endswith("02"))
+    params = dict(rule_id=early.id, rule_type=early.rule_type, starts_on=early.starts_on,
+                  ends_on=date(2026, 10, 31), profit_rate=Decimal(40), actor="pytest")
+    save_rule(seeded_db, **params, loss_rate=Decimal(entry_rate))
+    late = save_rule(seeded_db, rule_type=early.rule_type, starts_on=date(2026, 11, 1), ends_on=None,
+                     profit_rate=Decimal(40), loss_rate=Decimal(50), actor="pytest")
+    sale = date(2026, 11, 17)
+    oid = _order_with_profit(seeded_db, sell=sell, entry_date=sale, sale_date=sale)
+    policy_allocations.set_allocations(seeded_db, oid, items=items)
+    order = seeded_db.get(Order, oid)
+    seeded_db.get(Account, order.account_id).inventory_entry_at = datetime(2026, 10, 31, 10)
+    seeded_db.flush()
+    return order, late.id, params
+
+
+@pytest.mark.parametrize(("field", "first", "last", "entry_rate", "expected"), [
+    ("allocation_rate", "20", "30", 80, {1: -32, 2: -48, None: -320}),
+    ("allocation_amount", "-80", "-120", 25, {1: -120, 2: -180, None: -100}),
+    ("allocation_amount", "-80", "-120", 100, {1: 0, 2: 0, None: -400}),
+])
+def test_historical_loss_rescales_on_entry_rule_match(seeded_db, field, first, last, entry_rate, expected):
+    """历史亏损跨期切换规则二时，按原人员权重重算分润、对账及出库期工资，锁定后不变。"""
+    from app.business.profit_allocation.ledger_status import confirmed_allocation_ids
+    from app.business.profit_allocation.rule_write import save_rule
+    from app.finance.payroll.order_locks import lock_orders
+    from app.finance.payroll.reading import period_commissions
+
+    order, late_id, params = _historical_loss(seeded_db, entry_rate, [
+        {"user_id": 1, "role": "OWNER", field: first},
+        {"user_id": 2, "role": "OWNER", field: last},
+    ])
+    oid = order.id
+
+    def check_amounts(want):
+        view = get_allocations_view(seeded_db, oid)
+        assert not view["needs_adjustment"]
+        assert {r["user_id"]: Decimal(r["allocation_amount"]) for r in view["items"]} == want
+        assert confirmed_allocation_ids(seeded_db, [order]) == {oid}
+        group = commission_reconciliation(seeded_db, order_id=oid)["order_groups"][0]
+        assert group["outbound_date"] == date(2026, 11, 17)
+        assert {r["user_id"]: r["profit_base"] for r in group["orders"]} == want
+        payroll = period_commissions(seeded_db, "2026-11-16")
+        people = {r["user_id"]: Decimal(r["profit"]) for r in payroll["items"]}
+        assert (people[1], people[2]) == (want[1], want[2])
+
+    check_amounts(expected)
+    seeded_db.expire_all()
+    assert order.profit_rule_id == late_id
+    rows = seeded_db.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == oid)
+                             .order_by(OrderProfitAllocation.id)).all()
+    assert [getattr(r, field) for r in rows if r.user_id] == [Decimal(first), Decimal(last)]
+    save_rule(seeded_db, **params, loss_rate=Decimal(60))
+    check_amounts({1: -64, 2: -96, None: -240})
+    lock_orders(seeded_db, [oid], month=date(2026, 11, 16), actor="pytest")
+    save_rule(seeded_db, **params, loss_rate=Decimal(70))
+    check_amounts({1: -64, 2: -96, None: -240})
+
+
+def test_cross_period_loss_locks_rescaled_action_amounts(seeded_db):
+    """跨期亏损按动作分配到分，直接结算工资后保留人员金额和公司尾差。"""
+    from app.business.profit_allocation.rule_write import save_rule
+    from app.domain.payroll import PayrollOrderLock
+    from app.finance.payroll.order_locks import lock_orders
+
+    order, _, params = _historical_loss(seeded_db, 60, [
+        {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_rate": "20"},
+        {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_rate": "0"},
+        {"allocation_type": "OPERATION", "employee_ids": [2], "role": "SERVICE", "allocation_rate": "30"},
+    ], sell="599.98")
+    lock_orders(seeded_db, [order.id], month=date(2026, 11, 16), actor="pytest")
+    lock = seeded_db.scalar(select(PayrollOrderLock).where(PayrollOrderLock.order_id == order.id))
+    assert {k: Decimal(v) for k, v in lock.snapshot["amounts"].items()} == {"1": -64, "2": Decimal("-96.01")}
+    save_rule(seeded_db, **params, loss_rate=Decimal(30))
+    totals = get_allocations_view(seeded_db, order.id)["totals_by_type"]
+    assert {k: v["allocation_amount"] for k, v in totals.items()} == {
+        "BUY": -64, "SELL": 0, "OPERATION": Decimal("-96.01"), "COMPANY": Decimal("-240.01"),
+    }
+
+
+def test_cross_period_loss_keeps_invalid_fixed_allocation_pending(seeded_db):
+    """亏损减少导致原固定分润超额时，跨期扩大人员份额也须保留待调整状态。"""
+    from app.business.profit_allocation.ledger_status import confirmed_allocation_ids
+    from app.domain.trade_models.cashflow import Cashflow
+
+    order, _, _ = _historical_loss(seeded_db, 25, [
+        {"user_id": 1, "role": "OWNER", "allocation_amount": "-80"},
+        {"user_id": 2, "role": "OWNER", "allocation_amount": "-120"},
+    ])
+    seeded_db.add(Cashflow(flow_no="test-reduced-loss", pool_id=1, occurred_on=D, direction="IN",
+                           category="OTHER", amount=Decimal(280), order_id=order.id,
+                           created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    assert get_allocations_view(seeded_db, order.id)["needs_adjustment"]
+    assert confirmed_allocation_ids(seeded_db, [order]) == set()

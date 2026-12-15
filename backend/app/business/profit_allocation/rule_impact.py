@@ -12,13 +12,14 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.order_sale import order_sale_date_expression
 
-from .rule_dates import in_period, rule_dates
+from .rule_dates import crosses_sale_period, in_period, rule_dates
 
 
 @dataclass(frozen=True)
 class RuleImpact:
     used_ids: list[int]
     unmatched_ids: list[int]
+    cross_period_ids: set[int]
 
 
 def _in_period_filter(column, start: date | None, end: date | None):
@@ -56,6 +57,7 @@ def affected_orders(
     entries = {row.id: row.entered_on for row in rows if row.entered_on is not None}
     dates = rule_dates(session, sales, entry_dates=entries)
     used, unmatched = [], []
+    cross_period_ids = set()
     for row in rows:
         if row.lock_id is not None or row.sold_on is None:
             if current and current.id == row.profit_rule_id and current.rule_type != rule_type:
@@ -71,6 +73,8 @@ def affected_orders(
             if not included:
                 raise Validation("调整后的有效期不能排除已使用该规则的订单")
             used.append(row.id)
+            if crosses_sale_period(current, row.sold_on):
+                cross_period_ids.add(row.id)
         if included and (current is None or current.id != row.profit_rule_id):
             unmatched.append(row.id)
-    return RuleImpact(used_ids=used, unmatched_ids=unmatched)
+    return RuleImpact(used_ids=used, unmatched_ids=unmatched, cross_period_ids=cross_period_ids)

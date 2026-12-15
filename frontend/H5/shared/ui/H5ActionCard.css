@@ -1,16 +1,4 @@
 :root[data-h5-period] {
-  & :is(.ant-drawer-header, .ant-modal-header) {
-    background: var(--h5-accent-soft) !important;
-    border-color: var(--h5-line);
-  }
-  & :is(.ant-drawer-title, .ant-modal-title) {
-    color: var(--color-text-primary);
-    overflow-wrap: anywhere;
-  }
-  & :is(.ant-drawer-close, .ant-modal-close) {
-    color: var(--color-primary-text);
-    border-radius: var(--radius-pill);
-  }
   /* 整张表单只保留一层底板。分区和分组继续负责标题、字号、分列。 */
   & .adaptive-business-modal .business-registration-form .business-registration-group,
   & .h5-action-card .business-registration-form .business-registration-section {
@@ -34,13 +22,6 @@
   & .business-registration-group__title { font-size: var(--fs-subheadline); }
 }
 
-.h5-action-card.business-registration-modal .ant-modal-body {
-  max-height: none;
-  margin: 0;
-  padding: var(--space-2);
-  background: var(--h5-mist);
-}
-
 .h5-action-card .business-action-modal__content {
   display: block;
   box-sizing: border-box;
@@ -54,7 +35,6 @@
 
 /* 极窄窗口优先留出日期和金额的输入宽度。 */
 @container (max-width: 260px) {
-  .h5-action-card.business-registration-modal .ant-modal-body { padding-inline: var(--space-1); }
   .h5-action-card .business-action-modal__content {
     --h5-label-limit: 30%;
     padding-inline: var(--space-1);
@@ -70,25 +50,6 @@
   background: transparent;
 }
 
-.h5-action-card .ant-modal-content {
-  background: var(--color-antd-bg-container) !important;
-  border: 0 !important;
-  padding: 0;
-}
-
-.h5-action-card.business-registration-modal .ant-modal-header {
-  margin: 0;
-  min-height: 52px;
-  display: flex;
-  align-items: center;
-  padding: var(--space-3) 48px var(--space-3) var(--space-4);
-  background: var(--h5-sky) !important;
-}
-
-:root[data-h5-period] .business-registration-modal .ant-modal-header .ant-modal-title {
-  font: var(--font-card-title);
-}
-
 .h5-action-card .money-input .ant-input-number-input-wrap,
 .h5-action-card .money-input input.ant-input-number-input {
   height: 100%;
@@ -96,59 +57,4 @@
 
 .h5-action-card .money-input input.ant-input-number-input {
   padding-block: 0;
-}
-
-/* ===== 移动端：full 业务弹窗统一全屏 =====
-   业务弹窗统一外壳 BusinessActionModal 恒挂 .adaptive-business-modal，
-   此处一处规则覆盖所有 full 弹窗（售出/返点/收支/押金/客户增改/分期/下架等），
-   消除逐个弹窗 opt-in 的碎片化。compact 紧凑弹窗（重置密码/工作室删除等）保持居中。
-   结构：header/footer 固定，body 独立滚动；与建单弹窗 order-create 的既有全屏口径一致。 */
-@media (max-width: 640px),
-  (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
-  (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
-  .ant-modal-wrap:is(.adaptive-business-modal:not(.compact-form-modal), .h5-order-detail) {
-    top: var(--h5-modal-top, 0px);
-  }
-
-  .adaptive-business-modal:not(.compact-form-modal) .ant-modal {
-    inset: 0;
-    width: 100% !important;
-    max-width: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .adaptive-business-modal:not(.compact-form-modal) .ant-modal-content {
-    display: flex;
-    flex-direction: column;
-    height: var(--h5-modal-height, 100dvh);
-    max-height: var(--h5-modal-height, 100dvh);
-    padding: var(--h5-modal-insets);
-    border: 0;
-    border-radius: 0;
-  }
-
-  .adaptive-business-modal:not(.compact-form-modal) .ant-modal-header {
-    flex: none;
-    display: flex;
-    align-items: center;
-    padding-inline-end: var(--sz-48);
-  }
-
-  .adaptive-business-modal:not(.compact-form-modal) .ant-modal-close {
-    top: max(var(--space-2), env(safe-area-inset-top));
-    inset-inline-end: max(var(--space-3), env(safe-area-inset-right));
-  }
-
-  .adaptive-business-modal:not(.compact-form-modal) .ant-modal-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: none;
-    overflow-y: auto;
-    padding-bottom: 0;
-  }
-
-  .adaptive-business-modal:not(.compact-form-modal) .resizable-modal__resize-handle {
-    display: none;
-  }
 }

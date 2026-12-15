@@ -1,37 +1,4 @@
 /* 手机详情页随页面滚动；竖屏每行一组字段，横屏两组。 */
-.order-detail-dialog.h5-order-detail .ant-modal {
-  top: 0;
-  max-width: 100%;
-  margin: 0;
-  padding: 0;
-}
-
-.order-detail-dialog.h5-order-detail .ant-modal-content {
-  display: flex;
-  flex-direction: column;
-  height: var(--h5-modal-height, 100dvh);
-  padding: var(--h5-modal-insets);
-  border-radius: 0;
-}
-
-.order-detail-dialog.h5-order-detail .ant-modal-header {
-  display: flex;
-  align-items: center;
-  min-height: var(--ui-control-height);
-  padding-inline-end: var(--sz-48);
-}
-
-.order-detail-dialog.h5-order-detail .ant-modal-close {
-  top: max(var(--space-2), env(safe-area-inset-top));
-  inset-inline-end: max(var(--space-2), env(safe-area-inset-right));
-}
-
-.order-detail-dialog.h5-order-detail .ant-modal-body {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-}
-
 .h5-order-detail .order-detail {
   --detail-field-columns: fit-content(min(34%, 108px)) minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);

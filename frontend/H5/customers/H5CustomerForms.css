@@ -1,7 +1,3 @@
-.h5-action-card.customer-form-modal .ant-modal-body {
-  padding-inline: 6px;
-}
-
 .h5-action-card.customer-form-modal .business-action-modal__content {
   padding-inline: var(--space-2);
 }

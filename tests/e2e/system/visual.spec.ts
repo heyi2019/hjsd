@@ -453,6 +453,26 @@ test.describe("UI visual baseline", () => {
       }
     });
 
+    test("手机工作台抽屉横竖屏标题与关闭按钮互不遮挡，正文保留间距", async ({ page }) => {
+      await page.goto("/#/workbench");
+      await page.getByRole("button", { name: "自定义工作台" }).tap();
+      const drawer = page.getByRole("dialog", { name: "自定义工作台" });
+      const close = drawer.locator(".ant-drawer-close");
+      for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await waitStableGeometry(drawer);
+        await expect(close).toHaveCSS("width", "44px");
+        await expect(close).toHaveCSS("height", "44px");
+        await expect(drawer.locator(".ant-drawer-body")).toHaveCSS("padding-left", "12px");
+        const button = (await close.boundingBox())!;
+        const title = (await drawer.locator(".ant-drawer-title").boundingBox())!;
+        expect(title.x).toBeGreaterThanOrEqual(button.x + button.width - 1);
+        await close.tap({ trial: true });
+      }
+      await close.tap();
+      await expect(drawer).toBeHidden();
+    });
+
     test("客户建档的底部长按钮在手机横竖屏均可直接提交校验", async ({ page }) => {
       await page.goto("/#/customers");
       await page.getByRole("tabpanel", { name: "客户档案" }).getByRole("button", { name: "新建", exact: true }).tap();
@@ -475,6 +495,10 @@ test.describe("UI visual baseline", () => {
       const session = await page.context().newCDPSession(page);
       const insets = { left: 44, right: 32, bottom: 21 };
       await session.send("Emulation.setSafeAreaInsetsOverride", { insets });
+      const close = modal.locator(".ant-modal-close");
+      await expect(close).toHaveCSS("width", "44px");
+      await expect(close).toHaveCSS("height", "44px");
+      await expect.poll(() => close.evaluate(node => innerWidth - node.getBoundingClientRect().right)).toBeGreaterThanOrEqual(insets.right);
       await expect.poll(() => submit.evaluate(node => {
         const rect = node.getBoundingClientRect();
         return { left: Math.round(rect.left), right: Math.round(innerWidth - rect.right), bottom: Math.round(innerHeight - rect.bottom) };
@@ -609,6 +633,8 @@ test.describe("UI visual baseline", () => {
         await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });
         await expect.poll(() => body.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
         const close = dialog.getByRole("button", { name: /close|关闭/i });
+        await expect(close).toHaveCSS("width", "44px");
+        await expect(close).toHaveCSS("height", "44px");
         await expect(close).toBeInViewport({ ratio: 1 });
         await close.tap();
         await expect(dialog).toBeHidden();

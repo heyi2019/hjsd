@@ -145,7 +145,6 @@
 
 /* 快捷入口分组对齐到同一列，不随可选项多少左右跳动。 */
 :root[data-h5-period] .ant-drawer-body:has(.workbench-layout-line) {
-  padding: var(--space-3) var(--space-4);
   & h5.ant-typography {
     margin: var(--space-3) 0 var(--space-1);
     font: var(--font-card-title);

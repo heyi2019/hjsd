@@ -1,0 +1,114 @@
+/* 弹层挂载在 body，按 H5 外壳标记隔离桌面端。 */
+:root[data-h5-period] {
+  --h5-overlay-gap: var(--space-3);
+  --h5-overlay-close: 44px;
+
+  & :is(.ant-drawer-header, .ant-modal-header) {
+    background: var(--h5-accent-soft) !important;
+    border-color: var(--h5-line);
+  }
+  & :is(.ant-drawer-header, .ant-modal-header) :is(.ant-drawer-title, .ant-modal-title) {
+    min-width: 0;
+    color: var(--color-text-primary);
+    font: var(--font-card-title);
+    overflow-wrap: anywhere;
+  }
+  & :is(.ant-drawer-close, .ant-modal-close) {
+    color: var(--color-primary-text);
+    border-radius: var(--radius-pill);
+  }
+
+  /* 标准业务弹窗和订单详情共用全屏外壳。紧凑表单保留居中布局。 */
+  & .ant-modal-wrap:is(.adaptive-business-modal:not(.compact-form-modal), .h5-order-detail) {
+    top: var(--h5-modal-top, 0px);
+
+    & .ant-modal {
+      inset: 0;
+      width: 100% !important;
+      max-width: none;
+      margin: 0;
+      padding: 0;
+    }
+    & .ant-modal-content {
+      display: flex;
+      flex-direction: column;
+      height: var(--h5-modal-height, 100dvh);
+      max-height: var(--h5-modal-height, 100dvh);
+      padding: var(--h5-modal-insets);
+      /* 覆盖全局浮层描边，避免安全区四周额外占用 1px。 */
+      border: 0 !important;
+      border-radius: 0;
+    }
+    & .ant-modal-header {
+      flex: none;
+      display: flex;
+      align-items: center;
+      min-height: var(--h5-overlay-close);
+      margin: 0;
+      padding: 0 var(--sz-48) 0 var(--space-2);
+    }
+    & .ant-modal-close {
+      top: max(var(--space-2), env(safe-area-inset-top));
+      inset-inline-end: max(var(--space-2), env(safe-area-inset-right));
+      width: var(--h5-overlay-close);
+      height: var(--h5-overlay-close);
+    }
+    & .ant-modal-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      max-height: none;
+      overflow-y: auto;
+      padding: var(--space-2) var(--space-2) 0;
+    }
+    & .resizable-modal__resize-handle { display: none; }
+
+    /* 卡片和独立页脚已有内边距，外壳只避让设备安全区。 */
+    &:is(.h5-action-card, .h5-action-footer) .ant-modal-content {
+      padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    }
+    &.h5-action-card .ant-modal-content {
+      background: var(--color-antd-bg-container) !important;
+    }
+    &.h5-action-card .ant-modal-header {
+      min-height: 52px;
+      padding-inline: var(--space-4) calc(var(--h5-overlay-close) + var(--space-2));
+      background: var(--h5-sky) !important;
+    }
+    &.h5-action-card .ant-modal-body {
+      margin: 0;
+      background: var(--h5-mist);
+      @container (max-width: 260px) { padding-inline: var(--space-1); }
+    }
+  }
+
+  & .ant-drawer-body { padding: var(--h5-overlay-gap); }
+  & .ant-drawer:not(:has(.topbar__page)) .ant-drawer-content {
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    & .ant-drawer-header {
+      padding: calc(var(--h5-overlay-gap) + env(safe-area-inset-top)) var(--h5-overlay-gap) var(--h5-overlay-gap);
+    }
+    & .ant-drawer-close {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: var(--h5-overlay-close);
+      height: var(--h5-overlay-close);
+      margin: calc(-1 * var(--space-2-half));
+      margin-inline-end: var(--space-half);
+    }
+  }
+
+  /* 二级顶栏自行处理顶部安全区，正文与顶栏左右对齐。 */
+  & .ant-drawer:has(.topbar__page) {
+    & .ant-drawer-content { border: 0 !important; }
+    & .ant-drawer-header { padding: 0; border-bottom: 0; }
+    & :is(.topbar, .ant-drawer-body) {
+      padding-inline: calc(var(--h5-overlay-gap) + env(safe-area-inset-left))
+        calc(var(--h5-overlay-gap) + env(safe-area-inset-right));
+    }
+    & .ant-drawer-body {
+      padding-bottom: max(var(--h5-overlay-gap), env(safe-area-inset-bottom));
+      background: var(--color-bg);
+    }
+  }
+}

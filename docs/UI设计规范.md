@@ -97,6 +97,7 @@
 - 列表搜索复用 [SearchInput](../frontend/src/shared/ui/SearchInput.tsx)。独立提交用 `SearchInput`，实时过滤或多个输入共用提交用 `SearchField`。清空通过输入变化处理，避免重复提交。折叠筛选复用 [ListFilterBar 或 ListFilterToggle](../frontend/src/shared/ui/ListPanelCard.tsx)，手机搜索框与筛选按钮由 H5Panels.css 统一设置高度、圆角和主题色。
 - 手机业务表单通过 [H5FormFields.css](../frontend/H5/shared/ui/H5FormFields.css) 统一字段行、标签换行和控件对齐。单列按分区最长标签对齐，双列和不支持子网格时通过 `--h5-label-width` 调整标签宽度，保留自定义字段名称及必填标记。
 - 手机统计摘要复用 [StatRow](../frontend/src/shared/ui/StatCard.tsx)，双列、间距和图标卡样式统一维护在 [H5StatCards.css](../frontend/H5/shared/ui/H5StatCards.css)。业务台账保留横屏布局，工作台保留插画。金额使用 [MoneyText](../frontend/src/shared/ui/MoneyText.tsx)，按需传入 `yuan` 和 `emptyText`，零值与缺失金额分开显示。
+- H5 弹窗与抽屉共用 [H5Overlay.css](../frontend/H5/shared/ui/H5Overlay.css) 的标题、关闭热区和内容间距。全屏弹窗与普通抽屉的关闭热区为 44×44px，抽屉正文内边距 12px。带二级顶栏的抽屉沿用返回按钮，紧凑弹窗保持居中。
 - H5 固定操作栏使用 [H5ActionBar](../frontend/H5/shared/ui/H5ActionBar.tsx)，正文底部预留 `--h5-action-bar-height`。业务弹窗继续使用 `BusinessActionModal` 的页脚，按钮布局和安全区由 [H5ActionBar.css](../frontend/H5/shared/ui/H5ActionBar.css) 统一处理，外壳和按钮栏避免重复留白。
 - H5 详情分组统一使用 [H5DetailGroup](../frontend/H5/shared/ui/H5DetailGroup.css) 的 `h5-detail-group`、`h5-detail-group__title` 和 `h5-detail-divider`。复用电脑端结构的详情在 H5 作用域内适配，保留表格内边距，避免嵌套卡片。
 - H5 全页详情使用 [H5DetailPage](../frontend/H5/shared/ui/H5DetailPage.tsx)，抽屉和独立加载的详情区使用同文件的 `H5DetailContent`。保留返回入口，页面负责核对记录身份，仅重试失败的数据请求；刷新失败时保留当前有效内容。

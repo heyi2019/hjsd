@@ -17,11 +17,6 @@
     padding: var(--space-2) 0 0;
   }
 
-  /* 卡片正文自带内边距，外壳负责避让，页脚只补齐剩余间距。 */
-  & .adaptive-business-modal:is(.h5-action-card, .h5-action-footer) .ant-modal-content {
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
-    padding-bottom: var(--h5-bar-bottom);
-  }
   & .business-registration-modal.h5-action-footer .ant-modal-footer {
     margin-top: auto;
     padding: var(--space-2) calc(var(--h5-bar-right) - env(safe-area-inset-right))
@@ -57,13 +52,6 @@
   border-top: var(--border-w) solid var(--color-border);
 }
 
-.h5-action-footer:not(.h5-action-card) :is(.ant-modal-header, .ant-modal-body) {
-  margin-inline: var(--space-5);
-}
-.business-registration-modal.h5-action-footer .ant-modal-body {
-  max-height: none;
-  padding-bottom: 0;
-}
 .h5-action-footer .ant-modal-content:not(:has(.ant-modal-body form)) .ant-modal-footer:has(button[form][type="submit"]) {
   display: none;
 }

@@ -1,8 +1,4 @@
 /* 资料库通过抽屉挂载在页面之外，跟随 H5 模式切换。 */
-:root[data-h5-period] .ant-drawer-body:has(.game-catalog__body) {
-  padding: var(--space-3);
-}
-
 :root[data-h5-period] .game-catalog__body {
   & .ant-space-item { min-width: 0; }
   & > .ant-space-item:has(> .game-catalog__transfer[hidden]) { display: none; }

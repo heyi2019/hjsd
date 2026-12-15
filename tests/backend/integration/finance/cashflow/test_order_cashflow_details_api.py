@@ -172,7 +172,7 @@ def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_d
     assert sale["direction"] == "IN"
     assert Decimal(str(sale["amount"])) == Decimal("700")
 
-    from _historical_reversal import historical_reversal as reverse_cashflow
+    from integration.shared.historical_reversal import historical_reversal as reverse_cashflow
     reversal = reverse_cashflow(seeded_db, manual.id, reversed_on=TODAY, actor="pytest", reason="误登记")
     seeded_db.commit()
     manual_response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=manual", headers=headers)

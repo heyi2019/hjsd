@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 from datetime import date
 from decimal import Decimal

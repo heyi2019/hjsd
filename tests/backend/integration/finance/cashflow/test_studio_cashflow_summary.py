@@ -26,7 +26,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.finance.balances import pool_balance
 from app.finance.cashflow.writes.create import create_cashflow
-from _historical_reversal import historical_reversal as reverse_cashflow
+from integration.shared.historical_reversal import historical_reversal as reverse_cashflow
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 
 TODAY = date(2026, 10, 4)

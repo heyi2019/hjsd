@@ -1,7 +1,7 @@
 """CASHFLOW-01 现金流与押金服务拆分后的直接契约测试。"""
 from __future__ import annotations
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 from datetime import date
 from decimal import Decimal

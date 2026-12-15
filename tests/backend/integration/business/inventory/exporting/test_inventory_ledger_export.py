@@ -182,7 +182,7 @@ def test_export_recovers_when_batch_loading_fails(seeded_client, headers, seeded
 
 
 def test_inventory_export_excludes_deposit_loss_reclassification(seeded_client, headers, seeded_db):
-    from _deposit_test_data import deposit_counterparty
+    from integration.shared.deposit_test_data import deposit_counterparty
     from sqlalchemy import select
     from app.domain.foundation import Pool
     from app.finance.deposits.lifecycle import lose_deposit, return_deposit

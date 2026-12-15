@@ -1,11 +1,11 @@
 """API-01 订单详情编辑接口的账号、事件与资金契约。"""
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 from datetime import date, datetime
 from decimal import Decimal
 import pytest
-from _execution_snapshot import event_original
+from integration.shared.execution_snapshot import event_original
 
 from sqlalchemy import event as sqlalchemy_event, select
 from sqlalchemy.orm import Session

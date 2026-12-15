@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from _order_contract_test_data import _order, _scoped_user
+from integration.business.orders.order_contract_test_data import _order, _scoped_user
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -366,7 +366,7 @@ class TestGetAndListOrders:
     def test_execution_summary_counts_only_active_rebates_as_income_component(self, seeded_db):
         from app.business.shared.order_detail.view.execution import load_order_execution_detail
         from app.finance.rebate.rebate_create import create_rebate
-        from _historical_reversal import historical_reversal
+        from integration.shared.historical_reversal import historical_reversal
 
         order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest",
                              account_snapshot={"game_account": "rebate-summary"})

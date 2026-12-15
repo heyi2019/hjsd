@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from _installment_service_data import TODAY, _account, _order, _contract, _pickup_overdue, _raw_sql
+from integration.shared.installment_service_data import TODAY, _account, _order, _contract, _pickup_overdue, _raw_sql
 
 from decimal import Decimal
 

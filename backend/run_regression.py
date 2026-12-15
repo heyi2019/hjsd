@@ -605,8 +605,8 @@ def is_structural_change(paths: list[str]) -> bool:
         if path.startswith(("frontend/", "tests/frontend/", "tests/e2e/", "tests/fixtures/")):
             continue
         if path.startswith("tests/backend/"):
-            # 被删除或迁走的测试没有当前分组可供反查，无法安全判断影响范围。
-            if not (REPO / path).is_file():
+            # 夹具和辅助模块可能被多组引用，不能当作可单独执行的测试。
+            if not (REPO / path).is_file() or not Path(path).match("test_*.py"):
                 return True
             continue
         if path in NON_STRUCTURAL_FILES:

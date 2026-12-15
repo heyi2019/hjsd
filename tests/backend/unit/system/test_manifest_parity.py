@@ -559,3 +559,24 @@ def test_case_library_does_not_change_timestamp_without_content_changes(tmp_path
     monkeypatch.setattr(generator, "datetime", LaterTime)
     generator._write_md([], {})
     assert path.read_text(encoding="utf-8") == first
+
+
+def test_guard_checks_test_file_placement(tmp_path):
+    from scripts.check_file_names import SOURCE_DIRS, misplaced_tests
+
+    for folder in SOURCE_DIRS:
+        (tmp_path / folder).mkdir(parents=True)
+    source = tmp_path / "frontend/src/settings/config_center/ConfigCenterPanel.tsx"
+    test = tmp_path / "tests/frontend/module/settings/ConfigCenterPanel.deep.test.tsx"
+    helper = tmp_path / "tests/backend/_order_flow_test_data.py"
+    for path in (source, test, helper):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    assert set(misplaced_tests(tmp_path)) == {test.relative_to(tmp_path), helper.relative_to(tmp_path)}
+    (test.parent / "config_center").mkdir()
+    test.rename(test.parent / "config_center" / test.name)
+    shared = tmp_path / "tests/backend/integration/shared"
+    shared.mkdir(parents=True)
+    helper.rename(shared / helper.name)
+    (tmp_path / "tests/backend/_repo.py").touch()
+    assert not misplaced_tests(tmp_path)

@@ -1,7 +1,7 @@
 """REPORT-01 数据中心汇总口径：售出、库存、工作室成本与利润。"""
 from __future__ import annotations
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 from datetime import date
 from decimal import Decimal

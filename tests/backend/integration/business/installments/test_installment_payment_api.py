@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from _installment_service_data import _order, _contract
+from integration.shared.installment_service_data import _order, _contract
 
 from uuid import uuid4
 

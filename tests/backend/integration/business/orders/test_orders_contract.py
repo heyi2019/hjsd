@@ -7,7 +7,7 @@ account_effects / api 四个文件。
 
 from __future__ import annotations
 
-from _order_contract_test_data import _order
+from integration.business.orders.order_contract_test_data import _order
 
 import base64
 from io import BytesIO

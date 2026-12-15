@@ -198,7 +198,7 @@ def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):
                                     amount=Decimal("100"), collected_on=TODAY, actor="pytest")
     create_rebate(seeded_db, source_order_id=order_id, rebate_type="SELL",
                           amount=Decimal("40"), collected_on=TODAY, actor="pytest")
-    from _historical_reversal import historical_reversal
+    from integration.shared.historical_reversal import historical_reversal
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == mistaken.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == event.event_no))
     historical_reversal(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="返点误登记撤销")
@@ -210,7 +210,7 @@ def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):
 
 
 def test_other_historical_reversal_does_not_mark_rebate_as_mistaken(seeded_db):
-    from _historical_reversal import historical_reversal as reverse_cashflow
+    from integration.shared.historical_reversal import historical_reversal as reverse_cashflow
 
     record = create_rebate(seeded_db, source_order_id=_order_with_buy(seeded_db), rebate_type="BUY",
                                    amount=Decimal("100"), collected_on=TODAY, actor="pytest")

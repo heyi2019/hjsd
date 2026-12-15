@@ -821,3 +821,9 @@ def test_xdist_scheduler_splits_only_isolated_deploy_contracts(request, monkeypa
     assert scheduler._split_scope(other + '::test_first') == scheduler._split_scope(other + '::test_second') == other
     monkeypatch.setattr(request.config.option, 'dist', 'load')
     assert plugin.pytest_xdist_make_scheduler(request.config, None) is None
+
+
+def test_shared_fixture_changes_use_structural_selection():
+    assert rr.is_structural_change(["tests/backend/integration/shared/deposit_test_data.py"])
+    assert rr.is_structural_change(["tests/backend/integration/business/orders/order_flow_test_data.py"])
+    assert not rr.is_structural_change(["tests/backend/integration/shared/test_openai_network_transport.py"])

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from _order_contract_test_data import _order, _scoped_user
+from integration.business.orders.order_contract_test_data import _order, _scoped_user
 
 from datetime import date
 from decimal import Decimal

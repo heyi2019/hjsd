@@ -171,7 +171,7 @@ def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seede
 
 
 def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, seeded_db, headers):
-    from _deposit_test_data import deposit_counterparty
+    from integration.shared.deposit_test_data import deposit_counterparty
     from app.business.inventory.account_create import create_account
     from app.finance.deposits.lifecycle import lose_deposit, return_deposit
     from app.finance.deposits.writes import create_deposit
@@ -197,7 +197,7 @@ def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, 
         return tuple(Decimal(data[key]) for key in ("available", "deposit_held", "in_transit_cost", "total_funds"))
 
     assert amounts() == (Decimal("500.00"), Decimal("200.00"), Decimal("300.00"), Decimal("1000.00"))
-    from _deposit_test_data import deposit_counterparty
+    from integration.shared.deposit_test_data import deposit_counterparty
     linked = create_deposit(seeded_db, source_order_id=order.id, counterparty_id=deposit_counterparty(seeded_db),
                             pool_id=pool.id, amount="40", paid_on=TODAY, actor="pytest")
     assert amounts() == (Decimal("460"), Decimal("240"), Decimal("340"), Decimal("1000"))
@@ -210,10 +210,10 @@ def test_finance_overview_tracks_deposit_and_inventory_lifecycle(seeded_client, 
 
 
 def test_deposit_held_uses_today_cutoff_for_accounts_and_overview(seeded_client, seeded_db, headers):
-    from _deposit_test_data import deposit_counterparty
+    from integration.shared.deposit_test_data import deposit_counterparty
     from app.business.inventory.account_create import create_account
     from app.finance.deposits.lifecycle import lose_deposit, return_deposit
-    from _historical_reversal import historical_deposit_cancel
+    from integration.shared.historical_reversal import historical_deposit_cancel
     from app.finance.deposits.writes import create_deposit
 
     today = date.today()

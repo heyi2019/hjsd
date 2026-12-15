@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 import csv
 
@@ -35,7 +35,7 @@ from app.domain.foundation import Pool
 
 from app.finance.cashflow.writes.create import create_cashflow
 
-from _historical_reversal import historical_reversal as reverse_cashflow
+from integration.shared.historical_reversal import historical_reversal as reverse_cashflow
 
 from app.finance.deposits.lifecycle import lose_deposit
 

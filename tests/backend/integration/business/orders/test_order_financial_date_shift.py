@@ -15,14 +15,14 @@
 """
 from __future__ import annotations
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from _execution_snapshot import event_original
+from integration.shared.execution_snapshot import event_original
 from sqlalchemy import select
 
 from app.core.money import to_money
@@ -388,7 +388,7 @@ def test_order_date_shift_with_linked_cashflow_time_edit(seeded_client, seeded_d
 
 @pytest.mark.parametrize("days", [31, -10])
 def test_installment_actual_dates_shift_with_receipt_and_delivery(seeded_db, days):
-    from _installment_service_data import _contract
+    from integration.shared.installment_service_data import _contract
     from app.business.installments.delivery import deliver
     from app.business.installments.repayments.pay import pay
 

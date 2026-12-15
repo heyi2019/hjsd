@@ -161,7 +161,7 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
                 with pytest.raises(FutureTimeout):
                     future.result(timeout=0.5)
                 disabling.commit()
-                with pytest.raises(Validation, match="已停用"):
+                with pytest.raises(Validation, match="已拉黑"):
                     future.result(timeout=10)
 
             changing = Event()
@@ -331,7 +331,7 @@ def test_reopen_buy_allows_second_sell_closed_loop(seeded_db):
 
 @pytest.mark.parametrize("edit_old", [False, True])
 def test_reopen_buy_inventory_clock_tracks_current_intake(seeded_db, seeded_client, headers, edit_old):
-    from _execution_snapshot import event_original
+    from integration.shared.execution_snapshot import event_original
 
     acc = _account(seeded_db, game_account="current-buy-clock")
     order = _hs_order(seeded_db, account=acc)

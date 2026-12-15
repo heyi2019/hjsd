@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 from datetime import date
 from decimal import Decimal
@@ -450,7 +450,7 @@ class TestDepositQueries:
         invest = _pool(seeded_db, "pool_01")
         counterparty = create_counterparty(
             seeded_db,
-            display_name="已停用押金合作方",
+            display_name="已拉黑押金合作方",
             type="PEER",
             actor="pytest",
         )
@@ -458,7 +458,7 @@ class TestDepositQueries:
             seeded_db, counterparty.id, False, actor="pytest"
         )
 
-        with pytest.raises(Validation, match="已停用"):
+        with pytest.raises(Validation, match="已拉黑"):
             create_deposit(
                 seeded_db,
                 pool_id=invest.id,

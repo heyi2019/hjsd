@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 import pytest
 from sqlalchemy import select, text

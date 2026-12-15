@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from _installment_service_data import TODAY, FUTURE, _account, _order, _buy, _contract
+from integration.shared.installment_service_data import TODAY, FUTURE, _account, _order, _buy, _contract
 
 from decimal import Decimal
 

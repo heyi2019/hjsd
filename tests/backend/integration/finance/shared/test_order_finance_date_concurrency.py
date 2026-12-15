@@ -1,6 +1,6 @@
 """REVERSAL-02 订单日期与资金操作并发时保持一致。"""
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import pytest
 
-from _execution_snapshot import event_original
+from integration.shared.execution_snapshot import event_original
 
 from sqlalchemy import create_engine, event, select
 

@@ -1,7 +1,7 @@
 """ORDER-01 tests/backend/test_orders：订单、事件、现金流派生（A01 / A02 / A03）。"""
 from __future__ import annotations
 
-from _order_flow_test_data import _new_account, _customer, _settled_hs_installment
+from integration.business.orders.order_flow_test_data import _new_account, _customer, _settled_hs_installment
 
 from datetime import date
 from decimal import Decimal

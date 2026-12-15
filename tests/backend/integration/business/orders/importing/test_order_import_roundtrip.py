@@ -897,7 +897,7 @@ def test_corrected_rebate_full_export_round_trip(seeded_client, seeded_db, heade
     source_flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == source_event.event_no))
     source_flow.created_at = datetime(2026, 10, 18, 14, 33)
     seeded_db.flush()
-    from _historical_reversal import historical_reversal
+    from integration.shared.historical_reversal import historical_reversal
     from app.domain.trade_models.order import OrderEvent
     from app.domain.trade_models.cashflow import Cashflow
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
@@ -952,7 +952,7 @@ def test_corrected_rebate_csv_export_round_trip(seeded_client, seeded_db, header
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     rebate = create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
                            collected_on=date(2026, 10, 18), actor="pytest")
-    from _historical_reversal import historical_reversal
+    from integration.shared.historical_reversal import historical_reversal
     from app.domain.trade_models.order import OrderEvent
     from app.domain.trade_models.cashflow import Cashflow
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
@@ -1004,7 +1004,7 @@ def test_manual_cashflow_correction_export_round_trip(seeded_client, seeded_db, 
     expected = {key: edited.json()[key] for key in expected}
     removed = seeded_client.request("DELETE", f"/api/orders/{original.id}/cashflow-details/{flow.id}", headers=headers, json={"expected": expected})
     assert removed.status_code == 405, removed.text
-    from _historical_reversal import historical_reversal
+    from integration.shared.historical_reversal import historical_reversal
     historical_reversal(seeded_db, flow.id, reversed_on=date(2026, 10, 18), actor="pytest", reason="资金收支误登记撤销")
     seeded_db.commit()
     exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", **{"keyword": original.order_no}})
@@ -1061,7 +1061,7 @@ def test_manual_cashflow_correction_csv_export_round_trip(seeded_client, seeded_
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
     removed = seeded_client.request("DELETE", f"/api/orders/{order.id}/cashflow-details/{flow.id}", headers=headers, json={"expected": expected})
     assert removed.status_code == 405, removed.text
-    from _historical_reversal import historical_reversal
+    from integration.shared.historical_reversal import historical_reversal
     historical_reversal(seeded_db, flow.id, reversed_on=date(2026, 10, 18), actor="pytest", reason="资金收支误登记撤销")
     seeded_db.commit()
     exported = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full", **{"keyword": order.order_no}})

@@ -448,7 +448,7 @@ def test_partial_sale_refund_resale_profit_counts_cost_once_and_last_sale_month(
 
 @pytest.mark.parametrize("order_type", ["HS", "TH"])
 def test_cancelled_sale_resold_on_installment_excludes_old_allocation_until_settled(seeded_client, seeded_db, headers, order_type, cancellation_profit_rule):
-    from _installment_service_data import _contract
+    from integration.shared.installment_service_data import _contract
     from app.business.installments.repayments.pay import pay
     from app.business.profit_allocation.write import set_allocations
     from app.operations.reports.commission import commission_reconciliation, personal_commission_total

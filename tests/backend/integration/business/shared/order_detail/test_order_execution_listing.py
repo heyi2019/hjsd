@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 pytestmark = pytest.mark.db
-from _execution_snapshot import event_original
+from integration.shared.execution_snapshot import event_original
 from sqlalchemy import select
 
 from app.business.inventory.account_create import create_account

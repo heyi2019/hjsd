@@ -4,7 +4,7 @@
 from datetime import date
 from decimal import Decimal
 import pytest
-from _execution_snapshot import event_original
+from integration.shared.execution_snapshot import event_original
 
 from sqlalchemy import event as sqlalchemy_event, select
 

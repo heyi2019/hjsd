@@ -514,7 +514,7 @@ def test_profit_notification_suspends_amount_after_sale_return(seeded_client, se
     detail, = response.json()
     assert detail["allocatable_profit"] is None
     assert detail["allocation_block_reason"] == "订单售出完成后才能配置分润"
-    from _installment_service_data import _contract
+    from integration.shared.installment_service_data import _contract
     from app.business.installments.repayments.pay import pay
     post_event(seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("900"), occurred_on=TODAY2, actor="pytest")
     contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="900", down_payment="100", periods=1, per_period="800")

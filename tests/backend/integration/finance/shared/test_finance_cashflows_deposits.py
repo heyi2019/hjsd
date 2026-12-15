@@ -1,7 +1,7 @@
 """CASHFLOW-01 现金流与押金服务拆分后的直接契约测试。"""
 from __future__ import annotations
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 from datetime import date
 from decimal import Decimal
@@ -236,7 +236,7 @@ def test_return_deposit_rejects_exceeds(seeded_db):
         )
 
 def test_cancel_paid_deposit_writes_one_reversal(seeded_db):
-    from _historical_reversal import historical_deposit_cancel
+    from integration.shared.historical_reversal import historical_deposit_cancel
 
     deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1,
                              amount=Decimal("300"), paid_on=TODAY, actor="pytest")

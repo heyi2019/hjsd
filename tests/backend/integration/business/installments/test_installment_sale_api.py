@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from _installment_service_data import _account, _order, _buy
+from integration.shared.installment_service_data import _account, _order, _buy
 
 from uuid import uuid4
 
 from datetime import date
 from decimal import Decimal
 import pytest
-from _execution_snapshot import event_original
+from integration.shared.execution_snapshot import event_original
 from sqlalchemy import select
 from app.core.security import CurrentUser
 from app.domain.trade_models.installment import Installment

@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from io import BytesIO
 import pytest
-from _execution_snapshot import event_original
+from integration.shared.execution_snapshot import event_original
 from openpyxl import Workbook
 from openpyxl import load_workbook
 from app.business.orders.importing.parser import parse_order_import

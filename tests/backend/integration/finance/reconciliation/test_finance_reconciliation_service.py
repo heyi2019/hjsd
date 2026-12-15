@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
@@ -413,7 +413,7 @@ def test_balance_snapshot_excludes_deposit_loss(seeded_db, seeded_client, header
     cancelled = create_deposit(
         seeded_db, pool_id=pool.id, amount=Decimal("40"), paid_on=day, ledger_type="STUDIO", actor="pytest", counterparty_id=deposit_counterparty(seeded_db),
     )
-    from _historical_reversal import historical_deposit_cancel
+    from integration.shared.historical_reversal import historical_deposit_cancel
     historical_deposit_cancel(seeded_db, cancelled, cancelled_on=day, actor="pytest")
     cash_ids = seeded_db.scalars(select(Cashflow.id).where(
         Cashflow.pool_id == pool.id, Cashflow.category.in_(["DEPOSIT_HOLD", "DEPOSIT_RELEASE", "DEPOSIT_CANCEL"]),

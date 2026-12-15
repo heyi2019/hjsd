@@ -1,6 +1,6 @@
 """REVERSAL-02 返点和对账并发操作保持一致，禁止新增冲销。"""
 
-from _deposit_test_data import deposit_counterparty
+from integration.shared.deposit_test_data import deposit_counterparty
 
 from concurrent.futures import ThreadPoolExecutor
 

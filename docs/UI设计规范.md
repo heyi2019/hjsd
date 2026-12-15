@@ -1,9 +1,10 @@
-# ERP UI 设计规范 V2.6
+# ERP UI 设计规范 V2.7
 
 ## 版本记录
 
 | 版本 | 日期 | 变更说明 |
 | --- | --- | --- |
+| V2.7 | 2026-12-15 | 统一 H5 列表行内操作的状态、尺寸和分行规则，增加重复样式检查 |
 | V2.6 | 2026-12-15 | 统一 PC 业务表单弹窗的 4、3、2、1 列自适应与后台列数上限 |
 | V2.5 | 2026-12-15 | 明确 PC 新增与编辑表单的可见标签、定位和焦点恢复要求 |
 | V2.4 | 2026-12-15 | 补充 PC 操作列权限、取消固定、加载失败和每日经营分页验收 |
@@ -82,6 +83,10 @@
 
 - 导航顺序由 [navigation.ts](../frontend/src/app/navigation.ts) 的 `MOBILE_NAV_ORDER` 维护，显隐由 [AppShell](../frontend/src/app/AppShell.tsx) 控制。外壳和安全区在 [responsive.css](../frontend/src/shared/styles/responsive.css)，手机专用组件与样式按业务域归入 `frontend/H5/`。
 - 优先复用 [共享 H5 组件](../frontend/H5/shared/ui/) 中的 `H5PageHeader`、`H5BackButton`、`useH5ListNavigation`、`H5TableRecord`、`H5PullToRefresh` 和统计卡样式。业务表单共用 `BusinessActionModal` 的 `h5Card`、`h5FooterAction` 与 `useH5ModalViewport`，两端共享接口和写入逻辑。
+- **行内操作**统一使用 [DataTable](../frontend/src/shared/ui/DataTable.tsx) 的 `key="actions"` 操作列，已有标题为「操作」的列也能识别。多个按钮放在同一个 Ant Design `Space` 中，每个操作作为直接子项，沿用权限组件、禁用条件和危险操作确认。卡片与横滚表格自动应用 [H5TableRecord.css](../frontend/H5/shared/ui/H5TableRecord.css)，业务页无需导入或复制样式。独立记录没有表格时，在行内操作组上标记 `h5-inline-actions`，仅包含本条记录的操作，避免包住工具栏或表单。
+- 行内按钮单行高 24px，字号 12px，圆角 6px。可操作用浅蓝底蓝字，危险操作用浅红底红字，禁用和加载优先显示灰色。长文案允许换行增高。顶部工具栏、弹窗提交和详情返回仍为 36px，导航链接和展开控件沿用自身样式。
+- 1～3 项纵排。4 项及以上的卡片侧栏操作移到摘要下方，4 项排成 2＋2，5 项排成 3＋2，6 项排成 3＋3。业务页可按字段设置列宽、对齐和展开位置。新增列表需核对权限过滤后的数量、长文本、展开收起与窄屏触控。
+- `h5-row-actions` 检查 H5 页面 CSS 中针对行内操作按钮和按钮组的重复样式，包括嵌套选择器。尺寸、颜色和分行规则在共享层维护。
 - `npm run guard`、`check`、`build` 均执行 [H5 守卫](../frontend/scripts/h5_ui_guard.mjs)。`h5-viewport` 检查导航媒体条件，`h5-layout` 检查底栏定位、安全区、五个排序样式和两处默认双列声明。`h5-font-size`、`h5-font-token`、`h5-desktop-token` 分别阻断手机独立 CSS 的像素字号、错误字体简写和对 PC 专属变量的依赖。动态可见性、真实布局和交互按 §8 验证。
 
 ## 1. 视觉方向

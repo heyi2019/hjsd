@@ -24,10 +24,6 @@
   }
 }
 
-.h5-action-card .ui-editable-records .h5-record__actions .ant-btn {
-  min-height: var(--ui-control-height);
-  padding-inline: var(--space-3);
-}
 .h5-action-card .inventory-rebate-details { margin-block-start: var(--space-3); }
 
 @media (max-width: 640px) {
@@ -49,11 +45,6 @@
     & .ant-table-cell { padding-inline: var(--space-1) !important; }
     & th { white-space: nowrap; }
     & td { font: var(--font-caption); white-space: normal; }
-  }
-  .inventory-consignment-records-table .consignment-record-actions {
-    flex-direction: column;
-    gap: var(--space-1) !important;
-    & .ant-btn { min-width: var(--ui-control-height); min-height: var(--ui-control-height); }
   }
 }
 
@@ -239,9 +230,6 @@
     background: var(--color-antd-bg-container);
     box-shadow: var(--h5-panel-shadow);
   }
-  .h5-contract-card .h5-record__actions .ant-space { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  .h5-contract-card .h5-record__actions .ant-btn { width: 100%; }
-
   .h5-contract-card h3 { margin: 0 0 var(--space-2); font: var(--font-card-title); }
   .h5-contract-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
   .h5-contract-buttons .ant-btn { width: 100%; height: auto; min-height: var(--ui-control-height); white-space: normal; }

@@ -195,6 +195,38 @@ test.describe("UI visual baseline", () => {
 
   test.describe("手机数据表面保持原有材质", () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    test("手机行内操作深浅色分行，工具栏和弹窗保留标准高度", async ({ page }) => {
+      for (const [theme, width] of [["light", 320], ["dark", 392]] as const) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto("/#/settings");
+        await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
+        await page.reload();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await page.getByText("游戏知识库", { exact: true }).click();
+        await expect(page.getByRole("button", { name: "新增游戏类型" })).toHaveCSS("height", "36px");
+        const buttons = page.locator(".game-settings-records .h5-record__actions").first().getByRole("button");
+        await expect(buttons).toHaveCount(6);
+        await expect(buttons.first()).toBeEnabled();
+        await expect(buttons.nth(1)).toBeDisabled();
+        await expect.poll(() => buttons.evaluateAll(nodes => {
+          const rects = nodes.map(node => node.getBoundingClientRect());
+          return rects.every(r => r.height === 24 && r.left >= 0 && r.right <= innerWidth)
+            && rects[0].top === rects[2].top && rects[3].top === rects[5].top
+            && rects[2].bottom <= rects[3].top;
+        })).toBe(true);
+        const colors = await buttons.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
+        expect(new Set([colors[0], colors[1], colors[5]]).size).toBe(3);
+        await page.goto("/#/funds");
+        await page.getByRole("tab", { name: "工资发放" }).click();
+        const settings = page.getByRole("button", { name: "发薪日设置" });
+        await expect(settings).toHaveCSS("height", "36px");
+        await settings.click();
+        const submit = page.locator(".payroll-modal .ant-modal-footer .ant-btn-primary");
+        await expect(submit).toBeVisible();
+        await expect(submit).toHaveCSS("height", "36px");
+      }
+    });
+
     test("手机库存卡片横竖屏在不同透明度下保持实底", async ({ page }) => {
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);

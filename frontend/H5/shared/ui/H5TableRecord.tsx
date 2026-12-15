@@ -10,7 +10,7 @@ export function fieldsOf<T>(columns: ColumnsType<T>): ColumnType<T>[] {
   });
 }
 
-function isActionColumn<T>(column: ColumnType<T>, label?: ReactNode): boolean {
+export function isActionColumn<T>(column: ColumnType<T>, label?: ReactNode): boolean {
   return columnKey(column) === "actions" || column.title === "操作" || label === "操作";
 }
 

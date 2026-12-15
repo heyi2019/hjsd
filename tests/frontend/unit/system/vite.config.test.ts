@@ -164,13 +164,19 @@ it("H5 样式守卫阻断桌面令牌、错误字号、底栏安全区与双列�
     replace("H5/workbench/H5Workbench.css", "repeat(2,", "repeat(3,");
     replace("H5/shared/ui/H5TableRecord.css", "repeat(2,", "repeat(1,");
     writeFileSync(path.join(frontend, "H5/MobileExample.css"),
-      ".mobile { font-size: 30px; font-size: var(--font-card-title); box-shadow: var(--desk-shadow); }");
+      ".mobile { font-size: 30px; font-size: var(--font-card-title); box-shadow: var(--desk-shadow); }\n" +
+      ".mobile .h5-record__actions { & .ant-btn { min-height: 36px; } }\n" +
+      ".mobile td.h5-table-actions .ant-space { flex-flow: row wrap; }\n" +
+      ".mobile .h5-record__controls .ant-btn { min-width: 56px; }");
     const invalid = run();
     expect(invalid.status).toBe(1);
     for (const rule of ["h5-font-size", "h5-font-token", "h5-desktop-token"]) {
       expect(invalid.stderr).toContain(`[${rule}] H5/MobileExample.css:1`);
     }
     expect(invalid.stderr).not.toContain("[pc-font-size]");
+    expect(invalid.stderr).toContain("[h5-row-actions] H5/MobileExample.css:2");
+    expect(invalid.stderr).toContain("[h5-row-actions] H5/MobileExample.css:3");
+    expect(invalid.stderr).not.toContain("[h5-row-actions] H5/MobileExample.css:4");
     expect(invalid.stderr).toContain('[data-h5-order="3"]');
     expect(invalid.stderr).toContain(".page-content 的 padding-bottom");
     expect(invalid.stderr).toContain("[h5-layout] H5/workbench/H5Workbench.css");

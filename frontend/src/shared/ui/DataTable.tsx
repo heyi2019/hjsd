@@ -11,7 +11,7 @@ import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { h5RecordColumns } from "@h5/shared/ui/H5TableRecord";
+import { h5RecordColumns, isActionColumn } from "@h5/shared/ui/H5TableRecord";
 
 const TableLoadingContext = createContext<"default" | "headers" | "preparing">("default");
 
@@ -148,9 +148,11 @@ export function DataTable<T>(props: {
     );
   }
   const recordLayout = mobile && props.h5Summary;
-  const columns = mobile ? props.columns : props.columns.map(column =>
-    column.key === "actions" ? { ...column, className: [column.className, "ui-table-actions"].filter(Boolean).join(" ") } : column,
-  );
+  const columns = recordLayout ? props.columns : props.columns.map(column => {
+    if (mobile ? !isActionColumn(column) : column.key !== "actions") return column;
+    const actionClass = mobile ? "h5-table-actions" : "ui-table-actions";
+    return { ...column, className: [column.className, actionClass].filter(Boolean).join(" ") };
+  });
   const rightExpand = Boolean(recordLayout && props.expandable && props.h5ExpandRight);
   const tableScroll = displayedRows.length > 0 && !recordLayout ? (props.scroll ?? { x: "max-content" }) : undefined;
 

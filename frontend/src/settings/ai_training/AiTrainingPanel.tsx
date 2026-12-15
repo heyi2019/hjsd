@@ -162,7 +162,7 @@ function SampleList({ feature, resource, records }: {
                 <TrainingText label="输入" text={row.input} />
                 <TrainingText label="原始结果" text={row.output} />
                 {row.correction && <TrainingText label="纠正结果" text={row.correction} />}
-                {!records && <Space wrap>
+                {!records && <Space wrap className="h5-inline-actions">
                   {row.status !== "approved" && <PermissionButton permission={manage} type="primary" disabled={locked} loading={pending}
                     onClick={() => run(row, () => aiTrainingApi.review(feature, row, "approved"))}>{row.status === "withdrawn" ? "恢复启用" : "启用样本"}</PermissionButton>}
                   <PermissionButton permission={manage} id={triggerId(row.id)} disabled={locked} onClick={() => { action.clearError(); setEdit(row); }}>编辑样本</PermissionButton>

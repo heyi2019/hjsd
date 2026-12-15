@@ -38,7 +38,7 @@ export function WechatMedia({ message, settings, canManage, onRecognitionChanged
     await action.run(async () => { const result = isVoice ? await wechatApi.transcribe(message.id) : await wechatApi.recognizeImage(message.id); if (session.isCurrent(token)) { setItem({ status: result.status, text: result.text }); onRecognitionChanged?.(); } });
   };
   const enabled = isVoice ? settings?.voice_enabled : settings?.image_enabled;
-  return <div>
+  return <div className="h5-inline-actions">
     {error && <Alert type="error" showIcon message={error} />}
     {mediaAction.error && <Alert type="error" showIcon message={mediaAction.error.message} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}

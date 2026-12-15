@@ -67,7 +67,7 @@ export function ConfirmButton(
       disabled={Boolean(rest.disabled) || pending}
       onConfirm={() => void handleConfirm()}
     >
-      <Button {...rest} loading={pending}>
+      <Button {...rest} data-confirm-danger={danger || undefined} loading={pending}>
         {children}
       </Button>
     </Popconfirm>

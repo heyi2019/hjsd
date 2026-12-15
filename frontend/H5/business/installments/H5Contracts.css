@@ -51,7 +51,7 @@
   border-top: var(--border-w) solid var(--h5-line);
   padding-top: var(--space-3);
 }
-.h5-contract-drawer :is(.installment-pending-cancellation__fields, .installment-pending-payment__fields, .h5-record__actions) .ant-btn {
+.h5-contract-drawer :is(.installment-pending-cancellation__fields, .installment-pending-payment__fields) .ant-btn {
   height: auto;
   min-height: var(--ui-control-height);
   white-space: normal;
@@ -133,12 +133,6 @@
 .h5-contract-drawer .h5-contract-schedule .h5-record__actions {
   display: flex;
   justify-content: flex-end;
-}
-
-.h5-contract-drawer .h5-contract-schedule .h5-record__actions .ant-space {
-  flex-direction: column;
-  align-items: stretch;
-  row-gap: var(--space-1) !important;
 }
 
 .h5-contract-drawer .h5-contract-schedule .h5-record__fields > :is([data-field-key="status"], [data-field-key="received_amount"]) {

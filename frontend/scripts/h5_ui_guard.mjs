@@ -40,6 +40,28 @@ function checkNavigation(css, file, fail) {
   }
 }
 
+// 页面仍可安排操作栏位置和宽度，按钮外观、纵排与分行由共享层负责。
+function checkRowActionOverrides(css, file, fail) {
+  css.walkRules(rule => {
+    const selectors = [];
+    for (let node = rule; node; node = node.parent) {
+      if (node.type === "rule") selectors.unshift(node.selector);
+    }
+    const path = selectors.join(" ");
+    if (!/\.(?:h5-inline-actions|h5-record__(?:actions|controls)|h5-table-actions|ant-list-item-action|consignment-record-actions)\b/.test(path)) return;
+    const button = /\.ant-btn\b/.test(path);
+    const group = /\.(?:ant-space(?:-item)?|consignment-record-actions)\b/.test(path);
+    for (const decl of rule.nodes) {
+      if (decl.type !== "decl") continue;
+      const appearance = /^(?:(?:min-|max-)?height|font(?:-size)?|line-height|color|background(?:-color)?|border(?:-radius|-color)?|box-shadow|padding(?:-.*)?)$/;
+      const layout = /^(?:flex(?:-flow|-direction|-wrap|-basis)?|grid-template-columns|(?:row-|column-)?gap)$/;
+      if ((button && appearance.test(decl.prop)) || (group && layout.test(decl.prop))) {
+        fail("h5-row-actions", file + ":" + decl.source.start.line + " → 行内操作的 " + decl.prop + " 由 H5TableRecord.css 统一维护，见 UI 规范 §0.2");
+      }
+    }
+  });
+}
+
 export function checkH5Css(files, fail) {
   const responsive = "src/shared/styles/responsive.css";
   const workbench = "H5/workbench/H5Workbench.css";
@@ -54,6 +76,7 @@ export function checkH5Css(files, fail) {
       checkNavigation(css, file, fail);
       continue;
     }
+    if (file !== records) checkRowActionOverrides(css, file, fail);
     css.walkDecls(decl => {
       const location = file + ":" + decl.source.start.line;
       if (/^--desk(?:top)?-/.test(decl.prop) || /var\(\s*--desk(?:top)?-/.test(decl.value)) {

@@ -28,19 +28,18 @@
     min-width: 0 !important;
   }
   & .ui-datatable .ant-table-cell {
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-1) !important;
     white-space: normal;
     overflow-wrap: anywhere;
-    max-width: 148px;
+    max-width: 108px;
   }
   & .ui-datatable .ant-table-cell:first-child {
-    max-width: 108px;
+    max-width: 84px;
   }
   & .ui-datatable .ant-table-cell:has(.ant-btn) {
     max-width: none;
     white-space: nowrap;
     & .ant-space { width: max-content; }
-    & .ant-btn { padding-inline: var(--space-2); }
   }
   & .ant-space-horizontal:has(input[type="file"]) {
     & > .ant-space-item:has(input[hidden]) { display: none; }

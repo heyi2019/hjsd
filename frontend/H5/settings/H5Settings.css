@@ -223,16 +223,6 @@
   background: transparent;
 }
 
-.h5-settings .h5-record__controls .ant-btn {
-  min-height: var(--ui-control-height);
-  border-radius: var(--radius-sm);
-  box-shadow: none;
-  &.ant-btn-default:not(:disabled, .ant-btn-dangerous, .ant-btn-disabled) {
-    background: var(--h5-accent-soft);
-    color: var(--color-primary-text);
-    border-color: transparent;
-  }
-}
 /* 展开区按行分隔，避免在选中行内部再出现一块圆角底板。 */
 .h5-settings .h5-record > .h5-record__fields:not(:first-child) {
   background: transparent;
@@ -240,24 +230,6 @@
   border-top: var(--border-w) solid var(--h5-line);
   padding-inline: 0;
 }
-/* 多个操作横排在摘要下方，避免五个按钮把短名称撑成一大块空白。 */
-.h5-settings .h5-record--secondary-actions:has(.h5-record__controls .ant-space-item + .ant-space-item + .ant-space-item) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  row-gap: var(--space-1);
-  padding-bottom: var(--space-1);
-  & > .h5-record__controls {
-    display: contents;
-    & > .h5-record__fields { grid-area: 2 / 1 / 3 / -1; }
-    & > .h5-record__toggle { grid-area: 1 / 2; }
-    & .ant-space {
-      display: flex;
-      flex-flow: row wrap;
-      align-items: center;
-      gap: var(--space-1) !important;
-    }
-  }
-}
-
 .h5-settings .settings-editor .ant-form-item {
   min-width: 0;
   margin: 0;

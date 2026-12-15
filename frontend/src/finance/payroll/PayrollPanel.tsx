@@ -286,7 +286,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
           {row.items.map(item => {
             const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
             const remove = !row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
-            return mobile ? <div key={item.id}>{item.name} · {amount} · {item.note || "无备注"} {remove}</div> : (
+            return mobile ? <div key={item.id} className="h5-inline-actions">{item.name} · {amount} · {item.note || "无备注"} {remove}</div> : (
               <div key={item.id} className="payroll-detail__entry">
                 <div>{item.name}<small>{item.note || "无备注"}</small></div>
                 <strong>{amount}</strong>
@@ -311,10 +311,16 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     <section className="payroll-projects">
       <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
       {!mobile && !loading && !error && projects.length === 0 && <Typography.Text type="secondary">暂无工资项目</Typography.Text>}
-      <Space wrap>{projects.map(project => <span key={project.id} className="payroll-project">
-        <span>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}）</span> <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton>{" "}
-        <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton>
-      </span>)}</Space>
+      <Space wrap>{projects.map(project => {
+        const buttons = <>
+          <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => { if (!open("project")) return; setProjectEdit(project); form.setFieldsValue({ name: project.name, kind: project.kind }); }}>编辑</PermissionButton>
+          <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => void execute(() => payrollApi.updateProject(project.id, project.name, !project.active))}>{project.active ? "停用" : "启用"}</PermissionButton>
+        </>;
+        return <span key={project.id} className="payroll-project">
+          <span>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}）</span>
+          {mobile ? <Space className="h5-inline-actions">{buttons}</Space> : buttons}
+        </span>;
+      })}</Space>
     </section>
     <BusinessRegistrationModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: projectEdit ? "编辑工资项目" : "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
       desktopPresentation={{

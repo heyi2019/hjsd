@@ -1,5 +1,11 @@
 /* 业务列表、报表、工具与个人设置的内容表面。保留页签滚动、字段显隐与各域列数。 */
 :root[data-h5-period] {
+  /* 工具栏和弹窗提交保留标准触控高度，不跟随列表紧凑按钮。 */
+  & :is(.ant-card-extra, .ui-h5-list-query, .payroll-toolbar, .ant-modal-footer, .ant-drawer-footer) .ant-btn:not(.ant-btn-link),
+  & :is(.ant-modal, .ant-drawer) .ant-btn[type="submit"] {
+    min-height: var(--ui-control-height);
+  }
+
   & :is(.page-content, main.ui-page) :is(.ant-card, .ant-table, .ant-collapse),
   & :is(.ant-modal-content, .ant-drawer-content) {
     --glass: var(--color-antd-bg-container);

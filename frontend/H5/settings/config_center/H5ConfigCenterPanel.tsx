@@ -6,7 +6,7 @@ import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
 import { SETTINGS_ITEMS } from "@/settings/configCatalog";
 import { PANEL_REGISTRY } from "@/settings/panels/panelRegistry";
 import { filterConfigGroups, useConfigGroups } from "@/settings/config_center/useConfigGroups";
-import { H5SettingsLink } from "../H5SettingsLink";
+import { H5Menu, H5NavLink } from "@h5/shared/ui/H5Menu";
 import "@/settings/config_center/ConfigCenterPanel.css";
 
 const configPath = "/settings/config-center";
@@ -21,13 +21,13 @@ function H5GroupPage({ group, itemKey }: GroupProps) {
   if (!itemKey) {
     return (
       <H5DrilldownPage title={group.label} parent={configPath} parentLabel="配置中心">
-        <nav className="h5-page-menu" aria-label={group.label}>
+        <H5Menu label={group.label}>
           {group.items.map((entry) => (
-            <H5SettingsLink key={entry.key} code={entry.key} to={`${groupPath}/${entry.key}`}>
+            <H5NavLink key={entry.key} code={entry.key} to={`${groupPath}/${entry.key}`}>
               {entry.navLabel ?? entry.label}{entry.readOnly && <StatusTag status="DISABLED" label="只读" />}
-            </H5SettingsLink>
+            </H5NavLink>
           ))}
-        </nav>
+        </H5Menu>
       </H5DrilldownPage>
     );
   }
@@ -63,13 +63,13 @@ export function H5ConfigCenterPanel() {
       <H5DrilldownPage title="配置中心" parent="/settings" parentLabel="设置">
         <SearchField aria-label="搜索配置" placeholder="搜索配置名称或用途" value={query} onChange={event => setQuery(event.target.value)} />
         {!matches.length && <span role="status">未找到匹配的配置</span>}
-        <nav className="h5-page-menu" aria-label="配置分组">
+        <H5Menu label="配置分组">
           {query.trim() ? matches.flatMap(group => group.items.map(item => (
-            <H5SettingsLink key={item.key} code={item.key} to={`${configPath}/${group.code.toLowerCase()}/${item.key}`}>{item.navLabel ?? item.label}</H5SettingsLink>
+            <H5NavLink key={item.key} code={item.key} to={`${configPath}/${group.code.toLowerCase()}/${item.key}`}>{item.navLabel ?? item.label}</H5NavLink>
           ))) : groups.map((group) => (
-            <H5SettingsLink key={group.code} code={group.code} to={`${configPath}/${group.code.toLowerCase()}`}>{group.label}</H5SettingsLink>
+            <H5NavLink key={group.code} code={group.code} to={`${configPath}/${group.code.toLowerCase()}`}>{group.label}</H5NavLink>
           ))}
-        </nav>
+        </H5Menu>
       </H5DrilldownPage>
     );
   }

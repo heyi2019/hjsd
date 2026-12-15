@@ -1,0 +1,78 @@
+import {
+  ApartmentOutlined, AppstoreOutlined, AuditOutlined, BarChartOutlined, BellOutlined, BookOutlined, CalculatorOutlined,
+  CalendarOutlined, ControlOutlined, EditOutlined, ExportOutlined, FileTextOutlined, FormOutlined,
+  HistoryOutlined, HomeOutlined, IdcardOutlined, ImportOutlined, InteractionOutlined, LockOutlined, LogoutOutlined, OrderedListOutlined,
+  PictureOutlined, RightOutlined, RobotOutlined, SafetyCertificateOutlined, SettingOutlined, ShopOutlined, SkinOutlined,
+  SolutionOutlined, TableOutlined, TeamOutlined, UserOutlined, WalletOutlined, WarningOutlined,
+} from "@ant-design/icons";
+import type { ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
+import "./H5Menu.css";
+
+type MenuIcon = [typeof SettingOutlined, ("teal" | "amber" | "blue" | "muted" | "danger")?];
+
+// 这里只维护图标和配色。菜单名称、顺序和可见权限由各页的注册表决定。
+const menuIcons: Record<string, MenuIcon> = {
+  account: [UserOutlined],
+  username: [EditOutlined],
+  password: [LockOutlined, "amber"],
+  operations: [BarChartOutlined, "teal"],
+  settings: [SettingOutlined, "muted"],
+  logout: [LogoutOutlined, "danger"],
+  "business-dictionary": [BookOutlined],
+  "config-center": [ControlOutlined, "teal"],
+  "game-knowledge": [PictureOutlined],
+  "ai-configuration": [RobotOutlined, "blue"],
+  "order-import": [ImportOutlined, "amber"],
+  organization: [ApartmentOutlined],
+  users: [UserOutlined],
+  teams: [TeamOutlined, "teal"],
+  roles: [SafetyCertificateOutlined, "teal"],
+  audit: [AuditOutlined],
+  appearance: [SkinOutlined, "amber"],
+  "version-history": [HistoryOutlined],
+  FIELD: [FormOutlined],
+  MASTER: [AppstoreOutlined, "teal"],
+  BUSINESS: [SafetyCertificateOutlined, "blue"],
+  SEQUENCE: [OrderedListOutlined, "amber"],
+  PREFERENCES: [SettingOutlined],
+  "form-fields": [FormOutlined],
+  "list-columns": [TableOutlined, "blue"],
+  "order-types": [AppstoreOutlined],
+  pools: [WalletOutlined, "teal"],
+  "game-types": [PictureOutlined, "blue"],
+  "intermediary-platforms": [ShopOutlined, "amber"],
+  "customer-profile": [IdcardOutlined],
+  "counterparty-profile": [TeamOutlined, "teal"],
+  "studio-expense-items": [CalculatorOutlined],
+  "business-period": [CalendarOutlined],
+  "company-profit": [CalculatorOutlined, "teal"],
+  sequences: [OrderedListOutlined, "amber"],
+  "business-reminders": [BellOutlined, "amber"],
+  "inventory-alerts": [WarningOutlined, "amber"],
+  "workbench-layout": [HomeOutlined],
+  "workbench-schedule": [PictureOutlined],
+  "import-template": [ImportOutlined],
+  "export-template": [ExportOutlined, "teal"],
+  automation: [InteractionOutlined, "blue"],
+  "interface-copy": [EditOutlined],
+  "audit-display": [FileTextOutlined],
+};
+
+export function H5Menu({ label, children }: { label: string; children: ReactNode }) {
+  return <nav className="h5-page-menu" aria-label={label}>{children}</nav>;
+}
+
+export function H5MenuIcon({ code }: { code: string }) {
+  const [Icon, tint] = Object.prototype.hasOwnProperty.call(menuIcons, code) ? menuIcons[code] : [SolutionOutlined];
+  return <Icon aria-hidden className="h5-menu-icon" data-tint={tint} />;
+}
+
+export function H5NavLink({ to, code, children }: { to: string; code: string; children: ReactNode }) {
+  const { pathname } = useLocation();
+  return <Link className="h5-page-menu__link" to={to} state={{ h5Parent: pathname }}>
+    <H5MenuIcon code={code} />
+    <span className="h5-menu-label">{children}</span>
+    <RightOutlined className="h5-menu-arrow" aria-hidden />
+  </Link>;
+}

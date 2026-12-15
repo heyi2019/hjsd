@@ -99,6 +99,7 @@
 - 手机统计摘要复用 [StatRow](../frontend/src/shared/ui/StatCard.tsx)，双列、间距和图标卡样式统一维护在 [H5StatCards.css](../frontend/H5/shared/ui/H5StatCards.css)。业务台账保留横屏布局，工作台保留插画。金额使用 [MoneyText](../frontend/src/shared/ui/MoneyText.tsx)，按需传入 `yuan` 和 `emptyText`，零值与缺失金额分开显示。
 - H5 全页详情使用 [H5DetailPage](../frontend/H5/shared/ui/H5DetailPage.tsx)，抽屉和独立加载的详情区使用同文件的 `H5DetailContent`。保留返回入口，页面负责核对记录身份，仅重试失败的数据请求；刷新失败时保留当前有效内容。
 - 表格、手机卡片列表和消息预览使用 [DataState](../frontend/src/shared/ui/DataState.tsx) 展示读取状态。加载时隐藏旧错误，失败时不显示空结果，仅在提供重试动作时展示按钮。已有数据刷新时保留原有内容和操作限制。
+- 手机菜单使用 [H5Menu 和 H5NavLink](../frontend/H5/shared/ui/H5Menu.tsx)。入口整行可点，高度至少 48px，左侧图标 28px，文字可换行，右箭头固定靠右。菜单键决定图标和颜色，页面保留文案、权限和路由。退出登录等确认操作不带右箭头。
 - 手机表格的摘要用 [H5RecordSummary.css](../frontend/H5/shared/ui/H5RecordSummary.css) 统一字段基线、换行、金额和日期对齐。只给摘要添加 `.h5-record__summary`，业务样式按列键指定特殊位置，展开区和操作栏保持独立。
 - 手机独立卡片列表使用 [H5CardList](../frontend/H5/shared/ui/H5CardList.tsx) 处理下拉刷新、加载、空状态、失败重试和分页。主按钮内只放展示内容，客户链接和独立操作放在按钮外。台账、详情和通用表格通过 [H5TableRecord](../frontend/H5/shared/ui/H5TableRecord.tsx) 读取可见字段，按列键选摘要，保留配置顺序和自定义渲染。
 - 日期区间统一使用 [BusinessPeriodPicker](../frontend/src/shared/ui/BusinessPeriodPicker.tsx)。本期、上期读取后台业务期间起始日，全部只清除日期。工作台、资金、经营和客户创建日期保留原有期间联动。库存、订单、分期、审计和微信按各自列表独立筛选。手选日期与快捷期间完全相同时高亮对应按钮。

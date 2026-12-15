@@ -1,9 +1,9 @@
-import { BarChartOutlined, EditOutlined, LockOutlined, LogoutOutlined, SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { LogoutButton } from "@/settings/auth/LogoutButton";
 import { UserCenterPage } from "@/settings/auth/UserCenterPage";
 import { DEV_ROLES, useSession } from "@/shared/state/session";
-import { H5NavLink, H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
+import { H5Menu, H5MenuIcon, H5NavLink } from "@h5/shared/ui/H5Menu";
+import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
 import "./MyPage.css";
 import { navigation } from "@/app/navigation";
 import h5Version from "@h5/VERSION?raw";
@@ -24,19 +24,16 @@ function ProfileHome() {
           <span>{username} · {roleLabel}</span>
         </div>
       </div>
-      <nav className="h5-page-menu" aria-label="个人与业务入口">
-        <H5NavLink to="/me/account"><span className="h5-menu-label"><UserOutlined aria-hidden />用户中心</span></H5NavLink>
-        {shortcuts.map((entry) => <H5NavLink key={entry.key} to={`/${entry.key}`}>
-          <span className="h5-menu-label" data-section={entry.key}>
-            {entry.key === "operations" ? <BarChartOutlined aria-hidden /> : <SettingOutlined aria-hidden />}
-            {entry.label}
-          </span>
+      <H5Menu label="个人与业务入口">
+        <H5NavLink code="account" to="/me/account">{accountTitles.account}</H5NavLink>
+        {shortcuts.map(entry => <H5NavLink key={entry.key} code={entry.key} to={`/${entry.key}`}>
+          {entry.label}
         </H5NavLink>)}
         <div className="h5-profile__signout">
-          <span className="h5-menu-label" aria-hidden><LogoutOutlined /></span>
+          <H5MenuIcon code="logout" />
           <LogoutButton className="profile-page__logout" />
         </div>
-      </nav>
+      </H5Menu>
       <footer className="h5-profile__footer" aria-label="版本与开发团队">V{h5Version.trim()} @宜游轩技术团队</footer>
     </section>
   );
@@ -51,10 +48,10 @@ function AccountScreen({ section }: { section: keyof typeof accountTitles }) {
   return (
     <H5DrilldownPage className="ui-stack h5-profile" title={accountTitles[section]} parent={parent} parentLabel={parentLabel}>
       <UserCenterPage section={section} />
-      {isOverview && <nav className="h5-page-menu" aria-label="账号设置">
-        <H5NavLink to="/me/account/username"><span className="h5-menu-label"><EditOutlined aria-hidden />修改用户名</span></H5NavLink>
-        <H5NavLink to="/me/account/password"><span className="h5-menu-label" data-section="password"><LockOutlined aria-hidden />修改密码</span></H5NavLink>
-      </nav>}
+      {isOverview && <H5Menu label="账号设置">
+        <H5NavLink code="username" to="/me/account/username">{accountTitles.username}</H5NavLink>
+        <H5NavLink code="password" to="/me/account/password">{accountTitles.password}</H5NavLink>
+      </H5Menu>}
     </H5DrilldownPage>
   );
 }

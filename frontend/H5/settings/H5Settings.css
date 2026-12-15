@@ -1,19 +1,5 @@
 @import "./config_center/H5GameCatalog.css";
 
-.h5-settings .h5-menu-label:is(
-  [data-section="config-center"], [data-section="roles"], [data-section="teams"], [data-section="MASTER"],
-  [data-section="pools"], [data-section="counterparty-profile"], [data-section="company-profit"], [data-section="export-template"]
-) { --h5-menu-tint: var(--chart-3); }
-.h5-settings .h5-menu-label:is(
-  [data-section="order-import"], [data-section="appearance"], [data-section="SEQUENCE"], [data-section="sequences"],
-  [data-section="intermediary-platforms"], [data-section="business-reminders"], [data-section="inventory-alerts"]
-) { --h5-menu-tint: var(--chart-5); }
-.h5-settings .h5-menu-label:is(
-  [data-section="ai-configuration"], [data-section="BUSINESS"], [data-section="list-columns"],
-  [data-section="game-types"], [data-section="automation"]
-) { --h5-menu-tint: var(--chart-2); }
-.h5-settings .h5-menu-label .ant-tag { margin-inline: var(--space-2) 0; }
-
 /* 一级页签沿用中心页的选中底色，专项训练等二级页签保留下划线。 */
 .h5-settings > .ant-tabs > .ant-tabs-nav,
 .h5-settings .config-center__content > .ant-tabs > .ant-tabs-nav {

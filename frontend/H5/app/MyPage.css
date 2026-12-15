@@ -40,16 +40,11 @@
 .h5-profile__identity-text strong { font: var(--font-card-title); }
 .h5-profile__identity-text span { font-size: var(--fs-14); color: var(--color-text-secondary); }
 
-.h5-profile [data-section="operations"] { --h5-menu-tint: var(--chart-3); }
-.h5-profile [data-section="settings"] { --h5-menu-tint: var(--color-text-tertiary); }
-.h5-profile [data-section="password"] { --h5-menu-tint: var(--chart-5); }
-
 .h5-profile__signout {
   position: relative;
   border-top: var(--border-w) solid var(--h5-line);
 }
-.h5-profile__signout .h5-menu-label {
-  --h5-menu-tint: var(--color-error);
+.h5-profile__signout .h5-menu-icon {
   position: absolute;
   inset-inline-start: var(--space-3);
   top: 50%;

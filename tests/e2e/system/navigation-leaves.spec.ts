@@ -343,6 +343,16 @@ test.describe("手机浏览", () => {
       const links = menu.getByRole("link");
       // hash 先于 React 更新，等待子菜单真正挂载再读取当前层入口。
       await expect.poll(() => links.first().getAttribute("href")).toMatch(new RegExp("^" + new URL(parent).hash + "/[^/]+$"));
+      await expect.poll(() => links.evaluateAll(nodes => nodes.every(node => {
+        const row = node.getBoundingClientRect();
+        const icon = node.querySelector(".h5-menu-icon")?.getBoundingClientRect();
+        const label = node.querySelector(".h5-menu-label")?.getBoundingClientRect();
+        const arrow = node.querySelector(".anticon-right")?.getBoundingClientRect();
+        return icon && label && arrow && row.height >= 48 && icon.width === 28 && icon.height === 28
+          && icon.right <= label.left && label.right <= arrow.left && arrow.right <= row.right
+          && Math.abs(icon.top + icon.height / 2 - arrow.top - arrow.height / 2) <= 1
+          && node.scrollWidth <= node.clientWidth + 1;
+      }))).toBe(true);
       const targets = await links.evaluateAll(nodes => nodes.map(node => (node as HTMLAnchorElement).href));
       for (const target of targets) {
         await test.step(target.split("#")[1], async () => {

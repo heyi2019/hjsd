@@ -3,7 +3,7 @@ import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { TeamsPanel } from "@/settings/users/TeamsPanel";
 import { UsersPanel } from "@/settings/users/UsersPanel";
 import { H5ConfigCenterPanel } from "./config_center/H5ConfigCenterPanel";
-import { H5SettingsLink } from "./H5SettingsLink";
+import { H5Menu, H5NavLink } from "@h5/shared/ui/H5Menu";
 import "./H5Settings.css";
 
 interface TabItem {
@@ -25,11 +25,11 @@ export function H5Settings({ items }: { items: TabItem[] }) {
       <Routes>
         <Route path="/settings" element={<>
           <H5PageHeader title="设置" parent="/me" parentLabel="我的" />
-          <nav className="h5-page-menu" aria-label="设置项目">
-            {items.map((item) => <H5SettingsLink key={item.key} code={item.key} to={`/settings/${item.key}`}>
+          <H5Menu label="设置项目">
+            {items.map((item) => <H5NavLink key={item.key} code={item.key} to={`/settings/${item.key}`}>
               {item.label}
-            </H5SettingsLink>)}
-          </nav>
+            </H5NavLink>)}
+          </H5Menu>
         </>} />
         <Route path="/settings/config-center/*" element={<H5ConfigCenterPanel />} />
         {items.filter((item) => item.key !== "config-center" && item !== organization).map((item) => (
@@ -41,11 +41,11 @@ export function H5Settings({ items }: { items: TabItem[] }) {
         {organization && <>
           <Route path={organizationPath} element={<>
             <H5PageHeader title={organization.label} parent="/settings" parentLabel="设置" />
-            <nav className="h5-page-menu" aria-label={organization.label}>
+            <H5Menu label={organization.label}>
               {organizationPages.map(({ key, label }) => (
-                <H5SettingsLink key={key} code={key} to={`${organizationPath}/${key}`}>{label}</H5SettingsLink>
+                <H5NavLink key={key} code={key} to={`${organizationPath}/${key}`}>{label}</H5NavLink>
               ))}
-            </nav>
+            </H5Menu>
           </>} />
           {organizationPages.map(({ key, label, Panel }) => (
             <Route key={key} path={`${organizationPath}/${key}`} element={<>

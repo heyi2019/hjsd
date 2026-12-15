@@ -2,7 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { H5DrilldownPage, H5NavLink, H5PageHeader, H5TopbarContext } from "@h5/shared/ui/H5Navigation";
+import { H5NavLink } from "@h5/shared/ui/H5Menu";
+import { H5DrilldownPage, H5PageHeader, H5TopbarContext } from "@h5/shared/ui/H5Navigation";
 import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 
@@ -60,7 +61,7 @@ describe("H5 移动端钻取导航", () => {
       <MemoryRouter initialEntries={["/list"]}>
         <div>
           <Routes>
-            <Route path="/list" element={<H5NavLink to="/detail">详情</H5NavLink>} />
+            <Route path="/list" element={<H5NavLink code="new-section" to="/detail">详情</H5NavLink>} />
             <Route path="/detail" element={<div data-testid="detail-page">详情页</div>} />
           </Routes>
           <LocationProbe />
@@ -68,7 +69,11 @@ describe("H5 移动端钻取导航", () => {
       </MemoryRouter>,
     );
 
-    await user.click(screen.getByRole("link", { name: /详情/ }));
+    const link = screen.getByRole("link", { name: "详情" });
+    expect(link.querySelectorAll("svg")).toHaveLength(2);
+    expect(link.querySelectorAll(".anticon-right")).toHaveLength(1);
+    expect(link.querySelector(".anticon-right")).toHaveAttribute("aria-hidden", "true");
+    await user.click(link);
     expect(screen.getByTestId("detail-page")).toBeInTheDocument();
     expect(screen.getByTestId("probe")).toHaveTextContent("/detail|/list");
   });

@@ -106,6 +106,7 @@ test.describe("手机库存详情", () => {
     const summary = page.getByRole("button", { name: new RegExp(orderNo) });
     await expect(summary).toContainText(gameAccount);
     await expect(summary).toContainText(/KU_\d{5}/);
+    const stockNo = (await summary.innerText()).match(/KU_\d{5}/)![0];
     const firstSummary = page.getByRole("button").filter({ hasText: `${prefix}-8` });
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);
@@ -150,12 +151,29 @@ test.describe("手机库存详情", () => {
     const gameTypeField = profile.getByRole("cell", { name: "王者荣耀", exact: true });
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);
+      for (const [label, value] of [["库存编号", stockNo], ["订单号", orderNo]]) {
+        const copyNumber = page.getByRole("button", { name: `复制${label}`, exact: true });
+        await expect(copyNumber).toHaveCSS("width", "24px");
+        await expect(copyNumber).toHaveCSS("height", "24px");
+        await copyNumber.tap({ trial: browserName !== "chromium" });
+        if (browserName === "chromium") {
+          await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(value);
+        }
+      }
       await expect(copy).toBeVisible();
+      await expect(copy).toHaveCSS("width", "24px");
+      await expect(copy).toHaveCSS("height", "24px");
       await expect(accountField).toContainText(gameAccount);
       await expect.poll(async () => {
         const [gameType, account] = await Promise.all([gameTypeField.boundingBox(), accountField.boundingBox()]);
         return gameType && account && gameType.y < account.y + account.height && account.y < gameType.y + gameType.height;
       }, { message: "游戏类型和账号在竖屏分行、横屏并排展示" }).toBe(viewport.width > viewport.height);
+      if (viewport.width < viewport.height) {
+        await expect.poll(async () => {
+          const [gameType, account] = await Promise.all([gameTypeField.boundingBox(), accountField.boundingBox()]);
+          return gameType && account ? Math.abs(gameType.height - account.height) : Infinity;
+        }, { message: "复制按钮不撑高单行账号字段" }).toBeLessThanOrEqual(1);
+      }
       await expect.poll(async () => {
         const box = await copy.boundingBox();
         return !!box && box.x >= 0 && box.x + box.width <= viewport.width;
@@ -183,7 +201,18 @@ test.describe("手机库存详情", () => {
     await expect(search).toHaveValue(prefix);
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(page.getByRole("columnheader", { name: "入库操作人" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: gameAccount, exact: true })).toBeVisible();
+    const desktopAccount = page.getByRole("cell", { name: gameAccount, exact: true });
+    await expect(desktopAccount).toBeVisible();
+    await desktopAccount.click();
+    for (const [label, value] of [["库存编号", stockNo], ["订单号", orderNo]]) {
+      const copyNumber = page.getByRole("button", { name: `复制${label}`, exact: true });
+      await expect(copyNumber).toBeVisible();
+      if (browserName === "chromium") {
+        await copyNumber.click();
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(value);
+        await expect(copyNumber).toBeVisible();
+      }
+    }
     const direct = await page.context().newPage();
     await direct.goto(detailUrl);
     await expect(direct.getByRole("cell").filter({ has: direct.getByRole("button", { name: /复制游戏账号/ }) })).toContainText(gameAccount);
@@ -316,7 +345,8 @@ test.describe("手机订单台账", () => {
     await expect(editor).toHaveCount(0);
     await expect(page.getByRole("cell", { name: "台账编辑人员", exact: true })).toBeVisible();
     await page.reload();
-    await expect(detail.locator(".order-detail__copy-value").getByText(gameAccount, { exact: true })).toBeVisible();
+    const accountCell = detail.getByRole("cell").filter({ has: page.getByRole("button", { name: /复制游戏账号/ }) });
+    await expect(accountCell.getByText(gameAccount, { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await actions.tap();
     await menu.getByRole("menuitem", { name: "资金收支", exact: true }).tap();

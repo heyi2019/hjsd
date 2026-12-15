@@ -1,3 +1,4 @@
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 /** 字段配置表格列：从 useOrderFormFieldsPanelController 逐字提取（无 hooks、无副作用改动）。 */
 import { Button, Space, Switch, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -50,7 +51,7 @@ export function buildOrderFormFieldColumns(params: {
       title: "字段键",
       key: "field_key",
       dataIndex: "field_key",
-      render: (value: string) => <Typography.Text type="secondary" copyable={{ tooltips: ["复制字段键", "已复制"] }}>{value}</Typography.Text>,
+      render: (value: string) => <CopyableValue inline label="字段键" value={value} />,
     },
     {
       title: "归属板块",

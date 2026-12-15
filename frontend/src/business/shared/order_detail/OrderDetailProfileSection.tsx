@@ -1,6 +1,5 @@
 import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
-import { CopyOutlined } from "@ant-design/icons";
-import { Descriptions, Tooltip } from "antd";
+import { Descriptions } from "antd";
 import { useMemo } from "react";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -17,7 +16,7 @@ import { EditableProfileField, type AccountProfileKey } from "./OrderDetailProfi
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../../shared/forms/configurable-field/display";
 import { fieldLabel, isFieldActive } from "../../../shared/forms/configurable-field/rules";
 import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
-import { appMessage } from "../../../shared/ui/appFeedback";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { ErrorBanner } from "../../../shared/ui";
 import { indexEmployeeNames, operatorNamesById } from "../../../shared/lib/operatorDisplay";
 
@@ -51,62 +50,6 @@ const BUSINESS_OPERATOR_LABELS: Record<string, string> = {
   TH: "提号操作人",
   DG: "代挂操作人",
 };
-
-function copyWithSelection(value: string): boolean {
-  const input = document.createElement("textarea");
-  input.value = value;
-  input.readOnly = true;
-  input.style.cssText = "position:fixed;top:0;left:0;opacity:0";
-  document.body.appendChild(input);
-  try {
-    input.focus();
-    input.select();
-    input.setSelectionRange(0, input.value.length);
-    return document.execCommand("copy");
-  } finally {
-    input.remove();
-  }
-}
-
-function CopyableProfileValue({ label, value }: { label: string; value: string }) {
-  const canCopy = value !== "-" && value.trim().length > 0;
-
-  const copy = async () => {
-    if (!canCopy) return;
-    try {
-      if (navigator.clipboard?.writeText) {
-        try {
-          await navigator.clipboard.writeText(value);
-        } catch {
-          if (!copyWithSelection(value)) throw new Error("copy failed");
-        }
-      } else if (!copyWithSelection(value)) {
-        throw new Error("copy failed");
-      }
-      appMessage.success(`${label}已复制`);
-    } catch {
-      appMessage.error(`复制${label}失败，请长按内容手动复制`);
-    }
-  };
-
-  return (
-    <span className="order-detail__copy-value">
-      <span>{value}</span>
-      {canCopy ? (
-        <Tooltip title={`复制${label}`}>
-          <button
-            type="button"
-            className="order-detail__copy-button"
-            aria-label={`复制${label}`}
-            onClick={() => void copy()}
-          >
-            <CopyOutlined />
-          </button>
-        </Tooltip>
-      ) : null}
-    </span>
-  );
-}
 
 const ACCOUNT_PROFILE_FIELD_DEFINITIONS: AccountProfileFieldDefinition[] = [
   { key: "gameType", cfgKey: "game_type", fallback: "游戏 / 产品类型", getValue: ({ account }) => fallbackValue(account.game_type) },
@@ -232,7 +175,7 @@ export function OrderDetailProfileSection({
                   {editing ? (
                     <EditableProfileField field={field} account={profileAccount} gameTypes={gameTypes} gameTypesUnavailable={gamesLoading || Boolean(gamesError)} onChange={onProfileChange} />
                   ) : COPYABLE_PROFILE_KEYS.has(field.key) ? (
-                    <CopyableProfileValue label={field.fallback} value={field.value} />
+                    <CopyableValue label={field.fallback} value={field.value} />
                   ) : field.value}
                 </Descriptions.Item>
               ))}

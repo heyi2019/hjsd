@@ -14,9 +14,10 @@ import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../../
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import type { InventoryController } from "./useInventoryController";
 import { mergeInventoryAccount } from "./types";
+import { InventoryDetailIdentifiers } from "./InventoryDetailIdentifiers";
 
 type InventoryModalProps = {
-  list: Pick<InventoryController["list"], "load" | "setRows">;
+  list: Pick<InventoryController["list"], "load" | "setRows" | "mobile" | "displayColumns">;
   detail: Pick<InventoryController["detail"],
     | "cancelInlineEdit" | "editingAccount" | "employees" | "operatorUsername"
     | "eventDrafts" | "executionDetails" | "executionLoading" | "inlineEditId"
@@ -173,29 +174,33 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
         width="min(1200px, calc(100vw - 24px))"
         onCancel={() => cancelInlineEdit()}
       >
-        {detailTarget ? <OrderDetail
-          row={detailTarget}
-          detail={executionDetails[detailTarget.id]}
-          loading={Boolean(executionLoading[detailTarget.id])}
-          onCashflowChanged={async () => { refreshExecution(detailTarget); await load(); }}
-          onPartyClick={actions.openPartyCard}
-          editing={inlineEditId === detailTarget.id ? editingAccount : undefined}
-          eventDrafts={eventDrafts}
-          onEventEdit={updateEventDraft}
-          onProfileChange={updateEditingAccount}
-          orderDrafts={orderDrafts}
-          onOrderEdit={updateOrderDraft}
-          onOrderExtraChange={(orderId, key, value) => updateOrderDraft(orderId, { form_extra: { [key]: value } })}
-          partyDrafts={partyDrafts}
-          onPartyEdit={updatePartyDraft}
-          employees={employees}
-          operatorUsername={operatorUsername}
-          extraForm={invEditExtraForm}
-          onSave={saveInline}
-          onCancel={cancelInlineEdit}
-          saving={savingAccount}
-          saveError={detail.saveError}
-        /> : null}
+        {detailTarget ? <>
+          {!list.mobile && inlineEditId !== detailTarget.id && <InventoryDetailIdentifiers columns={list.displayColumns}
+            stockNo={detailTarget.stock_no} orderNo={detailTarget.source_order_no} />}
+          <OrderDetail
+            row={detailTarget}
+            detail={executionDetails[detailTarget.id]}
+            loading={Boolean(executionLoading[detailTarget.id])}
+            onCashflowChanged={async () => { refreshExecution(detailTarget); await load(); }}
+            onPartyClick={actions.openPartyCard}
+            editing={inlineEditId === detailTarget.id ? editingAccount : undefined}
+            eventDrafts={eventDrafts}
+            onEventEdit={updateEventDraft}
+            onProfileChange={updateEditingAccount}
+            orderDrafts={orderDrafts}
+            onOrderEdit={updateOrderDraft}
+            onOrderExtraChange={(orderId, key, value) => updateOrderDraft(orderId, { form_extra: { [key]: value } })}
+            partyDrafts={partyDrafts}
+            onPartyEdit={updatePartyDraft}
+            employees={employees}
+            operatorUsername={operatorUsername}
+            extraForm={invEditExtraForm}
+            onSave={saveInline}
+            onCancel={cancelInlineEdit}
+            saving={savingAccount}
+            saveError={detail.saveError}
+          />
+        </> : null}
       </BusinessActionModal>
       <OrderProfileModal
         target={profileTarget}

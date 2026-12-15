@@ -68,19 +68,6 @@
 .h5-order-detail .order-detail__image-gallery :is(.order-detail__image-card, .order-detail__image-upload, .ant-image) {
   max-width: 100%;
 }
-.h5-order-detail .order-detail:not(.order-detail--editing) .order-detail__copy-value {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  padding-inline-end: 0;
-}
-.h5-order-detail .order-detail:not(.order-detail--editing) .order-detail__copy-button {
-  position: static;
-  flex: none;
-  width: var(--ui-control-height);
-  height: var(--ui-control-height);
-}
 .h5-order-detail .order-detail:not(.order-detail--editing) .order-detail__data-table .ant-table-content {
   overflow-x: auto !important;
 }

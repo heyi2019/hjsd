@@ -1,0 +1,14 @@
+/* 为复制按钮留出横向空间，单行高度由文字决定。 */
+:root[data-h5-period] .ui-copyable-value:not(.ui-copyable-value--inline) {
+  display: block;
+  &:has(.ui-copyable-value__button) {
+    padding-inline-end: calc(var(--ui-control-height-sm) + var(--space-1));
+  }
+  & .ui-copyable-value__button {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block: 50% auto;
+    transform: translateY(-50%);
+    font-size: var(--fs-caption-2);
+  }
+}

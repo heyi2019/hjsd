@@ -1,3 +1,4 @@
+import { copyText } from "@/shared/lib/clipboard";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
@@ -17,7 +18,7 @@ function ReplyDraft({ initial }: { initial: string }) {
   const copy = () => {
     const token = session.current();
     void action.run(async () => {
-      await navigator.clipboard.writeText(text.trim());
+      await copyText(text.trim());
       if (session.isCurrent(token)) setCopied(true);
     });
   };

@@ -100,6 +100,7 @@
 - H5 页签与分段控件沿用 Ant Design Tabs、Segmented，由 [H5Tabs.css](../frontend/H5/shared/ui/H5Tabs.css) 统一选中颜色、字重、触控高度和窄屏布局。页面负责选项、权限与切换行为。
 - H5 单选框、复选框和开关使用 [H5ChoiceControls.css](../frontend/H5/shared/ui/H5ChoiceControls.css) 统一主题选中色、半选标记与触控范围。带文字的选项和开关热区至少高 36px，表格勾选列保留原宽度，禁用和加载状态沿用 Ant Design。
 - H5 有独立搜索框的列表将自定义日期和本期、上期、全部放在筛选区。没有搜索框的页面在首屏展示本期、上期、全部，自定义日期通过筛选打开。周期沿用系统配置。
+- 账号资料和配置字段键复用 [CopyableValue](../frontend/src/shared/ui/CopyableValue.tsx)。H5 详情复制点击区为 24×24px，按钮垂直居中，字段行高随文字变化。微信回复与 AI 描述也使用 [共享剪贴板](../frontend/src/shared/lib/clipboard.ts)，各自呈现操作反馈。
 - H5 下拉沿用共享 [Select](../frontend/src/shared/ui/Select.tsx)，由 [H5Select.css](../frontend/H5/shared/ui/H5Select.css) 统一窄屏宽度、多选标签和选中反馈。长标签可换行，删除按钮独立保留，焦点与已选项使用不同底色。
 - H5 组件共用 [视口订阅](../frontend/H5/shared/hooks/useH5Viewport.ts)、[返回来源状态](../frontend/H5/shared/ui/h5NavigationState.ts)和[页内编辑定位](../frontend/H5/shared/hooks/useH5EditorFocus.ts)。下拉刷新监听所属列表，弹层关闭前先检查子浮层和最上层弹层。
 - 记录摘要的金额、客户名称和读屏标签样式由 [H5RecordSummary.css](../frontend/H5/shared/ui/H5RecordSummary.css) 维护。内嵌面板在 [H5Panels.css](../frontend/H5/shared/ui/H5Panels.css) 统一沿用外层边界，页面按业务配置提供字段和列顺序。

@@ -1,0 +1,40 @@
+.ui-copyable-value {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+}
+
+.ui-copyable-value__button {
+  display: grid;
+  flex: none;
+  width: var(--ui-control-height-sm);
+  height: var(--ui-control-height-sm);
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-compact);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: var(--fs-footnote);
+}
+
+.ui-copyable-value__button:hover,
+.ui-copyable-value__button:focus-visible {
+  color: var(--color-primary);
+  background: var(--soft);
+}
+
+.ui-copyable-value--inline {
+  display: inline-flex;
+  justify-content: flex-start;
+  max-width: 100%;
+  vertical-align: middle;
+  color: var(--color-text-secondary);
+}
+
+.ui-copyable-value--inline > span { min-width: 0; }

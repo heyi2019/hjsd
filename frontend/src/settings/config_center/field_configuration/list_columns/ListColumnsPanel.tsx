@@ -1,3 +1,4 @@
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { actionColumnWidth } from "@/shared/lib/actionColumnWidth";
 /** 列表字段配置（设置页）：决定各列表**显示哪些列**、**列的先后顺序**与**固定列**，
  *  并可**新增自定义列**（绑定表单自定义字段，值从行数据扩展字段取）。
@@ -84,9 +85,7 @@ export function ListColumnsPanel() {
       dataIndex: "key",
       hidden: !showFieldKeys,
       render: (v: string, row) => (
-        <Typography.Text type="secondary" copyable={{ tooltips: ["复制字段键", "已复制"] }}>
-          {row.source_key ?? v}
-        </Typography.Text>
+        <CopyableValue inline label="字段键" value={row.source_key ?? v} />
       ),
     },
     {

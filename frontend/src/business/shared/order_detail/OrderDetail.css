@@ -114,31 +114,6 @@
   background: color-mix(in srgb, var(--glass) 84%, transparent);
   overflow-wrap: anywhere;
 }
-.order-detail__copy-value {
-  position: relative;
-  display: block;
-  min-height: 1.5em;
-  padding-inline-end: calc(var(--space-4) + 2px);
-  overflow-wrap: anywhere;
-}
-.order-detail__copy-button {
-  position: absolute;
-  inset-inline-end: 0;
-  inset-block-end: 0;
-  display: grid;
-  width: var(--sz-20);
-  height: var(--sz-20);
-  padding: 0;
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-compact);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font-size: var(--fs-caption-2);
-}
-.order-detail__copy-button:hover,
-.order-detail__copy-button:focus-visible { color: var(--color-primary); background: var(--soft); }
 .order-detail .ui-table-wrap,
 .order-detail .ant-table-wrapper {
   width: 100%;
@@ -446,20 +421,6 @@
   }
   .ant-descriptions-bordered .ant-descriptions-item-label {
     background: color-mix(in srgb, var(--color-primary) 3%, var(--color-antd-bg-container));
-  }
-  .order-detail__copy-value {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-1);
-    padding-inline-end: 0;
-  }
-  .order-detail__copy-button {
-    position: static;
-    flex: none;
-    width: var(--ui-control-height-sm);
-    height: var(--ui-control-height-sm);
-    font-size: var(--fs-footnote);
   }
   .ant-input-suffix {
     font-size: var(--fs-subheadline);

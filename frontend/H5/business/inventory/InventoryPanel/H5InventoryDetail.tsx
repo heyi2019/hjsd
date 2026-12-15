@@ -7,6 +7,7 @@ import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import { mergeInventoryAccount, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
 import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
+import { inventoryIdentifierValues } from "@/business/inventory/InventoryPanel/InventoryDetailIdentifiers";
 
 function resolveInventoryRow(orderId: number, accountId: number, listedRow?: InventoryOrderRow, execution?: AccountExecutionDetail) {
   if (!execution) return listedRow;
@@ -74,7 +75,8 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
       loading={valid && !row && detail.orderExecutionLoading[orderId] !== false && !list.error}
       error={list.error} onRetry={retry} emptyText="未找到这条库存">
       {row && <>
-        <H5LedgerSummary columns={columns} row={row} exclude={["account_game_type", "account_game_account"]} />
+        <H5LedgerSummary columns={columns} row={row} exclude={["account_game_type", "account_game_account"]}
+          copyValues={inventoryIdentifierValues(row.account.stock_no, row.order_no)} />
         {renderDetail(row)}
       </>}
     </H5DetailPage>

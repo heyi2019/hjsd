@@ -2,6 +2,7 @@ import type { ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
 import { fieldsOf, isActionColumn, RecordFields } from "@h5/shared/ui/H5TableRecord";
 import { columnKey } from "@/shared/lib/listColumns";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 
 export function renderLedgerActions<T>(columns: ColumnsType<T>, row: T | undefined): ReactNode {
   if (!row) return null;
@@ -10,11 +11,19 @@ export function renderLedgerActions<T>(columns: ColumnsType<T>, row: T | undefin
 }
 
 // 沿用台账已按权限和列表配置筛选的列。详情摘要按列 key 取值，保留业务列的定制渲染。
-export function H5LedgerSummary<T>({ columns, row, exclude = [] }: {
+export function H5LedgerSummary<T>({ columns, row, exclude = [], copyValues }: {
   columns: ColumnsType<T>;
   row: T;
   exclude?: readonly string[];
+  copyValues?: Readonly<Partial<Record<string, { label: string; value: string | null | undefined }>>>;
 }) {
-  const fields = fieldsOf(columns).filter(column => !isActionColumn(column) && !exclude.includes(columnKey(column)));
+  const fields = fieldsOf(columns)
+    .filter(column => !isActionColumn(column) && !exclude.includes(columnKey(column)))
+    .map(column => {
+      const copy = copyValues?.[columnKey(column)];
+      const value = copy?.value;
+      if (!copy || !value) return column;
+      return { ...column, render: () => <CopyableValue label={copy.label} value={value} /> };
+    });
   return <RecordFields className="h5-detail-group h5-ledger-summary" fields={fields} row={row} index={0} />;
 }

@@ -1,3 +1,4 @@
+import { copyText } from "@/shared/lib/clipboard";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { useState } from "react";
 import { Alert, Input, Space } from "antd";
@@ -25,8 +26,7 @@ export function AccountDescription({ job, reload }: { job: Detail; reload: () =>
       const token = session.start();
       setMessage("");
       if (copy) {
-        if (!navigator.clipboard) throw new Error("浏览器不支持自动复制，请选中描述手动复制");
-        await navigator.clipboard.writeText(text.trim());
+        await copyText(text.trim()).catch(() => { throw new Error("无法自动复制，请选中描述手动复制"); });
         if (session.isCurrent(token)) setMessage("已复制");
         return;
       }

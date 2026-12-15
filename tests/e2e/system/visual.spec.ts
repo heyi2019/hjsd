@@ -877,7 +877,8 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机列表字段可勾选，记录和行操作占据主要可用宽度", async ({ page }) => {
+    test("手机列表字段可勾选，记录和行操作占据主要可用宽度", async ({ page, browserName }) => {
+      if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       await page.goto("/#/settings/config-center/field/list-columns");
       const row = page.getByTestId("list-columns-detail").locator(".ant-table-row").first();
       const checkbox = row.getByRole("checkbox");
@@ -895,6 +896,14 @@ test.describe("UI visual baseline", () => {
         await expect(page.getByRole("button", { name: "隐藏所选列" })).toBeDisabled();
         await keys.check();
         await expect(row.getByText("字段键", { exact: true })).toBeVisible();
+        const copyKey = row.getByRole("button", { name: "复制字段键", exact: true });
+        await expect(copyKey).toHaveCSS("width", "24px");
+        await expect(copyKey).toHaveCSS("height", "24px");
+        if (browserName === "chromium") {
+          const fieldKey = await row.locator(".ui-copyable-value > span").textContent();
+          await copyKey.tap();
+          await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(fieldKey);
+        }
         await keys.uncheck();
         await expect(row.getByText("字段键", { exact: true })).toBeHidden();
       }

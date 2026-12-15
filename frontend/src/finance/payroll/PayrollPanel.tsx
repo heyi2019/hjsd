@@ -1,6 +1,7 @@
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useSession } from "@/shared/state/session";
+import { profitRuleLabel } from "@/shared/lib/labels";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
@@ -239,7 +240,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
     <PayrollDetailGroup title="订单分润" mobile={mobile}>
       {row.orders.map(item => {
-        const rule = item.rule === "profit_allocation_rule_01" ? "规则一" : "规则二";
+        const rule = profitRuleLabel(item.rule, item.direction);
         return mobile ? <div key={item.order_id}>订单 {item.order_no} · {rule} · <MoneyText value={item.amount} /></div> : (
           <div key={item.order_id} className="payroll-detail__entry">
             <div>订单 {item.order_no}<small>{rule}</small></div>

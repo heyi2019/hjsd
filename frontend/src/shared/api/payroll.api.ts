@@ -1,3 +1,4 @@
+import type { ProfitRuleDirection } from "./types/profitAllocation";
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 
@@ -9,7 +10,7 @@ export type PayrollRow = {
   result: string; payable: string; next_carry: string; paid: string; remaining: string;
   status: "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "SETTLED"; locked_at: string | null;
   pending_orders: PayrollIssue[]; items: PayrollItem[];
-  orders: { order_id: number; order_no: string; amount: string; rule: string }[];
+  orders: { order_id: number; order_no: string; amount: string; rule: string; direction?: ProfitRuleDirection | null }[];
   payments: PayrollPayment[];
 };
 export type PayrollMonth = {

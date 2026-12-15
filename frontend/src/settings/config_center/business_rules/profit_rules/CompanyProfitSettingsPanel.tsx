@@ -2,6 +2,7 @@ import { Alert, Card, Form, InputNumber, List, Segmented, Space } from "antd";
 import { useCallback, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { profitRuleLabel } from "@/shared/lib/labels";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { profitAllocationApi } from "../../../../shared/api/profitAllocation.api";
 import type { ProfitRule, ProfitRuleDirection, ProfitRuleInput } from "../../../../shared/api/types/profitAllocation";
@@ -121,7 +122,7 @@ export function CompanyProfitSettingsPanel() {
         dataSource={periods}
         locale={{ emptyText: "尚未配置分润规则" }}
         renderItem={(rule) => {
-          const name = rule.rule_type === "profit_allocation_rule_01" ? "规则一" : "规则二";
+          const name = profitRuleLabel(rule.rule_type, direction);
           return <List.Item actions={[<PermissionButton permission="policy.manage" id={triggerId(String(rule.id))} key="edit" aria-label={`编辑${name}`} disabled={editorDisabled} onClick={() => startEditing(rule)}>编辑</PermissionButton>]}>
             <div><div>{name} · {rule.starts_on ? <time dateTime={rule.starts_on}>{rule.starts_on}</time> : "不限开始"} 至 {rule.ends_on ? <time dateTime={rule.ends_on}>{rule.ends_on}</time> : "不限结束"}</div>
               <div className="muted">{rule.rule_type === "profit_allocation_rule_01" ? "公司比例由每笔订单填写" : isProfit ? `盈利公司 ${rule.profit_rate}%` : `亏损公司 ${rule.loss_rate}%`}</div></div>
@@ -132,7 +133,9 @@ export function CompanyProfitSettingsPanel() {
         {editorStale && <Alert type="warning" showIcon message="请重新加载并选择规则；当前输入暂时保留。" />}
         <div className="company-profit-settings__fields" ref={editor}>
           <Form.Item name="rule_type" label="分润规则" rules={[{ required: true, message: "请选择分润规则" }]}>
-            <Select options={[{ value: "profit_allocation_rule_01", label: "规则一" }, { value: "profit_allocation_rule_02", label: "规则二" }]} />
+            <Select options={["profit_allocation_rule_01", "profit_allocation_rule_02"].map(value => ({
+              value, label: profitRuleLabel(value, direction),
+            }))} />
           </Form.Item>
           <Form.Item name="starts_on" label="开始日期" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent}
             extra={<span className="company-profit-settings__date-note">留空则不限开始日期<HelpHint label="开始日期">从当天起生效，留空则不设起点。亏损看入库日期，盈利或持平看出库日期。</HelpHint></span>}>

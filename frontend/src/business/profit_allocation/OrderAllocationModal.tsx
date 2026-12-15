@@ -17,6 +17,7 @@ import { appMessage } from "../../shared/ui/appFeedback";
 import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { profitAllocationApi } from "../../shared/api/profitAllocation.api";
+import { profitRuleLabel } from "@/shared/lib/labels";
 import { formExtraOrUndefined } from "../../shared/lib/formExtra";
 import type { Order } from "../../shared/api/types/orders";
 import type { RemainderRecipient } from "../../shared/api/types/profitAllocation";
@@ -166,6 +167,10 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     });
   };
 
+  const ruleName = profitRuleLabel(
+    companyRateEditable ? "profit_allocation_rule_01" : "profit_allocation_rule_02",
+    allocationIsLoss ? "LOSS" : "PROFIT",
+  );
   const ruleDateLabel = allocationIsLoss ? "入库日期" : "出库日期";
   return (
     <>
@@ -217,7 +222,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
           </span>
         )}
       />
-      {ruleConfigured && !allocationBlockReason ? <BusinessRegistrationSection title="分润信息"><AllocationFields
+      {ruleConfigured && !allocationBlockReason ? <BusinessRegistrationSection title={ruleName}><AllocationFields
         allocationCandidates={allocationCandidates}
         allocationForm={allocationForm}
         companyRateEditable={companyRateEditable}

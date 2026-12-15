@@ -153,4 +153,13 @@ def period_commissions(session: Session, period: str) -> dict:
                                  "amount": str(entry.amount), "note": entry.note} for entry in entries],
                       "pending_orders": pending[user.id], "paid": "0.00", "remaining": str(result.payable),
                       "status": "DRAFT", "payments": []})
+    # 个人分润为零时仍须区分整单盈亏。旧工资单从订单结算快照补齐方向，不改写历史快照。
+    directions = {oid: "LOSS" if value < 0 else "PROFIT" for oid, value in profits.items()}
+    for oid, lock in locked.items():
+        directions[oid] = "LOSS" if Decimal(lock.snapshot["profit"]) < 0 else "PROFIT"
+    for item in items:
+        item["orders"] = [
+            {**detail, "direction": directions.get(detail["order_id"], detail.get("direction"))}
+            for detail in item.get("orders", [])
+        ]
     return {"month": period, "period_start": start.isoformat(), "period_end": (end - timedelta(days=1)).isoformat(), "items": items, "unidentified_pending_orders": unidentified}

@@ -2,6 +2,13 @@
  * 面向用户的业务枚举文案。
  * 编码仍作为接口值和检索键保留，但页面正文统一显示中文；未知值保留原值，避免新主数据被静默吞掉。
  */
+export function profitRuleLabel(rule: string, direction: "PROFIT" | "LOSS" | null | undefined): string {
+  const prefix = direction === "LOSS" ? "亏损" : direction === "PROFIT" ? "盈利" : "";
+  if (rule === "profit_allocation_rule_01") return prefix + "规则1";
+  if (rule === "profit_allocation_rule_02") return prefix + "规则2";
+  return rule;
+}
+
 export const ORDER_TYPE_LABEL: Record<string, string> = {
   HS: "回收",
   TH: "提号",

@@ -270,6 +270,7 @@ describe("OrdersPage：订单分润", () => {
     await openRowMenu("HS-2026-0001", "分润配置");
     const modal = await modalOf(/分润 · HS-2026-0001/);
     const companyRate = within(modal).getByLabelText("公司分润比例");
+    expect(within(modal).getByText("盈利规则1")).toBeVisible();
     expect(companyRate).toHaveValue("25.00");
     fireEvent.change(companyRate, { target: { value: "30" } });
     await clickModalOk(modal);

@@ -234,11 +234,11 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
             descId="allocation.applicable"
           />
           <EntryLine
-            name="规则一"
+            name="盈利规则1 / 亏损规则1"
             descId="allocation.rule1"
           />
           <EntryLine
-            name="规则二"
+            name="盈利规则2 / 亏损规则2"
             descId="allocation.rule2"
           />
         </Descriptions.Item>

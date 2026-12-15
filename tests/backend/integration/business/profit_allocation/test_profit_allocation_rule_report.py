@@ -416,6 +416,7 @@ def test_loss_entry_rule_and_outbound_payroll_period(seeded_client, seeded_db, h
             assert 1 not in employees
         else:
             assert Decimal(employees[1]["profit"]) == expected
+            assert employees[1]["orders"][0]["direction"] == "LOSS"
 
 
 def test_profit_sign_switches_rule_without_moving_sale_date(seeded_db):
@@ -621,6 +622,8 @@ def test_loss_to_profit_preserves_staff_weights_across_rules(seeded_db, field, f
         payroll = period_commissions(seeded_db, "2026-10-16")
         people = {r["user_id"]: Decimal(r["profit"]) for r in payroll["items"]}
         assert (people[1], people[2]) == (expected[1], expected[2])
+        direction = "LOSS" if expected[None] < 0 else "PROFIT"
+        assert {item["direction"] for row in payroll["items"] for item in row["orders"]} == {direction}
 
     def change_profit(direction, amount="1500"):
         create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction=direction, category="OTHER",

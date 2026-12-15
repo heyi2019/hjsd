@@ -376,10 +376,16 @@ describe("CompanyProfitSettingsPanel", () => {
     vi.mocked(profitAllocationApi.updateRule).mockResolvedValue(loss);
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
     expect(await screen.findByText(/盈利公司 35.00%/)).toBeVisible();
+    expect(screen.getByText(/盈利规则1 ·/)).toBeVisible();
+    expect(screen.getByText(/盈利规则2 ·/)).toBeVisible();
     fireEvent.click(screen.getByText("亏损分配"));
     expect(await screen.findByText(/亏损公司 60.00%/)).toBeVisible();
     expect(screen.queryByText(/盈利公司/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "编辑规则二" }));
+    expect(screen.getByText(/亏损规则1 ·/)).toBeVisible();
+    expect(screen.getByText(/亏损规则2 ·/)).toBeVisible();
+    expect(screen.queryByText(/盈利规则/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "编辑亏损规则2" }));
+    expect(await screen.findByText("亏损规则2")).toBeVisible();
     const rate = await screen.findByRole("spinbutton", { name: "亏损时公司比例" });
     expect(screen.queryByLabelText("盈利时公司比例")).toBeNull();
     fireEvent.change(rate, { target: { value: "70" } });
@@ -400,7 +406,7 @@ describe("CompanyProfitSettingsPanel", () => {
     vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
     vi.mocked(profitAllocationApi.updateRule).mockResolvedValue({ ...rules[0], starts_on: "2026-10-05" });
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
-    fireEvent.click(await screen.findByRole("button", { name: "编辑规则二" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑盈利规则2" }));
     const date = await screen.findByLabelText("开始日期");
     fireEvent.change(date, { target: { value: "2026-10-05" } });
     fireEvent.keyDown(date, { key: "Enter", code: "Enter" });
@@ -447,18 +453,18 @@ describe("CompanyProfitSettingsPanel", () => {
     vi.mocked(profitAllocationApi.rules).mockResolvedValueOnce([original]).mockResolvedValue([{ ...original, profit_rate: "35.00" }]);
     vi.mocked(profitAllocationApi.updateRule).mockRejectedValueOnce({ isAxiosError: true, message: "conflict", response: { status: 409, data: { code: "VERSION_CONFLICT", message: "分润规则已被修改，请重新加载后编辑" } } });
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
-    fireEvent.click(await screen.findByRole("button", { name: "编辑规则二" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑盈利规则2" }));
     const profit = await screen.findByRole("spinbutton", { name: "盈利时公司比例" });
     fireEvent.change(profit, { target: { value: "30" } });
     await act(async () => { fireEvent.submit(profit.closest("form")!); });
     expect(await screen.findByText("分润规则已被修改，请重新加载后编辑")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "编辑规则二" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "编辑盈利规则2" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
     await screen.findByText(/盈利公司 35.00%/);
     expect(profit).toHaveValue("30.00");
     expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "编辑规则二" }));
+    fireEvent.click(screen.getByRole("button", { name: "编辑盈利规则2" }));
     expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();
   });
 
@@ -472,13 +478,13 @@ describe("CompanyProfitSettingsPanel", () => {
     let finishSave!: (value: typeof rules[1]) => void;
     vi.mocked(profitAllocationApi.updateRule).mockReturnValueOnce(new Promise((resolve) => { finishSave = resolve; }));
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
-    fireEvent.click(await screen.findByRole("button", { name: "编辑规则二" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑盈利规则2" }));
     await act(async () => { fireEvent.submit(screen.getByLabelText("开始日期").closest("form")!); });
     await waitFor(() => expect(profitAllocationApi.updateRule).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("button", { name: "编辑规则一" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "编辑盈利规则1" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "新增有效期" })).toBeDisabled();
     await act(async () => finishSave(rules[1]));
-    await waitFor(() => expect(screen.getByRole("button", { name: "编辑规则一" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "编辑盈利规则1" })).toBeEnabled());
   });
 
   it("按有效期配置分润规则并可新增后续比例", async () => {
@@ -491,8 +497,8 @@ describe("CompanyProfitSettingsPanel", () => {
     vi.mocked(profitAllocationApi.updateRule).mockResolvedValue({ ...rules[1], ends_on: "2026-12-31" });
     vi.mocked(profitAllocationApi.createRule).mockResolvedValue({ id: 3, direction: "PROFIT", rule_type: "profit_allocation_rule_02", starts_on: "2027-01-01", ends_on: null, profit_rate: "25.00", loss_rate: null });
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
-    expect((await screen.findByText("2026-09-30")).closest("div")).toHaveTextContent("规则一 · 不限开始 至 2026-09-30");
-    fireEvent.click(screen.getByRole("button", { name: "编辑规则二" }));
+    expect((await screen.findByText("2026-09-30")).closest("div")).toHaveTextContent("盈利规则1 · 不限开始 至 2026-09-30");
+    fireEvent.click(screen.getByRole("button", { name: "编辑盈利规则2" }));
     const profit = await screen.findByRole("spinbutton", { name: "盈利时公司比例" });
     expect(screen.queryByRole("spinbutton", { name: "亏损时公司比例" })).toBeNull();
     expect(screen.getByText("留空则不限开始日期")).toBeVisible();

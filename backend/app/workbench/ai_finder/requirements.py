@@ -236,15 +236,20 @@ def _preserve_constraints(result: FinderFilters, text: str) -> None:
         return
     if any(v is not None and not math.isfinite(v) for v in (low, high)):
         return
-    if low is not None and high is not None and low > high:
+    if low is not None and high is not None:
+        # 原话明确给了两端时保留整个有效区间，包括恰好同价的情况。
+        if low <= high:
+            result.price_min, result.price_max = low, high
         return
     if low is not None:
         result.price_min = low
-        if result.price_max is not None and result.price_max < low:
+        # 反向边界等于下限同样无意义（「预算不低于3000」不能被锁成恰好3000）。
+        if result.price_max is not None and result.price_max <= low:
             result.price_max = None
     if high is not None:
         result.price_max = high
-        if result.price_min is not None and result.price_min > high:
+        # 反向边界等于上限同样无意义（「3000以内」不能被锁成恰好3000）。
+        if result.price_min is not None and result.price_min >= high:
             result.price_min = None
 
 

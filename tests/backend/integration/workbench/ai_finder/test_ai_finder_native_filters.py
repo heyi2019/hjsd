@@ -172,3 +172,18 @@ def test_native_account_level_and_face_cover_use_exact_choices(website):
                                        exclude_keywords=["二次人脸"]))
     assert [item.id for item in items] == [1]
     assert [row["v_uid"] for row in json.loads(calls[0]["property"])] == [["gzdj-V10"], ["sfzcrlbp-zhichi"]]
+
+
+@pytest.mark.parametrize("text,guess,expected", [
+    ("预算3000以内", {"price_min": 3000}, {"price_end": "3000"}),
+    ("预算不低于3000", {"price_max": 3000}, {"price_start": "3000"}),
+    ("预算3000到3000元", {}, {"price_start": "3000", "price_end": "3000"}),
+    ("预算2500到3000元", {"price_min": 3000}, {"price_start": "2500", "price_end": "3000"}),
+])
+def test_native_budget_preserves_explicit_bounds_and_clears_equal_opposite_guess(website, text, guess, expected):
+    """模型把单边预算方向弄反时只发正确的一边，明确给出的闭区间保留两端。"""
+    _, calls = website
+    parsed = FinderFilters(game="王者荣耀", **guess)
+    service.requirements._preserve_constraints(parsed, text)
+    search(parsed)
+    assert {k: v for k, v in calls[0].items() if k.startswith("price_")} == expected

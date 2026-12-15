@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 
 HOST = "kejinlianmeng.com"
 _FAKE_IPS = IPv4Network("198.18.0.0/15")
-_PATHS = {"/api/misc/home/game", "/api/account/goods/lists", "/api/account/goods/detail"}
+_PATHS = {"/api/misc/home/game", "/api/account/goods/lists", "/api/account/goods/detail",
+          "/api/account/game/servers", "/api/game/v2/goods/filter"}
 _cached = None
 
 

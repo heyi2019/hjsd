@@ -23,7 +23,7 @@ GAME = "王者荣耀"
 ACTOR = "release"
 ENTITY = "ai_finder_training_release"
 BATCH = "honor_of_kings_20261215"
-SHA256 = "65d6369280cce09a947bf56bc7482a5226ccd4f08f2468faf0a709311eed142c"
+SHA256 = "8b7592801f51c3945af1c317087500205525a547afef554c77b5e6011c5ecc22"
 
 
 def read_batch() -> tuple[samples.SampleImport, FeedbackImport]:

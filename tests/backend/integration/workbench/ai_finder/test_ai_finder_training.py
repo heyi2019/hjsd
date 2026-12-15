@@ -13,6 +13,7 @@ def test_similar_phrases_keep_current_search_constraints():
                                keywords=["天鹅之梦"], exclude_keywords=["二次人脸"]))]
     terms = [dict(game="王者荣耀", alias="天鹅之梦", canonical="天鹅之梦", type="skin")]
     website = [{"data": {"list": [{"id": 1, "title": "王者荣耀"}]}},
+               {"data": [{"id": 2, "title": "安卓QQ"}]}, {"data": []},
                {"data": {"list": [{"id": 1, "title": "安卓QQ 天鹅之梦", "price": "2200"},
                                   {"id": 2, "title": "苹果微信 天鹅之梦", "price": "1200"},
                                   {"id": 3, "title": "安卓QQ 天鹅之梦", "price": "8000"}]}},
@@ -169,7 +170,8 @@ def test_honor_of_kings_search_includes_approved_examples_and_current_conditions
     with patch.object(service.glossary, "search_entries", return_value=terms), \
          patch.object(requirements.samples, "load", return_value=rows), \
          patch.object(service.client, "call_api", side_effect=[
-             {"data": {"list": [{"id": 1, "title": "王者荣耀"}]}}, {"data": {"list": []}}]), \
+             {"data": {"list": [{"id": 1, "title": "王者荣耀"}]}},
+             {"data": [{"id": 2, "title": "安卓QQ"}]}, {"data": []}, {"data": {"list": []}}]), \
          patch.object(model_client, "call_json", return_value=FinderFilters(
              game="王者荣耀", keywords=["李白全皮", "黑鹅"])) as call:
         result, *_ = service.search(object(), query, "", 20)

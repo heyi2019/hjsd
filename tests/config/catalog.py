@@ -184,6 +184,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_artwork.py": "A01",
     "test_openai_network_transport.py": "A01",
     "test_ai_finder_glossary.py": "A01",
+    "test_ai_finder_native_filters.py": "A01",
     "test_ai_finder_evaluation.py": "A01",
     "test_ai_finder_training.py": "A01",
     "test_profit_notifications.py": "A01",

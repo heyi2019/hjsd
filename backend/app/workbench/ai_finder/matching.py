@@ -75,11 +75,20 @@ def skin_count(haystack: str) -> int | None:
     return next(iter(counts)) if len(counts) == 1 else None
 
 
-def _skin_minimum(keyword: str) -> int | None:
+def skin_minimum(keyword: str) -> int | None:
     count_requirement = (re.fullmatch(r"皮肤(?:数量|总数|数)?\s*(?:至少|不少于|不低于|≥)\s*(\d+)\s*个?", keyword.strip())
                          or re.fullmatch(r"(?:至少|不少于|不低于|≥)\s*(\d+)\s*个?皮肤", keyword.strip())
                          or re.fullmatch(r"(\d+)\s*个?皮肤(?:以上|及以上)", keyword.strip()))
     return int(count_requirement.group(1)) if count_requirement else None
+
+
+def skin_range(keyword: str) -> tuple[int, int] | None:
+    """皮肤数量区间，如「皮肤350到400个」→ (350, 400)；非区间或上下颠倒时返回 None。"""
+    match = re.fullmatch(r"皮肤(?:数量|总数|数)?\s*(\d+)\s*(?:到|至|[-~～])\s*(\d+)\s*个?", keyword.strip())
+    if not match:
+        return None
+    low, high = int(match.group(1)), int(match.group(2))
+    return (low, high) if low <= high else None
 
 
 def _face_status(haystack: str) -> bool | None:
@@ -128,7 +137,8 @@ def _collection_status(text: str, keyword: str, entries: list[dict] | None) -> b
     return states.pop() if len(states) == 1 else None
 
 
-def _keyword_present(haystack: str, keyword: str, entries: list[dict] | None = None) -> bool | None:
+def _keyword_present(haystack: str, keyword: str, entries: list[dict] | None = None,
+                     *, native: bool = False) -> bool | None:
     """判断可核实条件；模糊要求或缺少数量时返回 None。"""
     keyword = keyword.removeprefix('必须:')
     if keyword.strip() in COLLECTION_TERMS:
@@ -144,16 +154,23 @@ def _keyword_present(haystack: str, keyword: str, entries: list[dict] | None = N
     if re.fullmatch(r"(?:皮肤|段位|装备|英雄)(?:要|比较|较)?(?:多|高|丰富|好)", keyword.strip()):
         return None
     preference = re.fullmatch(r"皮肤偏好\s*(\d+)\s*个?", keyword.strip())
-    minimum = int(preference.group(1)) if preference else _skin_minimum(keyword)
+    minimum = int(preference.group(1)) if preference else skin_minimum(keyword)
     if minimum is not None:
         count = skin_count(haystack)
         return count >= minimum if count is not None else None
+    bounds = skin_range(keyword)
+    if bounds is not None:
+        count = skin_count(haystack)
+        return bounds[0] <= count <= bounds[1] if count is not None else None
+    mentioned = False
     for form in keyword_forms(keyword, entries):
         for match in re.finditer(re.escape(form), haystack):
+            mentioned = True
             prefix = haystack[max(0, match.start() - 6):match.start()]
-            if not re.search(r"(?:没有|不包含|不含|不带|未拥有|无|没)\s*$", prefix):
+            if not re.search(r"(?:没有|不包含|不含|不带|未拥有|无|没|不支持)\s*$", prefix):
                 return True
-    return False
+    # 商品摘要常缺属性。原站已按该项筛选时保留候选，明确否认仍视为不满足。
+    return None if native and not mentioned else False
 
 
 def _explicitly_absent(haystack: str, keyword: str, entries: list[dict] | None = None) -> bool:
@@ -165,12 +182,13 @@ def _explicitly_absent(haystack: str, keyword: str, entries: list[dict] | None =
     for form in keyword_forms(keyword, entries):
         for match in re.finditer(re.escape(form), haystack):
             prefix = haystack[max(0, match.start() - 6):match.start()]
-            if re.search(r"(?:没有|不包含|不含|不带|未拥有|无|没)\s*$", prefix):
+            if re.search(r"(?:没有|不包含|不含|不带|未拥有|无|没|不支持)\s*$", prefix):
                 return True
     return False
 
 
-def matches(item: dict, filters: FinderFilters, entries: list[dict] | None = None) -> bool:
+def matches(item: dict, filters: FinderFilters,
+            entries: list[dict] | None = None, *, native: frozenset[str] = frozenset()) -> bool:
     title = str(item.get("title") or "")
     desc = str(item.get("sub_title") or "")
     haystack = f"{title} {desc}".lower()
@@ -195,8 +213,9 @@ def matches(item: dict, filters: FinderFilters, entries: list[dict] | None = Non
     if filters.keywords:
         # 期望关键词按「任一命中」：用户说"皮肤多"时描述里是"皮肤数: 780"，
         # 要求全部字面命中会误杀。命中数在排序阶段进一步拉开差距。
-        hits = [_keyword_present(haystack, keyword, entries) for keyword in filters.keywords]
-        if any((keyword.startswith('必须:') or keyword in COLLECTION_TERMS or _skin_minimum(keyword) is not None) and hit is False
+        hits = [_keyword_present(haystack, keyword, entries, native=keyword in native) for keyword in filters.keywords]
+        if any((keyword.startswith('必须:') or keyword in COLLECTION_TERMS
+                or skin_minimum(keyword) is not None or skin_range(keyword) is not None) and hit is False
                for keyword, hit in zip(filters.keywords, hits)):
             return False
         required_hits = [hit for keyword, hit in zip(filters.keywords, hits)
@@ -244,7 +263,8 @@ def verify_collections(conditions: FinderVerificationIn, collections: list[Colle
     )
 
 
-def requirement_match(item: dict, filters: FinderFilters, game_resolved: bool, entries: list[dict] | None = None) -> tuple[int | None, list[str], list[str], list[str]]:
+def requirement_match(item: dict, filters: FinderFilters, game_resolved: bool,
+                      entries: list[dict] | None = None, *, native: frozenset[str] = frozenset()) -> tuple[int | None, list[str], list[str], list[str]]:
     """返回命中度、命中项、未满足项和待核实项；待核实时不计算百分比。"""
     title = str(item.get("title") or "")
     desc = str(item.get("sub_title") or "")
@@ -279,7 +299,7 @@ def requirement_match(item: dict, filters: FinderFilters, game_resolved: bool, e
         (matched if amount is not None and amount <= Decimal(str(filters.price_max)) else missed).append(label)
 
     for keyword in filters.keywords:
-        hit = _keyword_present(haystack, keyword, entries)
+        hit = _keyword_present(haystack, keyword, entries, native=keyword in native)
         (unverified if hit is None else matched if hit else missed).append(keyword)
     for keyword in filters.exclude_keywords:
         hit = _keyword_present(haystack, keyword, entries)
@@ -293,9 +313,10 @@ def requirement_match(item: dict, filters: FinderFilters, game_resolved: bool, e
     return _score(matched, missed, unverified), matched, missed, unverified
 
 
-def rank_key(item: dict, filters: FinderFilters, game_resolved: bool, entries: list[dict] | None = None) -> tuple:
+def rank_key(item: dict, filters: FinderFilters, game_resolved: bool,
+             entries: list[dict] | None = None, *, native: frozenset[str] = frozenset()) -> tuple:
     """要求命中度越高越靠前；其次按价格从低到高。"""
-    score, matched, _, unverified = requirement_match(item, filters, game_resolved, entries)
+    score, matched, _, unverified = requirement_match(item, filters, game_resolved, entries, native=native)
     try:
         price = Decimal(str(item.get("price") or "0"))
         if not price.is_finite():

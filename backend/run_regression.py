@@ -436,6 +436,7 @@ GROUPS = {
         "tests/backend/integration/workbench/artwork/test_artwork.py",
         "tests/backend/integration/shared/test_openai_network_transport.py",
         "tests/backend/integration/workbench/ai_finder/test_ai_finder_glossary.py",
+        "tests/backend/integration/workbench/ai_finder/test_ai_finder_native_filters.py",
         "tests/backend/integration/workbench/ai_finder/test_ai_finder_evaluation.py",
         "tests/backend/integration/workbench/ai_finder/test_ai_finder_training.py",
     ],

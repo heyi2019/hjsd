@@ -60,6 +60,7 @@ def test_parse_and_search_use_confirmed_filters(client, headers):
     with patch.object(requirements, 'parse_with_ai', side_effect=AssertionError('不能重新解析')), \
          patch.object(service.client, 'call_api', side_effect=[
              {'data': {'list': [{'id': 1, 'title': '王者荣耀'}]}},
+             {'data': []},  # 当前游戏没有可映射的原站属性
              {'data': {'list': [{'id': 1, 'title': '天鹅', 'price': '100'}]}},
              {'data': {'list': []}},
          ]):
@@ -609,6 +610,8 @@ def test_search_returns_reported_skin_count_without_claiming_vague_match(client,
     def upstream(path, params):
         if path.endswith('/home/game'):
             return {'data': {'list': [{'id': 1, 'title': '王者荣耀'}]}}
+        if path in ('/api/account/game/servers', '/api/game/v2/goods/filter'):
+            return {'data': []}
         return {'data': {'list': [{'id': 1, 'title': '安卓QQ', 'sub_title': '499皮肤', 'price': '100'}] if params['page'] == 1 else []}}
     with patch.object(service.client, 'call_api', side_effect=upstream):
         response = client.post('/api/ai-finder/search', headers=headers, json={

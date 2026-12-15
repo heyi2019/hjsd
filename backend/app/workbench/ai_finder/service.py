@@ -1,12 +1,13 @@
 """按找号条件检索、排序和读取选号站账号详情。"""
 from __future__ import annotations
 
+from collections import deque
 import re
 import urllib.parse
 
 from sqlalchemy.orm import Session
 
-from app.workbench.ai_finder import client, glossary, image_proxy, matching, requirements
+from app.workbench.ai_finder import client, glossary, image_proxy, matching, native_filters, requirements
 from app.workbench.ai_finder.schemas import FinderDetailOut, FinderFilters, FinderItem, PropertyPair
 
 MAX_PAGES = 8
@@ -88,27 +89,54 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
     match_filters = filters.model_copy(update={"game": canonical_game or filters.game})
     entries = glossary.scope_entries(all_entries, match_filters.game)
 
-    raw_items: list[dict] = []
+    context = {"account_id": account_id}
+    if game_id is not None:
+        context["game_id"] = str(game_id)
+    queries, degraded = native_filters.prepare(context, match_filters, entries)
+    pages = deque((query, 1) for query in queries)
+    candidates: dict[int, tuple[dict, frozenset[str]]] = {}
     scanned = 0
-    for page in range(1, MAX_PAGES + 1):
-        params = {"account_id": account_id, "page": page, "size": PAGE_SIZE}
-        if game_id is not None:
-            params["game_id"] = str(game_id)
-        payload = client.call_api("/api/account/goods/lists", params)
-        if payload.get("success") is False or payload.get("status") not in (None, 0, "0"):
-            if game_id is None and str(payload.get("status")) == "131100120":
-                return filters, [], 0, 0, ai_parsed, "请在找号要求中填写游戏名称，或在修改条件中选择游戏。"
-            raise client.FinderUpstreamError("选号站未能返回商品列表，请稍后重试")
-        batch = list((payload.get("data") or {}).get("list") or [])
-        scanned += len(batch)
-        raw_items.extend(item for item in batch if matching.matches(item, match_filters, entries))
-        if not batch or scanned >= SCAN_CAP:
+    for _ in range(MAX_PAGES):
+        if not pages or scanned >= SCAN_CAP:
             break
+        query, page = pages.popleft()
+        params = {**context, **query.params, "page": page, "size": PAGE_SIZE}
+        try:
+            payload = client.call_api("/api/account/goods/lists", params)
+            if payload.get("success") is False or payload.get("status") not in (None, 0, "0"):
+                if game_id is None and str(payload.get("status")) == "131100120":
+                    return filters, [], 0, 0, ai_parsed, "请在找号要求中填写游戏名称，或在修改条件中选择游戏。"
+                raise client.FinderUpstreamError("选号站未能返回商品列表，请稍后重试")
+        except client.FinderUpstreamError:
+            if not query.params or scanned:
+                raise
+            # 新条件被上游拒绝时仅重试一次普通游戏查询，不能沿用未生效的属性。
+            pages.clear()
+            pages.append((native_filters.Query({}), 1))
+            degraded = True
+            continue
+        data = payload.get("data") or {}
+        batch = list(data.get("list") or [])[:SCAN_CAP - scanned]
+        scanned += len(batch)
+        for item in batch:
+            item_id = int(item["id"])
+            previous = candidates.get(item_id)
+            evidence = query.keywords if previous is None else previous[1] | query.keywords
+            candidates[item_id] = item, evidence
+        last_page = (data.get("pagination") or {}).get("pages")
+        if batch and (not isinstance(last_page, int) or page < last_page):
+            pages.append((query, page + 1))
 
-    raw_items.sort(key=lambda item: matching.rank_key(item, match_filters, game_id is not None, entries))
+    if degraded:
+        notice = "；".join(filter(None, [notice, "选号站部分筛选不可用，已改用本地核对，可能遗漏商品"]))
+    raw_items = [(item, evidence) for item, evidence in candidates.values()
+                 if matching.matches(item, match_filters, entries, native=evidence)]
+    raw_items.sort(key=lambda pair: matching.rank_key(
+        pair[0], match_filters, game_id is not None, entries, native=pair[1]))
     items = []
-    for item in raw_items[:limit]:
-        score, matched_conditions, missed_conditions, unverified_conditions = matching.requirement_match(item, match_filters, game_id is not None, entries)
+    for item, evidence in raw_items[:limit]:
+        score, matched_conditions, missed_conditions, unverified_conditions = matching.requirement_match(
+            item, match_filters, game_id is not None, entries, native=evidence)
         items.append(FinderItem(
             id=int(item.get("id")),
             title=str(item.get("title") or ""),

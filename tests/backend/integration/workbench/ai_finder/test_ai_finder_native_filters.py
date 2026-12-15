@@ -1,0 +1,174 @@
+"""AIFINDER-01 选号网原生条件按目标游戏匹配，保留本地复核、排除和任选语义。"""
+import json
+from unittest.mock import patch
+
+import pytest
+
+from app.workbench.ai_finder import client, service
+from app.workbench.ai_finder.schemas import FinderFilters
+
+AREAS = [{"id": 51, "title": "苹果微信", "servers": [{"id": 71, "title": "28区"}]}]
+PROPERTIES = [
+    {"uniqueId": "3#1", "title": "皮肤数", "puid": "pfs", "display": "INPUT",
+     "method": "NUMBER", "type": "NORMAL_PROPERTY"},
+    {"uniqueId": "4#26", "title": "实名", "display": "RADIO", "method": "RADIO",
+     "type": "SECURITY_PROPERTY", "options": [{"title": "可二次实名", "vuids": "shiming-kxg"}]},
+    {"uniqueId": "11#0", "display": "TABS", "method": None, "title": "法师", "groups": [
+        {"title": "小乔", "type": "RELATION_PROPERTY", "puid": "pifu", "options": [
+            {"title": "小乔天鹅之梦", "vuids": "pifu-a"}, {"title": "小乔青蛇", "vuids": "pifu-b"}]}]},
+    {"uniqueId": "22#0", "display": "TABS", "method": None, "title": "套系全皮", "groups": [
+        {"title": "英雄全皮", "type": "RELATION_PROPERTY_MAX",
+         "options": [{"title": "露娜全皮", "vuids": "pifu-l1,pifu-l2"}]}]},
+]
+TERMS = [dict(game="王者荣耀", type="skin", hero="小乔", name="天鹅之梦", alias="黑鹅", canonical="天鹅之梦")]
+
+
+@pytest.fixture
+def website(monkeypatch):
+    calls = []
+    data = {"servers": AREAS, "filter": PROPERTIES, "items": []}
+
+    def request(path, params):
+        assert params["account_id"] == "shop"
+        if path == "/api/misc/home/game":
+            return {"data": {"list": [{"id": 9, "title": "王者荣耀"}]}}
+        assert params["game_id"] == "9"
+        if path == "/api/account/game/servers":
+            return {"data": data["servers"]}
+        if path == "/api/game/v2/goods/filter":
+            assert params["show_search"] == 1
+            if isinstance(data["filter"], Exception):
+                raise data["filter"]
+            return {"data": data["filter"]}
+        assert path == "/api/account/goods/lists"
+        calls.append(params.copy())
+        if data.get("reject") and "property" in params:
+            return {"success": False, "status": 400}
+        items = data["items"]
+        return {"data": {"list": items(params) if callable(items) else items if params["page"] == 1 else []}}
+
+    monkeypatch.setattr(client, "call_api", request)
+    monkeypatch.setattr(service.glossary, "search_entries", lambda db: TERMS)
+    return data, calls
+
+
+def search(filters, *, ai=False):
+    with patch.object(service.requirements, "parse_with_ai", return_value=filters) as parse:
+        result = service.search(None, "王者找号", "https://yxjyzh.com/#/game/shop?id=9", 20, None if ai else filters)
+        assert parse.called == ai
+        return result
+
+
+@pytest.mark.parametrize("ai", [True, False])
+def test_native_filters_use_game_directory_before_paging_and_recheck_locally(website, ai):
+    """自然语言及手改条件都查原站，按游戏解析区服、价格及属性，每页保留筛选并核验排除。"""
+    data, calls = website
+    data["items"] = [
+        {"id": 1, "price": 1100, "title": "苹果微信28区 小乔天鹅之梦 皮肤数: 420 实名可改"},
+        {"id": 2, "price": 1100, "title": "苹果微信28区 小乔天鹅之梦 皮肤数: 420 实名可改 有二次人脸"},
+        {"id": 3, "price": 3000, "title": "苹果微信28区 小乔天鹅之梦 皮肤数: 420 实名可改"},
+    ]
+    filters = FinderFilters(game="王者荣耀", platform="苹果微信", region="28区", price_min=999.5, price_max=2000,
+                            keywords=["必须:黑鹅", "必须:实名可改", "皮肤至少400个"], exclude_keywords=["二次人脸"])
+    _, items, _, _, parsed, _ = search(filters, ai=ai)
+    assert parsed == ai and [item.id for item in items] == [1]
+    assert [c["page"] for c in calls] == [1, 2]
+    for call in calls:
+        assert (call["area_id"], call["server_id"], call["price_start"], call["price_end"]) == (51, 71, "999.5", "2000")
+        assert sorted(json.loads(call["property"]), key=lambda x: x["p_uid"]) == [
+            dict(p_uid="11#0", v_uid=["pifu-a"], method=None, type="RELATION_PROPERTY"),
+            dict(p_uid="4#26", v_uid=["shiming-kxg"], method="RADIO", type="SECURITY_PROPERTY"),
+            dict(p_uid="pfs", v_uid="400-", method="NUMBER", type="NORMAL_PROPERTY"),
+        ]
+
+
+def test_native_single_hero_collection_keeps_missing_evidence_pending(website):
+    """只用对应英雄的整套选项，保留标题未写的待核实项，剔除明确否定。"""
+    data, calls = website
+    data["items"] = [{"id": 1, "title": "露娜全皮"}, {"id": 2, "title": "安卓QQ"},
+                     {"id": 3, "title": "没有露娜全皮"}]
+    _, items, *_ = search(FinderFilters(game="王者荣耀", keywords=["必须:露娜全皮"]))
+    assert json.loads(calls[0]["property"]) == [
+        dict(p_uid="22#0", v_uid=["pifu-l1,pifu-l2"], method=None, type="RELATION_PROPERTY_MAX")]
+    assert [item.id for item in items] == [1, 2]
+    assert items[1].match_score is None and items[1].unverified_conditions == ["必须:露娜全皮"]
+    calls.clear()
+    search(FinderFilters(game="王者荣耀", keywords=["全英雄", "全皮肤", "皮肤偏好400个"], exclude_keywords=["青蛇"]))
+    assert all("property" not in call for call in calls)
+
+
+def test_native_alternatives_are_not_sent_as_a_required_pair(website):
+    """两个普通皮肤按任选分查并去重，明确必须时才合并为一组。"""
+    data, calls = website
+
+    def goods(params):
+        if params["page"] > 1:
+            return []
+        values = json.loads(params["property"])[0]["v_uid"]
+        return [{"id": 3, "title": "小乔天鹅之梦 小乔青蛇"},
+                {"id": 1, "title": "小乔天鹅之梦"} if values == ["pifu-a"] else {"id": 2, "title": "小乔青蛇"}]
+
+    data["items"] = goods
+    _, items, *_ = search(FinderFilters(game="王者荣耀", keywords=["天鹅之梦", "青蛇"]))
+    assert sorted(i.id for i in items) == [1, 2, 3]
+    assert all(len(json.loads(c["property"])[0]["v_uid"]) == 1 for c in calls)
+    calls.clear()
+    search(FinderFilters(game="王者荣耀", keywords=["必须:天鹅之梦", "必须:青蛇"]))
+    assert json.loads(calls[0]["property"])[0]["v_uid"] == ["pifu-a", "pifu-b"]
+
+
+@pytest.mark.parametrize("failure", ["metadata", "rejected"])
+def test_native_filter_failure_preserves_local_constraints(website, failure):
+    """上游筛选不可用时明确提示，仍核验原条件，不能沿用失败请求的命中证据。"""
+    data, calls = website
+    if failure == "metadata":
+        data["filter"] = client.FinderUpstreamError("暂不可用")
+    else:
+        data["reject"] = True
+    data["items"] = [{"id": 1, "title": "小乔青蛇", "price": 800}, {"id": 2, "title": "小乔", "price": 600}]
+    _, items, _, _, _, notice = search(FinderFilters(game="王者荣耀", price_max=900, keywords=["必须:青蛇"]))
+    assert [item.id for item in items] == [1]
+    assert "property" not in calls[-1] and notice and "本地" in notice
+
+
+def test_native_price_and_collection_ranges_remain_separate(website):
+    """皮肤区间和预算分别下发，区间外的商品在本地再次剔除。"""
+    data, calls = website
+    data["items"] = [{"id": 1, "price": 1200, "title": "皮肤数: 360"},
+                     {"id": 2, "price": 1200, "title": "皮肤数: 410"}]
+    _, items, *_ = search(FinderFilters(game="王者荣耀", price_max=1500, keywords=["皮肤350到400个"]))
+    assert [i.id for i in items] == [1]
+    assert calls[0]["price_end"] == "1500"
+    assert json.loads(calls[0]["property"])[0]["v_uid"] == "350-400"
+
+
+def test_native_ambiguous_skin_and_unknown_region_never_guess_ids(website):
+    """不同英雄同名皮肤只接受有明确归属的查询，缺少区号时保留平台并本地核区。"""
+    data, calls = website
+    groups = [{"title": hero, "puid": "pifu", "type": "RELATION_PROPERTY",
+               "options": [{"title": hero + "末日机甲", "vuids": "pifu-" + key}]}
+              for hero, key in [("吕布", "a"), ("孙尚香", "b")]]
+    data["filter"] = [dict(PROPERTIES[2], groups=groups)]
+    data["items"] = [{"id": 1, "title": "苹果微信 35区 吕布末日机甲"}, {"id": 2, "title": "苹果微信 28区 孙尚香末日机甲"}]
+    _, items, *_ = search(FinderFilters(game="王者荣耀", platform="苹果微信", region="35区", keywords=["末日机甲"]))
+    assert [i.id for i in items] == [1]
+    assert calls[0]["area_id"] == 51 and not {"server_id", "property"}.intersection(calls[0])
+    calls.clear()
+    search(FinderFilters(game="王者荣耀", keywords=["吕布末日机甲"]))
+    assert json.loads(calls[0]["property"])[0]["v_uid"] == ["pifu-a"]
+
+
+def test_native_account_level_and_face_cover_use_exact_choices(website):
+    """贵族等级与人脸包赔按原站单选匹配，二次人脸不映射到二次实名。"""
+    data, calls = website
+    data["filter"] = [*PROPERTIES,
+                      dict(PROPERTIES[1], uniqueId="2#3", title="贵族等级", type="NORMAL_PROPERTY",
+                           options=[{"title": "V10", "vuids": "gzdj-V10"}]),
+                      dict(PROPERTIES[1], uniqueId="6#31", title="人脸包赔",
+                           options=[{"title": "支持", "vuids": "sfzcrlbp-zhichi"}])]
+    data["items"] = [{"id": 1, "title": "贵族等级10 支持人脸包赔"},
+                     {"id": 2, "title": "贵族等级10 不支持人脸包赔"}]
+    _, items, *_ = search(FinderFilters(game="王者荣耀", keywords=["必须:贵族等级10", "必须:人脸包赔"],
+                                       exclude_keywords=["二次人脸"]))
+    assert [item.id for item in items] == [1]
+    assert [row["v_uid"] for row in json.loads(calls[0]["property"])] == [["gzdj-V10"], ["sfzcrlbp-zhichi"]]

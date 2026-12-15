@@ -1,0 +1,187 @@
+"""将本次已解析的条件转换为选号站当前游戏的区服、价格和属性查询。"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+import json
+import re
+
+from app.workbench.ai_finder import client, matching
+from app.workbench.ai_finder.schemas import FinderFilters
+
+SERVERS = "/api/account/game/servers"
+PROPERTIES = "/api/game/v2/goods/filter"
+
+
+@dataclass
+class Query:
+    params: dict
+    # 原站属性筛中的商品可能省略描述，这些条件仍需在本地核实。
+    keywords: frozenset[str] = frozenset()
+
+
+def _rows(value) -> list[dict]:
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def _directory(path: str, context: dict) -> list[dict]:
+    payload = client.call_api(path, context)
+    if (payload.get("success") is False or payload.get("status") not in (None, 0, "0")
+            or not isinstance(payload.get("data"), list)):
+        raise client.FinderUpstreamError("选号站筛选目录不可用")
+    return _rows(payload["data"])
+
+
+def _key(text: str) -> str:
+    return re.sub(r"[\s·•-]", "", text).casefold()
+
+
+def _named(rows: list[dict], name: str | None) -> dict | None:
+    if not name or not name.strip():
+        return None
+    hits = [row for row in rows if _key(str(row.get("title"))) == _key(name)
+            and str(row.get("id", "")).isdigit() and int(row["id"]) > 0]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _names(word: str, entries: list[dict]) -> set[str]:
+    names = {_key(word)}
+    for entry in entries:
+        if _key(str(entry.get("alias", ""))) == _key(word) and entry.get("canonical"):
+            names.add(_key(entry["canonical"]))
+            if entry.get("type") == "skin" and entry.get("hero"):
+                names.add(_key(entry["hero"] + (entry.get("name") or entry["canonical"])))
+    if word.endswith(("满皮", "全皮肤")):
+        names.add(re.sub(r"(?:满皮|全皮肤)$", "全皮", word))
+    return names
+
+
+def _labels(group: dict, title: str, game: str) -> set[str]:
+    heading = str(group.get("title") or "")
+    labels = {title, heading + title}
+    if heading == "人脸包赔":
+        labels = {title + heading, heading + title}
+        if title == "支持":
+            labels.add(heading)
+    if heading == "实名" and title == "可二次实名":
+        labels.update(("实名可改", "实名可以改", "实名可修改", "实名可以修改"))
+    if heading == "实名" and title == "不可二次实名":
+        labels.update(("实名不可改", "实名不可修改"))
+    if game == "王者荣耀" and group.get("puid") == "pifu" and title.startswith(heading) and heading:
+        labels.add(title[len(heading):])
+    if game == "王者荣耀" and heading == "段位" and title == "王者":
+        labels.discard("王者")
+    return {_key(label) for label in labels if label}
+
+
+def _attribute(keyword: str, properties: list[dict], game: str, entries: list[dict]) -> dict | None:
+    word = keyword.removeprefix("必须:").strip()
+    names = _names(word, entries)
+    if game == "王者荣耀":
+        # 贵族等级数字写法归一为原站的 V 前缀选项，如「贵族等级10」→ V10。
+        level = re.fullmatch(r"贵族(?:等级)?\s*([0-9]{1,2})", word)
+        if level and int(level.group(1)) <= 10:
+            names.add(f"v{int(level.group(1))}")
+    choices = {}
+    for parent in properties:
+        display = parent.get("display")
+        if display == "INPUT" and parent.get("method") == "NUMBER":
+            heading = str(parent.get("title") or "")
+            minimum = matching.skin_minimum(word) if heading == "皮肤数" else None
+            bounds = matching.skin_range(word) if heading == "皮肤数" else None
+            if heading:
+                stem = re.escape(heading.removesuffix("数"))
+                if minimum is None:
+                    match = re.fullmatch(stem + r"数?\s*(?:至少|不少于|≥)\s*([0-9]{1,8})个?", word)
+                    if match:
+                        minimum = int(match[1])
+                if bounds is None:
+                    match = re.fullmatch(stem + r"数?\s*([0-9]{1,8})\s*(?:到|至|[-~～])\s*([0-9]{1,8})个?", word)
+                    if match:
+                        low, high = int(match[1]), int(match[2])
+                        bounds = (low, high) if low <= high else None
+            if bounds is not None and parent.get("puid") and parent.get("type"):
+                return dict(p_uid=parent["puid"], v_uid=f"{bounds[0]}-{bounds[1]}", method="NUMBER", type=parent["type"])
+            if minimum is not None and parent.get("puid") and parent.get("type"):
+                return dict(p_uid=parent["puid"], v_uid=f"{minimum}-", method="NUMBER", type=parent["type"])
+            continue
+        if display not in ("RADIO", "CHECKBOX", "TABS") or not isinstance(parent.get("uniqueId"), str):
+            continue
+        for group in _rows(parent.get("groups")) if display == "TABS" else [parent]:
+            if not isinstance(group.get("type"), str):
+                continue
+            for option in _rows(group.get("options")):
+                title, value = option.get("title"), option.get("vuids")
+                if not isinstance(title, str) or not isinstance(value, str) or not value:
+                    continue
+                if names.isdisjoint(_labels(group, title, game)):
+                    continue
+                choices.setdefault(value, dict(p_uid=parent["uniqueId"], v_uid=[value],
+                                               method=parent.get("method"), type=group["type"]))
+    # 同名不同标识无法唯一定位，不猜归属。热门榜与英雄页中相同的标识只用一次。
+    return next(iter(choices.values())) if len(choices) == 1 else None
+
+
+def _queries(base: dict, filters: FinderFilters, properties: list[dict], entries: list[dict]) -> list[Query]:
+    required = {}
+    alternatives = {}
+    for word in dict.fromkeys(filters.keywords):
+        if word.removeprefix("必须:") in matching.COLLECTION_TERMS or word.startswith("皮肤偏好"):
+            continue
+        attr = _attribute(word, properties, filters.game or "", entries)
+        if word.startswith("必须:") or matching.skin_minimum(word) is not None or matching.skin_range(word) is not None:
+            if attr:
+                required[word] = attr
+        else:
+            alternatives[word] = attr
+
+    # 站点同组多选取交集。普通关键词允许任选，轮流取页；存在硬条件时保留仅满足硬条件的候选。
+    branches = [{word: attr} for word, attr in alternatives.items() if attr]
+    if not branches or len(branches) < len(alternatives) or required:
+        branches.append({})
+    queries = []
+    for branch in branches:
+        selected = {**required, **branch}
+        grouped = {}
+        for attr in selected.values():
+            key = (attr["p_uid"], attr["type"])
+            if key not in grouped:
+                grouped[key] = dict(attr)
+            elif isinstance(attr["v_uid"], list):
+                grouped[key]["v_uid"] = list(dict.fromkeys(grouped[key]["v_uid"] + attr["v_uid"]))
+        params = dict(base)
+        if grouped:
+            params["property"] = json.dumps(list(grouped.values()), ensure_ascii=False, separators=(",", ":"))
+        queries.append(Query(params, frozenset(selected)))
+    return queries
+
+
+def prepare(context: dict, filters: FinderFilters, entries: list[dict]) -> tuple[list[Query], bool]:
+    """只按目标游戏读取一次所需目录，未识别到的条件仍交给本地匹配。"""
+    base = {}
+    for name, amount in (("price_start", filters.price_min), ("price_end", filters.price_max)):
+        if amount is not None:
+            value = Decimal(str(amount))
+            if value.is_finite() and value >= 0:
+                base[name] = format(value.normalize(), "f")
+    if not context.get("game_id"):
+        return [Query(base)], False
+    degraded = False
+    if filters.platform:
+        try:
+            area = _named(_directory(SERVERS, context), filters.platform)
+            if area:
+                base["area_id"] = area["id"]
+                server = _named(_rows(area.get("servers")), filters.region)
+                if server:
+                    base["server_id"] = server["id"]
+        except client.FinderUpstreamError:
+            degraded = True
+    properties = []
+    if any(w.removeprefix("必须:") not in matching.COLLECTION_TERMS and not w.startswith("皮肤偏好")
+           for w in filters.keywords):
+        try:
+            properties = _directory(PROPERTIES, {**context, "show_search": 1})
+        except client.FinderUpstreamError:
+            degraded = True
+    return _queries(base, filters, properties, entries) if properties else [Query(base)], degraded

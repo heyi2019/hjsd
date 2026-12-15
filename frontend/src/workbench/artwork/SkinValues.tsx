@@ -1,3 +1,4 @@
+import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
 import { DataTable, PermissionButton } from "@/shared/ui";
 import { useRef, useState } from "react";
@@ -43,7 +44,7 @@ function Values() {
       onClick={() => setRefresh(n => n + 1)}>重新加载</PermissionButton>} />}
     {mobile ? data?.map(item => <Space wrap key={item.name}>
       <strong>{item.name}</strong>{item.quality} · {item.priority} · {item.source}
-      {edit && <span className="h5-inline-actions">{adjust(item)}</span>}
+      {edit && <H5Actions as="span">{adjust(item)}</H5Actions>}
     </Space>) : !error && <DataTable<SkinValue> rowKey="name" rows={data ?? []} loading={!data || refreshing}
       page={1} pageSize={data?.length || 1} total={data?.length ?? 0} onPageChange={() => undefined} pagination={false}
       emptyText="暂无皮肤价值记录" columns={[

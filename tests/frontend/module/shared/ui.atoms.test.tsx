@@ -21,6 +21,7 @@ import { StatCard, StatRow } from "@/shared/ui/StatCard";
 import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { BusinessActionModal } from "@/shared/ui/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
+import { H5Actions, H5ActionMenu } from "@h5/shared/ui/H5Actions";
 import { Select } from "@/shared/ui/Select";
 import { dateValueFromEvent, dateValueProps } from "@/shared/ui/DateField";
 import { ConfirmButton } from "@/shared/ui/ConfirmButton";
@@ -473,5 +474,34 @@ describe("时序控件", () => {
     expect(screen.getByRole("button", { name: "最旧在前" })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: "最新在前" }));
     expect(onChange).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("H5Actions", () => {
+  it("按角色过滤菜单，无可用权限时隐藏入口，禁用项不触发", async () => {
+    const run = vi.fn();
+    const onOpen = vi.fn();
+    const edit = { key: "edit", label: "编辑", permission: "order.update", run } as const;
+    const { rerender } = renderLight(<H5ActionMenu actions={[edit]} />, { user: "viewer" });
+    expect(screen.queryByRole("button", { name: "操作" })).toBeNull();
+    rerender(<H5ActionMenu onOpen={onOpen} actions={[edit,
+      { key: "read", label: "查看", permission: "wechat.read", run },
+      { key: "export", label: "导出", permission: "wechat.export", disabled: true, run },
+    ]} />);
+    await ui.click(screen.getByRole("button", { name: "操作" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByText("导出"));
+    expect(run).not.toHaveBeenCalled();
+    expect(screen.queryByText("编辑")).toBeNull();
+    await ui.click(screen.getByText("查看"));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("行内操作保留独立确认和取消", async () => {
+    const onConfirm = vi.fn();
+    renderLight(<H5Actions><ConfirmButton title="确认移除" onConfirm={onConfirm}>移除</ConfirmButton></H5Actions>, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "移除" }));
+    await ui.click(await screen.findByRole("button", { name: "取消" }));
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });

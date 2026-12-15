@@ -1,3 +1,4 @@
+import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useState } from "react";
 import { Alert, Card, Input, Pagination } from "antd";
@@ -83,7 +84,7 @@ export function DescriptionTraining() {
       {error && <Alert type="error" message={error} />}
       {action.error && <Alert type="error" message={action.error.message} />}
       {data?.total === 0 && <p>暂无样本，当前使用默认版式。</p>}
-      {data?.items.map(row => <article className="art-training-row h5-inline-actions" key={row.id}>
+      {data?.items.map(row => <H5Actions as="article" className="art-training-row" key={row.id}>
         <H5Disclosure summary={<span>#{row.id} · {row.created_by}　<StatusTag status={row.enabled ? "ACTIVE" : "DISABLED"} label={row.enabled ? "已启用" : "已停用"} color={row.enabled ? "green" : "default"} />
               {row.model.order.map(key => (row.model.marks[key] ?? "") + key).join(" → ")}</span>}>
           <div className="h5-detail-panel">
@@ -94,7 +95,7 @@ export function DescriptionTraining() {
         </H5Disclosure>
         <PermissionButton permission="artwork.use" disabled={action.pending} loading={active === row.id && action.pending}
           onClick={() => toggle(row)}>{row.enabled ? "停用" : "启用"}</PermissionButton>
-      </article>)}
+      </H5Actions>)}
       {data && data.total > 10 && <Pagination current={page} onChange={setPage} disabled={action.pending}
         total={data.total} pageSize={10} showSizeChanger={false} />}
     </Card>

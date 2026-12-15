@@ -1,3 +1,4 @@
+import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { useTrainingPagination } from "./useTrainingPagination";
 import { SearchOutlined } from "@ant-design/icons";
 import "./AiTrainingPanel.css";
@@ -162,7 +163,7 @@ function SampleList({ feature, resource, records }: {
                 <TrainingText label="输入" text={row.input} />
                 <TrainingText label="原始结果" text={row.output} />
                 {row.correction && <TrainingText label="纠正结果" text={row.correction} />}
-                {!records && <Space wrap className="h5-inline-actions">
+                {!records && <H5Actions>
                   {row.status !== "approved" && <PermissionButton permission={manage} type="primary" disabled={locked} loading={pending}
                     onClick={() => run(row, () => aiTrainingApi.review(feature, row, "approved"))}>{row.status === "withdrawn" ? "恢复启用" : "启用样本"}</PermissionButton>}
                   <PermissionButton permission={manage} id={triggerId(row.id)} disabled={locked} onClick={() => { action.clearError(); setEdit(row); }}>编辑样本</PermissionButton>
@@ -171,7 +172,7 @@ function SampleList({ feature, resource, records }: {
                   {[true, false].map(accurate => <PermissionButton permission={manage} key={String(accurate)}
                     disabled={locked || accurate === row.accurate} loading={pending}
                     onClick={() => run(row, () => aiTrainingApi.evaluate(feature, row, accurate))}>{accurate ? "标为准确" : "标为有误"}</PermissionButton>)}
-                </Space>}
+                </H5Actions>}
                 {busy === row.id && <ErrorBanner error={action.error} />}
               </>}
           </div>

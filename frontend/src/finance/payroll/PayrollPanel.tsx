@@ -1,3 +1,4 @@
+import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useSession } from "@/shared/state/session";
 import { useListViewColumns } from "@/shared/lib/listColumns";
@@ -251,7 +252,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       {row.items.map(item => {
         const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
         const remove = !row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
-        return mobile ? <div key={item.id} className="h5-inline-actions">{item.name} · {amount} · {item.note || "无备注"} {remove}</div> : (
+        return mobile ? <H5Actions as="div" key={item.id}>{item.name} · {amount} · {item.note || "无备注"} {remove}</H5Actions> : (
           <div key={item.id} className="payroll-detail__entry">
             <div>{item.name}<small>{item.note || "无备注"}</small></div>
             <strong>{amount}</strong>
@@ -329,7 +330,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         </>;
         return <span key={project.id} className="payroll-project">
           <span>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}）</span>
-          {mobile ? <Space className="h5-inline-actions">{buttons}</Space> : buttons}
+          {mobile ? <H5Actions wrap={false}>{buttons}</H5Actions> : buttons}
         </span>;
       })}</Space>
     </section>}

@@ -5,7 +5,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import { PermissionButton } from "../../../shared/ui";
 import { inventoryTypeOfOrder } from "../../inventory/InventoryPanel/types";
 import { canSellInventory } from "../../shared/inventory/inventory-logic";
-import { H5OrderActions, type OrderRowAction } from "@h5/business/shared/H5OrderActions";
+import { H5ActionMenu, type H5Action } from "@h5/shared/ui/H5Actions";
 import { authorizedOrderOperationItems, orderOperationMenuItems } from "../../shared/operations/menu";
 
 export type LedgerActionContext = {
@@ -23,7 +23,7 @@ export type LedgerActionContext = {
   openOrderOffsale: (order: Order) => void;
 };
 
-function menuItem({ key, label, title, disabled, danger, run }: OrderRowAction) {
+function menuItem({ key, label, title, disabled, danger, run }: H5Action) {
   return { key, label, title, disabled, danger, onClick: run };
 }
 
@@ -36,7 +36,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
   const financeFirst = order.status === "COMPLETED" || order.status === "INSTALLMENT";
   const hasInstallment = order.status === "INSTALLMENT" || Boolean(order.installment_status && order.installment_status !== "CANCELLED");
 
-  const sale: OrderRowAction[] = canSellInventory(can) ? [{
+  const sale: H5Action[] = canSellInventory(can) ? [{
     key: "sale", label: "售出", permission: "order.create",
     disabled: !hasAccount || !acceptsEvents || order.account_status !== "WAITING" || (mobile && hasInstallment),
     run: () => context.openOrderSale(order),
@@ -53,20 +53,20 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     description: () => context.openOrderProfile(order, "description"),
     images: () => context.openOrderProfile(order, "images"),
   };
-  const operations: OrderRowAction[] = operationItems.map(({ key, label }) => ({
+  const operations: H5Action[] = operationItems.map(({ key, label }) => ({
     key, label, permission: "order.event.post", run: handlers[key],
   }));
-  const rebate: OrderRowAction = {
+  const rebate: H5Action = {
     key: "rebate", label: "返点", permission: "order.event.post", disabled: !hasAccount,
     run: () => context.openOrderRebate(order),
   };
-  const finance: OrderRowAction[] = [
+  const finance: H5Action[] = [
     { key: "cashflow", label: "资金收支", permission: "order.event.post", disabled: !acceptsEvents, run: () => context.openRefund(order) },
     { key: "allocation", label: "分润配置", permission: "order.event.post", disabled: !order.profit_allocation_allowed,
       title: order.profit_allocation_allowed ? undefined : order.profit_allocation_block_reason ?? "当前订单暂不可配置分润",
       run: () => context.openAllocations(order) },
   ];
-  const last: OrderRowAction[] = [];
+  const last: H5Action[] = [];
   if (hasAccount || (!mobile && ["ACTIVE", "INSTALLMENT"].includes(order.status))) last.push({
     key: "edit", label: "编辑", permission: "order.update", title: hasAccount ? undefined : "未关联库存账号，无法编辑账号资料",
     run: () => context.openLedgerEditor(order),
@@ -84,10 +84,10 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     const actions = financeFirst
       ? [...finance, ...sale, rebate, ...operations, ...last]
       : [...sale, ...operations, rebate, ...finance, ...last];
-    return <H5OrderActions actions={actions.filter((action) => !action.disabled)} onOpen={refreshOperations} />;
+    return <H5ActionMenu actions={actions.filter((action) => !action.disabled)} onOpen={refreshOperations} />;
   }
 
-  const allowed = (action: OrderRowAction) => can(action.permission);
+  const allowed = (action: H5Action) => can(action.permission);
   const allocation = finance.find((action) => action.key === "allocation");
   const primary = (financeFirst ? [allocation, ...sale] : [...sale, allocation])
     .find((action) => action && !action.disabled && allowed(action));

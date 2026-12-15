@@ -1,3 +1,4 @@
+import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { PermissionButton } from "@/shared/ui";
 import { Alert, Typography } from "antd";
 import { useEffect, useState } from "react";
@@ -38,7 +39,7 @@ export function WechatMedia({ message, settings, canManage, onRecognitionChanged
     await action.run(async () => { const result = isVoice ? await wechatApi.transcribe(message.id) : await wechatApi.recognizeImage(message.id); if (session.isCurrent(token)) { setItem({ status: result.status, text: result.text }); onRecognitionChanged?.(); } });
   };
   const enabled = isVoice ? settings?.voice_enabled : settings?.image_enabled;
-  return <div className="h5-inline-actions">
+  return <H5Actions as="div">
     {error && <Alert type="error" showIcon message={error} />}
     {mediaAction.error && <Alert type="error" showIcon message={mediaAction.error.message} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
@@ -50,5 +51,5 @@ export function WechatMedia({ message, settings, canManage, onRecognitionChanged
     {item?.status === "FAILED" && <Typography.Text type="danger">识别失败，可重试</Typography.Text>}
     {item?.text && <p>{item.text}</p>}
     {enabled && canManage && item && <PermissionButton permission="wechat.manage" size="small" loading={action.pending} onClick={() => void run()}>{isVoice ? "转写语音" : "识别图片"}</PermissionButton>}
-  </div>;
+  </H5Actions>;
 }

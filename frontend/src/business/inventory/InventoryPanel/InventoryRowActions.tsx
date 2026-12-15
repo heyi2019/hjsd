@@ -5,7 +5,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { Account } from "../../../shared/api/types/accounts";
 import { PermissionButton } from "../../../shared/ui";
 import { canSellInventory, isEditableAccountType } from "../../shared/inventory/inventory-logic";
-import { H5OrderActions, type OrderRowAction } from "@h5/business/shared/H5OrderActions";
+import { H5ActionMenu, type H5Action } from "@h5/shared/ui/H5Actions";
 import { authorizedOrderOperationItems } from "../../shared/operations/menu";
 import { operationMenuItems, type InventoryActionKey } from "./helpers";
 import { inventoryRowKey, type InventoryOrderRow } from "./types";
@@ -26,7 +26,7 @@ export type InventoryActionContext = {
   handleInventoryAction: (key: InventoryActionKey, row: Account) => void;
 };
 
-function actionButton(action: OrderRowAction, id?: string) {
+function actionButton(action: H5Action, id?: string) {
   const icon = action.key === "sale" ? <ShoppingCartOutlined aria-hidden />
     : action.key === "edit" ? <EditOutlined aria-hidden /> : undefined;
   return <PermissionButton id={id} key={action.key} permission={action.permission} type="text" size="small"
@@ -39,7 +39,7 @@ function actionButton(action: OrderRowAction, id?: string) {
 
 export function renderInventoryRowActions(row: InventoryOrderRow, context: InventoryActionContext, can: (permission: string) => boolean) {
   const { account } = row;
-  const sale: OrderRowAction[] = canSellInventory(can) ? [{
+  const sale: H5Action[] = canSellInventory(can) ? [{
     key: "sale", label: "售出", permission: "order.create",
     disabled: row.account_status !== "WAITING", run: () => context.setSaleTarget(account),
   }] : [];
@@ -51,10 +51,10 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
     description: () => context.handleInventoryAction("description", account),
     images: () => context.handleInventoryAction("images", account),
   };
-  const operationActions: OrderRowAction[] = operations.map(({ key, label }) => ({
+  const operationActions: H5Action[] = operations.map(({ key, label }) => ({
     key, label, permission: "order.event.post", run: handlers[key],
   }));
-  const otherActions: OrderRowAction[] = [];
+  const otherActions: H5Action[] = [];
   if (can("order.event.post")) {
     otherActions.push(
       { key: "rebate", label: "返点", permission: "order.event.post", run: () => context.setRebateTarget(account) },
@@ -74,7 +74,7 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
 
   const refreshOperations = () => { if (operations.length) void context.loadExecution(account, true); };
   if (context.mobile) {
-    return <H5OrderActions actions={[...sale, ...operationActions, ...otherActions]} onOpen={refreshOperations} />;
+    return <H5ActionMenu actions={[...sale, ...operationActions, ...otherActions]} onOpen={refreshOperations} />;
   }
   const menu = operationActions.length ? <Dropdown
     trigger={["click"]} placement="bottomLeft"

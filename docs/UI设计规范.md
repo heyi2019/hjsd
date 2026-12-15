@@ -92,7 +92,7 @@
 
 - 桌面和手机共用页面权限，显示顺序分别由 [navigation.ts](../frontend/src/app/navigation.ts) 的 `desktopNavigation` 和 `mobileNavigation` 维护，显隐由 [AppShell](../frontend/src/app/AppShell.tsx) 控制。外壳和安全区在 [responsive.css](../frontend/src/shared/styles/responsive.css)。底栏复用 [H5NavIcon](../frontend/H5/shared/ui/H5NavIcon.tsx) 和 [H5Shell.css](../frontend/H5/shared/ui/H5Shell.css)，上沿沿用当前时段的天色，向下过渡到实底。按压仅缩放图标，系统开启减弱动效时停用缩放。
 - 优先复用 [共享 H5 组件](../frontend/H5/shared/ui/) 中的 `H5PageHeader`、`H5DrawerHeader`、`useH5ListNavigation`、`H5TableRecord`、`H5PullToRefresh` 和统计卡样式。业务表单共用 `BusinessActionModal` 的 `h5Card`、`h5FooterAction` 与 `useH5ModalViewport`，两端共享接口和写入逻辑。
-- **行内操作**统一使用 [DataTable](../frontend/src/shared/ui/DataTable.tsx) 的 `key="actions"` 操作列，已有标题为「操作」的列也能识别。多个按钮放在同一个 Ant Design `Space` 中，每个操作作为直接子项，沿用权限组件、禁用条件和危险操作确认。卡片与横滚表格自动应用 [H5TableRecord.css](../frontend/H5/shared/ui/H5TableRecord.css)，业务页无需导入或复制样式。独立记录没有表格时，在行内操作组上标记 `h5-inline-actions`，仅包含本条记录的操作，避免包住工具栏或表单。
+- **行内操作**统一使用 [DataTable](../frontend/src/shared/ui/DataTable.tsx) 的 `key="actions"` 操作列，已有标题为「操作」的列也能识别。多个按钮放在同一个 Ant Design `Space` 中，每个操作作为直接子项，沿用权限组件、禁用条件和危险操作确认。卡片与横滚表格自动应用 [H5TableRecord.css](../frontend/H5/shared/ui/H5TableRecord.css)，业务页无需导入或复制样式。独立记录没有表格时，使用 [H5Actions](../frontend/H5/shared/ui/H5Actions.tsx) 分组，下拉菜单使用同文件的 `H5ActionMenu` 按权限过滤，仅包含本条记录的操作，避免包住工具栏或表单。
 - 行内按钮单行高 24px，字号 12px，圆角 6px。可操作用浅蓝底蓝字，危险操作用浅红底红字，禁用和加载优先显示灰色。长文案允许换行增高。顶部工具栏、弹窗提交仍为 36px。二级页与全屏合约详情共用 44×44px 的返回热区，避开设备安全区。
 - 筛选数量只统计限制结果范围的条件，切换时序不增加计数。区分无记录、筛选无匹配和加载失败。客户中心三页共用 [CustomerListEmpty](../frontend/src/customers/shared/CustomerListEmpty.tsx)，筛选无匹配时提供清空入口。加载失败时显示错误和重试，避免同时提示无记录。
 - 1～3 项纵排。4 项及以上的卡片侧栏操作移到摘要下方，4 项排成 2＋2，5 项排成 3＋2，6 项排成 3＋3。业务页可按字段设置列宽、对齐和展开位置。新增列表需核对权限过滤后的数量、长文本、展开收起与窄屏触控。

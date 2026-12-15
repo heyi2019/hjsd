@@ -363,11 +363,38 @@ describe("BusinessReminderSettingsPanel", () => {
 });
 
 describe("CompanyProfitSettingsPanel", () => {
+  it("盈利和亏损独立编辑有效期与规则，切换方向不带入另一边的比例或日期空档", async () => {
+    vi.clearAllMocks();
+    const shared = { id: 1, direction: "BOTH" as const, rule_type: "profit_allocation_rule_01" as const,
+      starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null };
+    const loss = { id: 3, direction: "LOSS" as const, rule_type: "profit_allocation_rule_02" as const,
+      starts_on: "2026-10-01", ends_on: null, profit_rate: null, loss_rate: "60.00" };
+    vi.mocked(profitAllocationApi.rules).mockResolvedValue([shared, loss, {
+      ...loss, id: 2, direction: "PROFIT", starts_on: "2026-12-01", profit_rate: "35.00", loss_rate: null,
+    }]);
+    vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
+    vi.mocked(profitAllocationApi.updateRule).mockResolvedValue(loss);
+    renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
+    expect(await screen.findByText(/盈利公司 35.00%/)).toBeVisible();
+    fireEvent.click(screen.getByText("亏损分配"));
+    expect(await screen.findByText(/亏损公司 60.00%/)).toBeVisible();
+    expect(screen.queryByText(/盈利公司/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "编辑规则二" }));
+    const rate = await screen.findByRole("spinbutton", { name: "亏损时公司比例" });
+    expect(screen.queryByLabelText("盈利时公司比例")).toBeNull();
+    fireEvent.change(rate, { target: { value: "70" } });
+    fireEvent.submit(rate.closest("form")!);
+    await waitFor(() => expect(profitAllocationApi.updateRule).toHaveBeenCalledWith(3,
+      expect.objectContaining({ direction: "LOSS", loss_rate: "70", profit_rate: null }),
+      expect.objectContaining({ direction: "LOSS", loss_rate: "60.00" })));
+    expect(screen.queryByText("分润规则有效期有空档")).toBeNull();
+  });
+
   it("编辑分润规则出现日期断档时先确认，返回修改保留草稿，继续保存只提交一次", async () => {
     vi.clearAllMocks();
     const rules = [
-      { id: 2, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" },
-      { id: 1, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null },
+      { id: 2, direction: "BOTH" as const, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" },
+      { id: 1, direction: "BOTH" as const, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null },
     ];
     vi.mocked(profitAllocationApi.rules).mockResolvedValue(rules);
     vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
@@ -395,7 +422,7 @@ describe("CompanyProfitSettingsPanel", () => {
 
   it("新增有效期只提示中间缺少的日期，覆盖跨年和闰日", async () => {
     vi.clearAllMocks();
-    const first = { id: 1, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2027-12-30", profit_rate: null, loss_rate: null };
+    const first = { id: 1, direction: "BOTH" as const, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2027-12-30", profit_rate: null, loss_rate: null };
     vi.mocked(profitAllocationApi.rules).mockResolvedValue([first, { ...first, id: 2, starts_on: "2028-03-01", ends_on: null }]);
     vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
@@ -416,7 +443,7 @@ describe("CompanyProfitSettingsPanel", () => {
 
   it("分润规则并发修改后保留草稿并要求重新选择规则", async () => {
     vi.clearAllMocks();
-    const original = { id: 2, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" };
+    const original = { id: 2, direction: "BOTH" as const, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" };
     vi.mocked(profitAllocationApi.rules).mockResolvedValueOnce([original]).mockResolvedValue([{ ...original, profit_rate: "35.00" }]);
     vi.mocked(profitAllocationApi.updateRule).mockRejectedValueOnce({ isAxiosError: true, message: "conflict", response: { status: 409, data: { code: "VERSION_CONFLICT", message: "分润规则已被修改，请重新加载后编辑" } } });
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
@@ -438,8 +465,8 @@ describe("CompanyProfitSettingsPanel", () => {
   it("保存规则期间不能切换到另一条规则", async () => {
     vi.clearAllMocks();
     const rules = [
-      { id: 1, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null },
-      { id: 2, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" },
+      { id: 1, direction: "BOTH" as const, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null },
+      { id: 2, direction: "BOTH" as const, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" },
     ];
     vi.mocked(profitAllocationApi.rules).mockResolvedValue(rules);
     let finishSave!: (value: typeof rules[1]) => void;
@@ -457,17 +484,17 @@ describe("CompanyProfitSettingsPanel", () => {
   it("按有效期配置分润规则并可新增后续比例", async () => {
     vi.clearAllMocks();
     const rules = [
-      { id: 1, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null },
-      { id: 2, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" },
+      { id: 1, direction: "BOTH" as const, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null },
+      { id: 2, direction: "BOTH" as const, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" },
     ];
     vi.mocked(profitAllocationApi.rules).mockResolvedValue(rules);
     vi.mocked(profitAllocationApi.updateRule).mockResolvedValue({ ...rules[1], ends_on: "2026-12-31" });
-    vi.mocked(profitAllocationApi.createRule).mockResolvedValue({ id: 3, rule_type: "profit_allocation_rule_02", starts_on: "2027-01-01", ends_on: null, profit_rate: "25.00", loss_rate: "50.00" });
+    vi.mocked(profitAllocationApi.createRule).mockResolvedValue({ id: 3, direction: "PROFIT", rule_type: "profit_allocation_rule_02", starts_on: "2027-01-01", ends_on: null, profit_rate: "25.00", loss_rate: null });
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
     expect((await screen.findByText("2026-09-30")).closest("div")).toHaveTextContent("规则一 · 不限开始 至 2026-09-30");
     fireEvent.click(screen.getByRole("button", { name: "编辑规则二" }));
     const profit = await screen.findByRole("spinbutton", { name: "盈利时公司比例" });
-    const loss = screen.getByRole("spinbutton", { name: "亏损时公司比例" });
+    expect(screen.queryByRole("spinbutton", { name: "亏损时公司比例" })).toBeNull();
     expect(screen.getByText("留空则不限开始日期")).toBeVisible();
     expect(screen.getByText("留空则长期有效")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "开始日期说明" }));
@@ -476,21 +503,19 @@ describe("CompanyProfitSettingsPanel", () => {
     expect(await screen.findByText("截至当天仍有效，留空则不设终点。亏损看入库日期，盈利或持平看出库日期。")).toBeVisible();
     expect(profitAllocationApi.updateRule).not.toHaveBeenCalled();
     expect(profit).toHaveValue("40.00");
-    expect(loss).toHaveValue("50.00");
     fireEvent.change(screen.getByLabelText("结束日期"), { target: { value: "2026-12-31" } });
     fireEvent.keyDown(screen.getByLabelText("结束日期"), { key: "Enter", code: "Enter" });
     await act(async () => { fireEvent.submit(profit.closest("form")!); });
     await waitFor(() => expect(profitAllocationApi.updateRule).toHaveBeenCalledWith(2, {
-      rule_type: "profit_allocation_rule_02", starts_on: "2026-10-01", ends_on: "2026-12-31", profit_rate: "40", loss_rate: "50",
-    }, { rule_type: "profit_allocation_rule_02", starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" }));
+      direction: "PROFIT", rule_type: "profit_allocation_rule_02", starts_on: "2026-10-01", ends_on: "2026-12-31", profit_rate: "40", loss_rate: null,
+    }, { direction: "BOTH", rule_type: "profit_allocation_rule_02", starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" }));
     fireEvent.click(screen.getByRole("button", { name: "新增有效期" }));
     fireEvent.change(screen.getByLabelText("开始日期"), { target: { value: "2027-01-01" } });
     fireEvent.keyDown(screen.getByLabelText("开始日期"), { key: "Enter", code: "Enter" });
     fireEvent.change(screen.getByRole("spinbutton", { name: "盈利时公司比例" }), { target: { value: "25" } });
-    fireEvent.change(screen.getByRole("spinbutton", { name: "亏损时公司比例" }), { target: { value: "50" } });
     await act(async () => { fireEvent.submit(screen.getByLabelText("开始日期").closest("form")!); });
     await waitFor(() => expect(profitAllocationApi.createRule).toHaveBeenCalledWith({
-      rule_type: "profit_allocation_rule_02", starts_on: "2027-01-01", ends_on: null, profit_rate: "25", loss_rate: "50",
+      direction: "PROFIT", rule_type: "profit_allocation_rule_02", starts_on: "2027-01-01", ends_on: null, profit_rate: "25", loss_rate: null,
     }));
   });
 });

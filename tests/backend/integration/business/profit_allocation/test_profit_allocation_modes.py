@@ -288,18 +288,19 @@ def test_legacy_missing_company_rate_is_unconfigured_in_commission(seeded_db, se
 
 
 def test_overallocated_after_profit_change_requires_manual_adjustment(seeded_db, seeded_client, headers):
+    """公司比例不变而固定分润超额时，对账、导出和个人收益均保留待调整状态。"""
     from app.finance.cashflow.writes.create import create_cashflow
     order_id = _order_with_profit(seeded_db)
     policy_allocations.set_allocations(seeded_db, order_id, items=[
-        {"user_id": 1, "role": "OWNER", "allocation_rate": "55"},
-        {"user_id": 2, "role": "OWNER", "allocation_rate": "5"},
+        {"user_id": 1, "role": "OWNER", "allocation_amount": "275"},
+        {"user_id": 2, "role": "OWNER", "allocation_amount": "25"},
     ])
     create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER",
-                    amount="1000", actor="pytest", order_id=order_id)
+                    amount="300", actor="pytest", order_id=order_id)
     view = get_allocations_view(seeded_db, order_id)
     assert view["needs_adjustment"] is True
     stored = seeded_db.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order_id).order_by(OrderProfitAllocation.id)).all()
-    assert stored[0].allocation_rate == Decimal("55")
+    assert stored[0].allocation_amount == Decimal("275")
     report = commission_reconciliation(seeded_db, order_id=order_id)
     assert report["order_groups"][0]["needs_adjustment"] is True
     assert report["total"]["profit_base"] == Decimal("0")
@@ -340,7 +341,7 @@ def test_overallocated_after_profit_change_requires_manual_adjustment(seeded_db,
     assert get_allocations_view(seeded_db, order_id)["needs_adjustment"] is False
     report = commission_reconciliation(seeded_db, order_id=order_id)
     assert report["order_groups"][0]["needs_adjustment"] is False
-    assert report["total"]["profit_base"] == Decimal("-500")
+    assert report["total"]["profit_base"] == Decimal("200")
 
 
 def test_fixed_amounts_over_new_personnel_pool_require_adjustment(seeded_db):
@@ -377,7 +378,14 @@ def test_small_fixed_amount_that_fits_rounded_pool_is_not_pending(seeded_db):
 
 
 def test_remainder_preserves_earlier_rates_when_profit_turns_into_loss(seeded_db):
+    """盈亏公司比例相同时，盈利转亏损保留人员分润比例和末位余数。"""
+    from app.business.profit_allocation.rule_write import save_rule
+    from app.business.profit_allocation.rules import list_rules
     from app.finance.cashflow.writes.create import create_cashflow
+
+    rule = next(r for r in list_rules(seeded_db) if r.rule_type.endswith("02"))
+    save_rule(seeded_db, rule_id=rule.id, rule_type=rule.rule_type, starts_on=rule.starts_on,
+              ends_on=rule.ends_on, profit_rate=Decimal(40), loss_rate=Decimal(40), actor="pytest")
     order_id = _order_with_profit(seeded_db)
     policy_allocations.set_allocations(seeded_db, order_id, items=[
         {"user_id": 1, "role": "OWNER", "allocation_rate": "10"},
@@ -387,7 +395,7 @@ def test_remainder_preserves_earlier_rates_when_profit_turns_into_loss(seeded_db
                     amount="1000", actor="pytest", order_id=order_id)
     view = get_allocations_view(seeded_db, order_id)
     amounts = {row["user_id"]: Decimal(row["allocation_amount"]) for row in view["items"]}
-    assert amounts == {1: Decimal("-50.00"), 2: Decimal("-200.00"), None: Decimal("-250.00")}
+    assert amounts == {1: Decimal("-50.00"), 2: Decimal("-250.00"), None: Decimal("-200.00")}
     group = next(group for group in commission_reconciliation(seeded_db)["order_groups"] if group["order_id"] == order_id)
     assert {row["user_id"]: row["profit_base"] for row in group["orders"]} == amounts
 

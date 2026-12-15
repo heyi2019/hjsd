@@ -1,4 +1,4 @@
-"""按订单适用的规则计算分润。跨期读取和编辑规则共用人员权重及分币逻辑。"""
+"""按订单适用的规则计算分润。盈亏切换和编辑规则共用人员权重及分币逻辑。"""
 from decimal import Decimal
 
 from app.domain.trade_models.cashflow import OrderProfitAllocation
@@ -8,35 +8,40 @@ from .terms import MatchedRule, allocatable_profit_for
 
 
 def original_company_rate(rows: list[OrderProfitAllocation], fallback: Decimal) -> Decimal:
-    """跨期时以分润保存时的公司比例还原人员份额，避免拿入库期比例反推历史余数。"""
+    """以保存时的公司比例还原人员份额，避免把比例变化全部分给末位人员。"""
     company = next((row for row in rows if row.user_id is None and row.allocation_type in (None, "COMPANY")), None)
     if company is None or company.allocation_rate is None or company.allocation_amount:
         return fallback
     return company.allocation_rate
 
 
+def allocation_copies(rows: list[OrderProfitAllocation]) -> list[OrderProfitAllocation]:
+    """独立计算有效分润，避免 ORM 自动写回覆盖原配置。"""
+    return [
+        OrderProfitAllocation(
+            id=row.id, order_id=row.order_id, user_id=row.user_id, role=row.role,
+            allocation_type=row.allocation_type, allocation_rate=row.allocation_rate,
+            allocation_amount=row.allocation_amount,
+        )
+        for row in rows
+    ]
+
+
 def distribution_for_rule(
     rows: list[OrderProfitAllocation], profit: Decimal, company_rate: Decimal | None, rule: MatchedRule | None,
 ) -> tuple[list[OrderProfitAllocation], dict[int, Decimal], dict[int, Decimal], bool]:
-    """读取不改写配置。仅规则二跨期换比例时按原权重重算，同期收支变化仍按余数规则校验。"""
+    """读取不改写配置。公司比例变化时按原权重重算，比例不变则沿用原有余数校验。"""
     if rule and rule.snapshot:
         amounts = {int(k): Decimal(v) for k, v in rule.snapshot["row_amounts"].items()}
         rates = {int(k): Decimal(v) for k, v in rule.snapshot["row_rates"].items()}
         return rows, amounts, rates, False
-    if rule and rule.cross_period_loss and profit < 0 and company_rate is not None:
+    if rule and company_rate is not None:
         old_rate = original_company_rate(rows, company_rate)
         if old_rate != company_rate:
-            # 只改独立的分润行，避免查询触发 ORM 自动写回或反复缩放。
-            projected = [
-                OrderProfitAllocation(
-                    id=row.id, order_id=row.order_id, user_id=row.user_id, role=row.role,
-                    allocation_type=row.allocation_type, allocation_rate=row.allocation_rate,
-                    allocation_amount=row.allocation_amount,
-                )
-                for row in rows
-            ]
+            projected = allocation_copies(rows)
             if not rescale_staff_shares(projected, profit, old_rate, company_rate):
-                return rows, *calculate_distribution(rows, profit, old_rate)[1:3], True
+                _, amounts, rates, _ = calculate_distribution(rows, profit, old_rate)
+                return rows, amounts, rates, True
             rows = projected
     return calculate_distribution(rows, profit, company_rate)
 
@@ -47,11 +52,16 @@ def rescale_staff_shares(
     """规则二调整比例时按变更前的有效份额分摊新人员总额，保留人员行及余数接收顺序。"""
     effective, amounts, rates, pending = calculate_distribution(rows, profit, old_rate)
     staff = [row for row in effective if row.user_id is not None]
-    if pending or not staff:
+    if not staff:
         return False
-    amount_mode = any(row.allocation_amount for row in staff)
-    if old_rate == 100:
-        # 此时实际应付为零，沿用上次调到 100% 时保存的权重。
+    fixed = [row.allocation_amount for row in staff if row.allocation_amount]
+    amount_mode = bool(fixed)
+    # 盈亏反转时，旧金额的符号和绝对值都不能直接套用到新利润，只取人员间的权重。
+    reversed_sign = amount_mode and all(value * profit < 0 for value in fixed)
+    if pending and not (reversed_sign or (amount_mode and profit == 0)):
+        return False
+    if old_rate == 100 or reversed_sign or profit == 0:
+        # 公司全额承担、固定金额反向或利润归零时，使用原始权重。
         weights = {row.id: abs(row.allocation_amount) if amount_mode else row.allocation_rate for row in staff}
     else:
         weights = {row.id: abs(amounts[row.id]) if amount_mode else rates[row.id] for row in staff}
@@ -73,10 +83,11 @@ def rescale_staff_shares(
         return True
 
     shares = distribute_by_weight(allocatable_profit_for(profit, new_rate), weights)
-    if not amount_mode:
+    if not amount_mode or profit == 0:
         percentages = distribute_by_weight(Decimal(100) - new_rate, weights)
         for row in staff:
             row.allocation_rate = percentages[row.id]
+            row.allocation_amount = Decimal(0)
         _, actual, _, invalid = calculate_distribution(rows, profit, new_rate)
         if not invalid and all(actual[row.id] == shares[row.id] for row in staff):
             return True

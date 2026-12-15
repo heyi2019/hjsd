@@ -27,7 +27,7 @@ from sqlalchemy import select, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0017"
+EXPECTED_HEAD = "0018"
 
 EXPECTED_TABLES = {
     "pools",

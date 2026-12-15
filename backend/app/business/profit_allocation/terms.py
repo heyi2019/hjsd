@@ -20,12 +20,11 @@ from app.shared.order_access import get_order
 
 @dataclass(frozen=True)
 class MatchedRule:
-    """订单匹配结果。跨期标记和工资快照只属于本单，不写入共享的规则对象。"""
+    """订单匹配结果。工资快照只属于本单，不写入共享的规则对象。"""
     id: int
     rule_type: str
     profit_rate: Decimal | None
     loss_rate: Decimal | None
-    cross_period_loss: bool
     snapshot: dict | None
 
 

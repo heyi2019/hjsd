@@ -56,6 +56,7 @@ class ProfitAllocationConvertOut(BaseModel):
 
 
 class ProfitRuleIn(RequestModel):
+    direction: Literal["BOTH", "PROFIT", "LOSS"] = "BOTH"
     rule_type: Literal["profit_allocation_rule_01", "profit_allocation_rule_02"]
     starts_on: date | None = None
     ends_on: date | None = None

@@ -5,7 +5,7 @@ import { notifyReferenceDataChanged } from "../state/referenceDataEvents";
 
 /** 订单利润分润配置接口：只保存利润归属配置，不创建资金流水。 */
 export const profitAllocationApi = {
-  rules: () => api.get<ProfitRule[]>("/profit-allocation/rules").then((r) => r.data),
+  rules: () => api.get<ProfitRule[]>("/profit-allocation/rules", { refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   startDate: () => api.get<{ start_date: string | null }>("/profit-allocation/start-date", { refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   updateStartDate: (startDate: string | null, expectedStartDate: string | null) => api.put<{ start_date: string | null }>("/profit-allocation/start-date", { start_date: startDate, expected_start_date: expectedStartDate }).then((r) => { notifyReferenceDataChanged("optionSets"); return r.data; }),
   createRule: (payload: ProfitRuleInput) => api.post<ProfitRule>("/profit-allocation/rules", payload).then((r) => r.data),

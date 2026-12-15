@@ -14,7 +14,7 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.order_sale import order_sale_dates
 
-from .rule_dates import crosses_sale_period, in_period, rule_dates
+from .rule_dates import RuleDate, in_period, rule_dates
 from .terms import MatchedRule, order_profit_of
 
 _RULES_LOCK = 730264812
@@ -30,8 +30,9 @@ def list_rules(session: Session) -> list[ProfitAllocationRule]:
     return list(session.scalars(stmt))
 
 
-def _match_date(rules: list[ProfitAllocationRule], day: date) -> ProfitAllocationRule | None:
-    matches = [rule for rule in rules if in_period(day, rule.starts_on, rule.ends_on)]
+def _match_date(rules: list[ProfitAllocationRule], basis: RuleDate) -> ProfitAllocationRule | None:
+    matches = [rule for rule in rules if basis.applies_to(rule.direction)
+               and in_period(basis.day, rule.starts_on, rule.ends_on)]
     if len(matches) > 1:
         raise Validation("分润规则有效期存在重叠，请先检查设置")
     return matches[0] if matches else None
@@ -68,13 +69,13 @@ def rules_for_orders(
             if rule is None:
                 raise Validation("订单关联的分润规则不存在")
         else:
-            day = dates.get(oid)
-            rule = _match_date(rules, day) if day is not None else None
+            basis = dates.get(oid)
+            rule = _match_date(rules, basis) if basis else None
         if rule is None:
             continue
         result[oid] = MatchedRule(
-            id=rule.id, rule_type=rule.rule_type, profit_rate=rule.profit_rate, loss_rate=rule.loss_rate,
-            cross_period_loss=not snapshot and crosses_sale_period(rule, sale_dates.get(oid)),
+            id=rule.id, rule_type=snapshot["rule_type"] if snapshot else rule.rule_type,
+            profit_rate=rule.profit_rate, loss_rate=rule.loss_rate,
             snapshot=snapshot,
         )
     return result

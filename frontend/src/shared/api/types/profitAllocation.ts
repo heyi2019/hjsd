@@ -15,7 +15,10 @@ export interface ProfitAllocation {
 export type ProfitAllocationType = "BUY" | "SELL" | "OPERATION" | "COMPANY";
 export type RemainderRecipient = { allocation_type: Exclude<ProfitAllocationType, "COMPANY">; user_id: number };
 
+export type ProfitRuleDirection = "PROFIT" | "LOSS";
+
 export interface ProfitRule {
+  direction: ProfitRuleDirection | "BOTH";
   id: number;
   rule_type: "profit_allocation_rule_01" | "profit_allocation_rule_02";
   starts_on: string | null;

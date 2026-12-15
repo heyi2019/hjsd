@@ -17,7 +17,7 @@ from .rule_recalculation import rescale_orders
 from .rules import list_rules, lock_rules
 
 
-_RULE_FIELDS = ("rule_type", "starts_on", "ends_on", "profit_rate", "loss_rate")
+_RULE_FIELDS = ("direction", "rule_type", "starts_on", "ends_on", "profit_rate", "loss_rate")
 
 
 def _snapshot(rule: ProfitAllocationRule) -> dict[str, str | None]:
@@ -36,21 +36,38 @@ def _bind_unmatched(session: Session, rule: ProfitAllocationRule, ids: list[int]
     return len(matched)
 
 
+def _validate_rates(rule_type: str, direction: str, profit_rate: Decimal | None, loss_rate: Decimal | None) -> None:
+    if direction not in {"BOTH", "PROFIT", "LOSS"}:
+        raise Validation("分润方向无效")
+    for side, label, rate in (("PROFIT", "盈利", profit_rate), ("LOSS", "亏损", loss_rate)):
+        active = direction in ("BOTH", side)
+        if rule_type == "profit_allocation_rule_01" or not active:
+            if rate is not None:
+                raise Validation("规则 1 的公司比例由订单单独填写" if active else f"不能同时修改{label}比例")
+        elif rate is None or not rate.is_finite() or not 0 <= rate <= 100:
+            raise Validation(f"规则 2 须填写 0% 至 100% 的{label}公司比例")
+
+
+def _split_shared_rule(row: ProfitAllocationRule, direction: str, actor: str) -> None:
+    """原记录保留另一方向，编辑方向单独新建，历史结算引用的编号仍然有效。"""
+    row.direction = "LOSS" if direction == "PROFIT" else "PROFIT"
+    if direction == "PROFIT":
+        row.profit_rate = None
+    else:
+        row.loss_rate = None
+    row.updated_by = actor
+
+
 def save_rule(
     session: Session, *, rule_type: str, starts_on: date | None, ends_on: date | None,
     profit_rate: Decimal | None, loss_rate: Decimal | None, actor: str, rule_id: int | None = None,
-    expected: dict | None = None,
+    expected: dict | None = None, direction: str = "BOTH",
 ) -> ProfitAllocationRule:
     if rule_type not in {"profit_allocation_rule_01", "profit_allocation_rule_02"}:
         raise Validation("分润规则类型无效")
     if starts_on is not None and ends_on is not None and starts_on > ends_on:
         raise Validation("规则生效开始日期不能晚于结束日期")
-    if rule_type == "profit_allocation_rule_01" and (profit_rate is not None or loss_rate is not None):
-        raise Validation("规则 1 的公司比例由订单单独填写")
-    if rule_type == "profit_allocation_rule_02" and any(
-        value is None or not value.is_finite() or not 0 <= value <= 100 for value in (profit_rate, loss_rate)
-    ):
-        raise Validation("规则 2 须填写 0% 至 100% 的盈利和亏损公司比例")
+    _validate_rates(rule_type, direction, profit_rate, loss_rate)
     profit_rate = to_money(profit_rate) if profit_rate is not None else None
     loss_rate = to_money(loss_rate) if loss_rate is not None else None
     lock_rules(session)
@@ -62,26 +79,37 @@ def save_rule(
         session.refresh(row)
         if any(getattr(row, key) != expected[key] for key in _RULE_FIELDS):
             raise Conflict("分润规则已被修改，请重新加载后编辑", code=ErrorCode.VERSION_CONFLICT)
+    if row is not None and row.direction not in ("BOTH", direction):
+        raise Conflict("分润规则方向已变化，请重新加载后编辑", code=ErrorCode.VERSION_CONFLICT)
     for other in rules:
+        if direction != "BOTH" and other.direction not in ("BOTH", direction):
+            continue
         if row is not None and other.id == row.id:
             continue
         if (ends_on is None or other.starts_on is None or other.starts_on <= ends_on) and (
             other.ends_on is None or starts_on is None or starts_on <= other.ends_on
         ):
             raise Validation("分润规则有效期不可重叠")
-    impact = affected_orders(session, row, rule_type, starts_on, ends_on)
+    impact = affected_orders(session, row, rule_type, starts_on, ends_on, rules=rules, direction=direction)
     rescaled = 0
     before = None
+    split_from_id = None
     if row is not None:
         before = _snapshot(row)
-        if impact.used_ids and (row.profit_rate != profit_rate or row.loss_rate != loss_rate):
-            assert profit_rate is not None and loss_rate is not None
+        rate_changed = ((profit_rate is not None and row.profit_rate != profit_rate)
+                        or (loss_rate is not None and row.loss_rate != loss_rate))
+        if impact.used_ids and rate_changed:
             rescaled = rescale_orders(
                 session, impact, row, profit_rate=profit_rate, loss_rate=loss_rate,
             )
-    else:
+        if row.direction != direction:
+            split_from_id = row.id
+            _split_shared_rule(row, direction, actor)
+            row = None
+    if row is None:
         row = ProfitAllocationRule(created_by=actor, updated_by=actor)
         session.add(row)
+    row.direction = direction
     row.rule_type = rule_type
     row.starts_on = starts_on
     row.ends_on = ends_on
@@ -94,7 +122,7 @@ def save_rule(
     record_audit(
         session, action=AuditAction.POLICY_CHANGE, entity_type="profit_allocation_rule", entity_id=str(row.id),
         actor=actor, before=before,
-        after={**_snapshot(row), "matched_orders": matched, "rescaled_orders": rescaled},
+        after={**_snapshot(row), "matched_orders": matched, "rescaled_orders": rescaled, "split_from_id": split_from_id},
     )
     session.flush()
     return row

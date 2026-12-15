@@ -27,7 +27,7 @@ from sqlalchemy import inspect, text
 pytestmark = pytest.mark.db
 
 
-EXPECTED_HEAD = "0017"
+EXPECTED_HEAD = "0018"
 
 EXPECTED_TABLES = {
     "pools",
@@ -767,3 +767,20 @@ def test_legacy_0021_transition_aborts_with_service_revenue(migration_db):
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0021"
         assert connection.scalar(text("SELECT count(*) FROM cashflow WHERE accounting_attribute='SERVICE_REVENUE'")) == 1
+
+
+def test_upgrade_0018_preserves_shared_profit_rule_periods(migration_db):
+    """已有分润有效期、编号与盈利亏损公司比例在方向拆分前原样保留。"""
+    engine, _, env = migration_db
+    fields = "id, rule_type, starts_on, ends_on, profit_rate, loss_rate"
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE profit_allocation_rules DROP COLUMN IF EXISTS direction CASCADE"))
+        connection.execute(text("UPDATE profit_allocation_rules SET loss_rate=67.25 WHERE loss_rate IS NOT NULL"))
+        before = connection.execute(text(f"SELECT {fields} FROM profit_allocation_rules ORDER BY id")).all()
+        assert len(before) == 2
+        connection.execute(text("UPDATE alembic_version SET version_num='0017'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode == 0, result.stdout + result.stderr
+    with engine.connect() as connection:
+        assert connection.execute(text(f"SELECT {fields} FROM profit_allocation_rules ORDER BY id")).all() == before
+        assert set(connection.scalars(text("SELECT direction FROM profit_allocation_rules"))) == {"BOTH"}

@@ -1,10 +1,10 @@
-import { Alert, Card, Form, InputNumber, List, Space } from "antd";
+import { Alert, Card, Form, InputNumber, List, Segmented, Space } from "antd";
 import { useCallback, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { profitAllocationApi } from "../../../../shared/api/profitAllocation.api";
-import type { ProfitRule, ProfitRuleInput } from "../../../../shared/api/types/profitAllocation";
+import type { ProfitRule, ProfitRuleDirection, ProfitRuleInput } from "../../../../shared/api/types/profitAllocation";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { BusinessRegistrationForm, ConfirmDialog, DateField, dateValueFromEvent, dateValueProps, ErrorBanner, HelpHint, PermissionButton, PermissionGate, Select } from "../../../../shared/ui";
@@ -17,22 +17,25 @@ type Values = {
   rule_type: ProfitRule["rule_type"];
   starts_on?: string;
   ends_on?: string;
-  profit_rate?: number;
-  loss_rate?: number;
+  rate?: number;
 };
 
 export function CompanyProfitSettingsPanel() {
   const [form] = Form.useForm<Values>();
+  const [direction, setDirection] = useState<ProfitRuleDirection>("PROFIT");
+  const isProfit = direction === "PROFIT";
+  const rateLabel = isProfit ? "盈利时公司比例" : "亏损时公司比例";
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const [snapshot, setSnapshot] = useState<ProfitRuleInput | null>(null);
   const [editorStale, setEditorStale] = useState(false);
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
   const [saving, setSaving] = useState(false);
   const [gapReview, setGapReview] = useState<{ payload: ProfitRuleInput; gaps: string[] } | null>(null);
-  const session = useRequestSession(editing);
+  const session = useRequestSession(`${direction}-${editing}`);
   const inFlight = useRef(false);
   const load = useCallback(() => profitAllocationApi.rules(), []);
   const { data, loading, error: loadError, reload } = useSettingsResource(load);
+  const periods = (data ?? []).filter(rule => rule.direction === "BOTH" || rule.direction === direction);
   const editor = useRef<HTMLDivElement>(null);
   const { triggerId } = useInlineEditorFocus(useH5Viewport(), editing === null ? null : String(editing), loading || saving, editor);
   const ruleType = Form.useWatch("rule_type", form);
@@ -43,25 +46,26 @@ export function CompanyProfitSettingsPanel() {
     setMutationError(null);
     setEditorStale(false);
     setEditing(rule?.id ?? "new");
-    setSnapshot(rule ? { rule_type: rule.rule_type, starts_on: rule.starts_on, ends_on: rule.ends_on, profit_rate: rule.profit_rate, loss_rate: rule.loss_rate } : null);
+    setSnapshot(rule ? { direction: rule.direction, rule_type: rule.rule_type, starts_on: rule.starts_on, ends_on: rule.ends_on, profit_rate: rule.profit_rate, loss_rate: rule.loss_rate } : null);
     form.setFieldsValue({
       rule_type: rule?.rule_type ?? "profit_allocation_rule_02",
       starts_on: rule?.starts_on ?? "",
       ends_on: rule?.ends_on ?? "",
-      profit_rate: rule?.profit_rate == null ? 40 : Number(rule.profit_rate),
-      loss_rate: rule?.loss_rate == null ? 50 : Number(rule.loss_rate),
+      rate: Number(isProfit ? rule?.profit_rate ?? 40 : rule?.loss_rate ?? 50),
     });
   };
   const review = (values: Values) => {
     if (inFlight.current || editing === null || editorStale || editorDisabled || !data) return;
+    const rate = values.rule_type === "profit_allocation_rule_02" ? String(values.rate) : null;
     const payload: ProfitRuleInput = {
+      direction,
       rule_type: values.rule_type,
       starts_on: values.starts_on || null,
       ends_on: values.ends_on || null,
-      profit_rate: values.rule_type === "profit_allocation_rule_02" ? String(values.profit_rate) : null,
-      loss_rate: values.rule_type === "profit_allocation_rule_02" ? String(values.loss_rate) : null,
+      profit_rate: isProfit ? rate : null,
+      loss_rate: isProfit ? null : rate,
     };
-    const gaps = profitRuleGaps(data, editing, payload);
+    const gaps = profitRuleGaps(periods, editing, payload);
     if (gaps.length) {
       setGapReview({ payload, gaps });
       return;
@@ -95,19 +99,32 @@ export function CompanyProfitSettingsPanel() {
       }
     }
   };
-  return <Card className="glass company-profit-settings" title={<h3 className="ui-card-heading">已配置分润规则<HelpHint label="分润规则">亏损按入库日期匹配分润比例，盈利或持平按出库日期匹配。利润报表和工资仍按出库日期归期。有效期包含起止当天。两个日期都留空时，规则适用于所有日期。各规则的有效期不能重叠。</HelpHint></h3>} extra={<PermissionButton permission="policy.manage" id={triggerId("new")} type="primary" aria-label="新增有效期" onClick={() => startEditing()} disabled={editorDisabled}>新增</PermissionButton>}>
+  return <Card className="glass company-profit-settings" title={<h3 className="ui-card-heading">已配置分润规则<HelpHint label="分润规则">亏损按入库日期匹配分润比例，盈利或持平按出库日期匹配。利润报表和工资仍按出库日期归期。有效期包含起止当天。两个日期都留空时，规则适用于所有日期。盈利和亏损分别设置有效期，同一方向内不能重叠。</HelpHint></h3>} extra={<PermissionButton permission="policy.manage" id={triggerId("new")} type="primary" aria-label="新增有效期" onClick={() => startEditing()} disabled={editorDisabled}>新增</PermissionButton>}>
     <ErrorBanner error={mutationError ?? loadError} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
     <PermissionGate permission="policy.manage">
       <ProfitStartDateSettings />
+      <Segmented<ProfitRuleDirection>
+        className="company-profit-settings__direction" block aria-label="分配方向" value={direction} disabled={editorDisabled}
+        options={[{ value: "PROFIT", label: "盈利分配" }, { value: "LOSS", label: "亏损分配" }]}
+        onChange={next => {
+          if (inFlight.current || editorDisabled) return;
+          setEditing(null);
+          setSnapshot(null);
+          setMutationError(null);
+          setEditorStale(false);
+          setDirection(next);
+        }}
+      />
+      <div className="muted">{isProfit ? "盈利或持平按出库日期匹配" : "亏损按入库日期匹配"}，可独立设置有效期和规则。</div>
       <List
         loading={loading}
-        dataSource={data ?? []}
+        dataSource={periods}
         locale={{ emptyText: "尚未配置分润规则" }}
         renderItem={(rule) => {
           const name = rule.rule_type === "profit_allocation_rule_01" ? "规则一" : "规则二";
           return <List.Item actions={[<PermissionButton permission="policy.manage" id={triggerId(String(rule.id))} key="edit" aria-label={`编辑${name}`} disabled={editorDisabled} onClick={() => startEditing(rule)}>编辑</PermissionButton>]}>
             <div><div>{name} · {rule.starts_on ? <time dateTime={rule.starts_on}>{rule.starts_on}</time> : "不限开始"} 至 {rule.ends_on ? <time dateTime={rule.ends_on}>{rule.ends_on}</time> : "不限结束"}</div>
-              <div className="muted">{rule.rule_type === "profit_allocation_rule_01" ? "公司比例由每笔订单填写" : `盈利公司 ${rule.profit_rate}% · 亏损公司 ${rule.loss_rate}%`}</div></div>
+              <div className="muted">{rule.rule_type === "profit_allocation_rule_01" ? "公司比例由每笔订单填写" : isProfit ? `盈利公司 ${rule.profit_rate}%` : `亏损公司 ${rule.loss_rate}%`}</div></div>
           </List.Item>;
         }}
       />
@@ -125,14 +142,11 @@ export function CompanyProfitSettingsPanel() {
             extra={<span className="company-profit-settings__date-note">留空则长期有效<HelpHint label="结束日期">截至当天仍有效，留空则不设终点。亏损看入库日期，盈利或持平看出库日期。</HelpHint></span>}>
             <DateField />
           </Form.Item>
-          {ruleType === "profit_allocation_rule_02" ? <>
-            <Form.Item name="profit_rate" label="盈利时公司比例" rules={[{ required: true, message: "请输入盈利时公司比例" }, { type: "number", min: 0, max: 100, message: "请输入 0 至 100 的比例" }]}>
+          {ruleType === "profit_allocation_rule_02" && (
+            <Form.Item name="rate" label={rateLabel} rules={[{ required: true, message: `请输入${rateLabel}` }, { type: "number", min: 0, max: 100, message: "请输入 0 至 100 的比例" }]}>
               <InputNumber min={0} max={100} precision={2} suffix="%" />
             </Form.Item>
-            <Form.Item name="loss_rate" label="亏损时公司比例" rules={[{ required: true, message: "请输入亏损时公司比例" }, { type: "number", min: 0, max: 100, message: "请输入 0 至 100 的比例" }]}>
-              <InputNumber min={0} max={100} precision={2} suffix="%" />
-            </Form.Item>
-          </> : null}
+          )}
         </div>
         <Space className="company-profit-settings__actions">
           <PermissionButton permission="policy.manage" type="primary" htmlType="submit" loading={saving} disabled={editorStale || editorDisabled}>保存</PermissionButton>
@@ -143,7 +157,7 @@ export function CompanyProfitSettingsPanel() {
         open={gapReview !== null}
         title="分润规则有效期有空档"
         description={<>
-          <div>以下日期没有分润规则。期间入库的亏损订单、期间出库的盈利或持平订单暂时无法分润。</div>
+          <div>{isProfit ? "以下日期出库的盈利或持平订单暂时无法分润，不影响亏损订单。" : "以下日期入库的亏损订单暂时无法分润，不影响盈利订单。"}</div>
           <ul className="company-profit-settings__gaps">
             {gapReview?.gaps.map(gap => <li key={gap}>{gap}</li>)}
           </ul>

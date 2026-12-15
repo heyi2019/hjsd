@@ -587,3 +587,158 @@ def test_cross_period_loss_keeps_invalid_fixed_allocation_pending(seeded_db):
     seeded_db.flush()
     assert get_allocations_view(seeded_db, order.id)["needs_adjustment"]
     assert confirmed_allocation_ids(seeded_db, [order]) == set()
+
+
+@pytest.mark.parametrize(("field", "first", "last"), [
+    ("allocation_rate", "20", "30"),
+    ("allocation_amount", "-100", "-150"),
+])
+def test_loss_to_profit_preserves_staff_weights_across_rules(seeded_db, field, first, last):
+    """规则一亏损转规则二盈利后按原权重分配利润，反复切换、改比例和工资锁定均不丢失人员份额。"""
+    from app.business.profit_allocation.ledger_status import confirmed_allocation_ids
+    from app.business.profit_allocation.rule_write import save_rule
+    from app.business.profit_allocation.rules import list_rules
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.finance.payroll.order_locks import lock_orders
+    from app.finance.payroll.reading import period_commissions
+
+    oid = _order_with_profit(seeded_db, sell="500", entry_date=date(2026, 9, 30))
+    order = seeded_db.get(Order, oid)
+    policy_allocations.set_allocations(seeded_db, oid, items=[
+        {"user_id": 1, "role": "OWNER", field: first},
+        {"user_id": 2, "role": "OWNER", field: last},
+        {"user_id": None, "role": "OWNER", "allocation_rate": "50"},
+    ])
+
+    def check(rule, expected):
+        view = get_allocations_view(seeded_db, oid)
+        assert view["profit_rule"].endswith(rule)
+        assert not view["needs_adjustment"]
+        assert {r["user_id"]: Decimal(r["allocation_amount"]) for r in view["items"]} == expected
+        assert confirmed_allocation_ids(seeded_db, [order]) == {oid}
+        group = commission_reconciliation(seeded_db, order_id=oid)["order_groups"][0]
+        assert {r["user_id"]: r["profit_base"] for r in group["orders"]} == expected
+        payroll = period_commissions(seeded_db, "2026-10-16")
+        people = {r["user_id"]: Decimal(r["profit"]) for r in payroll["items"]}
+        assert (people[1], people[2]) == (expected[1], expected[2])
+
+    def change_profit(direction, amount="1500"):
+        create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction=direction, category="OTHER",
+                        amount=amount, actor="pytest", order_id=oid)
+
+    change_profit("IN", "500")
+    check("02", {1: 0, 2: 0, None: 0})
+    change_profit("IN", "1000")
+    check("02", {1: 240, 2: 360, None: 400})
+    change_profit("OUT")
+    check("01", {1: -100, 2: -150, None: -250})
+    change_profit("IN")
+    rule = next(r for r in list_rules(seeded_db) if r.rule_type.endswith("02"))
+    save_rule(seeded_db, rule_id=rule.id, rule_type=rule.rule_type, starts_on=rule.starts_on,
+              ends_on=rule.ends_on, profit_rate=Decimal(30), loss_rate=rule.loss_rate, actor="pytest")
+    check("02", {1: 280, 2: 420, None: 300})
+    change_profit("OUT")
+    check("01", {1: -100, 2: -150, None: -250})
+    change_profit("IN")
+    lock_orders(seeded_db, [oid], month=date(2026, 10, 16), actor="pytest")
+    change_profit("OUT")
+    check("02", {1: 280, 2: 420, None: 300})
+
+
+@pytest.mark.parametrize(("field", "first", "last", "loss", "gain"), [
+    ("allocation_rate", "55", "5", ("-229.17", "-20.83"), (275, 25)),
+    ("allocation_amount", "275", "25", ("-229.17", "-20.83"), (275, 25)),
+    # 未填满的 30% 已归末位，实际人员权重为 10:50。
+    ("allocation_rate", "10", "20", ("-41.67", "-208.33"), (50, 250)),
+])
+def test_profit_to_loss_rescales_within_rule_two(seeded_db, field, first, last, loss, gain):
+    """同一规则二由盈利转亏损时按分润比例分配负数尾差，恢复盈利后保留原配置。"""
+    from app.finance.cashflow.writes.create import create_cashflow
+
+    oid = _order_with_profit(seeded_db)
+    policy_allocations.set_allocations(seeded_db, oid, items=[
+        {"user_id": 1, "role": "OWNER", field: first},
+        {"user_id": 2, "role": "OWNER", field: last},
+    ])
+    for direction, expected in [
+        ("OUT", {1: Decimal(loss[0]), 2: Decimal(loss[1]), None: -250}),
+        ("IN", {1: gain[0], 2: gain[1], None: 200}),
+    ]:
+        create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction=direction, category="OTHER",
+                        amount="1000", actor="pytest", order_id=oid)
+        view = get_allocations_view(seeded_db, oid)
+        assert not view["needs_adjustment"]
+        assert {r["user_id"]: Decimal(r["allocation_amount"]) for r in view["items"]} == expected
+
+
+def test_profit_and_loss_rule_periods_are_independent(seeded_client, seeded_db, headers):
+    """独立修改亏损有效期、规则类型及公司分润比例，不影响同日盈利订单，断档只限制亏损。"""
+    url = "/api/profit-allocation/rules"
+    current = next(r for r in seeded_client.get(url, headers=headers).json() if r["rule_type"].endswith("02"))
+    gain = _order_with_profit(seeded_db)
+    policy_allocations.set_allocations(seeded_db, gain, items=[{"user_id": 1, "allocation_rate": "60"}])
+    old = {k: v for k, v in current.items() if k != "id"}
+    change = dict(rule_type="profit_allocation_rule_01", direction="LOSS", starts_on="2026-10-20",
+                  ends_on="2026-10-31", expected=old)
+    response = seeded_client.put(f"{url}/{current['id']}", headers=headers, json=change)
+    assert response.status_code == 200, response.text
+    assert response.json()["direction"] == "LOSS"
+    assert seeded_client.put(f"{url}/{current['id']}", headers=headers, json=change).status_code == 409
+    seeded_db.expire_all()
+    loss = _order_with_profit(seeded_db, sell="500")
+    assert not get_allocations_view(seeded_db, loss)["rule_configured"]
+    assert get_allocations_view(seeded_db, gain)["company_rate"] == 40
+    manual = _order_with_profit(seeded_db, sell="600", entry_date=date(2026, 10, 20), sale_date=date(2026, 10, 23))
+    assert get_allocations_view(seeded_db, manual)["company_rate_editable"]
+    payload = dict(direction="LOSS", rule_type=current["rule_type"], starts_on="2026-10-01",
+                   ends_on="2026-10-19", loss_rate="60")
+    assert seeded_client.post(url, headers=headers, json={**payload, "ends_on": "2026-10-20"}).status_code == 422
+    response = seeded_client.post(url, headers=headers, json=payload)
+    assert response.status_code == 201, response.text
+    seeded_db.expire_all()
+    assert get_allocations_view(seeded_db, loss)["company_rate"] == 60
+    policy_allocations.set_allocations(seeded_db, loss, items=[
+        {"user_id": 1, "allocation_rate": "10"}, {"user_id": 2, "allocation_rate": "30"},
+    ])
+    updated = seeded_client.put(f"{url}/{response.json()['id']}", headers=headers, json={**payload, "loss_rate": "20"})
+    assert updated.status_code == 200, updated.text
+    seeded_db.expire_all()
+    view = get_allocations_view(seeded_db, loss)
+    assert {r["user_id"]: Decimal(r["allocation_amount"]) for r in view["items"]} == {1: -100, 2: -300, None: -100}
+    assert get_allocations_view(seeded_db, gain)["company_rate"] == 40
+
+
+def test_independent_profit_rule_preserves_loss_and_locked_orders(seeded_client, seeded_db, headers):
+    """盈利单独改比例后，亏损分润和已结算工资快照不受影响，盈亏切换按各自日期取值。"""
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.finance.payroll.order_locks import lock_orders
+
+    url = "/api/profit-allocation/rules"
+    current = next(r for r in seeded_client.get(url, headers=headers).json() if r["rule_type"].endswith("02"))
+    locked = _order_with_profit(seeded_db, sell="1700")
+    policy_allocations.set_allocations(seeded_db, locked, items=[{"user_id": 1, "allocation_rate": "60"}])
+    lock_orders(seeded_db, [locked], month=date(2026, 10, 16), actor="pytest")
+    oid = _order_with_profit(seeded_db, sell="500", sale_date=date(2026, 11, 17))
+    policy_allocations.set_allocations(seeded_db, oid, items=[
+        {"user_id": 1, "allocation_rate": "20"}, {"user_id": 2, "allocation_rate": "30"},
+    ])
+    change = dict(direction="PROFIT", rule_type=current["rule_type"], starts_on="2026-11-01", profit_rate="30")
+    response = seeded_client.put(f"{url}/{current['id']}", headers=headers, json=change)
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    assert get_allocations_view(seeded_db, locked)["company_rate"] == 40
+    assert get_allocations_view(seeded_db, oid)["company_rate"] == 50
+    create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="IN", category="OTHER",
+                    amount="1500", actor="pytest", order_id=oid)
+    view = get_allocations_view(seeded_db, oid)
+    assert {r["user_id"]: Decimal(r["allocation_amount"]) for r in view["items"]} == {1: 280, 2: 420, None: 300}
+    assert seeded_client.put(f"{url}/{response.json()['id']}", headers=headers,
+                             json={**change, "starts_on": "2026-12-01"}).status_code == 422
+    # 已结算盈利单保留旧编号，不能因此阻止未使用的亏损方向改成逐单规则。
+    loss = dict(direction="LOSS", rule_type="profit_allocation_rule_01", starts_on="2026-10-01")
+    result = seeded_client.put(f"{url}/{current['id']}", headers=headers, json=loss)
+    assert result.status_code == 200, result.text
+    seeded_db.expire_all()
+    view = get_allocations_view(seeded_db, locked)
+    assert view["profit_rule"].endswith("02") and view["company_rate"] == 40
+    assert not view["company_rate_editable"]

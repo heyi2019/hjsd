@@ -40,6 +40,11 @@
   max-width: 100%;
 }
 
+.settings-desktop .company-profit-settings__direction {
+  max-width: 420px;
+  margin-top: var(--space-4);
+}
+
 .settings-desktop .company-profit-settings__start-date {
   background: var(--desk-fill);
   padding: var(--space-3) var(--space-4);

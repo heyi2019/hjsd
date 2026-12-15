@@ -122,14 +122,15 @@ def test_action_actors_load_with_bounded_user_queries(seeded_db):
 
 
 def test_pending_action_allocation_can_be_fixed_through_form_api(seeded_db, seeded_client, headers):
+    """按动作配置的固定分润超额后，可通过分润表单重新配置并恢复对账。"""
     from app.finance.cashflow.writes.create import create_cashflow
     order_id = _order_with_profit(seeded_db)
     policy_allocations.set_allocations(seeded_db, order_id, items=[
-        {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_rate": "55"},
-        {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_rate": "5"},
-        {"allocation_type": "OPERATION", "employee_ids": [], "role": "SERVICE", "allocation_rate": "0"},
+        {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_amount": "275"},
+        {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "25"},
+        {"allocation_type": "OPERATION", "employee_ids": [], "role": "SERVICE", "allocation_amount": "0"},
     ])
-    create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER", amount="1000", actor="pytest", order_id=order_id)
+    create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", category="OTHER", amount="300", actor="pytest", order_id=order_id)
     view = seeded_client.get(f"/api/orders/{order_id}/profit-allocations", headers=headers).json()
     assert view["needs_adjustment"] is True
     rows = view["form_rows"]
@@ -137,12 +138,12 @@ def test_pending_action_allocation_can_be_fixed_through_form_api(seeded_db, seed
     rows = [{**row, "allocation_rate": row["allocation_rate"] or None,
              "allocation_amount": row["allocation_amount"] or None} for row in rows]
     response = seeded_client.put(f"/api/orders/{order_id}/profit-allocations", headers=headers, json={
-        "items": rows, "amounts_changed": False, "rates_changed": True, "expected_order_profit": "-500.00",
+        "items": rows, "amounts_changed": False, "rates_changed": True, "expected_order_profit": "200.00",
         "remainder_recipient": {"allocation_type": "SELL", "user_id": 1},
     })
     assert response.status_code == 200, response.text
     assert response.json()["needs_adjustment"] is False
-    assert commission_reconciliation(seeded_db, order_id=order_id)["total"]["profit_base"] == Decimal("-500")
+    assert commission_reconciliation(seeded_db, order_id=order_id)["total"]["profit_base"] == Decimal("200")
 
 
 def test_action_rows_can_omit_company_when_company_rate_is_configured(seeded_db):

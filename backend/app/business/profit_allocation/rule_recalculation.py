@@ -12,12 +12,12 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.order_amounts import order_cashflow_profit_by_order
 
-from .rule_distribution import original_company_rate, rescale_staff_shares
+from .rule_distribution import allocation_copies, original_company_rate, rescale_staff_shares
 from .rule_impact import RuleImpact
 
 
 def rescale_orders(
-    session: Session, impact: RuleImpact, rule: ProfitAllocationRule, *, profit_rate: Decimal, loss_rate: Decimal,
+    session: Session, impact: RuleImpact, rule: ProfitAllocationRule, *, profit_rate: Decimal | None, loss_rate: Decimal | None,
 ) -> int:
     """先锁订单再读取人员和利润，遇到并发编辑时拒绝整批变更。"""
     order_ids = impact.used_ids
@@ -39,10 +39,12 @@ def rescale_orders(
     for order_id, rows in grouped.items():
         profit = profits.get(order_id, Decimal(0))
         old, new = (rule.loss_rate, loss_rate) if profit < 0 else (rule.profit_rate, profit_rate)
-        if old == new:
+        if old is None or new is None or old == new:
             continue
-        if order_id in impact.cross_period_ids:
-            old = original_company_rate(rows, old)
-        if rescale_staff_shares(rows, profit, old, new):
+        saved = original_company_rate(rows, old)
+        if order_id in impact.manual_rate_ids:
+            # 规则二比例随设置生效。仅校验并统计重算结果，保留规则一的比例与人员权重。
+            rows = allocation_copies(rows)
+        if rescale_staff_shares(rows, profit, saved, new):
             count += 1
     return count

@@ -261,6 +261,23 @@ describe("UsersPanel：用户管理动作", () => {
     expect(await screen.findByText("普通员工")).toBeInTheDocument();
     optionSpy.mockRestore();
   });
+  it("手机新增用户滚动到编辑区并保留角色、范围与多选字段标签", async () => {
+    const base = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({ ...base, media: query, matches: query.includes("max-width: 640px") }));
+    vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users" ? [user] : [] }) as never);
+    renderLight(<UsersPanel />, { user: "admin" });
+    await screen.findByText("业务同事");
+    const editor = screen.getByPlaceholderText("用户名").closest<HTMLElement>('[role="region"]')!;
+    editor.scrollIntoView = vi.fn();
+    await ui.click(screen.getByRole("button", { name: "新增" }));
+    await waitFor(() => expect(editor).toHaveFocus());
+    expect(editor.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    for (const label of ["角色", "数据范围", "所属团队", "可见资金账户"]) {
+      expect(within(editor).getByText(label, { selector: "label" })).toBeVisible();
+    }
+    await ui.click(within(editor).getByRole("button", { name: "取消" }));
+    expect(editor).not.toBeVisible();
+  });
   it("打开角色选择时读取其他设备新增的角色", async () => {
     let roleLoads = 0;
     vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users" ? [user] : url === "/roles" ? (++roleLoads > 1 ? [{ code: "CUSTOM_NEW", name: "新角色", permissions: [], system: false }] : []) : [] }) as never);

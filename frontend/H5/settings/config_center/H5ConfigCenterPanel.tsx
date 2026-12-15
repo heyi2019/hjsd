@@ -2,7 +2,7 @@ import { SearchOutlined } from "@ant-design/icons";
 import { Input } from "antd";
 import { useState } from "react";
 import { StatusTag } from "@/shared/ui";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
 import { SETTINGS_ITEMS } from "@/settings/configCatalog";
 import { PANEL_REGISTRY } from "@/settings/panels/panelRegistry";
@@ -16,6 +16,7 @@ type GroupProps = { group: ConfigGroup; itemKey?: string };
 
 function H5GroupPage({ group, itemKey }: GroupProps) {
   const navigate = useNavigate();
+  const source = useLocation().state?.h5Parent;
   const groupPath = `${configPath}/${group.code.toLowerCase()}`;
   const item = group.items.find((entry) => entry.key === itemKey);
   if (!itemKey) {
@@ -33,12 +34,15 @@ function H5GroupPage({ group, itemKey }: GroupProps) {
   }
 
   if (!item) return <Navigate to={groupPath} replace />;
+  // 搜索结果从配置中心直达项目。按实际来路返回，外部直链仍以上级分组为退路。
+  const fromSearch = source === configPath || source === configPath + "/";
   const selectItem = (key: string) => {
     const target = SETTINGS_ITEMS.find((entry) => entry.key === key);
     if (target) navigate(`${configPath}/${target.group.toLowerCase()}/${target.key}`);
   };
   return (
-    <H5DrilldownPage title={item.navLabel ?? item.label} parent={groupPath} parentLabel={group.label}>
+    <H5DrilldownPage title={item.navLabel ?? item.label}
+      parent={fromSearch ? source : groupPath} parentLabel={fromSearch ? "配置中心" : group.label}>
       <div className="config-center__content" data-group={group.code}>
         {PANEL_REGISTRY[itemKey]?.(selectItem)}
       </div>

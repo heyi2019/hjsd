@@ -169,10 +169,24 @@ it("手机设置中 AI 配置包含两个页面", async () => {
   vi.mocked(api.get).mockImplementation(async (path) => ({ data: path === "/ai-configuration"
     ? { provider: "deepseek", model: "deepseek-flash", has_api_key: false }
     : path === "/ai-search-configuration" ? { website_url: "" } : { overrides: {}, revision: "v1" } }) as never);
+  vi.mocked(api.request).mockImplementation(async ({ url }) => ({ data: url?.endsWith("/configuration")
+    ? { providers: { cloud: "云端模型" }, models: [{ id: 1, model: "image-test", endpoint: "cloud", enabled: true }] }
+    : url?.endsWith("/model-selection") ? { values: {}, choices: [], revision: "1" } : [] }) as never);
   try {
     renderLight(<MemoryRouter initialEntries={["/settings"]}><SettingsPage /></MemoryRouter>, { user: "admin" });
     await ui.click(screen.getByRole("link", { name: "AI 配置" }));
     expect(await screen.findByLabelText("API Key")).toBeInTheDocument();
+    await screen.findByText("image-test");
+    const groups = document.querySelectorAll<HTMLElement>(".ai-model-row .h5-inline-actions");
+    expect(groups).toHaveLength(2);
+    expect(within(groups[0]).getAllByRole("button").map(button => button.textContent)).toEqual(["编辑", "测试连接"]);
+    expect(within(groups[1]).getAllByRole("button").map(button => button.textContent)).toEqual(["编辑", "测试连接", "停用"]);
+    await ui.click(screen.getByRole("button", { name: "测试连接说明" }));
+    expect(await screen.findByText(/测试使用已保存的密钥和模型/)).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "image-test 测试连接说明" }));
+    expect(await screen.findByText(/测试连接会调用所选模型/)).toBeVisible();
+    expect(api.post).not.toHaveBeenCalled();
+    expect(api.request).not.toHaveBeenCalledWith(expect.objectContaining({ method: "POST" }));
     await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     expect(await screen.findByLabelText("选号网址")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "返回设置" }));

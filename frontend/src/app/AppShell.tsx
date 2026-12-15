@@ -1,3 +1,4 @@
+import { brandMark, TopbarBrand } from "@/shared/ui/TopbarBrand";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, DesktopOutlined, SunOutlined, MoonOutlined, UserOutlined } from "@ant-design/icons";
 import { Modal, Space } from "antd";
@@ -31,8 +32,6 @@ import { VersionUpdateNotice } from "./version_update/VersionUpdateNotice";
 
 const AiAcquisitionPage = lazyPage(() => import("../customers/wechat/AiAcquisitionPage").then(module => ({ default: module.AiAcquisitionPage })));
 const ArtworkPage = lazyPage(() => import("../workbench/artwork/ArtworkPage").then(module => ({ default: module.ArtworkPage })));
-
-const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span>;
 
 const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").then(({ UserCenterPage }) => ({ default: UserCenterPage })));
 
@@ -207,7 +206,7 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
         <header className="topbar view-head">
           {hideH5Nav && <div className="topbar__page" ref={setTopbarSlot} />}
           <div className="topbar__title">
-            <span className="app-brand topbar__brand">{brandMark}宜游轩</span>
+            <TopbarBrand />
             {!mobile && <h1 className="topbar__page-title">{toolTitle || item?.label || "工作台"}</h1>}
           </div>
           <Space size="small" className="topbar-actions">

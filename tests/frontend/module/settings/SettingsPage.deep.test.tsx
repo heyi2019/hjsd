@@ -85,6 +85,30 @@ function renderEmployeeSettings(path: string) {
 }
 
 describe("SettingsPage.deep", () => {
+  it("手机配置中心从搜索进入后保留搜索词，按分组进入则返回分组", async () => {
+    renderEmployeeSettings("/settings/config-center");
+    const search = await screen.findByRole("textbox", { name: "搜索配置" });
+    await ui.type(search, "首页工作台");
+    await ui.click(screen.getByRole("link", { name: "首页工作台" }));
+    await ui.click(screen.getByRole("button", { name: "返回配置中心" }));
+    const restored = await screen.findByRole("textbox", { name: "搜索配置" });
+    expect(restored).toHaveValue("首页工作台");
+    expect(screen.getByRole("link", { name: "首页工作台" })).toBeVisible();
+    await ui.clear(restored);
+    await ui.click(screen.getByRole("link", { name: "工作台与偏好" }));
+    await ui.click(screen.getByRole("link", { name: "首页工作台" }));
+    await ui.click(screen.getByRole("button", { name: "返回工作台与偏好" }));
+    expect(await screen.findByRole("navigation", { name: "工作台与偏好" })).toBeVisible();
+  });
+
+  it("手机配置项直链按上级分组返回配置中心", async () => {
+    renderEmployeeSettings("/settings/config-center/preferences/workbench-layout");
+    await ui.click(await screen.findByRole("button", { name: "返回工作台与偏好" }));
+    expect(await screen.findByRole("link", { name: "首页工作台" })).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "返回配置中心" }));
+    expect(await screen.findByRole("textbox", { name: "搜索配置" })).toHaveValue("");
+  });
+
   it("手机员工打开业务规则分组时仅看到有权进入的配置", async () => {
     renderEmployeeSettings("/settings");
     const config = await screen.findByRole("link", { name: "配置中心" });

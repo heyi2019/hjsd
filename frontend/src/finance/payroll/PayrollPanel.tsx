@@ -21,6 +21,7 @@ import { formatDateTimeMinute } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { StatRow, StatusTag, DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { validatePayrollResources } from "./payrollResources";
 
 type Action = "item" | "payment" | "project" | "settings" | null;
@@ -31,6 +32,7 @@ type Values = { user_id: number; project_id: number; amount: string; note?: stri
 const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAID: "待发放", PARTIAL: "部分发放", PAID: "已发放", SETTLED: "无需发放" };
 
 function PayrollDetailGroup({ title, mobile, children }: { title: string; mobile: boolean; children: ReactNode[] }) {
+  if (mobile && !children.length) return null;
   const heading = <Typography.Title level={3} className="ui-section-heading">{title}</Typography.Title>;
   if (mobile) return <>{heading}{children}</>;
   return <section className="payroll-detail__group">
@@ -231,6 +233,8 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   ];
 
   const renderDetails = (row: PayrollDisplayRow) => <div className={mobile ? "payroll-detail h5-detail-panel" : "payroll-detail payroll-detail--desktop"}>
+    {mobile && !row.pending_orders.length && !row.orders.length && !row.items.length && !row.payments.length &&
+      <div className="muted">本期暂无工资明细</div>}
     {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
     <PayrollDetailGroup title="订单分润" mobile={mobile}>
       {row.orders.map(item => {
@@ -273,14 +277,12 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const choosingEmployee = action === "item" && !target;
   const employeeNotice = <ErrorBanner error={employeeError ? { ...employeeError, message: "员工名单加载失败" } : null}
     onRetry={() => void reloadFresh().catch(() => undefined)} retrying={employeesLoading} />;
-  return <section className="payroll-panel">
-    <h2 className={mobile ? "ui-page-header__title payroll-panel__title" : "ui-card-heading payroll-panel__title"} aria-label="工资发放">
-      工资发放<HelpHint label="工资发放">
-        {payday === null && "尚未设置发薪日。"}
-        {payday && `每月 ${payday} 日发薪，当月没有这一天时按月末计算。每期结束后的首个发薪日起提醒，直至该期结清。`}
-        工资按系统业务期次核算。请填写员工实得金额，系统不会自动转账。
-      </HelpHint>
-    </h2>
+  const help = <>
+    {payday === null && "尚未设置发薪日。"}
+    {payday && `每月 ${payday} 日发薪，当月没有这一天时按月末计算。每期结束后的首个发薪日起提醒，直至该期结清。`}
+    工资按系统业务期次核算。请填写员工实得金额，系统不会自动转账。
+  </>;
+  const content = <>
     <Space wrap className="ui-filter-bar payroll-toolbar">
       <DateField value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
       <span className="payroll-period">{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
@@ -313,11 +315,11 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       { label: "待发", amount: summary.remaining },
     ]} />}
     {summary && !loading && !error && mobile && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={summary.payable} /></span><span>已发 <MoneyText value={summary.paid} /></span><span>待发 <MoneyText value={summary.remaining} /></span></Space>}
-    <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(showActions ? columns : columns.filter(column => column.key !== "actions"))}
-      emptyText={!mobile && error ? "工资数据不可用，请点击重试" : undefined}
+    {(!mobile || !error || displayRows.length > 0) && <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(showActions ? columns : columns.filter(column => column.key !== "actions"))}
+      emptyText={error ? "工资数据不可用，请点击重试" : undefined}
       page={1} pageSize={listView?.page_size ?? 20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
-      h5Details={renderDetails} expandable={mobile ? undefined : { expandedRowRender: renderDetails }} />
-    <section className="payroll-projects">
+      h5Details={renderDetails} expandable={mobile ? undefined : { expandedRowRender: renderDetails }} />}
+    {(!mobile || projects.length > 0) && <section className="payroll-projects">
       <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
       {!mobile && !loading && !error && projects.length === 0 && <Typography.Text type="secondary">暂无工资项目</Typography.Text>}
       <Space wrap>{projects.map(project => {
@@ -330,7 +332,16 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
           {mobile ? <Space className="h5-inline-actions">{buttons}</Space> : buttons}
         </span>;
       })}</Space>
-    </section>
+    </section>}
+  </>;
+  return <>
+    {mobile ? <ListPanelCard className="payroll-panel" title="工资发放" help={help}>{content}</ListPanelCard> :
+      <section className="payroll-panel">
+        <h2 className="ui-card-heading payroll-panel__title" aria-label="工资发放">
+          工资发放<HelpHint label="工资发放">{help}</HelpHint>
+        </h2>
+        {content}
+      </section>}
     <BusinessRegistrationModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: projectEdit ? "编辑工资项目" : "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
       desktopPresentation={{
         icon: {
@@ -391,5 +402,5 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       {action === "settings" && <Form.Item name="payday" label="每月发薪日" rules={[{ required: true }]}><InputNumber min={1} max={31} precision={0} /></Form.Item>}
       </BusinessRegistrationSection>
     </BusinessRegistrationModal>
-  </section>;
+  </>;
 }

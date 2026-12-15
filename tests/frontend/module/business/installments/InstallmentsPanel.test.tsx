@@ -78,7 +78,9 @@ describe("InstallmentsPanel：分期合约", () => {
     );
     const panel = renderLight(view(0), { user: "admin" });
     await userEvent.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
-    const drawer = await screen.findByRole("dialog");
+    const drawer = await screen.findByRole("dialog", { name: "合约详情" });
+    expect(within(drawer).getByRole("heading", { name: "合约详情" })).toBeVisible();
+    expect(within(drawer).getByRole("button", { name: "返回分期与回款" })).toBeVisible();
     installmentListFixture.mockRejectedValueOnce(new Error("刷新失败"));
     panel.rerender(view(1));
     expect(await within(drawer).findByText("合约详情加载失败")).toBeVisible();

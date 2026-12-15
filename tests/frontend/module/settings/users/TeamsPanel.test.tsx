@@ -62,6 +62,18 @@ describe("TeamsPanel：团队管理", () => {
     expect(String(vi.mocked(message.error).mock.calls[0][0])).toMatch(/teams down/);
   });
 
+  it("手机新增团队聚焦编辑区并显示名称和说明标签", async () => {
+    const base = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({ ...base, media: query, matches: query.includes("max-width: 640px") }));
+    renderLight(<TeamsPanel />, { user: "admin" });
+    await screen.findByText("核心团队");
+    await ui.click(screen.getByRole("button", { name: "新增" }));
+    const editor = screen.getByRole("region", { name: "新增团队" });
+    await waitFor(() => expect(editor).toHaveFocus());
+    expect(screen.getByText("团队名称", { selector: "label" })).toBeVisible();
+    expect(screen.getByText("团队说明", { selector: "label" })).toBeVisible();
+  });
+
   it("新增团队提交表单并写回", async () => {
     renderLight(<TeamsPanel />, { user: "admin" });
     await screen.findByText("T01");

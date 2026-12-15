@@ -8,10 +8,11 @@ import { partyDetailPath } from "../../shared/lib/partyNavigation";
 import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
+import { CustomerListEmpty } from "../shared/CustomerListEmpty";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
-import { Button, Space, Typography } from "antd";
+import { Space, Typography } from "antd";
 import { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -129,6 +130,18 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
       ),
     },
   ];
+  const activeFilterCount = [createdPeriod, statusFilter, creatorFilter.length].filter(Boolean).length;
+  const emptyText = <CustomerListEmpty subject="合作方" unavailable={Boolean(error)}
+    filtered={Boolean(keyword.trim() || activeFilterCount)}
+    onClear={!createdPeriod || onClearCreatedPeriod ? () => {
+      setSearchInput("");
+      setKeyword("");
+      setStatusFilter(undefined);
+      setCreatorFilter([]);
+      onClearCreatedPeriod?.();
+      setPage(1);
+    } : undefined}
+  />;
   const visible = arrangeColumns(columns);
   const h5Columns = new Set(visible.map(columnKey));
   const desktopColumns: typeof columns = [];
@@ -159,7 +172,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
       <div hidden={Boolean(h5Selection)}><ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
         title={mobile ? "合作方" : "合作方列表"}
         filterClassName="counterparty-filter-bar"
-        activeFilterCount={[createdPeriod, statusFilter, creatorFilter.length].filter(Boolean).length}
+        activeFilterCount={activeFilterCount}
         createAction={
           <PermissionButton icon={mobile ? undefined : <PlusOutlined aria-hidden />} permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
             {mobile ? "新建" : "新建合作方"}
@@ -190,7 +203,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
       >
         {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "合作方详情"} number={(row) => h5Columns.has("counterparty_no") ? row.counterparty_no : ""}
           statusSet="COUNTERPARTY_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
-          loading={loading || (rows === null && !error)} emptyText={error ? "合作方数据不可用，请点击重新加载" : "暂无合作方"}
+          loading={loading || (rows === null && !error)} emptyText={emptyText}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
           onReload={() => load()}
           onOpen={(row) => openH5(partyDetailPath("counterparty", row.id, true))} /> : (
@@ -203,10 +216,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           pageSize={pageSize}
           total={error ? 0 : total}
           controlledPaging
-          emptyText={error ? "合作方数据不可用，请点击重新加载" : keyword.trim() || statusFilter || creatorFilter.length || createdPeriod ? <div>
-            <div>没有符合条件的合作方，请调整筛选条件</div>
-            {(!createdPeriod || onClearCreatedPeriod) && <Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); setStatusFilter(undefined); setCreatorFilter([]); onClearCreatedPeriod?.(); setPage(1); }}>清空合作方筛选条件</Button>}
-          </div> : "暂无合作方"}
+          emptyText={emptyText}
           onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
         />
         )}

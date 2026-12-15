@@ -345,12 +345,14 @@ test.describe("UI visual baseline", () => {
           const subnav = element.closest(".report-subtabs")?.querySelector<HTMLElement>(":scope > .ant-tabs-nav");
           const nav = (element.closest(".ui-center-tabs") ?? element.closest(".ant-tabs"))!.querySelector<HTMLElement>(":scope > .ant-tabs-nav")!;
           const [first, second] = nav.querySelectorAll<HTMLElement>(".ant-tabs-tab");
+          // 经营中心使用带返回键的二级顶栏，按各自顶栏下沿对齐页签与首卡。
+          const topbarBottom = element.closest(".main")!.querySelector(".topbar")!.getBoundingClientRect().bottom;
           return {
             fontSize: getComputedStyle(first.querySelector('[role="tab"]')!).fontSize,
             padding: getComputedStyle(first).paddingInline,
             gap: Math.round(second.getBoundingClientRect().left - first.getBoundingClientRect().right),
-            tabsTop: nav.getBoundingClientRect().top,
-            cardTop: (subnav ?? element).getBoundingClientRect().top,
+            tabsTop: nav.getBoundingClientRect().top - topbarBottom,
+            cardTop: (subnav ?? element).getBoundingClientRect().top - topbarBottom,
             subnavGap: subnav ? element.getBoundingClientRect().top - subnav.getBoundingClientRect().bottom : 0,
           };
         });
@@ -358,6 +360,7 @@ test.describe("UI visual baseline", () => {
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         const funds = await measure("funds", "总览");
+        expect(Math.abs(funds.tabsTop - 8), "顶栏与页签间距").toBeLessThanOrEqual(1);
         for (const [path, tab] of [["business/inventory", "库存中心"], ["customers", "客户档案"], ["operations", "经营损益"]]) {
           const actual = await measure(path, tab);
           expect([actual.fontSize, actual.padding, actual.gap], tab).toEqual([funds.fontSize, funds.padding, funds.gap]);
@@ -708,7 +711,8 @@ test.describe("UI visual baseline", () => {
       const contract = page.getByRole("button", { name: "HS0001-INS01", exact: true });
       await expect(page.locator(".contract-h5-row").filter({ has: contract }).getByText("逾期", { exact: true })).toBeVisible();
       await contract.tap();
-      const drawer = page.getByRole("dialog", { name: "合约详情" });
+      const drawer = page.getByRole("dialog", { name: "合约详情", exact: true });
+      const back = drawer.getByRole("button", { name: "返回分期与回款" });
       const payment = drawer.getByRole("button", { name: "登记收款", exact: true });
       await expect(payment).toBeEnabled();
       const detail = drawer.locator(".installment-detail-stack");
@@ -716,6 +720,12 @@ test.describe("UI visual baseline", () => {
       const extension = detail.getByRole("button", { name: "展期", exact: true });
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
+        await expect(drawer.getByRole("heading", { name: "合约详情" })).toBeInViewport();
+        await expect(drawer.locator(".topbar__brand")).toBeInViewport();
+        await expect(back).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(back).toHaveCSS("width", "44px");
+        await expect(back).toHaveCSS("height", "44px");
+        await back.tap({ trial: true });
         for (const control of [payment, extension]) {
           await expect.poll(() => control.evaluate((node) => {
             const rect = node.getBoundingClientRect();
@@ -729,6 +739,9 @@ test.describe("UI visual baseline", () => {
           })).toBe(true);
         }
       }
+      await back.tap();
+      await expect(drawer).toBeHidden();
+      await contract.tap();
       await extension.tap();
       await expect(page.getByRole("dialog", { name: /展期/ })).toBeVisible();
     });

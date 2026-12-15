@@ -142,6 +142,22 @@ describe("CustomersPage：客户档案", () => {
     expect(screen.getByRole("searchbox", { name: "搜索客户" })).toHaveValue("");
     await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.not.objectContaining({ created_from: expect.anything() })));
   });
+  it("手机客户档案和合作方区分当期无结果与空库，清空后恢复全部日期", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({ ...media, media: query, matches: query.includes(media.media) }));
+    vi.mocked(customerRows).mockImplementation(async params => params?.created_from ? [] : customers);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<CustomersPage />, { user: "admin" });
+    expect(await screen.findByText("没有符合条件的客户档案，请调整筛选条件")).toBeVisible();
+    expect(screen.queryByText("暂无客户档案")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "合作方" }));
+    expect(await screen.findByText("没有符合条件的合作方，请调整筛选条件")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "清空合作方筛选条件" }));
+    expect(await screen.findByText("暂无合作方")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "清空合作方筛选条件" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "客户档案" }));
+    expect(await screen.findByRole("button", { name: /张三/ })).toBeVisible();
+  });
   it("客户详情区块标题层级清晰，分期金额右对齐", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<CustomersPage />, { user: "admin" });

@@ -13,5 +13,5 @@ export function useH5EditorFocus<T extends HTMLElement>() {
       editor.scrollIntoView?.({ block: "start" });
     });
   }, [mobile]);
-  return { editorRef, focusEditor };
+  return { mobile, editorRef, focusEditor };
 }

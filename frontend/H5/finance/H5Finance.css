@@ -89,7 +89,7 @@
   }
 
   /* 首尾有状态或操作的列表借用卡片内边距，按钮与金额仍在卡片内。 */
-  & :is(.finance-overview-records, .finance-deposit-records, .payroll-panel > .ui-datatable--records) {
+  & :is(.finance-overview-records, .finance-deposit-records, .payroll-panel > .ant-card-body > .ui-datatable--records) {
     width: calc(100% + 2 * var(--space-2));
     max-width: none;
     margin-inline: calc(-1 * var(--space-2));
@@ -238,16 +238,6 @@
   & .studio-expense-shell .h5-record__fields dd,
   & .studio-expense-shell .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
 
-  & .payroll-panel {
-    min-width: 0;
-    background: var(--color-antd-bg-container);
-    border: var(--border-w) solid var(--h5-line);
-    border-radius: var(--radius-lg);
-    padding: var(--space-3);
-    box-shadow: var(--h5-panel-shadow);
-  }
-  & .payroll-panel .payroll-panel__title { font: var(--font-card-title); }
-
   /* 工资摘要分为员工与状态、应付与待发两列，操作与两行文字对齐。 */
   & .payroll-panel .h5-record > dl:first-child {
     grid-template-columns: minmax(5em, 1fr) minmax(0, 1.8fr);
@@ -277,6 +267,7 @@
   }
   & .payroll-panel .payroll-toolbar {
     display: grid;
+    width: 100%;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: var(--space-1);
     margin-bottom: var(--space-2);
@@ -304,6 +295,7 @@
     margin: 0;
   }
   & .payroll-panel .h5-record--secondary-actions > .payroll-detail { margin-inline-end: var(--space-1); }
+  & .payroll-detail > div { margin-bottom: var(--space-2); overflow-wrap: anywhere; }
   & .payroll-detail > .ui-section-heading {
     margin-block: var(--space-2) var(--space-1);
     font: var(--font-caption) !important;
@@ -320,7 +312,7 @@
     background: transparent !important;
     & .ant-alert-message { font: var(--font-caption); }
   }
-  & .payroll-panel > .ant-alert + .ant-alert { margin-block-start: var(--space-2); }
+  & .payroll-panel > .ant-card-body > .ant-alert + .ant-alert { margin-block-start: var(--space-2); }
   & .payroll-pending-warning { padding: 10px 12px; }
   & .payroll-pending-warning .ant-alert-message { font-size: var(--fs-14); line-height: 1.5; }
   & .payroll-pending-warning .ant-alert-description { margin-top: 4px; font-size: var(--fs-caption-1); }

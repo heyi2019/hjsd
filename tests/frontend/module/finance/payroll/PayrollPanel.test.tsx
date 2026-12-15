@@ -45,6 +45,60 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.period).mockResolvedValue({ start: "2026-10-16", end: "2026-11-15" });
   });
 
+  describe("手机工资", () => {
+    beforeEach(() => {
+      const media = window.matchMedia("");
+      vi.mocked(window.matchMedia).mockImplementation(query => ({
+        ...media, media: query, matches: query.includes("(max-width: 640px)"),
+      }));
+      vi.mocked(payrollApi.projects).mockResolvedValue([]);
+      vi.mocked(employeesApi.list).mockResolvedValue([]);
+    });
+
+    it("手机工资读取失败只提示重试，恢复后未登记员工只显示一条明细空态", async () => {
+      vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "员工甲", is_active: true }]);
+      vi.mocked(payrollApi.month).mockRejectedValueOnce(new Error("工资读取失败")).mockResolvedValue({
+        month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15",
+        summary: payrollSummary(), items: [], unidentified_pending_orders: [],
+      });
+      renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+      expect(await screen.findByText("工资读取失败")).toBeVisible();
+      expect(screen.queryByText("暂无数据")).toBeNull();
+      expect(screen.queryByRole("heading", { name: "工资项目" })).toBeNull();
+      expect(screen.getByRole("heading", { name: "工资发放", level: 2 }).closest(".ui-list-card--h5 > .ant-card-head")).toBeVisible();
+      expect(screen.getByRole("button", { name: "工资发放说明" })).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: "重试" }));
+      expect(await screen.findByText("未登记")).toBeVisible();
+      expect(screen.queryByText("工资读取失败")).toBeNull();
+      expect(screen.queryByRole("heading", { name: "工资项目" })).toBeNull();
+      expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
+      await userEvent.click(screen.getByRole("button", { name: "展开详情" }));
+      expect(screen.getByText("本期暂无工资明细")).toBeVisible();
+      expect(screen.queryByRole("heading", { name: /订单分润|奖金和扣款|发放记录/ })).toBeNull();
+    });
+
+    it("手机工资展开仅显示有记录的分组并保留待处理订单入口", async () => {
+      const row: PayrollRow = {
+        user_id: 1, user_name: "员工乙", profit: "0", bonus: "10", deduction: "0", carry: "0",
+        gross: "10", result: "10", payable: "10", next_carry: "0", paid: "0", remaining: "10",
+        status: "DRAFT", locked_at: null, orders: [], payments: [],
+        pending_orders: [{ order_id: 7, order_no: "HS0007", reason: "待调整" }],
+        items: [{ id: 31, name: "月奖", kind: "BONUS", amount: "10.00", note: null }],
+      };
+      vi.mocked(payrollApi.month).mockResolvedValue({
+        month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15",
+        summary: payrollSummary(row), items: [row], unidentified_pending_orders: [],
+      });
+      renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+      await userEvent.click(await screen.findByRole("button", { name: "展开详情" }));
+      expect(screen.getByRole("link", { name: "前往处理" })).toHaveAttribute("href", "#/business/ledger?allocation_order_id=7");
+      expect(screen.getByRole("heading", { name: "奖金和扣款" })).toBeVisible();
+      expect(screen.getByText(/月奖/)).toBeVisible();
+      expect(screen.queryByRole("heading", { name: /订单分润|发放记录/ })).toBeNull();
+      expect(screen.queryByText("本期暂无工资明细")).toBeNull();
+    });
+  });
+
   it("工资统计与发薪提醒使用后端当期结果，汇总损坏时阻止操作", async () => {
     const period = {
       month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15",

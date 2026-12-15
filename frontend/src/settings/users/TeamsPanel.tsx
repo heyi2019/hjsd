@@ -1,7 +1,6 @@
+import { useOrganizationCreateEditor } from "./useOrganizationCreateEditor";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useSession } from "@/shared/state/session";
-import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { ColumnsType } from "antd/es/table";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { Card, Form, Input } from "antd";
@@ -24,7 +23,9 @@ export function TeamsPanel() {
   const rows = loadedRows ?? [];
   const createInFlight = useRef(false);
   const [creating, setCreating] = useState(false);
-  const [editorOpen, setEditorOpen] = useState(false);
+  const { mobile, firstField, closeEditor, createButton, editorProps } = useOrganizationCreateEditor(
+    "新增团队", { loading, creating, unavailable: Boolean(error) },
+  );
   const submit = async (values: Record<string, string>) => {
     if (createInFlight.current || loading || error) return;
     createInFlight.current = true;
@@ -33,15 +34,13 @@ export function TeamsPanel() {
       await teamsApi.create(values);
       appMessage.success("团队已创建");
       form.resetFields();
-      setEditorOpen(false);
+      closeEditor();
       await reload();
     } catch (err) { appMessage.error(normalizeError(err).message); }
     finally { createInFlight.current = false; setCreating(false); }
   };
   const toggle = async (team: Team) => { try { await teamsApi.update(team.id, { is_active: !team.is_active }); appMessage.success(team.is_active ? "团队已停用" : "团队已启用"); await reload(); } catch (err) { appMessage.error(normalizeError(err).message); } };
   const { can } = useSession();
-  const mobile = useH5Viewport();
-  const { firstField, triggerId } = useInlineEditorFocus(mobile, editorOpen ? "create" : null, loading || creating);
   const { arrange } = useListViewColumns("TEAMS", !mobile);
   const columns: ColumnsType<Team> = [
     { title: "编码", dataIndex: "code" },
@@ -60,7 +59,7 @@ export function TeamsPanel() {
           {team.is_active ? "停用" : "启用"}
         </ConfirmButton> },
   ];
-  return <Card className="glass" title={<h3 className="ui-card-heading">已配置团队<HelpHint label="团队">维护人员所属团队及其状态。</HelpHint></h3>} extra={!editorOpen && <PermissionButton permission="user.manage" type="primary" disabled={loading || Boolean(error)} id={triggerId("create")} onClick={() => setEditorOpen(true)}>新增</PermissionButton>}>
+  return <Card className="glass" title={<h3 className="ui-card-heading">已配置团队<HelpHint label="团队">维护人员所属团队及其状态。</HelpHint></h3>} extra={createButton}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <DataTable<Team>
       h5Summary={["name", "is_active"]}
@@ -75,11 +74,11 @@ export function TeamsPanel() {
       loading={loading}
       columns={arrange(columns.filter(column => column.key !== "actions" || mobile || can("user.manage")))}
     />
-    <div hidden={!editorOpen}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
-      <Form.Item name="name" label={mobile ? undefined : "团队名称"} rules={[{ required: true, message: "请输入团队名称" }]}><Input ref={firstField} aria-label="团队名称" placeholder="团队名称" /></Form.Item>
-      <Form.Item name="description" label={mobile ? undefined : "团队说明"}><Input aria-label="团队说明" placeholder="说明（可选）" /></Form.Item>
+    <div {...editorProps}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
+      <Form.Item name="name" label="团队名称" rules={[{ required: true, message: "请输入团队名称" }]}><Input ref={firstField} aria-label="团队名称" placeholder="团队名称" /></Form.Item>
+      <Form.Item name="description" label="团队说明"><Input aria-label="团队说明" placeholder="说明（可选）" /></Form.Item>
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || Boolean(error) || creating}>保存</PermissionButton>
-      <PermissionButton permission="user.manage" disabled={creating} onClick={() => { setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton>
+      <PermissionButton permission="user.manage" disabled={creating} onClick={() => { closeEditor(); form.resetFields(); }}>取消</PermissionButton>
     </BusinessRegistrationForm></div>
   </Card>;
 }

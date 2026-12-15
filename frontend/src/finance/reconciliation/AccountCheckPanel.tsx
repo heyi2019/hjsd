@@ -9,6 +9,7 @@ import type { AccountCheckResult } from "../../shared/api/types/finance";
 import { isDecimalString } from "../../shared/lib/money";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { ErrorBanner, HelpHint, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 
 const fields = [
   ["opening", "期初余额"], ["inflow", "流入"], ["outflow", "流出"],
@@ -43,13 +44,8 @@ export function AccountCheckPanel({ active }: { active: boolean }) {
   useEffect(() => { if (active) void reload(); }, [active, reload]);
   const loading = !active || (!data && !error);
   const period = active && data && `${data.start} 至 ${data.as_of}`;
-  const heading = <div className="account-check__heading">
-    <h2 className="ui-card-heading" aria-label="账户自动核对">账户自动核对<HelpHint label="账户自动核对">{explanation}</HelpHint></h2>
-    {period && <span>{period}</span>}
-  </div>;
-  return <Card className={mobile ? "account-check-panel" : "account-check-panel glass"}
-    title={mobile ? "账户自动核对" : heading} size="small"
-    extra={<PermissionButton permission="finance.read" icon={mobile ? undefined : <ReloadOutlined aria-hidden />} loading={loading} onClick={reload}>重新核对</PermissionButton>}>
+  const check = <PermissionButton permission="finance.read" icon={mobile ? undefined : <ReloadOutlined aria-hidden />} loading={loading} onClick={reload}>重新核对</PermissionButton>;
+  const content = <>
     <ErrorBanner error={error} />
     {!mobile && loading && <Skeleton active title={false} paragraph={{ rows: 3 }} />}
     {active && data && <Flex vertical gap={mobile ? "small" : 0}>
@@ -74,5 +70,13 @@ export function AccountCheckPanel({ active }: { active: boolean }) {
         }))} />
       </>}
     </Flex>}
-  </Card>;
+  </>;
+  if (mobile) return <ListPanelCard className="account-check-panel" title="账户自动核对" showH5Title createAction={check}>
+    {content}
+  </ListPanelCard>;
+  const heading = <div className="account-check__heading">
+    <h2 className="ui-card-heading" aria-label="账户自动核对">账户自动核对<HelpHint label="账户自动核对">{explanation}</HelpHint></h2>
+    {period && <span>{period}</span>}
+  </div>;
+  return <Card className="account-check-panel glass" title={heading} size="small" extra={check}>{content}</Card>;
 }

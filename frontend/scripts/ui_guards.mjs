@@ -92,14 +92,8 @@ const READ_ONLY_BUTTONS = new Map([
           list.setInventoryStatusFilter("all"); list.setInventoryOperatorIds([]); list.setSaleOperatorIds([]); list.setMineOrders(false); setPage(1);
         }}>清空订单筛选条件</Button>`,
   ]],
-  ["src/customers/counterparty/CounterpartyPanel.tsx", [
-    '<Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); setStatusFilter(undefined); setCreatorFilter([]); onClearCreatedPeriod?.(); setPage(1); }}>清空合作方筛选条件</Button>',
-  ]],
-  ["src/customers/leads/CustomerLeadPanel.tsx", [
-    '<Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); onClearCreatedPeriod?.(); setPage(1); }}>清空需求筛选条件</Button>',
-  ]],
-  ["src/customers/profiles/CustomerPanel.tsx", [
-    '<Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); setStatusFilter(undefined); setCreatorFilter([]); onClearOrderFilter?.(); onClearCreatedPeriod?.(); setPage(1); }}>清空客户筛选条件</Button>',
+  ["src/customers/shared/CustomerListEmpty.tsx", [
+    '<Button type="link" onClick={onClear}>清空{subject}筛选条件</Button>',
   ]],
   ["src/operations/reports/shared.tsx", [
     '<Button type="link" onClick={range.showAll}>查看全部时间</Button>',

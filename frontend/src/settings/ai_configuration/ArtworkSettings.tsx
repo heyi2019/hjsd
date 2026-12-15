@@ -1,3 +1,4 @@
+import { AiModelRow } from "./AiModelRow";
 import { OpenAINetworkSettings } from "./OpenAINetworkSettings";
 import { isAxiosError } from "axios";
 import { DataTable, HelpHint, PermissionButton, Select } from "@/shared/ui";
@@ -110,22 +111,20 @@ function Configuration({ onChanged, deepseekModel }: ModelSettingsProps) {
     });
   }
   return <div className="ui-stack">
-    {settings?.models?.map(item => <div className="ai-model-row" key={item.id}>
-      <strong>{settings.providers[item.endpoint]}</strong>
-      <span>{item.model}{item.image_model && " · 背景 " + item.image_model}
-        {item.device_id && " · " + devices.find(device => device.id === item.device_id)?.name}</span>
-      <span>{!item.enabled ? "已停用" : item.id === settings.default_id ? "作图与描述默认" : "已配置"}</span>
-      <Space wrap>
-        <PermissionButton permission="artwork.configure" id={triggerId(modelKey(item))} disabled={pending || !!editing || !item.enabled}
-          onClick={() => { setEditing(item); setMode(item.mode); setMessage(""); }}>编辑</PermissionButton>
-        <PermissionButton permission="artwork.configure" disabled={pending || !!editing || !item.enabled}
-          loading={pending && testing === item.id} onClick={() => update("tests", {}, item)}>测试连接</PermissionButton>
-        <HelpHint label={item.model + " 测试连接"}>测试连接会调用所选模型，可能产生费用。</HelpHint>
-        {item.id !== settings.default_id && <PermissionButton permission="artwork.configure"
-          loading={pending && changing === item.id} disabled={pending || !!editing}
-          onClick={() => toggleModel(item)}>{item.enabled ? "停用" : "恢复"}</PermissionButton>}
-      </Space>
-    </div>)}
+    {settings?.models?.map(item => <AiModelRow key={item.id} mobile={mobile}
+      provider={settings.providers[item.endpoint]}
+      model={<>{item.model}{item.image_model && " · 背景 " + item.image_model}
+        {item.device_id && " · " + devices.find(device => device.id === item.device_id)?.name}</>}
+      status={!item.enabled ? "已停用" : item.id === settings.default_id ? "作图与描述默认" : "已配置"}
+      edit={<PermissionButton permission="artwork.configure" id={triggerId(modelKey(item))} disabled={pending || !!editing || !item.enabled}
+        onClick={() => { setEditing(item); setMode(item.mode); setMessage(""); }}>编辑</PermissionButton>}
+      test={<PermissionButton permission="artwork.configure" disabled={pending || !!editing || !item.enabled}
+        loading={pending && testing === item.id} onClick={() => update("tests", {}, item)}>测试连接</PermissionButton>}
+      help={<HelpHint label={item.model + " 测试连接"}>测试连接会调用所选模型，可能产生费用。</HelpHint>}
+      toggle={item.id !== settings.default_id && <PermissionButton permission="artwork.configure"
+        loading={pending && changing === item.id} disabled={pending || !!editing}
+        onClick={() => toggleModel(item)}>{item.enabled ? "停用" : "恢复"}</PermissionButton>}
+    />)}
     {message && <Alert message={[settings?.models?.find(item => item.id === testing)?.model, message].filter(Boolean).join(" · ")} />}
     {!editing && <Space wrap>
       <PermissionButton permission="artwork.configure" id={triggerId("create")} disabled={!settings || pending}

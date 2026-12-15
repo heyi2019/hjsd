@@ -8,10 +8,11 @@ import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
+import { CustomerListEmpty } from "../shared/CustomerListEmpty";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
-import { Button, Checkbox, Form, Input, Space } from "antd";
+import { Checkbox, Form, Input, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Lead } from "../../shared/api/types/customers";
@@ -99,6 +100,15 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       <PermissionButton permission="customer.create" type="primary" htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
     </CompactActions>
   );
+  const emptyText = <CustomerListEmpty subject="需求" unavailable={Boolean(error)}
+    filtered={Boolean(keyword.trim() || createdPeriod)}
+    onClear={!createdPeriod || onClearCreatedPeriod ? () => {
+      setSearchInput("");
+      setKeyword("");
+      onClearCreatedPeriod?.();
+      setPage(1);
+    } : undefined}
+  />;
   const visible = arrangeColumns(columns);
   const h5Columns = new Set(visible.map(columnKey));
   const desktopColumns: typeof columns = [];
@@ -144,7 +154,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     >
       {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => h5Columns.has("customer_display_name") ? row.customer_display_name || String(row.customer_id) : "需求详情"} number={(row) => h5Columns.has("lead_no") ? row.lead_no : ""}
         statusSet="LEAD_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.order_profit} profitLabel="订单利润" loading={loading}
-        emptyText={error ? "客户需求数据不可用，请点击重新加载" : "暂无客户需求"} page={page} pageSize={pageSize} total={error ? 0 : total}
+        emptyText={emptyText} page={page} pageSize={pageSize} total={error ? 0 : total}
         onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onReload={() => load()} onOpen={(row) => openH5(`/customers/leads/${row.id}`)} /> : (
       <DataTable<Lead>
         h5Summary={["customer_display_name", "status", "lead_no", "budget", "list_profit", "actions"]}
@@ -155,10 +165,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         pageSize={pageSize}
         total={error ? 0 : total}
         controlledPaging
-        emptyText={error ? "客户需求数据不可用，请点击重新加载" : keyword.trim() || createdPeriod ? <div>
-          <div>没有符合条件的客户需求，请调整筛选条件</div>
-          {(!createdPeriod || onClearCreatedPeriod) && <Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); onClearCreatedPeriod?.(); setPage(1); }}>清空需求筛选条件</Button>}
-        </div> : "暂无客户需求"}
+        emptyText={emptyText}
         pagination={error ? false : undefined}
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
       />

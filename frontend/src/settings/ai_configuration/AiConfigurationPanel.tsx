@@ -1,3 +1,4 @@
+import { AiModelRow } from "./AiModelRow";
 import { Alert, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -25,7 +26,8 @@ export function AiConfigurationPanel({ onSaved }: { onSaved?: (model: string) =>
   const [connectionHint, setConnectionHint] = useState("");
   const session = useRequestSession("ai-configuration");
   const editor = useRef<HTMLDivElement>(null);
-  const { triggerId } = useInlineEditorFocus(useH5Viewport(), editing ? "deepseek" : null,
+  const mobile = useH5Viewport();
+  const { triggerId } = useInlineEditorFocus(mobile, editing ? "deepseek" : null,
     loading || write.pending || connection.pending, editor);
   useEffect(() => {
     if (data) {
@@ -67,6 +69,9 @@ export function AiConfigurationPanel({ onSaved }: { onSaved?: (model: string) =>
     });
   };
 
+  const testButton = <PermissionButton permission="option-set.manage" htmlType="button" disabled={write.pending || loading || !!error}
+    loading={connection.pending} onClick={() => void testConnection()}>测试连接</PermissionButton>;
+  const testHelp = <HelpHint label="测试连接">测试使用已保存的密钥和模型，发送少量内容，可能产生少量费用。</HelpHint>;
   return <div className="ui-stack">
       <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
       <ErrorBanner error={write.error} />
@@ -74,15 +79,10 @@ export function AiConfigurationPanel({ onSaved }: { onSaved?: (model: string) =>
       {connectionHint && <Alert type="warning" showIcon message={connectionHint} />}
       {connectionMessage && <Alert type="success" showIcon message={connectionMessage} />}
       {saved && <>
-        <div className="ai-model-row">
-          <strong>DeepSeek</strong>
-          <span>{saved.model}</span>
-          <span>{saved.has_api_key ? "已配置 API Key" : "未配置 API Key"}<HelpHint label="API Key">密钥保存后不会显示；更换密钥时请重新输入。</HelpHint></span>
-          <Space wrap>
-            <PermissionButton permission="option-set.manage" id={triggerId("deepseek")} disabled={editing || loading || !!error || connection.pending} onClick={() => setEditing(true)}>编辑</PermissionButton>
-        <span><PermissionButton permission="option-set.manage" htmlType="button" disabled={write.pending || loading || !!error} loading={connection.pending} onClick={() => void testConnection()}>测试连接</PermissionButton><HelpHint label="测试连接">测试使用已保存的密钥和模型，发送少量内容，可能产生少量费用。</HelpHint></span>
-          </Space>
-        </div>
+        <AiModelRow mobile={mobile} provider="DeepSeek" model={saved.model}
+          status={<>{saved.has_api_key ? "已配置 API Key" : "未配置 API Key"}<HelpHint label="API Key">密钥保存后不会显示；更换密钥时请重新输入。</HelpHint></>}
+          edit={<PermissionButton permission="option-set.manage" id={triggerId("deepseek")} disabled={editing || loading || !!error || connection.pending} onClick={() => setEditing(true)}>编辑</PermissionButton>}
+          test={testButton} help={testHelp} />
         {!MODEL_OPTIONS.includes(saved.model) && <Alert type="warning" showIcon message={`已保存的旧模型：${saved.model}，请选择可用模型后保存。`} />}
         <div ref={editor} hidden={!editing}>
         <Form className="ai-configuration-panel__form" form={form} layout="horizontal" onFinish={save} disabled={!editing || loading || !!error || write.pending || connection.pending}>

@@ -32,14 +32,6 @@
   & .business-action-modal__content > .ant-alert { margin-block-end: var(--space-4); }
 }
 
-@media (max-width: 640px) {
-  .payroll-panel .payroll-toolbar { width: 100%; }
-  .payroll-panel .payroll-detail > div { margin-bottom: 8px; overflow-wrap: anywhere; }
-}
-
-/* 标题与工具栏分离，保留可识别的页面层级。 */
-.payroll-panel .payroll-panel__title { margin-bottom: var(--space-3); }
-
 /* 展开行按自身宽度排版，避免长备注或金额撑宽工资主表。 */
 .payroll-detail--desktop {
   position: sticky;
@@ -102,7 +94,8 @@
   }
 }
 
-@media (min-width: 641px) {
+/* 横屏手机也可能宽于 640px，仅桌面使用独立工资面板。 */
+:where(.finance-desktop) {
   .payroll-panel {
     padding: 20px;
     border: 1px solid var(--color-border);
@@ -129,11 +122,10 @@
   .payroll-panel .payroll-project > span { margin-inline-end: auto; overflow-wrap: anywhere; }
   .payroll-panel .payroll-project > button { flex: none; }
   .payroll-panel .payroll-period { color: var(--color-text-secondary); font-size: var(--fs-14); }
-  .page-content--desktop .payroll-panel > .ant-alert { margin-bottom: var(--space-4); }
+  .payroll-panel > .ant-alert { margin-bottom: var(--space-4); }
   .payroll-panel .payroll-pending-warning { padding: 12px 16px; }
   .payroll-panel .payroll-pending-warning .ant-alert-description { margin-top: 4px; }
   .payroll-panel .payroll-pending-warning summary { color: var(--color-primary-text); cursor: pointer; }
-  .payroll-panel .payroll-totals { display: flex; gap: 32px !important; padding-block: 16px; }
   .payroll-panel .payroll-projects {
     margin-top: 20px;
     padding: 16px;

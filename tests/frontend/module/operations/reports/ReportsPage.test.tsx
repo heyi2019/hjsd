@@ -261,6 +261,26 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryAllByText(/159\.75/)).toHaveLength(0);
   });
   it.each([
+    ["月度损益", MonthlyPnl],
+    ["订单利润", OrderProfit],
+    ["分润对账", Commission],
+  ] as const)("手机%s切换时序不增加筛选条件数", async (_label, Component) => {
+    const media = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    renderLight(<Component range={{ params: {}, picker: null }} />, { user: "admin" });
+    const filters = screen.getByRole("button", { name: "筛选" });
+    await ui.click(filters);
+    const oldest = screen.getByRole("button", { name: "最旧在前" });
+    await ui.click(oldest);
+    expect(oldest).toHaveAttribute("aria-pressed", "true");
+    await ui.click(filters);
+    expect(filters).toHaveAttribute("aria-expanded", "false");
+    expect(filters).toHaveAccessibleName("筛选");
+  });
+
+  it.each([
     ["月度损益", MonthlyPnl, "monthly-pnl"],
     ["订单利润", OrderProfit, "order-profit"],
     ["分润对账", Commission, "commission"],

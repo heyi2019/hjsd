@@ -6,6 +6,7 @@ import { partyDetailPath } from "../../shared/lib/partyNavigation";
 
 import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
+import { CustomerListEmpty } from "../shared/CustomerListEmpty";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
@@ -22,7 +23,6 @@ import { useCustomerList } from "./useCustomerList";
 import { useSession } from "../../shared/state/session";
 import type { ReactNode } from "react";
 import { ToolbarMultiSelect } from "../../shared/ui/ToolbarMultiSelect";
-import { Button } from "antd";
 
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, onClearCreatedPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode }) {
   const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("profiles");
@@ -45,6 +45,19 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   const initialLoading = rows === null && !error && (active || waitingForPeriod);
   const tableLoading = loading || initialLoading;
   const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
+  const activeFilterCount = [createdPeriod, orderFilter, statusFilter, creatorFilter.length].filter(Boolean).length;
+  const emptyText = <CustomerListEmpty subject="客户" unavailable={Boolean(error) || rows === null}
+    filtered={Boolean(keyword.trim() || activeFilterCount)}
+    onClear={(!createdPeriod || onClearCreatedPeriod) && (!orderFilter || onClearOrderFilter) ? () => {
+      setSearchInput("");
+      setKeyword("");
+      setStatusFilter(undefined);
+      setCreatorFilter([]);
+      onClearOrderFilter?.();
+      onClearCreatedPeriod?.();
+      setPage(1);
+    } : undefined}
+  />;
   const stats = (
     <StatRow illustrations={[["team", "blue"], ["calendar", "orange"], ["user", "green"]]}
       items={[
@@ -61,7 +74,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         title={mobile ? "客户档案" : "客户列表"}
         titleExtra={!mobile && rows && !error ? <span className="profile-count">共 {total} 条</span> : null}
         filterClassName="customer-list-filters"
-        activeFilterCount={[createdPeriod, orderFilter, statusFilter, creatorFilter.length].filter(Boolean).length}
+        activeFilterCount={activeFilterCount}
         createAction={
           <PermissionButton icon={mobile ? undefined : <PlusOutlined aria-hidden />} permission="customer.create" type="primary" disabled={Boolean(error) || rows === null} onClick={() => { clearActionError(); setCreateOpen(true); }}>
             {mobile ? "新建" : "新建客户"}
@@ -127,7 +140,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
       >
         {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "客户详情"} number={(row) => h5Columns.has("customer_no") ? row.customer_no : ""}
           statusSet="CUSTOMER_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
-          loading={tableLoading} emptyText={error ? "客户数据不可用，请点击重新加载" : "暂无客户档案"}
+          loading={tableLoading} emptyText={emptyText}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
           onReload={() => load()}
           onOpen={(row) => openH5(partyDetailPath("customer", row.id, true))} /> : (
@@ -143,10 +156,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           controlledPaging
           className="customer-table"
 
-          emptyText={error || rows === null ? "客户数据不可用，请点击重新加载" : keyword.trim() || statusFilter || creatorFilter.length || createdPeriod || orderFilter ? <div>
-            <div>没有符合条件的客户档案，请调整筛选条件</div>
-            {(!createdPeriod || onClearCreatedPeriod) && (!orderFilter || onClearOrderFilter) && <Button type="link" onClick={() => { setSearchInput(""); setKeyword(""); setStatusFilter(undefined); setCreatorFilter([]); onClearOrderFilter?.(); onClearCreatedPeriod?.(); setPage(1); }}>清空客户筛选条件</Button>}
-          </div> : "暂无客户档案"}
+          emptyText={emptyText}
           onPageChange={(nextPage, nextSize) => {
             setPage(nextPage);
             setPageSize(nextSize);

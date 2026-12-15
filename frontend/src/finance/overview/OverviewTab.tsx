@@ -2,9 +2,10 @@ import { H5FundsPie } from "@h5/finance/H5FundsPie";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { MetricBars, MetricRing } from "../../shared/ui/MetricCharts";
 /** 资金账户总览 Tab：各资金池余额与收支汇总。 */
-import { Card, Flex } from "antd";
+import { Flex } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DataTable, HelpHint, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
+import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { POOL_STATUS_LABEL } from "../../shared/lib/labels";
@@ -97,10 +98,8 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
       <FundsComposition overview={overview} />
       <MetricBars title="各账户可用余额" items={(overview.items ?? []).map(item => ({ label: item.pool_name, value: item.available }))} />
     </div>}
-    <Card
-      className="glass"
-      title={<h2 className="ui-card-heading">总览</h2>}
-      extra={
+    <ListPanelCard title="总览" showH5Title
+      createAction={
         <PermissionButton permission="finance.transfer" type="primary" disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
           划转
         </PermissionButton>
@@ -127,6 +126,6 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
         loading={fundsLoading}
         onPageChange={() => undefined}
       />
-    </Card>
+    </ListPanelCard>
   </>;
 }

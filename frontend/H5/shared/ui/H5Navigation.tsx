@@ -1,3 +1,4 @@
+import { TopbarBrand } from "@/shared/ui/TopbarBrand";
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { createContext, useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -24,15 +25,36 @@ type PageHeaderProps = {
   action?: ReactNode;
 };
 
+type HeadingProps = {
+  title: string;
+  titleId?: string;
+  parentLabel: string;
+  onBack: () => void;
+};
+
+function H5PageHeading({ title, titleId, parentLabel, onBack }: HeadingProps) {
+  return <>
+    <button type="button" className="h5-drilldown-page__back" aria-label={`返回${parentLabel}`} onClick={onBack}>
+      <LeftOutlined aria-hidden />
+    </button>
+    <h2 id={titleId} className="ui-page-header__title">{title}</h2>
+  </>;
+}
+
+/** 全屏抽屉盖住应用顶栏，返回按钮和标题需留在对话框的焦点范围内。 */
+export function H5DrawerHeader(props: HeadingProps) {
+  return <header className="topbar view-head">
+    <div className="topbar__page"><H5PageHeading {...props} /></div>
+    <div className="topbar__title" aria-hidden="true">
+      <TopbarBrand />
+    </div>
+  </header>;
+}
+
 export function H5PageHeader({ title, parent, parentLabel, action }: PageHeaderProps) {
   const topbar = useContext(H5TopbarContext);
   const back = useH5Back(parent);
-  const heading = <>
-    <button type="button" className="h5-drilldown-page__back" aria-label={`返回${parentLabel}`} onClick={back}>
-      <LeftOutlined aria-hidden />
-    </button>
-    <h2 className="ui-page-header__title">{title}</h2>
-  </>;
+  const heading = <H5PageHeading title={title} parentLabel={parentLabel} onBack={back} />;
   // 桌面直链与独立页面仍保留页内导航。详情操作始终跟随正文和权限状态。
   if (!topbar) return <header className="h5-drilldown-page__header">{heading}{action}</header>;
   return <>

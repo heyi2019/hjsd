@@ -61,6 +61,7 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     const name = await within(panel).findByText("经营主池");
+    expect(within(panel).getByRole("heading", { level: 2, name: "总览" }).closest(".ui-list-card--h5 > .ant-card-head")).toBeVisible();
     expect(within(panel).getByRole("img", { name: /^资金构成，/ })).toBeVisible();
     expect(within(panel).getByText("分期资金占用", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("0.00");
     const record = name.closest(".h5-record") as HTMLElement;
@@ -268,6 +269,9 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "viewer" });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     const row = (await screen.findByText("历史对账账户")).closest("tr") as HTMLElement;
+    for (const name of ["账户自动核对", "资金对账"]) {
+      expect(screen.getByRole("heading", { level: 2, name }).closest(".ui-list-card--h5 > .ant-card-head")).toBeVisible();
+    }
     await ui.click(within(row).getByRole("button", { name: "更多字段" }));
     expect(within(row).queryByText("操作")).not.toBeInTheDocument();
     const collapse = within(row).getByRole("button", { name: "收起字段" });

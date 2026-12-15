@@ -1,9 +1,10 @@
-# ERP UI 设计规范 V2.11
+# ERP UI 设计规范 V2.12
 
 ## 版本记录
 
 | 版本 | 日期 | 变更说明 |
 | --- | --- | --- |
+| V2.12 | 2026-12-16 | 统一 H5 合约详情返回热区、筛选计数、空列表和加载失败提示 |
 | V2.11 | 2026-12-16 | H5 折叠详情默认收起，统一展开箭头和交互 |
 | V2.10 | 2026-12-16 | 统一 H5 二级页顶栏的透明返回箭头、标题、时段背景和透明商标 |
 | V2.9 | 2026-12-16 | H5 主导航改为固定磨砂通栏，覆盖两侧和底部安全区。放大工作台图标，统一分层图标与按压反馈 |
@@ -90,9 +91,10 @@
 **实现与检查**
 
 - 桌面和手机共用页面权限，显示顺序分别由 [navigation.ts](../frontend/src/app/navigation.ts) 的 `desktopNavigation` 和 `mobileNavigation` 维护，显隐由 [AppShell](../frontend/src/app/AppShell.tsx) 控制。外壳和安全区在 [responsive.css](../frontend/src/shared/styles/responsive.css)。底栏复用 [H5NavIcon](../frontend/H5/shared/ui/H5NavIcon.tsx) 和 [H5Shell.css](../frontend/H5/shared/ui/H5Shell.css)，上沿沿用当前时段的天色，向下过渡到实底。按压仅缩放图标，系统开启减弱动效时停用缩放。
-- 优先复用 [共享 H5 组件](../frontend/H5/shared/ui/) 中的 `H5PageHeader`、`H5BackButton`、`useH5ListNavigation`、`H5TableRecord`、`H5PullToRefresh` 和统计卡样式。业务表单共用 `BusinessActionModal` 的 `h5Card`、`h5FooterAction` 与 `useH5ModalViewport`，两端共享接口和写入逻辑。
+- 优先复用 [共享 H5 组件](../frontend/H5/shared/ui/) 中的 `H5PageHeader`、`H5DrawerHeader`、`useH5ListNavigation`、`H5TableRecord`、`H5PullToRefresh` 和统计卡样式。业务表单共用 `BusinessActionModal` 的 `h5Card`、`h5FooterAction` 与 `useH5ModalViewport`，两端共享接口和写入逻辑。
 - **行内操作**统一使用 [DataTable](../frontend/src/shared/ui/DataTable.tsx) 的 `key="actions"` 操作列，已有标题为「操作」的列也能识别。多个按钮放在同一个 Ant Design `Space` 中，每个操作作为直接子项，沿用权限组件、禁用条件和危险操作确认。卡片与横滚表格自动应用 [H5TableRecord.css](../frontend/H5/shared/ui/H5TableRecord.css)，业务页无需导入或复制样式。独立记录没有表格时，在行内操作组上标记 `h5-inline-actions`，仅包含本条记录的操作，避免包住工具栏或表单。
-- 行内按钮单行高 24px，字号 12px，圆角 6px。可操作用浅蓝底蓝字，危险操作用浅红底红字，禁用和加载优先显示灰色。长文案允许换行增高。顶部工具栏、弹窗提交和详情返回仍为 36px，导航链接和展开控件沿用自身样式。
+- 行内按钮单行高 24px，字号 12px，圆角 6px。可操作用浅蓝底蓝字，危险操作用浅红底红字，禁用和加载优先显示灰色。长文案允许换行增高。顶部工具栏、弹窗提交仍为 36px。二级页与全屏合约详情共用 44×44px 的返回热区，避开设备安全区。
+- 筛选数量只统计限制结果范围的条件，切换时序不增加计数。区分无记录、筛选无匹配和加载失败。客户中心三页共用 [CustomerListEmpty](../frontend/src/customers/shared/CustomerListEmpty.tsx)，筛选无匹配时提供清空入口。加载失败时显示错误和重试，避免同时提示无记录。
 - 1～3 项纵排。4 项及以上的卡片侧栏操作移到摘要下方，4 项排成 2＋2，5 项排成 3＋2，6 项排成 3＋3。业务页可按字段设置列宽、对齐和展开位置。新增列表需核对权限过滤后的数量、长文本、展开收起与窄屏触控。
 - `h5-row-actions` 检查 H5 页面 CSS 中针对行内操作按钮和按钮组的重复样式，包括嵌套选择器。尺寸、颜色和分行规则在共享层维护。
 - `npm run guard`、`check`、`build` 均执行 [H5 守卫](../frontend/scripts/h5_ui_guard.mjs)。`h5-viewport` 检查导航媒体条件，`h5-layout` 检查底栏定位、安全区、横排等宽和禁止通过 CSS 改变入口顺序和两处默认双列声明。`h5-font-size`、`h5-font-token`、`h5-desktop-token` 分别阻断手机独立 CSS 的像素字号、错误字体简写和对 PC 专属变量的依赖。组件测试核对管理员和员工的实际入口顺序，真实布局和交互按 §8 验证。

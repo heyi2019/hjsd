@@ -9,6 +9,7 @@ import { columnKey } from "@/shared/lib/listColumns";
 import { money } from "@/shared/lib/format";
 import { useSession } from "@/shared/state/session";
 import { RecordFields, fieldsOf } from "@h5/shared/ui/H5TableRecord";
+import { H5DrawerHeader } from "@h5/shared/ui/H5Navigation";
 import { H5PullToRefresh, H5RetryButton } from "@h5/shared/ui/H5PullToRefresh";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import "./H5Contracts.css";
@@ -22,6 +23,7 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
 }) {
   const { can } = useSession();
   const summaryId = useId();
+  const titleId = useId();
   const location = useLocation();
   const navigate = useNavigate();
   const selectedId = typeof location.state?.h5ContractId === "number" ? location.state.h5ContractId : null;
@@ -59,7 +61,8 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
     </H5PullToRefresh>
     {!error && total > 0 && <Pagination size="small" className="orders-h5-list__paging" current={page}
       pageSize={pageSize} total={total} showLessItems showSizeChanger onChange={onPageChange} />}
-    <Drawer title="合约详情" closable={{ "aria-label": "返回分期与回款", closeIcon: <span>‹ 分期与回款</span> }} open={selectedId !== null} onClose={close} width="100%" zIndex={950}
+    <Drawer title={<H5DrawerHeader title="合约详情" titleId={titleId} parentLabel="分期与回款" onBack={close} />}
+      aria-labelledby={titleId} closable={false} open={selectedId !== null} onClose={close} width="100%" zIndex={950}
       rootClassName="h5-contract-drawer" destroyOnHidden>
       {!details && <div className="h5-contract-card" role="status">
         {loading ? "正在加载合约详情" : error ? <>

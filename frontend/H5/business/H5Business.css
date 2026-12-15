@@ -224,11 +224,18 @@
     white-space: normal;
   }
   .contract-h5-row > .anticon { position: relative; }
-  .h5-contract-drawer .ant-drawer-header {
-    background: var(--color-antd-bg-container) !important;
-    border-bottom-color: var(--h5-line) !important;
+  .h5-contract-drawer.ant-drawer {
+    & .ant-drawer-content { border: 0 !important; }
+    & .ant-drawer-header { padding: 0; border-bottom: 0; }
+    & .ant-drawer-title { min-width: 0; }
+    & .topbar, & .ant-drawer-body {
+      padding-inline: calc(var(--space-3) + env(safe-area-inset-left)) calc(var(--space-3) + env(safe-area-inset-right));
+    }
+    & .ant-drawer-body {
+      padding-block: var(--space-3) max(var(--space-3), env(safe-area-inset-bottom));
+      background: var(--color-bg);
+    }
   }
-  .h5-contract-drawer .ant-drawer-body { padding: var(--space-3); background: var(--color-bg); }
   .h5-contract-card, .h5-contract-drawer .installment-detail-stack {
     margin-bottom: var(--space-3);
     padding: var(--space-3);
@@ -240,17 +247,6 @@
   .h5-contract-card h3 { margin: 0 0 var(--space-2); font: var(--font-card-title); }
   .h5-contract-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
   .h5-contract-buttons .ant-btn { width: 100%; height: auto; min-height: var(--ui-control-height); white-space: normal; }
-  .h5-contract-drawer .ant-drawer-close {
-    width: auto;
-    min-width: var(--ui-control-height);
-    min-height: var(--ui-control-height);
-    padding-inline: var(--space-2);
-    background: var(--h5-accent-soft);
-    color: var(--color-primary-text);
-    border-radius: var(--radius-sm);
-    white-space: nowrap;
-    font-size: var(--fs-footnote);
-  }
 }
 
 .h5-business .inventory-type-filter {

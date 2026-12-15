@@ -57,7 +57,18 @@ api.interceptors.request.use((config) => {
 const { clearApiCache } = installGetCache(api, API_BASE, ACCESS_TOKEN_KEY, currentDevUser);
 export { clearApiCache };
 
-export type SessionUser = { id: number; username: string; role: string; role_name?: string | null; display_name: string; permissions?: string[] | null; team_ids?: number[]; owner_scope?: "SELF" | "TEAM" | "ALL"; must_change_password?: boolean };
+export type SessionUser = {
+  id: number;
+  username: string;
+  employee_code?: string | null;
+  role: string;
+  role_name?: string | null;
+  display_name: string;
+  permissions?: string[] | null;
+  team_ids?: number[];
+  owner_scope?: "SELF" | "TEAM" | "ALL";
+  must_change_password?: boolean;
+};
 
 /** 防止断网等待期间退出或切换账号后，继续核对上一会话的提交。 */
 export function captureApiSession() {

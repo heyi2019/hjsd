@@ -9,8 +9,9 @@ import { navigation } from "@/app/navigation";
 import h5Version from "@h5/VERSION?raw";
 
 function ProfileHome() {
-  const { can, displayName, username, role, roleName } = useSession();
-  const name = displayName?.trim() || username;
+  const { can, displayName, username, employeeCode, role, roleName } = useSession();
+  const fullName = displayName?.trim() || username;
+  const name = /^1[3-9]\d{9}$/.test(fullName) ? "员工" : fullName;
   const roleLabel = roleName ?? DEV_ROLES.find((item) => item.value === role)?.label ?? "未设置角色";
   const shortcuts = navigation.filter((entry) =>
     (entry.key === "operations" || entry.key === "settings") && (!entry.requiredPermission || can(entry.requiredPermission)),
@@ -18,10 +19,13 @@ function ProfileHome() {
   return (
     <section className="ui-stack h5-drilldown-page h5-profile h5-profile--home" aria-label="我的">
       <div className="h5-profile__identity" aria-label="个人名片">
-        <span className="h5-profile__avatar" aria-hidden="true">{Array.from(name)[0]}</span>
+        <span className="h5-profile__avatar" aria-hidden="true">{Array.from(name).pop()}</span>
         <div className="h5-profile__identity-text">
-          <strong>{name}</strong>
-          <span>{username} · {roleLabel}</span>
+          <div className="h5-profile__name">
+            <strong>{name}</strong>
+            <span className="h5-profile__role">{roleLabel}</span>
+          </div>
+          {employeeCode && <span className="h5-profile__employee-code">{employeeCode}</span>}
         </div>
       </div>
       <H5Menu label="个人与业务入口">
@@ -29,11 +33,8 @@ function ProfileHome() {
         {shortcuts.map(entry => <H5NavLink key={entry.key} code={entry.key} to={`/${entry.key}`}>
           {entry.label}
         </H5NavLink>)}
-        <div className="h5-profile__signout">
-          <H5MenuIcon code="logout" />
-          <LogoutButton className="profile-page__logout" />
-        </div>
       </H5Menu>
+      <LogoutButton className="profile-page__logout" icon={<H5MenuIcon code="logout" />} />
       <footer className="h5-profile__footer" aria-label="版本与开发团队">V{h5Version.trim()} @宜游轩技术团队</footer>
     </section>
   );

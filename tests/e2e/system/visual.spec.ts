@@ -958,7 +958,7 @@ test.describe("UI visual baseline", () => {
       const appSurface = page.locator(".app-shell");
       const pageGradient = (element: Element) => getComputedStyle(element).backgroundImage;
       const lightGradient = await appSurface.evaluate(pageGradient);
-      expect(lightGradient).toMatch(/^linear-gradient\(/);
+      expect(lightGradient.startsWith("linear-gradient(")).toBe(true);
       await expect(drawerSurface).toHaveCSS("background-image", lightGradient);
       await expect(drawer.locator(".ant-drawer-body")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       const back = drawer.getByRole("button", { name: "返回分期与回款" });
@@ -1069,7 +1069,7 @@ test.describe("UI visual baseline", () => {
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await contract.tap();
       const darkGradient = await appSurface.evaluate(pageGradient);
-      expect(darkGradient).toMatch(/^linear-gradient\(/);
+      expect(darkGradient.startsWith("linear-gradient(")).toBe(true);
       expect(darkGradient).not.toBe(lightGradient);
       await expect(drawerSurface).toHaveCSS("background-image", darkGradient);
       await expect(actions).toHaveCSS("font-weight", "700");
@@ -1474,10 +1474,15 @@ test.describe("UI visual baseline", () => {
     });
 
     test("横竖屏都从我的访问账户操作", async ({ page }) => {
+      const profileResponse = page.waitForResponse("**/api/auth/me");
       await page.goto("/");
+      const { employee_code: employeeCode } = await (await profileResponse).json();
       const nav = page.getByRole("navigation", { name: "主导航" });
       const mine = nav.getByRole("button", { name: "我的", exact: true });
       const main = page.getByRole("main");
+      const identity = main.getByLabel("个人名片");
+      const menu = main.getByRole("navigation", { name: "个人与业务入口" });
+      const signout = main.getByRole("button", { name: "退出登录" });
       const header = page.locator(".topbar");
       const backToAccount = header.getByRole("button", { name: "返回用户中心", exact: true });
       const backToMine = header.getByRole("button", { name: "返回我的", exact: true });
@@ -1488,7 +1493,13 @@ test.describe("UI visual baseline", () => {
         await expect(header.getByRole("button", { name: "退出登录" })).toBeHidden();
         await mine.tap();
         await expect(page).toHaveURL(/#\/me$/);
-        const userCenter = main.getByRole("link", { name: "用户中心", exact: true });
+        await expect(identity.getByText(employeeCode, { exact: true })).toBeVisible();
+        await expect(menu.getByRole("link")).toHaveText(["用户中心", "经营中心", "设置"]);
+        await expect.poll(async () => {
+          const [links, button] = await Promise.all([menu.boundingBox(), signout.boundingBox()]);
+          return links && button ? button.y - links.y - links.height : 0;
+        }).toBeGreaterThanOrEqual(8);
+        const userCenter = menu.getByRole("link", { name: "用户中心", exact: true });
         await expect(userCenter).toBeVisible();
         const versionInfo = main.getByLabel("版本与开发团队");
         await expect(versionInfo).toContainText(/V\d+\.\d+\.\d+ @宜游轩技术团队/);
@@ -1513,7 +1524,7 @@ test.describe("UI visual baseline", () => {
         await expect(main.getByText("账号信息", { exact: true })).toBeHidden();
         await expect(main.getByLabel("新密码", { exact: true })).toBeHidden();
         await expect(page.getByRole("dialog")).toHaveCount(0);
-        await main.getByRole("button", { name: "退出登录" }).tap();
+        await signout.tap();
         await expect(page.getByText("退出后需要重新登录才能继续操作。")).toBeVisible();
         await page.getByRole("button", { name: /^取\s*消$/ }).tap();
         await expect(page).toHaveURL(/#\/me$/);
@@ -1594,6 +1605,23 @@ test.describe("UI visual baseline", () => {
       await backToMine.tap();
       await expect(page).toHaveURL(/#\/me$/);
       await expect(mine).toBeInViewport();
+
+      const employee = {
+        id: 91, role: "EMPLOYEE", username: "13800001234", employee_code: "yy091", permissions: ["customer.read"],
+        display_name: "华南业务组客户服务专员", role_name: "自定义分期与客户服务协同经办人",
+      };
+      await page.route("**/api/auth/me", route => route.fulfill({ json: employee }));
+      await page.setViewportSize({ width: 320, height: 667 });
+      await page.reload();
+      await expect(identity.getByText(employee.employee_code, { exact: true })).toBeVisible();
+      await expect(identity).not.toContainText("员工号");
+      await expect(identity).not.toContainText(employee.username);
+      await expect(identity.getByText(employee.display_name, { exact: true })).toBeVisible();
+      await expect(identity.getByText(employee.role_name, { exact: true })).toBeVisible();
+      await expect(menu.getByRole("link")).toHaveText(["用户中心", "设置"]);
+      await expect.poll(() => identity.evaluate(card =>
+        card.scrollWidth <= card.clientWidth + 1 && card.getBoundingClientRect().right <= innerWidth
+      )).toBe(true);
     });
 
     test("手机审计按实际状态显示资金账户启用记录", async ({ page }) => {

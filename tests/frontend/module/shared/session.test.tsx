@@ -27,11 +27,12 @@ beforeEach(() => {
 
 /** 探针组件：把 session 暴露成可断言的文本，避免在测试里重复写 Context 样板。 */
 function Probe() {
-  const { role, username, ownerScope, permissions, can, switchUser, authenticated, mustChangePassword, login, sessionError } = useSession();
+  const { role, username, employeeCode, ownerScope, permissions, can, switchUser, authenticated, mustChangePassword, login, sessionError } = useSession();
   return (
     <div>
       <span data-testid="role">{role}</span>
       <span data-testid="username">{username}</span>
+      <span data-testid="employee-code">{employeeCode}</span>
       <span data-testid="owner-scope">{ownerScope}</span>
       <span data-testid="perm-count">{permissions.size}</span>
       <span data-testid="perm-list">{JSON.stringify([...permissions].sort())}</span>
@@ -161,16 +162,20 @@ describe("角色与用户分离", () => {
     expect(screen.getByTestId("owner-scope")).toHaveTextContent("ALL");
   });
   it("开发态同步后端当前用户，负责人默认值按实际用户名匹配", async () => {
-    vi.mocked(client.currentUser).mockResolvedValue({ id: 1, username: "19873133890", role: "ADMIN", display_name: "何一" });
-    renderLight(<Probe />, { user: "admin", syncDevUser: true });
+    vi.mocked(client.currentUser).mockResolvedValue({ id: 1, username: "19873133890", employee_code: "yy001", role: "ADMIN", display_name: "何一" });
+    renderLight(<MemoryRouter initialEntries={["/me"]}><Probe /><MyPage /></MemoryRouter>, { user: "admin", syncDevUser: true });
 
     await waitFor(() => expect(screen.getByTestId("username")).toHaveTextContent("19873133890"));
+    const card = screen.getByLabelText("个人名片");
+    expect(card.querySelector(".h5-profile__avatar")).toHaveTextContent(/^一$/);
+    expect(card.querySelector(".h5-profile__employee-code")).toHaveTextContent(/^yy001$/);
+    expect(card).not.toHaveTextContent("19873133890");
   });
 
   it("登录后 role 取 users.role、username 取 users.username，不互相代替", async () => {
     // 原实现把两者塞进同一个 user 字段：dev 态是用户名、生产态是角色，
     // 于是「按人匹配」的地方拿角色去比 username，生产必不命中。
-    vi.mocked(client.login).mockResolvedValue({ id: 5, username: "xiaoxuan", role: "OPERATOR", display_name: "小轩" });
+    vi.mocked(client.login).mockResolvedValue({ id: 5, username: "xiaoxuan", employee_code: "yy005", role: "OPERATOR", display_name: "小轩" });
     renderLight(<Probe />, { user: "admin" });
     expect(screen.getByTestId("role")).toHaveTextContent("admin");
 
@@ -178,8 +183,11 @@ describe("角色与用户分离", () => {
 
     expect(screen.getByTestId("role")).toHaveTextContent("operator");
     expect(screen.getByTestId("username")).toHaveTextContent("xiaoxuan");
+    expect(screen.getByTestId("employee-code")).toHaveTextContent("yy005");
     // 权限仍按角色判定
     expect(screen.getByTestId("can-create")).toHaveTextContent("true");
+    await ui.click(screen.getByRole("button", { name: "切到财务" }));
+    expect(screen.getByTestId("employee-code")).toBeEmptyDOMElement();
   });
 });
 
@@ -261,10 +269,11 @@ describe("useSession 边界", () => {
   it.each([null, "new-token"])("其他标签页变更登录凭据为 %s 时结束旧账号会话", async (newValue) => {
     vi.stubEnv("DEV", false);
     localStorage.setItem(ACCESS_TOKEN_KEY, "old-token");
-    vi.mocked(client.currentUser).mockResolvedValue({ id: 5, username: "manager", role: "ADMIN", display_name: "主管" });
+    vi.mocked(client.currentUser).mockResolvedValue({ id: 5, username: "manager", employee_code: "yy005", role: "ADMIN", display_name: "主管" });
     try {
       renderLight(<Probe />, { user: "admin", syncDevUser: true });
       await waitFor(() => expect(screen.getByTestId("can-create")).toHaveTextContent("true"));
+      expect(screen.getByTestId("employee-code")).toHaveTextContent("yy005");
       if (newValue) localStorage.setItem(ACCESS_TOKEN_KEY, newValue);
       else localStorage.removeItem(ACCESS_TOKEN_KEY);
       act(() => window.dispatchEvent(new StorageEvent("storage", {
@@ -272,6 +281,7 @@ describe("useSession 边界", () => {
       })));
       expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
       expect(screen.getByTestId("username")).toBeEmptyDOMElement();
+      expect(screen.getByTestId("employee-code")).toBeEmptyDOMElement();
       expect(screen.getByTestId("perm-count")).toHaveTextContent("0");
       expect(screen.getByTestId("owner-scope")).toHaveTextContent("SELF");
       expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBe(newValue);

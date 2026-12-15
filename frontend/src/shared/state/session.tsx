@@ -118,6 +118,7 @@ interface SessionValue {
   roleName: string | null;
   /** 当前登录人的用户名（users.username）。与 role 分开保存，避免「拿角色当人比」。 */
   username: string;
+  employeeCode: string | null;
   displayName: string | null;
   teamIds: number[];
   ownerScope: "SELF" | "TEAM" | "ALL";
@@ -155,6 +156,7 @@ export function SessionProvider({
   const [roleName, setRoleName] = useState<string | null>(null);
   const [serverPermissions, setServerPermissions] = useState<string[] | null>(null);
   const [username, setUsername] = useState<string>(() => import.meta.env.DEV ? currentDevUser() : "");
+  const [employeeCode, setEmployeeCode] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [teamIds, setTeamIds] = useState<number[]>([]);
   const [ownerScope, setOwnerScope] = useState<"SELF" | "TEAM" | "ALL">(() => import.meta.env.DEV && currentDevUser() === "admin" ? "ALL" : "SELF");
@@ -192,6 +194,7 @@ export function SessionProvider({
         setRoleName(current.role_name ?? null);
         setServerPermissions(current.permissions ?? null);
         setUsername(current.username);
+        setEmployeeCode(current.employee_code ?? null);
         setDisplayName(current.display_name ?? null);
         setTeamIds(current.team_ids ?? []);
         setOwnerScope(current.owner_scope ?? (current.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
@@ -211,6 +214,7 @@ export function SessionProvider({
     setRoleName(null);
     setServerPermissions([]);
     setUsername("");
+    setEmployeeCode(null);
     setDisplayName(null);
     setTeamIds([]);
     setOwnerScope("SELF");
@@ -263,6 +267,7 @@ export function SessionProvider({
         setRoleName(current.role_name ?? null);
         setServerPermissions(current.permissions ?? null);
         setUsername(current.username);
+        setEmployeeCode(current.employee_code ?? null);
         setDisplayName(current.display_name ?? null);
         setTeamIds(current.team_ids ?? []);
         setOwnerScope(nextScope);
@@ -284,6 +289,7 @@ export function SessionProvider({
     setRoleName(null);
     setServerPermissions(null);
     setUsername(next);
+    setEmployeeCode(null);
     setDisplayName(null);
     setTeamIds([]);
     setOwnerScope(next === "admin" ? "ALL" : "SELF");
@@ -297,6 +303,7 @@ export function SessionProvider({
       setRoleName(null);
       setServerPermissions(null);
       setUsername("admin");
+      setEmployeeCode(null);
       setDisplayName(null);
       setTeamIds([]);
       setOwnerScope("ALL");
@@ -311,6 +318,7 @@ export function SessionProvider({
     setServerPermissions(loggedIn.permissions ?? null);
     // 用户名必须单独存：角色来自 users.role，用户名来自 users.username，二者不可互相代替。
     setUsername(loggedIn.username);
+    setEmployeeCode(loggedIn.employee_code ?? null);
     setDisplayName(loggedIn.display_name ?? null);
     setTeamIds(loggedIn.team_ids ?? []);
     setOwnerScope(loggedIn.owner_scope ?? (loggedIn.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
@@ -323,6 +331,7 @@ export function SessionProvider({
     if (generation !== sessionGeneration.current) return;
     userRefreshVersion.current += 1;
     setUsername(updated.username);
+    setEmployeeCode(updated.employee_code ?? null);
     setDisplayName(updated.display_name ?? null);
     setTeamIds(updated.team_ids ?? []);
   }, []);
@@ -345,8 +354,8 @@ export function SessionProvider({
   const value = useMemo<SessionValue>(() => {
     const permissions = new Set<string>(serverPermissions ?? ROLE_PERMISSIONS[role] ?? []);
     const dataOwnerKey = import.meta.env.DEV ? currentDevUser() : username;
-    return { role, roleName, username, displayName, teamIds, ownerScope, dataOwnerKey, permissions, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
-  }, [role, roleName, serverPermissions, username, displayName, teamIds, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
+    return { role, roleName, username, employeeCode, displayName, teamIds, ownerScope, dataOwnerKey, permissions, can: (code: string) => permissions.has(code), switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout };
+  }, [role, roleName, serverPermissions, username, employeeCode, displayName, teamIds, ownerScope, switchUser, authenticated, mustChangePassword, sessionError, changeUsername, changePassword, login, logout]);
   return <SessionContext.Provider key={accessRevision} value={value}>{children}</SessionContext.Provider>;
 }
 

@@ -291,7 +291,6 @@
     }
     & > .ui-toolbar-select { flex: 0 1 calc(50% - var(--space-1)); }
     & > .ui-toolbar-select:has(+ .ui-time-order) { flex: 1 1 100px; }
-    & > .ui-export-button { min-height: var(--ui-control-height); }
   }
   & .studio-expense-filters > .ui-toolbar-select { flex: 1 1 auto; }
   & .finance-cashflow .h5-record > .h5-record__fields > [data-field-key] :is(dt, dd) {

@@ -36,20 +36,6 @@
   font: var(--font-caption);
   font-variant-numeric: tabular-nums;
 }
-.page-content:not(.page-content--desktop) .wechat-directory > .ant-space > .ant-space-item {
-  min-width: 0;
-  max-width: 100%;
-}
-.page-content:not(.page-content--desktop) .wechat-directory :is(.ant-picker-range, .ant-select) {
-  max-width: 100%;
-}
-.page-content:not(.page-content--desktop) .wechat-directory .ant-btn[aria-expanded="true"] {
-  color: var(--color-primary-text);
-  background: var(--h5-accent-soft);
-  border-color: transparent;
-}
-
-/* 搜索项随剩余宽度伸缩，筛选展开后日期范围独占一行。 */
 :root[data-h5-period] .ai-acquisition-page {
   & .wechat-task-history .h5-record__fields {
     gap: var(--space-1) var(--space-2);
@@ -70,22 +56,6 @@
     overflow-wrap: anywhere;
   }
   & .wechat-workspace, & .wechat-directory { gap: var(--space-2); }
-  & .wechat-directory > .ant-space:has([aria-label="搜索会话"]) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    & > .ant-space-item:has([aria-label="搜索会话"]) { grid-column: 1 / -1; }
-    & > .ant-space-item:has([aria-label="搜索聊天内容"]) + .ant-space-item {
-      grid-column: 2 / -1;
-      & .ant-btn { width: 100%; }
-    }
-    & .ant-select { width: 100%; }
-  }
-  & .wechat-directory > .ant-space:has(.ant-picker-range) {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-    & :is(.ant-picker-range, .ant-select) { width: 100%; }
-    & > .ant-space-item:has(.ant-picker-range) { grid-column: 1 / -1; }
-  }
   & .wechat-directory > .ant-space:has(.ant-typography) {
     & .ant-btn {
       background: transparent;

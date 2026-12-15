@@ -230,7 +230,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         setRefresh(n => n + 1);
       }} />
       <ErrorBanner error={error} />
-      {mobile && <div className="game-catalog__toolbar">
+      {mobile && <div className="ui-h5-list-query">
         {search}
         {!editorOpen && <PermissionButton permission="order-type.manage" type="primary" disabled={actionsDisabled}
           onClick={() => setAdding(true)}>新增{labels[kind]}</PermissionButton>}

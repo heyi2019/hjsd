@@ -553,9 +553,12 @@ test.describe("UI visual baseline", () => {
       let panel = page.getByRole("tabpanel", { name: "经营损益" });
       const monthly = panel.locator(".ant-card").filter({ hasText: "月度经营损益" });
       await expect(panel.getByPlaceholder("开始日期")).toHaveCount(1);
-      await monthly.getByRole("button", { name: "筛选", exact: true }).click();
-      await monthly.getByRole("button", { name: "最旧在前" }).click();
-      await monthly.getByRole("button", { name: "筛选 · 1" }).click();
+      const monthlyFilters = monthly.getByRole("button", { name: "筛选", exact: true });
+      await monthlyFilters.click();
+      const oldest = monthly.getByRole("button", { name: "最旧在前" });
+      await oldest.click();
+      await expect(oldest).toHaveAttribute("aria-pressed", "true");
+      await monthlyFilters.click();
       for (const report of ["monthly-pnl", "business-pnl"] as const) {
         if (report === "business-pnl") {
           await page.getByRole("tab", { name: "业务分析" }).tap();
@@ -568,6 +571,7 @@ test.describe("UI visual baseline", () => {
         await expect(filters).toHaveAttribute("aria-expanded", "false");
         await expect(button).toBeHidden();
         await filters.tap();
+        if (report === "monthly-pnl") await expect(oldest).toHaveAttribute("aria-pressed", "true");
         await expect(button).toHaveCount(1);
         await expect(card.locator(".ui-filter-bar").getByRole("button", { name: /导出/ })).toBeVisible();
         const [request, file] = await Promise.all([
@@ -845,6 +849,36 @@ test.describe("UI visual baseline", () => {
         await expect(row.getByText("字段键", { exact: true })).toBeVisible();
         await keys.uncheck();
         await expect(row.getByText("字段键", { exact: true })).toBeHidden();
+      }
+    });
+
+    test("手机会话双搜索框与筛选工具栏横竖屏不溢出，折叠保留关键词", async ({ page }) => {
+      await page.goto("/#/workbench/acquisition");
+      const name = page.getByRole("textbox", { name: "搜索会话" });
+      const content = page.getByRole("textbox", { name: "搜索聊天内容" });
+      const submit = page.getByRole("button", { name: "搜索会话", exact: true });
+      await name.fill("客户");
+      await content.fill("回收");
+      for (const viewport of [{ width: 320, height: 667 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        const toggle = page.getByRole("button", { name: /更多筛选/ });
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        for (const control of [submit, toggle]) await expect(control).toHaveCSS("height", "36px");
+        await toggle.tap();
+        const collapse = page.getByRole("button", { name: /收起筛选/ });
+        await expect(collapse).toHaveAttribute("aria-expanded", "true");
+        const panel = page.locator(`[id="${await collapse.getAttribute("aria-controls")}"]`);
+        await expect(panel).toBeVisible();
+        for (const control of [name, content, submit, collapse, panel]) {
+          await expect.poll(() => control.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return rect.left >= 0 && rect.right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1;
+          })).toBe(true);
+        }
+        await collapse.tap();
+        await expect(panel).toBeHidden();
+        await expect(name).toHaveValue("客户");
+        await expect(content).toHaveValue("回收");
       }
     });
 
@@ -1388,11 +1422,14 @@ test.describe("UI visual baseline", () => {
       await expect(all).toHaveAttribute("aria-pressed", "true");
       await current.click();
       await expect(current).toHaveAttribute("aria-pressed", "true");
+      await expect(date).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
       const start = await date.inputValue();
-      expect(start).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       await previous.click();
       await expect(previous).toHaveAttribute("aria-pressed", "true");
-      expect(await date.inputValue()).not.toEqual(start);
+      await expect.poll(async () => {
+        const value = await date.inputValue();
+        return /^\d{4}-\d{2}-\d{2}$/.test(value) && value < start;
+      }, { message: "上期开始日期应早于本期，等待日期框同步选中值" }).toBe(true);
       await expect.poll(() => inventory.locator(".ant-picker-range, .ui-period-shortcut").evaluateAll(nodes =>
         nodes.length === 4 && nodes.every(node => {
           const rect = node.getBoundingClientRect();

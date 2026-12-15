@@ -13,20 +13,8 @@
   font-size: var(--fs-footnote);
 }
 
-/* 日期独占首行，期间快捷键与报表操作共用第二行。 */
-.h5-reports .ui-h5-list-query > .ui-toolbar-period {
-  display: contents;
-  --period-date-width: 100%;
-}
+.h5-reports .ui-h5-list-query { --h5-period-layout: contents; --period-date-width: 100%; }
 .h5-reports .ui-h5-list-query.h5-overview-period { margin-bottom: 0; }
-/* 一项筛选独占一行时，团队名和导出入口使用整行宽度。 */
-.h5-reports .ui-h5-list-query + .ui-filter-bar > .ant-space-item:only-child:has(> :is(.ui-toolbar-select, .ui-export-button)) {
-  flex: 1 1 100%;
-  & > :is(.ui-toolbar-select, .ui-export-button) {
-    width: 100% !important;
-    min-height: var(--ui-control-height);
-  }
-}
 :root[data-h5-period] .h5-reports .ui-h5-list-query {
   & > .ant-btn:is(.h5-daily-switch, .ant-btn-text) {
     margin-inline-start: auto;
@@ -49,7 +37,6 @@
   box-shadow: none;
 }
 @media (max-width: 374px) {
-  .h5-reports .ui-h5-list-query:has(> .ui-toolbar-period) { column-gap: var(--space-1); }
   .h5-reports .ui-h5-list-query:has(> .ui-toolbar-period) > .ant-btn {
     padding-inline: var(--space-1);
     font-size: var(--fs-footnote);

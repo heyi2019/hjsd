@@ -124,12 +124,6 @@
   /* 宽内容在各自容器内滚动，避免页面级横向平移。 */
   html, body { overflow-x: hidden; }
   .page-content { overflow-x: auto; max-width: 100%; }
-  .ui-filter-bar > * { flex: 1 1 100%; min-width: 0; }
-  .ui-filter-bar.ant-space > * { flex: 0 1 auto; max-width: 100%; }
-  .ui-filter-bar > .ant-space-item:has(> .ui-filter-search),
-  .ui-filter-bar > .ui-filter-search { flex: 1 1 100%; max-width: 100%; }
-  .ui-filter-bar .ui-filter-search { width: 100%; }
-  .studio-expense-filters > * { flex: 0 1 auto; max-width: 100%; }
   .ant-table-wrapper { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
   /* 单一滚动容器 = .ant-table-content（antd 默认已是 overflow-x:auto 的那层）：
      表宽取 max-content 撑开，横向滚动发生在 content 内而非 wrapper / page-content。

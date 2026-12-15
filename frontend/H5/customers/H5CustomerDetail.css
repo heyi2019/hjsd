@@ -120,13 +120,8 @@
 }
 
 .h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > div {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 var(--space-1);
   grid-column: auto;
   grid-row: auto;
-  font-size: var(--fs-14);
 }
 
 .h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="status"] {
@@ -138,7 +133,6 @@
 .h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="order_no"] {
   grid-area: 1 / 1;
   color: var(--color-primary-text);
-  font-variant-numeric: tabular-nums;
 }
 .h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="roles"] { grid-area: 1 / 2; }
 .h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="profit"] { grid-area: 2 / 1; }
@@ -158,11 +152,6 @@
     align-items: center;
     & > div {
       grid-column: auto;
-      display: flex;
-      align-items: baseline;
-      flex-wrap: wrap;
-      gap: 0 var(--space-1);
-      font-size: var(--fs-14);
       font-variant-numeric: tabular-nums;
     }
     & > :is([data-field-key="display_status"], [data-field-key="overdue_periods"]) {

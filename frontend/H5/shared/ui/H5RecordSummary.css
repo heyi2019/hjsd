@@ -1,0 +1,84 @@
+/* 只处理列表摘要。字段顺序、显隐和渲染结果由 H5TableRecord 提供。 */
+:is(.h5-finance, .h5-customers) .h5-record { padding: 0; }
+:is(.h5-finance, .h5-customers) .h5-record > .h5-record__summary {
+  align-items: baseline;
+  gap: var(--space-half) var(--space-1);
+  & > [data-field-key="status"] .ant-tag { margin-inline-end: 0; }
+}
+
+/* 紧凑字段按文字基线排布，放不下时先将值移到下一行。 */
+:is(
+  .h5-finance, .h5-customer-detail__orders,
+  .h5-reports :where(.daily-records, .monthly-records, .order-profit-records, .commission-records, .analysis-records, .business-pnl-records)
+) .h5-record > .h5-record__summary > div,
+.h5-customers .h5-record__summary > :is([data-field-key="budget"], [data-field-key="list_profit"], [data-field-key="created_at"]),
+.h5-customers .h5-customer-detail .h5-record__summary:has(> [data-field-key="inst_no"]) > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--h5-summary-field-gap, 0 var(--space-1));
+  font-size: var(--fs-14);
+  line-height: 1.5;
+}
+
+/* 金额和日期在各自的单元格内对齐，不改变收支颜色及日期按钮的点击区域。 */
+:is(.h5-finance, .h5-reports, .h5-customers) .h5-record__summary {
+  & > :is([data-field-key="date"], [data-field-key="month"], [data-field-key="order_no"], [data-field-key="flow_no"]) > dd {
+    font-variant-numeric: tabular-nums;
+  }
+  & > :is(
+    [data-field-key="trade_date"], [data-field-key="created_at"], [data-field-key="occurred_on"],
+    [data-field-key="reconciled_on"], [data-field-key="inventory_date"], [data-field-key="outbound_date"],
+    [data-field-key="profit"], [data-field-key="remaining_amount"], [data-field-key="list_profit"],
+    [data-field-key="budget"], [data-field-key="amount"], [data-field-key="profit_base"],
+    [data-field-key="remaining"], [data-field-key="payable"], [data-field-key="difference"],
+    :has(> dd .ui-money)
+  ):not(.h5-record__actions, :has(.ant-form-item)) > dd {
+    margin-inline-start: auto;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+}
+
+.h5-finance .h5-record__summary > :is(
+  [data-field-key="amount"], [data-field-key="remaining"], [data-field-key="available"],
+  [data-field-key="difference"], [data-field-key="payable"]
+) .ui-money,
+.h5-reports .h5-record__summary > :is(
+  [data-field-key="profit_base"], [data-field-key="outbound_profit"],
+  [data-field-key="net_profit"], [data-field-key="main_profit"]
+) .ui-money { font-weight: 650; }
+
+/* 仅在视觉上隐藏可从内容识别的标签，保留读屏名称。 */
+.h5-customers .h5-record__summary > :is(
+  [data-field-key="display_name"], [data-field-key="customer_display_name"], [data-field-key="status"],
+  [data-field-key="customer_no"], [data-field-key="counterparty_no"], [data-field-key="lead_no"],
+  [data-field-key="created_at"], [data-field-key="type"]
+) > dt,
+.h5-finance .h5-record__summary > :is(
+  [data-field-key="pool_code"], [data-field-key="flow_no"], [data-field-key="order_no"],
+  [data-field-key="direction"], [data-field-key="category"], [data-field-key="ledger_type"],
+  [data-field-key="pool"], [data-field-key="status"]
+) > dt,
+.h5-finance .payroll-panel .h5-record__summary > [data-field-key="user_name"] > dt,
+.h5-reports .daily-records .h5-record__summary > [data-field-key="date"] > dt,
+.h5-reports .order-profit-records .h5-record__summary > [data-field-key="status"] > dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* 窄屏保留完整日期和原有操作区。 */
+@media (max-width: 360px) {
+  .h5-reports .order-profit-records .h5-record__summary > [data-field-key="trade_date"] > dt,
+  .h5-finance .h5-record__summary:has(> [data-field-key="flow_no"]):has(> [data-field-key="order_no"]) > [data-field-key="occurred_on"] > dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

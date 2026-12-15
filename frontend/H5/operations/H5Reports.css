@@ -154,32 +154,20 @@
 .h5-reports :is(.daily-records, .monthly-records, .analysis-records, .business-pnl-records) .h5-record > .h5-record__fields:not(:first-child) {
   margin-inline: var(--space-1);
 }
-.h5-reports :is(.daily-records, .monthly-records) .h5-record {
-  position: relative;
-}
 .h5-reports :is(.daily-records, .monthly-records) .h5-record__fields {
   gap: 2px var(--space-1);
 }
-.h5-reports .daily-records .h5-record > .h5-record__fields:first-child {
+.h5-reports .daily-records .h5-record > .h5-record__summary {
   grid-template-columns: 36% minmax(0, 1fr);
+  /* 小屏优先给千分位金额留足宽度，计数较长时仍允许换行。 */
+  @media (max-width: 360px) {
+    grid-template-columns: 30% minmax(0, 1fr);
+  }
 }
-.h5-reports :is(.daily-records, .monthly-records) .h5-record__fields > div {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 var(--space-1);
-  font-size: var(--fs-14);
-  line-height: 1.5;
-}
+.h5-reports :is(.daily-records, .monthly-records, .order-profit-records, .analysis-records, .business-pnl-records)
+  .h5-record > .h5-record__fields:not(:first-child) > div { flex-wrap: wrap; }
 .h5-reports .monthly-records .h5-record > .h5-record__fields:first-child > div:first-child {
   grid-column: auto;
-}
-.h5-reports .daily-records [data-field-key="date"] dt {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 .h5-reports .daily-records [data-field-key="date"] button {
   min-height: 36px;
@@ -194,28 +182,21 @@
   align-self: center;
   height: 40px;
 }
-.h5-reports :is(.daily-records, .monthly-records) .h5-record:has(.h5-record__toggle) {
+.h5-reports :is(.daily-records, .monthly-records, .order-profit-records) .h5-record:has(.h5-record__toggle) {
   grid-template-columns: minmax(0, 1fr) 36px;
   column-gap: 0;
   align-items: center;
 }
-.h5-reports :is(.daily-records, .monthly-records) .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child {
+.h5-reports :is(.daily-records, .monthly-records, .order-profit-records) .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child {
   grid-area: 1 / 1;
   padding-inline-end: 0;
 }
-.h5-reports :is(.daily-records, .monthly-records) .h5-record > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
+.h5-reports :is(.daily-records, .monthly-records, .order-profit-records) .h5-record > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
 
-.h5-reports .h5-record > dl:first-child > [data-field-key="order_no"] button {
+.h5-reports .h5-record > .h5-record__summary > [data-field-key="order_no"] button {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.h5-reports .h5-record > dl:first-child > :is(
-  [data-field-key="profit_base"], [data-field-key="outbound_profit"],
-  [data-field-key="net_profit"], [data-field-key="main_profit"]
-) .ui-money {
-  font-weight: 650;
-}
-
 /* 人员与金额同行，条形图独占一行，长姓名和负数仍有足够空间。 */
 .h5-reports .commission-ranking-panel .commission-ranking-chart {
   margin-block: var(--space-3);
@@ -251,37 +232,19 @@
 }
 
 .h5-reports .order-profit-records .h5-record {
-  position: relative;
   padding-block: 0;
   min-height: 48px;
 }
 
-.h5-reports .order-profit-records .h5-record:has(.h5-record__toggle) {
-  grid-template-columns: minmax(0, 1fr) 36px;
-  column-gap: 0;
-  align-items: center;
-}
-.h5-reports .order-profit-records .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child { grid-area: 1 / 1; }
-.h5-reports .order-profit-records .h5-record > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
-
-.h5-reports .order-profit-records .h5-record > dl:first-child {
+.h5-reports .order-profit-records .h5-record > .h5-record__summary {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 2px var(--space-2);
   align-items: center;
 }
 
-.h5-reports .order-profit-records .h5-record__fields > div {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-.h5-reports .order-profit-records .h5-record__fields dd {
-  font-size: var(--fs-14);
-  line-height: 1.5;
-}
+.h5-reports .order-profit-records .h5-record__summary { --h5-summary-field-gap: var(--space-1); }
 
-.h5-reports .order-profit-records .h5-record > dl:first-child > [data-field-key="order_no"] { grid-area: 1 / 1; }
+.h5-reports .order-profit-records .h5-record > .h5-record__summary > [data-field-key="order_no"] { grid-area: 1 / 1; }
 .h5-reports .order-profit-records [data-field-key="status"] { grid-area: 1 / 2; justify-self: end; }
 .h5-reports .order-profit-records [data-field-key="net_profit"] { grid-area: 2 / 1; }
 .h5-reports .order-profit-records [data-field-key="trade_date"] { grid-area: 2 / 2; justify-self: end; }
@@ -291,42 +254,17 @@
   padding: 0;
 }
 .h5-reports .order-profit-records .ant-tag { margin-inline-end: 0; }
-.h5-reports .order-profit-records [data-field-key="status"] dt {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 
-@media (max-width: 360px) {
-  .h5-reports .order-profit-records [data-field-key="trade_date"] dt {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
-.h5-reports .commission-records .h5-record > dl:first-child:has(> [data-field-key="order_no"]) {
+.h5-reports .commission-records .h5-record > .h5-record__summary:has(> [data-field-key="order_no"]) {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-1) var(--space-2);
 }
-.h5-reports .commission-records .h5-record > dl:first-child > :is([data-field-key="order_no"], [data-field-key="profit_base"]) {
+.h5-reports .commission-records .h5-record > .h5-record__summary > :is([data-field-key="order_no"], [data-field-key="profit_base"]) {
   flex: 1 1 calc(50% - var(--space-1));
 }
-.h5-reports .commission-records .h5-record > dl:first-child > div {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 var(--space-1);
-  font-size: var(--fs-14);
-  line-height: 1.5;
-}
-.h5-reports .commission-records .h5-record > dl:first-child > :is([data-field-key="user_name"], [data-field-key="inventory_date"], [data-field-key="outbound_date"]) {
+.h5-reports .commission-records .h5-record > .h5-record__summary > :is([data-field-key="user_name"], [data-field-key="inventory_date"], [data-field-key="outbound_date"]) {
   min-width: 0;
   max-width: 100%;
 }
@@ -363,11 +301,6 @@
 .h5-reports .commission-detail-table :is([data-field-key="user_name"], [data-field-key="profit_base"]) dt { font-size: 0; }
 .h5-reports .commission-detail-table [data-field-key="user_name"] dt::after { content: "人员"; font: var(--font-caption); }
 .h5-reports .commission-detail-table [data-field-key="profit_base"] dt::after { content: "金额"; font: var(--font-caption); }
-.h5-reports .commission-records .h5-record > dl:first-child > :is(
-  [data-field-key="inventory_date"], [data-field-key="outbound_date"]
-) {
-  flex-wrap: wrap;
-}
 .h5-reports .commission-records [data-field-key="user_name"] dt { white-space: nowrap; }
 /* 分析报表沿用两列摘要。列内左侧为标签，金额和数量对齐到各自的右边线。 */
 .h5-reports :is(.analysis-records, .business-pnl-records) {
@@ -376,12 +309,6 @@
   }
   & .h5-record__fields {
     gap: var(--space-1) var(--space-4);
-    & > div {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 0 var(--space-1);
-    }
     & dd {
       margin-inline-start: auto;
       text-align: end;

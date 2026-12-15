@@ -249,7 +249,7 @@ test.describe("每日经营手机布局", () => {
   test("明细、趋势和排行在窄屏可读，日期与筛选保持联动", async ({ page }, testInfo) => {
     const day = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
     await page.route("**/api/reports/daily-pnl?**", (route) => route.fulfill({ json: { items: [{
-      date: day, order_count: 2, recognized_order_count: 2, inbound_order_count: 2, inbound_occupied: "1888.50",
+      date: day, order_count: 2, recognized_order_count: 2, inbound_order_count: 2, inbound_occupied: "9876543212345.67",
       outbound_order_count: 1, outbound_profit: "350.00", new_customer_count: 1, new_lead_count: 2,
       recognized_income: "1000.00", recognized_expense: "650.00", net_profit: "350.00",
     }] } }));
@@ -270,8 +270,21 @@ test.describe("每日经营手机布局", () => {
     const date = daily.getByRole("button", { name: day, exact: true });
     await expect(date).toBeVisible();
     const record = daily.locator(".daily-records .h5-record").first();
-    await expect(record).toContainText("1,888.50");
+    await expect(record).toContainText("9,876,543,212,345.67");
     await expect(record).toContainText("350.00");
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 680 }]) {
+      await page.setViewportSize(viewport);
+      await expect(record.locator('[data-field-key="date"] dd')).toHaveCSS("font-variant-numeric", "tabular-nums");
+      const amounts = record.locator('[data-field-key="inbound_occupied"], [data-field-key="outbound_profit"]');
+      await expect(amounts).toHaveCount(2);
+      await expect.poll(() => amounts.evaluateAll(fields => fields.every(field => {
+        const box = field.getBoundingClientRect();
+        const value = field.querySelector("dd")!.getBoundingClientRect();
+        return Math.abs(box.right - value.right) <= 1 && value.left >= box.left - 1
+          && field.scrollWidth <= field.clientWidth + 1
+          && field.querySelector(".ui-money")!.getClientRects().length === 1;
+      }))).toBe(true);
+    }
     await trend.tap({ position: { x: 20, y: 60 } });
     await expect(daily.locator(".daily-trend__readout")).toContainText(/\d{4}-\d{2}-\d{2}：/);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

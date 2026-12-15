@@ -2,6 +2,7 @@ import type { ColumnType, ColumnsType } from "antd/es/table";
 import { isValidElement, useState, type ReactNode } from "react";
 import { columnKey } from "@/shared/lib/listColumns";
 import "./H5TableRecord.css";
+import "./H5RecordSummary.css";
 import { H5DisclosureButton } from "./H5Disclosure";
 
 export function fieldsOf<T>(columns: ColumnsType<T>): ColumnType<T>[] {
@@ -64,7 +65,7 @@ function H5TableRecord<T>({ primary, actions, details, renderDetails, row, index
     // 行点击可能展开合约或分润明细。卡片内控件只执行自身的操作。
     if (event.target instanceof Element && event.target.closest("button, a, input, label, select, [role=button], [role=switch]")) event.stopPropagation();
   }}>
-    <RecordFields fields={primary} row={row} index={index} />
+    <RecordFields className="h5-record__summary" fields={primary} row={row} index={index} />
     {actions.length > 0 ? <div className="h5-record__controls"><RecordFields fields={actions} row={row} index={index} />{toggle}</div> : toggle}
     {open && details.length > 0 && <RecordFields fields={details} row={row} index={index} />}
     {open && renderDetails?.(row)}

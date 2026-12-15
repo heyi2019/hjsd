@@ -3,49 +3,20 @@
   padding-block-end: 0;
 }
 
-.inventory-h5-list {
-  min-width: 0;
-}
-
-.inventory-h5-row {
-  width: 100%;
-  padding-inline: 0;
-  border-bottom: var(--border-w) solid var(--h5-line);
-}
-
 .inventory-h5-row__main {
-  display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(42%) auto;
   grid-template-areas: "identity age arrow" "ids cost arrow";
   align-items: baseline;
-  gap: var(--ledger-row-gap) var(--space-1);
-  width: 100%;
-  min-height: var(--sz-48);
-  padding: 0;
-  color: var(--color-text-primary);
-  background: transparent;
-  border: 0;
-  text-align: start;
-  font: var(--font-body-s);
-  cursor: pointer;
 }
 
 .inventory-h5-row__customer { display: block; margin-top: var(--ledger-row-gap); min-width: 0; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
 
-.inventory-h5-row__identity { grid-area: identity; font-weight: 600; }
-.inventory-h5-row__account {
-  color: var(--color-text-secondary);
-  font-size: var(--fs-14);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
 .inventory-h5-row__ids {
   grid-area: ids;
   color: var(--color-primary);
   font: 500 var(--fs-14)/1.5 var(--font-sans);
   font-variant-numeric: tabular-nums;
-}
-.inventory-h5-row__identity, .inventory-h5-row__ids {
+
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -81,10 +52,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.inventory-h5-row__arrow { grid-area: arrow; align-self: center; }
-.inventory-h5-list__notice { padding: var(--space-4); color: var(--color-text-secondary); text-align: center; }
-.inventory-h5-list__paging { margin-block: var(--space-3); justify-content: end; flex-wrap: wrap; }
-
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
   (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
   .inventory-h5-ledger > .ant-card-body { padding-block-start: var(--space-1) !important; }
@@ -99,9 +66,6 @@
   .inventory-h5-ledger .ui-stat__value { font: var(--font-body-s); font-weight: 650; }
   .inventory-h5-row {
     padding-block: var(--space-1-half);
-  }
-  .inventory-h5-row__main {
-    grid-template-areas: "identity age arrow" "ids cost arrow";
   }
 }
 

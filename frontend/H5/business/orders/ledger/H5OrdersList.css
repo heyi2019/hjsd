@@ -1,36 +1,6 @@
-.orders-h5-list {
-  min-width: 0;
-}
-
-.orders-h5-row {
-  width: 100%;
-  padding-inline: 0;
-  border-bottom: var(--border-w) solid var(--h5-line);
-}
-
 .orders-h5-row__main {
-  display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(45%) auto;
   grid-template-areas: "identity status arrow" "fields fields arrow";
-  align-items: center;
-  gap: var(--ledger-row-gap) var(--space-1);
-  width: 100%;
-  min-height: var(--sz-48);
-  padding: 0;
-  border: 0;
-  color: var(--color-text-primary);
-  background: transparent;
-  font: var(--font-body-s);
-  text-align: start;
-  cursor: pointer;
-}
-
-.orders-h5-row__identity { grid-area: identity; font-weight: 600; }
-.orders-h5-row__account {
-  color: var(--color-text-secondary);
-  font-size: var(--fs-14);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 .orders-h5-row__group > span:has(.orders-h5-row__amount) { font-size: var(--fs-caption-1); }
 .orders-h5-row__number { color: var(--color-primary); font-weight: 500; }
@@ -40,7 +10,6 @@
   font-weight: 600;
 }
 .orders-h5-row__status { grid-area: status; min-width: 0; text-align: end; }
-.orders-h5-row__arrow { grid-area: arrow; }
 
 .orders-h5-row__fields {
   grid-area: fields;
@@ -50,12 +19,6 @@
   font-size: var(--fs-14);
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
-}
-
-.orders-h5-row__identity {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
 
 .orders-h5-row__group { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ledger-row-gap) var(--space-2); min-width: 0; }
@@ -80,8 +43,6 @@
   box-sizing: border-box;
   min-width: min(64px, 100%);
 }
-.orders-h5-list__notice { padding: var(--space-4); color: var(--color-text-secondary); text-align: center; }
-.orders-h5-list__paging { margin-block: var(--space-3); justify-content: end; flex-wrap: wrap; }
 
 .orders-h5-row__footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); margin-top: var(--ledger-row-gap); padding-inline-end: calc(var(--fs-caption-2) + var(--space-2)); }
 .orders-h5-row__customers { min-width: 0; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); word-break: keep-all; overflow-wrap: anywhere; }

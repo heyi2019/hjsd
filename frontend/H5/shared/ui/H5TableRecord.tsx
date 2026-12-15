@@ -11,13 +11,17 @@ export function fieldsOf<T>(columns: ColumnsType<T>): ColumnType<T>[] {
   });
 }
 
+export function visibleFieldKeys<T>(columns: ColumnsType<T>) {
+  return new Set(fieldsOf(columns).map(columnKey));
+}
+
 export function isActionColumn<T>(column: ColumnType<T>, label?: ReactNode): boolean {
   return columnKey(column) === "actions" || column.title === "操作" || label === "操作";
 }
 
 function fieldValue<T>(column: ColumnType<T>, row: T, index: number, isAction: boolean): ReactNode {
-  const path = column.dataIndex;
-  let value: unknown = row;
+  const path = column.dataIndex ?? (column.render ? undefined : columnKey(column));
+  let value: unknown = !column.render && !path ? undefined : row;
   for (const key of Array.isArray(path) ? path : path == null || path === "" ? [] : [path]) {
     value = value == null ? undefined : (value as Record<string, unknown>)[String(key)];
   }
@@ -30,8 +34,13 @@ function fieldValue<T>(column: ColumnType<T>, row: T, index: number, isAction: b
   return rendered as ReactNode;
 }
 
-export function RecordFields<T>({ fields, row, index }: { fields: ColumnType<T>[]; row: T; index: number }) {
-  return <dl className="h5-record__fields">{fields.map((column, position) => {
+export function RecordFields<T>({ fields, row, index, className }: {
+  fields: ColumnType<T>[];
+  row: T;
+  index: number;
+  className?: string;
+}) {
+  return <dl className={className ? `h5-record__fields ${className}` : "h5-record__fields"}>{fields.map((column, position) => {
     const label = typeof column.title === "function" ? column.title({}) : column.title;
     const key = columnKey(column) || (typeof label === "string" ? label : position);
     const isAction = isActionColumn(column, label);
@@ -62,14 +71,19 @@ function H5TableRecord<T>({ primary, actions, details, renderDetails, row, index
   </div>;
 }
 
-/** 从配置过滤后的列生成手机摘要，复用该列现有的金额、权限按钮及自定义字段渲染。 */
-export function h5RecordColumns<T>(columns: ColumnsType<T>, summary: readonly string[], renderDetails?: (row: T) => ReactNode): ColumnsType<T> {
-  const fields = fieldsOf(columns);
+export function summaryFields<T>(fields: ColumnType<T>[], summary: readonly string[]) {
   const primary: ColumnType<T>[] = [];
   for (const key of summary) {
     const field = fields.find((column) => columnKey(column) === key || column.dataIndex === key || column.title === key);
     if (field && !primary.includes(field)) primary.push(field);
   }
+  return primary;
+}
+
+/** 从配置过滤后的列生成手机摘要，复用该列现有的金额、权限按钮及自定义字段渲染。 */
+export function h5RecordColumns<T>(columns: ColumnsType<T>, summary: readonly string[], renderDetails?: (row: T) => ReactNode): ColumnsType<T> {
+  const fields = fieldsOf(columns);
+  const primary = summaryFields(fields, summary);
   if (!primary.length && fields.length) primary.push(fields[0]);
   const actions: ColumnType<T>[] = [];
   const details: ColumnType<T>[] = [];

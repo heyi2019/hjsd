@@ -1,0 +1,30 @@
+.h5-card-list { min-width: 0; }
+.h5-card-list__notice {
+  padding: var(--space-4);
+  color: var(--color-text-secondary);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.h5-card-list__paging { margin-block: var(--space-3); justify-content: end; flex-wrap: wrap; }
+.h5-card-button {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-half) var(--space-1);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: start;
+  cursor: pointer;
+}
+.h5-card-button:enabled:active { background: var(--h5-accent-soft); }
+.h5-card-button:disabled { cursor: progress; }
+.h5-card-button__arrow {
+  grid-area: arrow;
+  align-self: center;
+  pointer-events: none;
+  color: var(--color-text-tertiary);
+  font-size: var(--fs-caption-2);
+}

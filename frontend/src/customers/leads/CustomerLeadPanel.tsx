@@ -3,6 +3,7 @@ import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/H5PartyList";
 import { H5LeadDetail } from "@h5/customers/H5LeadDetail";
+import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
 import { columnKey } from "../../shared/lib/listColumns";
 import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
 import { useSession } from "../../shared/state/session";
@@ -110,7 +111,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
     } : undefined}
   />;
   const visible = arrangeColumns(columns);
-  const h5Columns = new Set(visible.map(columnKey));
+  const h5Columns = visibleFieldKeys(visible);
   const desktopColumns: typeof columns = [];
   for (const column of visible) {
     const key = columnKey(column);

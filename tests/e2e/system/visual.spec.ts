@@ -951,7 +951,7 @@ test.describe("UI visual baseline", () => {
         ["HS0106", "订单详情", "已取消", "11-19", "撤单经办人"],
       ]) {
         const summary = row(orderNo);
-        await expect(summary.locator(".orders-h5-row__identity")).toHaveText(identity);
+        await expect(summary.locator(".h5-account-card__identity")).toHaveText(identity);
         await expect(summary.locator(".orders-h5-row__status")).toHaveText(status);
         const fields = summary.locator(".orders-h5-row__fields");
         await expect(fields.getByText(orderNo, { exact: true })).toBeVisible();
@@ -966,7 +966,7 @@ test.describe("UI visual baseline", () => {
         await page.setViewportSize(viewport);
         const summary = row("HS0101");
         await expect.poll(() => summary.evaluate((node) => {
-          const identity = node.querySelector(".orders-h5-row__identity")!.getBoundingClientRect();
+          const identity = node.querySelector(".h5-account-card__identity")!.getBoundingClientRect();
           const status = node.querySelector(".orders-h5-row__status")!.getBoundingClientRect();
           const fields = node.querySelector(".orders-h5-row__fields")!.getBoundingClientRect();
           const values = node.querySelectorAll<HTMLElement>(".orders-h5-row__fields > span");
@@ -981,7 +981,7 @@ test.describe("UI visual baseline", () => {
       }] }));
       await page.reload();
       const gameOnly = ledger.getByRole("button").filter({ hasText: "王者荣耀" });
-      await expect(gameOnly.locator(".orders-h5-row__identity")).toHaveText("王者荣耀");
+      await expect(gameOnly.locator(".h5-account-card__identity")).toHaveText("王者荣耀");
       await expect(gameOnly).not.toContainText("HS0101");
       await expect(gameOnly).toContainText("5,688.00");
     });
@@ -1011,7 +1011,7 @@ test.describe("UI visual baseline", () => {
         }),
         search.fill("HS02"),
       ]);
-      await page.locator(".orders-h5-list__paging .ant-pagination-next button").tap();
+      await page.locator(".orders-page .h5-card-list__paging .ant-pagination-next button").tap();
       const summary = list.getByRole("button").filter({ hasText: "HS0218" });
       await expect(summary).toBeVisible();
       await search.evaluate((element) => element.scrollIntoView({ block: "end", behavior: "instant" }));

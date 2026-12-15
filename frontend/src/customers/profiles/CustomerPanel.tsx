@@ -1,7 +1,7 @@
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { useMemo } from "react";
 import { H5PartyList } from "@h5/customers/H5PartyList";
-import { columnKey } from "../../shared/lib/listColumns";
+import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
 import { partyDetailPath } from "../../shared/lib/partyNavigation";
 
 import { useH5CustomerNavigation } from "@h5/customers/useH5CustomerNavigation";
@@ -44,7 +44,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
     error || summaryError ? "不可用" : summaryLoading || waitingForPeriod ? null : value ?? null;
   const initialLoading = rows === null && !error && (active || waitingForPeriod);
   const tableLoading = loading || initialLoading;
-  const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
+  const h5Columns = visibleFieldKeys(arrangeColumns(columns));
   const activeFilterCount = [createdPeriod, orderFilter, statusFilter, creatorFilter.length].filter(Boolean).length;
   const emptyText = <CustomerListEmpty subject="客户" unavailable={Boolean(error) || rows === null}
     filtered={Boolean(keyword.trim() || activeFilterCount)}

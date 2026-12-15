@@ -1,15 +1,14 @@
-import { Card, Pagination } from "antd";
+import { Card } from "antd";
 import type { ReactNode } from "react";
 import { useMatch } from "react-router-dom";
 import { INVENTORY_DETAIL_PATH } from "@/business/businessCenter";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
-import { columnKey } from "@/shared/lib/listColumns";
 import { parseInventoryAgeLevels } from "@/shared/lib/inventoryAgeLevels";
 import { useOptionSet } from "@/shared/lib/optionSets";
 import { ErrorBanner } from "@/shared/ui";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
-import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
-import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
+import { H5CardList } from "@h5/shared/ui/H5CardList";
+import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
 import { H5InventoryListRow } from "./H5InventoryListRow";
 import { H5InventoryDetail, type H5InventoryDetailList, type H5InventoryDetailState } from "./H5InventoryDetail";
 import { inventoryRowKey, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
@@ -30,7 +29,7 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, cre
   const open = useH5ListNavigation(match?.pathname);
   const { gameLabel } = useGameReferences();
   const ageLevels = parseInventoryAgeLevels(useOptionSet("BUSINESS_OVERVIEW_REMINDERS"));
-  const visible = new Set(list.displayColumns.map(columnKey));
+  const visible = visibleFieldKeys(list.displayColumns);
   const { page, pageSize, rows, totalCount, listLoading } = list;
 
   if (match) return (
@@ -42,17 +41,13 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, cre
       <ErrorBanner error={list.error} onRetry={() => void list.load()} />
       {toolbar}
       {stats}
-      <H5PullToRefresh onRefresh={list.load} disabled={listLoading}>
-        <div className="inventory-h5-list" aria-busy={listLoading} aria-label="库存列表">
-          {rows.map((row) => <H5InventoryListRow key={inventoryRowKey(row.id, row.account.id)}
-            row={row} visible={visible} gameLabel={gameLabel} ageLevels={ageLevels} loading={listLoading}
-            onOpen={() => open(`/business/inventory/${row.id}/${row.account.id}`)} />)}
-          {listLoading && <H5ListSkeleton rows={Math.min(pageSize, 5)} />}
-          {!rows.length && !listLoading && <div className="inventory-h5-list__notice">{emptyText}</div>}
-        </div>
-      </H5PullToRefresh>
-      {!!totalCount && <Pagination size="small" className="inventory-h5-list__paging" current={page} pageSize={pageSize}
-        total={totalCount} showSizeChanger showLessItems onChange={(next, size) => { list.setPage(next); list.setPageSize(size); }} />}
+      <H5CardList rows={rows} page={page} pageSize={pageSize} total={totalCount} loading={listLoading}
+        className="inventory-h5-list" label="库存列表" emptyText={emptyText} onReload={list.load}
+        onPageChange={(next, size) => { list.setPage(next); list.setPageSize(size); }}>
+        {row => <H5InventoryListRow key={inventoryRowKey(row.id, row.account.id)}
+          row={row} visible={visible} gameLabel={gameLabel} ageLevels={ageLevels} loading={listLoading}
+          onOpen={() => open(`/business/inventory/${row.id}/${row.account.id}`)} />}
+      </H5CardList>
     </Card>
   );
 }

@@ -71,12 +71,34 @@
   .h5-business .ui-list-card--h5 .ui-stat-row > .ui-stat { padding: var(--space-1); }
 }
 
+.h5-account-card {
+  width: 100%;
+  border-bottom: var(--border-w) solid var(--h5-line);
+}
+.h5-account-card > .h5-card-button {
+  min-height: var(--sz-48);
+  font: var(--font-body-s);
+}
+.h5-account-card__identity {
+  grid-area: identity;
+  min-width: 0;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.h5-account-card__identity > span {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-14);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
 /* 三个台账共用间距和点击反馈，长账号、客户和金额按内容增高。 */
-.h5-business :is(.inventory-h5-row, .orders-h5-row, .contract-h5-row) {
+.h5-business :is(.h5-account-card, .contract-h5-row) {
   --ledger-row-gap: var(--space-half);
   padding-block: var(--space-1);
 }
-.h5-business :is(.inventory-h5-row__main, .orders-h5-row__main, .contract-h5-row__open) {
+.h5-business :is(.h5-card-button, .contract-h5-row__open) {
   border-radius: var(--radius-xs);
   &:enabled:active { background: var(--h5-accent-soft); }
   &:focus-visible {
@@ -84,7 +106,7 @@
     outline-offset: var(--space-half);
   }
 }
-.h5-business :is(.inventory-h5-row__arrow, .orders-h5-row__arrow, .contract-h5-row > .anticon) {
+.h5-business .contract-h5-row > .anticon {
   pointer-events: none;
   color: var(--color-text-tertiary);
   font-size: var(--fs-caption-2);
@@ -115,10 +137,6 @@
   box-shadow: var(--h5-panel-shadow);
 }
 .h5-business .h5-ledger-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2) var(--space-3);
-  margin: 0;
   padding: var(--space-3);
   & > div {
     display: grid;

@@ -15,6 +15,9 @@ import {
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { DataTable } from "@/shared/ui/DataTable";
+import { H5CardList, H5CardButton } from "@h5/shared/ui/H5CardList";
+import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
+import type { ColumnsType } from "antd/es/table";
 
 let ui: ReturnType<typeof userEvent.setup>;
 
@@ -487,5 +490,60 @@ describe("DataTable：两种分页模式", () => {
     );
     expect(container.querySelectorAll(".ant-table-row").length).toBe(1);
     expect(screen.getByText("自定义键")).toBeInTheDocument();
+  });
+});
+
+describe("手机台账卡片", () => {
+  it("刷新时保留旧卡片并暂停打开，加载失败仅提供重试", async () => {
+    const open = vi.fn();
+    const reload = vi.fn();
+    const list = (loading: boolean, errorText?: string) => (
+      <H5CardList rows={["HS0012"]} loading={loading} label="台账" errorText={errorText} emptyText="暂无数据"
+        page={1} pageSize={10} total={1} onPageChange={vi.fn()} onReload={reload}>
+        {id => <H5CardButton key={id} className="record" loading={loading} onOpen={open}>{id}</H5CardButton>}
+      </H5CardList>
+    );
+    const { rerender } = render(list(true));
+    const entry = screen.getByRole("button", { name: "HS0012" });
+    expect(entry).toBeDisabled();
+    fireEvent.click(entry);
+    expect(open).not.toHaveBeenCalled();
+    rerender(list(false));
+    await ui.click(entry);
+    expect(open).toHaveBeenCalledOnce();
+    rerender(list(false, "数据不可用"));
+    expect(screen.queryByText("HS0012")).toBeNull();
+    expect(screen.queryByText("暂无数据")).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("详情按配置顺序展示分组字段，保留零值、自定义渲染和空值占位", () => {
+    const row = { name: "长账号", amount: 0, meta: { code: "HS0012" } };
+    const fields: ColumnsType<typeof row> = [
+      { key: "group", title: "信息", children: [
+        { key: "no", dataIndex: ["meta", "code"], title: "编号" },
+        { key: "name", title: "账号" },
+        { key: "amount", title: "金额", dataIndex: "amount" },
+      ] },
+      { key: "missing", title: "备注", dataIndex: "missing" },
+      { key: "custom", title: "标签", render: () => ({ children: <strong>自定义</strong> }) },
+      { key: "secret", title: "隐藏", hidden: true, render: () => "保密" },
+    ];
+    const { container } = render(<H5LedgerSummary columns={fields} row={row} />);
+    expect(Array.from(container.querySelectorAll("dt"), node => node.textContent)).toEqual(["编号", "账号", "金额", "备注", "标签"]);
+    expect(Array.from(container.querySelectorAll("dd"), node => node.textContent)).toEqual(["HS0012", "长账号", "0", "—", "自定义"]);
+  });
+
+  it("隐藏的操作和排除的摘要字段都不执行渲染", () => {
+    const action = vi.fn(() => "编辑");
+    const fields: ColumnsType<{ id: number }> = [
+      { key: "actions", hidden: true, title: "操作", render: action },
+      { key: "id", title: "编号", render: action },
+    ];
+    const row = { id: 1 };
+    render(<H5LedgerSummary columns={fields} row={row} exclude={["id"]} />);
+    expect(renderLedgerActions(fields, row)).toBeNull();
+    expect(action).not.toHaveBeenCalled();
   });
 });

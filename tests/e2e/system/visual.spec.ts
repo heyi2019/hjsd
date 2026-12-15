@@ -1377,6 +1377,47 @@ test.describe("UI visual baseline", () => {
       }
     });
 
+    test("手机单选、复选和开关随主题统一选中颜色，查看模式不能切换", async ({ page }) => {
+      const main = page.getByRole("main");
+      for (const [theme, width, height] of [["深色", 320, 667], ["浅色", 844, 390]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.goto("/#/settings/appearance");
+        const radio = main.getByRole("radio", { name: theme, exact: true });
+        await radio.tap();
+        await expect(radio).toBeChecked();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme === "深色" ? "dark" : "light");
+        const primary = await page.evaluate(() => {
+          const probe = document.createElement("span");
+          probe.style.color = "var(--color-primary)";
+          document.body.append(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        });
+        await expect(main.locator(".theme-options .ant-radio-checked .ant-radio-inner")).toHaveCSS("background-color", primary);
+
+        await page.goto("/#/settings/config-center/field/list-columns");
+        const keys = main.getByRole("checkbox", { name: "查看字段键" });
+        await keys.check();
+        const label = main.locator(".ant-checkbox-wrapper").filter({ hasText: "查看字段键" });
+        await expect(label.locator(".ant-checkbox-inner")).toHaveCSS("background-color", primary);
+        expect((await label.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+        await keys.uncheck();
+        await expect(keys).not.toBeChecked();
+
+        await page.goto("/#/settings/config-center/preferences/business-reminders");
+        const toggle = main.getByRole("switch").first();
+        await expect(toggle).toBeDisabled();
+        await main.getByRole("button", { name: "编辑", exact: true }).tap();
+        await expect(toggle).toBeEnabled();
+        if (await toggle.isChecked()) await toggle.tap();
+        await expect(toggle).not.toBeChecked();
+        await toggle.tap();
+        await expect(toggle).toBeChecked();
+        await expect(toggle).toHaveCSS("background-color", primary);
+      }
+    });
+
     test("手机设置逐级进入外观和业务提醒，刷新后可以返回上级", async ({ page }) => {
       await page.goto("/#/me");
       const main = page.getByRole("main");

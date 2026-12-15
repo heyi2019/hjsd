@@ -113,11 +113,6 @@
   color: var(--color-text-primary);
   font: 600 var(--fs-subheadline)/1.45 var(--font-sans);
 }
-.ai-acquisition-page .wechat-conversation-records .h5-record:has(.ant-checkbox-checked) {
-  border-radius: var(--radius-sm);
-  background: var(--h5-accent-soft);
-  box-shadow: 0 0 0 var(--space-1) var(--h5-accent-soft);
-}
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > :is([data-field-key="customers"], [data-field-key="intention"]) :is(dt, dd) { display: inline; line-height: 1.5; }
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > :is([data-field-key="customers"], [data-field-key="intention"]) dt { margin-inline-end: var(--space-1); }
 .ai-acquisition-page .wechat-conversation-records .h5-record:has(.h5-record__toggle)

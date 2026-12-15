@@ -1,0 +1,100 @@
+/* 单列窄屏优先按分区共享标签轨道。横屏双列和不支持 subgrid 的浏览器使用限宽标签。 */
+.h5-action-card:is(.customer-form-modal, .h5-installment-action) .business-registration-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin: 0;
+}
+
+/* 特殊业务只调整标签宽度，不再各自定义行网格和控件对齐。 */
+.h5-action-card.customer-form-modal { --h5-label-width: 90px; }
+.h5-installment-action, .h5-action-card.allocation-modal .orders-allocation-row.is-action { --h5-label-width: 84px; }
+.h5-contract-drawer .installment-pending-cancellation__fields { --h5-label-width: calc(7 * var(--fs-subheadline)); }
+
+.h5-settings :is(.business-period-settings__field, .dictionary-editor.ant-form-inline) {
+  --h5-label-track: fit-content(45%);
+}
+
+:root[data-h5-period] :is(
+  .h5-profile .user-center__form,
+  .h5-settings :is(.business-period-settings__field, .dictionary-editor.ant-form-inline),
+  .h5-action-card:is(.customer-form-modal, .h5-installment-action, .funds-action-modal, .studio-ledger-modal) .business-registration-form,
+  .h5-action-card.allocation-modal .orders-allocation-row.is-action,
+  .payroll-modal.adaptive-business-modal .business-registration-form,
+  .h5-contract-drawer :is(.installment-pending-cancellation__fields, .custom-field-section)
+) .ant-form-item-row:has(> .ant-form-item-label) {
+  display: grid;
+  --h5-label-size: min(var(--h5-label-width, 108px), var(--h5-label-limit, 45%));
+  --h5-field-columns: var(--h5-label-track, minmax(0, var(--h5-label-size))) minmax(0, 1fr);
+  grid-template-columns: var(--h5-field-columns);
+  /* 普通表单的 Ant 适配层会强制顶对齐并截断标签。 */
+  align-items: center !important;
+  column-gap: var(--space-2);
+
+  & > .ant-form-item-control { min-width: 0; width: auto !important; }
+  & > .ant-form-item-label {
+    min-width: 0;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    text-align: end !important;
+    white-space: normal;
+    overflow: visible !important;
+    & > label {
+      height: auto;
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      &::after { display: none; }
+    }
+  }
+}
+
+/* 同一分区按最长标签对齐。只接管已降成单列的标准字段，复合控件仍占整行。
+   返点的类型与金额分属不同容器，保留它们原有的跨组对齐。 */
+@supports (grid-template-columns: subgrid) {
+  @container (max-width: 520px) {
+    :root[data-h5-period] :is(.adaptive-business-modal:not(.compact-form-modal), .order-create-modal, .h5-action-card)
+    .business-registration-form:not(.inventory-rebate-form) {
+      &:has(> .ant-form-item > .ant-form-item-row > .ant-form-item-label),
+      & :is(
+        .business-registration-section__fields, .business-registration-group__fields,
+        .adaptive-form-grid, .inventory-sale-installment-fields--grid,
+        .custom-field-section:not([data-collapsed])
+      ):has(> .ant-form-item) {
+        grid-template-columns: fit-content(min(108px, var(--h5-label-limit, 45%))) minmax(0, 1fr);
+        column-gap: var(--space-2);
+        & > * { grid-column: 1 / -1; }
+        & > .ant-form-item:not(.ant-form-item-hidden):has(> .ant-form-item-row > .ant-form-item-label) {
+          display: grid;
+          grid-template-columns: subgrid;
+          & > .ant-form-item-row {
+            grid-column: 1 / -1;
+            grid-template-columns: subgrid !important;
+          }
+        }
+      }
+    }
+  }
+}
+
+@media (max-width: 640px),
+  (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+  (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
+  .adaptive-business-modal:not(.compact-form-modal) .business-registration-form .ant-form-item-label > label::after {
+    display: none;
+  }
+
+  .adaptive-business-modal .business-registration-form .ant-form-item-row:not(:has(> .ant-form-item-label)) > .ant-form-item-control {
+    grid-column: 1 / -1;
+  }
+
+  /* 字段名称可配置：出现未知名称时沿用宽标签列，避免新名称被窄列挤压。 */
+  .settings-config-edit .business-registration-form:not(:has(.ant-form-item-label > label:not([title="名称"], [title="用途类型"], [title="默认"], [title="备注"], [title="零本金"], [title="说明"]))) .ant-form-item .ant-form-item-row,
+  :is(.business-form-layout-1x5, .business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .business-registration-form:is([data-form-scope="CONSIGN"], [data-form-scope="REFUND"], [data-form-scope="FUNDRELEASE"], [data-form-scope="FUNDLOSS"], [data-form-scope="FUNDRECON"], [data-form-scope="FUNDCLEAR"], [data-form-scope="LEAD"], [data-form-scope="LEADCLOSE"], [data-form-scope="LEADCONVERT"], [data-form-scope="INVOID"], [data-form-scope="INVREFUND"], [data-form-scope="ORDERCANC"]):not(:has(.ant-form-item-label > label:not([title="寄售平台"], [title="寄售价格"], [title="上架时间"], [title="操作人"], [title="资金流向"], [title="金额"], [title="资金账户"], [title="收支备注"], [title="释放金额"], [title="释放日期"], [title="损失金额"], [title="损失日期"], [title="费用分类"], [title="损失原因"], [title="对账日期"], [title="系统余额"], [title="账面余额"], [title="差异原因"], [title="说明"], [title="处理说明"], [title="客户"], [title="需求类型"], [title="预算"], [title="需求目标"], [title="需求备注"], [title="关闭原因"], [title="需求客户"], [title="补充客户"], [title="订单 ID"], [title="下架平台"], [title="下架时间"], [title="下架原因"], [title="退款金额"], [title="付款账户"], [title="取消原因"], [title="退回金额"], [title="收款账户"], [title="取消日期"]))) .ant-form-item .ant-form-item-row,
+  .adaptive-business-modal.business-registration-modal .inventory-rebate-form:not(:has(.ant-form-item-label > label:not([title="返点类型"], [title="返点金额"], [title="返点日期"], [title="操作人"]))) .business-registration-section__fields > .ant-form-item:first-child .ant-form-item-row,
+  .adaptive-business-modal.business-registration-modal .inventory-rebate-form:not(:has(.ant-form-item-label > label:not([title="返点类型"], [title="返点金额"], [title="返点日期"], [title="操作人"]))) .rebate-core-fields > .ant-form-item .ant-form-item-row {
+    --h5-label-width: 72px;
+    grid-template-columns: minmax(0, min(var(--h5-label-width), 45%)) minmax(0, 1fr);
+  }
+}

@@ -431,6 +431,32 @@ test.describe("手机浏览", () => {
           for (const size of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
             await page.setViewportSize(size);
             await expect(dialog.locator(".ant-modal-close")).toBeInViewport();
+            if (action === "新建" || action === "划转" || action === "记一笔") {
+              const fields = dialog.locator(".business-registration-form .ant-form-item-row:visible:has(> .ant-form-item-label > label)");
+              await expect.poll(() => fields.count()).toBeGreaterThan(1);
+              await expect.poll(() => fields.evaluateAll(rows => {
+                const starts = new Map<Element, Map<number, number>>();
+                const problems: string[] = [];
+                for (const row of rows) {
+                  const caption = row.querySelector<HTMLElement>(":scope > .ant-form-item-label > label")!;
+                  const label = caption.parentElement!.getBoundingClientRect();
+                  const input = row.querySelector(":scope > .ant-form-item-control")!.getBoundingClientRect();
+                  const box = row.getBoundingClientRect();
+                  const group = row.closest(".ant-form-item")!.parentElement!;
+                  const column = Math.round(box.left);
+                  const offsets = starts.get(group) ?? new Map<number, number>();
+                  const expected = offsets.get(column) ?? input.left;
+                  if (caption.scrollHeight > caption.clientHeight + 1 || caption.scrollWidth > caption.clientWidth + 1
+                    || Math.abs(input.left - label.right - 8) > 1 || Math.abs(input.left - expected) > 1
+                    || input.right > box.right + 1 || input.width <= 0) {
+                    problems.push(`${caption.textContent} 标签 ${caption.scrollWidth}×${caption.scrollHeight} / ${caption.clientWidth}×${caption.clientHeight}，间距 ${input.left - label.right}，控件起点 ${input.left}，预期 ${expected}`);
+                  }
+                  offsets.set(column, expected);
+                  starts.set(group, offsets);
+                }
+                return problems;
+              })).toEqual([]);
+            }
           }
           await dialog.locator(".ant-modal-close").tap();
           await expect(dialog).toBeHidden();

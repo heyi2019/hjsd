@@ -69,20 +69,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
-.h5-settings .business-period-settings__field {
-  & .ant-form-item-row {
-    display: grid;
-    grid-template-columns: fit-content(45%) minmax(0, 1fr);
-    gap: var(--space-2);
-  }
-  & .ant-form-item-label {
-    min-width: 0;
-    padding: 0;
-    text-align: end;
-    white-space: normal;
-  }
-  & .ant-form-item-label > label::after { display: none; }
-}
 .h5-settings .business-period-settings__preview {
   margin-top: 0;
   padding: var(--space-3) 0 0;
@@ -200,19 +186,6 @@
   & > .ant-form-item { min-width: 0; margin: 0; }
   & > .ant-form-item:has(.ant-input) { grid-column: 1 / -1; }
   & > .ant-form-item:has(.ant-btn-primary) { grid-column: 2; }
-  & .ant-form-item-row:has(> .ant-form-item-label) {
-    display: grid;
-    grid-template-columns: fit-content(45%) minmax(0, 1fr);
-    align-items: center;
-    column-gap: var(--space-2);
-  }
-  & .ant-form-item-label {
-    min-width: 0;
-    padding: 0 !important;
-    text-align: end !important;
-    white-space: normal;
-  }
-  & .ant-form-item-label > label::after { display: none; }
 }
 
 .h5-settings .roles-editor-fields {

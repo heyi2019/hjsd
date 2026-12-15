@@ -59,30 +59,9 @@
 .h5-contract-drawer .installment-pending-cancellation__fields > .ant-space-item:has(> .ant-form-item) {
   grid-column: 1 / -1;
 }
-.h5-contract-drawer :is(.installment-pending-cancellation__fields, .custom-field-section) .ant-form-item-row {
-  display: grid;
-  grid-template-columns: minmax(0, min(calc(7 * var(--fs-subheadline)), 45%)) minmax(0, 1fr);
-  align-items: center !important;
-  column-gap: var(--space-2);
-}
 .h5-contract-drawer .custom-field-section {
   margin-top: var(--space-2);
-  & .ant-form-item-row { grid-template-columns: fit-content(45%) minmax(0, 1fr); }
-}
-.h5-contract-drawer :is(.installment-pending-cancellation__fields, .custom-field-section) .ant-form-item-label {
-  min-width: 0;
-  max-width: 100% !important;
-  padding: 0 !important;
-  text-align: end !important;
-  white-space: normal;
-}
-.h5-contract-drawer :is(.installment-pending-cancellation__fields, .custom-field-section) .ant-form-item-label > label {
-  height: auto;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.h5-contract-drawer :is(.installment-pending-cancellation__fields, .custom-field-section) .ant-form-item-label > label::after {
-  display: none;
+  & .ant-form-item-row { --h5-label-track: fit-content(45%); }
 }
 .h5-contract-drawer .installment-pending-cancellation__fields :is(.money-input, .ant-select, .ant-space-item > .ant-btn) {
   width: 100%;

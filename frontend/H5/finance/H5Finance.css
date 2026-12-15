@@ -1,6 +1,6 @@
 /* 双列和不支持 subgrid 的窄窗，给六字账户标签及必填标志留足宽度。 */
 .h5-action-card.funds-action-modal .business-registration-group__fields > .ant-form-item > .ant-form-item-row {
-  grid-template-columns: minmax(0, min(92px, 45%)) minmax(0, 1fr);
+  --h5-label-width: 92px;
 }
 
 .h5-action-card.funds-action-modal .ant-typography-warning {
@@ -20,7 +20,7 @@
   @container (min-width: 521px) {
     & .business-registration-section__fields:has(label:is([title="工资项目"], [title="项目名称"]))
       > .ant-form-item > .ant-form-item-row {
-      grid-template-columns: minmax(0, min(76px, 45%)) minmax(0, 1fr);
+      --h5-label-width: 76px;
     }
   }
 }
@@ -29,13 +29,13 @@
 .h5-action-card.studio-ledger-modal .studio-ledger-form {
   /* 分区的 grid 已提供行距。 */
   & .business-registration-section__fields > .ant-form-item { margin-block-end: 0 !important; }
-  & .ant-form-item-label { padding: 0 !important; }
-  & .ant-form-item-label > label::after { display: none; }
   @container (min-width: 521px) {
     & .business-registration-section__fields:not(:has(.ant-form-item-label > label:not(
       [title="资金账户"], [title="日期"], [title="收支"], [title="科目"], [title="金额"], [title="备注"], [title="操作人"]
     ))) > .ant-form-item > .ant-form-item-row {
-      grid-template-columns: minmax(0, min(80px, 45%)) minmax(0, 1fr) !important;
+      --h5-label-width: 80px;
+      /* 覆盖工作室通用样式的固定列宽。 */
+      grid-template-columns: var(--h5-field-columns) !important;
     }
   }
   & > .ant-btn[type="submit"] {

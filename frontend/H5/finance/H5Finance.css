@@ -153,11 +153,8 @@
   }
 
   & .h5-record__toggle {
-    position: absolute;
-    inset: 0 0 auto auto;
     width: 28px;
     height: 48px;
-    font-size: 0;
   }
 
   & .h5-record.h5-record--secondary-actions > .h5-record__fields:first-child { padding-inline-end: 0; }
@@ -217,14 +214,6 @@
     padding-block: 5px !important;
   }
   & .finance-deposit-records .h5-record {
-    --h5-toggle-width: 28px;
-    --row-action-tint: 6%;
-    --row-action-muted-bg: transparent;
-    --row-action-muted-text: var(--color-text-tertiary);
-
-    & .h5-record__toggle[aria-expanded="false"] {
-      color: color-mix(in srgb, var(--color-text-tertiary) 75%, var(--color-primary));
-    }
     & > .h5-record__fields:first-child {
       grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
       @media (max-width: 360px) {
@@ -241,20 +230,12 @@
     }
   }
 
-  & .studio-expense-shell .h5-record--secondary-actions {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: var(--space-1);
-  }
   & .studio-expense-shell .h5-record--secondary-actions > .h5-record__fields:first-child {
-    grid-area: 1 / 1;
     grid-template-columns: minmax(0, .55fr) minmax(0, 1.45fr);
   }
-  & .studio-expense-shell .h5-record--secondary-actions > .h5-record__controls { grid-area: 1 / 2; }
   & .studio-expense-shell .h5-record__fields dt { font: var(--font-caption-2); }
   & .studio-expense-shell .h5-record__fields dd,
   & .studio-expense-shell .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
-  & .studio-expense-shell .h5-record--secondary-actions > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
 
   & .payroll-panel .ui-datatable--records .ant-table-row > .ant-table-row-expand-icon-cell {
     vertical-align: middle;
@@ -482,7 +463,6 @@
   }
 
   & .h5-record.h5-record--secondary-actions:has(> dl:first-child [data-field-key="reconciled_on"]) {
-    --h5-toggle-width: 28px;
     grid-template-columns: minmax(0, 1fr) 64px var(--h5-toggle-width);
     column-gap: var(--space-1);
     & > .h5-record__fields:first-child { grid-area: 1 / 1 / 2 / 3; }

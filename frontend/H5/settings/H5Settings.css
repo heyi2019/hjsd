@@ -360,6 +360,7 @@
 }
 
 .h5-settings .master-data-records dl:first-child > div:not([data-field-key="sort_order"]) dt,
+.h5-settings .settings-summary-records dl:first-child > [data-field-key="status"]:has(.ant-tag) dt,
 .h5-settings .settings-summary-records dl:first-child > div:first-child dt {
   position: absolute;
   width: 1px;
@@ -520,7 +521,7 @@
 }
 
 .h5-settings .order-import-panel .settings-summary-records .h5-record--secondary-actions {
-  grid-template-columns: minmax(0, 1fr) 64px 36px;
+  grid-template-columns: minmax(0, 1fr) 64px var(--h5-toggle-width);
   column-gap: var(--space-1);
 }
 .h5-settings .order-import-panel .settings-summary-records .h5-record--secondary-actions > .h5-record__fields:first-child {

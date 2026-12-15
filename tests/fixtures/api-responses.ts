@@ -252,7 +252,7 @@ export function workbenchSummary(overrides: Partial<WorkbenchSummary> = {}): Wor
 
 /** 构造客户中心统计，默认值与空数据状态一致。 */
 export function customerSummary(overrides: Partial<CustomerSummary> = {}): CustomerSummary {
-  return { month_count: 0, today_count: 0, ...overrides };
+  return { total_count: overrides.month_count ?? 0, month_count: 0, today_count: 0, ...overrides };
 }
 
 /** 构造客户详情聚合，默认值与空详情状态一致。 */

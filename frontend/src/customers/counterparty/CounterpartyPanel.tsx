@@ -166,8 +166,8 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
           </PermissionButton>
         }
         stats={<StatRow illustrations={[["team", "blue"], ["calendar", "orange"], ["user", "green"]]} items={[
-          { label: "合作方总数", kind: "count", amount: rows && !loading && !error ? total : null },
-          { label: "本月新增", kind: "count", amount: !loading && !error && !countsError ? counts.month ?? null : null },
+          { label: "合作方总数", kind: "count", amount: !loading && !error && !countsError ? counts.history ?? null : null },
+          { label: "本期新增", kind: "count", amount: createdPeriod && rows && !loading && !error ? total : null },
           { label: "今日新增", kind: "count", amount: !loading && !error && !countsError ? counts.today ?? null : null },
         ]} />}
         notices={

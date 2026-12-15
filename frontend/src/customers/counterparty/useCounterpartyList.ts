@@ -15,7 +15,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
   const [rows, setRows] = useState<Counterparty[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const [counts, setCounts] = useState<{ month?: number; today?: number }>({});
+  const [counts, setCounts] = useState<{ history?: number; month?: number; today?: number }>({});
   const [total, setTotal] = useState(0);
   const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("COUNTERPARTY");
   const [page, setPage] = useState(1);
@@ -43,7 +43,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
       }
       setRows(result.items);
       setTotal(result.total);
-      setCounts({ month: result.month_count, today: result.today_count });
+      setCounts({ history: result.total_count, month: result.month_count, today: result.today_count });
       setError(null);
     } catch (err) {
       request.onFailure(token, err, loadList);
@@ -69,9 +69,10 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
     return request.invalidate;
   }, [active, loadList, page, resetKey, request]);
 
-  const { today, month } = counts;
-  const invalidCounts = [today, month].some(value => value !== undefined
-    && (!Number.isSafeInteger(value) || value < 0 || value > total))
+  const { today, month, history } = counts;
+  const invalidCounts = (history !== undefined && (!Number.isSafeInteger(history) || history < total))
+    || [today, month].some(value => value !== undefined
+      && (!Number.isSafeInteger(value) || value < 0 || (history !== undefined && value > history)))
     || (today !== undefined && month !== undefined && today > month);
   const countsError = invalidCounts && !loading && !error
     ? { message: "合作方新增统计异常，请重新加载" } : null;

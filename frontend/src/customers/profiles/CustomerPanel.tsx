@@ -29,7 +29,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   const { username } = useSession();
   const h5Selection = useMemo(() => h5Id ? { id: h5Id } : null, [h5Id]);
   const {
-    rows, total, summary, summaryLoading, summaryError, error, loading,
+    rows, total, periodCount, summary, summaryLoading, summaryError, error, loading,
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
     searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
     creatorFilter, setCreatorFilter, exporting, exportCustomers, load, loadSummary,
@@ -40,17 +40,17 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
     creatorOptions, detailSelection, editForm, editTarget, fieldConfigResource, fieldDefs, form,
     mergeTarget, requestEdit, setCreateOpen, submitCreate, submitEdit, write,
   } = useCustomerController({ active, focusId, load, h5Detail: Boolean(h5Selection), onStatusChanged: returnToList });
-  const newThisMonthCount = summary?.month_count;
-  const newTodayCount = summary?.today_count;
+  const summaryAmount = (value: number | undefined) =>
+    error || summaryError ? "不可用" : summaryLoading || waitingForPeriod ? null : value ?? null;
   const initialLoading = rows === null && !error && (active || waitingForPeriod);
   const tableLoading = loading || initialLoading;
   const h5Columns = new Set(arrangeColumns(columns).map(columnKey));
   const stats = (
     <StatRow illustrations={[["team", "blue"], ["calendar", "orange"], ["user", "green"]]}
       items={[
-        { label: "客户总数", kind: "count", amount: tableLoading ? null : error || rows === null ? "不可用" : String(total) },
-        { label: "本月新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newThisMonthCount ?? 0) },
-        { label: "今日新增客户数", kind: "count", amount: summaryLoading || initialLoading ? null : error || summaryError || rows === null ? "不可用" : String(newTodayCount ?? 0) },
+        { label: "客户总数", kind: "count", amount: summaryAmount(summary?.total_count) },
+        { label: "本期新增", kind: "count", amount: error ? "不可用" : periodCount },
+        { label: "今日新增客户数", kind: "count", amount: summaryAmount(summary?.today_count) },
       ]}
     />
   );

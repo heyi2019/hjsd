@@ -1,8 +1,8 @@
 """客户档案查询：列表语句、分页、计数与统计。"""
 from __future__ import annotations
-from datetime import date, datetime, time, timedelta
+from datetime import date
 from collections.abc import Sequence
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_READ
@@ -12,7 +12,7 @@ from app.domain.parties import Customer
 from app.domain.wechat import WechatConversation, WechatConversationCustomer
 from app.shared.order_filters import order_customer_ids
 from app.shared.user_identity import actor_names
-from app.customers._common import apply_created_range
+from app.customers._common import apply_created_range, creation_counts
 from app.customers.wechat_contact_identity import is_contact_uid
 
 
@@ -125,52 +125,13 @@ def summarize_customers(
     created_to: date | None = None,
 ) -> dict[str, int]:
     """Summarize the same customer scope as the list, using the caller's local date."""
-    month_start = today_date.replace(day=1)
-    today_start = datetime.combine(today_date, time.min)
-    tomorrow_start = datetime.combine(today_date + timedelta(days=1), time.min)
-    month_start_at = datetime.combine(month_start, time.min)
-
     scope = _customer_list_stmt(
         keyword=keyword, status=status, created_by=created_by, user=user, session=session,
         mine_orders=mine_orders, trade_date_from=trade_date_from, trade_date_to=trade_date_to,
         created_from=created_from, created_to=created_to,
     ).subquery()
-    created_at = scope.c.created_at
-    month_count, today_count = session.execute(
-        select(
-            func.coalesce(
-                func.sum(
-                    case(
-                        (
-                            (created_at >= month_start_at)
-                            & (created_at < tomorrow_start),
-                            1,
-                        ),
-                        else_=0,
-                    )
-                ),
-                0,
-            ),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (
-                            (created_at >= today_start)
-                            & (created_at < tomorrow_start),
-                            1,
-                        ),
-                        else_=0,
-                    )
-                ),
-                0,
-            ),
-        ).select_from(scope)
-    ).one()
-
-    return {
-        "month_count": int(month_count),
-        "today_count": int(today_count),
-    }
+    counts = select(*creation_counts(scope.c.created_at, today_date)).select_from(scope)
+    return dict(session.execute(counts).mappings().one())
 
 
 def get_customer(session: Session, customer_id: int, user: CurrentUser | None = None, *, for_update: bool = False, key_share: bool = False) -> Customer:

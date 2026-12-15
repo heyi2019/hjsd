@@ -626,7 +626,17 @@ def test_customer_center_creation_period_filters_lists_summaries_and_export(seed
         if path == "/api/leads/page":
             assert response.json()["items"][0]["order_profit"] is None
     counts = seeded_client.get("/api/counterparties/page", params={**params, "today_date": "2026-12-15"}, headers=headers).json()
-    assert (counts["total"], counts["month_count"], counts["today_count"]) == (1, 1, 1)
+    assert (counts["total"], counts["total_count"], counts["month_count"], counts["today_count"]) == (1, 2, 1, 1)
+    # 今天在所选期次之外，空期次也不能把历史总数和今日新增清零。
+    today = {"today_date": "2026-12-16"}
+    summary = seeded_client.get("/api/customers/summary", params={**today, "keyword": "周期客户"}, headers=headers).json()
+    assert (summary["total_count"], summary["today_count"]) == (2, 1)
+    previous = {"created_from": "2026-10-16", "created_to": "2026-11-15"}
+    for dates, expected in (({}, 2), (params, 1), (previous, 0)):
+        response = seeded_client.get("/api/counterparties/page", params={**today, "keyword": "周期合作方", **dates}, headers=headers)
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert (data["total"], data["total_count"], data["today_count"]) == (expected, 2, 1)
     summary = seeded_client.get("/api/leads/summary", params=params, headers=headers)
     assert summary.json() == {"total_count": 1, "open_count": 1}
     exported = seeded_client.get("/api/customers/export.csv", params=params, headers=headers)

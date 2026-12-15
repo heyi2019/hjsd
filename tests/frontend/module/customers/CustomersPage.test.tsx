@@ -83,7 +83,7 @@ beforeEach(() => {
     const items = await vi.mocked(customerRows)(params);
     return pageResponse(items, { limit: params?.limit ?? 10, offset: params?.offset ?? 0 });
   });
-  vi.mocked(customersApi.summary).mockResolvedValue(customerSummary({ month_count: 1, today_count: 1 }));
+  vi.mocked(customersApi.summary).mockResolvedValue(customerSummary({ total_count: 27, month_count: 1, today_count: 1 }));
   vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
   vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
   vi.mocked(customersApi.detail).mockResolvedValue(customerDetail(customers[0], {
@@ -124,6 +124,11 @@ beforeEach(() => {
     }],
   }));
 });
+function periodStat(totalLabel = "客户总数") {
+  const row = screen.getByText(totalLabel).closest(".ui-stat-row") as HTMLElement;
+  return within(row).getByText("本期新增").closest(".ui-stat");
+}
+
 describe("CustomersPage：客户档案", () => {
   it("客户筛选无结果时可清空条件并恢复列表", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -175,13 +180,13 @@ describe("CustomersPage：客户档案", () => {
   });
   it("桌面合作方列表显示接口返回的数量统计", async () => {
     vi.mocked(counterpartiesApi.page).mockResolvedValue({
-      ...pageResponse(counterparties), total: 23, month_count: 7, today_count: 2,
+      ...pageResponse(counterparties), total: 23, total_count: 35, month_count: 7, today_count: 2,
     });
     renderLight(<CustomersPage />, { user: "admin" });
     await userEvent.click(await screen.findByRole("tab", { name: /合作方/ }));
     expect(await screen.findByText("同行甲")).toBeVisible();
-    expect(screen.getByText("合作方总数").closest(".ui-stat")).toHaveTextContent("23");
-    expect(screen.getByText("本月新增").closest(".ui-stat")).toHaveTextContent("7");
+    expect(screen.getByText("合作方总数").closest(".ui-stat")).toHaveTextContent("35");
+    expect(periodStat("合作方总数")).toHaveTextContent("23");
     expect(screen.getByText("今日新增").closest(".ui-stat")).toHaveTextContent("2");
   });
   it("桌面客户列表在状态下显示服务端累计利润", async () => {
@@ -269,12 +274,12 @@ describe("CustomersPage：客户档案", () => {
     vi.mocked(customersApi.page).mockResolvedValueOnce(pageResponse(customers, { total: 11, limit: 10 }));
     renderLight(<CustomersPage />, { user: "admin" });
     expect(await screen.findByText("CUS-0001")).toBeVisible();
-    expect(screen.getByText("本月新增客户数").closest(".ui-stat")).toHaveTextContent("-");
+    expect(screen.getByText("今日新增客户数").closest(".ui-stat")).toHaveTextContent("-");
     await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByTitle("2"));
     await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 })));
     expect(customersApi.summary).toHaveBeenCalledTimes(1);
     await act(async () => { finish(customerSummary({ month_count: 3, today_count: 1 })); await pending; });
-    expect(screen.getByText("本月新增客户数").closest(".ui-stat")).toHaveTextContent("3");
+    expect(screen.getByText("今日新增客户数").closest(".ui-stat")).toHaveTextContent("1");
   });
 
   it("统计请求失败时保留客户列表并提示重试", async () => {
@@ -282,9 +287,9 @@ describe("CustomersPage：客户档案", () => {
     renderLight(<CustomersPage />, { user: "admin" });
     expect(await screen.findByText("CUS-0001")).toBeVisible();
     expect(await screen.findByText(/客户统计读取失败/)).toBeVisible();
-    expect(screen.getByText("本月新增客户数").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("今日新增客户数").closest(".ui-stat")).toHaveTextContent("不可用");
     await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "重新加载" }));
-    await waitFor(() => expect(screen.getByText("本月新增客户数").closest(".ui-stat")).toHaveTextContent("1"));
+    await waitFor(() => expect(screen.getByText("今日新增客户数").closest(".ui-stat")).toHaveTextContent("1"));
   });
 
   it("客户新增统计重试只刷新统计并保留当前档案", async () => {
@@ -307,6 +312,7 @@ describe("CustomersPage：客户档案", () => {
     expect(screen.queryByText("CUS-0001")).toBeNull();
     expect(screen.getByText("客户数据不可用，请点击重新加载")).toBeVisible();
     expect(screen.getByText("客户总数").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(periodStat()).toHaveTextContent("不可用");
     await user.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("CUS-0001")).toBeInTheDocument();
   });
@@ -352,12 +358,12 @@ describe("CustomersPage：客户档案", () => {
     ));
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");
-    await waitFor(() => expect(screen.getByText("本月新增客户数").closest(".ui-stat")).toHaveTextContent("1"));
+    await waitFor(() => expect(periodStat()).toHaveTextContent("11"));
     let finish!: (value: ReturnType<typeof pageResponse>) => void;
     const pending = new Promise<ReturnType<typeof pageResponse>>((resolve) => { finish = resolve; });
     vi.mocked(customersApi.page).mockReturnValueOnce(pending as never);
     await user.click(screen.getByTitle("2"));
-    expect(screen.getByText("本月新增客户数").closest(".ui-stat")).toHaveTextContent("1");
+    expect(periodStat()).toHaveTextContent("11");
     expect(customersApi.summary).toHaveBeenCalledTimes(1);
     await act(async () => { finish(pageResponse([{ ...customers[1], customer_no: "CUS-PAGE2" }], { total: 11, limit: 10, offset: 10 })); await pending; });
     expect(await screen.findByText("CUS-PAGE2")).toBeInTheDocument();
@@ -380,7 +386,7 @@ describe("CustomersPage：客户档案", () => {
     await screen.findByText("CUS-0001");
     expect(customersApi.page).toHaveBeenCalledTimes(1);
     expect(customersApi.page).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }));
-    expect(customersApi.summary).toHaveBeenCalledTimes(1);
+    expect(customersApi.summary).not.toHaveBeenCalled();
   });
 
   it("切换创建日期时不显示旧周期的客户统计", async () => {
@@ -391,12 +397,17 @@ describe("CustomersPage：客户档案", () => {
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");
     const stat = screen.getByText("客户总数").closest(".ui-stat") as HTMLElement;
-    expect(within(stat).getByText("2")).toBeInTheDocument();
+    expect(stat).toHaveTextContent("27");
+    expect(periodStat()).toHaveTextContent("2");
     await user.click(screen.getByRole("button", { name: "上期" }));
     await waitFor(() => expect(customersApi.page).toHaveBeenCalledTimes(2));
-    expect(within(stat).getByText("-")).toBeInTheDocument();
+    expect(periodStat()).toHaveTextContent("-");
     await act(async () => { finish(pageResponse([])); await pending; });
-    expect(within(stat).getByText("0")).toBeInTheDocument();
+    expect(periodStat()).toHaveTextContent("0");
+    expect(stat).toHaveTextContent("27");
+    expect(screen.getByText("今日新增客户数").closest(".ui-stat")).toHaveTextContent("1");
+    expect(customersApi.summary).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(customersApi.summary).mock.calls[0][0]).not.toHaveProperty("created_from");
   });
   it("深链客户详情不等待客户列表返回", async () => {
     let finish!: (value: Awaited<ReturnType<typeof customersApi.page>>) => void;
@@ -666,22 +677,23 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByLabelText("客户新字段")).toBeInTheDocument();
   });
 
-  it("统计区只展示总数、本月新增和今日新增", async () => {
+  it("统计区按创建期次展示本期新增和今日新增", async () => {
     vi.setSystemTime(new Date("2026-10-18T12:00:00"));
     renderLight(<CustomersPage />);
     await screen.findByText("CUS-0001");
 
     expect(screen.getByText("客户总数")).toBeInTheDocument();
-    expect(screen.getByText("本月新增客户数")).toBeInTheDocument();
     expect(screen.getByText("今日新增客户数")).toBeInTheDocument();
 
     const stats = document.querySelector(".ui-stat-row");
     expect(stats?.children).toHaveLength(3);
     expect(within(stats as HTMLElement).getByText("客户总数")).toBeInTheDocument();
-    expect(within(stats as HTMLElement).getByText("本月新增客户数")).toBeInTheDocument();
+    expect(within(stats as HTMLElement).getByText("本期新增")).toBeInTheDocument();
     expect(within(stats as HTMLElement).getByText("今日新增客户数")).toBeInTheDocument();
-    expect(within(stats as HTMLElement).getByText("2")).toBeInTheDocument();
-    expect(within(stats as HTMLElement).getAllByText("1")).toHaveLength(2);
+    expect(periodStat()).toHaveTextContent("2");
+    expect(screen.getByText("今日新增客户数").closest(".ui-stat")).toHaveTextContent("1");
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "全部" }));
+    await waitFor(() => expect(periodStat()).toHaveTextContent("-"));
   });
 
   it("合作方复用客户的详情、编辑和拉黑操作", async () => {

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, datetime, time
+from datetime import date
 from typing import Any
 
 from sqlalchemy import Select, func, or_, select
@@ -13,7 +13,7 @@ from app.domain.enums import CounterpartyStatus
 from app.domain.parties import Counterparty
 from app.shared.user_identity import actor_names
 from app.domain.options import OptionSet
-from .._common import apply_created_range
+from .._common import apply_created_range, created_range_conditions, creation_counts
 
 
 def _keyword_filter(stmt: Select[Any], keyword: str | None) -> Select[Any]:
@@ -87,16 +87,15 @@ def counterparty_counts(
     session: Session, *, today_date: date, type: str | None, status: str | None,
     created_by: Sequence[str] | None, keyword: str | None,
     created_from: date | None = None, created_to: date | None = None,
-) -> tuple[int, int, int]:
+) -> dict[str, int]:
+    # 只有分页总数限定创建日期，三项汇总保留其他筛选条件。
     created = Counterparty.created_at
-    day_end = datetime.combine(today_date, time.max)
     stmt = select(
-        func.count(Counterparty.id),
-        func.count().filter(created >= today_date.replace(day=1), created <= day_end),
-        func.count().filter(created >= today_date, created <= day_end),
-    )
-    total, month, today = session.execute(_filter_counterparties(
+        func.count().filter(*created_range_conditions(created, created_from, created_to)).label("total"),
+        *creation_counts(created, today_date),
+    ).select_from(Counterparty)
+    stmt = _filter_counterparties(
         session, stmt, type=type, status=status, created_by=created_by, keyword=keyword,
-        created_from=created_from, created_to=created_to,
-    )).one()
-    return total, month, today
+        created_from=None, created_to=None,
+    )
+    return dict(session.execute(stmt).mappings().one())

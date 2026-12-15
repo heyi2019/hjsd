@@ -67,10 +67,10 @@ def list_counterparties_page(
         Order, Order.id == OrderCounterpartyRole.order_id
     ).where(OrderCounterpartyRole.counterparty_id.in_([item.id for item in items]))
     profits = list_profits(db, links, user)
-    total, month_count, today_count = counterparty_counts(db, today_date=today_date or date.today(), **filters)
+    counts = counterparty_counts(db, today_date=today_date or date.today(), **filters)
     return CounterpartyPageOut(
         items=[CounterpartyListOut(**_counterparty_output(db, item, names).model_dump(), cumulative_profit=profits.get(item.id, 0)) for item in items],
-        total=total, month_count=month_count, today_count=today_count,
+        **counts,
         limit=limit,
         offset=offset,
     )

@@ -97,5 +97,6 @@ class CounterpartyListOut(CounterpartyOut):
 
 
 class CounterpartyPageOut(PageOut[CounterpartyListOut]):
+    total_count: int
     month_count: int
     today_count: int

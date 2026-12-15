@@ -216,7 +216,7 @@ describe("客户中心工具栏搜索", () => {
 
   it("客户、合作方与需求保存完成后刷新当前筛选条件", async () => {
     vi.mocked(customersApi.page).mockResolvedValue(pageResponse([]));
-    vi.mocked(customersApi.summary).mockResolvedValue({ month_count: 0, today_count: 0 });
+    vi.mocked(customersApi.summary).mockResolvedValue({ total_count: 0, month_count: 0, today_count: 0 });
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
     const customer = renderHook(() => useCustomerList({ active: true }));
     const counterparty = renderHook(() => useCounterpartyList(true));
@@ -237,7 +237,7 @@ describe("客户中心工具栏搜索", () => {
 
   it("客户、合作方与需求列表卸载后旧刷新回调不再请求", async () => {
     vi.mocked(customersApi.page).mockResolvedValue(pageResponse([]));
-    vi.mocked(customersApi.summary).mockResolvedValue({ month_count: 0, today_count: 0 });
+    vi.mocked(customersApi.summary).mockResolvedValue({ total_count: 0, month_count: 0, today_count: 0 });
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
     const customer = renderHook(() => useCustomerList({ active: true }));
     const counterparty = renderHook(() => useCounterpartyList(true));
@@ -253,7 +253,7 @@ describe("客户中心工具栏搜索", () => {
   it("客户、合作方和需求分页数据异常时提示并可重新加载", async () => {
     const invalid = { items: null, total: 0 } as never;
     vi.mocked(customersApi.page).mockResolvedValueOnce(invalid).mockResolvedValue(pageResponse([]));
-    vi.mocked(customersApi.summary).mockResolvedValue({ month_count: 0, today_count: 0 });
+    vi.mocked(customersApi.summary).mockResolvedValue({ total_count: 0, month_count: 0, today_count: 0 });
     vi.mocked(counterpartiesApi.page).mockResolvedValueOnce(invalid).mockResolvedValue(pageResponse([]));
     vi.mocked(leadsApi.page).mockResolvedValueOnce(invalid).mockResolvedValue(pageResponse([]));
     const customer = renderHook(() => useCustomerList({ active: true }));
@@ -265,7 +265,7 @@ describe("客户中心工具栏搜索", () => {
   });
 
   it("客户列表末页数据减少后返回有效页", async () => {
-    vi.mocked(customersApi.summary).mockResolvedValue({ month_count: 0, today_count: 0 });
+    vi.mocked(customersApi.summary).mockResolvedValue({ total_count: 0, month_count: 0, today_count: 0 });
     vi.mocked(customersApi.page).mockImplementation(async (params) => pageResponse(
       params?.offset === 10 ? [] : [{ id: 1, customer_no: "CUS-1", display_name: "张三" }] as never,
       { total: 1, limit: params?.limit ?? 10, offset: params?.offset ?? 0 },
@@ -280,12 +280,12 @@ describe("客户中心工具栏搜索", () => {
 
   it("客户统计数据缺失时提示并可重新加载", async () => {
     vi.mocked(customersApi.page).mockResolvedValue(pageResponse([]));
-    vi.mocked(customersApi.summary).mockResolvedValueOnce({ month_count: 2 } as never).mockResolvedValue({ month_count: 2, today_count: 1 });
+    vi.mocked(customersApi.summary).mockResolvedValueOnce({ month_count: 2 } as never).mockResolvedValue({ total_count: 2, month_count: 2, today_count: 1 });
     const customer = renderHook(() => useCustomerList({ active: true }));
     await waitFor(() => expect(customer.result.current.summaryError?.message).toBe("客户统计数据不完整，请重新加载"));
     await act(async () => { await customer.result.current.load(); });
     expect(customer.result.current.summaryError).toBeNull();
-    expect(customer.result.current.summary).toEqual({ month_count: 2, today_count: 1 });
+    expect(customer.result.current.summary).toEqual({ total_count: 2, month_count: 2, today_count: 1 });
   });
 
   it("需求客户搜索数据异常时提示并可重试", async () => {

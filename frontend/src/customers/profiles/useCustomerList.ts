@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 import { customersApi } from "../../shared/api/customers.api";
 import { captureApiSession, normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
-import type { Customer } from "../../shared/api/types/customers";
+import type { Customer, CustomerSummary } from "../../shared/api/types/customers";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
@@ -18,8 +18,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   createdPeriod?: { from: string; to: string } | null;
 }) {
   const [rows, setRows] = useState<Customer[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [summary, setSummary] = useState<{ month_count: number; today_count: number } | null>(null);
+  const [summary, setSummary] = useState<CustomerSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<{ message: string; code?: string } | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
@@ -49,13 +48,21 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     }
   }
 
-  const filters = useMemo(() => ({
+  const summaryFilters = useMemo(() => ({
     ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
     ...(statusFilter ? { status: statusFilter } : {}),
     ...(creatorFilter.length > 0 ? { created_by: creatorFilter } : {}),
     ...(orderFilter ? { mine_orders: true, trade_date_from: orderFilter.from, trade_date_to: orderFilter.to } : {}),
+  }), [creatorFilter, keyword, statusFilter, Boolean(orderFilter), orderFilter?.from, orderFilter?.to]);
+  const filters = useMemo(() => ({
+    ...summaryFilters,
     ...(createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {}),
-  }), [creatorFilter, keyword, statusFilter, Boolean(orderFilter), orderFilter?.from, orderFilter?.to, createdPeriod?.from, createdPeriod?.to]);
+  }), [summaryFilters, createdPeriod?.from, createdPeriod?.to]);
+
+  // 同一筛选翻页保留数量，切换期次时不沿用上一期的结果。
+  const [pageCount, setPageCount] = useState<{ filters: typeof filters; total: number } | null>(null);
+  const total = pageCount?.total ?? 0;
+  const periodCount = createdPeriod && pageCount?.filters === filters ? total : null;
 
   const exportCustomers = async () => {
     if (!mounted.current) return;
@@ -91,7 +98,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
         return;
       }
       setRows(customerPage.items);
-      setTotal(customerPage.total);
+      setPageCount({ filters, total: customerPage.total });
       setError(null);
     }).catch((err) => {
       if (mounted.current && listRequest.isCurrent(request)) {
@@ -108,10 +115,12 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     const request = summaryRequest.start();
     setSummaryLoading(true);
     setSummaryError(null);
-    const params = { today_date: today(), ...filters };
+    const params = { today_date: today(), ...summaryFilters };
     await customersApi.summary(params).then((customerSummary) => {
       if (!mounted.current || !summaryRequest.isCurrent(request)) return;
-      if (!customerSummary || !Number.isSafeInteger(customerSummary.month_count) || customerSummary.month_count < 0
+      if (!customerSummary || !Number.isSafeInteger(customerSummary.total_count)
+          || customerSummary.total_count < customerSummary.month_count
+          || !Number.isSafeInteger(customerSummary.month_count) || customerSummary.month_count < 0
           || !Number.isSafeInteger(customerSummary.today_count) || customerSummary.today_count < 0
           || customerSummary.today_count > customerSummary.month_count) {
         throw new Error("客户统计数据不完整，请重新加载");
@@ -125,7 +134,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     }).finally(() => {
       if (mounted.current && summaryRequest.isCurrent(request)) setSummaryLoading(false);
     });
-  }, [filters, summaryRequest, mounted]);
+  }, [summaryFilters, summaryRequest, mounted]);
 
   const resetKey = JSON.stringify([Boolean(orderFilter), orderFilter?.from, orderFilter?.to, createdPeriod?.from, createdPeriod?.to]);
   const load = useCustomerListRefresh({
@@ -133,7 +142,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   });
 
   return {
-    rows, total, summary, summaryLoading, summaryError, error, loading,
+    rows, total, periodCount, summary, summaryLoading, summaryError, error, loading,
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
     searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
     creatorFilter, setCreatorFilter, exporting: exportAction.pending, exportCustomers, load, loadSummary,

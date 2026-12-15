@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import Select
+from sqlalchemy import Select, func
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
@@ -16,12 +16,26 @@ CONTACT_FIELDS: tuple[str, ...] = ("contact_name", "phone", "wechat", "qq", "not
 _UNSET = object()
 
 
-def apply_created_range(stmt: Select[Any], column: Any, created_from: date | None, created_to: date | None) -> Select[Any]:
+def created_range_conditions(column: Any, created_from: date | None, created_to: date | None) -> list[Any]:
+    conditions = []
     if created_from is not None:
-        stmt = stmt.where(column >= datetime.combine(created_from, time.min))
+        conditions.append(column >= datetime.combine(created_from, time.min))
     if created_to is not None and created_to < date.max:
-        stmt = stmt.where(column < datetime.combine(created_to + timedelta(days=1), time.min))
-    return stmt
+        conditions.append(column < datetime.combine(created_to + timedelta(days=1), time.min))
+    return conditions
+
+
+def apply_created_range(stmt: Select[Any], column: Any, created_from: date | None, created_to: date | None) -> Select[Any]:
+    return stmt.where(*created_range_conditions(column, created_from, created_to))
+
+
+def creation_counts(column: Any, today: date) -> tuple[Any, ...]:
+    """在同一可见范围内统计历史、自然月和今日新增。"""
+    return (
+        func.count().label("total_count"),
+        func.count().filter(*created_range_conditions(column, today.replace(day=1), today)).label("month_count"),
+        func.count().filter(*created_range_conditions(column, today, today)).label("today_count"),
+    )
 
 
 def _normalize_extra_values(

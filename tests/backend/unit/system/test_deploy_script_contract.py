@@ -176,3 +176,15 @@ def test_backend_runtime_receives_explicit_release_version():
     """运行中的 API 健康信息必须与导入镜像的发布版本一致。"""
     compose = COMPOSE_FILE.read_text(encoding="utf-8")
     assert "APP_VERSION: ${APP_VERSION:-latest}" in compose
+
+
+@pytest.mark.parametrize("rollback,health", [(False, True), (False, False), (True, True)])
+def test_finder_release_training_only_after_healthy_forward_deploy(tmp_path, rollback, health):
+    """正常发布先查后写，健康检查失败只查不写，回滚不执行新版本的导入模块。"""
+    script, fake_bin = _release_tree(tmp_path, curl_exit=0 if health else 1)
+    log = tmp_path / "args"
+    result = _run(script, fake_bin, extra_env={"FAKE_DOCKER_ARGUMENTS": str(log), "ERP_ROLLBACK": str(int(rollback))})
+    assert (result.returncode == 0) == health, result.stdout + result.stderr
+    calls = log.read_text().splitlines()
+    modes = [calls[i + 1] for i, arg in enumerate(calls) if arg == "app.workbench.ai_finder.release_training"]
+    assert modes == ([] if rollback else ["--check", "--apply"] if health else ["--check"])

@@ -188,6 +188,12 @@ schema_tables="$(printf '%s' "$schema_tables" | tr -d '[:space:]')"
 schema_alembic="$(printf '%s' "$schema_alembic" | tr -d '[:space:]')"
 schema_users="$(printf '%s' "$schema_users" | tr -d '[:space:]')"
 schema_policies="$(printf '%s' "$schema_policies" | tr -d '[:space:]')"
+finder_training=0
+if [[ "${ERP_ROLLBACK:-0}" != "1" && "$schema_users" != "NONE" ]]; then
+  # 在迁移前发现冲突，失败时仍可恢复旧后端。全新部署没有游戏主数据。
+  docker compose run --rm -T backend python -m app.workbench.ai_finder.release_training --check </dev/null
+  finder_training=1
+fi
 if [ "$schema_tables" = "0" ]; then
   echo "==> 检测到全新数据库，初始化活动迁移链"
   migration_attempted=1
@@ -411,6 +417,11 @@ echo "  字段总数：${pre_fields} → ${post_fields}（迁移前后已校验�
 if [ "$invariant_fail" -ne 0 ]; then
   echo "✗ 发布后不变量校验失败，请按上线执行单回滚段处置" >&2
   exit 1
+fi
+
+# 保留迁移和启动阶段的完整不变量检查，通过后才单独追加已核对的合成样本。
+if [ "$finder_training" = "1" ]; then
+  docker compose exec -T backend python -m app.workbench.ai_finder.release_training --apply </dev/null
 fi
 
 # 备份存于 ECS 宿主目录，与数据库卷分离；异地留存仍须在另一台机器上完成。

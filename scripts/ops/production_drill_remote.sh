@@ -174,6 +174,7 @@ verify_audit_action_options(before_audit[0] if before_audit else None, after_aud
                             labels, migration_applied=crossed_0008, crossed_0017=crossed_0017)
 subprocess.run(['python3', '-m', 'scripts.ensure_idempotency_records', '--apply'], env=env, check=True)
 subprocess.run(['python3', '/candidate/deploy/scripts/schema_diff.py', name], env=env, check=True)
+subprocess.run(['python3', '-m', 'app.workbench.ai_finder.release_training', '--drill'], env=env, check=True)
 expected = ScriptDirectory.from_config(cfg).get_current_head()
 with engine.connect() as connection:
     if connection.scalar(text('SELECT version_num FROM alembic_version')) != expected:

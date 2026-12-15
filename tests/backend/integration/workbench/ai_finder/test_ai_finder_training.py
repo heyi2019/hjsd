@@ -260,3 +260,91 @@ def test_finder_training_bulk_import_preserves_samples_and_audits(db):
     assert samples.load(db) == saved
     audits = list(db.scalars(select(AuditLog.entity_id).where(AuditLog.entity_type == "ai_finder_sample")))
     assert len(audits) == 1000 and set(audits) == {row["id"] for row in saved}
+
+
+def test_finder_release_training_merges_once_and_respects_withdrawal(db):
+    """按目标游戏关联，预检只读，首发复用相同标注，重发时尊重人工撤回。"""
+    from sqlalchemy import select
+
+    from app.domain.foundation import AuditLog
+    from app.settings.ai_training import samples as feedback
+    from app.settings.ai_training.schemas import ReviewSample
+    from app.settings.field_definitions.game_types import create_game_type
+    from app.shared.ai_training import load_training
+    from app.workbench.ai_finder import release_training as release, samples
+
+    game = create_game_type(db, name="王者荣耀", actor="pytest")
+    training, corrections = release.read_batch()
+    first = samples.save(db, training.items[0], "pytest")
+    unrelated = samples.save(db, samples.SampleIn(requirement="其他游戏测试", expected=FinderFilters()), "pytest")
+    feedback.import_samples(db, "finder", corrections.model_copy(update={"items": corrections.items[:1]}), "pytest")
+    assert release.run(db, apply=False) == {"training": 999, "corrections": 82}
+    assert samples.load(db) == [first, unrelated] and len(load_training(db, "finder")) == 1
+    assert release.run(db, apply=True) == {"training": 999, "corrections": 82}
+    rows = samples.load(db)
+    assert len(rows) == 1001 and rows[:2] == [first, unrelated]
+    assert sum(row["purpose"] == "train" and row["status"] == "approved" for row in rows) == 1000
+    saved = load_training(db, "finder")
+    assert len(saved) == 83 and all(row["game_id"] == game.id and row["status"] == "approved" for row in saved)
+    feedback.change(db, "finder", saved[0]["id"], ReviewSample(version=1, status="withdrawn"), "pytest")
+    assert release.run(db, apply=True) == {"already_applied": True}
+    assert load_training(db, "finder")[0]["status"] == "withdrawn"
+    assert len(list(db.scalars(select(AuditLog).where(AuditLog.entity_type == "ai_finder_training_release")))) == 1
+
+
+def test_finder_release_training_blocks_conflicts_and_rolls_back(db, monkeypatch):
+    """纠错写入失败时整批回滚，评测样本冲突和文件损坏均禁止发布。"""
+    import pytest
+    from sqlalchemy import select
+
+    from app.domain.foundation import AuditLog
+    from app.settings.ai_training import samples as feedback
+    from app.settings.field_definitions.game_types import create_game_type
+    from app.workbench.ai_finder import release_training as release, samples
+
+    create_game_type(db, name="王者荣耀", actor="pytest")
+    with patch.object(feedback, "import_samples", side_effect=RuntimeError("模拟失败")):
+        with pytest.raises(RuntimeError, match="模拟失败"):
+            release.run(db, apply=True)
+    assert not samples.load(db)
+    assert not db.scalar(select(AuditLog.id).where(AuditLog.entity_type.in_(
+        ["ai_finder_sample", "ai_finder_training_release"])))
+    training, _ = release.read_batch()
+    original = samples.save(db, training.items[0].model_copy(update={"purpose": "test"}), "pytest")
+    for apply in (False, True):
+        with pytest.raises(RuntimeError, match="冲突"):
+            release.run(db, apply=apply)
+    assert samples.load(db) == [original]
+    monkeypatch.setattr(release, "SHA256", "0" * 64)
+    with pytest.raises(RuntimeError, match="校验"):
+        release.read_batch()
+
+
+def test_finder_release_training_cli_isolates_drill_and_production(monkeypatch):
+    """演练库与正式库不能互换，预检和演练均不能提交。"""
+    from types import SimpleNamespace
+
+    import pytest
+
+    from app.workbench.ai_finder import release_training as release
+
+    prod = "heijin_erp"
+    drill = "heijin_erp_drill_" + "a" * 20
+    monkeypatch.setenv("DRILL_DATABASE", drill)
+    for mode, name, allowed in [("--drill", prod, False), ("--apply", drill, False),
+                                ("--check", prod, True), ("--drill", drill, True), ("--apply", prod, True)]:
+        monkeypatch.setattr("sys.argv", ["release_training", mode])
+        settings = SimpleNamespace(is_production=True, database_url=f"postgresql://db/{name}")
+        with patch.object(release, "get_settings", return_value=settings), \
+             patch.object(release, "get_session_factory") as factory, patch.object(release, "run") as run:
+            if not allowed:
+                with pytest.raises(SystemExit):
+                    release.main()
+                factory.assert_not_called()
+                continue
+            session = factory.return_value.return_value.__enter__.return_value
+            session.scalar.return_value = name
+            release.main()
+            run.assert_called_once_with(session, apply=mode != "--check")
+            assert session.commit.called == (mode == "--apply")
+            assert session.rollback.called == (mode != "--apply")

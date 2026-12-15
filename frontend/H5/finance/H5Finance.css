@@ -281,8 +281,8 @@
   & .payroll-panel .payroll-toolbar {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 6px;
-    margin-bottom: 12px;
+    gap: var(--space-1);
+    margin-bottom: var(--space-2);
   }
   & .payroll-toolbar > .ant-space-item { grid-column: span 2; min-width: 0; }
   & .payroll-toolbar > .ant-space-item:has(:is(.ant-picker, .payroll-period)) { grid-column: span 3; }

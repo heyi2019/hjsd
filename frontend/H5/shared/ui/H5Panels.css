@@ -78,6 +78,14 @@
       font-weight: 650;
     }
   }
+  /* 窄屏优先让六个中心页签同屏，较长的自定义名称仍可滚动。 */
+  @media (max-width: 350px) {
+    & .page-content .ui-center-tabs > .ant-tabs-nav .ant-tabs-nav-list:has(> .ant-tabs-tab:nth-child(6)) > .ant-tabs-tab {
+      padding-inline: var(--space-compact);
+      font-size: var(--fs-footnote);
+    }
+  }
+
   /* 订单台账和设置共用导出抽屉。让列名伸缩，保留同一行的两个排序按钮。 */
   & .ant-drawer-body:has([aria-label="文件名前缀"]) {
     padding: var(--space-3);
@@ -119,18 +127,56 @@
     flex: 1 1 240px;
     min-width: 0;
   }
-  & .ui-h5-list-query .ui-period-shortcut,
-  & .ui-h5-list-query + :is(.customer-list-filters, .counterparty-filter-bar) .ui-period-shortcut {
-    min-height: var(--ui-control-height);
-    padding-inline: var(--space-1);
-    border-radius: var(--radius-sm);
+  /* 日期栏和展开筛选里的快捷期间共用一组按钮。 */
+  & :is(.ui-h5-list-query, .ui-h5-list-query + .ui-filter-bar) .ui-toolbar-presets {
+    gap: 0 !important;
+    border-radius: var(--radius-control);
     background: var(--h5-accent-soft);
+    & .ui-period-shortcut {
+      min-width: clamp(var(--ui-control-height), 12vw, 56px);
+      min-height: var(--ui-control-height);
+      padding-inline: var(--space-1);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--color-primary-text);
+      font-size: var(--fs-footnote);
+    }
+    & .ui-period-shortcut:is([aria-pressed="true"], :active) {
+      background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+    }
   }
   /* 日期下方的快捷期间和筛选按钮共用一行。 */
   @media (max-width: 520px) {
     & .ui-h5-list-query:has(> .ui-toolbar-period) {
       & > .ui-toolbar-period { display: contents; }
       & .ui-toolbar-period > .ant-space-item:has(.ant-picker-range) { flex-basis: 100%; }
+    }
+  }
+  & .ui-h5-list-query:has(> .ant-btn) {
+    gap: var(--space-1);
+    margin-block-end: var(--space-2);
+  }
+  /* 搜索和筛选同排时，优先把宽度留给关键词。 */
+  & .ui-h5-list-query:has(.ui-filter-search) {
+    & > .ant-btn[aria-expanded] {
+      gap: var(--space-1);
+      padding-inline: var(--space-2);
+    }
+    & .ant-input-search-button {
+      width: var(--ui-control-height);
+      padding-inline: 0;
+    }
+    & .ant-input-affix-wrapper {
+      padding-inline: var(--space-2) var(--space-1);
+      & input::placeholder { font-size: var(--fs-14); }
+      & .ant-input-suffix:has(> .ant-input-clear-icon-hidden:only-child) { margin-inline-start: 0; }
+      & .ant-input-clear-icon {
+        display: inline-grid;
+        place-items: center;
+        width: var(--ui-control-height-sm);
+        height: var(--ui-control-height-sm);
+      }
+      & .ant-input-clear-icon-hidden { display: none; }
     }
   }
   & .ui-h5-list-query > .ant-btn:not(:disabled) {
@@ -144,11 +190,13 @@
     font-weight: 600;
   }
   & .ui-h5-list-query + .ui-filter-bar {
-    padding-block: var(--space-2);
+    gap: var(--space-1);
+    padding-block: var(--space-1);
+    margin-block-end: var(--space-2);
     border-block: var(--border-w) solid var(--h5-line);
     & .ui-export-button {
       min-height: var(--ui-control-height);
-      padding-inline: var(--space-3);
+      padding-inline: var(--space-2);
     }
     & .ledger-sort-actions .ant-btn {
       width: var(--ui-control-height);
@@ -167,6 +215,12 @@
       flex: 1 1 45%;
       min-width: 0;
       & > .ant-select { width: 100% !important; min-width: 0; }
+    }
+    /* 操作人、时序和导出共用一行，空间不足时仍可换行。 */
+    & > .ant-space-item:has(> .ant-select):has(+ .ant-space-item > .ui-time-order) {
+      flex-basis: 104px;
+      /* 多选框本身已为箭头预留空间，避免占位文字再次缩进。 */
+      & .ant-select-multiple .ant-select-selection-placeholder { inset-inline: var(--space-1) 0; }
     }
     & .ant-space-item:has(> .ui-toolbar-presets) { margin-inline-end: auto; }
     & > .ant-space-item:has(> .ant-segmented) > .ant-segmented {

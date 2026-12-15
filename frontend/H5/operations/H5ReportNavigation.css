@@ -24,21 +24,6 @@
   flex: 1 1 100%;
   min-width: 0;
 }
-/* 三个快捷期间共用一条底色，说明与筛选留在右侧。 */
-:root[data-h5-period] .h5-reports .ui-h5-list-query .ui-toolbar-presets {
-  gap: 0 !important;
-  border-radius: var(--radius-control);
-  background: var(--h5-accent-soft);
-  & .ui-period-shortcut {
-    min-width: clamp(36px, 12vw, 56px);
-    background: transparent;
-    color: var(--color-primary-text);
-    font-size: var(--fs-footnote);
-  }
-  & .ui-period-shortcut:is([aria-pressed="true"], :active) {
-    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-  }
-}
 .h5-reports .ui-h5-list-query:has(> .ui-toolbar-period) > .ant-btn:last-child {
   margin-inline-start: auto;
 }

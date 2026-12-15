@@ -1,18 +1,3 @@
-/* 四字页签在 320px 宽度下也能同时显示五项。 */
-.h5-reports .report-subtabs > .ant-tabs-nav {
-  margin-bottom: var(--space-2);
-}
-.h5-reports .report-subtabs > .ant-tabs-nav .ant-tabs-nav-list {
-  width: 100%;
-  box-sizing: border-box;
-}
-.page-content .h5-reports .report-subtabs > .ant-tabs-nav .ant-tabs-nav-list .ant-tabs-tab {
-  flex: 1 1 0;
-  justify-content: center;
-  padding: var(--space-1) 0;
-  font-size: var(--fs-footnote);
-}
-
 .h5-reports .ui-h5-list-query { --h5-period-layout: contents; --period-date-width: 100%; }
 .h5-reports .ui-h5-list-query.h5-overview-period { margin-bottom: 0; }
 :root[data-h5-period] .h5-reports .ui-h5-list-query {

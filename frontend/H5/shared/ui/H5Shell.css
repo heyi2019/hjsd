@@ -3,6 +3,7 @@
 @import "./H5ActionBar.css";
 @import "./H5Overlay.css";
 @import "./H5StatusTag.css";
+@import "./H5Tabs.css";
 @import "./H5Toolbar.css";
 
 /* 仅 H5 启用。时段由 useDayPeriod 和问候语一起更新，门户浮层也能继承。 */

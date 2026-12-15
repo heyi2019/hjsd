@@ -101,14 +101,3 @@
   border-radius: var(--radius-20);
   box-shadow: var(--shadow-soft);
 }
-
-@media (max-width: 640px),
-  (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
-  (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
-  .page-content .page-enter > .ui-stack > .ui-center-tabs > .ant-tabs-nav .ant-tabs-tab {
-    padding-inline: var(--space-1);
-  }
-  .ui-center-tabs > .ant-tabs-nav .ant-tabs-tab + .ant-tabs-tab {
-    margin-inline-start: 0;
-  }
-}

@@ -14,15 +14,6 @@
   background: transparent;
   box-shadow: none;
   & > .ant-card-body { flex: none; padding: 0 !important; }
-  & .ant-tabs-nav { margin-bottom: 0; }
-  & .ant-tabs-nav-list { flex: 1 0 auto; }
-  & .ant-tabs-tab {
-    flex: 1 0 auto;
-    justify-content: center;
-    margin-inline-start: 0;
-    padding: var(--space-2) var(--space-1);
-    font-size: var(--fs-14);
-  }
 }
 
 /* 消息少时随内容收起，高度上限只作用于列表，换页签时仍可直接滚动。 */
@@ -78,13 +69,6 @@
     color: var(--color-primary-text);
     background: var(--h5-accent-soft);
     font-weight: 600;
-  }
-}
-
-@media (max-width: 360px) {
-  .notifications--expanded .h5-latest-messages > .ant-card .ant-tabs-tab {
-    padding-inline: 0;
-    font-size: var(--fs-footnote);
   }
 }
 

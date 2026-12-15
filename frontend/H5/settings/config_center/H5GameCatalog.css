@@ -2,8 +2,6 @@
 :root[data-h5-period] .game-catalog__body {
   & .ant-space-item { min-width: 0; }
   & > .ant-space-item:has(> .game-catalog__transfer[hidden]) { display: none; }
-  & .ant-tabs-nav { margin-bottom: 0; }
-  & .ant-tabs-tab { padding-block: var(--space-2); }
   & .game-catalog__editor {
     display: grid;
     gap: var(--space-2);

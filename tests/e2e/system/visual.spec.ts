@@ -327,6 +327,44 @@ test.describe("UI visual baseline", () => {
     });
     });
 
+    test("手机深浅色切换页签与库存分段，选中状态一致且横竖屏不裁切", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/#/business/inventory");
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
+        await page.reload();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const inventory = page.getByRole("tab", { name: "库存中心", exact: true });
+        const orders = page.getByRole("tab", { name: "订单台账", exact: true });
+        await orders.tap();
+        await expect(orders).toHaveAttribute("aria-selected", "true");
+        await expect(inventory).toHaveAttribute("aria-selected", "false");
+        await inventory.tap();
+        await expect(inventory).toHaveAttribute("aria-selected", "true");
+        await page.getByRole("tabpanel", { name: "库存中心" }).getByRole("button", { name: /^筛选/ }).tap();
+        const group = page.getByRole("radiogroup", { name: "库存类型筛选" });
+        const options = group.locator(".ant-segmented-item");
+        await options.nth(1).tap();
+        await expect(options.nth(1).getByRole("radio")).toBeChecked();
+        await expect(options.first().getByRole("radio")).not.toBeChecked();
+        for (const viewport of [{ width: 320, height: 667 }, { width: 844, height: 390 }]) {
+          await page.setViewportSize(viewport);
+          const selected = group.locator(".ant-segmented-item-selected");
+          // 两个控件的颜色过渡起点不同，每次重试都读取当前值。
+          await expect.poll(async () => {
+            const tabColor = await inventory.evaluate(node => getComputedStyle(node).color);
+            return selected.evaluate((node, color) => getComputedStyle(node).color === color, tabColor);
+          }).toBe(true);
+          await expect(inventory).toHaveCSS("font-weight", "650");
+          await expect(selected).toHaveCSS("font-weight", "650");
+          await expect.poll(() => options.evaluateAll(items => items.length > 1 && items.every(item => {
+            const rect = item.getBoundingClientRect();
+            return rect.left >= 0 && rect.right <= innerWidth + 1 && rect.height >= 36;
+          }))).toBe(true);
+        }
+      }
+    });
+
     test("业务、客户和经营页签与资金中心一样紧凑，首张卡片紧跟页签", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       async function measure(path: string, selectedTab: string) {

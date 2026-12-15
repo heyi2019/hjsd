@@ -172,10 +172,6 @@
       & .ant-select-multiple .ant-select-selection-placeholder { inset-inline: var(--space-1) 0; }
     }
     & .ant-space-item:has(> .ui-toolbar-presets) { margin-inline-end: auto; }
-    & > .ant-space-item:has(> .ant-segmented) > .ant-segmented {
-      display: flex;
-      & .ant-segmented-item { flex: 1; min-width: 0; }
-    }
   }
   & .ui-toolbar-period .ant-picker:not(:focus-within, .ant-input-status-error) {
     background-color: var(--h5-mist);

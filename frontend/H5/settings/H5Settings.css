@@ -1,12 +1,5 @@
 @import "./config_center/H5GameCatalog.css";
 
-/* 一级页签沿用中心页的选中底色，专项训练等二级页签保留下划线。 */
-.h5-settings > .ant-tabs > .ant-tabs-nav,
-.h5-settings .config-center__content > .ant-tabs > .ant-tabs-nav {
-  & .ant-tabs-ink-bar { display: none; }
-  & .ant-tabs-tab { padding: var(--space-2); }
-}
-
 /* 字典已有外卡和逐节标题，业务动作下的各组沿正文边线展开。 */
 .h5-settings .business-dictionary__descriptions--vertical {
   & :is(.ant-descriptions-view, .business-dictionary__action-table) {
@@ -617,11 +610,6 @@
 .h5-settings .order-form-fields__toolbar > .ant-segmented {
   grid-column: 1 / -1;
 }
-.h5-settings .order-form-fields__toolbar > .ant-segmented {
-  width: 100%;
-  & .ant-segmented-item { flex: 1; }
-}
-
 /* 手机偏好页已有返回栏标题，卡片只保留实际操作。 */
 .h5-settings [data-group="PREFERENCES"] > .ant-card > .ant-card-head:not(:has(.ant-card-extra)) {
   display: none;

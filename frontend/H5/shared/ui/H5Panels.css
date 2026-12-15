@@ -48,42 +48,6 @@
     vertical-align: -.04em;
   }
 
-  & .page-content :is(
-    .ui-center-tabs, .art-page > .ant-tabs, .wechat-workspace-tabs,
-    .h5-settings > .ant-tabs, :where(.h5-settings) .config-center__content > .ant-tabs
-  ) > .ant-tabs-nav {
-    background: var(--color-antd-bg-container);
-    border-radius: var(--radius-md);
-    box-shadow: var(--h5-panel-shadow);
-    overflow: hidden;
-    margin-block-end: var(--space-3);
-    &::before { border-bottom: 0; }
-    & .ant-tabs-nav-list { flex: 1 0 auto; }
-    & .ant-tabs-tab {
-      flex: 1 0 auto;
-      justify-content: center;
-      min-height: var(--ui-control-height);
-      margin-inline-start: 0;
-      color: var(--color-text-secondary);
-    }
-    & .ant-tabs-tab-active {
-      background: var(--h5-accent-soft);
-      border-radius: var(--radius-sm);
-    }
-    & .ant-tabs-tab-active .ant-tabs-tab-btn {
-      color: var(--color-primary-text);
-      text-shadow: none;
-      font-weight: 650;
-    }
-  }
-  /* 窄屏优先让六个中心页签同屏，较长的自定义名称仍可滚动。 */
-  @media (max-width: 350px) {
-    & .page-content .ui-center-tabs > .ant-tabs-nav .ant-tabs-nav-list:has(> .ant-tabs-tab:nth-child(6)) > .ant-tabs-tab {
-      padding-inline: var(--space-compact);
-      font-size: var(--fs-footnote);
-    }
-  }
-
   /* 订单台账和设置共用导出抽屉。让列名伸缩，保留同一行的两个排序按钮。 */
   & .ant-drawer-body:has([aria-label="文件名前缀"]) {
     & .ant-space-item { min-width: 0; }
@@ -108,16 +72,6 @@
       }
       & .ant-btn { width: var(--ui-control-height); padding: 0; }
     }
-  }
-  & .page-content .ant-segmented {
-    background-color: var(--h5-accent-soft);
-    border-radius: var(--radius-control);
-  }
-  & .page-content .ant-segmented-item-selected {
-    color: var(--color-primary-text);
-    background: var(--color-antd-bg-container);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-rest);
   }
   & .ant-btn-primary:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled) {
     border-radius: var(--radius-sm);

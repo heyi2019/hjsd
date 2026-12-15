@@ -206,11 +206,3 @@
   min-width: 0;
   max-width: 100%;
 }
-.h5-business .inventory-type-filter .ant-segmented {
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
-}
-.h5-business .inventory-type-filter .ant-segmented-item-label {
-  padding-inline: var(--space-1-half);
-}

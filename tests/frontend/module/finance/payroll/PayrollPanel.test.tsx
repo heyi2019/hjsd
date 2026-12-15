@@ -615,9 +615,9 @@ describe("工资发放", () => {
     const projectOptions = await screen.findAllByText("业绩奖（奖金）");
     await user.click(projectOptions[projectOptions.length - 1]);
     await user.type(screen.getByRole("textbox", { name: "金额" }), "120");
-    await user.click(screen.getByRole("button", { name: "确认" }));
+    await user.click(screen.getByRole("button", { name: "确认登记" }));
     await waitFor(() => expect(payrollApi.addItem).toHaveBeenCalledTimes(1));
-    await user.click(screen.getByRole("button", { name: "确认" }));
+    await user.click(screen.getByRole("button", { name: "确认登记" }));
     await waitFor(() => expect(payrollApi.addItem).toHaveBeenCalledTimes(2));
     expect(vi.mocked(payrollApi.addItem).mock.calls[0][3]).toBe(vi.mocked(payrollApi.addItem).mock.calls[1][3]);
   });

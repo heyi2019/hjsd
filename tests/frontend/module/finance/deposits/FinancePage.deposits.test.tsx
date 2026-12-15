@@ -154,7 +154,7 @@ describe("FinancePage：押金占用", () => {
     const dialog = await screen.findByRole("dialog", { name: "新增押金占用" });
     await pickSelect(dialog, 0, /经营主池/);
     await ui.type(within(dialog).getByLabelText("占用金额"), "0.00");
-    await ui.click(within(dialog).getByRole("button", { name: "提交" }));
+    await ui.click(within(dialog).getByRole("button", { name: "确认占用" }));
     expect(await within(dialog).findByText("占用金额必须大于 0")).toBeVisible();
     expect(depositsApi.create).not.toHaveBeenCalled();
   });
@@ -208,7 +208,7 @@ describe("FinancePage：押金占用", () => {
     await changeAndFlushPartySearch(customer, "测试");
     await ui.click(await screen.findByRole("option", { name: /CUS0042 · 测试客户/ }));
     await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "客户" }).closest(".ant-select")).toHaveTextContent("CUS0042 · 测试客户"));
-    await ui.click(within(dialog).getByRole("button", { name: /提\s*交/ }));
+    await ui.click(within(dialog).getByRole("button", { name: "确认占用" }));
     await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({
       ledger_type: "BUSINESS", customer_id: 42, counterparty_id: undefined,
     }), expect.any(String)));
@@ -265,17 +265,17 @@ describe("FinancePage：押金占用", () => {
     await ui.type(within(modal).getByLabelText("占用金额"), "500.00");
     await pickSelect(modal, 1, /工作室运营押金/);
     expect(within(modal).queryByLabelText("来源订单编号")).not.toBeInTheDocument();
-    await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));
+    await ui.click(within(modal).getByRole("button", { name: "确认占用" }));
     expect(await within(modal).findByText("工作室运营押金必须选择合作方")).toBeInTheDocument();
     expect(depositsApi.create).not.toHaveBeenCalled();
     await ui.type(within(modal).getByRole("combobox", { name: "合作方" }), "临时平台");
     await ui.click(await screen.findByRole("button", { name: "新建合作方：临时平台" }));
-    await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));
+    await ui.click(within(modal).getByRole("button", { name: "确认占用" }));
     // 新建合作方资料未填全（来源/分类）时提交被表单校验拦截，不落库。
     await waitFor(() => expect(document.querySelectorAll(".ant-form-item-explain-error").length).toBeGreaterThan(0));
     expect(depositsApi.create).not.toHaveBeenCalled();
     await ui.clear(within(modal).getByLabelText("合作方名称"));
-    await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));
+    await ui.click(within(modal).getByRole("button", { name: "确认占用" }));
     expect(await within(modal).findByText("工作室运营押金必须选择合作方")).toBeVisible();
     expect(depositsApi.create).not.toHaveBeenCalled();
   });
@@ -344,12 +344,12 @@ describe("FinancePage：押金操作", () => {
     await ui.click(await screen.findByRole("button", { name: "新建合作方：新平台" }));
     await ui.click(modal.getByRole("combobox", { name: "合作方分类" }));
     await ui.click(await screen.findByRole("option", { name: "平台" }));
-    await ui.click(modal.getByRole("button", { name: /提\s*交/ }));
+    await ui.click(modal.getByRole("button", { name: "确认占用" }));
     expect(await modal.findByText("请选择合作方来源")).toBeVisible();
     expect(depositsApi.create).not.toHaveBeenCalled();
     await ui.click(modal.getByRole("combobox", { name: "合作方来源" }));
     await ui.click(await screen.findByRole("option", { name: "同行推荐" }));
-    await ui.click(modal.getByRole("button", { name: /提\s*交/ }));
+    await ui.click(modal.getByRole("button", { name: "确认占用" }));
     await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({
       counterparty_input: { display_name: "新平台", type: "PLATFORM", source: "source_01" },
     }), expect.any(String)));
@@ -429,12 +429,12 @@ describe("FinancePage：押金操作", () => {
     await ui.type(modal.getByRole("combobox", { name: "客户" }), "新客户甲");
     await ui.click(await screen.findByRole("button", { name: "新建客户：新客户甲" }));
     expect(modal.getByLabelText("客户名称")).toHaveValue("新客户甲");
-    await ui.click(modal.getByRole("button", { name: /提\s*交/ }));
+    await ui.click(modal.getByRole("button", { name: "确认占用" }));
     expect(await modal.findByText("请选择客户来源")).toBeVisible();
     expect(depositsApi.create).not.toHaveBeenCalled();
     await ui.click(modal.getByRole("combobox", { name: "客户来源" }));
     await ui.click(await screen.findByRole("option", { name: "客户推荐" }));
-    await ui.click(modal.getByRole("button", { name: /提\s*交/ }));
+    await ui.click(modal.getByRole("button", { name: "确认占用" }));
     await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({
       customer_input: { display_name: "新客户甲", source: "source_02" },
     }), expect.any(String)));
@@ -460,7 +460,7 @@ describe("FinancePage：押金操作", () => {
     await ui.click(await screen.findByRole("button", { name: "新建客户：同名客户" }));
     await ui.click(modal.getByRole("combobox", { name: "客户来源" }));
     await ui.click(await screen.findByRole("option", { name: "微博" }));
-    const submit = modal.getByRole("button", { name: /提\s*交/ });
+    const submit = modal.getByRole("button", { name: "确认占用" });
     await ui.click(submit);
     await ui.click(await modal.findByRole("radio", { name: "另建同名档案" }));
     await ui.click(submit);
@@ -498,7 +498,7 @@ describe("FinancePage：押金操作", () => {
     await ui.click(await screen.findByRole("option", { name: "平台" }));
     await ui.click(modal.getByRole("combobox", { name: "合作方来源" }));
     await ui.click(await screen.findByRole("option", { name: "同行推荐" }));
-    const submit = modal.getByRole("button", { name: /提\s*交/ });
+    const submit = modal.getByRole("button", { name: "确认占用" });
     await ui.click(submit);
     expect(await modal.findByText("签约渠道必填")).toBeVisible();
     await ui.type(modal.getByLabelText("签约渠道"), "总部");
@@ -540,7 +540,7 @@ describe("FinancePage：押金操作", () => {
     await ui.click(await screen.findByRole("option", { name: "平台" }));
     await ui.click(modal.getByRole("combobox", { name: "合作方来源" }));
     await ui.click(await screen.findByRole("option", { name: "同行推荐" }));
-    await ui.click(modal.getByRole("button", { name: /提\s*交/ }));
+    await ui.click(modal.getByRole("button", { name: "确认占用" }));
     await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({
       counterparty_input: { display_name: "新租赁平台", type: "PLATFORM", source: "source_01" },
     }), expect.any(String)));
@@ -592,7 +592,7 @@ describe("FinancePage：押金操作", () => {
     await ui.click(sourceOrder);
     await changeAndFlushPartySearch(sourceOrder, "HS1042");
     await ui.click(await screen.findByRole("option", { name: "HS1042" }));
-    await ui.click(screen.getByRole("button", { name: /提\s*交/ }));
+    await ui.click(screen.getByRole("button", { name: "确认占用" }));
     await waitFor(() => expect(vi.mocked(depositsApi.create)).toHaveBeenCalled());
     const payload = vi.mocked(depositsApi.create).mock.calls[0][0] as Record<string, unknown>;
     expect(payload.pool_id).toBe(1);
@@ -616,7 +616,7 @@ describe("FinancePage：押金操作", () => {
     await ui.click(partner);
     await changeAndFlushPartySearch(partner, "CP9999");
     expect(await screen.findByText("未找到匹配的合作方")).toBeVisible();
-    await ui.click(screen.getByRole("button", { name: /提\s*交/ }));
+    await ui.click(screen.getByRole("button", { name: "确认占用" }));
 
     expect(await within(content).findByText("工作室运营押金必须选择合作方")).toBeVisible();
     expect(vi.mocked(depositsApi.create)).not.toHaveBeenCalled();

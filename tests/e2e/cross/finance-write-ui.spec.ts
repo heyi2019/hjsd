@@ -194,7 +194,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await customerSearch.fill(customer.customer_no);
     await page.getByTitle(`${customer.customer_no} · ${customer.display_name}`, { exact: true }).click();
     await expect(depositDialog.getByLabel("来源订单编号")).toHaveCount(0);
-    const deposit = await submitWithoutReceipt(page, "/api/deposits", depositDialog.getByRole("button", { name: "提交" }));
+    const deposit = await submitWithoutReceipt(page, "/api/deposits", depositDialog.getByRole("button", { name: "确认占用" }));
     expect(deposit).toMatchObject({ ledger_type: "STUDIO", counterparty_id: party.id, customer_id: customer.id, source_order_id: null });
     const hold = deposit.action_history.find((action: { action: string }) => action.action === "HOLD");
     expect(hold.operator_user_ids.length).toBeGreaterThan(0);
@@ -302,7 +302,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     }
     async function submitDeposit() {
       const posted = page.waitForResponse((r) => r.url().endsWith("/api/deposits") && r.request().method() === "POST");
-      await dialog.getByRole("button", { name: "提交" }).click();
+      await dialog.getByRole("button", { name: "确认占用" }).click();
       const response = await posted;
       expect(response.status(), await response.text()).toBe(201);
       await expect(dialog).toBeHidden();

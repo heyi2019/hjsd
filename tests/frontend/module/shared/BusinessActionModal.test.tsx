@@ -54,6 +54,27 @@ vi.mock("rc-motion", async () => {
 });
 
 describe("BusinessActionModal", () => {
+  it("菜单打开的弹窗每次关闭后都将焦点归还当次入口", async () => {
+    const panel = (open: boolean) => <>
+      <button>第一行运营</button>
+      <button>第二行运营</button>
+      <div className="ant-dropdown"><button>寄售上架</button></div>
+      <BusinessActionModal open={open} title="登记寄售" focusTriggerAfterClose={false}>
+        <input aria-label="平台" />
+      </BusinessActionModal>
+    </>;
+    const view = renderLight(panel(false));
+    for (const label of ["第一行运营", "第二行运营"]) {
+      const trigger = screen.getByText(label);
+      trigger.focus();
+      screen.getByText("寄售上架").focus();
+      view.rerender(panel(true));
+      screen.getByLabelText("平台").focus();
+      view.rerender(panel(false));
+      await waitFor(() => expect(trigger).toHaveFocus());
+    }
+  });
+
   it("手机右滑全屏抽屉通过自定义顶栏返回", () => {
     const base = window.matchMedia("");
     const media = vi.spyOn(window, "matchMedia").mockReturnValue({ ...base, matches: true });

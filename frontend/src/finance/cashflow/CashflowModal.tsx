@@ -80,13 +80,15 @@ export function CashflowModal({
   return (
     <BusinessRegistrationModal
       h5Card
-      desktopPresentation={{ icon: <TransactionOutlined aria-hidden /> }}
+      desktopPresentation={{ icon: <TransactionOutlined aria-hidden />, addCancel: true }}
       title={target ? `资金收支 · ${target.orderNo}` : "资金收支"}
       wrapClassName="cashflow-modal"
       width={modalWidth}
       fieldCount={fieldCount}
       open={open}
       confirmLoading={submitting}
+      cancelText="取消"
+      cancelButtonProps={{ disabled: submitting }}
       footer={(_, { OkBtn }) => <OkBtn />}
       okButtonProps={{ disabled: !fieldConfig.ready }}
       okText="保存"

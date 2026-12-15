@@ -348,7 +348,7 @@ describe("QuickAccess 快捷入口", () => {
     const amount = await screen.findByLabelText("占用金额", {}, { timeout: 10_000 });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.type(amount, "100");
-    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "提交" }));
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认占用" }));
     await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({ pool_id: 1, ledger_type: "BUSINESS", amount: "100" }), expect.any(String)));
   });
   it("押金登记成功后回调失败仍关闭快捷入口并提示已保存", async () => {
@@ -361,7 +361,7 @@ describe("QuickAccess 快捷入口", () => {
     const amount = await screen.findByLabelText("占用金额", {}, { timeout: 10_000 });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.type(amount, "100");
-    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "提交" }));
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认占用" }));
     await waitFor(() => expect(depositsApi.create).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(warning).toHaveBeenCalledWith("押金已保存，但刷新失败，请手动刷新"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -440,7 +440,7 @@ describe("QuickAccess 快捷入口", () => {
       await ui.click(await screen.findByTitle("房租"));
     }
     await ui.type(amount, "100");
-    await ui.click(within(dialog).getByRole("button", { name: kind === "押金" ? "提交" : "登记入账" }));
+    await ui.click(within(dialog).getByRole("button", { name: kind === "押金" ? "确认占用" : "登记入账" }));
     await waitFor(() => expect(kind === "押金" ? depositsApi.create : cashflowsApi.create).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(warning).toHaveBeenCalledWith(kind === "押金" ? "押金已保存，但刷新失败，请手动刷新" : "工作室收支已保存，但后续处理失败，请手动刷新"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

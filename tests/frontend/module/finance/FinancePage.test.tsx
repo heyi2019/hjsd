@@ -404,7 +404,7 @@ describe("FinancePage：资金总览", () => {
   });
   it.each([
     { tab: "总览", open: "划转", dialog: "资金账户划转", submit: "确认划转" },
-    { tab: "押金", open: "新增占用", dialog: "新增押金占用", submit: "提交" },
+    { tab: "押金", open: "新增占用", dialog: "新增押金占用", submit: "确认占用" },
     { tab: "对账", open: "新增对账", dialog: "新增资金对账", submit: "提交对账" },
   ])("$dialog 弹窗打开时账户重载不得提交", async ({ tab, open, dialog, submit }) => {
     const view = renderLight(<FinancePage active />, { user: "admin" });

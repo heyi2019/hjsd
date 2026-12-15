@@ -1,3 +1,4 @@
+import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import type { ColumnsType } from "antd/es/table";
@@ -24,6 +25,7 @@ const labels = { hero: "英雄", skin: "皮肤", item: "道具", term: "行业�
 export function GameCatalogPanel({ game, close }: { game: { id: number; name: string; is_active: boolean }; close: () => void }) {
   const { can } = useSession();
   const mobile = useH5Viewport();
+  useOverlayFocusReturn(!mobile);
   const [priority, setPriority] = useState<CatalogEntry>();
   const [imageEntry, setImageEntry] = useState<number>();
   const session = useRequestSession(game.id);

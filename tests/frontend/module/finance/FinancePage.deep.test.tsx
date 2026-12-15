@@ -75,7 +75,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await pickSelect(modal, 2, /CP0016 · 合作平台/);
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "押金凭据");
     expect(modal.closest(".business-form-layout-3x5")).not.toBeNull();
-    await ui.click(within(modal).getByRole("button", { name: /提\s*交/ }));
+    await ui.click(within(modal).getByRole("button", { name: "确认占用" }));
     await waitFor(() => expect(vi.mocked(depositsApi.create)).toHaveBeenCalledWith(
       expect.objectContaining({ form_extra: { receipt: "押金凭据" } }), expect.any(String),
     ));

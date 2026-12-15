@@ -1,3 +1,4 @@
+import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { FileSearchOutlined } from "@ant-design/icons";
@@ -30,6 +31,7 @@ function summarize(filters?: AiFinderFilters) {
 }
 
 export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile?: boolean; onClose: () => void }) {
+  useOverlayFocusReturn(open && !mobile);
   const [requirement, setRequirement] = useState("");
   const [result, setResult] = useState<AiFinderResult | null>(null);
   const [original, setOriginal] = useState<AiFinderFilters>();

@@ -216,6 +216,12 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     canManage && !row.locked_at && 76, canPay && payable(row) && 72, canManage && canSettleRow(row) && 72,
   ]);
   const desktopPayment = !mobile && action === "payment";
+  const submitLabel = mobile || !action ? "确认" : {
+    item: isHistorical ? "确认" : "确认登记",
+    payment: "确认登记发放",
+    project: projectEdit ? "确认" : "确认新增",
+    settings: "保存设置",
+  }[action];
   const { arrange, view: listView } = useListViewColumns("PAYROLL", !mobile);
   const moneyCell = { align: "right" as const, render: (value: string) => <MoneyText value={value} /> };
   const columns: ColumnsType<PayrollDisplayRow> = [
@@ -363,7 +369,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         hint: desktopPayment ? "仅登记发放，不自动转账" : undefined,
       }}
       wrapClassName="payroll-modal" open={Boolean(action)}
-      okText={desktopPayment ? "确认登记发放" : "确认"} cancelText="取消"
+      okText={submitLabel} cancelText="取消"
       onCancel={close} onOk={() => form.submit()} confirmLoading={write.pending}
       okButtonProps={{ disabled: action === "payment" && !fundsReady }}
       cancelButtonProps={{ disabled: desktopPayment && write.pending }}

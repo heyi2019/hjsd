@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Form, Input } from "antd";
 import { useEffect, useRef } from "react";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
@@ -13,6 +14,7 @@ import { ParticipantChoice, useParticipantChoice } from "../../shared/forms/Part
 
 export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
+  const mobile = useH5Viewport();
   const defaultApplied = useRef(false);
   useEffect(() => {
     if (!depositOpen) { defaultApplied.current = false; return; }
@@ -39,7 +41,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       intro={<><ParticipantChoice choice={choice} counterpartyLabel="合作方" disabled={write.pending} /><ParticipantChoice choice={customerChoice} disabled={write.pending} /></>}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ paid_on: today(), ledger_type: "BUSINESS" }}
-      write={write} permission="deposit.post" submitLabel={depositEditTarget ? "保存修改" : "提交"}
+      write={write} permission="deposit.post" submitLabel={depositEditTarget ? "保存修改" : mobile ? "提交" : "确认占用"}
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >
       <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true }]}>

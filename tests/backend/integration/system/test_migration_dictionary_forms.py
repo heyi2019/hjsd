@@ -193,6 +193,8 @@ def test_audit_action_labels_upgrade_preserves_unknown_codes(migration_db):
         {"value": "POOL_CREATE", "label": "新建资金账户"},
         {"value": "REBATE_VOID", "label": "取消返点"},
         {"value": "FUTURE_ACTION", "label": "未知动作", "extra": "保留"},
+        {"value": "COUNTERPARTY_MERGE", "label": "合并合作方"},
+        {"value": "CALIBRATION_CORRECT", "label": "更正校准余额"},
     ]
 
 def test_form_option_upgrade_preserves_legacy_values_and_labels(migration_db):

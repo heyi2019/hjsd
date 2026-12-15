@@ -148,9 +148,11 @@ def test_orders_export_xlsx_has_five_sheets(seeded_client, headers, seeded_db):
     assert Decimal(str(rebate_sheet.cell(row=2, column=rebate_headers["返点金额"]).value)) == Decimal("26.50")
 
     main_sheet = workbook["主订单信息"]
-    assert main_sheet.cell(row=1, column=1).value == "库存编号"
-    assert main_sheet.cell(row=2, column=1).value is None
-    assert "操作" not in [main_sheet.cell(row=1, column=index).value for index in range(1, main_sheet.max_column + 1)]
+    main_headers = [cell.value for cell in main_sheet[1]]
+    assert main_headers[0] == "订单号"
+    assert main_sheet.cell(row=2, column=1).value == "HS9805"
+    assert main_sheet.cell(row=2, column=main_headers.index("库存编号") + 1).value is None
+    assert "操作" not in main_headers
 
     detail_sheet = workbook["详情信息"]
     # 三级表头：一级板块 / 二级分组（交付信息下分买号·卖号）/ 列名，数据从第 4 行起

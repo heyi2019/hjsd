@@ -5,6 +5,7 @@
   --h5-accent-soft: color-mix(in srgb, var(--color-primary) 6%, var(--color-antd-bg-container));
   --h5-mist: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
   --h5-sky: #dfedff;
+  --h5-brand-ink: #102f55;
   --h5-scene: radial-gradient(circle at 77% 46%, #ffd18c, #ffefd2 7px, transparent 8px),
     radial-gradient(ellipse 58px 25px at 77% 46%, #fff3d3, transparent);
 }
@@ -40,6 +41,7 @@
 
 :root[data-h5-period][data-theme="dark"]:not(:has(.login-shell)) {
   --h5-sky: color-mix(in srgb, var(--color-primary) 12%, var(--paper));
+  --h5-brand-ink: #deeeff;
   --h5-mist: var(--paper);
   --h5-panel-shadow: var(--e1);
   --h5-line: var(--color-border);
@@ -64,11 +66,64 @@
   mask-image: linear-gradient(to right, transparent, black 53%);
   pointer-events: none;
 }
-/* 经营中心的品牌在右侧，日月留在返回标题与品牌之间。 */
-:root[data-h5-period] .topbar:has(.topbar__page)::after {
-  right: 106px;
-  width: min(52%, 200px);
-  mask-image: linear-gradient(to right, transparent, black 40% 88%, transparent);
+/* 二级页只绘制一层通栏山水，标题与右侧商标都透出同一张时段图。 */
+:root[data-h5-period] .topbar:has(.topbar__page) {
+  display: grid;
+  grid-template-columns: fit-content(48%) minmax(0, 1fr) max-content;
+  column-gap: var(--space-2);
+  padding-block: calc(env(safe-area-inset-top) + var(--space-px14)) var(--space-2-half);
+
+  &::after {
+    inset: env(safe-area-inset-top) 0 0;
+    width: auto;
+    height: auto;
+    background-position: center, right 73%;
+    mask-image: linear-gradient(to right, transparent 8%, rgb(0 0 0 / 10%) 30%,
+      rgb(0 0 0 / 86%) 53%, black 63%, rgb(0 0 0 / 48%) 82%, rgb(0 0 0 / 35%));
+  }
+  & .topbar__page {
+    grid-area: 1 / 1;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+  & .ui-page-header__title {
+    font-size: var(--fs-headline);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    line-height: 1.3;
+  }
+  & .topbar__title {
+    grid-area: 1 / 3;
+    white-space: nowrap;
+  }
+  & .topbar__brand {
+    gap: var(--space-1-half);
+    font-size: var(--fs-subheadline);
+    font-weight: 600;
+    letter-spacing: .4px;
+  }
+  & .topbar__brand .app-brand__mark {
+    box-sizing: border-box;
+    width: var(--sz-24);
+    height: var(--sz-24);
+    border: 1.25px solid currentColor;
+    border-radius: 7px;
+    color: var(--h5-brand-ink);
+    background: transparent;
+    box-shadow: none;
+    font-size: var(--fs-14);
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  & :is(.topbar__page, .ui-page-header__title, .topbar__title, .topbar__brand) {
+    background: transparent;
+  }
+}
+
+:root[data-h5-period][data-theme="dark"] .topbar:has(.topbar__page)::after {
+  mask-image: linear-gradient(to right, transparent 10%, rgb(0 0 0 / 16%) 30%, black 57%, rgb(0 0 0 / 66%));
 }
 
 :root[data-h5-period] .topbar__brand .app-brand__mark {

@@ -1,11 +1,12 @@
 import { Spin } from "antd";
-import type { ColumnType } from "antd/es/table";
 import { useEffect, useRef, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { useH5Back } from "@h5/shared/ui/useH5Back";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
-import { columnKey } from "@/shared/lib/listColumns";
 import { ErrorBanner } from "@/shared/ui";
-import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
+import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
+import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import { mergeInventoryAccount, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
 import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
 
@@ -38,8 +39,8 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
   onLeave: (row: InventoryOrderRow) => void;
 }) {
   const location = useLocation();
-  const navigate = useNavigate();
-  const parent = location.state?.h5Parent ?? `/business/inventory${location.search}`;
+  const parent = useH5ListParent("/business/inventory");
+  const back = useH5Back(parent);
   const valid = Number.isSafeInteger(orderId) && orderId > 0 && Number.isSafeInteger(accountId) && accountId > 0;
   const listedRow = list.rows.find((item) => item.id === orderId && item.account.id === accountId);
   const row = resolveInventoryRow(orderId, accountId, listedRow, detail.orderExecutionDetails[orderId]);
@@ -59,35 +60,24 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
       hadListedRow.current = false;
       // HashRouter 尚未渲染新页面时，旧库存刷新不能覆盖已发生的跳转。
       if (window.location.hash !== `#${location.pathname}${location.search}${location.hash}`) return;
-      if (location.state?.h5Parent) navigate(-1);
-      else navigate(parent, { replace: true });
+      back();
     }
-  }, [listedRow, list.listLoading, list.listError, location, navigate, parent]);
+  }, [listedRow, list.listLoading, list.listError, location, back]);
 
-  const columns: ColumnType<InventoryOrderRow>[] = list.displayColumns;
-  const actionColumn = columns.find((column) => columnKey(column) === "actions");
-  const actions = row && actionColumn?.render?.(undefined, row, 0);
+  const columns = list.displayColumns;
   const retry = () => {
     list.setError(null);
     if (valid) void detail.loadOrderExecution(orderId, accountId, true);
     if (list.listError) void list.load();
   };
   return (
-    <section className="inventory-h5-detail h5-drilldown-page h5-order-detail">
-      <H5PageHeader title="库存详情" parent={parent} parentLabel="库存列表" action={actions as ReactNode} />
+    <H5DrilldownPage className="inventory-h5-detail h5-order-detail" title="库存详情"
+      parent={parent} parentLabel="库存列表" action={renderLedgerActions(columns, row)}>
       <ErrorBanner error={list.error} onRetry={retry} />
       {row ? <>
-        <dl className="inventory-h5-detail__summary">
-          {columns.map((column) => {
-            const key = columnKey(column);
-            if (["actions", "account_game_type", "account_game_account"].includes(key)) return null;
-            const value = row[key as keyof InventoryOrderRow];
-            const content = column.render?.(value, row, 0) ?? String(value ?? "—");
-            return <div key={key}><dt>{column.title as string}</dt><dd>{content as ReactNode}</dd></div>;
-          })}
-        </dl>
+        <H5LedgerSummary columns={columns} row={row} exclude={["account_game_type", "account_game_account"]} />
         {renderDetail(row)}
       </> : detail.orderExecutionLoading[orderId] ? <Spin aria-label="正在加载库存详情" /> : !list.error && <p role="status">未找到这条库存</p>}
-    </section>
+    </H5DrilldownPage>
   );
 }

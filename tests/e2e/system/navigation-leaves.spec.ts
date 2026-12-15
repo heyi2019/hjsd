@@ -335,13 +335,16 @@ test.describe("手机浏览", () => {
         await test.step(target.split("#")[1], async () => {
           await menu.locator(`a[href="${new URL(target).hash}"]`).tap();
           await expect(page).toHaveURL(target);
-          const back = main.getByRole("button", { name: /^返回/ }).first();
+          const header = page.locator(".topbar");
+          const back = header.getByRole("button", { name: /^返回/ });
           await expect(back).toBeVisible();
+          await expect(header.getByRole("heading")).toHaveCount(1);
+          await expect(header.locator(".topbar__brand")).toBeInViewport();
           if (/#\/settings\/(organization|config-center(\/[^/]+)?)$/.test(target)) {
             await visitMenu();
           } else {
             await expect(menu).toHaveCount(0);
-            await expect(main.locator(".config-center__content:visible > *:visible, .h5-drilldown-page__header:visible ~ :not(.config-center__content):visible").first()).toBeVisible();
+            await expect(main.locator(".config-center__content:visible > *:visible, .h5-settings:visible > :not(.h5-drilldown-page):visible").first()).toBeVisible();
             expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), target).toBeLessThanOrEqual(1);
           }
           await back.tap();
@@ -395,7 +398,10 @@ test.describe("手机浏览", () => {
     await page.goto("/#/workbench/acquisition");
     await expect(page.getByRole("region", { name: "AI获客分析" })).toBeVisible();
     await expect(page.getByText(/请在电脑端.*连接微信/)).toBeVisible();
-    await page.getByRole("link", { name: /返回工作台/ }).tap();
+    const header = page.locator(".topbar");
+    await expect(header.getByRole("heading", { name: "AI获客分析" })).toBeVisible();
+    await expect(header.locator(".topbar__brand")).toBeVisible();
+    await header.getByRole("button", { name: "返回工作台" }).tap();
     await expect(page).toHaveURL(/#\/workbench$/);
     expect(errors).toEqual([]);
   });

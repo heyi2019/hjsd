@@ -3,7 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { LogoutButton } from "@/settings/auth/LogoutButton";
 import { UserCenterPage } from "@/settings/auth/UserCenterPage";
 import { DEV_ROLES, useSession } from "@/shared/state/session";
-import { H5NavLink, H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { H5NavLink, H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
 import "./MyPage.css";
 import { navigation } from "@/app/navigation";
 import h5Version from "@h5/VERSION?raw";
@@ -49,14 +49,13 @@ function AccountScreen({ section }: { section: keyof typeof accountTitles }) {
   const parent = isOverview ? "/me" : "/me/account";
   const parentLabel = isOverview ? "我的" : "用户中心";
   return (
-    <section className="ui-stack h5-drilldown-page h5-profile" aria-label={accountTitles[section]}>
-      <H5PageHeader title={accountTitles[section]} parent={parent} parentLabel={parentLabel} />
+    <H5DrilldownPage className="ui-stack h5-profile" title={accountTitles[section]} parent={parent} parentLabel={parentLabel}>
       <UserCenterPage section={section} />
       {isOverview && <nav className="h5-page-menu" aria-label="账号设置">
         <H5NavLink to="/me/account/username"><span className="h5-menu-label"><EditOutlined aria-hidden />修改用户名</span></H5NavLink>
         <H5NavLink to="/me/account/password"><span className="h5-menu-label" data-section="password"><LockOutlined aria-hidden />修改密码</span></H5NavLink>
       </nav>}
-    </section>
+    </H5DrilldownPage>
   );
 }
 

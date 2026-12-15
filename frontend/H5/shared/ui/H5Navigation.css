@@ -13,21 +13,48 @@
 .h5-drilldown-page__back {
   display: grid;
   place-items: center;
-  min-width: var(--ui-control-height);
-  min-height: var(--ui-control-height);
   color: var(--color-primary-text);
-  background: var(--color-antd-bg-container);
-  box-shadow: var(--h5-panel-shadow);
   border: 0;
   border-radius: var(--radius-pill);
   cursor: pointer;
 }
+
+/* 独立页和桌面直链保留页内按钮。 */
+.h5-drilldown-page__header .h5-drilldown-page__back {
+  min-width: var(--ui-control-height);
+  min-height: var(--ui-control-height);
+  background: var(--color-antd-bg-container);
+  box-shadow: var(--h5-panel-shadow);
+}
+
+/* 保留完整的透明点击范围，箭头与标题之间留 8px。 */
+.topbar .h5-drilldown-page__back {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: calc(-1 * var(--space-2));
+  padding: 0;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+  font-size: var(--fs-caption-1);
+}
+
+.topbar .h5-drilldown-page__back:active { opacity: .6; }
 
 .h5-drilldown-page__header > .ui-page-header__title {
   margin-inline-end: auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.h5-drilldown-page__actions {
+  min-height: 0;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.h5-drilldown-page__actions:empty { display: none; }
 
 .h5-page-menu {
   display: grid;
@@ -84,7 +111,8 @@
   background: linear-gradient(155deg, color-mix(in srgb, var(--tile), white 20%), color-mix(in srgb, var(--tile), black 12%));
   box-shadow: 0 2px 5px color-mix(in srgb, var(--tile) 18%, transparent);
 }
-.h5-page-menu__link:active, .h5-drilldown-page__back:active {
+.h5-page-menu__link:active,
+.h5-drilldown-page__header .h5-drilldown-page__back:active {
   background: var(--h5-accent-soft);
   color: var(--color-primary-text);
 }

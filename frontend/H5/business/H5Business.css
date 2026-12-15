@@ -105,13 +105,16 @@
 }
 
 /* 库存、订单详情复用同一套双列摘要和正文卡片。 */
-.h5-business :is(.inventory-h5-detail__summary, .orders-ledger-h5-detail__summary, .h5-order-detail .order-detail) {
+.orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .h5-drilldown-page.h5-order-detail) > .ant-tabs-nav {
+  display: none;
+}
+.h5-business :is(.h5-ledger-summary, .h5-order-detail .order-detail) {
   background: var(--color-antd-bg-container);
   border: var(--border-w) solid var(--h5-line);
   border-radius: var(--radius-lg);
   box-shadow: var(--h5-panel-shadow);
 }
-.h5-business :is(.inventory-h5-detail__summary, .orders-ledger-h5-detail__summary) {
+.h5-business .h5-ledger-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2) var(--space-3);
@@ -153,7 +156,7 @@
 
 /* 订单摘要字段多，手机上让长名称和时间分别用足各自一列。 */
 @media (max-width: 480px) {
-  .h5-business .orders-ledger-h5-detail__summary {
+  .h5-business .orders-ledger-h5-detail > .h5-ledger-summary {
     & > div { display: block; }
     & dt { max-width: 100%; font: var(--font-caption-2); }
   }

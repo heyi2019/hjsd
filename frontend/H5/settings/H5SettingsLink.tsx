@@ -6,6 +6,7 @@ import {
   SolutionOutlined, TableOutlined, TeamOutlined, UserOutlined, WalletOutlined, WarningOutlined,
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
+import { H5NavLink } from "@h5/shared/ui/H5Navigation";
 
 // 图标只跟随配置键。菜单的文案、顺序和权限仍取自设置注册表。
 const menuIcons: Record<string, typeof SettingOutlined> = {
@@ -49,7 +50,9 @@ const menuIcons: Record<string, typeof SettingOutlined> = {
   "audit-display": FileTextOutlined,
 };
 
-export function H5SettingsMenuLabel({ code, children }: { code: string; children: ReactNode }) {
+export function H5SettingsLink({ to, code, children }: { to: string; code: string; children: ReactNode }) {
   const Icon = menuIcons[code] ?? SolutionOutlined;
-  return <span className="h5-menu-label" data-section={code}><Icon aria-hidden /><span>{children}</span></span>;
+  return <H5NavLink to={to}>
+    <span className="h5-menu-label" data-section={code}><Icon aria-hidden /><span>{children}</span></span>
+  </H5NavLink>;
 }

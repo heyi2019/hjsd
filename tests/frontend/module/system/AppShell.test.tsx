@@ -529,13 +529,14 @@ describe("AppShell：角色展示与退出", () => {
 
     await waitFor(() => expect(within(workbench).getByTestId("workbench-personal-orders")).toHaveAttribute("role", "button"));
     await ui.click(within(workbench).getByTestId("workbench-personal-orders"));
-    expect(await screen.findByRole("tab", { name: "订单台账" })).toHaveAttribute("aria-selected", "true");
-    expect(vi.mocked(ordersApi.listPage)).toHaveBeenCalledWith(expect.objectContaining({ mine: true }));
+    const routeLoad = { timeout: 10_000 };
+    expect(await screen.findByRole("tab", { name: "订单台账" }, routeLoad)).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenCalledWith(expect.objectContaining({ mine: true })));
 
     await ui.click(screen.getByRole("button", { name: "工作台" }));
     await waitFor(() => expect(screen.getByTestId("workbench-personal-earnings")).toHaveAttribute("role", "button"));
     await ui.click(screen.getByTestId("workbench-personal-earnings"));
-    const commissionTab = await screen.findByRole("tab", { name: "分润对账" });
+    const commissionTab = await screen.findByRole("tab", { name: "分润对账" }, routeLoad);
     expect(commissionTab).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(vi.mocked(reportsApi.commission)).toHaveBeenCalledWith(expect.objectContaining({ mine: true })));
   });

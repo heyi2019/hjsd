@@ -1,6 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+export function useH5ListParent(listPath: string): string {
+  const { state, search } = useLocation();
+  return state?.h5Parent ?? listPath + search;
+}
+
 export function useH5ListNavigation(detailPath: string | undefined) {
   const location = useLocation();
   const navigate = useNavigate();

@@ -118,5 +118,4 @@
   }
 }
 
-.inventory-h5-detail__summary .inventory-empty-cell { min-width: 0; text-align: start; }
-.orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .inventory-h5-detail) > .ant-tabs-nav { display: none; }
+.inventory-h5-detail > .h5-ledger-summary .inventory-empty-cell { min-width: 0; text-align: start; }

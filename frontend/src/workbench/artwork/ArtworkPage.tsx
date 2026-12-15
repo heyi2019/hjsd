@@ -1,4 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { PictureOutlined, FileTextOutlined, BookOutlined, AppstoreOutlined, CloudOutlined, DesktopOutlined } from "@ant-design/icons";
 import { PermissionButton, Select } from "@/shared/ui";
 import { useState } from "react";
@@ -53,6 +54,8 @@ function Page() {
   if (!modes.some(item => item.value === tab) || (id && tab !== "works" && !learning) || (id && !/^[1-9]\d*$/.test(id))) {
     return <Navigate to={base} replace />;
   }
+  const parent = id ? route(tab) + search : "/workbench";
+  const parentLabel = !id ? "工作台" : learning ? "学习库" : "作品库";
   const navigation = <>
     <Segmented block={mobile} className="art-mode" aria-label={describe ? "AI描述功能" : "AI作图功能"}
       value={tab} options={mobile ? modes : modes.map((item, index) => {
@@ -68,7 +71,9 @@ function Page() {
       onChange={value => navigate(section + "?input=" + value, { replace: true })} />}
   </>;
   return <section className="art-page ui-stack">
-    <Link to={id ? route(tab) + search : "/workbench"}>‹ 返回{!id ? "工作台" : learning ? "学习库" : "作品库"}</Link>
+    {mobile
+      ? <H5PageHeader title={describe ? "AI描述" : "AI作图"} parent={parent} parentLabel={parentLabel} />
+      : <Link to={parent}>‹ 返回{parentLabel}</Link>}
     <Tabs activeKey={describe ? "describe" : ""} items={tabs} onChange={key => navigate(key ? base + "/describe" : base)} />
     {runtime.error && <Alert type="error" message={runtime.error} />}
     {!id && (mobile ? navigation : <div className="art-navigation">{navigation}</div>)}

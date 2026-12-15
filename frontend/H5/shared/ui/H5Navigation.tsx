@@ -1,7 +1,12 @@
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
-import type { ReactNode } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { createContext, useContext, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Link, useLocation } from "react-router-dom";
+import { useH5Back } from "./useH5Back";
 import "./H5Navigation.css";
+
+// 只有正在显示的手机页面能将自己的标题和返回路径放入公共顶栏。
+export const H5TopbarContext = createContext<HTMLDivElement | null>(null);
 
 export function H5NavLink({ to, children }: { to: string; children: ReactNode }) {
   const { pathname } = useLocation();
@@ -12,33 +17,36 @@ export function H5NavLink({ to, children }: { to: string; children: ReactNode })
   );
 }
 
-type ParentPage = {
+type PageHeaderProps = {
+  title: string;
   parent: string;
   parentLabel: string;
+  action?: ReactNode;
 };
 
-export function H5BackButton({ parent, parentLabel }: ParentPage) {
-  const navigate = useNavigate();
-  const { state } = useLocation();
-  const back = () => {
-    // 从父页点进来时回退历史；直接打开子页时，仍返回应用内的上一级。
-    if (state?.h5Parent === parent) navigate(-1);
-    else navigate(parent, { replace: true });
-  };
-  return <button type="button" className="h5-drilldown-page__back" aria-label={`返回${parentLabel}`} onClick={back}>
-    <LeftOutlined aria-hidden />
-  </button>;
+export function H5PageHeader({ title, parent, parentLabel, action }: PageHeaderProps) {
+  const topbar = useContext(H5TopbarContext);
+  const back = useH5Back(parent);
+  const heading = <>
+    <button type="button" className="h5-drilldown-page__back" aria-label={`返回${parentLabel}`} onClick={back}>
+      <LeftOutlined aria-hidden />
+    </button>
+    <h2 className="ui-page-header__title">{title}</h2>
+  </>;
+  // 桌面直链与独立页面仍保留页内导航。详情操作始终跟随正文和权限状态。
+  if (!topbar) return <header className="h5-drilldown-page__header">{heading}{action}</header>;
+  return <>
+    {createPortal(heading, topbar)}
+    {action && <div className="h5-drilldown-page__header h5-drilldown-page__actions">{action}</div>}
+  </>;
 }
 
-export function H5PageHeader({ title, parent, parentLabel, action }: ParentPage & {
-  title: string;
-  action?: ReactNode;
+export function H5DrilldownPage({ className = "ui-stack", children, ...header }: PageHeaderProps & {
+  className?: string;
+  children: ReactNode;
 }) {
-  return (
-    <header className="h5-drilldown-page__header">
-      <H5BackButton parent={parent} parentLabel={parentLabel} />
-      <h2 className="ui-page-header__title">{title}</h2>
-      {action}
-    </header>
-  );
+  return <section className={`h5-drilldown-page ${className}`} aria-label={header.title}>
+    <H5PageHeader {...header} />
+    {children}
+  </section>;
 }

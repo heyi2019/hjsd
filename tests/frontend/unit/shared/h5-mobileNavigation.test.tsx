@@ -2,7 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { H5NavLink, H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { H5DrilldownPage, H5NavLink, H5PageHeader, H5TopbarContext } from "@h5/shared/ui/H5Navigation";
+import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 
 /** 探针：显示当前 pathname 与父页 state，验证钻取导航与返回语义。 */
@@ -25,6 +26,34 @@ function ListNavHarness({ detailPath }: { detailPath?: string }) {
 }
 
 describe("H5 移动端钻取导航", () => {
+  it("共享详情页只把标题和返回键放进顶栏，操作留在正文，直达返回保留筛选", async () => {
+    const topbar = document.createElement("div");
+    function Detail() {
+      const parent = useH5ListParent("/list");
+      return <H5DrilldownPage title="详情" parent={parent} parentLabel="列表" action={<button>编辑</button>}>
+        详情正文
+      </H5DrilldownPage>;
+    }
+    function List() {
+      return <span>{useLocation().search}</span>;
+    }
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/detail?status=open"]}>
+      <H5TopbarContext.Provider value={topbar}>
+        <Routes>
+          <Route path="/detail" element={<Detail />} />
+          <Route path="/list" element={<List />} />
+        </Routes>
+      </H5TopbarContext.Provider>
+    </MemoryRouter>);
+    expect(topbar.querySelector("h2")).toHaveTextContent("详情");
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.getByRole("button", { name: "编辑" })).toBeVisible();
+    await user.click(topbar.querySelector("button")!);
+    expect(screen.getByText("?status=open")).toBeVisible();
+    expect(topbar).toBeEmptyDOMElement();
+  });
+
   it("H5NavLink 点击导航到目标并携带父页 state", async () => {
     const user = userEvent.setup();
     render(

@@ -975,7 +975,7 @@ test.describe("UI visual baseline", () => {
       expect(Math.abs(before - atToolbar)).toBeGreaterThan(20);
       await summary.tap();
       await expect(page).toHaveURL(/#\/business\/ledger\/218(?:\?|$)/);
-      await expect(page.getByRole("heading", { name: "订单详情" })).toBeInViewport();
+      await expect(page.locator(".topbar").getByRole("heading", { name: "订单详情" })).toBeInViewport();
       await expect(nav).toBeHidden();
       await expect(page.getByText("历史订单备注", { exact: true })).toBeVisible();
       await page.goBack();
@@ -1002,8 +1002,8 @@ test.describe("UI visual baseline", () => {
       const mine = nav.getByRole("button", { name: "我的", exact: true });
       const main = page.getByRole("main");
       const header = page.locator(".topbar");
-      const backToAccount = main.getByRole("button", { name: "返回用户中心", exact: true });
-      const backToMine = main.getByRole("button", { name: "返回我的", exact: true });
+      const backToAccount = header.getByRole("button", { name: "返回用户中心", exact: true });
+      const backToMine = header.getByRole("button", { name: "返回我的", exact: true });
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await expect(mine).toBeInViewport();
@@ -1043,12 +1043,47 @@ test.describe("UI visual baseline", () => {
         await userCenter.tap();
         await expect(page).toHaveURL(/#\/me\/account$/);
         await expect(nav).toBeHidden();
+        await expect(backToMine).toBeInViewport();
+        const accountTitle = header.getByRole("heading", { name: "用户中心", exact: true });
+        await expect(accountTitle).toBeVisible();
+        await expect(main.getByRole("heading", { name: "用户中心", exact: true })).toHaveCount(0);
+        const brand = header.locator(".topbar__brand");
+        await expect(brand).toContainText("宜游轩");
+        const mark = brand.locator(".app-brand__mark");
+        const hitArea = (await backToMine.boundingBox())!;
+        const arrow = backToMine.locator(".anticon");
+        const arrowBox = (await arrow.boundingBox())!;
+        const markBox = (await mark.boundingBox())!;
+        expect(hitArea.width).toBeGreaterThanOrEqual(44);
+        expect(hitArea.height).toBeGreaterThanOrEqual(44);
+        expect([markBox.width, markBox.height]).toEqual([24, 24]);
+        const titleBox = (await accountTitle.boundingBox())!;
+        const brandBox = (await brand.boundingBox())!;
+        expect(brandBox.x - titleBox.x - titleBox.width).toBeGreaterThanOrEqual(16);
+        const markCenter = markBox.y + markBox.height / 2;
+        expect(arrowBox.y + arrowBox.height / 2).toBeCloseTo(markCenter, 0);
+        expect(titleBox.y + titleBox.height / 2).toBeCloseTo(markCenter, 0);
+        expect(titleBox.x - arrowBox.x - arrowBox.width).toBeCloseTo(8, 0);
+        expect(viewport.width - brandBox.x - brandBox.width).toBeLessThanOrEqual(16);
+        for (const element of [backToMine, arrow, accountTitle, brand, mark]) {
+          await expect(element).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+          await expect(element).toHaveCSS("background-image", "none");
+          await expect(element).toHaveCSS("box-shadow", "none");
+        }
+        const scene = await header.evaluate(el => {
+          const style = getComputedStyle(el, "::after");
+          return { image: style.backgroundImage, width: parseFloat(style.width) };
+        });
+        expect(scene.image).toContain("url(");
+        expect(scene.width).toBeCloseTo(viewport.width, 0);
         await expect(main.getByText("账号信息", { exact: true })).toBeVisible();
         await expect(main.getByLabel("更改用户名", { exact: true })).toBeHidden();
         await expect(main.getByLabel("新密码", { exact: true })).toBeHidden();
 
         await main.getByRole("link", { name: "修改密码", exact: true }).tap();
         await expect(page).toHaveURL(/#\/me\/account\/password$/);
+        await expect(header.getByRole("heading", { name: "修改密码", exact: true })).toBeVisible();
+        await expect(brand).toBeInViewport();
         await expect(main.getByLabel("新密码", { exact: true })).toBeVisible();
         await expect(main.getByLabel("更改用户名", { exact: true })).toBeHidden();
         await page.reload();
@@ -1065,7 +1100,8 @@ test.describe("UI visual baseline", () => {
         await expect(main.getByLabel("更改用户名", { exact: true })).toBeVisible();
         await expect(main.getByLabel("新密码", { exact: true })).toBeHidden();
         await page.goBack();
-        await backToMine.tap();
+        // 圆底移除后，图标左侧的透明热区仍然可用。
+        await backToMine.tap({ position: { x: 4, y: 22 } });
         await expect(page).toHaveURL(/#\/me$/);
         await expect(mine).toBeInViewport();
       }
@@ -1148,6 +1184,7 @@ test.describe("UI visual baseline", () => {
     test("手机设置逐级进入外观和业务提醒，刷新后可以返回上级", async ({ page }) => {
       await page.goto("/#/me");
       const main = page.getByRole("main");
+      const header = page.locator(".topbar");
       const nav = page.getByRole("navigation", { name: "主导航" });
       await main.getByRole("link", { name: "设置", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings$/);
@@ -1155,7 +1192,7 @@ test.describe("UI visual baseline", () => {
       await main.getByRole("link", { name: "外观", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings\/appearance$/);
       await expect(main.getByRole("radiogroup", { name: "界面主题" })).toBeVisible();
-      await main.getByRole("button", { name: "返回设置", exact: true }).tap();
+      await header.getByRole("button", { name: "返回设置", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings$/);
 
       await main.getByRole("link", { name: "配置中心", exact: true }).tap();
@@ -1173,13 +1210,14 @@ test.describe("UI visual baseline", () => {
       await main.getByRole("button", { name: "编辑", exact: true }).tap();
       await expect(main.getByRole("button", { name: "保存配置", exact: true })).toBeVisible();
       await expect(nav).toBeHidden();
-      await main.getByRole("button", { name: "返回工作台与偏好", exact: true }).tap();
+      await expect(header.getByRole("heading", { name: "消息通知", exact: true })).toBeVisible();
+      await header.getByRole("button", { name: "返回工作台与偏好", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings\/config-center\/preferences$/);
-      await main.getByRole("button", { name: "返回配置中心", exact: true }).tap();
+      await header.getByRole("button", { name: "返回配置中心", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings\/config-center$/);
-      await main.getByRole("button", { name: "返回设置", exact: true }).tap();
+      await header.getByRole("button", { name: "返回设置", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings$/);
-      await main.getByRole("button", { name: "返回我的", exact: true }).tap();
+      await header.getByRole("button", { name: "返回我的", exact: true }).tap();
       await expect(page).toHaveURL(/#\/me$/);
       await expect(nav.getByRole("button", { name: "我的", exact: true })).toBeInViewport();
       await main.getByRole("link", { name: "经营中心", exact: true }).tap();
@@ -1206,7 +1244,7 @@ test.describe("UI visual baseline", () => {
         await expect(main.getByText("最近发布", { exact: true })).toBeVisible();
       }
       await expect(main.locator(".version-history__details li").first()).toBeVisible();
-      await main.getByRole("button", { name: "返回设置", exact: true }).tap();
+      await page.locator(".topbar").getByRole("button", { name: "返回设置", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings$/);
     });
   });

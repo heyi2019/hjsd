@@ -192,6 +192,17 @@ describe("AppShell：「我的」账户与导航", () => {
     await ui.click(await main.findByRole("link", { name: "设置" }));
     expect(await main.findByRole("navigation", { name: "设置项目" }, routeLoad)).toBeVisible();
     expect(screen.queryByRole("navigation", { name: "主导航" })).toBeNull();
+    const header = within(document.querySelector<HTMLElement>(".topbar")!);
+    expect(header.getByRole("heading", { name: "设置" })).toBeVisible();
+    expect(main.queryByRole("button", { name: "返回我的" })).toBeNull();
+    await ui.click(main.getByRole("link", { name: "配置中心" }));
+    expect(await header.findByRole("heading", { name: "配置中心" })).toBeVisible();
+    expect(header.getAllByRole("heading")).toHaveLength(1);
+    await ui.click(header.getByRole("button", { name: "返回设置" }));
+    await ui.click(await header.findByRole("button", { name: "返回我的" }));
+    expect(await main.findByRole("link", { name: "用户中心" })).toBeVisible();
+    expect(header.queryByRole("heading")).toBeNull();
+    expect(header.queryByRole("button", { name: /^返回/ })).toBeNull();
   });
 
   it("员工从我的进入用户中心后才看到账号信息和修改入口", async () => {

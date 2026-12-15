@@ -8,7 +8,3 @@
   min-width: 0;
   scroll-margin-block-start: calc(var(--sz-48) + env(safe-area-inset-top));
 }
-
-.orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .orders-ledger-h5-detail) > .ant-tabs-nav {
-  display: none;
-}

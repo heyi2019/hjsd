@@ -7,7 +7,7 @@ import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { configurableLabel } from "@/shared/lib/optionSets";
 import { operatorDisplayName } from "@/shared/lib/operatorDisplay";
 import { ErrorBanner, MoneyText, StatusTag } from "@/shared/ui";
-import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "@/shared/forms/configurable-field/display";
 import type { OrderFormField } from "@/shared/api/types/forms";
 
@@ -27,8 +27,8 @@ export function H5LeadDetail({ id, parent, actions, fieldDefs }: { id: number; p
   }, [id, request]);
   useEffect(() => { void load(); return request.invalidate; }, [load, request]);
   const row = state.row;
-  return <section className="h5-customer-detail h5-drilldown-page">
-    <H5PageHeader title="需求详情" parent={parent} parentLabel="需求列表" action={row ? actions(row) : undefined} />
+  return <H5DrilldownPage className="h5-customer-detail"
+    title="需求详情" parent={parent} parentLabel="需求列表" action={row ? actions(row) : undefined}>
     {state.error ? <ErrorBanner error={state.error} onRetry={() => void load()} /> : state.loading ? <Spin aria-label="正在加载需求详情" /> : row &&
       <Descriptions column={1} bordered size="small">
         <Descriptions.Item label="需求编号">{row.lead_no}</Descriptions.Item>
@@ -42,5 +42,5 @@ export function H5LeadDetail({ id, parent, actions, fieldDefs }: { id: number; p
         <Descriptions.Item label="关闭原因">{row.closed_reason || "—"}</Descriptions.Item>
         {buildFormExtraDisplay(row.extra_values, fieldDefs).map((item) => <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>{formatExtraDisplayValue(item.value, fieldDefs.find((field) => field.field_key === item.key)?.options) || "未填写"}</Descriptions.Item>)}
       </Descriptions>}
-  </section>;
+  </H5DrilldownPage>;
 }

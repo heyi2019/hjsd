@@ -1,9 +1,9 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import { H5NavLink, H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { TeamsPanel } from "@/settings/users/TeamsPanel";
 import { UsersPanel } from "@/settings/users/UsersPanel";
 import { H5ConfigCenterPanel } from "./config_center/H5ConfigCenterPanel";
-import { H5SettingsMenuLabel } from "./H5SettingsMenuLabel";
+import { H5SettingsLink } from "./H5SettingsLink";
 import "./H5Settings.css";
 
 interface TabItem {
@@ -11,6 +11,12 @@ interface TabItem {
   label: string;
   render: () => React.ReactElement;
 }
+
+const organizationPath = "/settings/organization";
+const organizationPages = [
+  { key: "users", label: "用户管理", Panel: UsersPanel },
+  { key: "teams", label: "团队管理", Panel: TeamsPanel },
+];
 
 export function H5Settings({ items }: { items: TabItem[] }) {
   const organization = items.find((item) => item.key === "organization");
@@ -20,9 +26,9 @@ export function H5Settings({ items }: { items: TabItem[] }) {
         <Route path="/settings" element={<>
           <H5PageHeader title="设置" parent="/me" parentLabel="我的" />
           <nav className="h5-page-menu" aria-label="设置项目">
-            {items.map((item) => <H5NavLink key={item.key} to={`/settings/${item.key}`}>
-              <H5SettingsMenuLabel code={item.key}>{item.label}</H5SettingsMenuLabel>
-            </H5NavLink>)}
+            {items.map((item) => <H5SettingsLink key={item.key} code={item.key} to={`/settings/${item.key}`}>
+              {item.label}
+            </H5SettingsLink>)}
           </nav>
         </>} />
         <Route path="/settings/config-center/*" element={<H5ConfigCenterPanel />} />
@@ -33,21 +39,20 @@ export function H5Settings({ items }: { items: TabItem[] }) {
           </>} />
         ))}
         {organization && <>
-          <Route path="/settings/organization" element={<>
+          <Route path={organizationPath} element={<>
             <H5PageHeader title={organization.label} parent="/settings" parentLabel="设置" />
             <nav className="h5-page-menu" aria-label={organization.label}>
-              <H5NavLink to="/settings/organization/users"><H5SettingsMenuLabel code="users">用户管理</H5SettingsMenuLabel></H5NavLink>
-              <H5NavLink to="/settings/organization/teams"><H5SettingsMenuLabel code="teams">团队管理</H5SettingsMenuLabel></H5NavLink>
+              {organizationPages.map(({ key, label }) => (
+                <H5SettingsLink key={key} code={key} to={`${organizationPath}/${key}`}>{label}</H5SettingsLink>
+              ))}
             </nav>
           </>} />
-          <Route path="/settings/organization/users" element={<>
-            <H5PageHeader title="用户管理" parent="/settings/organization" parentLabel={organization.label} />
-            <UsersPanel />
-          </>} />
-          <Route path="/settings/organization/teams" element={<>
-            <H5PageHeader title="团队管理" parent="/settings/organization" parentLabel={organization.label} />
-            <TeamsPanel />
-          </>} />
+          {organizationPages.map(({ key, label, Panel }) => (
+            <Route key={key} path={`${organizationPath}/${key}`} element={<>
+              <H5PageHeader title={label} parent={organizationPath} parentLabel={organization.label} />
+              <Panel />
+            </>} />
+          ))}
         </>}
         <Route path="*" element={<Navigate to="/settings" replace />} />
       </Routes>

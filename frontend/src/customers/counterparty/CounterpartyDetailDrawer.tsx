@@ -1,6 +1,6 @@
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { SolutionOutlined } from "@ant-design/icons";
-import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
@@ -143,10 +143,10 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           </>
         ) : null}
   </>);
-  if (inline) return selection ? <section className="h5-customer-detail h5-drilldown-page">
-    <H5PageHeader title="合作方详情" parent={parent} parentLabel="合作方列表" action={detailData && detailData.status !== "MERGED" && <div className="h5-customer-detail__profile-actions h5-counterparty-detail__actions">{renderActions?.(detailData)}</div>} />
+  if (inline) return selection ? <H5DrilldownPage className="h5-customer-detail"
+    title="合作方详情" parent={parent} parentLabel="合作方列表" action={detailData && detailData.status !== "MERGED" && <div className="h5-customer-detail__profile-actions h5-counterparty-detail__actions">{renderActions?.(detailData)}</div>}>
     {content}
-  </section> : null;
+  </H5DrilldownPage> : null;
   return (
       <Drawer
         rootClassName={mobile ? undefined : "customer-detail-drawer"}

@@ -331,7 +331,7 @@ test.describe("手机订单台账", () => {
     await expect(cashflow).toHaveCount(0);
   });
 
-  test("直达已售订单时从标题右侧打开操作，资金和分润在前、取消在末尾", async ({ page, request }) => {
+  test("直达已售订单时从顶栏下方打开操作，资金和分润在前、取消在末尾", async ({ page, request }) => {
     const tradeDate = "2026-10-17";
     const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
       order_type: "HS", ...orderParticipant("HS"), trade_date: tradeDate,
@@ -349,13 +349,14 @@ test.describe("手机订单台账", () => {
     }
     await page.goto(`/#/business/ledger/${order.id}`);
     const detail = page.getByRole("tabpanel", { name: "订单台账" });
-    const title = detail.getByRole("heading", { name: "订单详情" });
+    const header = page.locator(".topbar");
+    await expect(header.getByRole("heading", { name: "订单详情" })).toBeInViewport();
     const actions = detail.getByRole("button", { name: "操作", exact: true });
-    await expect(actions).toBeVisible();
-    const heading = (await title.boundingBox())!;
+    await expect(actions).toBeInViewport();
+    const heading = (await header.boundingBox())!;
     const button = (await actions.boundingBox())!;
-    expect(button.x).toBeGreaterThanOrEqual(heading.x + heading.width);
-    expect(Math.max(heading.y, button.y)).toBeLessThan(Math.min(heading.y + heading.height, button.y + button.height));
+    expect(button.x).toBeGreaterThan(heading.width / 2);
+    expect(button.y).toBeGreaterThanOrEqual(heading.y + heading.height);
     await expect(detail.getByRole("button", { name: "资金收支", exact: true })).toHaveCount(0);
     await actions.tap();
     const menu = page.getByRole("menu");
@@ -938,7 +939,7 @@ test.describe("手机提号分期链路", () => {
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
     await page.getByRole("button", { name: new RegExp(order.order_no) }).tap();
     const inventory = page.locator(".inventory-h5-detail");
-    await expect(inventory.getByRole("heading", { name: "库存详情" })).toBeVisible();
+    await expect(page.locator(".topbar").getByRole("heading", { name: "库存详情" })).toBeVisible();
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const sale = page.getByRole("dialog", { name: "售出提号账号" });

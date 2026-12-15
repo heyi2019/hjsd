@@ -18,7 +18,7 @@ import { CollectorAuthorizePage } from "../settings/auth/CollectorAuthorizePage"
 import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
 import { INVENTORY_DETAIL_PATH, ORDER_LEDGER_DETAIL_PATH, type BusinessCenterEntryTab } from "../business/businessCenter";
-import { H5BackButton } from "@h5/shared/ui/H5Navigation";
+import { H5PageHeader, H5TopbarContext } from "@h5/shared/ui/H5Navigation";
 import { H5NavIcon } from "@h5/shared/ui/H5NavIcon";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
@@ -88,18 +88,24 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
     initialFundsTab, initialCashflowKeyword,
     focusCustomerId, focusCounterpartyId, customerOrderFilter,
   } = useAppRoute(location.pathname, location.search);
-  const hideH5Nav = mobile && (active === "operations" || active === "settings"
-    || Boolean(matchPath("/customers/profiles/:id", location.pathname) || matchPath("/customers/counterparties/:id", location.pathname) || matchPath("/customers/leads/:id", location.pathname))
+  const artworkRoute = active === "workbench" && matchPath("/workbench/artwork/*", location.pathname);
+  const acquisitionRoute = active === "workbench" && matchPath("/workbench/acquisition", location.pathname);
+  const toolTitle = acquisitionRoute ? "AI获客分析" : artworkRoute && (artworkRoute.params["*"]?.split("/")[0] === "describe" ? "AI描述" : "AI作图");
+  // 客户详情只在编号有效时挂载，错误的直链仍显示列表和底部导航。
+  const customerDetail = matchPath("/customers/profiles/:id", location.pathname)
+    ?? matchPath("/customers/counterparties/:id", location.pathname)
+    ?? matchPath("/customers/leads/:id", location.pathname);
+  const customerDetailId = Number(customerDetail?.params.id);
+  const hideH5Nav = mobile && (Boolean(toolTitle) || active === "operations" || active === "settings"
+    || (Number.isSafeInteger(customerDetailId) && customerDetailId > 0)
     || (active === "me" && !matchPath("/me", location.pathname))
     || Boolean(matchPath(INVENTORY_DETAIL_PATH, location.pathname) || matchPath(ORDER_LEDGER_DETAIL_PATH, location.pathname)));
   const fromWorkbench = location.state?.h5Parent === "/workbench";
+  const [topbarSlot, setTopbarSlot] = useState<HTMLDivElement | null>(null);
   const [userCenterOpen, setUserCenterOpen] = useState(false);
   const { displayName, username, dataOwnerKey, can } = useSession();
   const { mode, setMode } = useTheme();
   const item = navigation.find((entry) => entry.key === active);
-  const artworkRoute = active === "workbench" && matchPath("/workbench/artwork/*", location.pathname);
-  const acquisitionRoute = active === "workbench" && matchPath("/workbench/acquisition", location.pathname);
-  const toolTitle = acquisitionRoute ? "AI获客分析" : artworkRoute && (artworkRoute.params["*"]?.split("/")[0] === "describe" ? "AI描述" : "AI作图");
   const timingRootRef = useRef<HTMLElement>(null);
   const initialTiming = useRef(true);
   useLayoutEffect(() => {
@@ -199,13 +205,10 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
       </aside>
       <div className="main" data-workbench-hero={mobile && active === "workbench" && !toolTitle ? true : undefined}>
         <header className="topbar view-head">
-          {mobile && active === "operations" && <div className="topbar__page">
-            <H5BackButton parent={fromWorkbench ? "/workbench" : "/me"} parentLabel={fromWorkbench ? "工作台" : "我的"} />
-            <h2 className="ui-page-header__title">经营中心</h2>
-          </div>}
+          {hideH5Nav && <div className="topbar__page" ref={setTopbarSlot} />}
           <div className="topbar__title">
-            {(!mobile || !toolTitle) && <span className="app-brand topbar__brand">{brandMark}宜游轩</span>}
-            {(!mobile || toolTitle) && <h1 className="topbar__page-title">{toolTitle || item?.label || "工作台"}</h1>}
+            <span className="app-brand topbar__brand">{brandMark}宜游轩</span>
+            {!mobile && <h1 className="topbar__page-title">{toolTitle || item?.label || "工作台"}</h1>}
           </div>
           <Space size="small" className="topbar-actions">
             <div className="theme-switch" role="radiogroup" aria-label="主题切换">
@@ -277,17 +280,15 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
           <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
             {[...visited, active].filter((k, i, a) => a.indexOf(k) === i).map((key) => {
               const isActive = key === active;
-              if (isActive && acquisitionRoute) {
-                return <div key="acquisition" ref={pageRef} className="page-slot page-enter"><AiAcquisitionPage /></div>;
-              }
-              if (isActive && artworkRoute) {
-                return <div key="artwork" ref={pageRef} className="page-slot page-enter"><ArtworkPage /></div>;
-              }
               const PageComponent = key === "workbench" ? WorkbenchPage : PAGES[key];
               if (!PageComponent) return null;
-              return (
+              const topbar = isActive && hideH5Nav ? topbarSlot : null;
+              const page = isActive && toolTitle ? (
+                <div ref={pageRef} className="page-slot page-enter">
+                  {acquisitionRoute ? <AiAcquisitionPage /> : <ArtworkPage />}
+                </div>
+              ) : (
                 <PageSlot
-                  key={key}
                   slotKey={key}
                   isActive={isActive}
                   hostRef={isActive ? pageRef : undefined}
@@ -314,6 +315,13 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
                   clearCustomerOrderFilter={clearCustomerOrderFilter}
                   focusCounterpartyId={key === "customers" ? focusCounterpartyId : undefined}
                 />
+              );
+              return (
+                <H5TopbarContext.Provider key={key} value={topbar}>
+                  {topbar && key === "operations" && <H5PageHeader title="经营中心"
+                    parent={fromWorkbench ? "/workbench" : "/me"} parentLabel={fromWorkbench ? "工作台" : "我的"} />}
+                  {page}
+                </H5TopbarContext.Provider>
               );
             })}
           </Suspense>

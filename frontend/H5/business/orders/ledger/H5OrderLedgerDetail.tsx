@@ -1,14 +1,14 @@
 import { Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useLocation } from "react-router-dom";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import type { Order } from "@/shared/api/types/orders";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { columnKey } from "@/shared/lib/listColumns";
 import { ErrorBanner } from "@/shared/ui";
-import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
+import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
+import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import type { useLedgerInlineEdit } from "@/business/orders/ledger/useLedgerInlineEdit";
 import "./H5OrderLedgerDetail.css";
 
@@ -22,8 +22,7 @@ type DetailProps = {
 };
 
 export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, editor, renderDetail }: DetailProps) {
-  const location = useLocation();
-  const parent = location.state?.h5Parent ?? `/business/ledger${location.search}`;
+  const parent = useH5ListParent("/business/ledger");
   const valid = Number.isSafeInteger(orderId) && orderId > 0;
   const listed = orders.find((row) => row.id === orderId);
   const session = useRequestSession(orderId);
@@ -60,32 +59,23 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
   }, [editing]);
   const loadingDetail = editor.ledgerOrderDetailLoading[orderId] !== false;
   const directError = !listed && direct?.id === orderId ? direct.error : undefined;
-  const actionColumn = columns.find((column) => columnKey(column) === "actions");
   const loading = <Spin aria-label="正在加载订单详情" />;
 
   return (
-    <section className="orders-ledger-h5-detail h5-drilldown-page h5-order-detail">
-      <H5PageHeader title={editing ? "编辑订单" : "订单详情"} parent={parent} parentLabel={parent.startsWith("/funds") ? "资金明细" : "订单列表"}
-        action={order && actionColumn?.render?.(undefined, order, 0) as ReactNode} />
+    <H5DrilldownPage className="orders-ledger-h5-detail h5-order-detail" title={editing ? "编辑订单" : "订单详情"}
+      parent={parent} parentLabel={parent.startsWith("/funds") ? "资金明细" : "订单列表"}
+      action={renderLedgerActions(columns, order)}>
       {!valid ? <p role="status">未找到这条订单</p> : directError ? (
         <ErrorBanner error={directError} onRetry={() => {
           setDirect(undefined);
           setAttempt((value) => value + 1);
         }} />
       ) : !order ? loading : <>
-        <dl className="orders-ledger-h5-detail__summary">
-          {columns.map((column) => {
-            const key = columnKey(column);
-            if (key === "actions") return null;
-            const value = order[key as keyof Order];
-            const content = column.render?.(value, order, 0) ?? String(value ?? "—");
-            return <div key={key}><dt>{column.title as ReactNode}</dt><dd>{content as ReactNode}</dd></div>;
-          })}
-        </dl>
+        <H5LedgerSummary columns={columns} row={order} />
         {canShowDetail ? <div className="orders-ledger-h5-detail__body" ref={detailBody}>{renderDetail(order)}</div> : loadingDetail ? loading : (
           <ErrorBanner error={{ message: "订单执行详情加载失败" }} onRetry={() => { void editor.loadLedgerDetail(order, true); }} />
         )}
       </>}
-    </section>
+    </H5DrilldownPage>
   );
 }

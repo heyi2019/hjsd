@@ -1,6 +1,6 @@
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { IdcardOutlined } from "@ant-design/icons";
-import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
@@ -214,13 +214,13 @@ export function CustomerDetailDrawer({
           </>
         ) : null}
   </>);
-  if (inline) return selection ? <section className="h5-customer-detail h5-drilldown-page">
-    <H5PageHeader title="客户详情" parent={parent} parentLabel="客户列表" action={customer && <div className="h5-customer-detail__profile-actions">
+  if (inline) return selection ? <H5DrilldownPage className="h5-customer-detail"
+    title="客户详情" parent={parent} parentLabel="客户列表" action={customer && <div className="h5-customer-detail__profile-actions">
       {customer.status === "ACTIVE" && <PermissionButton className="h5-customer-detail__edit" permission="customer.update" size="small" onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}>编辑</PermissionButton>}
       {renderActions?.(customer)}
-    </div>} />
+    </div>}>
     {content}
-  </section> : null;
+  </H5DrilldownPage> : null;
   return (
       <Drawer
         rootClassName={mobile ? undefined : "customer-detail-drawer"}

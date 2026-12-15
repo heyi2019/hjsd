@@ -1,4 +1,5 @@
 import { fillOrderAccount } from "../support/order-account";
+import { uploadDeliveryProof } from "../support/delivery-proof";
 import { chooseLedgerAction, openLedgerMenu } from "../support/order-ledger";
 import { submitWithoutReceipt } from "../support/write-confirmation";
 import { orderParticipant } from "../support/order-participant";
@@ -1002,7 +1003,7 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   expect(saleResponse.status()).toBe(201);
   const installment = await saleResponse.json();
   await page.goto("/#/business/collections");
-  const row = page.getByRole("row").filter({ hasText: installment.inst_no });
+  const row = page.locator(".ant-table-row").filter({ hasText: installment.inst_no });
   const overdue = page.waitForResponse(r => r.url().includes("/installments/mark-overdue") && r.request().method() === "POST");
   await page.getByRole("button", { name: "标记逾期" }).click();
   expect((await overdue).status()).toBe(200);
@@ -1053,7 +1054,7 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   expect((await payment.json()).installment.status).toBe("SETTLED");
   await row.getByRole("button", { name: "换绑交付" }).click();
   const delivery = page.getByRole("dialog", { name: `换绑交付 · ${installment.inst_no}` });
-  await delivery.getByLabel("换绑凭证").fill("展期后结清并交付");
+  await uploadDeliveryProof(delivery);
   const delivered = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/deliver`) && r.request().method() === "POST");
   await delivery.getByRole("button", { name: "确认交付" }).click();
   expect((await delivered).status()).toBe(200);

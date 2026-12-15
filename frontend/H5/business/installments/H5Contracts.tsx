@@ -1,9 +1,10 @@
 import { Drawer } from "antd";
-import type { ColumnsType } from "antd/es/table";
-import { Fragment, useId, type ReactNode } from "react";
+import type { ColumnsType, ColumnType } from "antd/es/table";
+import { useId, type ReactNode } from "react";
 import type { ContractAction } from "@/business/installments/ContractRowActions";
 import { ContractNumber } from "@/business/installments/ContractNumber";
-import { useLocation, useNavigate } from "react-router-dom";
+import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
+import { generatePath, Link, useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";
 import { columnKey } from "@/shared/lib/listColumns";
 import { MoneyText } from "@/shared/ui/MoneyText";
@@ -11,7 +12,10 @@ import { useSession } from "@/shared/state/session";
 import { RecordFields, fieldsOf, summaryFields } from "@h5/shared/ui/H5TableRecord";
 import { H5DrawerHeader } from "@h5/shared/ui/H5Navigation";
 import { H5DetailContent } from "@h5/shared/ui/H5DetailPage";
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
+import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
 import { H5CardArrow, H5CardList, type H5CardListProps } from "@h5/shared/ui/H5CardList";
+import { H5ActionMenu } from "@h5/shared/ui/H5Actions";
 import "./H5Contracts.css";
 
 export function H5Contracts({ rows, columns, contractActions: getContractActions, error, renderDetails, ...list }: H5CardListProps<Installment> & {
@@ -32,17 +36,39 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
   const close = () => navigate(-1);
   const fields = fieldsOf(columns);
   const summary = summaryFields(fields, ["inst_no", "status", "party", "remaining"]);
-  const detailHeader = fields.filter(field => ["inst_no", "status"].includes(columnKey(field))).map(field =>
-    columnKey(field) === "inst_no"
-      ? { ...field, render: (_value: unknown, contract: Installment) => <ContractNumber contract={contract} copyable /> }
-      : field);
+  const showAmounts = summary.some(field => columnKey(field) === "remaining");
+  const overdueAmount: ColumnType<Installment> = {
+    key: "overdue_remaining", title: "逾期未收", render: (_value, row) => <MoneyText value={row.next_payment?.remaining_amount} yuan />,
+  };
   const details = rows.find(row => row.id === selectedId);
+  const detailFields: ColumnType<Installment>[] = summary.map(field => {
+    switch (columnKey(field)) {
+      case "inst_no": return { ...field, render: (_value, contract) => <ContractNumber contract={contract} copyable /> };
+      case "remaining": return { ...field, title: "剩余应收", render: (_value, contract) => <strong className="h5-contract-remaining">
+        <MoneyText value={contract.remaining_receivable} yuan emptyText="—" />
+      </strong> };
+      default: return field;
+    }
+  });
+  const next = details?.next_payment;
+  if (next && showAmounts) {
+    detailFields.push(
+      { key: "next_due_on", title: next.is_overdue ? "逾期到期日" : "到期日", render: () => next.due_on },
+      { key: "next_remaining", title: next.is_overdue ? "逾期未收" : "本期未收", render: () => <MoneyText value={next.remaining_amount} yuan /> },
+    );
+  }
+  const otherFields = fields.filter(field => columnKey(field) !== "actions" && !summary.includes(field)).map(field => {
+    if (columnKey(field) !== "order") return field;
+    return { ...field, title: "订单号", render: (_value: unknown, contract: Installment) => {
+      const orderId = contract.order.id ?? contract.order_id;
+      const orderNo = contract.order.order_no;
+      if (!orderNo || !Number.isSafeInteger(orderId) || orderId <= 0) return orderNo || "—";
+      return <Link to={generatePath(ORDER_LEDGER_DETAIL_PATH, { orderId: String(orderId) })}
+        state={h5ParentState(location.pathname, location.search)}>{orderNo}</Link>;
+    } };
+  });
   const actionColumn = fields.find(field => columnKey(field) === "actions");
   const actions = details && actionColumn ? getContractActions(details).filter(action => can(action.permission)) : [];
-  const groups = [
-    { title: "合约操作", items: actions.filter(action => action.group === "contract") },
-    { title: "违约与退款", items: actions.filter(action => action.group === "risk") },
-  ];
   return <>
     <H5CardList {...list} rows={rows} label="分期合约列表" emptyText="暂无分期合约"
       errorText={error ? "分期合约数据不可用" : undefined}>
@@ -51,7 +77,8 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
           aria-label={summary.some(field => columnKey(field) === "inst_no") ? row.inst_no : "合约详情"}
           aria-describedby={summary.length ? `${summaryId}-${row.id}` : undefined} onClick={() => open(row.id)} />
         <span className="contract-h5-summary" id={`${summaryId}-${row.id}`}>
-          {summary.length ? <RecordFields fields={summary} row={row} index={index} /> : "合约详情"}
+          {summary.length ? <RecordFields fields={showAmounts && row.next_payment?.is_overdue ? [...summary, overdueAmount] : summary}
+            row={row} index={index} /> : "合约详情"}
         </span>
         <H5CardArrow />
       </div>}
@@ -61,24 +88,16 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
       rootClassName="h5-contract-drawer" destroyOnHidden>
       <H5DetailContent loading={loading} loadingLabel="正在加载合约详情" emptyText="当前列表中未找到该合约"
         error={!details && error ? { message: "合约详情加载失败" } : null} onRetry={onReload}>
-        {details && <>
-          <div className="h5-detail-group">
-            <RecordFields fields={detailHeader} row={details} index={rows.indexOf(details)} />
-            {fields.some(field => columnKey(field) === "remaining") && <div className="h5-contract-remaining h5-detail-divider">
-              <span>剩余应收</span><strong><MoneyText value={details.remaining_receivable} yuan emptyText="—" /></strong>
-            </div>}
-            <RecordFields fields={fields.filter(field => !["actions", "inst_no", "status", "remaining"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
-          </div>
-          {groups.map(({ title, items }) => items.length > 0 && (
-            <div key={title} className="h5-detail-group">
-              <h3 className="h5-detail-group__title">{title}</h3>
-              <div className="h5-contract-buttons">
-                {items.map(action => <Fragment key={action.key}>{action.button}</Fragment>)}
-              </div>
-            </div>
-          ))}
+        {details && <div className="h5-detail-flow">
+          {actions.length > 0 && <div className="h5-drilldown-page__header h5-drilldown-page__actions">
+            <H5ActionMenu actions={actions} />
+          </div>}
+          {detailFields.length > 0 && <RecordFields className="h5-detail-group h5-detail-fields" fields={detailFields} row={details} index={0} />}
+          {otherFields.length > 0 && <H5Disclosure className="h5-detail-group" summary="金额与合约资料">
+            <RecordFields className="h5-detail-fields" fields={otherFields} row={details} index={0} />
+          </H5Disclosure>}
           {renderDetails(details)}
-        </>}
+        </div>}
       </H5DetailContent>
     </Drawer>
   </>;

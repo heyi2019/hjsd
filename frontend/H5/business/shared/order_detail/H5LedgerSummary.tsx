@@ -25,5 +25,5 @@ export function H5LedgerSummary<T>({ columns, row, exclude = [], copyValues }: {
       if (!copy || !value) return column;
       return { ...column, render: () => <CopyableValue label={copy.label} value={value} /> };
     });
-  return <RecordFields className="h5-detail-group h5-ledger-summary" fields={fields} row={row} index={0} />;
+  return <RecordFields className="h5-detail-group h5-detail-fields h5-ledger-summary" fields={fields} row={row} index={0} />;
 }

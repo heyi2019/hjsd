@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from app.shared.installment_amounts import remaining_receivable, total_receivable
-from app.shared.installment_overdue import installment_display_status
+from app.shared.installment_overdue import COLLECTIBLE_STATUSES, installment_display_status
 
 
 class InstallmentTotalsOut(BaseModel):
@@ -99,6 +99,13 @@ class PendingCancellationOut(BaseModel):
     form_extra: dict[str, Any] | None = None
 
 
+class NextPaymentOut(BaseModel):
+    period_no: int
+    due_on: date
+    remaining_amount: Decimal
+    is_overdue: bool
+
+
 class InstallmentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -139,6 +146,21 @@ class InstallmentOut(BaseModel):
     @property
     def display_status(self) -> str:
         return installment_display_status(self.status, is_overdue=self.is_overdue)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def next_payment(self) -> NextPaymentOut | None:
+        if self.status not in COLLECTIBLE_STATUSES:
+            return None
+        ordered = sorted(self.schedules, key=lambda schedule: (schedule.due_on, schedule.period_no))
+        for schedule in ordered:
+            remaining = schedule.due_amount - schedule.received_amount - schedule.waived_amount
+            if remaining > 0:
+                return NextPaymentOut(
+                    period_no=schedule.period_no, due_on=schedule.due_on,
+                    remaining_amount=remaining, is_overdue=schedule.display_status == "OVERDUE",
+                )
+        return None
 
     @computed_field  # type: ignore[prop-decorator]
     @property

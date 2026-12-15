@@ -52,69 +52,31 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
   } = deps;
 
   const contractActions = (row: Installment): ContractAction[] => [
-    { key: "pay", group: "contract", permission: paymentPermission, button: (
-<PermissionButton
-            permission={paymentPermission}
-            size="small"
-            icon={<WalletOutlined aria-hidden />}
-            disabled={!can(row, "pay")}
-            onClick={() => { payForm.resetFields(); setPayTarget(row); payForm.setFieldsValue({ paid_on: today() }); }}
-          >
-            登记收款
-          </PermissionButton>
-    ) },
-    { key: "deliver", group: "contract", permission: "order.event.post", button: (
-<PermissionButton
-            permission="order.event.post"
-            size="small"
-            disabled={!can(row, "deliver")}
-            onClick={() => openDeliver(row)}
-          >
-            换绑交付
-          </PermissionButton>
-    ) },
-    { key: "recover", group: "contract", permission: "order.update", button: (
-<PermissionButton
-            permission="order.update"
-            size="small"
-            disabled={!can(row, "recover")}
-            onClick={() => { recoverForm.resetFields(); setRecoverTarget(row); recoverForm.setFieldsValue({ occurred_on: today() }); }}
-          >
-            登记回收
-          </PermissionButton>
-    ) },
-    { key: "cancel", group: "risk", permission: "order.event.post", button: (
-<PermissionButton
-            permission="order.event.post"
-            size="small"
-            danger
-            disabled={!can(row, "cancel")}
-            onClick={() => { cancelForm.resetFields(); setCancelTarget(row); cancelForm.setFieldsValue({ cancelled_on: today() }); }}
-          >
-            终止分期并退款
-          </PermissionButton>
-    ) },
-    { key: "settle_early", group: "contract", permission: paymentPermission, button: (
-<PermissionButton
-            permission={paymentPermission}
-            size="small"
-            disabled={!can(row, "settle_early")}
-            onClick={() => { settleForm.resetFields(); setSettleTarget(row); settleForm.setFieldsValue({ paid_on: today() }); }}
-          >
-            提前结清
-          </PermissionButton>
-    ) },
-    { key: "default", group: "risk", permission: "order.update", button: (
-<PermissionButton
-            permission="order.update"
-            size="small"
-            danger
-            disabled={!can(row, "default")}
-            onClick={() => { defaultForm.resetFields(); setDefaultTarget(row); }}
-          >
-            登记违约
-          </PermissionButton>
-    ) },
+    {
+      key: "pay", label: "登记收款", permission: paymentPermission, icon: <WalletOutlined aria-hidden />,
+      disabled: !can(row, "pay"),
+      run: () => { payForm.resetFields(); setPayTarget(row); payForm.setFieldsValue({ paid_on: today() }); },
+    },
+    {
+      key: "deliver", label: "换绑交付", permission: "order.event.post",
+      disabled: !can(row, "deliver"), run: () => openDeliver(row),
+    },
+    {
+      key: "recover", label: "登记回收", permission: "order.update", disabled: !can(row, "recover"),
+      run: () => { recoverForm.resetFields(); setRecoverTarget(row); recoverForm.setFieldsValue({ occurred_on: today() }); },
+    },
+    {
+      key: "cancel", label: "终止分期并退款", permission: "order.event.post", danger: true, disabled: !can(row, "cancel"),
+      run: () => { cancelForm.resetFields(); setCancelTarget(row); cancelForm.setFieldsValue({ cancelled_on: today() }); },
+    },
+    {
+      key: "settle_early", label: "提前结清", permission: paymentPermission, disabled: !can(row, "settle_early"),
+      run: () => { settleForm.resetFields(); setSettleTarget(row); settleForm.setFieldsValue({ paid_on: today() }); },
+    },
+    {
+      key: "default", label: "登记违约", permission: "order.update", danger: true,
+      disabled: !can(row, "default"), run: () => { defaultForm.resetFields(); setDefaultTarget(row); },
+    },
   ];
 
   const columns: ColumnsType<Installment> = [

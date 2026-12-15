@@ -224,27 +224,36 @@ describe("InstallmentsPanel：动作与减免", () => {
   ] as const)("%s 分期操作在手机和电脑遵循相同权限", async (role, payment, manage) => {
     const media = window.matchMedia("(max-width: 640px)");
     const matchMedia = vi.spyOn(window, "matchMedia");
-    for (const mobile of [false, true]) {
-      matchMedia.mockImplementation((query) => ({ ...media, media: query, matches: mobile && query.includes("(max-width: 640px)") }));
-      const view = renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: role });
-      let actions: HTMLElement;
-      if (mobile) {
-        await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
-        actions = await screen.findByRole("dialog", { name: "合约详情" });
-      } else {
-        actions = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
+    try {
+      for (const mobile of [false, true]) {
+        matchMedia.mockImplementation((query) => ({ ...media, media: query, matches: mobile && query.includes("(max-width: 640px)") }));
+        const view = renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: role });
+        const paymentLabels = ["登记收款", "提前结清"];
+        const manageLabels = ["换绑交付", "登记回收", "终止分期并退款", "登记违约"];
+        if (mobile) {
+          await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
+          const drawer = await screen.findByRole("dialog", { name: "合约详情" });
+          const trigger = within(drawer).queryByRole("button", { name: "操作" });
+          expect(Boolean(trigger)).toBe(payment || manage);
+          if (trigger) {
+            await ui.click(trigger);
+            const menu = within(await screen.findByRole("menu"));
+            for (const name of paymentLabels) expect(Boolean(menu.queryByRole("menuitem", { name }))).toBe(payment);
+            for (const name of manageLabels) expect(Boolean(menu.queryByRole("menuitem", { name }))).toBe(manage);
+          }
+        } else {
+          const row = within((await screen.findByText("HS0001-INS01")).closest("tr")!);
+          if (payment) await ui.click(row.getByRole("button", { name: "更多" }));
+          for (const name of paymentLabels) {
+            expect(Boolean((name === "登记收款" ? row : screen).queryByRole("button", { name }))).toBe(payment);
+          }
+          for (const name of manageLabels) expect(Boolean(screen.queryByRole("button", { name }))).toBe(manage);
+        }
+        view.unmount();
       }
-      if (!mobile && payment) await ui.click(within(actions).getByRole("button", { name: "更多" }));
-      const secondary = mobile ? within(actions) : screen;
-      for (const name of ["登记收款", "提前结清"]) {
-        expect(Boolean((name === "登记收款" ? within(actions) : secondary).queryByRole("button", { name }))).toBe(payment);
-      }
-      for (const name of ["换绑交付", "登记回收", "终止分期并退款", "登记违约"]) {
-        expect(Boolean(secondary.queryByRole("button", { name }))).toBe(manage);
-      }
-      view.unmount();
+    } finally {
+      matchMedia.mockRestore();
     }
-    matchMedia.mockRestore();
   });
 
   it("PC 操作顺序变化后手机仍按操作类型分组", async () => {
@@ -269,10 +278,12 @@ describe("InstallmentsPanel：动作与减免", () => {
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
-    const normal = within(drawer).getByText("合约操作").parentElement as HTMLElement;
-    const risk = within(drawer).getByText("违约与退款").parentElement as HTMLElement;
-    for (const name of ["登记收款", "换绑交付", "登记回收", "提前结清"]) expect(within(normal).getByRole("button", { name })).toBeInTheDocument();
-    for (const name of ["终止分期并退款", "登记违约"]) expect(within(risk).getByRole("button", { name })).toBeInTheDocument();
+    await ui.click(within(drawer).getByRole("button", { name: "操作" }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getAllByRole("menuitem").map(item => item.textContent)).toEqual([
+      "登记收款", "换绑交付", "登记回收", "提前结清", "终止分期并退款", "登记违约",
+    ]);
+    expect(menu.getByRole("separator").nextElementSibling).toHaveTextContent("终止分期并退款");
     vi.restoreAllMocks();
   });
 
@@ -284,8 +295,7 @@ describe("InstallmentsPanel：动作与减免", () => {
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "viewer" });
     await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
-    expect(within(drawer).queryByText("合约操作")).not.toBeInTheDocument();
-    expect(within(drawer).queryByText("违约与退款")).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole("button", { name: "操作" })).not.toBeInTheDocument();
     expect(within(drawer).getByText("剩余应收")).toBeVisible();
     await ui.click(within(drawer).getByRole("button", { name: "返回分期与回款" }));
     expect(await screen.findByRole("button", { name: "HS0001-INS01" })).toBeVisible();
@@ -318,10 +328,11 @@ describe("InstallmentsPanel：动作与减免", () => {
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "finance" });
     await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
-    expect(within(drawer).getByText("合约操作")).toBeVisible();
-    expect(within(drawer).getByRole("button", { name: "登记收款" })).toBeVisible();
-    expect(within(drawer).queryByText("违约与退款")).not.toBeInTheDocument();
-    expect(within(drawer).queryByRole("button", { name: "换绑交付" })).not.toBeInTheDocument();
+    await ui.click(within(drawer).getByRole("button", { name: "操作" }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "登记收款" })).toBeVisible();
+    expect(menu.queryByRole("separator")).not.toBeInTheDocument();
+    expect(menu.queryByRole("menuitem", { name: "换绑交付" })).not.toBeInTheDocument();
   });
 
   it("手机合约详情以金额格式展示大额剩余应收", async () => {
@@ -373,9 +384,9 @@ describe("InstallmentsPanel：动作与减免", () => {
       resolveMockOnce(vi.mocked(installmentsApi.pay), { id: 1 });
       renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
       await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
-      const payButton = screen.getAllByRole("button", { name: /登记收款/ })
-        .find((button) => !(button as HTMLButtonElement).disabled) as Element;
-      await ui.click(payButton);
+      const drawer = await screen.findByRole("dialog", { name: "合约详情" });
+      await ui.click(within(drawer).getByRole("button", { name: "操作" }));
+      await ui.click(await screen.findByRole("menuitem", { name: "登记收款" }));
       const modal = document.querySelector(".ant-modal-content") as HTMLElement;
       await ui.type(within(modal).getByLabelText("本次实收"), "50");
       await ui.type(await within(modal).findByLabelText("收款凭据"), "凭据A");
@@ -410,7 +421,11 @@ describe("InstallmentsPanel：动作与减免", () => {
       await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
       await ui.click(within(modal).getByRole("combobox", { name: "操作人" }));
       await ui.click(await screen.findByText("协作人员", { selector: ".ant-select-item-option-content" }));
-      await ui.type(within(modal).getByLabelText("换绑凭证"), "交付完成");
+      await ui.type(within(modal).getByLabelText("换绑说明"), "交付完成");
+      const input = modal.querySelector<HTMLInputElement>('input[type="file"]')!;
+      await ui.upload(input, [new File(["image"], "换绑.png", { type: "image/png" }),
+        new File(["video"], "换绑.mp4", { type: "video/mp4" })]);
+      await within(modal).findByRole("button", { name: "播放视频" });
       await ui.type(await within(modal).findByLabelText("交付补充"), "补充凭据");
       expect(modal.closest(".business-form-layout-2x5")).not.toBeNull();
       expect(within(modal).getAllByLabelText("交付补充")).toHaveLength(1);
@@ -418,6 +433,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.click(within(modal).getByRole("button", { name: /确认交付/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.deliver)).toHaveBeenCalledWith(1,
         expect.objectContaining({ operator_user_ids: [1, 2], note: "交付完成",
+          proof_files: [expect.stringMatching(/^data:image\/png;base64,/), expect.stringMatching(/^data:video\/mp4;base64,/)],
           form_extra: { proof: "补充凭据", finance_note: "已核对" } }),
         expect.any(String),
       ));
@@ -489,9 +505,9 @@ describe("InstallmentsPanel：动作与减免", () => {
       const modal = document.querySelector(".ant-modal-content") as HTMLElement;
       await ui.click(within(modal).getByRole("button", { name: /确认交付/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.deliver)).not.toHaveBeenCalled());
-      await ui.type(within(modal).getByLabelText("换绑凭证"), "   ");
+      await ui.type(within(modal).getByLabelText("换绑说明"), "已完成换绑");
       await ui.click(within(modal).getByRole("button", { name: /确认交付/ }));
-      expect(await within(modal).findByText("请填写换绑凭证")).toBeVisible();
+      expect(await within(modal).findByText("请上传换绑凭证")).toBeVisible();
       expect(vi.mocked(installmentsApi.deliver)).not.toHaveBeenCalled();
     });
 

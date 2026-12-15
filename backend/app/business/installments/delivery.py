@@ -6,11 +6,13 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.business.orders.event_processing.events import post_event
-from app.core.errors import ErrorCode, Validation
+from app.core.errors import ErrorCode, PermissionDenied, Validation
 from app.core.security import CurrentUser
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, EventType, InstallmentStatus
 from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.order import Order
+from app.settings.attachments.service import create_attachment
 from app.shared.audit import record_audit
 from app.shared.operation_operators import upsert_operation_operators
 from ._shared import _merge_form_extra, get_installment
@@ -21,7 +23,8 @@ def deliver(
     installment_id: int,
     *,
     delivered_on: date,
-    note: str,
+    note: str | None,
+    proof_files: list[str] | None = None,
     bound_phone: str | None = None,
     bound_phone_owner: str | None = None,
     form_extra: Mapping[str, Any] | None = None,
@@ -30,58 +33,72 @@ def deliver(
     user: CurrentUser | None = None,
 ) -> Installment:
     """换绑交付：只能从 `SETTLED` 进入，生成无金额 `DELIVER`（A04 / A05）。"""
-    installment = get_installment(session, installment_id, user, for_update=True)
-    _merge_form_extra(
-        session, installment, scope="INSTDELIVER", values=form_extra,
-        context={"delivered_on": delivered_on, "note": note, "bound_phone": bound_phone,
-                 "bound_phone_owner": bound_phone_owner, "operator_user_ids": operator_user_ids},
-    )
-    if installment.status != InstallmentStatus.SETTLED.value:
-        raise Validation(
-            f"合约 {installment.inst_no} 未结清（{installment.status}），不可换绑交付",
-            code=ErrorCode.DELIVERY_CONDITION_UNMET,
-            details={"inst_no": installment.inst_no, "status": installment.status},
+    # 附件与交付事件共用保存点，任一凭证无效时回滚整次交付。
+    with session.begin_nested():
+        installment = get_installment(session, installment_id, user, for_update=True)
+        note = (note or "").strip()
+        _merge_form_extra(
+            session, installment, scope="INSTDELIVER", values=form_extra,
+            context={"delivered_on": delivered_on, "note": note, "bound_phone": bound_phone,
+                     "bound_phone_owner": bound_phone_owner, "operator_user_ids": operator_user_ids},
         )
-    if not note:
-        raise Validation(
-            "交付必须记录换绑凭证", code=ErrorCode.DELIVERY_CONDITION_UNMET,
-            details={"field": "note"},
-        )
+        if installment.status != InstallmentStatus.SETTLED.value:
+            raise Validation(
+                f"合约 {installment.inst_no} 未结清（{installment.status}），不可换绑交付",
+                code=ErrorCode.DELIVERY_CONDITION_UNMET,
+                details={"inst_no": installment.inst_no, "status": installment.status},
+            )
+        if not note and not proof_files:
+            raise Validation(
+                "交付必须记录换绑凭证", code=ErrorCode.DELIVERY_CONDITION_UNMET,
+                details={"field": "note"},
+            )
 
-    post_event(
-        session,
-        installment.order_id,
-        event_type=EventType.DELIVER.value,
-        occurred_on=delivered_on,
-        actor=actor,
-        note=note,
-        bound_phone=bound_phone,
-        bound_phone_owner=bound_phone_owner,
-        form_extra=form_extra,
-        operator_user_ids=operator_user_ids,
-        user=user,
-        allow_installment_delivery=True,
-    )
-    installment.status = transition(
-        INSTALLMENT_TRANSITIONS, installment.status, "DELIVER", entity="分期合约"
-    )
-    installment.delivered_on = delivered_on
-    installment.updated_by = actor
-    session.flush()
-    record_audit(
-        session,
-        action=AuditAction.DELIVER_CREATE,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        actor=actor,
-        after={"delivered_on": delivered_on.isoformat()},
-    )
-    upsert_operation_operators(
-        session,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        operation_key="DELIVER",
-        actor=actor,
-        operator_user_ids=operator_user_ids,
-    )
-    return installment
+        if proof_files and user is None:
+            raise PermissionDenied("无权上传换绑凭证")
+
+        event, _ = post_event(
+            session,
+            installment.order_id,
+            event_type=EventType.DELIVER.value,
+            occurred_on=delivered_on,
+            actor=actor,
+            note=note or "已上传换绑凭证",
+            bound_phone=bound_phone,
+            bound_phone_owner=bound_phone_owner,
+            form_extra=form_extra,
+            operator_user_ids=operator_user_ids,
+            user=user,
+            allow_installment_delivery=True,
+        )
+        if proof_files and user is not None:
+            order = session.get_one(Order, installment.order_id)
+            for index, proof in enumerate(proof_files, 1):
+                create_attachment(
+                    session, entity_type="order", entity_id=order.order_no, user=user,
+                    file_name=f"换绑凭证-{event.id}-{index}", content_type="application/octet-stream",
+                    content_base64=proof, validate_proof_media=True, allow_duplicate=True,
+                )
+        installment.status = transition(
+            INSTALLMENT_TRANSITIONS, installment.status, "DELIVER", entity="分期合约"
+        )
+        installment.delivered_on = delivered_on
+        installment.updated_by = actor
+        session.flush()
+        record_audit(
+            session,
+            action=AuditAction.DELIVER_CREATE,
+            entity_type="installment",
+            entity_id=installment.inst_no,
+            actor=actor,
+            after={"delivered_on": delivered_on.isoformat()},
+        )
+        upsert_operation_operators(
+            session,
+            entity_type="installment",
+            entity_id=installment.inst_no,
+            operation_key="DELIVER",
+            actor=actor,
+            operator_user_ids=operator_user_ids,
+        )
+        return installment

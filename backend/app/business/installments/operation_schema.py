@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from pydantic import Field
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
 from app.core.schemas import DatabaseId, RequestModel
 
 
@@ -84,8 +84,17 @@ class ScheduleExtendIn(RequestModel):
 
 class DeliverIn(RequestModel):
     delivered_on: date
-    note: str = Field(min_length=1, description="换绑凭证说明")
+    note: str | None = Field(default=None, description="换绑说明")
+    proof_files: list[str] | None = Field(default=None, min_length=1, max_length=3)
     bound_phone: str | None = Field(default=None, max_length=64)
     bound_phone_owner: str | None = Field(default=None, max_length=128)
     form_extra: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+
+    @model_serializer(mode="wrap")
+    def serialize_delivery(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = handler(self)
+        # 旧版交付请求的幂等指纹没有附件字段。
+        if self.proof_files is None:
+            data.pop("proof_files", None)
+        return data

@@ -92,7 +92,8 @@ export function useContractActions(params: {
     await runAction(deliverTarget.inst_no, async (isCurrent, success) => {
         await installmentsApi.deliver(deliverTarget.id, {
           delivered_on: values.delivered_on as string,
-          note: values.note as string,
+          note: values.delivery_note as string | undefined,
+          proof_files: values.proof_files as string[] | undefined,
           bound_phone: values.bound_phone ? String(values.bound_phone) : undefined,
           bound_phone_owner: values.bound_phone_owner ? String(values.bound_phone_owner) : undefined,
           operator_user_ids: values.operator_user_ids as number[] | undefined,

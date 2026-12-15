@@ -24,7 +24,7 @@ const contractActions = {
   INSTWAIVE: { fieldCount: 4, icon: <PercentageOutlined aria-hidden /> },
   INSTEXTEND: { fieldCount: 3, icon: <FieldTimeOutlined aria-hidden /> },
   INSTRECOVER: { fieldCount: 4, icon: <RollbackOutlined aria-hidden /> },
-  INSTDELIVER: { fieldCount: 5, icon: <ExportOutlined aria-hidden /> },
+  INSTDELIVER: { fieldCount: 6, icon: <ExportOutlined aria-hidden /> },
   INSTCANCEL: { fieldCount: 5, icon: <SwapOutlined aria-hidden /> },
   INSTDEFAULT: { fieldCount: 2, icon: <WarningOutlined aria-hidden /> },
 };

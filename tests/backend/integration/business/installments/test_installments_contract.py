@@ -808,6 +808,10 @@ def test_schedule_endpoints_return_consistent_available_actions(seeded_client, s
     result = seeded_client.post(f"/api/installments/{contract.id}/schedules/1/waive", headers={**headers, "Idempotency-Key": "waive-actions"}, json={"amount": "10", "waived_on": "2026-10-13", "reason": "客户申请"})
     assert result.status_code == 200, result.text
     assert set(result.json()["available_actions"]) == {"waive", "extend"}
+    listing = seeded_client.get("/api/installments", headers=headers).json()["items"]
+    payment = next(item["next_payment"] for item in listing if item["id"] == contract.id)
+    assert payment["due_on"] == "2026-12-12"
+    assert Decimal(payment["remaining_amount"]) == Decimal("190")
     inst_cancel(seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="取消交易", refund_amount=Decimal("0"), refund_pool_id=None)
     response = seeded_client.get(f"/api/installments/{contract.id}/schedules", headers=headers)
     assert all(not row["available_actions"] for row in response.json())
@@ -830,6 +834,9 @@ def test_schedule_actions_exclude_zero_and_partially_received_periods(seeded_cli
     assert set(schedules[2]["available_actions"]) == {"waive", "extend"}
     listing = seeded_client.get("/api/installments", headers=headers).json()["items"]
     listed = next(item for item in listing if item["id"] == contract.id)
+    assert listed["next_payment"]["period_no"] == 1
+    assert listed["next_payment"]["due_on"] == TODAY.isoformat()
+    assert Decimal(listed["next_payment"]["remaining_amount"]) == Decimal("150")
     assert {item["period_no"]: item["available_actions"] for item in listed["schedules"]} == {
         period: row["available_actions"] for period, row in schedules.items()
     }

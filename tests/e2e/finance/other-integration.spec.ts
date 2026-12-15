@@ -1,4 +1,5 @@
 import { fillOrderAccount } from "../support/order-account";
+import { uploadDeliveryProof } from "../support/delivery-proof";
 import { submitWithoutReceipt } from "../support/write-confirmation";
 import { selectParty } from "../support/party-selection";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -247,11 +248,11 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
   const delivery = page.getByRole("dialog", { name: `换绑交付 · ${installment.inst_no}` });
   let deliveryRequests = 0;
   page.on("request", r => { if (r.url().endsWith(`/installments/${installment.id}/deliver`) && r.method() === "POST") deliveryRequests += 1; });
-  await delivery.getByLabel("换绑凭证").fill("   ");
+  await delivery.getByLabel("换绑说明").fill("页面联调交付");
   await delivery.getByRole("button", { name: "确认交付" }).click();
-  await expect(delivery.getByText("请填写换绑凭证")).toBeVisible();
+  await expect(delivery.getByText("请上传换绑凭证")).toBeVisible();
   expect(deliveryRequests).toBe(0);
-  await delivery.getByLabel("换绑凭证").fill("页面联调交付凭证");
+  await uploadDeliveryProof(delivery);
   const delivered = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/deliver`) && r.request().method() === "POST");
   await delivery.getByRole("button", { name: "确认交付" }).click();
   const deliveryResponse = await delivered;

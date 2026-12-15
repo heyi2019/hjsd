@@ -124,6 +124,7 @@ def create_attachment(
     user: CurrentUser,
     allow_duplicate: bool = False,
     creation_proof: bool = False,
+    validate_proof_media: bool = False,
 ) -> Attachment:
     target = load_target(session, entity_type, entity_id)
     if creation_proof:
@@ -134,7 +135,7 @@ def create_attachment(
     assert_visible(session, user, target)
     name, content = _validate_file(file_name, content_type)
     payload = _decode_content(content_base64)
-    if creation_proof:
+    if creation_proof or validate_proof_media:
         video = proof_video_type(payload)
         if video:
             content, extension = video

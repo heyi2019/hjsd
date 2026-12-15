@@ -1,4 +1,5 @@
 import { fillOrderAccount } from "../support/order-account";
+import { uploadDeliveryProof } from "../support/delivery-proof";
 import { chooseLedgerAction, openLedgerMenu } from "../support/order-ledger";
 import { orderParticipant } from "../support/order-participant";
 import { selectParty } from "../support/party-selection";
@@ -257,7 +258,18 @@ test.describe("手机订单台账", () => {
           await search.press("Enter");
           await page.getByRole("button", { name: new RegExp(order.order_no) }).tap();
         }
-        const finance = page.getByRole("region", { name: "资金明细" });
+        const detail = page.getByRole("region", { name: entry === "订单台账" ? "订单详情" : "库存详情", exact: true });
+        const summary = detail.locator(".h5-ledger-summary");
+        const actions = detail.getByRole("button", { name: "操作", exact: true });
+        await expect(actions).toHaveCSS("height", "36px");
+        await expect(actions).toHaveCSS("font-weight", "700");
+        await expect(actions).toHaveCSS("background-image", "none");
+        await expect(actions).toHaveCSS("background-color", await summary.evaluate(node => getComputedStyle(node).backgroundColor));
+        if (entry === "订单台账") {
+          await expect(summary.locator('[data-field-key="inventory_operator"] dt')).toHaveText("入库操作人");
+          await expect(summary.locator('[data-field-key="account_status"] dt')).toHaveText("库存状态");
+        }
+        const finance = detail.getByRole("region", { name: "资金明细" });
         const cards = finance.locator(".order-finance-summary__item");
         await expect(cards).toHaveCount(4);
         await expect(cards.nth(2)).toContainText("4,650.00");
@@ -283,6 +295,21 @@ test.describe("手机订单台账", () => {
         };
         for (const viewport of [{ width: 320, height: 680 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
           await page.setViewportSize(viewport);
+          await expect.poll(async () => {
+            const [button, card] = await Promise.all([actions.boundingBox(), summary.boundingBox()]);
+            return button && card ? Math.round(card.y - button.y - button.height) : null;
+          }).toBe(8);
+          await expect.poll(() => summary.evaluate((card) => {
+            const [first, second] = Array.from(card.children);
+            if (!first || !second) return false;
+            const left = first.getBoundingClientRect();
+            const right = second.getBoundingClientRect();
+            return Math.abs(left.top - right.top) <= 1 && left.right <= right.left && [first, second].every((field) => {
+              const label = field.querySelector("dt")!.getBoundingClientRect();
+              const value = field.querySelector("dd")!.getBoundingClientRect();
+              return label.right <= value.left && value.right <= field.getBoundingClientRect().right + 1;
+            });
+          })).toBe(true);
           await expect(table.getByRole("columnheader")).toHaveText(["收支", "金额", "创建时间", "操作人", "收支备注"]);
           await expect(record.getByRole("cell", { name: "4,650.00" })).toBeVisible();
           await expect(record.getByRole("cell", { name: note, exact: true })).toBeVisible();
@@ -427,6 +454,16 @@ test.describe("手机订单台账", () => {
     const detail = page.getByRole("tabpanel", { name: "订单台账" });
     const header = page.locator(".topbar");
     await expect(header.getByRole("heading", { name: "订单详情" })).toBeInViewport();
+    const summary = detail.locator(".h5-ledger-summary");
+    await expect(summary.locator("dt")).toHaveText(["库存编号", "订单号", "客户", "入库时间", "入库操作人", "成本",
+      "在手时间", "业务模式", "业务类型", "订单状态", "售卖时间", "售卖金额", "售出操作人", "库存状态", "分润状态"]);
+    await expect.poll(() => summary.evaluate((card) => {
+      const stock = card.querySelector('[data-field-key="account_status"]')!.getBoundingClientRect();
+      const allocation = card.querySelector('[data-field-key="allocation_status"]')!.getBoundingClientRect();
+      return Math.abs(stock.top - allocation.top) <= 1 && stock.right <= allocation.left;
+    })).toBe(true);
+    await expect(summary.locator('[data-field-key="sale_amount"] dd')).toContainText("300.00");
+    await expect(detail.locator('[data-field-key="operation_operator"]')).toHaveCount(0);
     const actions = detail.getByRole("button", { name: "操作", exact: true });
     await expect(actions).toBeInViewport();
     const heading = (await header.boundingBox())!;
@@ -1035,8 +1072,11 @@ test.describe("手机提号分期链路", () => {
     await page.goto("/#/business/collections");
     await page.getByRole("button", { name: installment.inst_no, exact: true }).tap();
     const drawer = page.getByRole("dialog", { name: "合约详情" });
-    await expect(drawer.getByRole("button", { name: "换绑交付" })).toBeDisabled();
-    await drawer.getByRole("button", { name: "登记收款" }).tap();
+    const actions = drawer.getByRole("button", { name: "操作", exact: true });
+    const menu = page.getByRole("menu");
+    await actions.tap();
+    await expect(menu.getByRole("menuitem", { name: "换绑交付" })).toBeDisabled();
+    await menu.getByRole("menuitem", { name: "登记收款" }).tap();
     const payment = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
     await payment.getByLabel("本次实收").fill("200");
     const rejected = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
@@ -1051,13 +1091,18 @@ test.describe("手机提号分期链路", () => {
     expect(paidResponse.status()).toBe(200);
     expect((await paidResponse.json()).installment.status).toBe("SETTLED");
     await expect(payment).toBeHidden();
-    await expect(drawer.getByRole("button", { name: "换绑交付" })).toBeEnabled();
-    await drawer.getByRole("button", { name: "换绑交付" }).tap();
+    await actions.tap();
+    await expect(menu.getByRole("menuitem", { name: "换绑交付" })).toBeEnabled();
+    await menu.getByRole("menuitem", { name: "换绑交付" }).tap();
     const delivery = page.getByRole("dialog", { name: `换绑交付 · ${installment.inst_no}` });
-    await delivery.getByLabel("换绑凭证").fill("手机页面交付");
+    await uploadDeliveryProof(delivery);
     const delivered = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/deliver`) && r.request().method() === "POST");
     await delivery.getByRole("button", { name: "确认交付" }).tap();
     expect((await delivered).status()).toBe(200);
+    await page.goto(`/#/business/ledger/${order.id}`);
+    await page.getByRole("button", { name: "查看业务凭证" }).tap();
+    await expect(page.getByRole("button", { name: /^下载换绑凭证-.*\.png$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^播放换绑凭证-.*\.mp4$/ })).toBeVisible();
     await page.goto("/#/funds");
     await page.getByRole("tab", { name: "资金明细" }).tap();
     const search = page.getByRole("searchbox", { name: "流水搜索" });
@@ -1223,16 +1268,20 @@ test.describe("手机回收分期退款链路", () => {
     await page.goto("/#/business/collections");
     await page.getByRole("button", { name: installment.inst_no, exact: true }).tap();
     const drawer = page.getByRole("dialog", { name: "合约详情" });
-    await expect(drawer.getByRole("button", { name: "换绑交付" })).toBeDisabled();
-    await drawer.getByRole("button", { name: "登记收款" }).tap();
+    const actions = drawer.getByRole("button", { name: "操作", exact: true });
+    const menu = page.getByRole("menu");
+    await actions.tap();
+    await expect(menu.getByRole("menuitem", { name: "换绑交付" })).toBeDisabled();
+    await menu.getByRole("menuitem", { name: "登记收款" }).tap();
     const payment = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
     await payment.getByLabel("本次实收").fill("50");
     const paid = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
     await payment.getByRole("button", { name: "确认收款" }).tap();
     expect((await paid).status()).toBe(200);
     await expect(payment).toBeHidden();
-    await expect(drawer.getByRole("button", { name: "换绑交付" })).toBeDisabled();
-    await drawer.getByRole("button", { name: "终止分期并退款" }).tap();
+    await actions.tap();
+    await expect(menu.getByRole("menuitem", { name: "换绑交付" })).toBeDisabled();
+    await menu.getByRole("menuitem", { name: "终止分期并退款" }).tap();
     const cancellation = page.getByRole("dialog", { name: `退款登记 · ${installment.inst_no}` });
     await cancellation.getByLabel("实际退款金额").fill("50");
     await cancellation.getByLabel("退款账户").tap();

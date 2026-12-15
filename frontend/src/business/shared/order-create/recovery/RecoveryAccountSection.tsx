@@ -1,9 +1,8 @@
 import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { ConfigProvider, Form, Input, Typography, Upload } from "antd";
-import type { UploadFile } from "antd/es/upload/interface";
+import { ConfigProvider, Form, Input } from "antd";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { BusinessRegistrationSection, Select } from "../../../../shared/ui";
 import type { GameTypeOption } from "../../../../shared/api/types/org";
 import type { EmployeeOption } from "../../../../shared/api/types/org";
@@ -11,89 +10,8 @@ import { CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { sectionLabel } from "../../../../shared/forms/configurable-field/context";
 import { DeliveryInfoSection } from "../../forms/DeliveryInfoSection";
 import { ResponsibleEmployeeSelect } from "../../../../shared/forms/ResponsibleEmployeeSelect";
-import { useLatestRequest } from "../../../../shared/hooks/useLatestRequest";
-import { evidenceAccept, isEvidenceVideo, readEvidence } from "../../forms/accountEvidence";
-import { AccountEvidenceVideo } from "../../forms/AccountEvidenceVideo";
+import { EvidenceImagesField } from "../../forms/EvidenceImagesField";
 import "./RecoveryAccountSection.css";
-
-/** 凭证上传：受控值即 data URL 数组，最多 3 个文件。二次验证、钱包实名注销与业务凭证共用。 */
-function EvidenceUpload({ value, onChange, namePrefix, onReadStatus }: {
-  namePrefix: string;
-  value?: string[];
-  onChange?: (next: string[]) => void;
-  onReadStatus: (message: string) => void;
-}) {
-  const [video, setVideo] = useState("");
-  const [fileList, setFileList] = useState<UploadFile[]>([]);
-  const [readError, setReadError] = useState("");
-  const readRequest = useLatestRequest();
-  useEffect(() => {
-    setFileList((current) => {
-      const currentUrls = current.map((file) => file.url).filter((url): url is string => Boolean(url));
-      const nextUrls = value ?? [];
-      if (currentUrls.length === nextUrls.length && currentUrls.every((url, index) => url === nextUrls[index])) {
-        return current;
-      }
-      return nextUrls.map((url, index) => ({ uid: `${namePrefix}-${index}`, name: `${namePrefix}${index + 1}`, status: "done" as const, url }));
-    });
-  }, [namePrefix, value]);
-  const handleChange = (next: { fileList: UploadFile[] }) => {
-    const request = readRequest.start();
-    const sliced = next.fileList.slice(0, 3);
-    setFileList(sliced);
-    setReadError("");
-    onReadStatus(sliced.length ? "图片正在读取，请稍后提交" : "");
-    void Promise.all(sliced.map(async (file) => (
-      file.url ?? (file.originFileObj ? readEvidence(file.originFileObj) : null)
-    ))).then((urls) => {
-      if (!readRequest.isCurrent(request)) return;
-      onReadStatus("");
-      setFileList(sliced.map((file, i) => ({ ...file, url: urls[i] ?? undefined })));
-      onChange?.(urls.filter((url): url is string => Boolean(url)));
-    }).catch((error) => {
-      if (!readRequest.isCurrent(request)) return;
-      const message = error instanceof RangeError ? error.message
-        : sliced.some(file => file.type?.startsWith("video/")) ? "视频读取失败，请移除或重新选择" : "图片读取失败，请移除或重新选择";
-      onReadStatus(message);
-      setReadError(message);
-    });
-  };
-  return (
-    <>
-    <Upload
-      listType="picture-card"
-      accept={evidenceAccept}
-      multiple
-      itemRender={(node, file, _, actions) => file.url && isEvidenceVideo(file.url)
-        ? <div><button type="button" onClick={() => setVideo(file.url!)}>播放视频</button>
-            <button type="button" onClick={actions.remove}>移除视频</button></div> : node}
-      maxCount={3}
-      fileList={fileList}
-      beforeUpload={() => {
-        onReadStatus("图片正在读取，请稍后提交");
-        return false;
-      }}
-      onChange={handleChange}
-    >
-      {fileList.length < 3 ? <div><span aria-hidden="true">＋</span>
-        <div>图片或录屏</div></div> : null}
-    </Upload>
-    <Typography.Text type="secondary">最多 3 个文件，支持 MP4、MOV、WebM，单个视频不超过 14 MB</Typography.Text>
-    {video && <AccountEvidenceVideo src={video} onClose={() => setVideo("")} />}
-    {readError ? <div role="alert"><Typography.Text type="danger">{readError}</Typography.Text></div> : null}
-    </>
-  );
-}
-
-export function EvidenceImagesField({ name, title }: { name: string; title: string }) {
-  const status = useRef("");
-  return (
-    <CfgItem name={name} label={name === "business_proof_images" ? title : title + "（选填）"} className={name === "business_proof_images" ? "account-secondary-images" : "account-secondary-images ui-wrap-form-labels"}
-      rules={[{ validator: async () => { if (status.current) throw new Error(status.current); } }]}>
-      <EvidenceUpload namePrefix={title} onReadStatus={(message) => { status.current = message; }} />
-    </CfgItem>
-  );
-}
 
 /** 新建业务（回收/提号/代挂）的游戏账号资料区。只负责字段，不处理提交和接口。
  *  库存编号由库存中心创建账号时自动生成，业务单内联填写游戏账号信息，不再关联已有库存账号。 */

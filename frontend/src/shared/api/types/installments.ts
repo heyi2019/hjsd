@@ -25,6 +25,7 @@ export interface Installment {
   total_receivable: string;
   /** 剩余应收：总应收 − 已收 − 坏账，且不小于 0；后端下发，前端不再相减。 */
   remaining_receivable: string;
+  next_payment?: { period_no: number; due_on: string; remaining_amount: string; is_overdue: boolean } | null;
   is_overdue?: boolean;
   status: string;
   display_status: string;

@@ -70,8 +70,12 @@ export const installmentsApi = {
     api.post<Schedule>(`/installments/${id}/schedules/${periodNo}/extend`, payload, idempotencyConfig(key)).then((r) => r.data),
   markOverdue: (asOf?: string) =>
     api.post<{ marked: number }>("/installments/mark-overdue", undefined, { params: asOf ? { as_of: asOf } : undefined }).then((r) => r.data),
-  deliver: (id: number, payload: { delivered_on: string; note: string; bound_phone?: string; bound_phone_owner?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
-    api.post<Installment>(`/installments/${id}/deliver`, payload, idempotencyConfig(key)).then((r) => r.data),
+  deliver: async (id: number, payload: { delivered_on: string; note?: string; proof_files?: string[]; bound_phone?: string; bound_phone_owner?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) => {
+    if (payload.proof_files?.length && new Blob([JSON.stringify(payload)]).size > 20 * 1024 * 1024) {
+      throw new Error("提交内容超过 20 MB，请压缩视频或减少凭证文件后重试");
+    }
+    return api.post<Installment>(`/installments/${id}/deliver`, payload, idempotencyConfig(key)).then((r) => r.data);
+  },
 };
 
 export interface SaleInstallmentPlan {

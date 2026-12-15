@@ -16,6 +16,7 @@
   --h5-accent-soft: color-mix(in srgb, var(--color-primary) 6%, var(--color-antd-bg-container));
   --h5-mist: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
   --h5-sky: #dfedff;
+  --h5-page-background: linear-gradient(var(--h5-sky) 44px, var(--h5-mist) 320px);
   --h5-brand-ink: #102f55;
   --h5-scene: radial-gradient(circle at 77% 46%, #ffd18c, #ffefd2 7px, transparent 8px),
     radial-gradient(ellipse 58px 25px at 77% 46%, #fff3d3, transparent);
@@ -59,7 +60,7 @@
 }
 
 :root[data-h5-period] .app-shell {
-  background: linear-gradient(var(--h5-sky) 44px, var(--h5-mist) 320px);
+  background: var(--h5-page-background);
 }
 :root[data-h5-period] .page-content { padding-top: var(--space-2); }
 :root[data-h5-period] .topbar.view-head {

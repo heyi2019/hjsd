@@ -41,6 +41,6 @@ export function H5ActionMenu({ actions, onOpen }: { actions: H5Action[]; onOpen?
 
   return <Dropdown trigger={["click"]} placement="bottomRight" onOpenChange={(open) => { if (open) onOpen?.(); }}
     menu={{ items, className: "h5-actions-menu", onClick: ({ domEvent }) => domEvent.stopPropagation() }}>
-    <PermissionButton permission={allowed[0].permission} type="primary" aria-label="操作" aria-haspopup="menu">操作</PermissionButton>
+    <PermissionButton permission={allowed[0].permission} className="h5-actions-trigger" type="primary" aria-label="操作" aria-haspopup="menu">操作</PermissionButton>
   </Dropdown>;
 }

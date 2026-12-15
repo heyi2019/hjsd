@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from integration.shared.installment_service_data import _account, _order, _buy, _contract
 
 from uuid import uuid4
@@ -341,11 +342,22 @@ class TestInstallmentsApi:
         assert not seeded_db.scalars(select(OrderEvent).where(
             OrderEvent.order_id == order.id, OrderEvent.event_type == EventType.DELIVER.value,
         )).all()
+        image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        movie = b"\x00\x00\x00\x0cftypisom\x00\x00\x00\x0cmoovvide\x00\x00\x00\x09mdat\x00"
+        video = "data:video/mp4;base64," + base64.b64encode(movie).decode()
+        params = {"entity_type": "order", "entity_id": order.order_no}
+        invalid = seeded_client.post(
+            f"/api/installments/{contract.id}/deliver",
+            json={"delivered_on": TODAY.isoformat(), "proof_files": [image, "not base64"]},
+            headers={**headers, "Idempotency-Key": uuid4().hex},
+        )
+        assert invalid.status_code == 422, invalid.text
+        assert seeded_client.get("/api/attachments", params=params, headers=headers).json()["items"] == []
         response = seeded_client.post(
             f"/api/installments/{contract.id}/deliver",
             json={
                 "delivered_on": TODAY.isoformat(),
-                "note": "平台操作换绑凭证",
+                "proof_files": [image, video],
                 "bound_phone": "13800000000",
                 "bound_phone_owner": "张三",
             },
@@ -353,6 +365,9 @@ class TestInstallmentsApi:
         )
         assert response.status_code == 200, response.text
         assert response.json()["status"] == InstallmentStatus.DELIVERED.value
+        attachments = seeded_client.get("/api/attachments", params=params, headers=headers).json()["items"]
+        assert [item["content_type"] for item in attachments] == ["image/png", "video/mp4"]
+        assert all(item["file_name"].startswith("换绑凭证-") for item in attachments)
         seeded_db.refresh(order)
         # 该测试订单没有账号快照；换绑字段仍以交付事件关联保存。
         assert order.account_snapshot is None
@@ -566,6 +581,7 @@ def test_early_settlement_retry_keeps_original_result_and_receipts(seeded_client
 
 
 def test_delivery_retry_returns_original_without_duplicate_event(seeded_client, seeded_db, headers):
+    from app.business.installments.operation_schema import DeliverIn
     from app.domain.trade_models.cashflow import Cashflow
 
     order = _order(seeded_db)
@@ -573,6 +589,7 @@ def test_delivery_retry_returns_original_without_duplicate_event(seeded_client, 
     inst_pay(seeded_db, contract.id, amount=Decimal("300"), paid_on=TODAY, period_no=1, actor="pytest")
     url = f"/api/installments/{contract.id}/deliver"
     payload = {"delivered_on": TODAY.isoformat(), "note": "换绑交付凭证"}
+    assert "proof_files" not in DeliverIn.model_validate(payload).model_dump(mode="json")
     request_headers = {**headers, "Idempotency-Key": uuid4().hex}
     cashflows_before = seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)).all()
     first = seeded_client.post(url, headers=request_headers, json=payload)
@@ -585,7 +602,6 @@ def test_delivery_retry_returns_original_without_duplicate_event(seeded_client, 
     assert seeded_db.scalars(select(Cashflow.id).where(Cashflow.order_id == order.id)).all() == cashflows_before
     assert seeded_client.post(url, headers=request_headers, json={**payload, "note": "其他凭证"}).status_code == 409
     assert seeded_client.post(url, headers=headers, json=payload).status_code == 422
-    from app.business.installments.operation_schema import DeliverIn
     from app.business.installments.routers.dispositions_router import deliver_installment
     from app.core.errors import NotFound
     from app.core.security import DEV_USERS

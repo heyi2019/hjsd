@@ -7,8 +7,17 @@ import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { H5DetailContent, H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
+import { fieldsOf, isActionColumn, RecordFields, summaryFields } from "@h5/shared/ui/H5TableRecord";
+import { columnKey } from "@/shared/lib/listColumns";
 import type { useLedgerInlineEdit } from "@/business/orders/ledger/useLedgerInlineEdit";
 import "./H5OrderLedgerDetail.css";
+
+const SUMMARY_FIELDS = [
+  "stock_no", "order_no", "customers", "inventory_entry_at", "inventory_operator", "cost_amount",
+  "in_hand_time", "business_mode", "inventory_type", "status", "sale_at", "sale_amount", "sale_operator",
+  "account_status", "allocation_status",
+];
 
 type DetailProps = {
   orderId: number;
@@ -40,6 +49,16 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
   }, [orderId, valid, orders, listed, listLoading, attempt, session]);
 
   const order = listed ?? (direct?.id === orderId ? direct.order : undefined);
+  const fields = fieldsOf(columns).filter(field => !isActionColumn(field) && columnKey(field) !== "operation_operator");
+  const primaryFields = summaryFields(fields, SUMMARY_FIELDS);
+  const otherFields = fields.filter(field => !primaryFields.includes(field));
+  const summaryColumns = primaryFields.map(field => {
+    switch (columnKey(field)) {
+      case "sale_amount": return { ...field, title: "售卖金额" };
+      case "sale_operator": return { ...field, title: "售出操作人" };
+      default: return field;
+    }
+  });
   const accountId = order?.account_id;
   const readDetail = useRef(editor.loadLedgerDetail);
   readDetail.current = editor.loadLedgerDetail;
@@ -57,22 +76,26 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
   }, [editing]);
   const loadingDetail = editor.ledgerOrderDetailLoading[orderId] !== false;
   const directError = !listed && direct?.id === orderId ? direct.error : undefined;
+  const parentLabel = parent.startsWith("/funds") ? "资金明细" : parent.startsWith("/business/collections") ? "分期与回款" : "订单列表";
 
   return (
-    <H5DetailPage className="orders-ledger-h5-detail h5-order-detail" title={editing ? "编辑订单" : "订单详情"}
-      parent={parent} parentLabel={parent.startsWith("/funds") ? "资金明细" : "订单列表"}
+    <H5DetailPage className="orders-ledger-h5-detail h5-order-detail h5-detail-flow" title={editing ? "编辑订单" : "订单详情"}
+      parent={parent} parentLabel={parentLabel}
       action={renderLedgerActions(columns, order)} emptyText="未找到这条订单"
       loading={valid && !order && !directError} error={directError} onRetry={() => {
         setDirect(undefined);
         setAttempt((value) => value + 1);
       }}>
       {valid && order && <>
-        <H5LedgerSummary columns={columns} row={order} />
+        {summaryColumns.length > 0 && <H5LedgerSummary columns={summaryColumns} row={order} />}
         <H5DetailContent loadingLabel="正在加载订单详情" loading={!canShowDetail && loadingDetail}
           error={!canShowDetail && !loadingDetail ? { message: "订单执行详情加载失败" } : null}
           onRetry={() => { void editor.loadLedgerDetail(order, true); }}>
           {canShowDetail && <div className="orders-ledger-h5-detail__body" ref={detailBody}>{renderDetail(order)}</div>}
         </H5DetailContent>
+        {otherFields.length > 0 && <H5Disclosure className="h5-detail-group" summary="更多订单信息">
+          <RecordFields className="h5-detail-fields" fields={otherFields} row={order} index={0} />
+        </H5Disclosure>}
       </>}
     </H5DetailPage>
   );

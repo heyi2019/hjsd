@@ -1,6 +1,7 @@
 import { Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { InstallmentRefundFields } from "../../../shared/forms/InstallmentRefundFields";
+import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import { DateField, MoneyInput, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { cancelRefundIntro } from "../../../shared/lib/cancellationCopy";
 import type { ContractTableController } from "../useContractTableController";
@@ -84,7 +85,8 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       >
         <DateField />
       </CfgItem>
-      <CfgItem name="note" label="换绑凭证" rules={[{ required: true, whitespace: true, message: "请填写换绑凭证" }]}>
+      <EvidenceImagesField name="proof_files" title="换绑凭证" required />
+      <CfgItem name="delivery_note" label="换绑说明">
         <Input.TextArea rows={2} />
       </CfgItem>
     </InstallmentActionModal>

@@ -101,6 +101,7 @@ def deliver_installment(
         installment_id,
         delivered_on=payload.delivered_on,
         note=payload.note,
+        proof_files=payload.proof_files,
         bound_phone=payload.bound_phone,
         bound_phone_owner=payload.bound_phone_owner,
         form_extra=payload.form_extra,

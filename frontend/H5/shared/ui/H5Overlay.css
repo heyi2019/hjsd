@@ -100,7 +100,10 @@
 
   /* 二级顶栏自行处理顶部安全区，正文与顶栏左右对齐。 */
   & .ant-drawer:has(.topbar__page) {
-    & .ant-drawer-content { border: 0 !important; }
+    & .ant-drawer-content {
+      border: 0 !important;
+      background: var(--h5-page-background) !important;
+    }
     & .ant-drawer-header { padding: 0; border-bottom: 0; }
     & :is(.topbar, .ant-drawer-body) {
       padding-inline: calc(var(--h5-overlay-gap) + env(safe-area-inset-left))
@@ -108,7 +111,7 @@
     }
     & .ant-drawer-body {
       padding-bottom: max(var(--h5-overlay-gap), env(safe-area-inset-bottom));
-      background: var(--color-bg);
+      background: transparent;
     }
   }
 }

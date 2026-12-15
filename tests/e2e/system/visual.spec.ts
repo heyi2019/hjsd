@@ -849,8 +849,10 @@ test.describe("UI visual baseline", () => {
       if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       await page.route(/\/api\/installments\?/, (route) => route.fulfill({ json: {
         total: 1, items: [{
-          id: 1, inst_no: "HS0001-INS01", status: "ACTIVE", display_status: "OVERDUE", order: { order_no: "HS0001", order_type: "HS" },
+          id: 1, order_id: 941, inst_no: "HS0001-INS01", status: "ACTIVE", display_status: "OVERDUE",
+          order: { id: 941, order_no: "HS0001", order_type: "HS" },
           total_receivable: "100.00", paid_amount: "0.00", remaining_receivable: "100.00",
+          next_payment: { period_no: 1, due_on: "2026-10-01", remaining_amount: "100.00", is_overdue: true },
           operation_operators: [{ operation_key: "CREATE", operator_user_ids: [], occurred_at: "2026-09-01T10:30:00" }],
           available_actions: ["pay"], dispositions: [], schedules: [{
             id: 1, period_no: 1, due_on: "2026-10-01", due_amount: "100.00", received_amount: "0.00",
@@ -858,20 +860,43 @@ test.describe("UI visual baseline", () => {
           }],
         }],
       } }));
+      const order = { id: 941, order_no: "HS0001", order_type: "HS", status: "INSTALLMENT", account_id: null, trade_date: "2026-10-01" };
+      await page.route(/\/api\/orders\/941(?:\/ledger-row)?(?:\?|$)/, (route) => route.fulfill({ json: order }));
       await page.goto("/#/business/collections");
       const contract = page.getByRole("button", { name: "HS0001-INS01", exact: true });
-      await expect(page.locator(".contract-h5-row").filter({ has: contract }).getByText("逾期", { exact: true })).toBeVisible();
+      const card = page.locator(".contract-h5-row").filter({ has: contract });
+      await expect(card.getByText("逾期", { exact: true })).toBeVisible();
+      await expect(card.locator('[data-field-key="overdue_remaining"]')).toContainText("逾期未收");
+      await expect(card.locator('[data-field-key="overdue_remaining"] dd')).toContainText("100.00");
       await expect(page.getByRole("button", { name: "复制合约编号" })).toHaveCount(0);
       await contract.tap();
       const drawer = page.getByRole("dialog", { name: "合约详情", exact: true });
+      const drawerSurface = page.locator(".h5-contract-drawer .ant-drawer-content");
+      const appSurface = page.locator(".app-shell");
+      const pageGradient = (element: Element) => getComputedStyle(element).backgroundImage;
+      const lightGradient = await appSurface.evaluate(pageGradient);
+      expect(lightGradient).toMatch(/^linear-gradient\(/);
+      await expect(drawerSurface).toHaveCSS("background-image", lightGradient);
+      await expect(drawer.locator(".ant-drawer-body")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       const back = drawer.getByRole("button", { name: "返回分期与回款" });
-      const payment = drawer.getByRole("button", { name: "登记收款", exact: true });
-      await expect(payment).toBeEnabled();
+      const actions = drawer.getByRole("button", { name: "操作", exact: true });
       const detail = drawer.locator(".installment-detail-stack");
-      const actions = drawer.locator(".h5-detail-group").filter({ hasText: "登记收款" });
-      await expect(actions.getByRole("heading", { name: "合约操作" })).toBeVisible();
-      await expect(drawer.getByRole("heading", { name: "违约与退款" })).toBeVisible();
-      await expect(drawer.locator(".h5-contract-remaining")).toHaveCSS("border-bottom-style", "solid");
+      const summary = drawer.locator(".h5-detail-group:has(.h5-contract-remaining)");
+      await expect(actions).toHaveCSS("height", "36px");
+      await expect(actions).toHaveCSS("font-weight", "700");
+      await expect(actions).toHaveCSS("background-image", "none");
+      await expect(actions).toHaveCSS("background-color", await summary.evaluate(node => getComputedStyle(node).backgroundColor));
+      await actions.tap();
+      const menu = page.getByRole("menu");
+      await expect(menu.getByRole("menuitem").first()).toHaveText("登记收款");
+      await expect(menu.getByRole("menuitem", { name: "登记收款", exact: true })).toBeEnabled();
+      await expect(menu.getByRole("menuitem", { name: "换绑交付", exact: true })).toBeDisabled();
+      await expect(menu.getByRole("separator")).toBeVisible();
+      await expect(menu.getByRole("menuitem", { name: "终止分期并退款", exact: true })).toBeVisible();
+      await actions.tap();
+      await expect(summary.locator("dt")).toHaveText(["合约号", "状态", "还款客户", "剩余应收", "逾期到期日", "逾期未收"]);
+      await expect(summary.locator('[data-field-key="next_remaining"] dd')).toContainText("100.00");
+      await expect(drawer.getByText("总应收", { exact: true })).toBeHidden();
       const scheduleStatus = detail.locator('.h5-contract-schedule [data-field-key="status"]');
       const overdue = scheduleStatus.getByText("逾期", { exact: true });
       await expect(overdue).toBeVisible();
@@ -887,19 +912,35 @@ test.describe("UI visual baseline", () => {
           const [badge, button] = await Promise.all([overdue.boundingBox(), extension.boundingBox()]);
           return badge && button ? button.x - badge.x - badge.width : 0;
         }).toBeGreaterThanOrEqual(12);
+        await expect.poll(async () => {
+          const [cardBounds, actionRow] = await Promise.all([
+            summary.boundingBox(), drawer.locator(".h5-drilldown-page__actions").boundingBox(),
+          ]);
+          return cardBounds && actionRow ? Math.round(cardBounds.y - actionRow.y - actionRow.height) : null;
+        }).toBe(8);
+        await expect.poll(() => summary.evaluate((card) => {
+          const fields = card.querySelectorAll(":scope > div");
+          const [number, status] = Array.from(fields);
+          const [left, right] = [number, status].map(field => field.getBoundingClientRect());
+          return Math.abs(left.top - right.top) <= 1 && left.right <= right.left && [number, status].every((field) => {
+            const label = field.querySelector("dt")!.getBoundingClientRect();
+            const value = field.querySelector("dd")!.getBoundingClientRect();
+            return label.right <= value.left && value.right <= field.getBoundingClientRect().right + 1;
+          });
+        })).toBe(true);
         const copyNumber = drawer.getByRole("button", { name: "复制合约编号", exact: true });
         await expect(copyNumber).toHaveCSS("width", "24px");
         await copyNumber.tap({ trial: browserName !== "chromium" });
         if (browserName === "chromium") await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("HS0001-INS01");
         await expect(drawer.getByRole("heading", { name: "合约详情" })).toBeInViewport();
-        await expect(actions).toHaveCSS("box-shadow", /.+px/);
-        await expect(detail).toHaveCSS("border-radius", await actions.evaluate(node => getComputedStyle(node).borderRadius));
+        await expect(summary).toHaveCSS("box-shadow", /.+px/);
+        await expect(detail).toHaveCSS("border-radius", await summary.evaluate(node => getComputedStyle(node).borderRadius));
         await expect(drawer.locator(".topbar__brand")).toBeInViewport();
         await expect(back).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
         await expect(back).toHaveCSS("width", "44px");
         await expect(back).toHaveCSS("height", "44px");
         await back.tap({ trial: true });
-        for (const control of [payment, extension]) {
+        for (const control of [actions, extension]) {
           await expect.poll(() => control.evaluate((node) => {
             const rect = node.getBoundingClientRect();
             if (rect.width <= 0 || rect.left < 0 || rect.right > window.innerWidth) return false;
@@ -912,6 +953,14 @@ test.describe("UI visual baseline", () => {
           })).toBe(true);
         }
       }
+      await drawer.getByText("金额与合约资料", { exact: true }).tap();
+      await drawer.getByRole("link", { name: "HS0001", exact: true }).tap();
+      await expect(page).toHaveURL(/#\/business\/ledger\/941$/);
+      const orderDetail = page.getByRole("region", { name: "订单详情", exact: true });
+      await expect(appSurface).toHaveCSS("background-image", lightGradient);
+      await expect(orderDetail.locator('.h5-ledger-summary [data-field-key="order_no"] dd')).toHaveText("HS0001");
+      await page.getByRole("button", { name: "返回分期与回款" }).tap();
+      await expect(drawer.getByRole("heading", { name: "合约详情" })).toBeVisible();
       await back.tap();
       await expect(drawer).toBeHidden();
       await contract.tap();
@@ -929,6 +978,19 @@ test.describe("UI visual baseline", () => {
         await desktopCopy.click();
         await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("HS0001-INS01");
       }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "dark"));
+      await page.goto("/#/business/ledger");
+      await page.goto("/#/business/collections");
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await contract.tap();
+      const darkGradient = await appSurface.evaluate(pageGradient);
+      expect(darkGradient).toMatch(/^linear-gradient\(/);
+      expect(darkGradient).not.toBe(lightGradient);
+      await expect(drawerSurface).toHaveCSS("background-image", darkGradient);
+      await expect(actions).toHaveCSS("font-weight", "700");
+      await expect(actions).toHaveCSS("background-color", await summary.evaluate(node => getComputedStyle(node).backgroundColor));
     });
 
     test("手机从游戏列表编辑时直接看到所选游戏的编辑区", async ({ page }) => {

@@ -1,3 +1,17 @@
+.h5-drilldown-page__actions .h5-actions-trigger.ant-btn:not(:disabled) {
+  min-width: 44px;
+  padding-inline: var(--space-2);
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-antd-bg-container) !important;
+  color: var(--color-primary-text) !important;
+  box-shadow: none;
+  font-size: var(--fs-14);
+  font-weight: 700;
+
+  &:is(:active, [aria-expanded="true"]) { background: var(--h5-accent-soft) !important; }
+}
+
 .ant-dropdown .h5-actions-menu {
   max-height: 65dvh;
   overflow-y: auto;

@@ -1,4 +1,3 @@
-.h5-contract-drawer .h5-detail-group > .h5-record__fields > div,
 .h5-contract-drawer .installment-detail-stack .h5-record__fields > div:not(.h5-record__actions) {
   display: flex;
   align-items: baseline;
@@ -7,7 +6,7 @@
   min-width: 0;
 }
 
-.h5-contract-drawer :is(.h5-detail-group, .installment-detail-stack) .h5-record__fields dd {
+.h5-contract-drawer .installment-detail-stack .h5-record__fields dd {
   font-size: var(--fs-14);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -19,22 +18,9 @@
 }
 
 .h5-contract-drawer .h5-contract-remaining {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 var(--space-2);
-  margin-block: var(--space-3);
-  color: var(--color-text-secondary);
-  font-size: var(--fs-14);
-  line-height: 1.5;
-}
-
-.h5-contract-drawer .h5-contract-remaining strong {
   min-width: 0;
   color: var(--color-primary-text);
-  font-size: var(--fs-title-3);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  font-size: var(--fs-subheadline);
 }
 
 .h5-contract-drawer :is(.installment-pending-cancellation__fields, .installment-pending-payment__fields) {

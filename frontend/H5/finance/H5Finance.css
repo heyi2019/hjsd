@@ -94,19 +94,12 @@
     max-width: none;
     margin-inline: calc(-1 * var(--space-2));
   }
-  & .payroll-panel .ui-datatable--records .ant-table-row > td.ant-table-cell {
-    padding-inline: 0 !important;
-  }
-
   /* 操作区距右边缘 2px，展开框仍与左侧留白对齐。 */
   & .h5-record--secondary-actions > .h5-record__controls > .h5-record__toggle {
     margin-inline-end: var(--space-half);
   }
   & .h5-record--secondary-actions:has(.h5-record__toggle) > .h5-record__fields:not(:first-child) {
     margin-inline-end: var(--space-1);
-  }
-  & .payroll-panel .h5-record > .h5-record__fields:not(:first-child) {
-    margin-inline: var(--space-1);
   }
   & .ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell:has(> .h5-record > .h5-record__fields:not(:first-child)) {
     padding-block-end: var(--space-1) !important;
@@ -154,15 +147,6 @@
 
     & > .h5-record__fields:not(:first-child) {
       gap: var(--space-2) var(--space-1);
-
-      & > div {
-        display: flex;
-        align-items: baseline;
-        gap: 0 var(--space-1);
-        min-width: 0;
-      }
-
-      & dt { flex: none; }
 
       & dd {
         flex: 1 1 0;
@@ -254,10 +238,6 @@
   & .studio-expense-shell .h5-record__fields dd,
   & .studio-expense-shell .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
 
-  & .payroll-panel .ui-datatable--records .ant-table-row > .ant-table-row-expand-icon-cell {
-    vertical-align: middle;
-  }
-
   & .payroll-panel {
     min-width: 0;
     background: var(--color-antd-bg-container);
@@ -319,6 +299,11 @@
     text-wrap: balance;
     overflow-wrap: anywhere;
   }
+  & .payroll-panel .h5-record > .payroll-detail {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  & .payroll-panel .h5-record--secondary-actions > .payroll-detail { margin-inline-end: var(--space-1); }
   & .payroll-detail > .ui-section-heading {
     margin-block: var(--space-2) var(--space-1);
     font: var(--font-caption) !important;
@@ -339,7 +324,11 @@
   & .payroll-pending-warning { padding: 10px 12px; }
   & .payroll-pending-warning .ant-alert-message { font-size: var(--fs-14); line-height: 1.5; }
   & .payroll-pending-warning .ant-alert-description { margin-top: 4px; font-size: var(--fs-caption-1); }
-  & .payroll-pending-warning summary { cursor: pointer; color: var(--color-primary-text); }
+  & .payroll-pending-warning summary { color: var(--color-primary-text); }
+  & .payroll-pending-warning .h5-detail-panel {
+    display: grid;
+    gap: var(--space-1);
+  }
   & .payroll-totals {
     display: flex;
     justify-content: space-between;
@@ -427,13 +416,6 @@
       box-shadow: none;
     }
     & .ant-collapse-item { border-color: var(--h5-line); }
-    & .ant-collapse-header {
-      flex-direction: row-reverse;
-      align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-2) 0;
-    }
-    & .ant-collapse-header-text { min-width: 0; flex: 1; }
     & .ant-collapse-header-text > .ant-flex {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -444,14 +426,22 @@
       & .ant-tag { grid-area: 2 / 2; justify-self: end; margin: 0; }
     }
     & .ant-collapse-content-box {
-      margin: var(--space-1);
-      font: var(--font-caption);
-      overflow-wrap: anywhere;
       & .ant-descriptions-row:not(:last-child) > td { padding-bottom: var(--space-1); }
       & :is(.ant-descriptions-item-label, .ant-descriptions-item-content) { font: var(--font-caption); }
       & .ant-descriptions-item-label { flex: 0 0 5.5em; }
       & .ui-money { white-space: normal; }
       & .account-check__warning { margin-block-start: var(--space-1); color: var(--warning-ink); }
+    }
+  }
+
+  /* 更正记录占满展开区，金额仍紧跟余额标签。 */
+  & .h5-record__fields:has(.calibration-history) {
+    & > :is([data-field-key="system_balance"], [data-field-key="statement_balance"]) { grid-column: 1 / -1; }
+    & > [data-field-key="statement_balance"] {
+      flex-wrap: wrap;
+      & > dd { display: contents; }
+      & .calibration-history { flex: 0 0 100%; min-width: 0; }
+      & .calibration-history p { margin: var(--space-1) 0 0; }
     }
   }
 

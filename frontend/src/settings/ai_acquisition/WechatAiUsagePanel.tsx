@@ -51,7 +51,7 @@ export function WechatAiUsagePanel() {
     { title: "预估费用", key: "cost", render: (_, item) => <>{money(item.estimated_yuan)}{(item.incomplete_calls ?? 0) > 0 && <Typography.Text type="warning"> · {item.incomplete_calls} 次待核对</Typography.Text>}</> },
     { title: "操作", key: "actions", fixed: mobile ? "right" : undefined, width: 110, render: (_, item) => (item.attempts?.length ?? 0) > 1 ? <PermissionButton permission="wechat.read" type="link" aria-label={expandedRows.includes(String(item.id)) ? "收起模型调用明细" : "查看模型调用明细"} onClick={() => setExpandedRows((keys) => keys.includes(String(item.id)) ? keys.filter((key) => key !== String(item.id)) : [...keys, String(item.id)])}>{expandedRows.includes(String(item.id)) ? "收起" : "查看明细"}</PermissionButton> : null },
   ];
-  return <section aria-label="AI 用量与费用" className="ui-stack">
+  return <section aria-label="AI 用量与费用" className="ui-stack wechat-ai-usage">
     <Space wrap><Typography.Text strong>AI 用量与费用</Typography.Text><HelpHint label="费用">从本功能启用后开始记录。费用按 2026-12-11 的 DeepSeek 高峰及语音刊例估算，优惠、计费规则或价格变动以服务商账单为准；无法获取用量的调用不会按零费用计算。金额按元四舍五入保留两位，汇总先合计再取整。</HelpHint><PermissionButton permission="wechat.read" onClick={() => void load()} loading={loading}>刷新</PermissionButton></Space>
     {error && <Alert type="error" showIcon message={error} />}
     {data && <>

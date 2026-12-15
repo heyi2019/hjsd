@@ -82,13 +82,17 @@ export function DescriptionTraining() {
       {error && <Alert type="error" message={error} />}
       {action.error && <Alert type="error" message={action.error.message} />}
       {data?.total === 0 && <p>暂无样本，当前使用默认版式。</p>}
-      {data?.items.map(row => <article className="art-training-row" key={row.id}>
+      {data?.items.map(row => <article className="art-training-row h5-inline-actions" key={row.id}>
         <details>
-          <summary>#{row.id} · {row.created_by}　<StatusTag status={row.enabled ? "ACTIVE" : "DISABLED"} label={row.enabled ? "已启用" : "已停用"} color={row.enabled ? "green" : "default"} />
-            {row.model.order.map(key => (row.model.marks[key] ?? "") + key).join(" → ")}</summary>
-          <p>分隔符 {Object.values(row.model.separators).map(s => "「" + s + "」").join(" ") || "沿用默认"}</p>
-          <div className="art-training-pair"><div><strong>原文</strong><p>{row.original}</p></div>
-            <div><strong>成稿</strong><p>{row.target}</p></div></div>
+          <summary className="h5-detail-trigger">
+            <span>#{row.id} · {row.created_by}　<StatusTag status={row.enabled ? "ACTIVE" : "DISABLED"} label={row.enabled ? "已启用" : "已停用"} color={row.enabled ? "green" : "default"} />
+              {row.model.order.map(key => (row.model.marks[key] ?? "") + key).join(" → ")}</span>
+          </summary>
+          <div className="h5-detail-panel">
+            <p>分隔符 {Object.values(row.model.separators).map(s => "「" + s + "」").join(" ") || "沿用默认"}</p>
+            <div className="art-training-pair"><div><strong>原文</strong><p>{row.original}</p></div>
+              <div><strong>成稿</strong><p>{row.target}</p></div></div>
+          </div>
         </details>
         <PermissionButton permission="artwork.use" disabled={action.pending} loading={active === row.id && action.pending}
           onClick={() => toggle(row)}>{row.enabled ? "停用" : "启用"}</PermissionButton>

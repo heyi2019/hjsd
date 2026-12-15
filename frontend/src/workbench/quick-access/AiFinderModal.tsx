@@ -228,14 +228,15 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
                           </Typography.Paragraph>
                           <button
                             type="button"
-                            className="ai-finder__expand"
+                            className={mobile ? "h5-detail-trigger" : "ai-finder__expand"}
+                            aria-expanded={expanded}
                             onClick={() => setExpandedId(expanded ? null : item.id)}
                           >
                             {expanded ? "收起详情" : "查看详情（不用跳站）"}
                           </button>
                         </div>
                       </div>
-                      {expanded && <AiFinderDetail onVerified={onVerified} item={originals.get(item.id)!} fullscreen={fullscreen} />}
+                      {expanded && <AiFinderDetail onVerified={onVerified} item={originals.get(item.id)!} fullscreen={fullscreen} mobile={mobile} />}
                     </div>
                   );
                 })}

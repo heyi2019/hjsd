@@ -6,6 +6,24 @@
   & .ant-card-body { padding: var(--space-3) !important; }
   & .ant-card .ui-stack { gap: var(--space-3); }
   & .ant-card-body > p + .ui-stack:has(.art-training-pair) { margin-top: var(--space-3); }
+  & .art-training-row {
+    position: relative;
+    padding-block: 0;
+    /* 启停仅占标题行，原文与成稿仍能使用整行宽度。 */
+    & > .ant-btn {
+      position: absolute;
+      inset-block-start: var(--space-1-half);
+      inset-inline-end: var(--space-1);
+    }
+    &:has(> .ant-btn) .h5-detail-trigger { width: calc(100% - 3em); }
+    &:has(> .ant-btn-loading) .h5-detail-trigger { width: calc(100% - 5em); }
+    & .h5-detail-trigger > span { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
+    & .h5-detail-panel p { margin: 0; }
+    & .art-training-pair {
+      margin-block-start: var(--space-2);
+      gap: var(--space-2);
+    }
+  }
   & .art-gallery > a, & .art-picks > div {
     background: var(--color-antd-bg-container);
     border-color: var(--h5-line);

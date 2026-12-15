@@ -110,8 +110,17 @@
 }
 
 /* AI获客分析优先呈现会话、状态及操作，避免套用客户列表的四列布局。 */
-.ai-acquisition-page .wechat-conversation-records.ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell {
-  padding: var(--space-3) var(--space-1) !important;
+.ai-acquisition-page .wechat-conversation-records .h5-record > dl:not(:first-child) > :is(
+  [data-field-key="summary"], [data-field-key="manual_summary"], [data-field-key="demand"],
+  [data-field-key="follow_up"], [data-field-key="analyzed_at"], [data-field-key="last_message_at"]
+) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 375px) {
+  .ai-acquisition-page .wechat-conversation-records .h5-record > dl:not(:first-child) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-1);
+  }
 }
 
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child {
@@ -156,6 +165,9 @@
 :root[data-h5-period] .wechat-chat-dialog {
   & .ant-modal-content { padding-inline: var(--space-3); }
   & .wechat-chat-dialog__customers { flex: 1 1 100%; }
+  & .h5-record > dl > :is([data-field-key="note"], [data-field-key="customer"]) {
+    grid-column: 1 / -1;
+  }
   & .wechat-chat-messages {
     margin-block: var(--space-2);
     & :is(.ant-table-wrapper, .ant-table) {
@@ -165,7 +177,10 @@
       box-shadow: none;
     }
     & .ant-table-content { max-height: 360px; overflow-y: auto; }
-    & .ant-table-row > td.ant-table-cell { padding: var(--space-2) var(--space-1) !important; }
+    & .h5-record > dl:not(:first-child) {
+      grid-template-columns: max-content minmax(0, 1fr);
+      & > [data-field-key="select"] { align-items: center; }
+    }
     & .h5-record > .h5-record__fields:first-child {
       grid-template-columns: minmax(0, 1fr);
       row-gap: var(--space-1);

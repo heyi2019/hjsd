@@ -252,6 +252,31 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
     expect(within(row).getByRole("button", { name: "展开详情" })).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("手机单箭头同时展开字段与业务详情，隐藏次要列后仍可查看详情", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    const table = (hidden: boolean) => <DataTable
+      columns={[{ title: "员工", dataIndex: "name" }, { title: "奖金", dataIndex: "bonus", hidden }]}
+      h5Summary={["name"]} h5Details={row => <span>{row.name}的发放记录</span>}
+      rows={[{ id: 1, name: "员工甲", bonus: "120.00" }]}
+      page={1} pageSize={10} total={1} onPageChange={() => {}} />;
+    const { rerender } = render(table(false));
+    const row = within(screen.getByText("员工甲").closest("tr")!);
+    expect(row.getAllByRole("button")).toHaveLength(1);
+    await ui.click(row.getByRole("button", { name: "展开详情" }));
+    expect(row.getByText("120.00")).toBeVisible();
+    expect(row.getByText("员工甲的发放记录")).toBeVisible();
+    await ui.click(row.getByRole("button", { name: "收起详情" }));
+    expect(row.queryByText("120.00")).toBeNull();
+    expect(row.queryByText("员工甲的发放记录")).toBeNull();
+    rerender(table(true));
+    await ui.click(screen.getByRole("button", { name: "展开详情" }));
+    expect(screen.queryByText("120.00")).toBeNull();
+    expect(screen.getByText("员工甲的发放记录")).toBeVisible();
+  });
+
   it("手机摘要保留行操作，次要字段与业务详情可以独立展开", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

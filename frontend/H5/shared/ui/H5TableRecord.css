@@ -11,6 +11,11 @@
   vertical-align: top;
 }
 
+/* 常规记录由单元格提供四边留白，带独立操作栏的记录保留各自的按钮边距。 */
+.ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell:where(:has(> .h5-record > .h5-record__toggle)) {
+  padding: var(--space-1) !important;
+}
+
 /* Ant 的嵌套表用左缩进、负右边距对齐桌面列。手机展开区需用足本行宽度。 */
 .ui-datatable--records .ant-table-expanded-row .ui-datatable--records .ant-table {
   margin: 0 !important;
@@ -24,6 +29,10 @@
   padding-block: var(--space-1);
   white-space: normal;
   overflow-wrap: anywhere;
+  &:where(:has(> .h5-record__toggle)) {
+    min-height: var(--ui-control-height);
+    padding-block: 0;
+  }
 }
 
 .h5-record__fields {
@@ -34,6 +43,9 @@
 }
 
 .h5-record__fields > div { min-width: 0; }
+.h5-record > .h5-record__fields:not(:first-child) > :is(:only-child, [data-field-key="note"]) {
+  grid-column: 1 / -1;
+}
 .h5-record > .h5-record__fields:first-child > div:first-child,
 .h5-record__actions { grid-column: 1 / -1; }
 .h5-record__fields dt { font: var(--font-caption-2); color: var(--color-text-secondary); }
@@ -41,7 +53,7 @@
 .h5-record__fields .ui-money { font-variant-numeric: tabular-nums; }
 /* 独立详情行与字段展开共用底板，行内编辑器保留表单布局。 */
 .ui-datatable--records .ant-table-expanded-row > td.ant-table-cell:has(> :is(
-  .payroll-detail, .commission-detail-container, .wechat-sync-history__detail, .wechat-ai-usage-details
+  .commission-detail-container, .wechat-sync-history__detail, .wechat-ai-usage-details
 )) {
   padding: var(--space-1) !important;
 
@@ -52,10 +64,18 @@
   }
 }
 
+:root[data-h5-period] .h5-detail-panel,
+.h5-record-collapse.ant-collapse .ant-collapse-content .ant-collapse-content-box {
+  min-width: 0;
+  margin: var(--space-1);
+  font: var(--font-caption);
+  overflow-wrap: anywhere;
+}
+:root[data-h5-period] .h5-detail-panel,
 .ui-datatable--records .ant-table-expanded-row > td > :is(
-  .payroll-detail, .commission-detail-container, .wechat-sync-history__detail, .wechat-ai-usage-details
+  .commission-detail-container, .wechat-sync-history__detail, .wechat-ai-usage-details
 ),
-.h5-record-collapse .ant-collapse-content .ant-collapse-content-box,
+.h5-record-collapse.ant-collapse .ant-collapse-content .ant-collapse-content-box,
 .h5-record > .h5-record__fields:not(:first-child) {
   background: var(--h5-accent-soft);
   border-radius: var(--radius-sm);
@@ -142,14 +162,26 @@
   cursor: pointer;
 }
 
-.h5-record:has(.h5-record__toggle):not(:where(
+/* 普通摘要和展开字段共用左右排版，已有专用摘要的页面保留原有网格。 */
+.h5-record > .h5-record__fields:not(:first-child),
+.h5-record:not(:where(
   .h5-finance *, .h5-customers *,
-  .ai-acquisition-page .wechat-conversation-records *,
+  .ai-acquisition-page .wechat-conversation-records *, .wechat-task-history *, .wechat-chat-messages *,
+  .ui-editable-records *,
   .h5-reports .daily-records *, .h5-reports .monthly-records *, .h5-reports .order-profit-records *,
   .h5-settings .master-data-records *, .h5-settings .settings-summary-records *,
   .h5-contract-drawer .h5-contract-schedule *
 )) > .h5-record__fields:first-child {
-  padding-inline-end: 36px;
+  &:first-child {
+    gap: var(--space-1) var(--space-2);
+    &:has(~ .h5-record__toggle) { padding-inline-end: var(--ui-control-height); }
+  }
+  & > div:where(:has(> dt):not(:has(.ant-form-item))) {
+    display: flex;
+    align-items: baseline;
+    gap: 0 var(--space-1);
+    & > dt { flex: none; max-width: min(100%, max(6em, 50%)); }
+  }
 }
 
 .h5-record.h5-record--secondary-actions {
@@ -198,6 +230,13 @@
   background: transparent;
   cursor: pointer;
 }
+.h5-record-collapse.ant-collapse > .ant-collapse-item > .ant-collapse-header {
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
+  & .ant-collapse-header-text { min-width: 0; flex: 1; }
+}
 .h5-record-collapse .ant-collapse-header .ant-collapse-expand-icon {
   justify-content: center;
   flex: 0 0 36px;
@@ -205,10 +244,30 @@
   padding-inline: 0 !important;
   & .ant-collapse-arrow { display: none; }
 }
+:root[data-h5-period] .h5-detail-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  width: 100%;
+  min-height: var(--ui-control-height);
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  font: var(--font-caption);
+  text-align: start;
+  list-style: none;
+  cursor: pointer;
+  &:is(button) { color: var(--color-primary-text); }
+  &::-webkit-details-marker { display: none; }
+  &::after { flex: none; margin-inline: auto var(--space-1-half); }
+}
+:root[data-h5-period] .h5-detail-trigger::after,
 .h5-record-collapse .ant-collapse-expand-icon, .h5-record__toggle, .h5-row-expand {
   color: color-mix(in srgb, var(--color-text-tertiary) 75%, var(--color-primary));
 }
 /* 展开箭头共用形状；按钮尺寸和展开行为由各页面控制。 */
+:root[data-h5-period] .h5-detail-trigger::after,
 .h5-record-collapse .ant-collapse-expand-icon::after,
 .h5-row-expand::after,
 .h5-record__toggle::after {
@@ -221,6 +280,10 @@
   transform: translateY(-2px) rotate(45deg);
 }
 
+:root[data-h5-period] :is(details[open] > .h5-detail-trigger, .h5-detail-trigger[aria-expanded="true"])::after {
+  color: var(--color-primary);
+}
+:root[data-h5-period] :is(details[open] > .h5-detail-trigger, .h5-detail-trigger[aria-expanded="true"])::after,
 .h5-record-collapse [aria-expanded="true"] > .ant-collapse-expand-icon::after,
 .h5-row-expand[aria-expanded="true"]::after,
 .h5-record__toggle[aria-expanded="true"]::after {

@@ -229,6 +229,46 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     </Space> },
   ];
 
+  const renderDetails = (row: PayrollDisplayRow) => <div className={mobile ? "payroll-detail h5-detail-panel" : "payroll-detail payroll-detail--desktop"}>
+    {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
+    <PayrollDetailGroup title="订单分润" mobile={mobile}>
+      {row.orders.map(item => {
+        const rule = item.rule === "profit_allocation_rule_01" ? "规则一" : "规则二";
+        return mobile ? <div key={item.order_id}>订单 {item.order_no} · {rule} · <MoneyText value={item.amount} /></div> : (
+          <div key={item.order_id} className="payroll-detail__entry">
+            <div>订单 {item.order_no}<small>{rule}</small></div>
+            <strong><MoneyText value={item.amount} /></strong>
+          </div>
+        );
+      })}
+    </PayrollDetailGroup>
+    <PayrollDetailGroup title="奖金和扣款" mobile={mobile}>
+      {row.items.map(item => {
+        const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
+        const remove = !row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
+        return mobile ? <div key={item.id} className="h5-inline-actions">{item.name} · {amount} · {item.note || "无备注"} {remove}</div> : (
+          <div key={item.id} className="payroll-detail__entry">
+            <div>{item.name}<small>{item.note || "无备注"}</small></div>
+            <strong>{amount}</strong>
+            {remove}
+          </div>
+        );
+      })}
+    </PayrollDetailGroup>
+    <PayrollDetailGroup title="发放记录" mobile={mobile}>
+      {row.payments.map(item => mobile ? <div key={item.id}>{item.occurred_on} · {poolName(item.pool_id)} · <MoneyText value={item.amount} /> · 流水 {item.flow_no} · {item.operator} {item.note && `· ${item.note}`} {item.voided_at ? "（历史已撤销）" : "（已锁定）"}</div> : (
+        <div key={item.id} className="payroll-detail__entry payroll-detail__payment">
+          <div>{item.occurred_on}<small>流水 {item.flow_no}</small></div>
+          <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
+          <strong><MoneyText value={item.amount} /></strong>
+          <StatusTag status={item.voided_at ? "VOIDED" : "LOCKED"} label={item.voided_at ? "历史已撤销" : "已锁定"} />
+          {item.note && <small className="payroll-detail__note">{item.note}</small>}
+        </div>
+      ))}
+    </PayrollDetailGroup>
+    {row.locked_at && <div className="payroll-detail__locked">锁定时间：{mobile ? row.locked_at : formatDateTimeMinute(row.locked_at)}</div>}
+  </div>;
+
   const choosingEmployee = action === "item" && !target;
   const employeeNotice = <ErrorBanner error={employeeError ? { ...employeeError, message: "员工名单加载失败" } : null}
     onRetry={() => void reloadFresh().catch(() => undefined)} retrying={employeesLoading} />;
@@ -259,7 +299,14 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     }}>重试</PermissionButton>} />}
     {!choosingEmployee && employeeNotice}
     {!action && <InlineError error={write.error} />}
-    {unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={<details><summary>查看 {unknownOrders.length} 笔待处理订单</summary><Space wrap>{unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}</Space></details>} />}
+    {unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={
+      <details>
+        <summary className="h5-detail-trigger">查看 {unknownOrders.length} 笔待处理订单</summary>
+        <Space wrap className={mobile ? "h5-detail-panel" : undefined}>
+          {unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}
+        </Space>
+      </details>
+    } />}
     {summary && !loading && !error && !mobile && <StatRow illustrations={[["wallet", "blue"], ["coins", "green"], ["clock", "orange"]]} items={[
       { label: "应发", amount: summary.payable },
       { label: "已发", amount: summary.paid },
@@ -269,45 +316,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(showActions ? columns : columns.filter(column => column.key !== "actions"))}
       emptyText={!mobile && error ? "工资数据不可用，请点击重试" : undefined}
       page={1} pageSize={listView?.page_size ?? 20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
-      expandable={{ expandedRowRender: row => <div className={mobile ? "payroll-detail" : "payroll-detail payroll-detail--desktop"}>
-        {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
-        <PayrollDetailGroup title="订单分润" mobile={mobile}>
-          {row.orders.map(item => {
-            const rule = item.rule === "profit_allocation_rule_01" ? "规则一" : "规则二";
-            return mobile ? <div key={item.order_id}>订单 {item.order_no} · {rule} · <MoneyText value={item.amount} /></div> : (
-              <div key={item.order_id} className="payroll-detail__entry">
-                <div>订单 {item.order_no}<small>{rule}</small></div>
-                <strong><MoneyText value={item.amount} /></strong>
-              </div>
-            );
-          })}
-        </PayrollDetailGroup>
-        <PayrollDetailGroup title="奖金和扣款" mobile={mobile}>
-          {row.items.map(item => {
-            const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
-            const remove = !row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
-            return mobile ? <div key={item.id} className="h5-inline-actions">{item.name} · {amount} · {item.note || "无备注"} {remove}</div> : (
-              <div key={item.id} className="payroll-detail__entry">
-                <div>{item.name}<small>{item.note || "无备注"}</small></div>
-                <strong>{amount}</strong>
-                {remove}
-              </div>
-            );
-          })}
-        </PayrollDetailGroup>
-        <PayrollDetailGroup title="发放记录" mobile={mobile}>
-          {row.payments.map(item => mobile ? <div key={item.id}>{item.occurred_on} · {poolName(item.pool_id)} · <MoneyText value={item.amount} /> · 流水 {item.flow_no} · {item.operator} {item.note && `· ${item.note}`} {item.voided_at ? "（历史已撤销）" : "（已锁定）"}</div> : (
-            <div key={item.id} className="payroll-detail__entry payroll-detail__payment">
-              <div>{item.occurred_on}<small>流水 {item.flow_no}</small></div>
-              <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
-              <strong><MoneyText value={item.amount} /></strong>
-              <StatusTag status={item.voided_at ? "VOIDED" : "LOCKED"} label={item.voided_at ? "历史已撤销" : "已锁定"} />
-              {item.note && <small className="payroll-detail__note">{item.note}</small>}
-            </div>
-          ))}
-        </PayrollDetailGroup>
-        {row.locked_at && <div className="payroll-detail__locked">锁定时间：{mobile ? row.locked_at : formatDateTimeMinute(row.locked_at)}</div>}
-      </div> }} />
+      h5Details={renderDetails} expandable={mobile ? undefined : { expandedRowRender: renderDetails }} />
     <section className="payroll-projects">
       <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
       {!mobile && !loading && !error && projects.length === 0 && <Typography.Text type="secondary">暂无工资项目</Typography.Text>}

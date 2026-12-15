@@ -42,11 +42,13 @@ export function RecordFields<T>({ fields, row, index }: { fields: ColumnType<T>[
   })}</dl>;
 }
 
-function H5TableRecord<T>({ primary, actions, details, row, index }: {
+function H5TableRecord<T>({ primary, actions, details, renderDetails, row, index }: {
   primary: ColumnType<T>[]; actions: ColumnType<T>[]; details: ColumnType<T>[]; row: T; index: number;
+  renderDetails?: (row: T) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const toggle = details.length > 0 && <button type="button" className="h5-record__toggle" aria-label={open ? "收起字段" : "更多字段"} aria-expanded={open} onClick={() => setOpen(!open)} />;
+  const toggleLabel = renderDetails ? (open ? "收起详情" : "展开详情") : (open ? "收起字段" : "更多字段");
+  const toggle = (details.length > 0 || renderDetails) && <button type="button" className="h5-record__toggle" aria-label={toggleLabel} aria-expanded={open} onClick={() => setOpen(!open)} />;
   return <div className={`h5-record${actions.length ? " h5-record--secondary-actions" : ""}`} onClick={(event) => {
     // 行点击可能展开合约或分润明细。卡片内控件只执行自身的操作。
     if (event.target instanceof Element && event.target.closest("button, a, input, label, select, [role=button], [role=switch]")) event.stopPropagation();
@@ -54,11 +56,12 @@ function H5TableRecord<T>({ primary, actions, details, row, index }: {
     <RecordFields fields={primary} row={row} index={index} />
     {actions.length > 0 ? <div className="h5-record__controls"><RecordFields fields={actions} row={row} index={index} />{toggle}</div> : toggle}
     {open && details.length > 0 && <RecordFields fields={details} row={row} index={index} />}
+    {open && renderDetails?.(row)}
   </div>;
 }
 
 /** 从配置过滤后的列生成手机摘要，复用该列现有的金额、权限按钮及自定义字段渲染。 */
-export function h5RecordColumns<T>(columns: ColumnsType<T>, summary: readonly string[]): ColumnsType<T> {
+export function h5RecordColumns<T>(columns: ColumnsType<T>, summary: readonly string[], renderDetails?: (row: T) => ReactNode): ColumnsType<T> {
   const fields = fieldsOf(columns);
   const primary: ColumnType<T>[] = [];
   for (const key of summary) {
@@ -73,6 +76,6 @@ export function h5RecordColumns<T>(columns: ColumnsType<T>, summary: readonly st
   }
   return [{
     key: "h5-record", title: "记录",
-    render: (_, row, index) => <H5TableRecord primary={primary} actions={actions} details={details} row={row} index={index} />,
+    render: (_, row, index) => <H5TableRecord primary={primary} actions={actions} details={details} renderDetails={renderDetails} row={row} index={index} />,
   }];
 }

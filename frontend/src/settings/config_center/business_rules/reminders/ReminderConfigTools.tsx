@@ -94,8 +94,10 @@ export function ReminderConfigTools({ saved, apply }: {
     {history && <section aria-label="修改历史">
       <strong>{history.length ? "最近修改记录（最多 20 条）" : "暂无修改记录"}</strong>
       {history.map(row => <details key={row.id}>
-        <summary>{formatDateTimeMinute(row.occurred_at)} · {operatorDisplayName(row.actor_display_name)}</summary>
-        <Changes changes={reminderChanges(snapshot(row.before), snapshot(row.after))} />
+        <summary className="h5-detail-trigger"><span>{formatDateTimeMinute(row.occurred_at)} · {operatorDisplayName(row.actor_display_name)}</span></summary>
+        <div className="h5-detail-panel">
+          <Changes changes={reminderChanges(snapshot(row.before), snapshot(row.after))} />
+        </div>
       </details>)}
     </section>}
   </div>;

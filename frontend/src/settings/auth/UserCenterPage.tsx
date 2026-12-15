@@ -20,7 +20,7 @@ function AccountInfo({ standalone }: { standalone: boolean }) {
   const permissions = [...granted];
 
   const permissionList = (
-    <ul className="user-center__perms" aria-label="权限点列表">
+    <ul className={standalone ? "user-center__perms h5-detail-panel" : "user-center__perms"} aria-label="权限点列表">
       {permissions.map((permission) => (
         <li key={permission}>{PERMISSION_LABEL[permission] ?? "其他权限"}</li>
       ))}
@@ -45,7 +45,7 @@ function AccountInfo({ standalone }: { standalone: boolean }) {
       </dl>
       {standalone ? (
         <details className="user-center__permission-details">
-          <summary>权限范围<span>{permissions.length} 项权限</span></summary>
+          <summary className="h5-detail-trigger">权限范围<span>{permissions.length} 项权限</span></summary>
           {permissionList}
         </details>
       ) : permissionList}

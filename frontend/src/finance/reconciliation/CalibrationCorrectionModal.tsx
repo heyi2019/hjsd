@@ -16,7 +16,7 @@ export function CalibrationHistory({ row }: { row: Reconciliation }) {
   return <>
     <MoneyText value={row.effective_balance ?? row.statement_balance} />
     {!!row.corrections?.length && <details className="calibration-history">
-      <summary>更正记录（{row.corrections.length}）</summary>
+      <summary className="h5-detail-trigger">更正记录（{row.corrections.length}）</summary>
       <p>首次校准 <MoneyText value={row.statement_balance} /> 元 · {row.reason}</p>
       {row.corrections.map(entry => <p key={entry.id}>
         {formatDateTimeMinute(entry.created_at)} · {entry.operator} · <MoneyText value={entry.statement_balance} /> 元 · {entry.reason}

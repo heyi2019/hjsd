@@ -4,11 +4,16 @@ import { aiFinderApi, type AiFinderDetail as Detail, type AiFinderItem } from ".
 import { normalizeError } from "../../shared/api/client";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { ErrorBanner } from "../../shared/ui";
+import "@h5/workbench/quick-access/H5AiFinderDetail.css";
+
+// 横屏手机也沿用两列，避免 Ant Design 从 md 起默认切到三列。
+const mobileColumns = { xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 };
 
 /** 账号详情：在结果卡片内就地展开，避免嵌套 Modal，也免于跳站外。 */
-export function AiFinderDetail({ item, fullscreen = false, onVerified }: {
+export function AiFinderDetail({ item, fullscreen = false, mobile = false, onVerified }: {
   item: AiFinderItem;
   fullscreen?: boolean;
+  mobile?: boolean;
   onVerified: (detail: Detail) => void;
 }) {
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -39,8 +44,8 @@ export function AiFinderDetail({ item, fullscreen = false, onVerified }: {
   if (!detail) return null;
 
   return (
-    <div className="ai-finder__detail-panel">
-      <Descriptions size="small" column={fullscreen ? 4 : 2} bordered>
+    <div className={mobile ? "ai-finder__detail-panel h5-detail-panel" : "ai-finder__detail-panel"}>
+      <Descriptions size="small" column={mobile ? mobileColumns : fullscreen ? 4 : 2} bordered={!mobile} colon={!mobile}>
         <Descriptions.Item label="游戏">{detail.game || "-"}</Descriptions.Item>
         <Descriptions.Item label="区服">{detail.area} {detail.server}</Descriptions.Item>
         <Descriptions.Item label="价格">¥{detail.price}</Descriptions.Item>
@@ -56,7 +61,7 @@ export function AiFinderDetail({ item, fullscreen = false, onVerified }: {
         {detail.safety.map((pair) => (
           <Descriptions.Item key={`s-${pair.name}`} label={pair.name}>{pair.value}</Descriptions.Item>
         ))}
-        {detail.listed_at && <Descriptions.Item label="上架时间" span={fullscreen ? 4 : 2}>{detail.listed_at}</Descriptions.Item>}
+        {detail.listed_at && <Descriptions.Item label="上架时间" span={mobile ? "filled" : fullscreen ? 4 : 2}>{detail.listed_at}</Descriptions.Item>}
       </Descriptions>
       {detail.description && (
         <Typography.Paragraph type="secondary" className="ai-finder__detail-desc">{detail.description}</Typography.Paragraph>

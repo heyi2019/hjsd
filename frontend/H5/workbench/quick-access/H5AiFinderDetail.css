@@ -1,0 +1,32 @@
+/* 卡片头保留原有位置，详情四周只用共享展开区的留白。 */
+:root[data-h5-period] .ai-finder__card--expanded:has(.h5-detail-panel) {
+  gap: 0;
+  padding: 0;
+
+  & .ai-finder__card-row {
+    padding: var(--space-2-half) var(--space-2-half) 0;
+  }
+}
+
+:root[data-h5-period] .ai-finder__detail-panel.h5-detail-panel {
+  border-top: 0;
+
+  & .ant-descriptions-row:not(:last-child) > td {
+    padding-bottom: var(--space-1);
+  }
+
+  & :is(.ant-descriptions-item-label, .ant-descriptions-item-content, .ai-finder__detail-desc) {
+    min-width: 0;
+    font: var(--font-caption);
+    overflow-wrap: anywhere;
+  }
+
+  & .ant-descriptions-item-label {
+    width: 6em;
+    margin-inline-end: var(--space-1);
+  }
+
+  & .ant-descriptions-item-label::after {
+    display: none;
+  }
+}

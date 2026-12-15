@@ -187,3 +187,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* 未关联库存的订单页和弹窗在窄屏保留完整日期。 */
+@media (max-width: 375px) {
+  .order-detail .h5-record > dl:first-child > :is([data-field-key="occurred_on"], [data-field-key="collected_on"]) {
+    grid-column: 1 / -1;
+  }
+}

@@ -24,6 +24,8 @@ export function DataTable<T>(props: {
   columns: ColumnsType<T>;
   /** 手机上直接展示的字段，其他可见字段可逐行展开。 */
   h5Summary?: readonly string[];
+  /** 手机端随其他字段一并展开的业务详情，共用一个箭头。 */
+  h5Details?: (row: T) => ReactNode;
   /** 手机端将业务明细展开入口放在记录右侧。 */
   h5ExpandRight?: boolean;
   rows: T[];
@@ -167,7 +169,7 @@ export function DataTable<T>(props: {
         <Table<T>
           aria-label={props.ariaLabel}
           size={props.size ?? "small"}
-          columns={recordLayout ? [...h5RecordColumns(props.columns, recordLayout), ...(rightExpand ? [Table.EXPAND_COLUMN] : [])] : columns}
+          columns={recordLayout ? [...h5RecordColumns(props.columns, recordLayout, props.h5Details), ...(rightExpand ? [Table.EXPAND_COLUMN] : [])] : columns}
           showHeader={!recordLayout || Boolean(props.rowSelection)}
           tableLayout={recordLayout ? "fixed" : undefined}
           dataSource={displayedRows}

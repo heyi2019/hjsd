@@ -3,6 +3,7 @@ import { Card, Collapse, Typography } from "antd";
 import { useEffect, useState } from "react";
 import projectVersion from "../../../../VERSION?raw";
 import h5Version from "@h5/VERSION?raw";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import versionHistory from "virtual:version-history";
 import { getReleaseReceipt } from "../../shared/api/versionHistory.api";
 import { confirmPublishedCandidate, type PublishedVersionRecord } from "./versionHistory";
@@ -12,6 +13,7 @@ const displayVersion = (version: string) => `V${version.trim().replace(/^v/i, ""
 const { publishedVersions, currentCandidate } = versionHistory;
 
 export function VersionHistoryPanel() {
+  const mobile = useH5Viewport();
   const [confirmedRecord, setConfirmedRecord] = useState<PublishedVersionRecord | null>(null);
 
   useEffect(() => {
@@ -67,7 +69,7 @@ export function VersionHistoryPanel() {
         {awaitingConfirmation && <Typography.Text type="secondary">当前版本的发布记录尚未确认</Typography.Text>}
         {records.length ? <Collapse
           key={records[0].version}
-          className="version-history__list"
+          className={mobile ? "version-history__list h5-record-collapse" : "version-history__list"}
           ghost
           defaultActiveKey={[records[0].version]}
           items={records.map((record, index) => ({

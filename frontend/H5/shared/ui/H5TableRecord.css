@@ -44,6 +44,10 @@
   border-radius: var(--radius-sm);
   padding: var(--space-2);
 }
+/* 仅统一展开字段，避免各页摘要的字号传入详情。 */
+.h5-record > .h5-record__fields:not(:first-child) > div > :is(dt, dd) {
+  font: var(--font-caption) !important;
+}
 .h5-record__fields .ant-tag {
   border-radius: var(--radius-2xs);
   font-weight: 550;

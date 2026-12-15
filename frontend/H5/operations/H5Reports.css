@@ -168,6 +168,15 @@
 .h5-reports :is(.daily-records, .monthly-records) .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
   padding: var(--space-1) 0 !important;
 }
+.h5-reports :is(.daily-records, .monthly-records, .analysis-records, .business-pnl-records, .order-profit-records) {
+  & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell:has(> .h5-record > .h5-record__fields:not(:first-child)) {
+    padding-block-end: var(--space-1) !important;
+  }
+  & .h5-record:has(> .h5-record__fields:not(:first-child)) { padding-block-end: 0; }
+}
+.h5-reports :is(.daily-records, .monthly-records, .analysis-records, .business-pnl-records) .h5-record > .h5-record__fields:not(:first-child) {
+  margin-inline: var(--space-1);
+}
 .h5-reports :is(.daily-records, .monthly-records) .h5-record {
   position: relative;
 }

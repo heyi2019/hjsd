@@ -104,7 +104,12 @@
   }
   & .h5-record--secondary-actions:has(.h5-record__toggle) > .h5-record__fields:not(:first-child) {
     margin-inline-end: var(--space-1);
-    margin-block-end: var(--space-half);
+  }
+  & .payroll-panel .h5-record > .h5-record__fields:not(:first-child) {
+    margin-inline: var(--space-1);
+  }
+  & .ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell:has(> .h5-record > .h5-record__fields:not(:first-child)) {
+    padding-block-end: var(--space-1) !important;
   }
 
   & .h5-record {
@@ -157,11 +162,7 @@
         min-width: 0;
       }
 
-      & dt {
-        flex: none;
-        font-size: var(--fs-14);
-        line-height: 1.5;
-      }
+      & dt { flex: none; }
 
       & dd {
         flex: 1 1 0;
@@ -252,9 +253,6 @@
   & .studio-expense-shell .h5-record__fields dt { font: var(--font-caption-2); }
   & .studio-expense-shell .h5-record__fields dd,
   & .studio-expense-shell .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
-  & .studio-expense-shell .h5-record > .h5-record__fields:not(:first-child) :is(dt, dd) {
-    font: var(--font-caption);
-  }
 
   & .payroll-panel .ui-datatable--records .ant-table-row > .ant-table-row-expand-icon-cell {
     vertical-align: middle;
@@ -377,12 +375,6 @@
     & > .ui-export-button { min-height: var(--ui-control-height); }
   }
   & .studio-expense-filters > .ui-toolbar-select { flex: 1 1 auto; }
-  & .finance-cashflow .h5-record > .h5-record__fields:not(:first-child) {
-    padding-inline: 0;
-    border-top: var(--border-w) solid var(--h5-line);
-    border-radius: 0;
-    background: transparent;
-  }
   & .finance-cashflow .h5-record > .h5-record__fields > [data-field-key] :is(dt, dd) {
     font-size: var(--fs-caption-2);
   }

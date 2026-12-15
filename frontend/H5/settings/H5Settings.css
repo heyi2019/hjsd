@@ -223,13 +223,6 @@
   background: transparent;
 }
 
-/* 展开区按行分隔，避免在选中行内部再出现一块圆角底板。 */
-.h5-settings .h5-record > .h5-record__fields:not(:first-child) {
-  background: transparent;
-  border-radius: 0;
-  border-top: var(--border-w) solid var(--h5-line);
-  padding-inline: 0;
-}
 .h5-settings .settings-editor .ant-form-item {
   min-width: 0;
   margin: 0;
@@ -326,7 +319,6 @@
 
 .h5-settings :is(.master-data-records, .settings-summary-records) .ant-table-tbody > tr > td.ant-table-cell {
   padding: var(--space-1) !important;
-  &:has(.h5-record__toggle) { padding-inline-end: 0 !important; }
 }
 
 .h5-settings :is(.master-data-records, .settings-summary-records) .h5-record {
@@ -557,7 +549,6 @@
 .h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records, .order-import-panel, .pool-settings-records, .game-settings-records, .dictionary-section) .h5-record > .h5-record__fields:not(:first-child) dd {
   flex: 1 1 0;
   min-width: 0;
-  font-size: var(--fs-14);
   overflow-wrap: anywhere;
 }
 .h5-settings .audit-records .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="entity_type"] {
@@ -642,7 +633,6 @@
 .h5-settings .sequences-panel .h5-record > .h5-record__fields:not(:first-child) dt { flex: none; }
 .h5-settings .sequences-panel .h5-record > .h5-record__fields:not(:first-child) dd {
   min-width: 0;
-  font-size: var(--fs-14);
   overflow-wrap: anywhere;
 }
 

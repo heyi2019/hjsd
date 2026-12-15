@@ -1,3 +1,4 @@
+import { useListFilterFocus } from "./ListFilterFocus";
 import { DatePicker, Space } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -25,6 +26,7 @@ function toPeriod(range: Range | null): ReportPeriod | null {
 
 /** 联动报表沿用共享期间，独立列表只读取起始日，日期始终由各自页面保存。 */
 export function BusinessPeriodPicker(props: Props) {
+  const targets = useListFilterFocus();
   const mobile = useH5Viewport();
   const configuredDay = useBusinessPeriodStartDay();
   const shared = "state" in props;
@@ -66,7 +68,7 @@ export function BusinessPeriodPicker(props: Props) {
     <Space className="ui-toolbar-presets" size="small">
       <button type="button" className="ui-period-shortcut" disabled={!current} aria-pressed={!!current && samePeriod(period, current)} onClick={() => choose("current")}>本期</button>
       <button type="button" className="ui-period-shortcut" disabled={!previous} aria-pressed={!!previous && samePeriod(period, previous)} onClick={() => choose("previous")}>上期</button>
-      <button type="button" className="ui-period-shortcut" disabled={disabled} aria-pressed={period === null} onClick={() => choose("all")}>全部</button>
+      <button ref={targets?.allPeriods} type="button" className="ui-period-shortcut" disabled={disabled} aria-pressed={period === null} onClick={() => choose("all")}>全部</button>
     </Space>
   </Space>;
 }

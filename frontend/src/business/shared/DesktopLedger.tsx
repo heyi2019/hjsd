@@ -1,3 +1,4 @@
+import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
 import { Card } from "antd";
 import type { ReactNode } from "react";
 import "./BusinessLedger.css";
@@ -18,7 +19,7 @@ export function DesktopLedger({ title, total, className, metrics, createAction, 
         <h2 className="ui-card-heading">{title}</h2>
         {total != null && <span>共 {total} 条</span>}
       </div>} extra={createAction}>
-        {children}
+        <ListFilterFocusScope>{children}</ListFilterFocusScope>
       </Card>
     </div>
   );

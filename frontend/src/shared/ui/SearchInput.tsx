@@ -1,3 +1,4 @@
+import { useListFilterFocus } from "./ListFilterFocus";
 import { SearchOutlined } from "@ant-design/icons";
 import { Input, type InputRef } from "antd";
 import { forwardRef, type ComponentProps } from "react";
@@ -9,7 +10,8 @@ type SearchInputProps = ComponentProps<typeof Input.Search> & {
 
 /** 独立提交按钮。清空已触发 onChange，避免再提交一次旧草稿。 */
 export function SearchInput({ searchButtonLabel, enterButton, allowClear = true, className, onSearch, ...props }: SearchInputProps) {
-  return <Input.Search {...props} className={className ? `ui-filter-search ${className}` : "ui-filter-search"}
+  const targets = useListFilterFocus();
+  return <Input.Search ref={targets?.search} {...props} className={className ? `ui-filter-search ${className}` : "ui-filter-search"}
     allowClear={allowClear} onSearch={(value, event, info) => {
       if (info?.source !== "clear") onSearch?.(value, event, info);
     }}

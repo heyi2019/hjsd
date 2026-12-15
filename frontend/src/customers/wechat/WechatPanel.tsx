@@ -8,7 +8,7 @@ import { BUSINESS_LABELS, INTENTION_LABELS, wechatConversationColumns } from "./
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { ErrorBanner, HelpHint, DataTable, PermissionButton, Select } from "@/shared/ui";
-import { Alert, Checkbox, Modal, Space, Tabs, Typography } from "antd";
+import { Alert, Checkbox, type InputRef, Modal, Space, Tabs, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
@@ -40,6 +40,7 @@ import "./WechatPanel.css";
 type Props = { active?: boolean; initialCustomerId?: number };
 export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const { can } = useSession();
+  const searchRef = useRef<InputRef>(null);
   const mobile = useH5Viewport();
   const { arrange, view: listView } = useListViewColumns("WECHAT_CONVERSATIONS", !mobile);
   const [section, setSection] = useState("conversations");
@@ -254,7 +255,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     <div className="wechat-directory-title"><strong>已同步会话</strong><span>共 {total} 个</span></div>
     <GroupedToolbar mobile={mobile} mobileClassName="h5-toolbar-searches" className="wechat-search"
       criteria={<>
-        <SearchField className={mobile ? undefined : "ui-filter-search"} aria-label="搜索会话" value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} onPressEnter={submitSearch} placeholder="搜索会话名称" maxLength={128} />
+        <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"} aria-label="搜索会话" value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} onPressEnter={submitSearch} placeholder="搜索会话名称" maxLength={128} />
         <SearchField className={mobile ? undefined : "ui-filter-search"} aria-label="搜索聊天内容" value={messageKeywordInput} onChange={(event) => setMessageKeywordInput(event.target.value)} onPressEnter={submitSearch} placeholder="聊天内容关键词" maxLength={128} />
         <PermissionButton className="ui-search-submit" permission="wechat.read" type={mobile ? undefined : "primary"} icon={mobile ? undefined : <SearchOutlined aria-hidden />} onClick={submitSearch}>搜索会话</PermissionButton>
       </>}
@@ -289,7 +290,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     <ErrorBanner error={error} onRetry={can("wechat.read") ? load : undefined} retrying={loading} />
     <DataTable<WechatConversation> loadFailed={Boolean(error)} className="wechat-conversation-records" rowKey="id" rows={rows} loading={loading} page={page} pageSize={pageSize} total={total}
       emptyText={mobile ? undefined : Object.keys(filters).length ? <FilteredListEmpty
-        subject="会话" clearLabel="清空会话筛选条件" onClear={clearConversationFilters} /> : <div>暂无会话{canSync && <div><button type="button" className="ui-period-shortcut" onClick={() => setSection("sync")}>前往微信同步</button></div>}</div>}
+        subject="会话" focusTarget={searchRef} clearLabel="清空会话筛选条件" onClear={clearConversationFilters} /> : <div>暂无会话{canSync && <div><button type="button" className="ui-period-shortcut" onClick={() => setSection("sync")}>前往微信同步</button></div>}</div>}
       onPageChange={(next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); }} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} scroll={mobile ? undefined : { x: "max-content" }} columns={arrange(wechatConversationColumns({
         mobile, selectedConversations, setSelectedConversations, open,
       }))} />

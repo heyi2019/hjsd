@@ -1,3 +1,4 @@
+import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
 import { DesktopToolbar } from "./DesktopToolbar";
 import { FilterOutlined } from "@ant-design/icons";
 import { Button, Card, Space } from "antd";
@@ -77,7 +78,7 @@ export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH
   const heading = headingLevel === 3 ? <h3 className="ui-card-heading" aria-label={title}>{title}{help ? <HelpHint label={title}>{help}</HelpHint> : null}</h3> : <h2 className="ui-card-heading" aria-label={title}>{title}{help ? <HelpHint label={title}>{help}</HelpHint> : null}</h2>;
   const detached = !mobile && desktopLayout;
   const bar = <ListFilterBar {...toolbar} mobile={mobile} expanded={expanded} onToggle={() => setExpanded(value => !value)} />;
-  return <>
+  return <ListFilterFocusScope>
     {detached === "report" && <div className="desktop-report-bar">{bar}</div>}
     {detached && stats}
     <Card className={`glass ${className}${mobile ? " ui-list-card--h5" : ""}`} title={showHeader ? <>{heading}{titleExtra}</> : undefined} extra={createAction}>
@@ -86,5 +87,5 @@ export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH
     {!detached && stats}
     {children}
     </Card>
-  </>;
+  </ListFilterFocusScope>;
 }

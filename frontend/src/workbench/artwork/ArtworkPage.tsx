@@ -3,7 +3,8 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { PictureOutlined, FileTextOutlined, BookOutlined, AppstoreOutlined, CloudOutlined, DesktopOutlined } from "@ant-design/icons";
 import { PermissionButton, Select } from "@/shared/ui";
-import { useState } from "react";
+import { type ElementRef, useRef, useState } from "react";
+import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { Alert, Card, Empty, Pagination, Segmented, Skeleton, Spin, Tabs } from "antd";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "@/shared/state/session";
@@ -107,7 +108,9 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
   const change = (value: string, index = 1) => navigate(pathname + "?" + new URLSearchParams({ status: value, page: String(index) }));
   const mobile = useH5Viewport();
   const Pager = mobile ? H5Pagination : Pagination;
-  const filter = <Select className="ui-toolbar-select" aria-label="状态筛选" value={status} onChange={value => change(value)} options={[
+  const statusRef = useRef<ElementRef<typeof Select>>(null);
+  const subject = learning ? "学习样图" : describe ? "描述" : "作品";
+  const filter = <Select ref={statusRef} className="ui-toolbar-select" aria-label="状态筛选" value={status} onChange={value => change(value)} options={[
       { value: "", label: "全部" }, { value: "PENDING", label: learning ? "待学习" : "等待中" },
       { value: "RUNNING", label: learning ? "学习中" : "处理中" }, { value: "SUCCEEDED", label: learning ? "已学习" : "已完成" },
       { value: "FAILED", label: "失败" }, ...(!learning ? [{ value: "NEEDS_INPUT", label: "待补充" }] : []),
@@ -120,8 +123,10 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
     {error ? <Alert type="error" message={error} action={!mobile && <PermissionButton permission="artwork.use" onClick={() => setRetry(n => n + 1)}>重新加载</PermissionButton>} />
       : !data ? (mobile ? <Spin /> : <Skeleton active title={false} paragraph={{ rows: 3 }} />) : <>
       {!data.items.length && <Empty image={mobile ? undefined : Empty.PRESENTED_IMAGE_SIMPLE}
-        description={learning ? "暂无匹配的学习样图" : describe ? "暂无匹配的描述" : "暂无匹配的作品"}>
-        {!mobile && (status || page > 1) && <PermissionButton permission="artwork.use" onClick={() => change("", 1)}>{status ? "清空筛选" : "返回第一页"}</PermissionButton>}
+        description={!mobile && status
+          ? <FilteredListEmpty subject={subject} clearLabel="清空筛选" focusTarget={statusRef} onClear={() => change("", 1)} />
+          : "暂无匹配的" + subject}>
+        {!mobile && !status && page > 1 && <PermissionButton permission="artwork.use" onClick={() => change("", 1)}>返回第一页</PermissionButton>}
       </Empty>}
       <div className="art-gallery">{data.items.map(item => <Link key={item.id} to={pathname + "/" + item.id + search}>
         {describe ? <>

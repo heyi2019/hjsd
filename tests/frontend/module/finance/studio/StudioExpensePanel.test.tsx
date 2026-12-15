@@ -94,6 +94,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
     expect(await screen.findByText("没有符合条件的工作室收支，请调整筛选条件")).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "清空工作室筛选条件" }));
+    expect(screen.getByRole("button", { name: "全部" })).toHaveFocus();
     expect(await screen.findByText("CF-001")).toBeVisible();
   });
   it("工作室页面停用或卸载后旧刷新回调不再请求", async () => {

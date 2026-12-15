@@ -11,6 +11,7 @@ import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { h5PaginationOptions } from "@h5/shared/ui/H5Pagination";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import { h5RecordColumns, isActionColumn } from "@h5/shared/ui/H5TableRecord";
 import { DataState } from "./DataState";
@@ -151,7 +152,7 @@ export function DataTable<T>(props: {
           setInnerSize(s);
         },
       };
-  const pagination = props.pagination !== undefined ? props.pagination : defaultPagination;
+  const pagination: NonNullable<TableProps<T>["pagination"]> = props.pagination ?? defaultPagination;
   const recordLayout = mobile && props.h5Summary;
   const columns = recordLayout ? props.columns : props.columns.map(column => {
     if (mobile ? !isActionColumn(column) : column.key !== "actions") return column;
@@ -189,7 +190,7 @@ export function DataTable<T>(props: {
           // 有数据时横向滚动为默认标准；空数据不启用滚动容器，避免 antd 空态被固定高度或
           // max-content 撑高。调用方传 scroll 仍只对有数据的表格生效。
           scroll={tableScroll}
-          pagination={pagination}
+          pagination={mobile && pagination !== false ? { ...h5PaginationOptions(loading || pagination.disabled), ...pagination } : pagination}
           locale={{ emptyText: tableState }}
         />
       </div>

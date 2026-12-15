@@ -1110,9 +1110,22 @@ test.describe("UI visual baseline", () => {
         }),
         search.fill("HS02"),
       ]);
-      await page.locator(".orders-page .h5-card-list__paging .ant-pagination-next button").tap();
+      const pager = page.getByLabel("订单列表分页", { exact: true });
+      const next = pager.getByRole("button", { name: "下一页" });
+      const previous = pager.getByRole("button", { name: "上一页" });
+      await expect(pager.getByText("共 20 条")).toBeVisible();
+      await expect(previous).toBeDisabled();
+      for (const viewport of [{ width: 320, height: 667 }, { width: 844, height: 390 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        await expect(pager.locator(".ant-pagination-options")).toBeVisible();
+        await expect(next).toHaveCSS("height", "30px");
+        await expect.poll(() => pager.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      }
+      await next.tap();
       const summary = list.getByRole("button").filter({ hasText: "HS0218" });
       await expect(summary).toBeVisible();
+      await expect(next).toBeDisabled();
+      await expect(previous).toBeEnabled();
       await search.evaluate((element) => element.scrollIntoView({ block: "end", behavior: "instant" }));
       const atToolbar = (await summary.boundingBox())!.y;
       await summary.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));

@@ -1,5 +1,6 @@
+import { H5PageSteps } from "@h5/shared/ui/H5Pagination";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { DataTable, HelpHint, PermissionButton, StatusTag } from "@/shared/ui";
+import { DataTable, HelpHint, PermissionButton, PermissionGate, StatusTag } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -79,8 +80,11 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
           } },
         ]}
       />}
-      <Space><PermissionButton permission="wechat.read" disabled={loading || page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>上一页</PermissionButton>
-        <Typography.Text>第 {page + 1} 页</Typography.Text><PermissionButton permission="wechat.read" disabled={loading || !tasks || tasks.length < PAGE_SIZE} onClick={() => setPage((value) => value + 1)}>下一页</PermissionButton></Space>
+      {mobile ? <PermissionGate permission="wechat.read">
+        <H5PageSteps current={page + 1} hasNext={Boolean(tasks && tasks.length >= PAGE_SIZE)} disabled={loading}
+          onChange={next => setPage(next - 1)} />
+      </PermissionGate> : <Space><PermissionButton permission="wechat.read" disabled={loading || page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>上一页</PermissionButton>
+        <Typography.Text>第 {page + 1} 页</Typography.Text><PermissionButton permission="wechat.read" disabled={loading || !tasks || tasks.length < PAGE_SIZE} onClick={() => setPage((value) => value + 1)}>下一页</PermissionButton></Space>}
     </>}
   </section>;
 }

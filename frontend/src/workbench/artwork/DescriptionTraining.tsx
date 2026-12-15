@@ -1,3 +1,5 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5Pagination } from "@h5/shared/ui/H5Pagination";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useState } from "react";
@@ -55,6 +57,7 @@ export function TrainingPair({ source = "", finalText = "", onSaved }: {
 }
 
 export function DescriptionTraining() {
+  const Pager = useH5Viewport() ? H5Pagination : Pagination;
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(1);
   const { data, error } = useArtworkData<{ total: number; items: DescriptionSample[] }>(
@@ -96,7 +99,7 @@ export function DescriptionTraining() {
         <PermissionButton permission="artwork.use" disabled={action.pending} loading={active === row.id && action.pending}
           onClick={() => toggle(row)}>{row.enabled ? "停用" : "启用"}</PermissionButton>
       </H5Actions>)}
-      {data && data.total > 10 && <Pagination current={page} onChange={setPage} disabled={action.pending}
+      {data && data.total > 10 && <Pager current={page} onChange={setPage} disabled={action.pending}
         total={data.total} pageSize={10} showSizeChanger={false} />}
     </Card>
   </div>;

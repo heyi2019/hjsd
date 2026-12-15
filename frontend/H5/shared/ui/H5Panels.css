@@ -123,9 +123,6 @@
     border-radius: var(--radius-sm);
     box-shadow: 0 2px 6px color-mix(in srgb, var(--color-primary) 16%, transparent);
   }
-  & .page-content .ant-pagination-item-active {
-    border-radius: var(--radius-sm);
-  }
   & .page-content :is(.ai-acquisition-page, .art-page) > a {
     display: inline-flex;
     align-items: center;

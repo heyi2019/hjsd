@@ -226,14 +226,6 @@
   min-height: var(--ui-control-height-compact) !important;
   height: var(--ui-control-height-compact) !important;
 }
-/* 手机分页保留当前页、翻页和每页条数，避免整行溢出。 */
-@media (max-width: 640px) {
-  :where(.ui-datatable .ant-pagination .ant-pagination-item:not(.ant-pagination-item-active),
-         .ui-datatable .ant-pagination .ant-pagination-jump-prev,
-         .ui-datatable .ant-pagination .ant-pagination-jump-next) { display: none !important; }
-  :where(.ui-datatable .ant-pagination .ant-pagination-options) { display: block !important; }
-}
-
 /* 窄屏表格保持完整列宽，通过容器横向滑动查看，避免复选框与内容重叠。 */
 :where(.ant-table-wrapper) {
   max-width: 100%;

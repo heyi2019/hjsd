@@ -1,0 +1,63 @@
+/* 按分页器自身可用宽度收起非当前页，兼容窄抽屉和横屏分栏。 */
+:root[data-h5-period] .ant-pagination {
+  container: h5-pagination / inline-size;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-block: var(--space-3) var(--space-1) !important;
+  gap: var(--space-1);
+  justify-content: flex-end;
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+
+  & .ant-pagination-total-text {
+    margin-inline: 0 auto;
+    color: var(--color-text-secondary);
+    height: auto;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  & .ant-pagination-options { margin-inline-start: 0; }
+  & :is(.ant-pagination-item, .ant-pagination-prev, .ant-pagination-next) {
+    border-radius: var(--radius-control);
+  }
+  & .ant-pagination-item {
+    width: auto !important;
+    & a { padding-inline: var(--space-1); }
+  }
+  & .ant-pagination-item-active {
+    background: var(--h5-accent-soft);
+    border-color: var(--color-primary);
+    & a { color: var(--color-primary-text); }
+  }
+  @container h5-pagination (max-width: 480px) {
+    & :is(.ant-pagination-item:not(.ant-pagination-item-active), .ant-pagination-jump-prev, .ant-pagination-jump-next) {
+      display: none !important;
+    }
+    & .ant-pagination-options { display: block !important; }
+  }
+}
+
+.h5-page-steps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+.h5-page-button {
+  display: grid;
+  place-items: center;
+  width: var(--sz-30);
+  height: var(--ui-control-height-compact);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-primary-text);
+  background: var(--h5-accent-soft);
+  cursor: pointer;
+  &:disabled { color: var(--color-text-tertiary); background: var(--h5-mist); cursor: default; }
+}

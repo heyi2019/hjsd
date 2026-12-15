@@ -12,7 +12,7 @@ import { downloadBlob } from "../../shared/api/download";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSettingsResource } from "../../shared/state/useSettingsResource";
-import { ConfirmButton, ErrorBanner, HelpHint, MoneyInput, PermissionButton, Select } from "../../shared/ui";
+import { ConfirmButton, ErrorBanner, HelpHint, MoneyInput, PermissionButton, PermissionGate, Select } from "../../shared/ui";
 import { moneyRules } from "../../shared/lib/validators";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { AiFinderBatchEvaluation } from "./AiFinderBatchEvaluation";
@@ -61,8 +61,7 @@ export function AiFinderSamplesPanel() {
   const [similar, setSimilar] = useState<SimilarPair[] | null>(null);
   const locked = loading || !!error || action.pending || batchRunning || editing !== undefined;
   const samples = useTrainingPagination(data ?? [], "话术样本", locked);
-  const comparisons = useTrainingPagination(similar ?? [], "相似话术", action.pending);
-  const [similarPage, setSimilarPage] = useState(0);
+  const comparisons = useTrainingPagination(similar ?? [], "相似话术", action.pending, "finder", 20);
   useEffect(() => { setSimilar(null); }, [data]);
   const open = (sample: AiFinderSample | null) => {
     session.start();
@@ -118,7 +117,6 @@ export function AiFinderSamplesPanel() {
     if (action.isPending() || batchRunning) return;
     const token = session.start();
     setSimilar(null);
-    setSimilarPage(0);
     comparisons.setPage(1);
     await action.run(async () => {
       const fresh = await aiFinderApi.samples.list();
@@ -132,7 +130,10 @@ export function AiFinderSamplesPanel() {
   const batch = <AiFinderBatchEvaluation samples={data ?? []} disabled={action.pending || editing !== undefined || loading || !!error} onRunningChange={setBatchRunning} />;
   const comparison = <>
     <PermissionButton permission="option-set.manage" disabled={loading || !!error || action.pending || batchRunning || editing !== undefined} onClick={() => void checkSimilar()}>检查跨组相似话术</PermissionButton>
-    {similar && <section aria-label="跨组相似话术检查结果"><p>发现 {similar.length} 组可能相似的话术，按文字相似度提示，需人工判断；样本变化后请重新检查。</p>{(mobile ? similar.slice(similarPage * 20, (similarPage + 1) * 20) : comparisons.rows).map(({ first, second, score }) => <p key={`${first.id}-${second.id}`}>{group(first.purpose)}（{status(first.status)}）：{first.requirement}；{group(second.purpose)}（{status(second.status)}）：{second.requirement}（相似度 {Math.round(score * 100)}%）</p>)}{!mobile && comparisons.pager}{mobile && similar.length > 20 && <Space wrap><PermissionButton permission="option-set.manage" disabled={similarPage === 0} onClick={() => setSimilarPage((page) => page - 1)}>上一页相似话术</PermissionButton><span>第 {similarPage + 1} / {Math.ceil(similar.length / 20)} 页</span><PermissionButton permission="option-set.manage" disabled={(similarPage + 1) * 20 >= similar.length} onClick={() => setSimilarPage((page) => page + 1)}>下一页相似话术</PermissionButton></Space>}</section>}
+    {similar && <section aria-label="跨组相似话术检查结果"><p>发现 {similar.length} 组可能相似的话术，按文字相似度提示，需人工判断；样本变化后请重新检查。</p>
+      {comparisons.rows.map(({ first, second, score }) => <p key={`${first.id}-${second.id}`}>{group(first.purpose)}（{status(first.status)}）：{first.requirement}；{group(second.purpose)}（{status(second.status)}）：{second.requirement}（相似度 {Math.round(score * 100)}%）</p>)}
+      {mobile ? <PermissionGate permission="option-set.manage">{comparisons.pager}</PermissionGate> : comparisons.pager}
+    </section>}
   </>;
   const phrases = <Card className="glass ai-finder-samples" title={<h3 className="ui-card-heading">找号话术样本<HelpHint label="找号话术样本">
     先去除客户身份和联系方式，再填写原话和正确条件。选择「训练集」后保存即生效，不改变模型参数。

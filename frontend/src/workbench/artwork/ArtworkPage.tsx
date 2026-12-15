@@ -1,3 +1,4 @@
+import { H5Pagination } from "@h5/shared/ui/H5Pagination";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { PictureOutlined, FileTextOutlined, BookOutlined, AppstoreOutlined, CloudOutlined, DesktopOutlined } from "@ant-design/icons";
@@ -105,6 +106,7 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
   const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * 24}`, refresh + retry, true);
   const change = (value: string, index = 1) => navigate(pathname + "?" + new URLSearchParams({ status: value, page: String(index) }));
   const mobile = useH5Viewport();
+  const Pager = mobile ? H5Pagination : Pagination;
   const filter = <Select className="ui-toolbar-select" aria-label="状态筛选" value={status} onChange={value => change(value)} options={[
       { value: "", label: "全部" }, { value: "PENDING", label: learning ? "待学习" : "等待中" },
       { value: "RUNNING", label: learning ? "学习中" : "处理中" }, { value: "SUCCEEDED", label: learning ? "已学习" : "已完成" },
@@ -129,7 +131,7 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
         <strong>{jobLabel(item)}</strong>
         <small>{item.created_by} · {item.created_at.slice(0,16).replace("T"," ")}</small>
       </Link>)}</div>
-      <Pagination hideOnSinglePage={!mobile} current={page} total={data.total} pageSize={24} showSizeChanger={false} onChange={value => change(status, value)} />
+      <Pager hideOnSinglePage={!mobile} current={page} total={data.total} pageSize={24} showSizeChanger={false} onChange={value => change(status, value)} />
     </>}
   </>;
 }

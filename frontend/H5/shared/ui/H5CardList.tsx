@@ -1,5 +1,5 @@
 import { RightOutlined } from "@ant-design/icons";
-import { Pagination } from "antd";
+import { H5Pagination } from "./H5Pagination";
 import type { ReactNode } from "react";
 import { H5ListSkeleton } from "./H5ListSkeleton";
 import { DataState } from "@/shared/ui/DataState";
@@ -34,8 +34,8 @@ export function H5CardList<T>({ rows, loading, page, pageSize, total, onPageChan
           errorText={errorText} onRetry={onReload} emptyText={rows.length ? null : emptyText} />
       </section>
     </H5PullToRefresh>
-    {!errorText && total > 0 && <Pagination size="small" className="h5-card-list__paging" current={page}
-      pageSize={pageSize} total={total} showSizeChanger showLessItems disabled={loading} onChange={onPageChange} />}
+    {!errorText && total > 0 && <H5Pagination aria-label={label ? label + "分页" : "列表分页"} current={page}
+      pageSize={pageSize} total={total} showSizeChanger disabled={loading} onChange={onPageChange} />}
   </>;
 }
 

@@ -17,6 +17,7 @@ import { appMessage } from "@/shared/ui/appFeedback";
 import { DataTable } from "@/shared/ui/DataTable";
 import { H5DetailContent } from "@h5/shared/ui/H5DetailPage";
 import { H5CardList, H5CardButton } from "@h5/shared/ui/H5CardList";
+import { H5PageSteps } from "@h5/shared/ui/H5Pagination";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import type { ColumnsType } from "antd/es/table";
 
@@ -545,6 +546,27 @@ describe("手机详情内容", () => {
 });
 
 describe("手机台账卡片", () => {
+  it("手机未知总数时只显示当前页，首尾页和加载中限制翻页", async () => {
+    const change = vi.fn();
+    const steps = (current: number, hasNext: boolean, disabled = false) =>
+      <H5PageSteps current={current} hasNext={hasNext} disabled={disabled} onChange={change} />;
+    const { rerender } = render(steps(1, true));
+    const prev = screen.getByRole("button", { name: "上一页" });
+    const next = screen.getByRole("button", { name: "下一页" });
+    expect(prev).toBeDisabled();
+    await ui.click(next);
+    expect(change).toHaveBeenCalledWith(2);
+    rerender(steps(2, true, true));
+    expect(prev).toBeDisabled();
+    expect(next).toBeDisabled();
+    rerender(steps(2, false));
+    expect(screen.getByText("第 2 页")).toBeVisible();
+    expect(screen.queryByText(/共.*条/)).toBeNull();
+    expect(next).toBeDisabled();
+    await ui.click(prev);
+    expect(change).toHaveBeenLastCalledWith(1);
+  });
+
   it("加载、失败和空状态互斥，无重试入口时不显示按钮", () => {
     const list = (loading: boolean, errorText?: string) => (
       <H5CardList rows={[]} loading={loading} errorText={errorText} emptyText="暂无记录"
@@ -563,6 +585,32 @@ describe("手机台账卡片", () => {
     rerender(list(false));
     expect(screen.getByRole("status")).toHaveTextContent("暂无记录");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("手机卡片与表格显示完整总数，翻页传递当前每页条数，刷新时禁止重复翻页", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    const change = vi.fn();
+    const paging = { page: 1, pageSize: 20, total: 1234, onPageChange: change };
+    const cards = (loading: boolean) => <H5CardList {...paging} rows={["HS0012"]} loading={loading} emptyText="无记录">
+      {id => <span key={id}>{id}</span>}
+    </H5CardList>;
+    const { container, rerender } = render(cards(false));
+    const next = () => container.querySelector<HTMLButtonElement>(".ant-pagination-next button")!;
+    expect(screen.getByText("共 1234 条")).toBeVisible();
+    await ui.click(next());
+    expect(change).toHaveBeenCalledWith(2, 20);
+    rerender(cards(true));
+    expect(next()).toBeDisabled();
+    rerender(<DataTable {...paging} controlledPaging columns={tableColumns} rows={tableRows} />);
+    expect(screen.getByText("共 1234 条")).toBeVisible();
+    await ui.click(next());
+    expect(change).toHaveBeenCalledTimes(2);
+    expect(change).toHaveBeenLastCalledWith(2, 20);
+    rerender(<DataTable {...paging} columns={tableColumns} rows={tableRows} pagination={false} />);
+    expect(container.querySelector(".ant-pagination")).toBeNull();
   });
 
   it("刷新时保留旧卡片并暂停打开，加载失败仅提供重试", async () => {

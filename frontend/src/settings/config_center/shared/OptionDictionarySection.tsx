@@ -1,3 +1,4 @@
+import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useSession } from "@/shared/state/session";
@@ -113,8 +114,10 @@ export function OptionDictionarySection({ code, title, description, linkedField,
   const { triggerId } = useInlineEditorFocus(mobile,
     editorOpen ? (editingValue === null ? "create" : `edit-${editingValue}`) : null, saving || loading, editorRef);
   const { arrange } = useListViewColumns("OPTION_DICTIONARY", !mobile);
+  const canMove = !renameOnly || allowReorder;
+  const canDelete = !renameOnly && allowDelete;
   const columns: ColumnsType<OptionItem> = [
-    { title: "名称", dataIndex: "label", width: 160 },
+    { title: "名称", dataIndex: "label", width: mobile ? 160 : undefined },
     { title: "排序", key: "sort_order", render: (_value, _row, index) => index + 1, width: 80 },
     ...(allowDefault ? [{ title: "默认", key: "default", width: 80, render: (_value: unknown, row: OptionItem) =>
       <Checkbox checked={Boolean(row.is_default)} disabled={!canEdit || row.disabled} aria-label={`${row.label}设为默认`}
@@ -123,8 +126,8 @@ export function OptionDictionarySection({ code, title, description, linkedField,
         })))} /> }] : []),
     ...(allowDisable ? [{ title: "状态", key: "status", width: 100, render: (_value: unknown, row: OptionItem) =>
       <StatusTag status={row.disabled ? "DISABLED" : "ACTIVE"} label={row.disabled ? "停用" : "启用"} /> }] : []),
-    { title: "操作", key: "actions", render: (_value, row) => <PermissionGate permission={permission}><Space size={4}>
-      {(!renameOnly || allowReorder) && <>
+    { title: "操作", key: "actions", width: mobile ? undefined : actionGroupWidth([canMove && 44, canMove && 44, 44, allowDisable && 44, canDelete && 44]), render: (_value, row) => <PermissionGate permission={permission}><Space size={4}>
+      {canMove && <>
         <PermissionButton permission={permission} size="small" disabled={!canEdit || rows[0]?.value === row.value} onClick={() => void move(row.value, -1)}>上移</PermissionButton>
         <PermissionButton permission={permission} size="small" disabled={!canEdit || rows[rows.length - 1]?.value === row.value} onClick={() => void move(row.value, 1)}>下移</PermissionButton>
       </>}
@@ -142,7 +145,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
           title={`停用${title}「${row.label}」`} description={`停用后不能用于新选择；原有记录保留。${row.is_default ? "该选项的默认状态也会取消。" : ""}`}
           okText="确认停用" onConfirm={() => updateOptions(rows.map((item) => item.value === row.value
             ? { ...item, disabled: true, ...(item.is_default ? { is_default: false } : {}) } : item))}>停用</ConfirmButton>)}
-      {!renameOnly && allowDelete && <>
+      {canDelete && <>
         <ConfirmButton
           permission={permission}
           size="small"

@@ -1,3 +1,4 @@
+import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { ArrowDownOutlined, ArrowUpOutlined, InboxOutlined, LinkOutlined, ProductOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -83,7 +84,7 @@ export function OrderTypesPanel() {
   const columns: ColumnsType<OrderType> = [
     { title: "排序", key: "sort_order", width: 70,
       render: (_value, _row, index) => mobile ? index + 1 : String(index + 1).padStart(2, "0") },
-    { title: "名称", dataIndex: "name", width: 160,
+    { title: "名称", dataIndex: "name", width: mobile ? 160 : undefined,
       render: (name: string, row) => {
         if (mobile) return name;
         const Icon = row.code === "HS" ? InboxOutlined : row.code === "DG" ? LinkOutlined : ProductOutlined;
@@ -106,9 +107,9 @@ export function OrderTypesPanel() {
         <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "启用" : "停用"} />
       ),
     },
-    ...(!mobile && can("order-type.manage") ? [{ title: "调整顺序", key: "move",
+    ...(!mobile && can("order-type.manage") ? [{ title: "调整顺序", key: "move", width: actionGroupWidth([36, 36], { gap: 4 }),
       render: (_: unknown, row: OrderType) => <Space className="order-type-move" size={4}>{moveButtons(row)}</Space> }] : []),
-    { title: "操作", key: "actions", render: (_v, row) => <PermissionGate permission="order-type.manage"><Space size={2}>
+    { title: "操作", key: "actions", width: mobile ? undefined : actionGroupWidth([44, 44]), render: (_v, row) => <PermissionGate permission="order-type.manage"><Space size={2}>
         {mobile && moveButtons(row)}
         <PermissionButton permission="order-type.manage" size="small" disabled={reorderAction.pending} onClick={() => { editAction.clearError(); setEditTarget(row); editForm.setFieldsValue(row); }}>编辑</PermissionButton>
         <ConfirmButton

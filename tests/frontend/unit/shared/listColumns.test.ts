@@ -2,7 +2,7 @@
 /** applyColumnConfig：按列表列配置过滤 + 排序的纯函数。
  *  口径：无配置原样返回；未知列视为可见并排末尾；隐藏列剔除。 */
 import { describe, expect, it } from "vitest";
-import { actionColumnWidth } from "@/shared/lib/actionColumnWidth";
+import { actionColumnWidth, actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { applyColumnConfig, columnKey, formatCustomValue, readCustomValue } from "@/shared/lib/listColumns";
 import type { ListScopeConfig } from "@/shared/api/types/forms";
 
@@ -16,6 +16,9 @@ const config: ListScopeConfig = {
 };
 
 it("操作列按最宽按钮组合预留空间，后台列宽、固定和隐藏设置优先", () => {
+  expect(actionGroupWidth([44])).toBe(80);
+  expect(actionGroupWidth([44, 44, 44, 44, false])).toBe(236);
+  expect(actionGroupWidth([36, 36], { gap: 4 })).toBe(112);
   const width = actionColumnWidth([false, true], extra => [extra && 58, 44, 44, 72]);
   expect(width).toBe(278);
   expect(actionColumnWidth([false], extra => [extra && 58, 44, 44, 72])).toBe(212);

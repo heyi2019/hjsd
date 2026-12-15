@@ -1,3 +1,4 @@
+import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -162,7 +163,7 @@ export function PoolsPanel() {
   const { triggerId } = useInlineEditorFocus(mobile, creatingOpen ? "create" : null,
     loading || writePending || creating, createRegion);
   const columns: ColumnsType<Pool> = [
-    { title: "名称", dataIndex: "name", width: 160 },
+    { title: "名称", dataIndex: "name", width: mobile ? 160 : undefined },
     { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
     { title: "类型", dataIndex: "pool_type", width: 120, render: (v: string) => configurableLabel("POOL_TYPE", v, POOL_TYPE_LABEL) },
     { title: "默认", dataIndex: "is_default", width: 70, render: (value: boolean | undefined, row) => (
@@ -170,7 +171,7 @@ export function PoolsPanel() {
         onChange={(event) => void setPoolDefault(row, event.target.checked)} />
     ) },
     { title: "状态", dataIndex: "status", width: 90, render: (v: string) => <StatusTag status={v} label={POOL_STATUS_LABEL[v]} optionSet="POOL_STATUS" /> },
-    { title: "操作", key: "actions", render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" aria-label={`上移${row.name}`} disabled={loading || writePending || rows[0]?.id === row.id} onClick={() => void movePool(row, -1)}>上移</PermissionButton><PermissionButton permission="pool.manage" size="small" aria-label={`下移${row.name}`} disabled={loading || writePending || rows[rows.length - 1]?.id === row.id} onClick={() => void movePool(row, 1)}>下移</PermissionButton><PermissionButton permission="pool.manage" size="small" disabled={loading || writePending} onClick={() => { setEditError(null); setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
+    { title: "操作", key: "actions", width: mobile ? undefined : actionGroupWidth([44, 44, 44, 44, 44]), render: (_v, row) => <Space size={2}><PermissionButton permission="pool.manage" size="small" aria-label={`上移${row.name}`} disabled={loading || writePending || rows[0]?.id === row.id} onClick={() => void movePool(row, -1)}>上移</PermissionButton><PermissionButton permission="pool.manage" size="small" aria-label={`下移${row.name}`} disabled={loading || writePending || rows[rows.length - 1]?.id === row.id} onClick={() => void movePool(row, 1)}>下移</PermissionButton><PermissionButton permission="pool.manage" size="small" disabled={loading || writePending} onClick={() => { setEditError(null); setEditing(row); editForm.setFieldsValue(row); }}>{"编辑"}</PermissionButton><ConfirmButton
               permission="pool.manage"
               size="small"
               disabled={loading || writePending}

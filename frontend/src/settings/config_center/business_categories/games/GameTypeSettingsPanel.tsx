@@ -1,3 +1,4 @@
+import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -133,7 +134,7 @@ export function GameTypeSettingsPanel() {
     { title: "名称", dataIndex: "name", width: 180, render: (name: string, _row, index) =>
       <span className="party-name"><span className="game-avatar" aria-hidden data-tone={index % 4}>{Array.from(name || "游")[0]}</span><strong>{name}</strong></span> },
     { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
-    { title: "渠道／区服", key: "channel_regions", width: 150, render: (_value, row) => row.channel_regions?.length ? row.channel_regions.map((item) => item.label).join("、") : "未配置" },
+    { title: "渠道／区服", key: "channel_regions", width: mobile ? 150 : undefined, render: (_value, row) => row.channel_regions?.length ? row.channel_regions.map((item) => item.label).join("、") : "未配置" },
     {
       title: "默认",
       dataIndex: "is_default",
@@ -155,7 +156,7 @@ export function GameTypeSettingsPanel() {
     },
     {
       title: "操作",
-      key: "actions",
+      key: "actions", width: mobile ? undefined : actionGroupWidth([58, 44, 44, 44, 44, 44]),
       render: (_value, row) => (
         <PermissionGate permission="order-type.manage">
           <Space size={2}>

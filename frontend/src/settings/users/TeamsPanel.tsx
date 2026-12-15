@@ -1,3 +1,4 @@
+import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useOrganizationCreateEditor } from "./useOrganizationCreateEditor";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useSession } from "@/shared/state/session";
@@ -47,7 +48,7 @@ export function TeamsPanel() {
     { title: "团队名称", dataIndex: "name" },
     { title: "说明", dataIndex: "description" },
     { title: "状态", dataIndex: "is_active", render: (value: boolean) => <StatusTag status={value ? "ACTIVE" : "DISABLED"} label={value ? "启用" : "停用"} /> },
-    { title: "操作", key: "actions", render: (_: unknown, team: Team) => <ConfirmButton
+    { title: "操作", key: "actions", width: mobile ? undefined : actionGroupWidth([44]), render: (_: unknown, team: Team) => <ConfirmButton
           permission="user.manage"
           size="small"
           disabled={loading || Boolean(error)}

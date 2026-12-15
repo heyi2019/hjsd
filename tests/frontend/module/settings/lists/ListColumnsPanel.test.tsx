@@ -412,6 +412,8 @@ describe("ListColumnsPanel", () => {
   it("新增列：选字段后确认，回填自定义列并标注「自定义」", async () => {
     renderLight(<ListColumnsPanel />);
     await waitFor(() => expect(screen.getByText("订单号")).toBeInTheDocument());
+    const actionColumn = () => screen.getByTestId("list-columns-detail").querySelector("colgroup col:last-child");
+    expect(actionColumn()).toHaveStyle({ width: "184px" });
 
     await userEvent.click(screen.getByRole("button", { name: "新增列" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "自定义列来源字段" }));
@@ -423,6 +425,7 @@ describe("ListColumnsPanel", () => {
     );
     await waitFor(() => expect(screen.getByText("VIP 标签")).toBeInTheDocument());
     expect(screen.getAllByText("自定义").length).toBeGreaterThan(0);
+    expect(actionColumn()).toHaveStyle({ width: "316px" });
   });
 
   it("新增列提交期间锁定字段和列名", async () => {

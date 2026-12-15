@@ -1,3 +1,4 @@
+import { actionColumnWidth } from "@/shared/lib/actionColumnWidth";
 /** 列表字段配置（设置页）：决定各列表**显示哪些列**、**列的先后顺序**与**固定列**，
  *  并可**新增自定义列**（绑定表单自定义字段，值从行数据扩展字段取）。
  *
@@ -117,7 +118,7 @@ export function ListColumnsPanel() {
     {
       title: "操作",
       key: "actions",
-      width: 280,
+      width: mobile ? 280 : actionColumnWidth(rows, row => row.custom ? [44, 44, 44, 72, 44] : [44, 44, 44]),
       render: (_v, row) => {
         const index = rows.findIndex((item) => item.key === row.key);
         return (

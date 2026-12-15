@@ -1,3 +1,4 @@
+import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRef } from "react";
@@ -28,7 +29,8 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
   } = controller;
 
   const region = useRef<HTMLDivElement>(null);
-  const { triggerId } = useInlineEditorFocus(useH5Viewport(),
+  const mobile = useH5Viewport();
+  const { triggerId } = useInlineEditorFocus(mobile,
     addingSection ? "create" : editingSectionValue ? `edit-${editingSectionValue}` : null, sectionSaving || !sectionReady, region);
   return (
       <Card className="glass order-form-section-management" title={<h3 className="ui-card-heading">已配置板块</h3>} extra={
@@ -47,7 +49,7 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
                 dataIndex: "label",
                 render: (value: string) => value,
               },
-              { title: "字段数量", dataIndex: "count", render: (value: number) => `${value} 个字段`, width: 110 },
+              { title: "字段数量", dataIndex: "count", render: (value: number) => `${value} 个字段`, width: mobile ? 110 : 94 },
               { title: "排序", render: (_value, row) => layoutEnabled ? row.layout?.position ?? "原位" : row.index + 1, width: 72 },
               ...(layoutEnabled ? [{ title: "补充字段布局", key: "layout", width: 140,
                 render: (_value: unknown, row: SectionManagementRow) =>
@@ -55,7 +57,7 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
               }] : []),
               {
                 title: "操作",
-                key: "actions",
+                key: "actions", width: mobile ? undefined : actionGroupWidth([44, 72]),
                 render: (_value, row) => (
                   <PermissionGate permission="field-definition.manage">
                     <Space size={2}>

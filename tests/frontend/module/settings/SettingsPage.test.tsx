@@ -72,6 +72,13 @@ it("手机设置可查看版本记录并返回", async () => {
   try {
     renderLight(<MemoryRouter initialEntries={["/settings"]}><SettingsPage /></MemoryRouter>, { user: "employee" });
     await ui.click(screen.getByRole("link", { name: "版本记录" }));
+    const records = document.querySelectorAll(".version-history__list [aria-expanded]");
+    expect(records.length).toBeGreaterThan(0);
+    records.forEach(record => expect(record).toHaveAttribute("aria-expanded", "false"));
+    await ui.click(records[0]);
+    expect(records[0]).toHaveAttribute("aria-expanded", "true");
+    await ui.click(records[0]);
+    expect(records[0]).toHaveAttribute("aria-expanded", "false");
     const current = screen.getByRole("region", { name: "当前版本" });
     expect(current).toHaveTextContent(`V${projectVersion.trim()}`);
     expect(current).toHaveTextContent(`V${h5Version.trim()}`);

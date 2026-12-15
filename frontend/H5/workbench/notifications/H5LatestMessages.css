@@ -125,17 +125,16 @@
   min-height: 44px;
 }
 
-.h5-latest-messages > header button {
+:root[data-h5-period] .h5-latest-messages > header .h5-detail-trigger {
   display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
+  width: auto;
+  min-height: 44px;
+  gap: var(--space-2);
   margin-inline-start: auto;
+  padding: 0;
   font-size: var(--fs-14);
   color: var(--color-primary);
-}
-
-.h5-latest-messages > header button .anticon {
-  font-size: var(--fs-caption-1);
+  &::after { margin-inline: 0 var(--space-half); }
 }
 
 .h5-latest-messages > :is(header, section) > button:focus-visible {

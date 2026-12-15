@@ -64,25 +64,11 @@
   background: var(--brand-soft);
 }
 
-.h5-workbench .workbench-overview .workbench-disclosure > summary {
-  display: flex;
-  align-items: center;
+.h5-workbench .workbench-overview .workbench-disclosure > .h5-detail-trigger {
   justify-content: center;
   gap: var(--space-2);
   font-size: var(--fs-14);
-  list-style: none;
-}
-.h5-workbench .workbench-disclosure > summary::-webkit-details-marker { display: none; }
-.h5-workbench .workbench-overview summary::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border: solid currentColor;
-  border-width: 0 var(--border-w-1-5) var(--border-w-1-5) 0;
-  transform: translateY(-2px) rotate(45deg);
-}
-.h5-workbench .workbench-overview details[open] > summary::after {
-  transform: translateY(2px) rotate(225deg);
+  &::after { margin-inline: 0; }
 }
 
 /* 仅个人订单、收益用底部插画。文字优先占宽，余下空间不足时缩小插画。 */

@@ -1,3 +1,4 @@
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import "./UserCenterPage.css";
 import { Button, Card, Form, Input } from "antd";
 import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
@@ -44,10 +45,9 @@ function AccountInfo({ standalone }: { standalone: boolean }) {
         </div>}
       </dl>
       {standalone ? (
-        <details className="user-center__permission-details">
-          <summary className="h5-detail-trigger">权限范围<span>{permissions.length} 项权限</span></summary>
+        <H5Disclosure className="user-center__permission-details" summary={<>权限范围<span>{permissions.length} 项权限</span></>}>
           {permissionList}
-        </details>
+        </H5Disclosure>
       ) : permissionList}
     </Card>
   );

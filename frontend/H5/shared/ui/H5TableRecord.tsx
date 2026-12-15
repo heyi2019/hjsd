@@ -2,6 +2,7 @@ import type { ColumnType, ColumnsType } from "antd/es/table";
 import { isValidElement, useState, type ReactNode } from "react";
 import { columnKey } from "@/shared/lib/listColumns";
 import "./H5TableRecord.css";
+import { H5DisclosureButton } from "./H5Disclosure";
 
 export function fieldsOf<T>(columns: ColumnsType<T>): ColumnType<T>[] {
   return columns.flatMap((column) => {
@@ -47,8 +48,9 @@ function H5TableRecord<T>({ primary, actions, details, renderDetails, row, index
   renderDetails?: (row: T) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const toggleLabel = renderDetails ? (open ? "收起详情" : "展开详情") : (open ? "收起字段" : "更多字段");
-  const toggle = (details.length > 0 || renderDetails) && <button type="button" className="h5-record__toggle" aria-label={toggleLabel} aria-expanded={open} onClick={() => setOpen(!open)} />;
+  const toggle = (details.length > 0 || renderDetails) && <H5DisclosureButton
+    className="h5-record__toggle" expanded={open} onClick={() => setOpen(!open)}
+    label={renderDetails ? undefined : (open ? "收起字段" : "更多字段")} />;
   return <div className={`h5-record${actions.length ? " h5-record--secondary-actions" : ""}`} onClick={(event) => {
     // 行点击可能展开合约或分润明细。卡片内控件只执行自身的操作。
     if (event.target instanceof Element && event.target.closest("button, a, input, label, select, [role=button], [role=switch]")) event.stopPropagation();

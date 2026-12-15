@@ -160,6 +160,7 @@ it("获客纠正与评测分别筛选，共用最新样本且保留各页签搜�
 
 it("样图与描述学习库在页签内展示并按各自列表偏好请求分页", async () => {
   const get = vi.spyOn(api, "get").mockImplementation(async path => {
+    if (path === "/artwork/jobs/18") return { data: { result: { techniques: ["保持人物居中"] } } };
     if (path.startsWith("/artwork/samples")) return { data: { total: 1, items: [
       { id: 18, created_at: "2026-12-10T08:00", created_by: "甲", status: "SUCCEEDED", kind: "LEARN" },
     ] } };
@@ -170,7 +171,14 @@ it("样图与描述学习库在页签内展示并按各自列表偏好请求分�
   });
   const view = render(<MemoryRouter><AiTrainingPanel feature="artwork" /></MemoryRouter>);
   fireEvent.click(screen.getByRole("tab", { name: "样图学习库" }));
-  await screen.findByText("布局与裁剪技巧");
+  const techniques = await screen.findByText("布局与裁剪技巧");
+  expect(techniques).toHaveClass("h5-detail-trigger");
+  expect(techniques.closest("details")).not.toHaveAttribute("open");
+  expect(get.mock.calls.some(([path]) => path === "/artwork/jobs/18")).toBe(false);
+  fireEvent.click(techniques);
+  expect(await screen.findByText("保持人物居中")).toBeVisible();
+  fireEvent.click(techniques);
+  await waitFor(() => expect(screen.queryByText("保持人物居中")).toBeNull());
   expect(get).toHaveBeenCalledWith("/artwork/samples?status=&offset=0&limit=20", expect.anything());
   view.rerender(<MemoryRouter><AiTrainingPanel feature="description" /></MemoryRouter>);
   fireEvent.click(screen.getByRole("tab", { name: "描述学习库" }));

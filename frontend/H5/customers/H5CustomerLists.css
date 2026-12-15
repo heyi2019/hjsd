@@ -18,6 +18,8 @@
 .h5-customers .h5-record { position: relative; padding: 0; }
 .h5-customers .h5-record > dl:first-child {
   display: grid;
+  position: relative;
+  min-height: 46px;
   grid-template-columns: auto minmax(0, 1fr) auto 30px;
   align-items: baseline;
   gap: 2px var(--space-1);
@@ -38,13 +40,8 @@
 .h5-customers .h5-record > dl:first-child > :is([data-field-key="created_at"],[data-field-key="budget"],[data-field-key="type"],[data-field-key="list_profit"]) :is(dt,dd) { display: inline; font-size: var(--fs-14); line-height: 1.5; margin-inline-end: 2px; }
 .h5-customers .h5-record > dl:first-child > :is([data-field-key="customer_no"],[data-field-key="counterparty_no"],[data-field-key="lead_no"]) { grid-column: 1; grid-row: 2; font-size: var(--fs-14); line-height: 1.5; }
 .h5-customers .h5-record > dl:first-child > .h5-record__actions { grid-column: 4; grid-row: 1; font: var(--font-caption-2); text-align: end; }
-.h5-customers .h5-record > dl:first-child > .h5-record__actions:has(details[open]) { grid-column: 1 / -1; grid-row: 3; text-align: start; }
 .h5-customers .h5-record .ant-tag { margin-inline-end: 0; }
-.h5-customers .h5-record > dl:first-child { position: relative; min-height: 46px; }
-.h5-customers .customer-record-actions > summary { display: inline-flex; white-space: nowrap; align-items: center; width: fit-content; cursor: pointer; color: var(--color-primary-text); min-height: 28px; align-content: center; }
-.h5-customers .h5-record__toggle { position: absolute; inset: 28px 0 auto auto; width: 30px; min-height: 24px; font-size: 0; }
-
-.h5-customers .customer-record-actions summary::-webkit-details-marker { display: none; }
+.h5-customers .h5-record__toggle { inset-block-start: 28px; width: 30px; min-height: 24px; }
 
 @media (max-width: 360px) {
   .h5-customers .h5-record > dl:first-child > :is([data-field-key="created_at"], [data-field-key="budget"]) {
@@ -52,8 +49,5 @@
     grid-row: 3;
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-  .h5-customers .h5-record > dl:first-child > .h5-record__actions:has(details[open]) {
-    grid-row: 4;
   }
 }

@@ -1,3 +1,4 @@
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { ContainerOutlined, DatabaseOutlined, TeamOutlined, FileTextOutlined } from "@ant-design/icons";
 import type { ComponentProps } from "react";
 import { defaultLayout, orderedMetrics, type WorkbenchLayout } from "../preferences/workbenchLayout";
@@ -102,10 +103,9 @@ export function BusinessOverview({
     <section aria-label="我的业务总览" aria-busy={loading} className="ui-stack">
       {!visible.length ? <span className="muted">已隐藏全部指标，可在“自定义工作台”中恢复。</span> : <StatRow className="ui-stat-row--overview" items={visible.slice(0, mobile ? 2 : 4)} />}
       {!mobile && visible.length > 4 && <StatRow className="workbench-secondary" items={visible.slice(4)} />}
-      {mobile && visible.length > 2 && <details className="workbench-disclosure">
-        <summary>查看业务总览</summary>
+      {mobile && visible.length > 2 && <H5Disclosure className="workbench-disclosure" summary="查看业务总览">
         <StatRow className="ui-stat-row--overview" items={visible.slice(2)} />
-      </details>}
+      </H5Disclosure>}
     </section>
   );
 }

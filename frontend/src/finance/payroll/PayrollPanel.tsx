@@ -1,3 +1,4 @@
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useSession } from "@/shared/state/session";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -300,12 +301,11 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {!choosingEmployee && employeeNotice}
     {!action && <InlineError error={write.error} />}
     {unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={
-      <details>
-        <summary className="h5-detail-trigger">查看 {unknownOrders.length} 笔待处理订单</summary>
+      <H5Disclosure summary={<>查看 {unknownOrders.length} 笔待处理订单</>}>
         <Space wrap className={mobile ? "h5-detail-panel" : undefined}>
           {unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}
         </Space>
-      </details>
+      </H5Disclosure>
     } />}
     {summary && !loading && !error && !mobile && <StatRow illustrations={[["wallet", "blue"], ["coins", "green"], ["clock", "orange"]]} items={[
       { label: "应发", amount: summary.payable },

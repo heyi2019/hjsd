@@ -11,6 +11,7 @@ import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import { h5RecordColumns, isActionColumn } from "@h5/shared/ui/H5TableRecord";
 
 const TableLoadingContext = createContext<"default" | "headers" | "preparing">("default");
@@ -177,8 +178,8 @@ export function DataTable<T>(props: {
           expandable={recordLayout && props.expandable ? {
             columnWidth: 36,
             ...props.expandable,
-            ...(rightExpand ? { expandIcon: ({ expanded, record, onExpand, expandable }) => expandable ? <button
-              type="button" className="h5-row-expand" aria-label={expanded ? "收起详情" : "展开详情"} aria-expanded={expanded}
+            ...(rightExpand ? { expandIcon: ({ expanded, record, onExpand, expandable }) => expandable ? <H5DisclosureButton
+              className="h5-row-expand" expanded={expanded}
               onClick={(event) => { event.stopPropagation(); onExpand(record, event); }} /> : null } : {}),
           } : props.expandable}
           rowSelection={recordLayout && props.rowSelection ? { columnWidth: 36, ...props.rowSelection } : props.rowSelection}

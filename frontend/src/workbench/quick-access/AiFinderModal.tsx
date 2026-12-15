@@ -1,3 +1,4 @@
+import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { FileSearchOutlined } from "@ant-design/icons";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
@@ -226,14 +227,13 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
                           <Typography.Paragraph type="secondary" ellipsis={{ rows: 2 }} className="ai-finder__desc">
                             {item.sub_title}
                           </Typography.Paragraph>
-                          <button
-                            type="button"
-                            className={mobile ? "h5-detail-trigger" : "ai-finder__expand"}
-                            aria-expanded={expanded}
+                          <H5DisclosureButton
+                            className={mobile ? undefined : "ai-finder__expand"}
+                            expanded={expanded}
                             onClick={() => setExpandedId(expanded ? null : item.id)}
                           >
                             {expanded ? "收起详情" : "查看详情（不用跳站）"}
-                          </button>
+                          </H5DisclosureButton>
                         </div>
                       </div>
                       {expanded && <AiFinderDetail onVerified={onVerified} item={originals.get(item.id)!} fullscreen={fullscreen} mobile={mobile} />}

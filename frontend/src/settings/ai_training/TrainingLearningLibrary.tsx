@@ -1,3 +1,4 @@
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { Card, Empty, Skeleton, Space, Typography } from "antd";
 import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
@@ -22,10 +23,9 @@ function LearningImage({ item }: { item: Library["items"][number] }) {
     {item.preview_id && <AssetImage id={item.preview_id} preview />}
     <strong>#{item.id} · {jobLabel(item)}</strong>
     <Typography.Text type="secondary">{item.created_by} · {item.created_at.slice(0, 16).replace("T", " ")}</Typography.Text>
-    {item.status === "SUCCEEDED" && <details onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary>布局与裁剪技巧</summary>
+    {item.status === "SUCCEEDED" && <H5Disclosure summary="布局与裁剪技巧" onOpenChange={setOpen}>
       {open && <Techniques id={item.id} />}
-    </details>}
+    </H5Disclosure>}
   </article>;
 }
 

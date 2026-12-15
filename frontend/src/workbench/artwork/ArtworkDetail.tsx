@@ -1,4 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { PermissionButton } from "@/shared/ui";
 import { useState } from "react";
@@ -101,10 +102,9 @@ function Actions({ job, reload, runtime }: { job: Detail; runtime?: Runtime; rel
       {job.result.training_id && <Link to={base + "describe/samples"}>使用描述样本 #{job.result.training_id}</Link>}
       {job.result.training_sample_id && <span>使用描述专项样本 #{job.result.training_sample_id}（版本 {job.result.training_sample_version}）</span>}
       <AccountDescription job={job} reload={reload} />
-      {job.result.description && <details>
-        <summary>加入描述学习库</summary>
+      {job.result.description && <H5Disclosure summary="加入描述学习库">
         <TrainingPair key={job.revision} source={extracted ?? (fromText ? job.instructions : "")} finalText={job.result.description} />
-      </details>}
+      </H5Disclosure>}
       <Space wrap>{job.versions.map((id, i) => <Link key={id} to={works + id + search}>{job.id === id ? "当前 · " : ""}版本 {i + 1}</Link>)}</Space>
       {job.output_id && <><AssetImage id={job.output_id} />
       <Space wrap><PermissionButton permission="artwork.use" type="primary" loading={action.pending} onClick={download}>下载原图</PermissionButton>
@@ -112,11 +112,10 @@ function Actions({ job, reload, runtime }: { job: Detail; runtime?: Runtime; rel
       <AiFeedback feature="artwork" gameId={job.game_id ?? undefined}
         input={job.instructions || "根据账号截图制作展示图"} output={artworkPlan(job.result)} />
       </>}
-      {(fromText || extracted) && <details>
-        <summary>{extracted ? "核对图片提取的原文，补充资料" : "查看原文或重新整理"}</summary>
+      {(fromText || extracted) && <H5Disclosure summary={extracted ? "核对图片提取的原文，补充资料" : "查看原文或重新整理"}>
         {extracted && <p>来自第 {job.result.text_indices?.map(index => index + 1).join("、")} 张图。修改原文后可生成新版本，原图和旧描述会保留。</p>}
         <ListingText initialDetails={job.result.listing_details} runtime={runtime} original={extracted ?? job.instructions} sourceId={job.id} />
-      </details>}
+      </H5Disclosure>}
       {!fromText && <>
       {!mobile && <label className="art-field-heading" htmlFor="art-regenerate-instructions">
         <strong>{job.kind === "DESCRIBE" ? "描述要求" : "作图要求"}</strong><span>{instructions.length} / 1000</span>

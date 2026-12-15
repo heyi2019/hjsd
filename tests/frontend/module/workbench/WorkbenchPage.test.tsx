@@ -211,7 +211,10 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/business/ledger?allocation_order_id=22&notification_id=17&keyword=HS0002"));
     fireEvent.click(screen.getByText("查看业务总览"));
     expect(screen.getByText("在库账号")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "查看全部消息" }));
+    const toggleMessages = screen.getByRole("button", { name: "查看全部消息" });
+    expect(toggleMessages).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggleMessages);
+    expect(toggleMessages).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByRole("tab", { name: "售出消息" })).toBeVisible();
     expect(await screen.findByText("更早的消息")).toBeVisible();
     expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();

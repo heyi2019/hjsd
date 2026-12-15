@@ -25,6 +25,21 @@ beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: pageResponse([]) });
 });
 
+it("手机配置中心的导入模板设置默认收起，手动展开后可再次收起", async () => {
+  const base = window.matchMedia("");
+  const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...base, media: query, matches: query.includes("max-width: 640px") }));
+  try {
+    renderLight(<OrderImportPanel templateOnly />, { user: "admin" });
+    const trigger = screen.getByText("导入模板设置");
+    const details = trigger.closest("details");
+    expect(details).not.toHaveAttribute("open");
+    fireEvent.click(trigger);
+    expect(details).toHaveAttribute("open");
+    fireEvent.click(trigger);
+    expect(details).not.toHaveAttribute("open");
+  } finally { media.mockRestore(); }
+});
+
 it("导入模板在本地保存前拒绝保留列名、首尾空白和隐藏字符", async () => {
   renderLight(<OrderImportPanel templateOnly />, { user: "admin" });
   fireEvent.change(screen.getByLabelText("导入模板名称"), { target: { value: "无效列测试" } });

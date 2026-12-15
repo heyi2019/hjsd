@@ -1,3 +1,4 @@
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { Alert, Space } from "antd";
 import { useRef, useState } from "react";
 import { downloadBlob } from "@/shared/api/download";
@@ -93,12 +94,11 @@ export function ReminderConfigTools({ saved, apply }: {
     </>} />}
     {history && <section aria-label="修改历史">
       <strong>{history.length ? "最近修改记录（最多 20 条）" : "暂无修改记录"}</strong>
-      {history.map(row => <details key={row.id}>
-        <summary className="h5-detail-trigger"><span>{formatDateTimeMinute(row.occurred_at)} · {operatorDisplayName(row.actor_display_name)}</span></summary>
+      {history.map(row => <H5Disclosure key={row.id} summary={<span>{formatDateTimeMinute(row.occurred_at)} · {operatorDisplayName(row.actor_display_name)}</span>}>
         <div className="h5-detail-panel">
           <Changes changes={reminderChanges(snapshot(row.before), snapshot(row.after))} />
         </div>
-      </details>)}
+      </H5Disclosure>)}
     </section>}
   </div>;
 }

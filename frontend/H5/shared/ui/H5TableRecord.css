@@ -146,21 +146,6 @@
 .h5-record__actions > dd { margin: 0; }
 .h5-record__fields .ant-space { max-width: 100%; flex-wrap: wrap; }
 .h5-record__fields .ant-space-item { min-width: 0; max-width: 100%; }
-.h5-record__toggle {
-  display: inline-grid;
-  place-items: center;
-  position: absolute;
-  inset: 0 0 auto auto;
-  width: 36px;
-  height: 36px;
-  min-width: 28px;
-  min-height: 36px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-size: 0;
-  cursor: pointer;
-}
 
 /* 普通摘要和展开字段共用左右排版，已有专用摘要的页面保留原有网格。 */
 .h5-record > .h5-record__fields:not(:first-child),
@@ -218,82 +203,6 @@
     & > .h5-record__fields { grid-area: 2 / 1 / 3 / -1; }
     & > .h5-record__toggle { grid-area: 1 / 2; }
   }
-}
-
-.h5-row-expand {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 48px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.h5-record-collapse.ant-collapse > .ant-collapse-item > .ant-collapse-header {
-  flex-direction: row-reverse;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-1);
-  & .ant-collapse-header-text { min-width: 0; flex: 1; }
-}
-.h5-record-collapse .ant-collapse-header .ant-collapse-expand-icon {
-  justify-content: center;
-  flex: 0 0 36px;
-  min-height: 36px;
-  padding-inline: 0 !important;
-  & .ant-collapse-arrow { display: none; }
-}
-:root[data-h5-period] .h5-detail-trigger {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  width: 100%;
-  min-height: var(--ui-control-height);
-  padding: 0 var(--space-1);
-  border: 0;
-  background: transparent;
-  font: var(--font-caption);
-  text-align: start;
-  list-style: none;
-  cursor: pointer;
-  &:is(button) { color: var(--color-primary-text); }
-  &::-webkit-details-marker { display: none; }
-  &::after { flex: none; margin-inline: auto var(--space-1-half); }
-}
-:root[data-h5-period] .h5-detail-trigger::after,
-.h5-record-collapse .ant-collapse-expand-icon, .h5-record__toggle, .h5-row-expand {
-  color: color-mix(in srgb, var(--color-text-tertiary) 75%, var(--color-primary));
-}
-/* 展开箭头共用形状；按钮尺寸和展开行为由各页面控制。 */
-:root[data-h5-period] .h5-detail-trigger::after,
-.h5-record-collapse .ant-collapse-expand-icon::after,
-.h5-row-expand::after,
-.h5-record__toggle::after {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: translateY(-2px) rotate(45deg);
-}
-
-:root[data-h5-period] :is(details[open] > .h5-detail-trigger, .h5-detail-trigger[aria-expanded="true"])::after {
-  color: var(--color-primary);
-}
-:root[data-h5-period] :is(details[open] > .h5-detail-trigger, .h5-detail-trigger[aria-expanded="true"])::after,
-.h5-record-collapse [aria-expanded="true"] > .ant-collapse-expand-icon::after,
-.h5-row-expand[aria-expanded="true"]::after,
-.h5-record__toggle[aria-expanded="true"]::after {
-  transform: translateY(2px) rotate(225deg);
-}
-.h5-record-collapse [aria-expanded="true"] > .ant-collapse-expand-icon,
-.h5-record__toggle[aria-expanded="true"], .h5-row-expand[aria-expanded="true"] {
-  color: var(--color-primary);
-  background: var(--h5-accent-soft);
-  border-radius: var(--radius-sm);
 }
 
 .ui-editable-records .h5-record__fields > div:has(.ant-form-item) {

@@ -1,5 +1,6 @@
+import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
 import { DesktopOutlined, MobileOutlined } from "@ant-design/icons";
-import { Card, Collapse, Typography } from "antd";
+import { Card, Typography } from "antd";
 import { useEffect, useState } from "react";
 import projectVersion from "../../../../VERSION?raw";
 import h5Version from "@h5/VERSION?raw";
@@ -67,11 +68,8 @@ export function VersionHistoryPanel() {
       </Card>
       <Card className="glass" title={<h2 className="ui-card-heading">发布记录</h2>}>
         {awaitingConfirmation && <Typography.Text type="secondary">当前版本的发布记录尚未确认</Typography.Text>}
-        {records.length ? <Collapse
-          key={records[0].version}
-          className={mobile ? "version-history__list h5-record-collapse" : "version-history__list"}
-          ghost
-          defaultActiveKey={[records[0].version]}
+        {records.length ? <H5DisclosureGroup mobile={mobile} className="version-history__list"
+          ghost desktopOpenKey={records[0].version}
           items={records.map((record, index) => ({
             key: record.version,
             label: <div className="version-history__record-title">

@@ -1,3 +1,4 @@
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { BellOutlined, CheckCircleFilled, ReloadOutlined } from "@ant-design/icons";
 import { Alert, Modal, Segmented } from "antd";
 import { useState } from "react";
@@ -49,10 +50,10 @@ export function VersionUpdateDialog({ release, history, pending, error, onConfir
         <h3 aria-live="polite">{h5 ? "H5 本次更新" : "本次更新"}</h3>
         <ul>{updates.map((line, i) => <li key={i}>{line}</li>)}</ul>
         {expanded && showHistory && <section aria-label="历史版本">
-          {previous.map(row => <details key={row.version}>
-            <summary>{h5 ? "H5 " + row.h5Version + " · " : ""}{row.version}　{row.date}</summary>
+          {previous.map(row => <H5Disclosure key={row.version}
+            summary={<>{h5 ? "H5 " + row.h5Version + " · " : ""}{row.version}　{row.date}</>}>
             <ul>{releaseLines(row.highlights, h5).map((line, i) => <li key={i}>{line}</li>)}</ul>
-          </details>)}
+          </H5Disclosure>)}
         </section>}
       </> : <p>新版本已发布。刷新后将加载最新页面，并显示本次更新说明。</p>}
     </div>

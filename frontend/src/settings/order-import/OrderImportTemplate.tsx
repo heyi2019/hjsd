@@ -1,3 +1,4 @@
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { Input, Typography } from "antd";
 import { NamedTemplatePicker } from "../../shared/forms/NamedTemplatePicker";
 import type { OrderImportPreset } from "./useOrderImport";
@@ -34,8 +35,7 @@ export function OrderImportTemplate({ preset, apply, disabled, expanded }: {
         apply({ ...preset, mapping: { ...preset.mapping, [group]: next } });
       }} />
   );
-  return <details open={expanded}>
-    <summary>导入模板设置</summary>
+  return <H5Disclosure desktopOpen={expanded} summary="导入模板设置">
     <div className="ui-stack">
       <Typography.Text type="secondary">保存当前导入范围、已有订单处理方式及主表映射。仅新订单支持映射，默认值只填空白，修改后须重新预检。</Typography.Text>
       <NamedTemplatePicker kind="导入" value={preset} apply={apply} disabled={disabled} validate={validate} />
@@ -46,5 +46,5 @@ export function OrderImportTemplate({ preset, apply, disabled, expanded }: {
         </div>)}
       </div>}
     </div>
-  </details>;
+  </H5Disclosure>;
 }

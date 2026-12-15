@@ -1,4 +1,5 @@
-import { BellFilled, RightOutlined, UpOutlined } from "@ant-design/icons";
+import { BellFilled } from "@ant-design/icons";
+import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import type { ReactNode } from "react";
 import type { NotificationItem } from "@/shared/api/types/common";
 import { formatDateTimeMinute } from "@/shared/lib/format";
@@ -28,10 +29,9 @@ export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displa
   return <div className="h5-latest-messages">
     <header>
       <h3><BellFilled aria-hidden />{expanded ? inboxTitle : "最新消息"}</h3>
-      <button type="button" aria-expanded={expanded} aria-label={expanded ? "收起消息" : "查看全部消息"} onClick={onToggle}>
+      <H5DisclosureButton expanded={expanded} label={expanded ? "收起消息" : "查看全部消息"} onClick={onToggle}>
         {expanded ? "收起消息" : "全部消息"}
-        {expanded ? <UpOutlined aria-hidden /> : <RightOutlined aria-hidden />}
-      </button>
+      </H5DisclosureButton>
     </header>
     {expanded ? children : <section aria-label="最新消息">
       {items.slice(0, LATEST_PREVIEW_SIZE).map((item) => <button type="button" key={item.id} className="h5-latest-messages__row" onClick={() => onOpen(item)}>

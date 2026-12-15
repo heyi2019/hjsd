@@ -1,3 +1,4 @@
+import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { EditOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import type { Reconciliation } from "../../shared/api/types/finance";
@@ -15,13 +16,12 @@ import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 export function CalibrationHistory({ row }: { row: Reconciliation }) {
   return <>
     <MoneyText value={row.effective_balance ?? row.statement_balance} />
-    {!!row.corrections?.length && <details className="calibration-history">
-      <summary className="h5-detail-trigger">更正记录（{row.corrections.length}）</summary>
+    {!!row.corrections?.length && <H5Disclosure className="calibration-history" summary={<>更正记录（{row.corrections.length}）</>}>
       <p>首次校准 <MoneyText value={row.statement_balance} /> 元 · {row.reason}</p>
       {row.corrections.map(entry => <p key={entry.id}>
         {formatDateTimeMinute(entry.created_at)} · {entry.operator} · <MoneyText value={entry.statement_balance} /> 元 · {entry.reason}
       </p>)}
-    </details>}
+    </H5Disclosure>}
   </>;
 }
 

@@ -1243,7 +1243,14 @@ test.describe("UI visual baseline", () => {
       } else {
         await expect(main.getByText("最近发布", { exact: true })).toBeVisible();
       }
-      await expect(main.locator(".version-history__details li").first()).toBeVisible();
+      const list = main.locator(".version-history__list");
+      const first = list.locator("[aria-expanded]").first();
+      await expect(first).toHaveAttribute("aria-expanded", "false");
+      await expect(list.locator('[aria-expanded="true"]')).toHaveCount(0);
+      await first.tap();
+      await expect(list.locator(".version-history__details li").first()).toBeVisible();
+      await first.tap();
+      await expect(first).toHaveAttribute("aria-expanded", "false");
       await page.locator(".topbar").getByRole("button", { name: "返回设置", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings$/);
     });

@@ -1,6 +1,7 @@
+import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ReloadOutlined } from "@ant-design/icons";
-import { Card, Collapse, Descriptions, Empty, Flex, Skeleton } from "antd";
+import { Card, Descriptions, Empty, Flex, Skeleton } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { reconciliationsApi } from "../../shared/api/reconciliations.api";
@@ -57,7 +58,7 @@ export function AccountCheckPanel({ active }: { active: boolean }) {
         {!mobile && <div className="account-check__columns" aria-hidden="true">
           <span>资金账户</span><span>系统余额（元）</span><span>核对状态</span><span>流水笔数</span>
         </div>}
-        <Collapse className={mobile ? "h5-record-collapse" : undefined} items={data.items.map(row => ({
+        <H5DisclosureGroup mobile={mobile} items={data.items.map(row => ({
           key: String(row.pool_id),
           label: <Flex className="account-check__row" align="center" wrap gap="small">
             <strong>{row.pool_name}</strong>

@@ -1,0 +1,77 @@
+.h5-row-expand, .h5-record__toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.h5-row-expand { height: 48px; }
+.h5-record__toggle {
+  position: absolute;
+  inset: 0 0 auto auto;
+  height: 36px;
+  min-width: 28px;
+  min-height: 36px;
+  font-size: 0;
+}
+.h5-record-collapse.ant-collapse > .ant-collapse-item > .ant-collapse-header {
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
+  & .ant-collapse-header-text { min-width: 0; flex: 1; }
+}
+.h5-record-collapse .ant-collapse-header .ant-collapse-expand-icon {
+  justify-content: center;
+  flex: 0 0 36px;
+  min-height: 36px;
+  padding-inline: 0 !important;
+  & .ant-collapse-arrow { display: none; }
+}
+:root[data-h5-period] .h5-detail-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  width: 100%;
+  min-height: var(--ui-control-height);
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  font: var(--font-caption);
+  text-align: start;
+  list-style: none;
+  cursor: pointer;
+  &:is(button) { color: var(--color-primary-text); }
+  &::-webkit-details-marker { display: none; }
+  &::after { flex: none; margin-inline: auto var(--space-1-half); }
+}
+:root[data-h5-period] .h5-detail-trigger::after,
+.h5-record-collapse .ant-collapse-expand-icon, .h5-record__toggle, .h5-row-expand {
+  color: color-mix(in srgb, var(--color-text-tertiary) 75%, var(--color-primary));
+}
+/* 原生折叠、受控按钮和分组面板共用箭头。 */
+:root[data-h5-period] .h5-detail-trigger::after,
+.h5-record-collapse .ant-collapse-expand-icon::after,
+:is(.h5-row-expand, .h5-record__toggle)::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+:root[data-h5-period] :is(details[open] > .h5-detail-trigger, .h5-detail-trigger[aria-expanded="true"])::after,
+.h5-record-collapse [aria-expanded="true"] > .ant-collapse-expand-icon::after,
+:is(.h5-row-expand, .h5-record__toggle)[aria-expanded="true"]::after {
+  color: var(--color-primary);
+  transform: translateY(2px) rotate(225deg);
+}
+.h5-record-collapse [aria-expanded="true"] > .ant-collapse-expand-icon,
+:is(.h5-record__toggle, .h5-row-expand)[aria-expanded="true"] {
+  background: var(--h5-accent-soft);
+  border-radius: var(--radius-sm);
+}

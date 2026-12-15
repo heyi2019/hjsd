@@ -164,6 +164,15 @@ describe("ListColumnsPanel", () => {
     expect(await screen.findByText("每页20条")).toBeInTheDocument();
   });
 
+  it("电脑列表字段读取失败只保留重试提示，重试后恢复列表", async () => {
+    vi.mocked(listColumnsApi.all).mockRejectedValueOnce(new Error("读取列表失败"));
+    renderLight(<ListColumnsPanel />, { user: "admin" });
+    expect(await screen.findByText("读取列表失败")).toBeVisible();
+    expect(screen.queryByText(/列表字段不可用|该列表暂无可配置的列/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByRole("button", { name: "列表偏好" })).toBeEnabled();
+  });
+
   it("手机列表字段首次加载失败暂停写入，重新加载后可配置标记条件", async () => {
     const base = window.matchMedia("");
     const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({

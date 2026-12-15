@@ -320,6 +320,24 @@ describe("设置面板：游戏类型", () => {
     }
   });
 
+  it("电脑资料库读取失败暂停写入并在重试后保留草稿", async () => {
+    vi.mocked(gameCatalogApi.list).mockRejectedValueOnce(new Error("资料读取失败")).mockResolvedValueOnce([]);
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "王者荣耀资料库" }));
+    expect(await screen.findByText("资料读取失败")).toBeVisible();
+    expect(screen.queryByText("游戏资料加载失败")).toBeNull();
+    for (const name of ["导入游戏资料", "AI 补充"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    const input = screen.getByPlaceholderText("英雄名称");
+    await ui.type(input, "示例英雄");
+    const add = screen.getByRole("button", { name: "新增英雄" });
+    expect(add).toBeDisabled();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(add).toBeEnabled());
+    expect(input).toHaveValue("示例英雄");
+  });
+
   it("资料库按游戏查看皮肤归属并新增道具简称", async () => {
     const base = { game_id: 1, aliases: [], revision: 1, hero_id: null };
     vi.mocked(gameCatalogApi.list).mockResolvedValueOnce([

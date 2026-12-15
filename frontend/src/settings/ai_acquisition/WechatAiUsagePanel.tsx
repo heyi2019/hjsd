@@ -51,6 +51,9 @@ export function WechatAiUsagePanel() {
     { title: "预估费用", key: "cost", render: (_, item) => <>{money(item.estimated_yuan)}{(item.incomplete_calls ?? 0) > 0 && <Typography.Text type="warning"> · {item.incomplete_calls} 次待核对</Typography.Text>}</> },
     { title: "操作", key: "actions", fixed: mobile ? "right" : undefined, width: 110, render: (_, item) => (item.attempts?.length ?? 0) > 1 ? <PermissionButton permission="wechat.read" type="link" aria-label={expandedRows.includes(String(item.id)) ? "收起模型调用明细" : "查看模型调用明细"} onClick={() => setExpandedRows((keys) => keys.includes(String(item.id)) ? keys.filter((key) => key !== String(item.id)) : [...keys, String(item.id)])}>{expandedRows.includes(String(item.id)) ? "收起" : "查看明细"}</PermissionButton> : null },
   ];
+  const byOperation = data?.by_operation ?? [];
+  const recent = data?.recent ?? [];
+  const nextId = data?.next_before_id;
   return <section aria-label="AI 用量与费用" className="ui-stack wechat-ai-usage">
     <Space wrap><Typography.Text strong>AI 用量与费用</Typography.Text><HelpHint label="费用">从本功能启用后开始记录。费用按 2026-12-11 的 DeepSeek 高峰及语音刊例估算，优惠、计费规则或价格变动以服务商账单为准；无法获取用量的调用不会按零费用计算。金额按元四舍五入保留两位，汇总先合计再取整。</HelpHint><PermissionButton permission="wechat.read" onClick={() => void load()} loading={loading}>刷新</PermissionButton></Space>
     {error && <Alert type="error" showIcon message={error} />}
@@ -61,20 +64,22 @@ export function WechatAiUsagePanel() {
         <span>语音 {(data.totals.voice_duration_ms / 1000).toLocaleString("zh-CN")} 秒</span><span>已计量预估 {money(data.totals.estimated_yuan)}</span>
       </Space>
       {(data.totals.unknown_calls > 0 || data.totals.unpriced_calls > 0) && <Alert type="warning" showIcon message={`${data.totals.unknown_calls} 次调用待核对，${data.totals.unpriced_calls} 次未能估价；这些费用未计入预估`} />}
+    </>}
+    {(data || loading) && <>
       <Typography.Text strong>按用途统计</Typography.Text>
-      <DataTable ariaLabel="按用途统计" rowKey="operation" rows={data.by_operation} page={1} pageSize={20} total={data.by_operation.length} onPageChange={() => undefined} pagination={false} h5Summary={["operation", "usage", "cost"]} columns={[
+      <DataTable ariaLabel="按用途统计" rowKey="operation" loading={loading} rows={byOperation} page={1} pageSize={20} total={byOperation.length} onPageChange={() => undefined} pagination={false} h5Summary={["operation", "usage", "cost"]} columns={[
         { title: "用途", key: "operation", render: (_, item) => labels[item.operation] ?? item.operation },
         { title: "调用次数", key: "calls", render: (_, item) => `${number(item.calls)} 次` },
         { title: "用量", key: "usage", render: (_, item) => item.operation === "VOICE" ? `${item.voice_duration_ms / 1000} 秒` : `${number(item.total_tokens)} Token` },
         { title: "预估费用", key: "cost", render: (_, item) => <>{money(item.estimated_yuan)}{item.incomplete_calls > 0 && <Typography.Text type="warning"> · {item.incomplete_calls} 次待核对</Typography.Text>}</> },
       ]} />
       <Typography.Text strong>调用明细</Typography.Text>
-      <DataTable ariaLabel="调用明细" rowKey={(item) => String(item.id)} rows={data.recent} page={1} pageSize={Math.max(50, data.recent.length)} total={data.recent.length} onPageChange={() => undefined} pagination={false} emptyText="暂无调用记录" h5Summary={["project", "actor", "time", "total", "cost", "actions"]} expandable={{
+      <DataTable ariaLabel="调用明细" rowKey={(item) => String(item.id)} loading={loading} rows={recent} page={1} pageSize={Math.max(50, recent.length)} total={recent.length} onPageChange={() => undefined} pagination={false} emptyText="暂无调用记录" h5Summary={["project", "actor", "time", "total", "cost", "actions"]} expandable={{
         showExpandColumn: false,
         expandedRowKeys: expandedRows,
         expandedRowRender: (item) => <div className="wechat-ai-usage-details">{item.attempts?.map((attempt) => <div key={attempt.id}>{attempt.created_at.replace("T", " ")} · {labels[attempt.operation] ?? attempt.operation} · {attempt.model} · {attempt.tokens ? `${number(attempt.tokens.total)} Token` : "用量待核对"} · {attempt.estimated_yuan != null ? `预估 ${money(attempt.estimated_yuan)}` : "费用待核对"}</div>)}</div>,
       }} columns={arrange(columns)} />
-      {data.next_before_id != null && <PermissionButton permission="wechat.read" loading={loading} onClick={() => void load(data.next_before_id ?? undefined)}>加载更多</PermissionButton>}
+      {nextId != null && <PermissionButton permission="wechat.read" loading={loading} onClick={() => void load(nextId)}>加载更多</PermissionButton>}
     </>}
   </section>;
 }

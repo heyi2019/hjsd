@@ -83,8 +83,11 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     setError(null);
   }
 
+  const unavailable = loading || Boolean(loadError);
+  const actionsDisabled = unavailable || saving;
+
   async function save() {
-    if (lock.current || loading) return;
+    if (lock.current || actionsDisabled) return;
     lock.current = true;
     const token = session.start();
     setSaving(true);
@@ -132,7 +135,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     ...(kind !== "term" ? [{ key: "grade", title: mobile ? "稀有/等级" : "稀有属性 / 价值等级", render: (_: unknown, row: CatalogEntry) =>
       [row.rarity, row.value_grade].filter(Boolean).join(" / ") || "—" }] : []),
     { key: mobile ? "edit" : "actions", title: "操作", render: (_, row) => <Space wrap>
-      <PermissionButton permission="order-type.manage" id={triggerId(`edit-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving || (mobile && drafting)} onClick={() => edit(row)}>编辑</PermissionButton>
+      <PermissionButton permission="order-type.manage" id={triggerId(`edit-${row.id}`)} size={mobile ? undefined : "small"} disabled={actionsDisabled || (mobile && drafting)} onClick={() => edit(row)}>编辑</PermissionButton>
       {mobile && kind !== "term" && can("order-type.manage") && <Dropdown trigger={["click"]} menu={{
         items: [
           { key: "images", label: "参考图 (" + (row.reference_images?.length ?? 0) + ")", onClick: () => setImageEntry(row.id) },
@@ -140,12 +143,12 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
             ? [{ key: "priority", label: "品质与展示优先级", onClick: () => setPriority(row) }] : []),
         ],
       }}>
-        <PermissionButton permission="order-type.manage" disabled={saving || drafting} aria-label={fullName(row) + "更多操作"} icon={<EllipsisOutlined />} />
+        <PermissionButton permission="order-type.manage" disabled={actionsDisabled || drafting} aria-label={fullName(row) + "更多操作"} icon={<EllipsisOutlined />} />
       </Dropdown>}
-      {!mobile && kind !== "term" && <PermissionButton permission="order-type.manage" id={detailTrigger(`images-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving || drafting}
+      {!mobile && kind !== "term" && <PermissionButton permission="order-type.manage" id={detailTrigger(`images-${row.id}`)} size={mobile ? undefined : "small"} disabled={actionsDisabled || drafting}
         aria-label={fullName(row) + "参考图"} onClick={() => setImageEntry(row.id)}>参考图 ({row.reference_images?.length ?? 0})</PermissionButton>}
       {!mobile && canPrioritize && row.hero_id && heroes.has(row.hero_id) &&
-        <PermissionButton permission="artwork.value.manage" id={detailTrigger(`priority-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving || drafting}
+        <PermissionButton permission="artwork.value.manage" id={detailTrigger(`priority-${row.id}`)} size={mobile ? undefined : "small"} disabled={actionsDisabled || drafting}
           aria-label={fullName(row) + "展示优先级"}
           onClick={() => setPriority(row)}>品质与展示优先级</PermissionButton>}
     </Space> },
@@ -164,11 +167,11 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const enabled = <Checkbox disabled={saving} checked={active} onChange={e => setActive(e.target.checked)}>启用</Checkbox>;
   const actions = <>
     <PermissionButton permission="order-type.manage" type="primary" loading={saving}
-      disabled={loading || !name.trim() || (kind === "skin" && !hero)} onClick={save}>
+      disabled={unavailable || !name.trim() || (kind === "skin" && !hero)} onClick={save}>
       {editing ? "保存修改" : "新增" + labels[kind]}
     </PermissionButton>
     {!editing && game.is_active && <PermissionButton permission="order-type.manage" id={detailTrigger("suggest")}
-      disabled={loading || saving || !!name || !!aliases || !!rarity || !!grade || !active ||
+      disabled={actionsDisabled || !!name || !!aliases || !!rarity || !!grade || !active ||
         (kind === "skin" && (!hero || inactiveHeroes.has(hero)))}
       title={kind === "skin" ? "先选择所属英雄，再生成皮肤预览" : "预览当前类别的新资料或新别名"}
       onClick={() => setSuggest(true)}>AI 补充</PermissionButton>}
@@ -205,7 +208,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     <Space direction="vertical" className="game-catalog__body">
       <div ref={transfer} className="game-catalog__transfer" hidden={mobile && !transferOpen}>
         <LibraryTransfer example={{ game: game.name, kind: "hero", name: "替换为英雄名", aliases: ["替换为别名"] }}
-          key={game.id} title="游戏资料" target={{ game: game.id }} disabled={loading || saving || drafting}
+          key={game.id} title="游戏资料" target={{ game: game.id }} disabled={actionsDisabled || drafting}
           onPending={setSaving} reload={() => { setError(null); setLoading(true); setQuery(""); setRefresh(n => n + 1); }}
           read={async () => {
             const entries = await gameCatalogApi.list(game.id);
@@ -227,7 +230,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       <ErrorBanner error={error} />
       {mobile && <div className="game-catalog__toolbar">
         {search}
-        {!editorOpen && <PermissionButton permission="order-type.manage" type="primary" disabled={loading || saving}
+        {!editorOpen && <PermissionButton permission="order-type.manage" type="primary" disabled={actionsDisabled}
           onClick={() => setAdding(true)}>新增{labels[kind]}</PermissionButton>}
       </div>}
       {mobile ? editorOpen && <div ref={editor} className="game-catalog__editor">
@@ -254,12 +257,12 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         <div className="game-record-editor__actions">{enabled}<Space wrap>{actions}</Space></div>
       </div>}
       {!mobile && search}
-      <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={listView?.page_size ?? 12} total={filtered.length} onPageChange={() => undefined} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
+      {(!loadError || filtered.length > 0) && <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={listView?.page_size ?? 12} total={filtered.length} onPageChange={() => undefined} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
         resetKey={JSON.stringify([kind, query])}
-        emptyText={loadError ? "游戏资料加载失败" : query.trim() && !error ? <div>暂无匹配资料
+        emptyText={query.trim() && !error ? <div>暂无匹配资料
           <div><button type="button" className="ui-period-shortcut" onClick={() => setQuery("")}>清空搜索</button></div>
         </div> : "暂无" + labels[kind] + "资料"}
-        columns={arrange(columns)} />
+        columns={arrange(columns)} />}
     </Space>
     </div>
   </Drawer>;

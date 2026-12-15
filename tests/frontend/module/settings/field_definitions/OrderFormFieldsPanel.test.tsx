@@ -215,6 +215,7 @@ describe("OrderFormFieldsPanel", () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(undefined as never);
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
     const alert = (await screen.findByText("字段配置数据不完整，请重新加载")).closest('[role="alert"]') as HTMLElement;
+    expect(screen.queryByText(/表单字段不可用|该表单暂无字段配置/)).toBeNull();
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     await ui.click(within(alert).getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("该表单暂无字段配置")).toBeInTheDocument();

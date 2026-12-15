@@ -259,7 +259,7 @@ export function ListColumnsPanel() {
           saved={currentScope?.view} disabled={actionsDisabled}
           saving={saving} onSave={controller.saveView} /></div>
       </PermissionGate>}
-      {mobile && loadError && !rows.length ? null : paginationOnly ? <Typography.Text type="secondary">
+      {loadError && !rows.length ? null : paginationOnly ? <Typography.Text type="secondary">
         本专项各页签共用默认每页条数，未设置时每页显示 10 条。临时切换仅影响当前页签。
       </Typography.Text> : <div className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>
@@ -273,7 +273,7 @@ export function ListColumnsPanel() {
           pageSize={Math.max(rows.length, 10)}
           total={rows.length}
           loading={loading || saving}
-          emptyText={!mobile && error ? "列表字段不可用，请点击重新加载" : "该列表暂无可配置的列"}
+          emptyText="该列表暂无可配置的列"
           onPageChange={() => undefined}
           rowSelection={!showControls ? undefined : {
             selectedRowKeys,

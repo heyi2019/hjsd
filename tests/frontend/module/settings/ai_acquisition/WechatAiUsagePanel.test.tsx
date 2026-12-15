@@ -12,6 +12,7 @@ beforeEach(() => { vi.clearAllMocks(); });
 it("显示已记录用量、估算费用和待核对的调用", async () => {
   vi.mocked(wechatApi.aiUsage).mockResolvedValue({ price_version: "deepseek-2026-12-11-peak", by_operation: [], totals: { calls: 2, input_tokens: 1000, output_tokens: 500, total_tokens: 1500, cached_tokens: 400, voice_duration_ms: 1000, estimated_yuan: "0.00543267", unknown_calls: 1, unpriced_calls: 0 }, recent: [{ id: 1, operation: "SEGMENT", project: "ACQUISITION", actor_name: "何一", attempt_count: 2, incomplete_calls: 1, model: "deepseek-flash", status: "MEASURED", conversation_id: 7, batch_id: 9, tokens: { input: 1000, output: 500, total: 1500, cached: 400, uncached: 600 }, duration_ms: null, estimated_yuan: "0.00521600", created_at: "2026-12-11T12:00:00" }] });
   render(<WechatAiUsagePanel />);
+  expect(screen.getAllByRole("status", { name: "正在加载数据" })).toHaveLength(2);
   expect(await screen.findByText(/合计 1,500 Token/)).toBeInTheDocument();
   expect(screen.getByRole("table", { name: "调用明细" })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "操作人" })).toBeInTheDocument();

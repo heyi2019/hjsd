@@ -54,6 +54,7 @@ describe("UsersPanel：用户管理动作", () => {
       { code: "CUSTOM_1", name: "测试角色", permissions: [], system: false, is_active: true, user_count: 2 },
     ] });
     renderLight(<RolesPanel />, { user: "admin" });
+    expect(await screen.findByRole("columnheader", { name: "操作" })).toBeVisible();
     const operator = (await screen.findByText("业务经办人")).closest("tr") as HTMLElement;
     await ui.click(within(operator).getByRole("button", { name: "编辑" }));
     expect(within(screen.getByRole("region", { name: "编辑角色" })).getByDisplayValue("业务经办人")).toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { GroupedToolbar } from "@/shared/ui/DesktopToolbar";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { SearchField } from "@/shared/ui/SearchInput";
@@ -251,16 +252,20 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     {rulesError && <Alert type="error" showIcon message={`业务分类加载失败：${rulesError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadRules()}>重新加载分类</PermissionButton>} />}
     {followupStatusError && <Alert type="error" showIcon message={`跟进状态加载失败：${followupStatusError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadFollowupStatuses()}>重新加载状态</PermissionButton>} />}
     <div className="wechat-directory-title"><strong>已同步会话</strong><span>共 {total} 个</span></div>
-    <Space wrap className={mobile ? "h5-toolbar-searches" : "wechat-search ui-filter-bar"}>
-      <SearchField aria-label="搜索会话" value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} onPressEnter={submitSearch} placeholder="搜索会话名称" maxLength={128} />
-      <SearchField aria-label="搜索聊天内容" value={messageKeywordInput} onChange={(event) => setMessageKeywordInput(event.target.value)} onPressEnter={submitSearch} placeholder="聊天内容关键词" maxLength={128} />
-      <PermissionButton className="ui-search-submit" permission="wechat.read" type={mobile ? undefined : "primary"} icon={mobile ? undefined : <SearchOutlined aria-hidden />} onClick={submitSearch}>搜索会话</PermissionButton>
-      <Select aria-label="合作意向" allowClear placeholder="全部意向" value={intention} options={Object.entries(INTENTION_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setIntention(value as WechatIntention | undefined); }} />
-      {can("wechat.read") && <ListFilterToggle expanded={showMoreFilters} panelId={filterPanelId} onToggle={() => setShowMoreFilters(value => !value)}>
-        {showMoreFilters ? "收起筛选" : "更多筛选"}{moreFilterCount ? `（${moreFilterCount}）` : ""}
-      </ListFilterToggle>}
-      <HelpHint label="筛选">关键词包含已完成的语音转写和图片识别文本。AI 判断仅供参考；群聊分析反映会话内容，不能直接认定每位关联客户的意向。跟进筛选默认按会话整体；选择关联客户后按该客户的跟进状态筛选。</HelpHint>
-    </Space>
+    <GroupedToolbar mobile={mobile} mobileClassName="h5-toolbar-searches" className="wechat-search"
+      criteria={<>
+        <SearchField className={mobile ? undefined : "ui-filter-search"} aria-label="搜索会话" value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} onPressEnter={submitSearch} placeholder="搜索会话名称" maxLength={128} />
+        <SearchField className={mobile ? undefined : "ui-filter-search"} aria-label="搜索聊天内容" value={messageKeywordInput} onChange={(event) => setMessageKeywordInput(event.target.value)} onPressEnter={submitSearch} placeholder="聊天内容关键词" maxLength={128} />
+        <PermissionButton className="ui-search-submit" permission="wechat.read" type={mobile ? undefined : "primary"} icon={mobile ? undefined : <SearchOutlined aria-hidden />} onClick={submitSearch}>搜索会话</PermissionButton>
+      </>}
+      tools={<>
+        <Select aria-label="合作意向" allowClear placeholder="全部意向" value={intention} options={Object.entries(INTENTION_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setIntention(value as WechatIntention | undefined); }} />
+        {can("wechat.read") && <ListFilterToggle expanded={showMoreFilters} panelId={filterPanelId} onToggle={() => setShowMoreFilters(value => !value)}>
+          {showMoreFilters ? "收起筛选" : "更多筛选"}{moreFilterCount ? `（${moreFilterCount}）` : ""}
+        </ListFilterToggle>}
+        <HelpHint label="筛选">关键词包含已完成的语音转写和图片识别文本。AI 判断仅供参考；群聊分析反映会话内容，不能直接认定每位关联客户的意向。跟进筛选默认按会话整体；选择关联客户后按该客户的跟进状态筛选。</HelpHint>
+      </>}
+    />
     {showMoreFilters && <Space id={filterPanelId} wrap className={mobile ? "h5-toolbar-filters" : "wechat-filters ui-filter-bar"}>
       <Select aria-label="会话类型" allowClear placeholder="全部类型" value={kind} options={[{ value: "PRIVATE", label: "私信" }, { value: "GROUP", label: "交易群" }]} onChange={(value) => { setPage(1); setKind(value as "PRIVATE" | "GROUP" | undefined); }} />
       <Select aria-label="来源员工" allowClear showSearch optionFilterProp="label" placeholder="全部员工" value={ownerId} options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))} onChange={(value) => { setPage(1); setOwnerId(value as number | undefined); }} />

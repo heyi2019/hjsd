@@ -1,3 +1,4 @@
+import { GroupedToolbar } from "@/shared/ui/DesktopToolbar";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useSession } from "@/shared/state/session";
@@ -299,16 +300,20 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     工资按系统业务期次核算。请填写员工实得金额，系统不会自动转账。
   </>;
   const content = <>
-    <Space wrap className="ui-filter-bar payroll-toolbar">
-      <DateField value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
-      <span className="payroll-period">{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
-      <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
-      <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
-      <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod()}>本期</PermissionButton>
-      <PermissionButton className="payroll-register" type={mobile ? "default" : "primary"} permission="payroll.manage" disabled={!month || actionsBlocked} onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
-      <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
-      <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
-    </Space>
+    <GroupedToolbar mobile={mobile} mobileClassName="ui-filter-bar payroll-toolbar" className="payroll-toolbar"
+      criteria={<>
+        <DateField className={mobile ? undefined : "ui-control-width-140"} value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
+        <span className="payroll-period">{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
+        <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
+        <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
+        <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod()}>本期</PermissionButton>
+      </>}
+      tools={<>
+        <PermissionButton type={mobile ? "default" : "primary"} permission="payroll.manage" disabled={!month || actionsBlocked} onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
+        <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
+        <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
+      </>}
+    />
     {payday === null && <Typography.Paragraph type="secondary">尚未设置发薪日。</Typography.Paragraph>}
     {isHistorical && <Typography.Paragraph type="secondary">历史期次手工登记工资，发放后才生成资金流水。</Typography.Paragraph>}
     {summary?.payment_due ? <Alert type="info" showIcon message="所选期次已到发薪日，请核对工资并登记发放或确认结算。" /> : null}

@@ -1,6 +1,6 @@
 import { SearchOutlined } from "@ant-design/icons";
-import { Input } from "antd";
-import type { ComponentProps } from "react";
+import { Input, type InputRef } from "antd";
+import { forwardRef, type ComponentProps } from "react";
 
 type SearchInputProps = ComponentProps<typeof Input.Search> & {
   "aria-label": string;
@@ -17,7 +17,9 @@ export function SearchInput({ searchButtonLabel, enterButton, allowClear = true,
 }
 
 /** 即时过滤或多个输入框共用一次提交，查询时机由页面控制。 */
-export function SearchField({ className, ...props }: ComponentProps<typeof Input> & { "aria-label": string }) {
-  return <Input allowClear prefix={<SearchOutlined aria-hidden />} {...props}
-    className={className ? `ui-search-field ${className}` : "ui-search-field"} />;
-}
+export const SearchField = forwardRef<InputRef, ComponentProps<typeof Input> & { "aria-label": string }>(
+  function SearchField({ className, ...props }, ref) {
+    return <Input ref={ref} allowClear prefix={<SearchOutlined aria-hidden />} {...props}
+      className={className ? `ui-search-field ${className}` : "ui-search-field"} />;
+  },
+);

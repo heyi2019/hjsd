@@ -105,7 +105,6 @@
 
   .payroll-panel .payroll-panel__title.ui-card-heading { margin-bottom: var(--space-4); }
   .payroll-panel .payroll-toolbar { width: 100%; margin-bottom: var(--space-4); }
-  .payroll-panel .payroll-toolbar > .ant-space-item:has(.payroll-register) { margin-inline-start: auto; }
   .payroll-panel .payroll-projects .ant-space {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));

@@ -1,3 +1,4 @@
+import { Space } from "antd";
 import type { ReactNode } from "react";
 
 type Props = {
@@ -21,4 +22,14 @@ export function DesktopToolbar({ criteria, shortcuts, categories, tools, classNa
       </> : <>{criteria}{shortcuts}{actions}</>}
     </div>
   );
+}
+
+/** PC 操作整组换行，手机沿用各页面的 Space 网格。 */
+export function GroupedToolbar({ mobile, mobileClassName, criteria, tools, className }: Pick<Props, "criteria" | "tools" | "className"> & {
+  mobile: boolean;
+  mobileClassName: string;
+}) {
+  return mobile
+    ? <Space wrap className={mobileClassName}>{criteria}{tools}</Space>
+    : <DesktopToolbar className={className} criteria={criteria} tools={tools} />;
 }

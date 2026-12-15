@@ -1,3 +1,4 @@
+import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { useTrainingPagination } from "./useTrainingPagination";
 import { SearchField } from "@/shared/ui/SearchInput";
@@ -8,7 +9,7 @@ import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { useCallback, useRef, useState } from "react";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { TrainingLearningLibrary } from "./TrainingLearningLibrary";
-import { Card, Empty, Space, Tabs, Typography } from "antd";
+import { Card, Empty, type InputRef, Space, Tabs, Typography } from "antd";
 import { aiTrainingApi, type TrainingFeature, type TrainingLibrary as LibraryData, type TrainingSample, type TrainingStats } from "@/shared/api/aiTraining.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
@@ -78,6 +79,7 @@ function SampleList({ feature, resource, records }: {
   const action = useAsyncAction();
   const session = useRequestSession(feature);
   const locked = loading || action.pending || !!edit;
+  const searchRef = useRef<InputRef>(null);
   const editor = useRef<HTMLElement>(null);
   const { triggerId } = useInlineEditorFocus(mobile, edit === "create" ? "create" : edit?.id ?? null, loading || action.pending, editor);
   const filtered = (data?.items ?? []).filter(row =>
@@ -86,8 +88,16 @@ function SampleList({ feature, resource, records }: {
     && [row.input, row.output, row.correction].some(text => text.includes(query.trim())));
   const { rows, setPage, pager } = useTrainingPagination(filtered, records ?? "训练样本", locked, feature);
   const gameLabel = (id: number | null) => id === null ? "通用" : games.data.find(g => g.id === id)?.name ?? "原游戏不可用";
+  const canClearFilters = !mobile && !!data?.items.length && (!records || status !== "all" || game !== -1 || !!query);
+  const emptyHint = records ? "暂无符合条件的" + records : data?.items.length ? "没有符合条件的样本" : "暂无专项样本";
+  const resetFilters = () => {
+    setPage(1);
+    setStatus("all");
+    setGame(-1);
+    setQuery("");
+  };
   const saved = () => {
-    if (edit === "create") { setPage(1); setStatus("all"); setGame(-1); setQuery(""); }
+    if (edit === "create") resetFilters();
     setEdit(undefined);
     void reload();
   };
@@ -108,7 +118,7 @@ function SampleList({ feature, resource, records }: {
       onChange={value => { setGame(value); setPage(1); }}
       options={[{ label: "全部游戏", value: -1 }, { label: "通用", value: 0 }, ...games.data.map(g => ({ value: g.id, label: g.name }))]} />
   </>;
-  const search = <SearchField className={mobile ? undefined : "ui-filter-search"}
+  const search = <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"}
     aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked}
     onChange={e => { setQuery(e.target.value); setPage(1); }} />;
   return <Card className="glass" title={<h3 className="ui-card-heading">{featureNames[feature]}{records ?? "专项样本"}</h3>}
@@ -122,7 +132,7 @@ function SampleList({ feature, resource, records }: {
         : "显示标为纠正的获客反馈，可对照原始结果与纠正内容。"}</Typography.Text> : <>
         <LibraryTransfer example={{ feature, game: null, input: "替换为业务情境", output: "替换为参考结果", feedback: "sample", correction: "" }}
           title={featureNames[feature] + "样本"} target={{ feature }} disabled={locked || games.loading}
-          reload={() => { setPage(1); setStatus("all"); setGame(-1); setQuery(""); void reload(); }}
+          reload={() => { resetFilters(); void reload(); }}
           read={async () => (await aiTrainingApi.list(feature)).items.map(row => {
             const game = games.data.find(g => g.id === row.game_id);
             if (row.game_id !== null && !game) throw new Error("部分样本关联的游戏不可用，请先核对游戏资料");
@@ -139,10 +149,10 @@ function SampleList({ feature, resource, records }: {
         onCancel={() => setEdit(undefined)} onSaved={saved} />}
       {mobile ? <Space wrap>{filters}{search}</Space> : <DesktopToolbar criteria={<>{search}{filters}</>} />}
       {!loading && (mobile || !error) && data && !filtered.length && <Empty image={mobile ? undefined : Empty.PRESENTED_IMAGE_SIMPLE}
-        description={records ? "暂无符合条件的" + records : data.items.length ? "没有符合条件的样本" : "暂无专项样本"}>
-        {!mobile && data.items.length > 0 && (!records || status !== "all" || game !== -1 || !!query) && <button className="ui-period-shortcut" type="button" disabled={locked}
-          onClick={() => { setPage(1); setStatus("all"); setGame(-1); setQuery(""); }}>清空筛选</button>}
-      </Empty>}
+        description={canClearFilters
+          ? <FilteredListEmpty subject={records ?? "样本"} shortHint clearLabel="清空筛选"
+              disabled={locked} focusTarget={searchRef} onClear={resetFilters} />
+          : emptyHint} />}
       {rows.map(row => {
         const pending = action.pending && busy === row.id;
         return <Card key={row.id} size="small">

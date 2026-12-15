@@ -155,7 +155,14 @@ it("获客纠正与评测分别筛选，共用最新样本且保留各页签搜�
   const reviewed = open("评测记录");
   expect(reviewed.getByText("判错反馈")).toBeVisible();
   expect(reviewed.queryByText("新答案")).toBeNull();
-  expect(open("训练样本").getByLabelText("搜索专项样本")).toHaveValue("王者");
+  const samples = open("训练样本");
+  const search = samples.getByLabelText("搜索专项样本");
+  expect(search).toHaveValue("王者");
+  fireEvent.change(search, { target: { value: "无匹配的关键词" } });
+  fireEvent.click(samples.getByRole("button", { name: "清空筛选" }));
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("");
+  expect(samples.getByText(item.input)).toBeVisible();
 });
 
 it("样图与描述学习库在页签内展示并按各自列表偏好请求分页", async () => {

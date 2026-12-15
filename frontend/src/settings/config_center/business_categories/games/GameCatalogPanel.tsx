@@ -1,3 +1,4 @@
+import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { useListViewColumns } from "@/shared/lib/listColumns";
@@ -12,7 +13,7 @@ import { CatalogImages } from "./CatalogImages";
 import { CatalogSkinPriority } from "./CatalogSkinPriority";
 import { useSession } from "@/shared/state/session";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { Checkbox, Drawer, Dropdown, Input, Space, Tabs } from "antd";
+import { Checkbox, Drawer, Dropdown, Input, type InputRef, Space, Tabs } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { gameCatalogApi, type CatalogEntry, type CatalogKind } from "../../../../shared/api/gameCatalog.api";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
@@ -52,6 +53,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     if (transferOpen) transfer.current?.scrollIntoView?.({ block: "nearest" });
   }, [transferOpen]);
   const lock = useRef(false);
+  const searchRef = useRef<InputRef>(null);
   const editor = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLDivElement>(null);
   const { triggerId } = useInlineEditorFocus(mobile, editing ? `edit-${editing.id}` : null, saving, editor);
@@ -182,7 +184,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const hint = kind === "term" ? "行业术语仅在本游戏生效。多个别名可用逗号分隔，英雄、皮肤和道具的简称请在对应分类维护。"
     : `停用游戏或英雄后，所属资料暂停用于 AI。保存资料后可添加参考图${canPrioritize ? "，并设置皮肤品质和展示优先级" : ""}。`;
   const searchTitle = kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级";
-  const search = <SearchField className={mobile ? undefined : "ui-filter-search"} aria-label={searchTitle} title={searchTitle} placeholder={kind === "term" ? "搜索标准词或别名" : mobile ? "搜名称、简称或属性" : "搜名称、简称、英雄或属性"}
+  const search = <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"} aria-label={searchTitle} title={searchTitle} placeholder={kind === "term" ? "搜索标准词或别名" : mobile ? "搜名称、简称或属性" : "搜名称、简称、英雄或属性"}
         value={query} onChange={e => setQuery(e.target.value)} />;
   return <Drawer extra={mobile && !priority && !imageRow && !suggest && (
     <PermissionButton permission="order-type.manage" type="text" disabled={saving} aria-expanded={transferOpen}
@@ -261,9 +263,8 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       {!mobile && search}
       {(!loadError || filtered.length > 0) && <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={listView?.page_size ?? 12} total={filtered.length} onPageChange={() => undefined} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
         resetKey={JSON.stringify([kind, query])}
-        emptyText={query.trim() && !error ? <div>暂无匹配资料
-          <div><button type="button" className="ui-period-shortcut" onClick={() => setQuery("")}>清空搜索</button></div>
-        </div> : "暂无" + labels[kind] + "资料"}
+        emptyText={query.trim() && !error ? <FilteredListEmpty
+          subject="资料" shortHint compact={mobile} clearLabel={mobile ? "清空搜索" : "清空筛选"} focusTarget={searchRef} onClear={() => setQuery("")} /> : "暂无" + labels[kind] + "资料"}
         columns={arrange(columns)} />}
     </Space>
     </div>

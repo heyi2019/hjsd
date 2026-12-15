@@ -38,13 +38,6 @@
   padding: 3px 10px;
   font: var(--font-caption);
 }
-.wechat-search.ant-space { display: flex; flex-wrap: wrap; }
-.wechat-search .ant-space-item:has(> .ant-input-affix-wrapper) {
-  flex: 1 1 var(--toolbar-search);
-  min-width: min(100%, var(--toolbar-search));
-  max-width: min(100%, var(--toolbar-search-max));
-}
-.wechat-search .ant-select { width: var(--toolbar-select); }
 .wechat-search .ant-btn[aria-expanded=true] { color: var(--color-primary-text); background: var(--brand-soft); }
 .wechat-filters.ant-space { padding: 14px; border-radius: 12px; background: var(--soft); }
 .wechat-filters .ant-select { width: var(--toolbar-select); }

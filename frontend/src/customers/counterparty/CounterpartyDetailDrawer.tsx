@@ -1,6 +1,6 @@
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { SolutionOutlined } from "@ant-design/icons";
-import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
+import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
@@ -69,10 +69,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   const detailError = current?.error ?? null;
   const detailLoading = Boolean(selection) && (!current || current.loading);
   const detailTarget = detailData ?? selection?.row;
-  const content = (<>
-        {detailError ? <ErrorBanner error={detailError} onRetry={() => void loadDetail()} retrying={detailLoading} /> : detailLoading ? (
-          <div role="status" aria-label="正在加载合作方详情"><Spin /></div>
-        ) : detailData ? (
+  const content = detailData ? (
           <>
           {desktop && <h3 className="customer-detail__section-title">基本信息</h3>}
           <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
@@ -141,12 +138,12 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             );
           })()}
           </>
-        ) : null}
-  </>);
-  if (inline) return selection ? <H5DrilldownPage className="h5-customer-detail"
+  ) : null;
+  if (inline) return selection ? <H5DetailPage className="h5-customer-detail"
+    loading={detailLoading} error={detailError} onRetry={loadDetail} emptyText="未找到这条合作方"
     title="合作方详情" parent={parent} parentLabel="合作方列表" action={detailData && detailData.status !== "MERGED" && <div className="h5-customer-detail__profile-actions h5-counterparty-detail__actions">{renderActions?.(detailData)}</div>}>
     {content}
-  </H5DrilldownPage> : null;
+  </H5DetailPage> : null;
   return (
       <Drawer
         rootClassName={mobile ? undefined : "customer-detail-drawer"}
@@ -167,7 +164,9 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           ) : null
         }
       >
-        {content}
+        {detailError ? <ErrorBanner error={detailError} onRetry={() => void loadDetail()} retrying={detailLoading} /> : detailLoading ? (
+          <div role="status" aria-label="正在加载合作方详情"><Spin /></div>
+        ) : content}
       </Drawer>
   );
 }

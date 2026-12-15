@@ -1,4 +1,4 @@
-import { Descriptions, Spin } from "antd";
+import { Descriptions } from "antd";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { leadsApi } from "@/shared/api/customers.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
@@ -6,8 +6,8 @@ import type { Lead } from "@/shared/api/types/customers";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { configurableLabel } from "@/shared/lib/optionSets";
 import { operatorDisplayName } from "@/shared/lib/operatorDisplay";
-import { ErrorBanner, MoneyText, StatusTag } from "@/shared/ui";
-import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
+import { MoneyText, StatusTag } from "@/shared/ui";
+import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "@/shared/forms/configurable-field/display";
 import type { OrderFormField } from "@/shared/api/types/forms";
 
@@ -27,9 +27,10 @@ export function H5LeadDetail({ id, parent, actions, fieldDefs }: { id: number; p
   }, [id, request]);
   useEffect(() => { void load(); return request.invalidate; }, [load, request]);
   const row = state.row;
-  return <H5DrilldownPage className="h5-customer-detail"
-    title="需求详情" parent={parent} parentLabel="需求列表" action={row ? actions(row) : undefined}>
-    {state.error ? <ErrorBanner error={state.error} onRetry={() => void load()} /> : state.loading ? <Spin aria-label="正在加载需求详情" /> : row &&
+  return <H5DetailPage className="h5-customer-detail"
+    title="需求详情" parent={parent} parentLabel="需求列表" action={row ? actions(row) : undefined}
+    loading={state.loading} error={state.error} onRetry={load} emptyText="未找到这条需求">
+    {row &&
       <Descriptions column={1} bordered size="small">
         <Descriptions.Item label="需求编号">{row.lead_no}</Descriptions.Item>
         <Descriptions.Item label="客户">{row.customer_display_name || row.customer_id || "待关联客户"}</Descriptions.Item>
@@ -42,5 +43,5 @@ export function H5LeadDetail({ id, parent, actions, fieldDefs }: { id: number; p
         <Descriptions.Item label="关闭原因">{row.closed_reason || "—"}</Descriptions.Item>
         {buildFormExtraDisplay(row.extra_values, fieldDefs).map((item) => <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>{formatExtraDisplayValue(item.value, fieldDefs.find((field) => field.field_key === item.key)?.options) || "未填写"}</Descriptions.Item>)}
       </Descriptions>}
-  </H5DrilldownPage>;
+  </H5DetailPage>;
 }

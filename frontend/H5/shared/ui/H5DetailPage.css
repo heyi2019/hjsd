@@ -1,0 +1,11 @@
+.h5-detail-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4) var(--space-2);
+  color: var(--color-text-secondary);
+  font: var(--font-body-s);
+  overflow-wrap: anywhere;
+}

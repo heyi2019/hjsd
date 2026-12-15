@@ -15,6 +15,7 @@ import {
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { DataTable } from "@/shared/ui/DataTable";
+import { H5DetailContent } from "@h5/shared/ui/H5DetailPage";
 import { H5CardList, H5CardButton } from "@h5/shared/ui/H5CardList";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import type { ColumnsType } from "antd/es/table";
@@ -502,6 +503,45 @@ it("桌面列配置为空时先显示加载，再提示配置可见列", () => {
   rerender(table(false));
   expect(screen.getByRole("status")).toHaveTextContent("当前没有可显示的列");
   expect(screen.queryByText("暂无订单")).toBeNull();
+});
+
+describe("手机详情内容", () => {
+  it("加载、失败与未找到互斥，无权限时不提供重试，刷新失败保留已有详情", async () => {
+    const retry = vi.fn();
+    const view = (loading: boolean, error?: { message: string; code?: string }, ready = false) => (
+      <H5DetailContent loadingLabel="正在加载库存详情" loading={loading} error={error}
+        onRetry={retry} emptyText="未找到这条库存">
+        {ready && <span>库存编号 KU_00001</span>}
+      </H5DetailContent>
+    );
+    const { rerender } = render(view(true, { message: "上次失败" }));
+    expect(screen.getByRole("status", { name: "正在加载库存详情" })).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    rerender(view(false, { message: "不可查看", code: "PERMISSION_DENIED" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("不可查看");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText("未找到这条库存")).toBeNull();
+    rerender(view(false, { message: "刷新失败" }, true));
+    expect(screen.getByText("库存编号 KU_00001")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(retry).toHaveBeenCalledOnce();
+    rerender(view(false));
+    expect(screen.getByRole("status")).toHaveTextContent("未找到这条库存");
+  });
+
+  it("订单执行详情失败只重试该部分，保留订单摘要", async () => {
+    const retryOrder = vi.fn();
+    const retryExecution = vi.fn();
+    render(<H5DetailContent loadingLabel="正在加载订单详情" loading={false} onRetry={retryOrder}>
+      <span>订单摘要 HS0012</span>
+      <H5DetailContent loadingLabel="正在加载订单详情" loading={false}
+        error={{ message: "订单执行详情加载失败" }} onRetry={retryExecution} />
+    </H5DetailContent>);
+    expect(screen.getByText("订单摘要 HS0012")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(retryExecution).toHaveBeenCalledOnce();
+    expect(retryOrder).not.toHaveBeenCalled();
+  });
 });
 
 describe("手机台账卡片", () => {

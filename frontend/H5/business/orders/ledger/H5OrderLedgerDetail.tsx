@@ -1,12 +1,10 @@
-import { Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import type { Order } from "@/shared/api/types/orders";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { ErrorBanner } from "@/shared/ui";
-import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
+import { H5DetailContent, H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import type { useLedgerInlineEdit } from "@/business/orders/ledger/useLedgerInlineEdit";
@@ -59,23 +57,23 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
   }, [editing]);
   const loadingDetail = editor.ledgerOrderDetailLoading[orderId] !== false;
   const directError = !listed && direct?.id === orderId ? direct.error : undefined;
-  const loading = <Spin aria-label="正在加载订单详情" />;
 
   return (
-    <H5DrilldownPage className="orders-ledger-h5-detail h5-order-detail" title={editing ? "编辑订单" : "订单详情"}
+    <H5DetailPage className="orders-ledger-h5-detail h5-order-detail" title={editing ? "编辑订单" : "订单详情"}
       parent={parent} parentLabel={parent.startsWith("/funds") ? "资金明细" : "订单列表"}
-      action={renderLedgerActions(columns, order)}>
-      {!valid ? <p role="status">未找到这条订单</p> : directError ? (
-        <ErrorBanner error={directError} onRetry={() => {
-          setDirect(undefined);
-          setAttempt((value) => value + 1);
-        }} />
-      ) : !order ? loading : <>
+      action={renderLedgerActions(columns, order)} emptyText="未找到这条订单"
+      loading={valid && !order && !directError} error={directError} onRetry={() => {
+        setDirect(undefined);
+        setAttempt((value) => value + 1);
+      }}>
+      {valid && order && <>
         <H5LedgerSummary columns={columns} row={order} />
-        {canShowDetail ? <div className="orders-ledger-h5-detail__body" ref={detailBody}>{renderDetail(order)}</div> : loadingDetail ? loading : (
-          <ErrorBanner error={{ message: "订单执行详情加载失败" }} onRetry={() => { void editor.loadLedgerDetail(order, true); }} />
-        )}
+        <H5DetailContent loadingLabel="正在加载订单详情" loading={!canShowDetail && loadingDetail}
+          error={!canShowDetail && !loadingDetail ? { message: "订单执行详情加载失败" } : null}
+          onRetry={() => { void editor.loadLedgerDetail(order, true); }}>
+          {canShowDetail && <div className="orders-ledger-h5-detail__body" ref={detailBody}>{renderDetail(order)}</div>}
+        </H5DetailContent>
       </>}
-    </H5DrilldownPage>
+    </H5DetailPage>
   );
 }

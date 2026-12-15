@@ -1,6 +1,6 @@
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { IdcardOutlined } from "@ant-design/icons";
-import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
+import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions, Drawer, Spin, Typography } from "antd";
@@ -91,10 +91,7 @@ export function CustomerDetailDrawer({
       </PermissionButton>
     </PermissionGate>
   );
-  const content = (<>
-        {detailError ? <ErrorBanner error={detailError} onRetry={() => void loadDetail()} retrying={detailLoading} /> : detailLoading ? (
-          <div role="status" aria-label="正在加载客户详情"><Spin /></div>
-        ) : customer ? (
+  const content = customer ? (
           <>
             {desktop && <div className="customer-detail__heading">
               <h3 className="customer-detail__section-title">基本信息</h3>
@@ -212,15 +209,15 @@ export function CustomerDetailDrawer({
               </>
             ) : null}
           </>
-        ) : null}
-  </>);
-  if (inline) return selection ? <H5DrilldownPage className="h5-customer-detail"
+  ) : null;
+  if (inline) return selection ? <H5DetailPage className="h5-customer-detail"
+    loading={detailLoading} error={detailError} onRetry={loadDetail} emptyText="未找到这条客户"
     title="客户详情" parent={parent} parentLabel="客户列表" action={customer && <div className="h5-customer-detail__profile-actions">
       {customer.status === "ACTIVE" && <PermissionButton className="h5-customer-detail__edit" permission="customer.update" size="small" onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}>编辑</PermissionButton>}
       {renderActions?.(customer)}
     </div>}>
     {content}
-  </H5DrilldownPage> : null;
+  </H5DetailPage> : null;
   return (
       <Drawer
         rootClassName={mobile ? undefined : "customer-detail-drawer"}
@@ -241,7 +238,9 @@ export function CustomerDetailDrawer({
           ) : null
         }
       >
-        {content}
+        {detailError ? <ErrorBanner error={detailError} onRetry={() => void loadDetail()} retrying={detailLoading} /> : detailLoading ? (
+          <div role="status" aria-label="正在加载客户详情"><Spin /></div>
+        ) : content}
       </Drawer>
   );
 }

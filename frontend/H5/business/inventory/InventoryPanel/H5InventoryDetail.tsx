@@ -1,10 +1,8 @@
-import { Spin } from "antd";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { useH5Back } from "@h5/shared/ui/useH5Back";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
-import { ErrorBanner } from "@/shared/ui";
-import { H5DrilldownPage } from "@h5/shared/ui/H5Navigation";
+import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import { mergeInventoryAccount, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
@@ -71,13 +69,14 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
     if (list.listError) void list.load();
   };
   return (
-    <H5DrilldownPage className="inventory-h5-detail h5-order-detail" title="库存详情"
-      parent={parent} parentLabel="库存列表" action={renderLedgerActions(columns, row)}>
-      <ErrorBanner error={list.error} onRetry={retry} />
-      {row ? <>
+    <H5DetailPage className="inventory-h5-detail h5-order-detail" title="库存详情"
+      parent={parent} parentLabel="库存列表" action={renderLedgerActions(columns, row)}
+      loading={valid && !row && detail.orderExecutionLoading[orderId] !== false && !list.error}
+      error={list.error} onRetry={retry} emptyText="未找到这条库存">
+      {row && <>
         <H5LedgerSummary columns={columns} row={row} exclude={["account_game_type", "account_game_account"]} />
         {renderDetail(row)}
-      </> : detail.orderExecutionLoading[orderId] ? <Spin aria-label="正在加载库存详情" /> : !list.error && <p role="status">未找到这条库存</p>}
-    </H5DrilldownPage>
+      </>}
+    </H5DetailPage>
   );
 }

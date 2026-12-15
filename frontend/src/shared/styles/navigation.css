@@ -125,7 +125,6 @@
 }
 .nav-item__icon { display: inline-flex; font-size: var(--fs-subheadline); line-height: 1; }
 .nav-item__label { font: inherit; }
-.nav-item--profile { display: none; }
 .sidebar-foot {
   margin-top: auto;
   padding-top: var(--space-2);

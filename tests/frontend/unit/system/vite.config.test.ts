@@ -159,8 +159,8 @@ it("H5 样式守卫阻断桌面令牌、错误字号、底栏安全区与双列�
       writeFileSync(target, original.replace(before, after));
     };
     const responsive = "src/shared/styles/responsive.css";
-    replace(responsive, 'data-h5-order="3"] { order: 3', 'data-h5-order="3"] { order: 4');
-    replace(responsive, "var(--space-5) + 68px + env(safe-area-inset-bottom)", "var(--space-5) + 68px");
+    replace(responsive, "flex: 1 1 0;", "order: 1; flex: none;");
+    replace(responsive, "var(--border-w) + env(safe-area-inset-bottom)", "var(--border-w)");
     replace("H5/workbench/H5Workbench.css", "repeat(2,", "repeat(3,");
     replace("H5/shared/ui/H5TableRecord.css", "repeat(2,", "repeat(1,");
     writeFileSync(path.join(frontend, "H5/MobileExample.css"),
@@ -177,7 +177,8 @@ it("H5 样式守卫阻断桌面令牌、错误字号、底栏安全区与双列�
     expect(invalid.stderr).toContain("[h5-row-actions] H5/MobileExample.css:2");
     expect(invalid.stderr).toContain("[h5-row-actions] H5/MobileExample.css:3");
     expect(invalid.stderr).not.toContain("[h5-row-actions] H5/MobileExample.css:4");
-    expect(invalid.stderr).toContain('[data-h5-order="3"]');
+    expect(invalid.stderr).toContain(".sidebar .nav-item 的 flex");
+    expect(invalid.stderr).toContain("禁止通过 order 重排");
     expect(invalid.stderr).toContain(".page-content 的 padding-bottom");
     expect(invalid.stderr).toContain("[h5-layout] H5/workbench/H5Workbench.css");
     expect(invalid.stderr).toContain("[h5-layout] H5/shared/ui/H5TableRecord.css");

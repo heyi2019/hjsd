@@ -162,29 +162,35 @@ describe("AppShell：主题三态切换", () => {
 });
 
 describe("AppShell：「我的」账户与导航", () => {
-  it("手机从我的进入经营中心或设置时收起主导航，返回我的后恢复", async () => {
+  beforeEach(() => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.mocked(window.matchMedia).mockImplementation((query) => ({
       ...media, media: query, matches: query.split(",").some((branch) => branch.trim() === media.media),
     }));
+  });
+
+  it("手机从我的进入经营中心或设置时收起主导航，返回我的后恢复", async () => {
     await renderShell({ user: "admin" });
     const nav = within(screen.getByRole("navigation", { name: "主导航" }));
+    expect(nav.getAllByRole("button").map(item => item.textContent)).toEqual(["业务", "客户", "工作台", "资金", "我的"]);
     const profile = nav.getByRole("button", { name: "我的" });
     await ui.click(profile);
     const main = within(screen.getByRole("main"));
-    expect(await main.findByRole("link", { name: "用户中心" })).toBeVisible();
+    // 三个路由均按需加载，冷启动时等待目标内容出现再检查底栏。
+    const routeLoad = { timeout: 10_000 };
+    expect(await main.findByRole("link", { name: "用户中心" }, routeLoad)).toBeVisible();
     expect(main.queryByRole("heading", { name: "我的" })).toBeNull();
     expect(profile).toHaveAttribute("aria-current", "page");
     expect(main.getByRole("link", { name: "设置" })).toBeVisible();
 
     await ui.click(main.getByRole("link", { name: "经营中心" }));
-    expect(await main.findByRole("tab", { name: "经营损益" })).toBeVisible();
+    expect(await main.findByRole("tab", { name: "经营损益" }, routeLoad)).toBeVisible();
     expect(screen.queryByRole("navigation", { name: "主导航" })).toBeNull();
 
     await ui.click(screen.getByRole("button", { name: "返回我的" }));
     expect(await screen.findByRole("button", { name: "我的" })).toHaveAttribute("aria-current", "page");
     await ui.click(await main.findByRole("link", { name: "设置" }));
-    expect(await main.findByRole("navigation", { name: "设置项目" })).toBeVisible();
+    expect(await main.findByRole("navigation", { name: "设置项目" }, routeLoad)).toBeVisible();
     expect(screen.queryByRole("navigation", { name: "主导航" })).toBeNull();
   });
 

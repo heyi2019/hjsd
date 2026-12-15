@@ -78,59 +78,67 @@
 }
 
 :root[data-h5-period] .sidebar.glass {
-  background: transparent;
+  /* 顶边轻染当前时段的天色，向下收至手势区。降低透明度时共享玻璃令牌切为实底。 */
+  background:
+    linear-gradient(color-mix(in srgb, var(--h5-sky) 32%, transparent), var(--color-antd-bg-container) var(--h5-nav-height)),
+    color-mix(in srgb, var(--color-antd-bg-container) 84%, var(--glass));
   border: 0;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-:root[data-h5-period] .sidebar .nav-list {
-  border: var(--border-w) solid var(--glass-border);
-  border-radius: var(--radius-pill);
-  background: linear-gradient(115deg, transparent, var(--soft) 48%, transparent),
-    color-mix(in srgb, var(--glass) 55%, var(--paper));
-  box-shadow: var(--card-top-hi), var(--card-elevation);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  border-top: var(--border-w) solid var(--h5-line);
+  border-radius: 0;
+  box-shadow: inset 0 1px var(--glass-hi-tint);
 }
 
 :root[data-h5-period] .sidebar .nav-item {
-  border-radius: var(--radius-pill);
-  color: var(--color-text-primary);
-  font-weight: 500;
-  white-space: normal;
-  text-align: center;
-}
-
-:root[data-h5-period] .sidebar .nav-item__icon { font-size: var(--fs-title-3); }
-
-:root[data-h5-period] .sidebar .nav-item.nav-item--active {
   position: relative;
   isolation: isolate;
+  border-radius: 0;
   background: transparent;
-  box-shadow: none !important;
-  color: color-mix(in srgb, var(--color-primary) 75%, var(--color-primary-text));
-  font-weight: 650;
-}
+  color: color-mix(in srgb, var(--color-text-secondary) 91%, var(--color-primary));
+  font-weight: 400;
+  white-space: normal;
+  text-align: center;
 
-:root[data-h5-period] .sidebar .nav-item--active .nav-item__icon {
-  color: var(--color-primary);
-}
+  /* 工作台放大图标和文字，所有入口的图标槽及文字行保持等高。 */
+  & .nav-item__icon {
+    align-items: center;
+    height: var(--h5-nav-icon-slot);
+    font-size: var(--sz-24);
+  }
+  &[data-nav-key="workbench"] {
+    font-size: min(var(--fs-footnote), var(--h5-nav-label-limit));
+    & .nav-item__icon { font-size: var(--h5-nav-icon-slot); }
+  }
 
-/* 选中底色内收，保留完整触控面积。 */
-:root[data-h5-period] .sidebar .nav-item--active::before {
-  content: "";
-  position: absolute;
-  inset: var(--space-1) var(--space-half);
-  z-index: -1;
-  border-radius: inherit;
-  background: linear-gradient(135deg, var(--h5-accent-soft), var(--brand-soft));
-  box-shadow: var(--card-top-hi), inset 0 0 0 var(--border-w) var(--glass-hi);
-  pointer-events: none;
-}
-
-:root[data-h5-period] .sidebar .nav-item:focus-visible {
-  outline: var(--border-w-2) solid var(--color-primary);
-  outline-offset: calc(-1 * var(--space-1));
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    max-width: 84px;
+    margin-inline: auto;
+    z-index: -1;
+    background: radial-gradient(ellipse 50% 60% at 50% 34%, var(--brand-soft), transparent);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+  }
+  &.nav-item--active {
+    box-shadow: none !important;
+    color: var(--color-primary);
+    font-weight: 600;
+    &::before { opacity: 1; }
+  }
+  &:focus-visible {
+    outline: var(--border-w-2) solid var(--color-primary);
+    outline-offset: calc(-1 * var(--space-1));
+  }
+  @media (hover: hover) {
+    &:not(.nav-item--active):hover { color: var(--color-text-primary); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:active { transform: none; }
+    & .nav-item__icon { transition: transform var(--dur) var(--ease-spring); }
+    &:active .nav-item__icon {
+      transform: scale(.9);
+      transition: transform var(--dur-reduced) var(--ease);
+    }
+  }
 }

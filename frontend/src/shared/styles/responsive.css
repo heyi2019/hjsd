@@ -52,8 +52,16 @@
 @media (max-width: 640px),
   (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
   (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
-  .app-shell { display: block; }
-  /* 外层仅定位，安全区与胶囊外的留白不拦截页面操作。 */
+  .app-shell {
+    display: block;
+    /* 五等分时为「工作台」的三个字留足一行，放大文字也同步增加正文底距。 */
+    --h5-nav-label-limit: 6.25vw;
+    --h5-nav-label-size: min(var(--fs-caption-1), var(--h5-nav-label-limit));
+    --h5-nav-line: calc(var(--h5-nav-label-size) + var(--space-1));
+    --h5-nav-icon-slot: var(--sz-28);
+    --h5-nav-height: calc(var(--h5-nav-icon-slot) + var(--space-half) + var(--h5-nav-line) + 2 * var(--space-1));
+  }
+  /* 通栏铺到屏幕底边，只有系统安全区在入口热区以外。 */
   .sidebar.glass {
     position: fixed;
     inset-inline: 0;
@@ -62,10 +70,7 @@
     z-index: 20;
     width: 100%;
     height: auto;
-    padding: 0 max(var(--space-3), env(safe-area-inset-right))
-      calc(var(--space-1-half) + env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left));
-    overflow: visible;
-    pointer-events: none;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   .sidebar .app-brand, .app-shell .sidebar-foot { display: none; }
   .sidebar[hidden],
@@ -73,36 +78,24 @@
   .nav-list {
     flex: none;
     width: 100%;
-    max-width: var(--sz-680);
     flex-direction: row;
     gap: 0;
-    margin: 0 auto;
-    padding-inline: var(--space-1);
+    margin: 0;
     overflow: hidden;
     mask-image: none;
-    pointer-events: auto;
   }
-  .sidebar .nav-item--secondary { display: none; }
-  .sidebar .nav-item--profile { display: flex; }
-  .nav-list .nav-item[data-h5-order="1"] { order: 1; }
-  .nav-list .nav-item[data-h5-order="2"] { order: 2; }
-  .nav-list .nav-item[data-h5-order="3"] { order: 3; }
-  .nav-list .nav-item[data-h5-order="4"] { order: 4; }
-  .nav-list .nav-item[data-h5-order="5"] { order: 5; }
   .sidebar .nav-item {
     flex: 1 1 0;
     min-width: 0;
-    min-height: 60px;
-    padding: var(--space-1) var(--space-1);
+    min-height: var(--h5-nav-height);
+    padding: var(--space-1) 0;
     flex-direction: column;
     justify-content: center;
     gap: var(--space-half);
-    font-size: var(--fs-caption-1);
-    line-height: 1.2;
+    font-size: var(--h5-nav-label-size);
+    line-height: var(--h5-nav-line);
   }
-  .nav-item__icon { font-size: var(--fs-body); }
-  /* 正文只预留一次底栏高度（60px 热区、上下边框、6px 底距）和系统安全区。 */
-  .page-content { padding-bottom: calc(var(--space-5) + 68px + env(safe-area-inset-bottom)); }
+  .page-content { padding-bottom: calc(var(--space-5) + var(--h5-nav-height) + var(--border-w) + env(safe-area-inset-bottom)); }
   .sidebar[hidden] + .main .page-content { padding-bottom: max(var(--space-5), env(safe-area-inset-bottom)); }
   .topbar {
     position: sticky;

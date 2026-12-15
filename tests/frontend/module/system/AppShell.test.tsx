@@ -51,7 +51,6 @@ vi.mock("@/shared/prefetch/businessData", () => ({ prefetchBusinessData: vi.fn()
 import { renderApp } from "@fixtures/render";
 import { overviewMetrics, cashflowPage, customerSummary, workbenchSummary, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse, reportResponse } from "@fixtures/api-responses";
 import { AppShell } from "@/app/AppShell";
-import { navigation } from "@/app/navigation";
 import { MemoryRouter } from "react-router-dom";
 import dayjs from "dayjs";
 import { currentReportPeriod, previousReportPeriod } from "@/shared/lib/reportPeriod";
@@ -153,8 +152,14 @@ it("业务首屏预取复用库存与游戏数据请求，重复调用不重复�
   expect(gameTypesApi.list).toHaveBeenCalledWith({ include_inactive: true });
 });
 
-async function renderShell(options: { user?: string; initialPath?: string } = {}) {
-  const { initialPath = "/workbench", ...rest } = options;
+async function renderShell(options: { user?: string; initialPath?: string; mobile?: boolean } = {}) {
+  const { initialPath = "/workbench", mobile, ...rest } = options;
+  if (mobile) {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+  }
   await act(async () => {
     renderApp(
       <MemoryRouter initialEntries={[initialPath]}>
@@ -209,10 +214,6 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
   });
 
   it("员工手机按后台欢迎语切换湖景，跨午夜先更新日期，回到前台读取管理员新配置", async ({ onTestFinished }) => {
-    const media = window.matchMedia("(max-width: 640px)");
-    vi.mocked(window.matchMedia).mockImplementation(query => ({
-      ...media, media: query, matches: query.includes("(max-width: 640px)"),
-    }));
     vi.setSystemTime(new Date(2026, 11, 15, 23, 59));
     onTestFinished(() => { vi.useRealTimers(); });
     const schedule = {
@@ -221,7 +222,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
       evening: { start: "18:00", greeting: "夜深了" },
     };
     vi.mocked(workbenchApi.daySchedule).mockResolvedValue(schedule);
-    await renderShell({ user: "employee" });
+    await renderShell({ user: "employee", mobile: true });
     expect(await screen.findByRole("heading", { name: /^夜深了，/ })).toBeVisible();
     vi.setSystemTime(new Date(2026, 11, 16, 0, 24));
     await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
@@ -376,27 +377,23 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
   it("侧栏渲染全部导航入口（限定在 nav 内，避开页面同名按钮）", async () => {
     await renderShell();
     const nav = screen.getByRole("navigation", { name: "主导航" });
-    const labels = [...nav.querySelectorAll(".nav-item")].map((b) => b.textContent?.trim());
-    for (const item of navigation) {
-      expect(labels.some((l) => l?.includes(item.label))).toBe(true);
-    }
-    expect(nav.querySelectorAll(".nav-item").length).toBe(navigation.length);
+    expect(within(nav).getAllByRole("button").map(item => item.textContent))
+      .toEqual(["工作台", "业务中心", "客户中心", "资金中心", "经营中心", "设置"]);
   });
 
   it("移动端底部入口顺序为业务、客户、工作台、资金、我的", async () => {
-    await renderShell();
+    await renderShell({ user: "admin", mobile: true });
     const nav = screen.getByRole("navigation", { name: "主导航" });
+    const buttons = within(nav).getAllByRole("button");
+    expect(buttons.map(item => item.textContent)).toEqual(["业务", "客户", "工作台", "资金", "我的"]);
+    expect(buttons[2]).toHaveAttribute("aria-current", "page");
+    expect(nav.style.getPropertyValue("--edge-top")).toBe("");
+  });
 
-    expect(
-      [...nav.querySelectorAll<HTMLElement>("[data-h5-order]")]
-        .map((item) => item.dataset.h5Order)
-        .sort(),
-    ).toEqual(["1", "2", "3", "4", "5"]);
-    expect(nav.querySelector('[data-nav-key="business"]')).toHaveAttribute("data-h5-order", "1");
-    expect(nav.querySelector('[data-nav-key="customers"]')).toHaveAttribute("data-h5-order", "2");
-    expect(nav.querySelector('[data-nav-key="workbench"]')).toHaveAttribute("data-h5-order", "3");
-    expect(nav.querySelector('[data-nav-key="funds"]')).toHaveAttribute("data-h5-order", "4");
-    expect(within(nav).getByRole("button", { name: "我的" })).toHaveAttribute("data-h5-order", "5");
+  it("员工手机底栏隐藏资金并保留其余四个入口的顺序", async () => {
+    await renderShell({ user: "employee", mobile: true });
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    expect(within(nav).getAllByRole("button").map(item => item.textContent)).toEqual(["业务", "客户", "工作台", "我的"]);
   });
 
   it("默认落工作台，顶栏不重复显示页面名称", async () => {
@@ -419,20 +416,11 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
 
   it("逐个点击每个导航项都能切换到对应页面（无白屏、无抛错）", async () => {
     await renderShell();
-    for (const item of navigation) {
-      const nav = screen.getByRole("navigation", { name: "主导航" });
-      const target = [...nav.querySelectorAll(".nav-item")].find((b) =>
-        b.textContent?.includes(item.label),
-      ) as Element;
+    const nav = within(screen.getByRole("navigation", { name: "主导航" }));
+    for (const target of nav.getAllByRole("button")) {
       await ui.click(target);
-      await waitFor(() =>
-        expect(document.querySelector(".nav-item--active")?.textContent).toContain(item.label),
-        { timeout: 10_000 },
-      );
-      // 高亮态随之切换
-      const active = document.querySelector(".nav-item--active");
-      expect(active?.textContent).toContain(item.label);
-      expect(within(nav).getByText(item.label)).toBeTruthy();
+      await waitFor(() => expect(target).toHaveAttribute("aria-current", "page"), { timeout: 10_000 });
+      expect(target).toHaveClass("nav-item--active");
     }
     expect(document.querySelectorAll(".page-error-boundary")).toHaveLength(0);
   });

@@ -35,9 +35,13 @@ function checkNavigation(css, file, fail) {
   check(".sidebar.glass", "inset-block-end", "0");
   check(".sidebar.glass", "padding", /env\(safe-area-inset-bottom\)/);
   check(".page-content", "padding-bottom", /env\(safe-area-inset-bottom\)/);
-  for (let index = 1; index <= 5; index++) {
-    check(`.nav-list .nav-item[data-h5-order="${index}"]`, "order", String(index));
-  }
+  check(".nav-list", "flex-direction", "row");
+  check(".sidebar .nav-item", "flex", compact("1 1 0"));
+  media.walkDecls("order", decl => {
+    if (decl.parent.selector?.includes(".nav-item")) {
+      fail("h5-layout", `${file}:${decl.source.start.line} → 底栏顺序由 mobileNavigation 维护，禁止通过 order 重排`);
+    }
+  });
 }
 
 // 页面仍可安排操作栏位置和宽度，按钮外观、纵排与分行由共享层负责。

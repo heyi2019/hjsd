@@ -1,10 +1,10 @@
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
-import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, DesktopOutlined, HomeFilled, SunOutlined, MoonOutlined, UserOutlined } from "@ant-design/icons";
+import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, DesktopOutlined, SunOutlined, MoonOutlined, UserOutlined } from "@ant-design/icons";
 import { Modal, Space } from "antd";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { matchPath, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { MOBILE_NAV_ORDER, navigation } from "./navigation";
+import { desktopNavigation, mobileNavigation, navigation } from "./navigation";
 import { useSession } from "../shared/state/session";
 import { useTheme } from "../shared/state/theme";
 import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
@@ -19,6 +19,7 @@ import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
 import { INVENTORY_DETAIL_PATH, ORDER_LEDGER_DETAIL_PATH, type BusinessCenterEntryTab } from "../business/businessCenter";
 import { H5BackButton } from "@h5/shared/ui/H5Navigation";
+import { H5NavIcon } from "@h5/shared/ui/H5NavIcon";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
 import { PageSlot, PAGES, prefetchAllPages, prefetchPage } from "./PageFrame";
@@ -142,7 +143,9 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
     el.classList.add("page-enter");
   }, [active]);
   const [collapsed, setCollapsed] = useState(false);
-  const navRef = useNavigationScrollEdges();
+  const navRef = useNavigationScrollEdges(!mobile);
+  const navItems = (mobile ? mobileNavigation : desktopNavigation)
+    .filter(({ requiredPermission }) => !requiredPermission || can(requiredPermission));
   return (
     <div className="app-shell" data-collapsed={!mobile && collapsed}>
       {/* WCAG 2.4.1 Bypass Blocks：键盘 Tab 首站跳过侧栏导航直达主内容。
@@ -165,30 +168,29 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
           宜游轩 <span>ERP</span>
         </div>
         <nav className="nav-list" aria-label="主导航" ref={navRef}>
-          {navigation
-            .filter((n) => !n.requiredPermission || can(n.requiredPermission))
-            .map((n) => {
-              const label = mobile ? n.h5Label ?? n.label : n.label;
-              const isCurrent = active === n.key;
-              return (
-                <button
-                  key={n.key}
-                  type="button"
-                  data-nav-key={n.key}
-                  data-h5-order={MOBILE_NAV_ORDER[n.key]}
-                  className={`nav-item${n.key === "me" ? " nav-item--profile" : ""}${n.key === "operations" || n.key === "settings" ? " nav-item--secondary" : ""}${isCurrent ? " nav-item--active" : ""}`}
-                  onClick={() => navigateTo(n.key)}
-                  onMouseEnter={() => prefetchPage(n.key)}
-                  onFocus={() => prefetchPage(n.key)}
-                  aria-label={label}
-                  title={label}
-                  aria-current={isCurrent ? "page" : undefined}
-                >
-                  <span className="nav-item__icon">{mobile && isCurrent && n.key === "workbench" ? <HomeFilled aria-hidden /> : n.icon}</span>
-                  <span className="nav-item__label">{label}</span>
-                </button>
-              );
-            })}
+          {navItems.map(entry => {
+            const { key, label } = entry;
+            const isCurrent = active === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                data-nav-key={key}
+                className={isCurrent ? "nav-item nav-item--active" : "nav-item"}
+                onClick={() => navigateTo(key)}
+                onMouseEnter={() => prefetchPage(key)}
+                onFocus={() => prefetchPage(key)}
+                aria-label={label}
+                title={label}
+                aria-current={isCurrent ? "page" : undefined}
+              >
+                <span className="nav-item__icon">
+                  {"icon" in entry ? entry.icon : <H5NavIcon name={entry.key} selected={isCurrent} />}
+                </span>
+                <span className="nav-item__label">{label}</span>
+              </button>
+            );
+          })}
         </nav>
         <div className="sidebar-foot"><span>V{projectVersion.trim()} @宜游轩技术团队</span>
           {!mobile && <button type="button" aria-label={collapsed ? "展开侧栏" : "收起侧栏"}

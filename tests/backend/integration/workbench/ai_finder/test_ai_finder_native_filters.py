@@ -7,6 +7,63 @@ import pytest
 from app.workbench.ai_finder import client, service
 from app.workbench.ai_finder.schemas import FinderFilters
 
+
+@pytest.fixture
+def directory_request():
+    client._directory.cache_clear()
+    try:
+        with patch("urllib.request.build_opener") as opener:
+            yield opener
+    finally:
+        client._directory.cache_clear()
+
+
+def test_game_directory_timeout_cache_and_live_goods(monkeypatch, directory_request):
+    """游戏目录直连等待 35 秒，按站点和账号隔离，商品不缓存。"""
+    clock = [0]
+    monkeypatch.setattr(client, "monotonic", lambda: clock[0])
+    account = {"account_id": "test-a"}
+    games = [{"id": 1, "title": "王者荣耀"}]
+    opener = directory_request
+    request = opener.return_value.open
+    request.return_value.__enter__.return_value.read.return_value = json.dumps({"data": {"list": games}}).encode()
+    first = client.call_api(client.GAME_DIRECTORY, account)
+    assert request.call_args.kwargs["timeout"] == 35
+    assert opener.call_args.args[0].proxies == {}
+    first["data"]["list"].clear()
+    clock[0] = 599
+    assert client.call_api(client.GAME_DIRECTORY, account)["data"]["list"] == games
+    assert request.call_count == 1
+    clock[0] = 600
+    client.call_api(client.GAME_DIRECTORY, account)
+    client.call_api(client.GAME_DIRECTORY, {"account_id": "test-b"})
+    client.call_api(client.GAME_DIRECTORY, account, "https://other.example")
+    assert request.call_count == 4
+    for _ in range(2):
+        client.call_api("/api/account/goods/lists", account)
+    assert request.call_count == 6
+    assert request.call_args.kwargs["timeout"] == 12
+
+
+def test_failed_game_directory_can_retry_immediately(directory_request):
+    """超时、站点报错和空目录都不能污染后续找号。"""
+    account = {"account_id": "test-retry"}
+    with patch.object(client.macos_transport, "eligible", return_value=False):
+        opener = directory_request
+        request = opener.return_value.open
+        request.side_effect = TimeoutError()
+        with pytest.raises(client.FinderUpstreamError, match="游戏目录响应超时"):
+            client.call_api(client.GAME_DIRECTORY, account)
+        request.side_effect = None
+        games = {"list": [{"id": 1, "title": "王者荣耀"}]}
+        for payload in ({"status": 1, "data": games}, {"data": {"list": []}}, {"data": "invalid"}):
+            request.return_value.__enter__.return_value.read.return_value = json.dumps(payload).encode()
+            with pytest.raises(client.FinderUpstreamError, match="游戏目录不可用"):
+                client.call_api(client.GAME_DIRECTORY, account)
+        request.return_value.__enter__.return_value.read.return_value = json.dumps({"data": games}).encode()
+        assert client.call_api(client.GAME_DIRECTORY, account)["data"] == games
+
+
 AREAS = [{"id": 51, "title": "苹果微信", "servers": [{"id": 71, "title": "28区"}]}]
 PROPERTIES = [
     {"uniqueId": "3#1", "title": "皮肤数", "puid": "pfs", "display": "INPUT",

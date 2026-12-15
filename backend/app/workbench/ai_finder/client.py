@@ -7,10 +7,14 @@
 """
 from __future__ import annotations
 
+from copy import deepcopy
+from functools import lru_cache
 import hashlib
 import json
 import http.client
 import subprocess
+from threading import Lock
+from time import monotonic
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,6 +27,9 @@ SIGN_VERSION = "2.10.11"
 # 选号站前端把这些公开接口挂在 api host 上；website_url 仅提供账号标识。
 DEFAULT_API_ORIGIN = "https://kejinlianmeng.com"
 TIMEOUT_SECONDS = 12
+GAME_DIRECTORY = "/api/misc/home/game"
+DIRECTORY_TIMEOUT_SECONDS = 35
+DIRECTORY_TTL_SECONDS = 600
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 
 
@@ -68,13 +75,49 @@ def account_id_from_url(website_url: str) -> str:
     return ""
 
 
+class _GameDirectory:
+    """同一站点和账号的并发搜索共用一次目录请求，失败不续期。"""
+
+    def __init__(self, origin: str, account_id: str) -> None:
+        self.origin = origin
+        self.account_id = account_id
+        self.lock = Lock()
+        self.payload: dict | None = None
+        self.expires = 0.0
+
+    def load(self) -> dict:
+        with self.lock:
+            if self.payload is None or monotonic() >= self.expires:
+                result = _request(GAME_DIRECTORY, {"account_id": self.account_id}, self.origin)
+                data = result.get("data")
+                games = data.get("list") if isinstance(data, dict) else None
+                if (result.get("success") is False or result.get("status") not in (None, 0, "0")
+                        or not isinstance(games, list) or not games
+                        or not all(isinstance(g, dict) and str(g.get("id")).isdigit()
+                                   and isinstance(g.get("title"), str) and g["title"].strip() for g in games)):
+                    raise FinderUpstreamError("选号站游戏目录不可用，请稍后重试")
+                self.payload = result
+                self.expires = monotonic() + DIRECTORY_TTL_SECONDS
+            return deepcopy(self.payload)
+
+
+_directory = lru_cache(maxsize=16)(_GameDirectory)
+
+
 def call_api(path: str, params: dict, api_origin: str = DEFAULT_API_ORIGIN) -> dict:
+    origin = api_origin.rstrip("/") or DEFAULT_API_ORIGIN
+    if path == GAME_DIRECTORY and params.keys() == {"account_id"} and params["account_id"]:
+        return _directory(origin, params["account_id"]).load()
+    return _request(path, params, origin)
+
+
+def _request(path: str, params: dict, origin: str) -> dict:
     """发起签名 POST 调用，返回已解析的 JSON；上游异常统一抛 FinderUpstreamError。"""
     payload = dict(params)
     payload["timestamp"] = int(__import__("time").time())
     payload["sign"] = build_sign(payload)
     body = json.dumps(payload).encode()
-    origin = api_origin.rstrip("/") or DEFAULT_API_ORIGIN
+    timeout = DIRECTORY_TIMEOUT_SECONDS if path == GAME_DIRECTORY else TIMEOUT_SECONDS
     request = urllib.request.Request(
         origin + path,
         data=body,
@@ -92,7 +135,7 @@ def call_api(path: str, params: dict, api_origin: str = DEFAULT_API_ORIGIN) -> d
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         try:
-            with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+            with opener.open(request, timeout=timeout) as response:
                 raw = response.read(MAX_RESPONSE_BYTES)
         except OSError as error:
             if not macos_transport.eligible(request, error):
@@ -101,8 +144,11 @@ def call_api(path: str, params: dict, api_origin: str = DEFAULT_API_ORIGIN) -> d
         data = json.loads(raw)
     except urllib.error.HTTPError as error:
         raise FinderUpstreamError(f"选号站返回 HTTP {error.code}，请稍后重试") from None
-    except (OSError, http.client.HTTPException, subprocess.SubprocessError):
-        raise FinderUpstreamError("连接中断，请检查网络或代理设置后重试") from None
+    except (OSError, http.client.HTTPException, subprocess.SubprocessError) as error:
+        if isinstance(error, TimeoutError) or isinstance(getattr(error, "reason", None), TimeoutError):
+            target = "游戏目录" if path == GAME_DIRECTORY else "查询"
+            raise FinderUpstreamError(f"选号站{target}响应超时，请稍后重试") from None
+        raise FinderUpstreamError("选号站连接中断，请稍后重试") from None
     except (ValueError, UnicodeError):
         raise FinderUpstreamError("选号站返回的数据异常，请稍后重试") from None
     if not isinstance(data, dict):

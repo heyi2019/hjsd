@@ -69,7 +69,7 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
     notice = None if ai_parsed or confirmed_filters is not None else "AI 未配置或解析失败，已改用关键词匹配"
 
     account_id = client.account_id_from_url(website_url) or "nnOv"
-    games_payload = client.call_api("/api/misc/home/game", {"account_id": account_id})
+    games_payload = client.call_api(client.GAME_DIRECTORY, {"account_id": account_id})
     games = list((games_payload.get("data") or {}).get("list") or [])
     game_id = _resolve_game_id(games, filters.game)
     if not (filters.game or "").strip():

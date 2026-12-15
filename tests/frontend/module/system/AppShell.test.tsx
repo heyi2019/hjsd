@@ -166,6 +166,34 @@ async function renderShell(options: { user?: string; initialPath?: string } = {}
 }
 
 describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => {
+  it("员工手机按后台欢迎语切换湖景，跨午夜先更新日期，回到前台读取管理员新配置", async ({ onTestFinished }) => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    vi.setSystemTime(new Date(2026, 11, 15, 23, 59));
+    onTestFinished(() => { vi.useRealTimers(); });
+    const schedule = {
+      predawn: { start: "00:25", greeting: "拂晓好" }, morning: { start: "06:00", greeting: "上午好" },
+      noon: { start: "11:00", greeting: "中午好" }, afternoon: { start: "13:00", greeting: "下午好" },
+      evening: { start: "18:00", greeting: "夜深了" },
+    };
+    vi.mocked(workbenchApi.daySchedule).mockResolvedValue(schedule);
+    await renderShell({ user: "employee" });
+    expect(await screen.findByRole("heading", { name: /^夜深了，/ })).toBeVisible();
+    vi.setSystemTime(new Date(2026, 11, 16, 0, 24));
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(screen.getByText("12月16日 星期三")).toBeVisible();
+    expect(document.documentElement.dataset.h5Period).toBe("evening");
+    vi.setSystemTime(new Date(2026, 11, 16, 0, 25));
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(screen.getByRole("heading", { name: /^拂晓好，/ })).toBeVisible();
+    expect(document.documentElement.dataset.h5Period).toBe("predawn");
+    vi.mocked(workbenchApi.daySchedule).mockResolvedValue({ ...schedule, predawn: { start: "00:30", greeting: "早" } });
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(screen.getByRole("heading", { name: /^夜深了，/ })).toBeVisible();
+    expect(document.documentElement.dataset.h5Period).toBe("evening");
+  });
   it("业务中心库存加载时先显示表头", async () => {
     let finish!: (value: Awaited<ReturnType<typeof stocksApi.inventoryLedger>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof stocksApi.inventoryLedger>>>((resolve) => { finish = resolve; });

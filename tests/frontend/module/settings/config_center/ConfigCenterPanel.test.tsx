@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { gameTypesApi, sequencesApi } from "@/shared/api/misc.api";
@@ -55,6 +55,83 @@ beforeEach(() => {
 });
 
 describe("ConfigCenterPanel", () => {
+  it("管理员仅替换选中时段的图片，取消不上传，恢复原图保留时段和文案", async () => {
+    const schedule = {
+      predawn: { start: "00:00", greeting: "凌晨好" }, morning: { start: "06:32", greeting: "早安" },
+      noon: { start: "11:00", greeting: "中午好" }, afternoon: { start: "13:00", greeting: "下午好" },
+      evening: { start: "18:00", greeting: "晚上好" },
+    };
+    const replaced = { ...schedule, morning: { ...schedule.morning, image: "a".repeat(64) } };
+    vi.mocked(client.api).get.mockResolvedValue({ data: { schedule } });
+    vi.mocked(client.api).put.mockResolvedValueOnce({ data: { schedule: replaced } })
+      .mockResolvedValueOnce({ data: { schedule } });
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    fireEvent.click(screen.getByRole("button", { name: "欢迎语与背景" }));
+    fireEvent.click(await screen.findByRole("button", { name: "预览上午" }));
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const file = new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], "morning.png", { type: "image/png" });
+    const pick = () => fireEvent.change(screen.getByLabelText("替换上午背景"), { target: { files: [file] } });
+    const save = screen.getByRole("button", { name: "保存设置" });
+    pick();
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(save).toBeDisabled();
+    expect(client.api.put).not.toHaveBeenCalled();
+    pick();
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(client.api.put).toHaveBeenCalledWith("/workbench/day-schedule", {
+      expected_schedule: schedule, schedule, images: { morning: png },
+    }));
+    const reset = screen.getByRole("button", { name: "恢复原图" });
+    await waitFor(() => expect(reset).toBeEnabled());
+    fireEvent.click(reset);
+    fireEvent.click(save);
+    await waitFor(() => expect(client.api.put).toHaveBeenLastCalledWith("/workbench/day-schedule", {
+      expected_schedule: replaced, schedule: replaced, images: { morning: null },
+    }));
+    expect(screen.getByLabelText("上午开始时间")).toHaveValue("06:32");
+    expect(screen.getByLabelText("上午欢迎语")).toHaveValue("早安");
+  });
+
+  it("管理员为所有账号保存欢迎语和背景时间，冲突和空白输入不可保存", async () => {
+    const original = {
+      predawn: { start: "00:25", greeting: "凌晨好" }, morning: { start: "06:00", greeting: "上午好" },
+      noon: { start: "11:00", greeting: "中午好" }, afternoon: { start: "13:00", greeting: "下午好" },
+      evening: { start: "18:00", greeting: "晚上好" },
+    };
+    const updated = { ...original, morning: { start: "06:32", greeting: "早安" } };
+    vi.mocked(client.api).get.mockResolvedValue({ data: { schedule: original } });
+    vi.mocked(client.api).put.mockResolvedValue({ data: { schedule: updated } });
+    renderLight(<ConfigCenterPanel />, { user: "admin" });
+    fireEvent.click(screen.getByRole("button", { name: "欢迎语与背景" }));
+    const first = await screen.findByLabelText("凌晨开始时间");
+    expect(first).toHaveValue("00:25");
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
+    expect(first).toHaveValue("00:00");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(first).toHaveValue("00:25");
+    const start = screen.getByLabelText("上午开始时间");
+    const greeting = screen.getByLabelText("上午欢迎语");
+    const save = screen.getByRole("button", { name: "保存设置" });
+    for (const value of ["00:25", "00:05", ""]) {
+      fireEvent.change(start, { target: { value } });
+      expect(save).toBeDisabled();
+    }
+    fireEvent.change(start, { target: { value: "06:32" } });
+    fireEvent.change(greeting, { target: { value: "   " } });
+    expect(save).toBeDisabled();
+    fireEvent.change(greeting, { target: { value: "早安" } });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await waitFor(() => expect(client.api.put).toHaveBeenCalledTimes(1));
+    expect(client.api.put).toHaveBeenCalledWith("/workbench/day-schedule", {
+      schedule: updated, expected_schedule: original,
+    });
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(greeting).toHaveValue("早安");
+  });
+
   it("八类偏好独立导航，切换提醒分组保留草稿，模板不执行业务操作", async () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<ConfigCenterPanel />, { user: "admin" });
@@ -384,6 +461,7 @@ describe("ConfigCenterPanel", () => {
     // 有权限项被隐藏
     expect(screen.queryByTestId("center-nav-form-fields")).toBeNull();
     expect(screen.queryByTestId("center-nav-business-reminders")).toBeNull();
+    expect(screen.queryByTestId("center-nav-workbench-schedule")).toBeNull();
     expect(screen.getByText("字段配置")).toBeInTheDocument();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     const search = screen.getByLabelText("搜索配置");

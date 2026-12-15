@@ -3,8 +3,9 @@ import dayjs from "dayjs";
 import type { PeriodState } from "../state/businessPeriod";
 import "./BusinessPeriodPicker.css";
 
-export function BusinessPeriodPicker({ label = "当期日期区间", state, showAll = false, activePreset }: {
+export function BusinessPeriodPicker({ label = "当期日期区间", state, showAll = false, activePreset, separator }: {
   label?: string;
+  separator?: string;
   state: PeriodState;
   showAll?: boolean;
   activePreset?: "current" | "previous" | "other";
@@ -12,6 +13,7 @@ export function BusinessPeriodPicker({ label = "当期日期区间", state, show
   const { period, setPeriod, useCurrentPeriod, usePreviousPeriod, useAllPeriods, ready } = state;
   return <Space className="ui-toolbar-period" size="small" wrap>
     <DatePicker.RangePicker
+      {...(separator ? { separator } : {})}
       aria-label={label} placeholder={["开始日期", "结束日期"]} format="YYYY-MM-DD"
       size="small" placement="bottomLeft" classNames={{ popup: { root: "compact-date-range-picker" } }}
       value={period ? [dayjs(period.from), dayjs(period.to)] : null} allowClear={false} allowEmpty={[true, true]} disabled={!ready}

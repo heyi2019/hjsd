@@ -1,0 +1,130 @@
+.h5-workbench .workbench-overview.ant-card {
+  background: var(--color-antd-bg-container);
+  border: var(--border-w) solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--h5-panel-shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 仅这张卡覆盖 antd-adapter 的固定内边距，与消息卡对齐。 */
+.h5-workbench .workbench-overview .ant-card-head {
+  min-height: 44px !important;
+  padding-inline: var(--space-3) !important;
+  border-color: var(--h5-line);
+}
+
+.h5-workbench .workbench-overview .ui-card-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.h5-workbench .workbench-overview .ui-card-heading .anticon {
+  color: var(--color-primary);
+}
+
+.h5-workbench .workbench-overview .ant-card-body {
+  padding: var(--space-2) var(--space-3) var(--space-1) !important;
+}
+
+.h5-workbench .workbench-overview .ui-filter-bar { margin-block-end: var(--space-2); }
+.h5-workbench .workbench-overview .ui-stack { gap: var(--space-1); }
+.h5-workbench .workbench-overview .ui-toolbar-period {
+  width: 100%;
+  gap: var(--space-1) !important;
+}
+.h5-workbench .ui-toolbar-period > .ant-space-item:has(.ant-picker) {
+  flex: 1 1 206px;
+  min-width: 0;
+}
+.h5-workbench .ui-toolbar-period .ant-picker {
+  width: 100%;
+  min-height: var(--ui-control-height);
+  padding-inline: var(--space-1);
+  font-size: var(--fs-footnote);
+  & input {
+    text-align: center;
+    letter-spacing: var(--ls-tight);
+    font-weight: 400;
+  }
+}
+.h5-workbench .ui-toolbar-period .ant-picker-suffix { margin-inline-start: var(--space-half); }
+.h5-workbench .ui-toolbar-period .ant-picker-range-separator { padding-inline: var(--space-half); }
+.h5-workbench .ui-toolbar-period > .ant-space-item:has(.ui-toolbar-presets) { margin-inline-start: auto; }
+.h5-workbench .ui-toolbar-period .ui-toolbar-presets { gap: var(--space-half) !important; }
+.h5-workbench .ui-period-shortcut {
+  min-height: var(--ui-control-height);
+  padding-inline: clamp(var(--space-compact), 5vw - 15px, var(--space-2));
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-footnote);
+  color: var(--color-primary);
+}
+.h5-workbench .ui-period-shortcut:is([aria-pressed="true"], :active) {
+  background: var(--brand-soft);
+}
+
+.h5-workbench .workbench-overview .workbench-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-size: var(--fs-14);
+  list-style: none;
+}
+.h5-workbench .workbench-disclosure > summary::-webkit-details-marker { display: none; }
+.h5-workbench .workbench-overview summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 var(--border-w-1-5) var(--border-w-1-5) 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.h5-workbench .workbench-overview details[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+/* 仅个人订单、收益用底部插画。文字优先占宽，余下空间不足时缩小插画。 */
+:root[data-h5-period] .h5-workbench .workbench-overview .ui-stat-row--overview > .ui-stat:has(.h5-overview-art) {
+  --stat-accent: var(--chart-2);
+  &:has([data-tint="teal"]) { --stat-accent: var(--chart-3); }
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 0 var(--space-1);
+  padding: var(--space-2) var(--space-2) var(--space-1) var(--space-2-half);
+  background: linear-gradient(120deg, transparent, color-mix(in srgb, var(--stat-accent) 12%, transparent)),
+    color-mix(in srgb, var(--stat-accent) 5%, var(--color-antd-bg-container));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+
+  & .ui-stat__label {
+    grid-column: 1 / -1;
+    font-size: var(--fs-footnote);
+  }
+  & .h5-overview-art {
+    grid-area: 2 / 2;
+    width: 100%;
+    max-width: 56px;
+    height: 50px;
+    min-width: 0;
+    justify-self: end;
+    object-fit: contain;
+    object-position: right bottom;
+  }
+  & .ui-stat__value {
+    grid-area: 2 / 1;
+    min-width: 0;
+    font-size: clamp(var(--fs-title-3), 19cqi, var(--fs-title-1));
+    font-weight: 700;
+    letter-spacing: var(--ls-tight);
+  }
+  & .ui-stat__value .ui-money {
+    font-size: clamp(var(--fs-18), 16.5cqi, var(--fs-25));
+    &::before { content: "¥"; font-size: .75em; margin-inline-end: var(--space-half); }
+  }
+  &:has([data-compact="true"]) {
+    & .ui-stat__value, & .ui-money { font-size: clamp(var(--fs-subheadline), 11cqi, var(--fs-title-3)); }
+    & .h5-overview-art { display: none; }
+    & .ui-stat__value { grid-column: 1 / -1; min-height: 36px; align-content: center; }
+  }
+}

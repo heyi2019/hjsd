@@ -41,6 +41,7 @@ const menuIcons: Record<string, typeof SettingOutlined> = {
   "business-reminders": BellOutlined,
   "inventory-alerts": WarningOutlined,
   "workbench-layout": HomeOutlined,
+  "workbench-schedule": PictureOutlined,
   "import-template": ImportOutlined,
   "export-template": ExportOutlined,
   automation: InteractionOutlined,

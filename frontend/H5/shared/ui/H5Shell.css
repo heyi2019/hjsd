@@ -80,27 +80,56 @@
 }
 
 :root[data-h5-period] .sidebar.glass {
-  background: var(--color-antd-bg-container);
-  border-color: color-mix(in srgb, var(--color-border) 54%, transparent);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-h5-period] .sidebar .nav-list {
+  border: var(--border-w) solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(115deg, transparent, var(--soft) 48%, transparent),
+    color-mix(in srgb, var(--glass) 55%, var(--paper));
+  box-shadow: var(--card-top-hi), var(--card-elevation);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 :root[data-h5-period] .sidebar .nav-item {
-  gap: var(--space-1);
-  padding-block: var(--space-1);
-  color: var(--color-text-secondary);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-primary);
   font-weight: 500;
+  white-space: normal;
+  text-align: center;
 }
 
 :root[data-h5-period] .sidebar .nav-item__icon { font-size: var(--fs-title-3); }
 
 :root[data-h5-period] .sidebar .nav-item.nav-item--active {
-  background: var(--brand-soft);
-  background-clip: padding-box;
-  border-block: var(--space-1) solid transparent;
-  border-radius: var(--radius-glass);
+  position: relative;
+  isolation: isolate;
+  background: transparent;
   box-shadow: none !important;
-  color: var(--color-primary-text);
+  color: color-mix(in srgb, var(--color-primary) 75%, var(--color-primary-text));
   font-weight: 650;
+}
+
+:root[data-h5-period] .sidebar .nav-item--active .nav-item__icon {
+  color: var(--color-primary);
+}
+
+/* 选中底色内收，保留完整触控面积。 */
+:root[data-h5-period] .sidebar .nav-item--active::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-1) var(--space-half);
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(135deg, var(--h5-accent-soft), var(--brand-soft));
+  box-shadow: var(--card-top-hi), inset 0 0 0 var(--border-w) var(--glass-hi);
+  pointer-events: none;
 }
 
 :root[data-h5-period] .sidebar .nav-item:focus-visible {

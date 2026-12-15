@@ -28,8 +28,8 @@ export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displa
   return <div className="h5-latest-messages">
     <header>
       <h3><BellFilled aria-hidden />{expanded ? inboxTitle : "最新消息"}</h3>
-      <button type="button" aria-expanded={expanded} onClick={onToggle}>
-        {expanded ? "收起消息" : "查看全部消息"}
+      <button type="button" aria-expanded={expanded} aria-label={expanded ? "收起消息" : "查看全部消息"} onClick={onToggle}>
+        {expanded ? "收起消息" : "全部消息"}
         {expanded ? <UpOutlined aria-hidden /> : <RightOutlined aria-hidden />}
       </button>
     </header>

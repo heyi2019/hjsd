@@ -32,6 +32,7 @@ interface SettingsItemMeta {
   group: ConfigGroupCode;
   /** 需要的权限；为空表示所有进入设置页的人都能看到（与 SettingsPage 门控保持一致）。 */
   permission?: string;
+  adminOnly?: boolean;
   anyPermission?: string[];
   /** 只读项：后端无写入口，设置页里也不可改。 */
   readOnly?: boolean;
@@ -188,6 +189,15 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     summary: "调整指标与快捷入口",
     group: "PREFERENCES",
     entityTypes: [],
+  },
+  {
+    key: "workbench-schedule",
+    label: "欢迎语与背景",
+    summary: "统一设置所有账号的工作台欢迎语、背景图片和切换时间",
+    group: "PREFERENCES",
+    adminOnly: true,
+    entityTypes: [],
+    optionSetCodes: ["WORKBENCH_DAY_SCHEDULE"],
   },
   {
     key: "import-template",

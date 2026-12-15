@@ -77,7 +77,29 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     }
   });
 
-  it("手机工作台按当前登录账号显示个人问候语", async () => {
+  it("个人布局忽略并清除旧版欢迎语，保留快捷入口和指标顺序", async ({ onTestFinished }) => {
+    vi.setSystemTime(new Date(2026, 11, 15, 19, 0));
+    const key = "workbench.layout.v1.desktop.admin";
+    const layout = { hidden: ["TH"], metrics: ["workbench-personal-earnings"] };
+    localStorage.setItem(key, JSON.stringify({ ...layout, schedule: {
+      predawn: { start: "00:00", greeting: "凌晨好" }, morning: { start: "06:00", greeting: "上午好" },
+      noon: { start: "11:00", greeting: "中午好" }, afternoon: { start: "13:00", greeting: "下午好" },
+      evening: { start: "18:00", greeting: "旧个人问候" },
+    } }));
+    onTestFinished(() => { vi.useRealTimers(); localStorage.removeItem(key); });
+    renderLight(<WorkbenchPage />, { user: "admin" });
+    expect(screen.getByRole("heading", { name: /^晚上好，/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "提号" })).toBeNull();
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(layout);
+    fireEvent.click(screen.getByRole("button", { name: "自定义工作台" }));
+    expect(screen.queryByText(/欢迎语与/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "保存布局" }));
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(layout);
+  });
+
+  it("手机工作台按当前登录账号显示个人问候语", async ({ onTestFinished }) => {
+    vi.setSystemTime(new Date(2026, 11, 15, 23, 59));
+    onTestFinished(() => { vi.useRealTimers(); });
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -90,6 +112,11 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     }
     renderLight(<Screen />, { user: "admin", syncDevUser: true });
     expect(await screen.findByText(/何一/)).toBeVisible();
+    expect(screen.getByText("12月15日 星期二")).toBeVisible();
+    vi.setSystemTime(new Date(2026, 11, 16, 0, 1));
+    fireEvent(window, new Event("focus"));
+    expect(screen.getByText("12月16日 星期三")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "凌晨好，何一" })).toBeVisible();
     expect(screen.queryByText("运营团队")).not.toBeInTheDocument();
     expect(teamsApi.list).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "切换账号" })); });
@@ -299,6 +326,8 @@ it("切换周期加载期间隐藏旧统计并暂停旧周期跳转", async () =
   });
 
 it("工作台展示业务总览指标和业务提醒", async () => {
+    // 先固定时钟，让模拟响应与页面使用同一业务期间。
+    vi.setSystemTime(new Date(2026, 10, 25, 9));
     vi.mocked(workbenchApi.summary).mockResolvedValue(workbenchSummary({
       period: currentReportPeriod(),
       orders: { total_count: 2 },
@@ -307,7 +336,6 @@ it("工作台展示业务总览指标和业务提醒", async () => {
     }));
 
     const profile = vi.spyOn(sessionApi, "currentUser").mockResolvedValue({ id: 1, username: "admin", role: "admin", display_name: "张三" });
-    vi.setSystemTime(new Date(2026, 10, 25, 9));
     try {
       renderLight(<WorkbenchPage />, { user: "admin", syncDevUser: true });
       expect(await screen.findByText(/当前库存成本.*已超过上限.*499[.]99/)).toBeVisible();

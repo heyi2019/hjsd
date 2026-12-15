@@ -4,7 +4,9 @@ import { PendingTasks } from "./overview/PendingTasks";
  * 经营中心保留全局经营总览与人员筛选，工作台只展示当前用户自己的订单/收益。 */
 import { Alert, Card } from "antd";
 import { SignalFilled } from "@ant-design/icons";
-import { useDayPeriod } from "../shared/hooks/useDayPeriod";
+import { useDayPeriod, useDeviceDay } from "../shared/hooks/useDayPeriod";
+import { useContext } from "react";
+import { DayScheduleContext } from "../shared/state/daySchedule";
 import { money } from "../shared/lib/format";
 import { normalizeError } from "../shared/api/client";
 import { notificationsApi } from "../shared/api/notifications.api";
@@ -25,12 +27,17 @@ import { currentReportPeriod, previousReportPeriod } from "../shared/lib/reportP
 import { useSession } from "../shared/state/session";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 
+const calendarDate = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
+const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "long" });
+
 export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onWorkbenchNavigate?: (path: string) => void; active?: boolean }) {
   const { displayName, username, dataOwnerKey, can } = useSession();
   const mobile = useH5Viewport();
   const { layoutKey, layout, saveLayout } = useWorkbenchLayout(dataOwnerKey, mobile);
   const pendingSession = useRequestSession(`${dataOwnerKey}:${active}`);
-  const { greeting, night } = useDayPeriod(active);
+  const schedule = useContext(DayScheduleContext);
+  const { greeting, night } = useDayPeriod(active, schedule);
+  const now = useDeviceDay(active && mobile);
   const periodState = useBusinessPeriod();
   const currentPeriod = currentReportPeriod(undefined, periodState.startDay);
   const { summary: loadedSummary, error, loading, loadSummary } = useWorkbenchSummary(
@@ -80,7 +87,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
     : samePeriod(periodState.period, currentPeriod) ? "current"
     : samePeriod(periodState.period, previousReportPeriod(undefined, periodState.startDay)) ? "previous"
     : "other";
-  const picker = <BusinessPeriodPicker state={periodState} showAll activePreset={activePreset} />;
+  const picker = <BusinessPeriodPicker state={periodState} showAll activePreset={activePreset} separator={mobile ? "至" : undefined} />;
   const messages = (
     <Notifications
       mobile={mobile}
@@ -92,7 +99,8 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   );
   return (
     <section data-night={night} className={mobile ? "ui-stack workbench-page h5-workbench" : "ui-stack workbench-page"}>
-      <PageHeader description={!mobile && inventoryDue ? `有 ${inventoryDue} 个在库账号已超期，请及时关注。` : undefined}
+      <PageHeader description={mobile ? `${calendarDate.format(now)} ${weekday.format(now)}`
+        : inventoryDue ? `有 ${inventoryDue} 个在库账号已超期，请及时关注。` : undefined}
         title={`${greeting}，${displayName?.trim() || username}`} actions={
         <WorkbenchLayoutEditor key={layoutKey} mobile={mobile} layout={layout} onSave={saveLayout} />
       } />

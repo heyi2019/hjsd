@@ -52,7 +52,7 @@ def _audit_snapshot(row: OptionSet) -> dict:
 
 def _locked_option_set(db: Session, code: str) -> OptionSet:
     if code in PRIVATE_CODES:
-        raise Validation("AI 配置请通过专用接口维护")
+        raise Validation("该配置请通过专用入口维护")
     db.flush()
     row = db.scalar(select(OptionSet).where(OptionSet.code == code)
                     .with_for_update().execution_options(populate_existing=True))
@@ -69,7 +69,7 @@ def create_option_set(
 ) -> schemas.OptionSetOut:
     _check_wechat_followup_settings_access(payload.code, user)
     if payload.code in PRIVATE_CODES or payload.code == BUSINESS_DICTIONARY_TEXT:
-        raise Validation("业务字典说明请通过专用入口维护")
+        raise Validation("该配置请通过专用入口维护")
     if payload.code == COMPANY_PROFIT_CODE:
         raise Validation("请通过公司分润设置修改")
     options = validate_options(db, user, payload.code, payload.options)

@@ -1,7 +1,146 @@
-"""API-01 / CALC-01 工作台总览接口、个人收益与周期汇总。"""
+"""API-01 / CALC-01 工作台欢迎时段、总览接口、个人收益与周期汇总。"""
 
 from datetime import date
 from decimal import Decimal
+
+_SCHEDULE_URL = "/api/workbench/day-schedule"
+_DEFAULT_SCHEDULE = {
+    "predawn": {"start": "00:00", "greeting": "凌晨好"},
+    "morning": {"start": "06:00", "greeting": "上午好"},
+    "noon": {"start": "11:00", "greeting": "中午好"},
+    "afternoon": {"start": "13:00", "greeting": "下午好"},
+    "evening": {"start": "18:00", "greeting": "晚上好"},
+}
+
+
+def test_workbench_day_schedule_shared_across_accounts_and_audited(client, db, headers, viewer_headers):
+    """管理员设置工作台时段后其他账号可读，旧草稿不得覆盖新设置。"""
+    from sqlalchemy import select
+    from app.domain.foundation import AuditLog
+    from app.domain.options import OptionSet
+
+    first = client.get(_SCHEDULE_URL, headers=viewer_headers)
+    assert first.status_code == 200, first.text
+    assert "no-store" in first.headers["cache-control"]
+    assert first.json() == {"schedule": _DEFAULT_SCHEDULE}
+    code = "WORKBENCH_DAY_SCHEDULE"
+    assert db.scalar(select(OptionSet).where(OptionSet.code == code)) is None
+
+    changed = {**_DEFAULT_SCHEDULE, "predawn": {"start": "01:20", "greeting": "夜深了"},
+               "evening": {"start": "19:35", "greeting": "  辛苦了  "}}
+    expected = {**changed, "evening": {"start": "19:35", "greeting": "辛苦了"}}
+    saved = client.put(_SCHEDULE_URL, headers=headers, json={
+        "schedule": changed, "expected_schedule": _DEFAULT_SCHEDULE,
+    })
+    assert saved.status_code == 200, saved.text
+    assert saved.json() == {"schedule": expected}
+    db.expire_all()
+    stale = client.put(_SCHEDULE_URL, headers=headers, json={
+        "schedule": _DEFAULT_SCHEDULE, "expected_schedule": _DEFAULT_SCHEDULE,
+    })
+    assert stale.status_code == 409 and stale.json()["code"] == "VERSION_CONFLICT"
+    assert client.get(_SCHEDULE_URL, headers=viewer_headers).json() == {"schedule": expected}
+    audit = db.scalars(select(AuditLog).where(AuditLog.entity_type == "option_set", AuditLog.entity_id == code)).one()
+    assert audit.actor == "admin"
+    assert audit.before_json == first.json() and audit.after_json == saved.json()
+    restored = client.put(_SCHEDULE_URL, headers=headers, json={
+        "schedule": _DEFAULT_SCHEDULE, "expected_schedule": expected,
+    })
+    assert restored.status_code == 200 and client.get(_SCHEDULE_URL, headers=viewer_headers).json() == first.json()
+
+
+def test_workbench_day_schedule_requires_login_and_admin_even_for_dictionary_managers(client, db, viewer_headers):
+    """未登录不可访问，有字典管理权限的非管理员仍不能修改全员欢迎语。"""
+    from app.domain.users import CustomRole
+
+    payload = {"schedule": {**_DEFAULT_SCHEDULE, "noon": {"start": "11:15", "greeting": "午安"}},
+               "expected_schedule": _DEFAULT_SCHEDULE}
+    assert client.get(_SCHEDULE_URL).status_code == 401
+    assert client.put(_SCHEDULE_URL, json=payload).status_code == 401
+    db.add(CustomRole(code="VIEWER", name="自定义字典管理员", permissions=["option-set.manage"]))
+    db.flush()
+    allowed = client.post("/api/option-sets", headers=viewer_headers, json={"code": "TEST_ROLE_DICT", "label": "测试"})
+    assert allowed.status_code == 201, allowed.text
+    assert client.put(_SCHEDULE_URL, json=payload, headers=viewer_headers).status_code == 403
+    assert client.get(_SCHEDULE_URL, headers=viewer_headers).json() == {"schedule": _DEFAULT_SCHEDULE}
+
+
+def test_workbench_day_schedule_validates_image_target_and_checks_current_digest(client, headers, viewer_headers):
+    """图片仅限登录后按当前时段和哈希读取，直接指定哈希不能绕过上传。"""
+    digest = "a" * 64
+    url = f"{_SCHEDULE_URL}/images/morning/{digest}"
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=viewer_headers).status_code == 404
+    payload = {"schedule": _DEFAULT_SCHEDULE, "expected_schedule": _DEFAULT_SCHEDULE}
+    assert client.put(_SCHEDULE_URL, json={**payload, "images": {"winter": None}}, headers=headers).status_code == 422
+    assert client.put(_SCHEDULE_URL, json={**payload, "images": {"morning": None}}, headers=viewer_headers).status_code == 403
+    for invalid in ("", "A" * 64, "f" * 63, digest):
+        forged = {**_DEFAULT_SCHEDULE, "morning": {**_DEFAULT_SCHEDULE["morning"], "image": invalid}}
+        attempt = client.put(_SCHEDULE_URL, json={**payload, "schedule": forged}, headers=headers)
+        assert attempt.status_code == 422, attempt.text
+    assert client.get(_SCHEDULE_URL, headers=viewer_headers).json() == {"schedule": _DEFAULT_SCHEDULE}
+
+
+def test_workbench_day_schedule_uses_saved_image_hash_for_conflicts_and_audit(client, headers, viewer_headers, db):
+    """替换图片后旧配置提交不得覆盖，审计和响应仅包含哈希，其他时段不可复用该地址。"""
+    from base64 import b64encode
+    from sqlalchemy import select
+    from app.domain.foundation import AuditLog
+
+    encoded = b64encode(_schedule_image_data("PNG", (180, 60), "cyan")).decode("ascii")
+    base = {"schedule": _DEFAULT_SCHEDULE, "expected_schedule": _DEFAULT_SCHEDULE}
+    saved = client.put(_SCHEDULE_URL, headers=headers, json={**base, "images": {"morning": encoded}})
+    assert saved.status_code == 200, saved.status_code
+    schedule = saved.json()["schedule"]
+    digest = schedule["morning"]["image"]
+    assert saved.json() == {"schedule": {**_DEFAULT_SCHEDULE, "morning": {**_DEFAULT_SCHEDULE["morning"], "image": digest}}}
+    assert client.get(f"{_SCHEDULE_URL}/images/noon/{digest}", headers=viewer_headers).status_code == 404
+    stale = client.put(_SCHEDULE_URL, headers=headers, json={**base, "images": {"morning": None}})
+    assert stale.status_code == 409 and stale.json()["code"] == "VERSION_CONFLICT"
+    forged = client.put(_SCHEDULE_URL, headers=headers, json={"schedule": _DEFAULT_SCHEDULE, "expected_schedule": schedule})
+    assert forged.status_code == 422
+    assert client.get(f"{_SCHEDULE_URL}/images/morning/{digest}", headers=viewer_headers).status_code == 200
+    audit = db.scalars(select(AuditLog).where(AuditLog.entity_id == "WORKBENCH_DAY_SCHEDULE")).one()
+    assert audit.after_json == saved.json()
+    changed = {**schedule, "morning": {**schedule["morning"], "start": "05:55"}}
+    edited = client.put(_SCHEDULE_URL, headers=headers, json={"schedule": changed, "expected_schedule": schedule})
+    assert edited.status_code == 200 and edited.json() == {"schedule": changed}
+
+
+def test_workbench_day_schedule_does_not_overwrite_existing_custom_dictionary(client, headers, db):
+    """保留旧版已占用同名编码的普通词典，避免被当作全员设置读取或覆盖。"""
+    from app.domain.options import OptionSet
+
+    row = OptionSet(code="WORKBENCH_DAY_SCHEDULE", label="历史自定义词典", group="GENERAL", editable=True, options=[])
+    db.add(row)
+    db.flush()
+    response = client.put(_SCHEDULE_URL, headers=headers, json={
+        "schedule": _DEFAULT_SCHEDULE, "expected_schedule": _DEFAULT_SCHEDULE,
+    })
+    assert response.status_code == 422
+    db.refresh(row)
+    assert row.options == [] and row.editable
+    row.options = [{"value": "OLD", "label": "旧内容"}]
+    db.flush()
+    assert client.get(_SCHEDULE_URL, headers=headers).json() == {"schedule": _DEFAULT_SCHEDULE}
+
+
+def test_workbench_day_schedule_rejects_invalid_boundaries_and_greetings(client, headers):
+    """五段必须齐全且严格递增，拒绝非法时间、空白和过长的欢迎语及缺失的原配置。"""
+    valid = _DEFAULT_SCHEDULE
+    assert client.put(_SCHEDULE_URL, headers=headers, json={"schedule": valid}).status_code == 422
+    invalid = [
+        {key: value for key, value in valid.items() if key != "noon"},
+        {**valid, "extra": valid["noon"]},
+        {**valid, "morning": {**valid["morning"], "extra": True}},
+        *({**valid, "morning": {"start": time, "greeting": "早上好"}} for time in ("6:00", "06:60", "11:00", "12:00")),
+        {**valid, "evening": {"start": "24:00", "greeting": "晚安"}},
+        *({**valid, "noon": {"start": "11:15", "greeting": text}} for text in ("  ", "好" * 41, "晚\x00好")),
+    ]
+    for schedule in invalid:
+        result = client.put(_SCHEDULE_URL, headers=headers, json={"schedule": schedule, "expected_schedule": valid})
+        assert result.status_code == 422, (schedule, result.text)
+    assert client.get(_SCHEDULE_URL, headers=headers).json() == {"schedule": valid}
 
 
 def test_summary_rejects_missing_personal_earnings_state():
@@ -202,3 +341,93 @@ def test_workbench_customer_count_follows_customer_read_permission(seeded_client
         else:
             assert customers.status_code == 403
             assert summary.json()["personal_customers"] is None
+
+
+def _schedule_image_data(fmt, size, color, **save_options):
+    from io import BytesIO
+    from PIL import Image
+
+    output = BytesIO()
+    source = Image.new("RGB", size, "red")
+    # 居中裁切后应只留下色带，不能压扁两侧红色区域。
+    width, height = size
+    band = min(width // 3, height)
+    source.paste(color, (0, (height - band) // 2, width, (height + band) // 2))
+    source.save(output, fmt, **save_options)
+    return output.getvalue()
+
+
+def test_workbench_day_schedule_images_replace_crop_and_reset(client, headers, viewer_headers):
+    """欢迎图经居中裁切、转码并限制尺寸，刷新或重置后不能再读取旧图。"""
+    from base64 import b64encode
+    from hashlib import sha256
+    from io import BytesIO
+    from PIL import Image
+
+    def save(image):
+        schedule = client.get(_SCHEDULE_URL, headers=headers).json()["schedule"]
+        result = client.put(_SCHEDULE_URL, headers=headers, json={
+            "schedule": schedule, "expected_schedule": schedule, "images": {"morning": image},
+        })
+        assert result.status_code == 200, result.status_code
+        return result.json()["schedule"]
+
+    previous = None
+    for fmt, size, color, target in [
+        ("JPEG", (1500, 850), "lime", (1440, 480)),
+        ("PNG", (240, 160), "blue", (240, 80)),
+        ("WEBP", (300, 200), "cyan", (300, 100)),
+    ]:
+        data = _schedule_image_data(fmt, size, color)
+        saved = save(b64encode(data).decode("ascii"))
+        digest = saved["morning"]["image"]
+        path = f"{_SCHEDULE_URL}/images/morning/{digest}"
+        response = client.get(path, headers=viewer_headers)
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/webp"
+        assert response.headers["cache-control"] == "private, no-store"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert sha256(response.content).hexdigest() == digest
+        with Image.open(BytesIO(response.content)) as image:
+            assert image.format == "WEBP" and image.size == target
+            # 有损编码的裁切边缘可能带入邻接色，检查内侧是否仍有红色区域。
+            interior = image.crop((0, 5, image.width, image.height - 5))
+            assert interior.getchannel("R").getextrema()[1] < 40
+        if previous is not None:
+            assert client.get(previous, headers=headers).status_code == 404
+        previous = path
+    assert save(None) == _DEFAULT_SCHEDULE
+    assert client.get(previous, headers=headers).status_code == 404
+
+
+def test_workbench_day_schedule_images_invalid_batch_is_atomic(client, headers, db):
+    """不支持、损坏、动画、超出边界或过大的文件导致整批欢迎图和时间配置都不生效。"""
+    from base64 import b64encode
+    from PIL import Image
+    from sqlalchemy import select
+    from app.domain.options import OptionSet
+    from app.shared.fixed_option_codes import WORKBENCH_DAY_IMAGE_CODES
+
+    valid = _schedule_image_data("PNG", (60, 20), "blue")
+    initial = client.put(_SCHEDULE_URL, headers=headers, json={
+        "schedule": _DEFAULT_SCHEDULE, "expected_schedule": _DEFAULT_SCHEDULE,
+        "images": {"noon": b64encode(valid).decode("ascii")},
+    })
+    assert initial.status_code == 200
+    saved = initial.json()["schedule"]
+    noon = f'{_SCHEDULE_URL}/images/noon/{saved["noon"]["image"]}'
+    changed = {**saved, "evening": {"start": "19:00", "greeting": "晚安"}}
+    invalid = [
+        b"not an image", valid[:30], _schedule_image_data("BMP", (60, 20), "blue"),
+        _schedule_image_data("PNG", (60, 20), "blue", save_all=True, append_images=[Image.new("RGB", (60, 20))]),
+        _schedule_image_data("PNG", (16385, 3), "blue"), valid.ljust(5 * 1024 * 1024 + 1, b"0"),
+    ]
+    for value in ["bad$base64", *(b64encode(data).decode("ascii") for data in invalid)]:
+        response = client.put(_SCHEDULE_URL, headers=headers, json={
+            "schedule": changed, "expected_schedule": saved,
+            "images": {"noon": None, "morning": b64encode(valid).decode("ascii"), "evening": value},
+        })
+        assert response.status_code == 422 and value not in response.text
+    assert client.get(_SCHEDULE_URL, headers=headers).json()["schedule"] == saved
+    assert client.get(noon, headers=headers).status_code == 200
+    assert db.scalar(select(OptionSet.id).where(OptionSet.code == WORKBENCH_DAY_IMAGE_CODES["morning"])) is None

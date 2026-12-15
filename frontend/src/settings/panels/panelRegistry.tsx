@@ -27,6 +27,7 @@ import { OrganizationSettingsPanel } from "../users/OrganizationSettingsPanel";
 import { RolesPanel } from "../users/RolesPanel";
 import { AppearancePanel } from "../../app/AppearancePanel";
 import { WorkbenchPreferences } from "../config_center/preferences/WorkbenchPreferences";
+import { WorkbenchSchedulePanel } from "../config_center/preferences/WorkbenchSchedulePanel";
 import { ExportPreferences } from "../config_center/preferences/ExportPreferences";
 import { BusinessReminderSettingsPanel } from "../config_center/business_rules/reminders/BusinessReminderSettingsPanel";
 import { BusinessPeriodSettingsPanel } from "../config_center/business_rules/business_period/BusinessPeriodSettingsPanel";
@@ -49,6 +50,7 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "automation": (navigate) => <BusinessReminderSettingsPanel section="automation" navigate={navigate} />,
   "audit-display": (navigate) => <BusinessReminderSettingsPanel section="audit-display" navigate={navigate} />,
   "workbench-layout": () => <WorkbenchPreferences />,
+  "workbench-schedule": () => <WorkbenchSchedulePanel />,
   "import-template": () => <OrderImportPanel templateOnly />,
   "export-template": () => <ExportPreferences />,
   "business-period": () => <BusinessPeriodSettingsPanel />,

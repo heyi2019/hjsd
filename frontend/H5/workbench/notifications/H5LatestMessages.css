@@ -1,8 +1,7 @@
 .h5-latest-messages {
   background: var(--color-antd-bg-container);
-  border: var(--border-w) solid var(--h5-line);
+  border: var(--border-w) solid var(--glass-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--h5-panel-shadow);
   padding: 0 var(--space-3) var(--space-1);
   min-width: 0;
 }
@@ -132,6 +131,7 @@
   gap: var(--space-1);
   margin-inline-start: auto;
   font-size: var(--fs-14);
+  color: var(--color-primary);
 }
 
 .h5-latest-messages > header button .anticon {
@@ -152,8 +152,9 @@
   width: 100%;
   text-align: start;
   color: var(--color-text-primary);
-  gap: var(--space-half);
-  padding: var(--space-1-half) 0;
+  gap: 0;
+  line-height: 1.35;
+  padding: var(--space-1) 0;
   border-top: var(--border-w) solid var(--h5-line);
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -168,7 +169,7 @@
 .h5-latest-messages__pin {
   display: inline-block;
   margin-inline-end: var(--space-1-half);
-  padding: var(--space-half) var(--space-1-half);
+  padding: 0 var(--space-1-half);
   border-radius: var(--radius-2xs);
   background: var(--brand-soft);
   color: var(--color-primary-text);
@@ -188,3 +189,4 @@
   font: var(--font-caption);
   font-variant-numeric: tabular-nums;
 }
+.h5-latest-messages__row time { line-height: 1.3; }

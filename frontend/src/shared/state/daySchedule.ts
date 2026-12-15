@@ -1,0 +1,53 @@
+import { createContext, useEffect, useState } from "react";
+import { workbenchApi } from "../api/workbench.api";
+import { useRequestSession } from "../hooks/useLatestRequest";
+import { dayScheduleError, defaultDaySchedule, type DaySchedule } from "../lib/daySchedule";
+import { connectionRestored } from "../reload/recoveryPolicy";
+
+export const DayScheduleContext = createContext(defaultDaySchedule);
+const changed = "workbench-day-schedule-changed";
+
+export function announceDaySchedule(schedule: DaySchedule) {
+  window.dispatchEvent(new CustomEvent(changed, { detail: schedule }));
+}
+
+/** 整个登录会话只读一份服务端配置。前台每分钟校正，切回页面或重连时立即刷新。 */
+export function useSystemDaySchedule(owner: string | null) {
+  const [schedule, setSchedule] = useState(defaultDaySchedule);
+  const session = useRequestSession(owner);
+  useEffect(() => {
+    if (!owner) {
+      setSchedule(defaultDaySchedule);
+      return;
+    }
+    const load = async () => {
+      if (document.visibilityState === "hidden") return;
+      const token = session.start();
+      try {
+        const next = await workbenchApi.daySchedule();
+        if (!session.isCurrent(token) || !next || dayScheduleError(next)) return;
+        setSchedule(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+      } catch {
+        // 离线保留本会话最近的有效配置；首次加载失败使用内置场景，重连再获取。
+      }
+    };
+    const saved = (event: Event) => {
+      session.invalidate();
+      setSchedule((event as CustomEvent<DaySchedule>).detail);
+    };
+    void load();
+    const timer = window.setInterval(load, 60_000);
+    window.addEventListener(changed, saved);
+    window.addEventListener("focus", load);
+    window.addEventListener(connectionRestored, load);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(changed, saved);
+      window.removeEventListener("focus", load);
+      window.removeEventListener(connectionRestored, load);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [owner, session]);
+  return owner ? schedule : defaultDaySchedule;
+}

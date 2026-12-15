@@ -12,6 +12,22 @@ from app.domain.trade_models.form_config import OrderFormField
 OPTION_SETS = "/api/option-sets"
 
 
+@pytest.mark.parametrize("code", ["WORKBENCH_DAY_SCHEDULE", "WORKBENCH_DAY_IMAGE_PREDAWN", "WORKBENCH_DAY_IMAGE_MORNING",
+                                  "WORKBENCH_DAY_IMAGE_NOON", "WORKBENCH_DAY_IMAGE_AFTERNOON", "WORKBENCH_DAY_IMAGE_EVENING"])
+def test_workbench_day_schedule_is_private_to_its_dedicated_api(client, db, headers, code):
+    """通用字典接口不得抢占、展示或修改工作台时段。"""
+    url = f"{OPTION_SETS}/{code}"
+    assert client.post(OPTION_SETS, headers=headers, json={"code": code, "label": "抢占"}).status_code == 422
+    db.add(OptionSet(code=code, label="工作台时段", group="SYSTEM", editable=False, options=[]))
+    db.flush()
+    items = client.get(OPTION_SETS, headers=headers).json()["items"]
+    assert all(item["code"] != code for item in items)
+    assert client.get(url, headers=headers).status_code == 404
+    assert client.put(url, headers=headers, json={"label": "修改"}).status_code == 422
+    assert client.post(f"{url}/items", headers=headers, json={"label": "新增"}).status_code == 422
+    assert client.delete(url, headers=headers).status_code == 422
+
+
 def test_option_set_list_remains_usable_after_ai_finder_data_is_saved(client, headers, viewer_headers, db):
     # 尚未清理的历史库同样不可经通用字典列表泄漏，或影响普通选项反序列化。
     for code in ("AI_FINDER_GLOSSARY", "AI_FINDER_GLOSSARY_CANDIDATES"):

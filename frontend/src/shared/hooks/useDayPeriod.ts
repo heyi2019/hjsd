@@ -1,21 +1,5 @@
 import { useSyncExternalStore } from "react";
-
-const greetings = {
-  predawn: "凌晨好",
-  morning: "上午好",
-  noon: "中午好",
-  afternoon: "下午好",
-  evening: "晚上好",
-};
-
-function currentPeriod(): keyof typeof greetings {
-  const hour = new Date().getHours();
-  if (hour < 6) return "predawn";
-  if (hour < 11) return "morning";
-  if (hour < 13) return "noon";
-  if (hour < 18) return "afternoon";
-  return "evening";
-}
+import { dayPeriodAt, defaultDaySchedule } from "../lib/daySchedule";
 
 // 顶栏和问候语共用设备时间。对齐整分钟，切回后台挂起的页面时立即校时。
 const listeners = new Set<() => void>();
@@ -45,7 +29,12 @@ function subscribe(notify: () => void) {
 
 const inactive = () => () => {};
 
-export function useDayPeriod(active = true) {
-  const period = useSyncExternalStore(active ? subscribe : inactive, currentPeriod);
-  return { period, greeting: greetings[period], night: period === "predawn" || period === "evening" };
+export function useDayPeriod(active = true, schedule = defaultDaySchedule) {
+  const period = useSyncExternalStore(active ? subscribe : inactive, () => dayPeriodAt(schedule, new Date()));
+  return { period, greeting: schedule[period].greeting.trim(), night: period === "predawn" || period === "evening" };
+}
+
+// 用户可以将凌晨设在零点之后，日期仍须在当地午夜刷新。
+export function useDeviceDay(active: boolean) {
+  return useSyncExternalStore(active ? subscribe : inactive, () => new Date().setHours(0, 0, 0, 0));
 }

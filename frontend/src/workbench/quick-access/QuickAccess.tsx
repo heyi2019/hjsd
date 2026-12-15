@@ -67,7 +67,7 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated, hidden
             <div className="workbench-entry-group__heading"><h3 id={`workbench-${group.id}-title`}>{group.label}</h3></div>
             <div className="workbench-entry-group__items">
               {group.items.map(item => <EntryCard key={item.id} title={item.label}
-                icon={<ShortcutIcon id={item.id} />}
+                icon={<ShortcutIcon id={item.id} mobile />}
                 tone={item.id === "sell" ? "primary" : "plain"}
                 eyebrow={item.id === "sell" ? "主推入口" : item.id === "HS" ? "高频业务" : undefined}
                 onClick={actions[item.id]} />)}

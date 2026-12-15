@@ -12,6 +12,8 @@ import { ListConfigNotice } from "../shared/ui/ListConfigNotice";
 import { loadOptionSets } from "../shared/lib/optionSets";
 import { startPageLoadTiming } from "../shared/lib/pageLoadTiming";
 import { WorkbenchPage } from "../workbench/WorkbenchPage";
+import { DayScheduleContext, useSystemDaySchedule } from "../shared/state/daySchedule";
+import { useDayImage } from "../shared/hooks/useDayImage";
 import { CollectorAuthorizePage } from "../settings/auth/CollectorAuthorizePage";
 import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
@@ -34,10 +36,18 @@ const brandMark = <span className="app-brand__mark" aria-hidden="true">宜</span
 const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").then(({ UserCenterPage }) => ({ default: UserCenterPage })));
 
 export function AppShell() {
-  const { authenticated, mustChangePassword } = useSession();
+  const { authenticated, mustChangePassword, dataOwnerKey } = useSession();
   const { pathname, search } = useLocation();
   const mobile = useH5Viewport();
-  const { period } = useDayPeriod(mobile);
+  const schedule = useSystemDaySchedule(authenticated && !mustChangePassword ? dataOwnerKey : null);
+  const { period } = useDayPeriod(mobile, schedule);
+  const image = useDayImage(period, mobile ? schedule[period].image : undefined);
+  useLayoutEffect(() => {
+    if (!image?.url) return;
+    const style = document.documentElement.style;
+    style.setProperty("--workbench-lake", `url("${image.url}")`);
+    return () => { style.removeProperty("--workbench-lake"); };
+  }, [image]);
   // 登录、主页面和挂在 body 的弹窗共用时段，切到桌面立即移除。
   useLayoutEffect(() => {
     if (!mobile) return;
@@ -51,7 +61,7 @@ export function AppShell() {
   if (mustChangePassword) return <ChangePasswordPage />;
   if (matchPath("/customers/wechat", pathname)) return <Navigate to={"/workbench/acquisition" + search} replace />;
   if (pathname === "/collector/authorize") return <CollectorAuthorizePage />;
-  return <SignedInShell mobile={mobile} />;
+  return <DayScheduleContext.Provider value={schedule}><SignedInShell mobile={mobile} /></DayScheduleContext.Provider>;
 }
 
 function SignedInShell({ mobile }: { mobile: boolean }) {

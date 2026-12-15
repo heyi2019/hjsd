@@ -1,18 +1,66 @@
-.h5-workbench.workbench-page {
-  gap: var(--space-3);
+/* 沿用 useDayPeriod 的设备时段，让吸顶品牌栏、问候语和湖景同步切换。 */
+:root[data-h5-period="predawn"], [data-lake="predawn"] { --workbench-lake: url("./landscape/LakePredawn.webp"); }
+:root[data-h5-period="morning"], [data-lake="morning"] { --workbench-lake: url("./landscape/LakeMorning.webp"); }
+:root[data-h5-period="noon"], [data-lake="noon"] { --workbench-lake: url("./landscape/LakeNoon.webp"); }
+:root[data-h5-period="afternoon"], [data-lake="afternoon"] { --workbench-lake: url("./landscape/LakeAfternoon.webp"); }
+:root[data-h5-period="evening"], [data-lake="evening"] { --workbench-lake: url("./landscape/LakeEvening.webp"); }
+
+:root[data-h5-period] .main:has(.page-slot[aria-hidden="false"] .h5-workbench) {
+  --lake-height: 136px;
+  --lake-width: min(100%, 408px);
+  --lake-surface: color-mix(in srgb, var(--chart-2) 8%, var(--color-antd-bg-container));
+  --lake-shade: color-mix(in srgb, var(--h5-sky) 12%, transparent);
+  --lake-area: right env(safe-area-inset-top) / var(--lake-width) var(--lake-height) no-repeat;
+  --lake-header:
+    linear-gradient(to bottom, var(--lake-shade) 72%, var(--lake-surface) 99%) var(--lake-area),
+    linear-gradient(to right, var(--lake-surface), color-mix(in srgb, var(--lake-surface) 50%, transparent) 45%, transparent 60%) var(--lake-area),
+    var(--workbench-lake) var(--lake-area);
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--lake-header), linear-gradient(var(--lake-surface) 280px, var(--paper) 610px);
+
+  & .topbar.view-head {
+    padding-inline-start: max(var(--space-4), env(safe-area-inset-left));
+    background: var(--lake-header), var(--lake-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  & .topbar::after { content: none; }
+  & .topbar__brand {
+    font-size: var(--fs-19);
+    font-weight: 650;
+  }
+}
+
+:root[data-h5-period][data-theme="dark"] .main:has(.page-slot[aria-hidden="false"] .h5-workbench) {
+  --lake-shade: color-mix(in srgb, var(--paper) 52%, transparent);
+  --lake-surface: var(--h5-sky);
+}
+
+.h5-workbench.workbench-page,
+.h5-workbench .workbench-summary {
+  gap: var(--space-2-half);
 }
 
 .h5-workbench.workbench-page .ui-page-header {
   flex-wrap: nowrap;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-2);
-  padding-block: 0;
+  padding: 0 var(--space-1) var(--space-1);
 }
 
 .h5-workbench .ui-page-header__title {
   overflow-wrap: anywhere;
   letter-spacing: var(--ls-tight);
   font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+  text-shadow: 0 1px 4px var(--lake-surface);
+}
+.h5-workbench .ui-page-header__desc {
+  margin: var(--space-half) 0 0;
+  font-size: var(--fs-14);
+  color: var(--color-text-secondary);
 }
 .h5-workbench .ui-page-header__actions { width: auto; }
 .h5-workbench .ui-page-header .workbench-layout-button {
@@ -23,14 +71,23 @@
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--color-antd-bg-container);
-  box-shadow: var(--h5-panel-shadow);
-  color: var(--color-text-secondary);
-  font-size: var(--fs-title-2);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--fs-body);
+  & .anticon {
+    display: grid;
+    place-items: center;
+    width: var(--space-px28);
+    height: var(--space-px28);
+    border-radius: inherit;
+    background: var(--glass);
+    border: var(--border-w) solid var(--glass-border);
+    box-shadow: var(--h5-panel-shadow);
+  }
 }
 .h5-workbench .ui-page-header .workbench-layout-button:is(:hover, :active, :focus-visible) {
   color: var(--color-primary-text);
-  background: var(--brand-soft);
+  & .anticon { background: var(--h5-accent-soft); }
 }
 
 .h5-workbench.workbench-page .ui-entry-row {
@@ -45,12 +102,13 @@
 .h5-workbench .workbench-entry-group .ui-entry-card {
   min-width: 0;
   min-height: 46px;
-  border-color: var(--h5-line);
-  padding: var(--space-2);
-  padding-inline-end: var(--space-5);
+  border-color: var(--glass-border);
+  padding: var(--space-2) var(--space-px20) var(--space-2) var(--space-2-half);
   border-radius: var(--radius-md);
-  background: var(--color-antd-bg-container);
-  box-shadow: var(--h5-panel-shadow);
+  background: linear-gradient(115deg, var(--color-antd-bg-container) 42%, var(--h5-accent-soft));
+  box-shadow: var(--card-top-hi), 0 3px 8px color-mix(in srgb, var(--color-primary) 12%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .h5-workbench .workbench-entry-group .ui-entry-card:active {
@@ -59,7 +117,13 @@
 
 .h5-workbench .workbench-entry-group .ui-entry-card::after {
   color: var(--color-text-tertiary);
-  font-weight: 400;
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: var(--border-w-1-5) var(--border-w-1-5) 0 0;
+  rotate: 45deg;
+  inset-inline-end: var(--space-3);
 }
 
 .h5-workbench .workbench-entry-group .ui-entry-card::before {
@@ -70,95 +134,19 @@
   color: var(--color-text-primary);
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  font: 600 var(--fs-subheadline)/1.4 var(--font-sans);
+  gap: var(--space-2-half);
+  font: 500 clamp(var(--fs-footnote), 3.75vw, var(--fs-subheadline))/1.4 var(--font-sans);
   white-space: normal;
 }
 
-.h5-workbench .ui-entry-card .dock-icon {
+.h5-workbench .h5-shortcut-icon {
   flex: none;
   width: 28px;
   height: 28px;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-body);
-  box-shadow: 0 2px 5px color-mix(in srgb, var(--tile) 20%, transparent);
 }
 
 .h5-workbench .workbench-summary {
   grid-template-columns: minmax(0, 1fr);
-}
-
-.h5-workbench .workbench-overview.ant-card {
-  background: var(--color-antd-bg-container);
-  border: var(--border-w) solid var(--h5-line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--h5-panel-shadow);
-}
-
-/* 仅这张卡覆盖 antd-adapter 的固定内边距，与消息卡对齐。 */
-.h5-workbench .workbench-overview .ant-card-head {
-  min-height: 44px !important;
-  padding-inline: var(--space-3) !important;
-  border-color: var(--h5-line);
-}
-
-.h5-workbench .workbench-overview .ui-card-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.h5-workbench .workbench-overview .ui-card-heading .anticon {
-  color: var(--color-primary);
-}
-
-.h5-workbench .workbench-overview .ant-card-body {
-  padding: var(--space-2) var(--space-3) var(--space-1) !important;
-}
-
-.h5-workbench .workbench-overview .ui-filter-bar { margin-block-end: var(--space-2); }
-.h5-workbench .workbench-overview .ui-stack { gap: var(--space-1); }
-.h5-workbench .workbench-overview .ui-toolbar-period { column-gap: var(--space-1) !important; }
-.h5-workbench .ui-toolbar-period > .ant-space-item:has(.ant-picker) {
-  flex: 1 1 228px;
-  min-width: 0;
-}
-.h5-workbench .ui-toolbar-period .ant-picker {
-  width: 100%;
-  min-height: var(--ui-control-height);
-}
-.h5-workbench .ui-toolbar-period .ant-picker-range-separator { padding-inline: var(--space-half); }
-.h5-workbench .ui-toolbar-period .ui-toolbar-presets { gap: var(--space-half) !important; }
-.h5-workbench .ui-period-shortcut {
-  min-height: var(--ui-control-height);
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-xs);
-  font-size: var(--fs-footnote);
-  color: var(--color-primary-text);
-}
-.h5-workbench .ui-period-shortcut:is([aria-pressed="true"], :active) {
-  background: var(--brand-soft);
-}
-
-.h5-workbench .workbench-overview .workbench-disclosure > summary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  font-size: var(--fs-14);
-  list-style: none;
-}
-.h5-workbench .workbench-disclosure > summary::-webkit-details-marker { display: none; }
-.h5-workbench .workbench-overview summary::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border: solid currentColor;
-  border-width: 0 var(--border-w-1-5) var(--border-w-1-5) 0;
-  transform: translateY(-2px) rotate(45deg);
-}
-.h5-workbench .workbench-overview details[open] > summary::after {
-  transform: translateY(2px) rotate(225deg);
 }
 
 /* 快捷入口分组对齐到同一列，不随可选项多少左右跳动。 */
@@ -202,5 +190,5 @@
     font-size: var(--fs-caption-1);
     gap: var(--space-1);
   }
-  .h5-workbench .ui-entry-card .dock-icon { width: 24px; height: 24px; }
+  .h5-workbench .h5-shortcut-icon { width: 24px; height: 24px; }
 }

@@ -1,5 +1,6 @@
 import { ShoppingCartOutlined, SyncOutlined, IdcardOutlined, ShopOutlined, WalletOutlined,
   SafetyCertificateOutlined, SearchOutlined, TeamOutlined, PictureOutlined, FileTextOutlined } from "@ant-design/icons";
+import { H5ShortcutIcon } from "@h5/workbench/quick-access/H5ShortcutIcon";
 import "./ShortcutIcon.css";
 
 const shortcutIcons = {
@@ -8,7 +9,8 @@ const shortcutIcons = {
   acquisition: TeamOutlined, artwork: PictureOutlined, describe: FileTextOutlined,
 };
 
-export function ShortcutIcon({ id }: { id: keyof typeof shortcutIcons }) {
+export function ShortcutIcon({ id, mobile = false }: { id: keyof typeof shortcutIcons; mobile?: boolean }) {
+  if (mobile && id !== "studio" && id !== "deposit") return <H5ShortcutIcon id={id} />;
   const Icon = shortcutIcons[id];
   return <Icon className={`dock-icon dock-icon--${id}`} aria-hidden />;
 }

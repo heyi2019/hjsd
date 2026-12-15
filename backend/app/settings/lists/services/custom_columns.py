@@ -97,6 +97,8 @@ def add_custom_column(
     scope = get_scope(scope_code)
     if scope is None:
         raise NotFound(f"列表 {scope_code} 不存在", details={"scope": scope_code})
+    if not scope.columns:
+        raise Validation("该列表仅支持分页偏好", details={"scope": scope_code})
     key = (field_key or "").strip()
     definition = session.scalar(
         select(OrderFormField)

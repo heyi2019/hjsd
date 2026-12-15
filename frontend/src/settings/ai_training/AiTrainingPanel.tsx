@@ -1,3 +1,4 @@
+import { useTrainingPagination } from "./useTrainingPagination";
 import { SearchOutlined } from "@ant-design/icons";
 import "./AiTrainingPanel.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -5,8 +6,9 @@ import { DesktopToolbar } from "@/shared/ui/DesktopToolbar";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { useCallback, useRef, useState } from "react";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
-import { Card, Empty, Input, Pagination, Space, Typography } from "antd";
-import { aiTrainingApi, type TrainingFeature, type TrainingSample, type TrainingStats } from "@/shared/api/aiTraining.api";
+import { TrainingLearningLibrary } from "./TrainingLearningLibrary";
+import { Card, Empty, Input, Space, Tabs, Typography } from "antd";
+import { aiTrainingApi, type TrainingFeature, type TrainingLibrary as LibraryData, type TrainingSample, type TrainingStats } from "@/shared/api/aiTraining.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
@@ -17,7 +19,6 @@ import { featureNames, feedbackNames, TrainingEditor } from "@/shared/ui/ai_trai
 
 const manage = "option-set.manage";
 const statuses = { pending: "未启用", approved: "已启用", withdrawn: "已撤回" };
-const pageSize = 10;
 
 function TrainingMetrics({ stats, mobile }: { stats: TrainingStats; mobile: boolean }) {
   const rate = (value: number | null) => value === null ? "—" : value + "%";
@@ -47,23 +48,42 @@ export function AiTrainingPanel({ feature }: { feature: TrainingFeature }) {
 function TrainingLibrary({ feature }: { feature: TrainingFeature }) {
   const mobile = useH5Viewport();
   const load = useCallback(() => aiTrainingApi.list(feature), [feature]);
-  const { data, error, loading, reload } = useSettingsResource(load);
+  const resource = useSettingsResource(load);
+  const samples = <SampleList feature={feature} resource={resource} />;
+  if (mobile || feature === "finder") return samples;
+  return <Tabs className="ai-training-tabs" type="card" items={[
+    { key: "samples", label: "训练样本", children: samples },
+    feature === "acquisition"
+      ? { key: "corrections", label: "纠正记录", children: <SampleList feature={feature} resource={resource} records="纠正记录" /> }
+      : { key: "library", label: feature === "artwork" ? "样图学习库" : "描述学习库",
+          children: <TrainingLearningLibrary feature={feature} /> },
+    { key: "reviews", label: "评测记录", children: <SampleList feature={feature} resource={resource} records="评测记录" /> },
+  ]} />;
+}
+
+function SampleList({ feature, resource, records }: {
+  feature: TrainingFeature;
+  resource: ReturnType<typeof useSettingsResource<LibraryData>>;
+  records?: "纠正记录" | "评测记录";
+}) {
+  const mobile = useH5Viewport();
+  const { data, error, loading, reload } = resource;
   const games = useGameReferences();
   const [edit, setEdit] = useState<TrainingSample | "create">();
   const [busy, setBusy] = useState<string>();
   const [status, setStatus] = useState("all");
   const [game, setGame] = useState(-1);
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
   const action = useAsyncAction();
   const session = useRequestSession(feature);
   const locked = loading || action.pending || !!edit;
   const editor = useRef<HTMLElement>(null);
   const { triggerId } = useInlineEditorFocus(mobile, edit === "create" ? "create" : edit?.id ?? null, loading || action.pending, editor);
   const filtered = (data?.items ?? []).filter(row =>
-    (status === "all" || row.status === status) && (game === -1 || (row.game_id ?? 0) === game)
+    (!records || (records === "评测记录" ? row.accurate !== null : row.feedback === "correct"))
+    && (status === "all" || row.status === status) && (game === -1 || (row.game_id ?? 0) === game)
     && [row.input, row.output, row.correction].some(text => text.includes(query.trim())));
-  const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const { rows, setPage, pager } = useTrainingPagination(filtered, records ?? "训练样本", locked, feature);
   const gameLabel = (id: number | null) => id === null ? "通用" : games.data.find(g => g.id === id)?.name ?? "原游戏不可用";
   const saved = () => {
     if (edit === "create") { setPage(1); setStatus("all"); setGame(-1); setQuery(""); }
@@ -90,35 +110,39 @@ function TrainingLibrary({ feature }: { feature: TrainingFeature }) {
   const search = <Input prefix={mobile ? undefined : <SearchOutlined aria-hidden />} className={mobile ? undefined : "ui-filter-search"}
     aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked} allowClear
     onChange={e => { setQuery(e.target.value); setPage(1); }} />;
-  return <Card className="glass" title={<h3 className="ui-card-heading">{featureNames[feature]}专项样本</h3>}
+  return <Card className="glass" title={<h3 className="ui-card-heading">{featureNames[feature]}{records ?? "专项样本"}</h3>}
     extra={<Space wrap>
       <PermissionButton permission={manage} disabled={locked} onClick={() => { action.clearError(); void reload(); }}>刷新</PermissionButton>
-      <PermissionButton permission={manage} type={mobile ? "default" : "primary"} id={triggerId("create")} disabled={locked} onClick={() => setEdit("create")}>新增样本</PermissionButton>
+      {!records && <PermissionButton permission={manage} type={mobile ? "default" : "primary"} id={triggerId("create")} disabled={locked} onClick={() => setEdit("create")}>新增样本</PermissionButton>}
     </Space>}>
     <div className="ui-stack ai-training-samples">
-      <LibraryTransfer example={{ feature, game: null, input: "替换为业务情境", output: "替换为参考结果", feedback: "sample", correction: "" }}
-        title={featureNames[feature] + "样本"} target={{ feature }} disabled={locked || games.loading}
-        reload={() => { setPage(1); setStatus("all"); setGame(-1); setQuery(""); void reload(); }}
-        read={async () => (await aiTrainingApi.list(feature)).items.map(row => {
-          const game = games.data.find(g => g.id === row.game_id);
-          if (row.game_id !== null && !game) throw new Error("部分样本关联的游戏不可用，请先核对游戏资料");
-          return { feature, game: game?.name ?? null, feedback: row.feedback, input: row.input, output: row.output,
-            correction: row.correction, status: row.status, accurate: row.accurate };
-        })} />
-      <Typography.Text>新增或修改后立即启用并重置评测。原结果标为有误且无纠正内容时暂停引用，撤回后停止引用。</Typography.Text>
-      {feature === "description" && <Typography.Text type="secondary">本地排版还可从同游戏和通用样本学习分类顺序、行首标记与分隔符。</Typography.Text>}
+      {records ? <Typography.Text type="secondary">{records === "评测记录"
+        ? "显示每条样本当前的人工评测结果。修改样本后需重新评测。"
+        : "显示标为纠正的获客反馈，可对照原始结果与纠正内容。"}</Typography.Text> : <>
+        <LibraryTransfer example={{ feature, game: null, input: "替换为业务情境", output: "替换为参考结果", feedback: "sample", correction: "" }}
+          title={featureNames[feature] + "样本"} target={{ feature }} disabled={locked || games.loading}
+          reload={() => { setPage(1); setStatus("all"); setGame(-1); setQuery(""); void reload(); }}
+          read={async () => (await aiTrainingApi.list(feature)).items.map(row => {
+            const game = games.data.find(g => g.id === row.game_id);
+            if (row.game_id !== null && !game) throw new Error("部分样本关联的游戏不可用，请先核对游戏资料");
+            return { feature, game: game?.name ?? null, feedback: row.feedback, input: row.input, output: row.output,
+              correction: row.correction, status: row.status, accurate: row.accurate };
+          })} />
+        <Typography.Text>新增或修改后立即启用并重置评测。原结果标为有误且无纠正内容时暂停引用，撤回后停止引用。</Typography.Text>
+        {feature === "description" && <Typography.Text type="secondary">本地排版还可从同游戏和通用样本学习分类顺序、行首标记与分隔符。</Typography.Text>}
+      </>}
       <ErrorBanner error={error} onRetry={locked ? undefined : reload} retrying={loading} />
       <ErrorBanner error={games.error} onRetry={games.reload} retrying={games.loading} />
-      {data && <TrainingMetrics stats={data.stats} mobile={mobile} />}
+      {!records && data && <TrainingMetrics stats={data.stats} mobile={mobile} />}
       {edit === "create" && <TrainingEditor editorRef={editor} permission={manage} feature={feature} feedback="sample" input="" output=""
         onCancel={() => setEdit(undefined)} onSaved={saved} />}
       {mobile ? <Space wrap>{filters}{search}</Space> : <DesktopToolbar criteria={<>{search}{filters}</>} />}
       {!loading && (mobile || !error) && data && !filtered.length && <Empty image={mobile ? undefined : Empty.PRESENTED_IMAGE_SIMPLE}
-        description={data.items.length ? "没有符合条件的样本" : "暂无专项样本"}>
-        {!mobile && data.items.length > 0 && <button className="ui-period-shortcut" type="button" disabled={locked}
+        description={records ? "暂无符合条件的" + records : data.items.length ? "没有符合条件的样本" : "暂无专项样本"}>
+        {!mobile && data.items.length > 0 && (!records || status !== "all" || game !== -1 || !!query) && <button className="ui-period-shortcut" type="button" disabled={locked}
           onClick={() => { setPage(1); setStatus("all"); setGame(-1); setQuery(""); }}>清空筛选</button>}
       </Empty>}
-      {filtered.slice((current - 1) * pageSize, current * pageSize).map(row => {
+      {rows.map(row => {
         const pending = action.pending && busy === row.id;
         return <Card key={row.id} size="small">
           <div className="ui-stack">
@@ -138,7 +162,7 @@ function TrainingLibrary({ feature }: { feature: TrainingFeature }) {
                 <TrainingText label="输入" text={row.input} />
                 <TrainingText label="原始结果" text={row.output} />
                 {row.correction && <TrainingText label="纠正结果" text={row.correction} />}
-                <Space wrap>
+                {!records && <Space wrap>
                   {row.status !== "approved" && <PermissionButton permission={manage} type="primary" disabled={locked} loading={pending}
                     onClick={() => run(row, () => aiTrainingApi.review(feature, row, "approved"))}>{row.status === "withdrawn" ? "恢复启用" : "启用样本"}</PermissionButton>}
                   <PermissionButton permission={manage} id={triggerId(row.id)} disabled={locked} onClick={() => { action.clearError(); setEdit(row); }}>编辑样本</PermissionButton>
@@ -147,14 +171,13 @@ function TrainingLibrary({ feature }: { feature: TrainingFeature }) {
                   {[true, false].map(accurate => <PermissionButton permission={manage} key={String(accurate)}
                     disabled={locked || accurate === row.accurate} loading={pending}
                     onClick={() => run(row, () => aiTrainingApi.evaluate(feature, row, accurate))}>{accurate ? "标为准确" : "标为有误"}</PermissionButton>)}
-                </Space>
+                </Space>}
                 {busy === row.id && <ErrorBanner error={action.error} />}
               </>}
           </div>
         </Card>;
       })}
-      {filtered.length > pageSize && <Pagination current={current} disabled={locked} pageSize={pageSize} showSizeChanger={false}
-        total={filtered.length} onChange={setPage} />}
+      {pager}
     </div>
   </Card>;
 }

@@ -429,6 +429,11 @@ LIST_SCOPES: tuple[ListScope, ...] = (
             ListColumn("actions", "操作", default_fixed="right"),
         ),
     ),
+    # 四个样本页签为卡片列表，只共享每页条数，没有可调整的表格列。
+    ListScope(code="AI_FINDER_TRAINING", label="找号训练", desktop_only=True, columns=()),
+    ListScope(code="AI_ARTWORK_TRAINING", label="作图训练", desktop_only=True, columns=()),
+    ListScope(code="AI_DESCRIPTION_TRAINING", label="描述训练", desktop_only=True, columns=()),
+    ListScope(code="AI_ACQUISITION_TRAINING", label="获客训练", desktop_only=True, columns=()),
     ListScope(
         code="AI_USAGE",
         label="AI用量·调用明细",

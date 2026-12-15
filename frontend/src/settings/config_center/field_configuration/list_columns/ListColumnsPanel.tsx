@@ -176,6 +176,7 @@ export function ListColumnsPanel() {
     },
   ];
 
+  const paginationOnly = scopes.find(item => item.code === activeScope)?.columns.length === 0;
   const batchActions = <>
     <PermissionButton
       permission="field-definition.manage"
@@ -233,19 +234,21 @@ export function ListColumnsPanel() {
           options={scopes.map((item) => ({ value: item.code, label: item.label }))}
           placeholder="选择列表"
         />
-        <PermissionButton
-          permission="field-definition.manage"
-          size={mobile ? "small" : "middle"}
-          aria-label="新增列"
-          disabled={saving}
-          onClick={() => void openAdd()}
-        >
-          新增列
-        </PermissionButton>
-        <Checkbox checked={showFieldKeys} onChange={(event) => setShowFieldKeys(event.target.checked)}>
-          查看字段键
-        </Checkbox>
-        {mobile ? batchActions : <div className="list-columns__batch">{batchActions}</div>}
+        {!paginationOnly && <>
+          <PermissionButton
+            permission="field-definition.manage"
+            size={mobile ? "small" : "middle"}
+            aria-label="新增列"
+            disabled={saving}
+            onClick={() => void openAdd()}
+          >
+            新增列
+          </PermissionButton>
+          <Checkbox checked={showFieldKeys} onChange={(event) => setShowFieldKeys(event.target.checked)}>
+            查看字段键
+          </Checkbox>
+          {mobile ? batchActions : <div className="list-columns__batch">{batchActions}</div>}
+        </>}
       </div>
 
       {activeScope && <PermissionGate permission="field-definition.manage">
@@ -254,7 +257,9 @@ export function ListColumnsPanel() {
           saved={scopes.find((item) => item.code === activeScope)?.view} disabled={loading || saving}
           saving={saving} onSave={controller.saveView} /></div>
       </PermissionGate>}
-      <div className="list-columns__detail" data-testid="list-columns-detail">
+      {paginationOnly ? <Typography.Text type="secondary">
+        本专项各页签共用默认每页条数，未设置时每页显示 10 条。临时切换仅影响当前页签。
+      </Typography.Text> : <div className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>
           className="settings-summary-records"
           h5Summary={["label", "key", "position", "is_visible"]}
@@ -283,7 +288,7 @@ export function ListColumnsPanel() {
             onDragEnd: endDrag,
           })}
         />
-      </div>
+      </div>}
 
       <AddColumnDialog {...controller} />
     </section>

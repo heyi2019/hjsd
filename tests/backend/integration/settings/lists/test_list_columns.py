@@ -49,6 +49,18 @@ def test_list_view_roundtrip_and_reset(seeded_client, headers, viewer_headers):
     assert _scope(seeded_client, headers, "LEDGER")["view"] is None
 
 
+def test_finder_training_page_size(seeded_client, headers):
+    """找号训练卡片共用每页条数，不能添加表格列。"""
+    code = "AI_FINDER_TRAINING"
+    url = f"/api/list-columns/{code}"
+    result = seeded_client.put(f"{url}/view", headers=headers, json={"page_size": 50})
+    assert result.status_code == 200, result.text
+    assert _scope(seeded_client, headers, code)["view"]["page_size"] == 50
+    custom = seeded_client.post(f"{url}/custom", headers=headers, json={"field_key": "extra", "source_scope": "HS"})
+    assert custom.status_code == 422 and "仅支持分页偏好" in custom.text
+    assert seeded_client.delete(url, headers=headers).json()["view"] is None
+
+
 def test_list_scopes_match_registry(seeded_client, headers):
     response = seeded_client.get("/api/list-columns", headers=headers)
     assert response.status_code == 200, response.text

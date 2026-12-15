@@ -530,6 +530,7 @@ it("业务字典展示账号入库规则：未售出禁止重复，已售出允�
 it("游戏知识库与四类专项训练按入口加载，保留样图和排版审核路径", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.mocked(api.get).mockImplementation(async path => {
+    if (path.startsWith("/artwork/")) return { data: { items: [], total: 0 } } as never;
     if (path.startsWith("/ai-training/")) return { data: { items: [], stats: {
       total: 0, pending: 0, approved: 0, withdrawn: 0, evaluated: 0, accurate: 0, adopted: 0, corrected: 0,
       accuracy: null, adoption_rate: null, correction_rate: null,
@@ -549,6 +550,7 @@ it("游戏知识库与四类专项训练按入口加载，保留样图和排版�
     await ui.click(screen.getByRole("tab", { name: name + "训练" }));
     expect(await screen.findByRole("heading", { name: name + "专项样本" })).toBeVisible();
     if (name === "作图" || name === "描述") {
+      await ui.click(screen.getByRole("tab", { name: name === "作图" ? "样图学习库" : "描述学习库" }));
       expect(screen.getByRole("link", { name: /学习库/ })).toHaveAttribute("href",
         "/workbench/artwork/" + (name === "描述" ? "describe/" : "") + "samples");
     }

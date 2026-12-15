@@ -94,6 +94,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "话术样本" }));
     await ui.click(await screen.findByRole("button", { name: "删除样本" }));
     expect(screen.getByText(/删除后无法恢复/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "确认删除" })).toBeInTheDocument();
@@ -104,6 +105,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "话术样本" }));
     await ui.click(await screen.findByRole("button", { name: "新增话术样本" }));
     await ui.type(screen.getByLabelText("找号原话"), "测试预算");
     await ui.type(screen.getByLabelText("最高预算"), "1.234");
@@ -117,6 +119,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "话术样本" }));
     await ui.click(await screen.findByRole("button", { name: "新增话术样本" }));
     await ui.type(screen.getByLabelText("找号原话"), "王者安卓QQ三千以内要猴子不要封号");
     await ui.click(screen.getByRole("button", { name: "AI 识别填写" }));
@@ -127,6 +130,35 @@ describe("AI 配置与话术训练", () => {
     expect(screen.getByLabelText("需要排除（逗号分隔）")).toHaveValue("封号");
     expect(aiFinderApi.samples.create).not.toHaveBeenCalled();
   });
+  it("找号训练页签独立翻页，批量评测跨页勾选并保留话术草稿", async () => {
+    const expected = { game: null, platform: null, region: null, price_min: null, price_max: null, keywords: [], exclude_keywords: [] };
+    vi.mocked(aiFinderApi.samples.list).mockResolvedValue(Array.from({ length: 12 }, (_, i) => ({
+      id: String(i), requirement: `测试话术${i + 1}`, purpose: "test" as const, status: "approved" as const, version: 1, expected,
+    })));
+    renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    const tab = (name: string) => ui.click(screen.getByRole("tab", { name }));
+    await tab("专项训练");
+    expect(screen.getByRole("tab", { name: "训练样本" })).toHaveAttribute("aria-selected", "true");
+    await tab("话术样本");
+    expect(await screen.findByText(/测试话术10 ·/)).toBeVisible();
+    expect(screen.queryByText(/测试话术11 ·/)).toBeNull();
+    await ui.click(within(screen.getByLabelText("话术样本分页")).getByTitle("2"));
+    await tab("批量评测");
+    await ui.click(screen.getByRole("checkbox", { name: "选择评测 测试话术1" }));
+    await ui.click(within(screen.getByLabelText("批量评测分页")).getByTitle("2"));
+    await ui.click(screen.getByRole("checkbox", { name: "选择评测 测试话术11" }));
+    expect(screen.getByText(/已选 2 条/)).toBeVisible();
+    await tab("话术样本");
+    expect(screen.getByText(/测试话术11 ·/)).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "新增话术样本" }));
+    await ui.type(screen.getByLabelText("找号原话"), "未保存草稿");
+    await tab("训练样本");
+    await tab("话术样本");
+    expect(screen.getByLabelText("找号原话")).toHaveValue("未保存草稿");
+    expect(aiFinderApi.samples.evaluate).not.toHaveBeenCalled();
+  });
+
   it("相似话术超过一页时可查看后续结果", async () => {
     const expected = { game: null, platform: null, region: null, price_min: null, price_max: null, keywords: [], exclude_keywords: [] };
     vi.mocked(aiFinderApi.samples.list).mockResolvedValue([
@@ -136,10 +168,10 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
-    await screen.findByText(/王者安卓QQ三千内要猴子天鹅 ·/);
+    await ui.click(screen.getByRole("tab", { name: "相似话术" }));
     await ui.click(screen.getByRole("button", { name: "检查跨组相似话术" }));
-    await ui.click(await screen.findByRole("button", { name: "下一页相似话术" }));
-    expect(screen.getByText("第 2 / 2 页")).toBeInTheDocument();
+    await ui.click(within(await screen.findByLabelText("跨组相似话术检查结果")).getByTitle("3"));
+    expect(within(screen.getByLabelText("跨组相似话术检查结果")).getByText(/天鹅20/)).toBeInTheDocument();
   });
   it("手动检查跨组近似话术，保留样本供人工判断", async () => {
     const expected = { game: "王者荣耀", platform: null, region: null, price_min: null, price_max: 3000, keywords: [], exclude_keywords: [] };
@@ -151,7 +183,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
-    await screen.findByText(/王者安卓QQ三千内要猴子 ·/);
+    await ui.click(screen.getByRole("tab", { name: "相似话术" }));
     await ui.click(screen.getByRole("button", { name: "检查跨组相似话术" }));
     const region = screen.getByLabelText("跨组相似话术检查结果");
     expect(within(region).getByText(/训练集.*王者安卓QQ三千内要猴子.*测试集.*王者安卓QQ三千内要猴子和天鹅/)).toBeInTheDocument();
@@ -170,6 +202,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "话术样本" }));
     await screen.findByText(/王者找猴子/);
     await ui.click(screen.getByRole("button", { name: "导出训练集" }));
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledOnce());
@@ -187,6 +220,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "话术样本" }));
     await screen.findByText(/王者找号/);
     await ui.click(screen.getByRole("button", { name: "导出训练集" }));
     await waitFor(() => expect(aiFinderApi.samples.list).toHaveBeenCalledTimes(2));
@@ -199,6 +233,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "批量评测" }));
     await ui.click(await screen.findByRole("checkbox", { name: "选择评测 =王者找猴子" }));
     await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
     await ui.click(await screen.findByRole("button", { name: "确认开始评测" }));
@@ -223,6 +258,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "话术样本" }));
     expect(await screen.findByText(/王者找猴子/)).toBeInTheDocument();
     expect(screen.getByText(/历史评测 · 测试集 · 历史沿用/)).toBeInTheDocument();
     const sample = screen.getByText(/王者找猴子/).parentElement!;
@@ -241,6 +277,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "批量评测" }));
     await ui.click(await screen.findByRole("checkbox", { name: "选择评测 测试一" }));
     await ui.click(screen.getByRole("checkbox", { name: "选择评测 测试二" }));
     await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
@@ -261,6 +298,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "批量评测" }));
     await ui.click(await screen.findByRole("checkbox", { name: "选择评测 重复评测样本" }));
     await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
     await ui.click(await screen.findByRole("button", { name: "确认开始评测" }));
@@ -283,6 +321,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "批量评测" }));
     await ui.click(await screen.findByRole("button", { name: "选择本组未完成" }));
     await ui.click(screen.getByRole("button", { name: "开始批量评测" }));
     await ui.click(await screen.findByRole("button", { name: "确认开始评测" }));
@@ -294,6 +333,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "话术样本" }));
     await ui.hover(screen.getByRole("button", { name: "找号话术样本说明" }));
     expect(await screen.findByText(/评测时使用词库，不引用训练样本/)).toBeVisible();
     await ui.click(await screen.findByRole("button", { name: "新增话术样本" }));
@@ -320,6 +360,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "话术样本" }));
     expect(await screen.findByText(/王者要猴子/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "测试识别" })).toHaveLength(1);
     await ui.click(screen.getByRole("button", { name: "测试识别" }));
@@ -332,6 +373,7 @@ describe("AI 配置与话术训练", () => {
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+    await ui.click(screen.getByRole("tab", { name: "批量评测" }));
     expect(screen.queryByRole("button", { name: "新增训练词" })).toBeNull();
     await ui.click(screen.getByRole("button", { name: "批量评测说明" }));
     expect(await screen.findByText(/按组手动选择已启用或历史沿用的样本/)).toBeVisible();

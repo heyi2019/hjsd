@@ -534,6 +534,9 @@ def test_description_training_changes_new_work_without_copying_assets(client, he
     sample_id = created.json()["id"]
     assert post(path, "train", pair).json() == created.json()
     samples = client.get("/api/artwork/" + path, headers=headers).json()
+    assert client.get("/api/artwork/description-training?limit=100", headers=headers).json() == samples
+    assert client.get("/api/artwork/description-training?limit=100&offset=100", headers=headers).json() == {"total": 1, "items": []}
+    assert client.get("/api/artwork/description-training?limit=101", headers=headers).status_code == 422
     assert samples["total"] == 1 and samples["items"][0]["model"]["order"] == ["无双", "典藏"]
     assert samples["items"][0]["enabled"] is True
     after = generate("after")

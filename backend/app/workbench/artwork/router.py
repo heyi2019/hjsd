@@ -79,7 +79,7 @@ class TrainingState(Revision):
 
 
 @router.get("/description-training", response_model=dict[str, object])
-def training_list(db: DB, user: Actor, offset: int = Query(0, ge=0), limit: int = Query(10, ge=1, le=50)):
+def training_list(db: DB, user: Actor, offset: int = Query(0, ge=0), limit: int = Query(10, ge=1, le=100)):
     conditions = (ArtworkJob.kind == description_training.KIND, ArtworkJob.game_id == jobs.game_id(db))
     rows = db.scalars(select(ArtworkJob).where(*conditions).order_by(ArtworkJob.id.desc()).offset(offset).limit(limit))
     return {"total": db.scalar(select(func.count()).select_from(ArtworkJob).where(*conditions)),

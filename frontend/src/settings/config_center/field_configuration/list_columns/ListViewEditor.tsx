@@ -25,9 +25,11 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
   const [column, setColumn] = useState("");
   const [error, setError] = useState("");
   const key = columns.some((item) => item.key === column) ? column : columns[0]?.key;
-  const editing = !!draft && !!key;
+  const paginationOnly = columns.length === 0;
+  const editable = paginationOnly || !!key;
+  const editing = !!draft && editable;
   useLayoutEffect(() => { if (!mobile) onEditing(editing); }, [editing, mobile, onEditing]);
-  if (!draft || !key) return <div><PermissionButton permission="field-definition.manage" id={triggerId} disabled={disabled || !key} onClick={() => {
+  if (!draft || !editable) return <div><PermissionButton permission="field-definition.manage" id={triggerId} disabled={disabled || !editable} onClick={() => {
     setError(""); setDraft(saved ?? emptyView);
   }}>列表偏好</PermissionButton></div>;
   const mark = draft.marks[key];
@@ -66,6 +68,7 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
           placeholder="输入关键词后回车，最多 10 个" value={draft.keywords} maxCount={10}
           onChange={(keywords: string[]) => setDraft({ ...draft, keywords })} /></label>}
     </div>
+    {!paginationOnly && <>
     <div className="list-columns__toolbar">
       <label>配置列<Select aria-label="配置列" disabled={disabled} showSearch optionFilterProp="label" className="ui-control-width-180"
         value={key} onChange={setColumn} options={columns.map((item) => ({ value: item.key, label: item.label }))} /></label>
@@ -89,6 +92,7 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
       </>}
     </div>
     <Typography.Text type="secondary">按原始字段值匹配，命中后在桌面单元格左侧显示色条。无独立数据的操作列、组合列不适用。</Typography.Text>
+    </>}
     <div className="list-columns__toolbar">
       <PermissionButton permission="field-definition.manage" type="primary" loading={saving} disabled={disabled} onClick={() => void save()}>保存列表偏好</PermissionButton>
       <PermissionButton permission="field-definition.manage" disabled={disabled} onClick={() => setDraft(undefined)}>取消</PermissionButton>

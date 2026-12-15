@@ -147,6 +147,23 @@ describe("ListColumnsPanel", () => {
     },
   );
 
+  it("找号训练只设置每页条数，保存后立即更新分页默认值", async () => {
+    const scope = { code: "AI_FINDER_TRAINING", label: "找号训练", desktop_only: true, columns: [] };
+    vi.mocked(listColumnsApi.all).mockResolvedValue([scope]);
+    vi.mocked(listColumnsApi.saveView).mockImplementation(async (_code, view) => ({ ...scope, view }));
+    function Consumer() {
+      return <span>每页{useListDefaults(scope.code).pageSize}条</span>;
+    }
+    renderLight(<><ListColumnsPanel /><Consumer /></>, { user: "admin" });
+    await userEvent.click(await screen.findByRole("button", { name: "列表偏好" }));
+    expect(screen.queryByLabelText("新增列")).toBeNull();
+    expect(screen.queryByLabelText("配置列")).toBeNull();
+    await userEvent.click(screen.getByRole("combobox", { name: "每页条数" }));
+    await userEvent.click(await screen.findByText("20", { selector: ".ant-select-item-option-content" }));
+    await userEvent.click(screen.getByRole("button", { name: "保存列表偏好" }));
+    expect(await screen.findByText("每页20条")).toBeInTheDocument();
+  });
+
   it("列表偏好保存后应用每页条数、时序和快捷筛选", async () => {
     const view = { widths: {}, marks: {}, keywords: ["微信"], page_size: 20, sort_desc: false };
     vi.mocked(listColumnsApi.all).mockResolvedValue([{ ...ledger, view }]);

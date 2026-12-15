@@ -77,7 +77,9 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
 
 # RPT_COMMISSION 同时配置订单汇总、人员明细与导出，且人员 ID 仅用于导出；
 # 该配置不适合与单张页面表格逐列比较。
-NON_ONE_TO_ONE_SCOPES = {"RPT_COMMISSION"}
+# 专项训练使用卡片，仅提供分页偏好。
+TRAINING_SCOPES = {"AI_FINDER_TRAINING", "AI_ARTWORK_TRAINING", "AI_DESCRIPTION_TRAINING", "AI_ACQUISITION_TRAINING"}
+NON_ONE_TO_ONE_SCOPES = {"RPT_COMMISSION", *TRAINING_SCOPES}
 
 _ARRAY_DECL = re.compile(r"=\s*\[")
 
@@ -234,6 +236,9 @@ def test_lead_table_exposes_operator_column() -> None:
 
 def test_every_registered_scope_has_a_panel() -> None:
     """可渲染列表必须登记面板；导出专用作用域显式列入例外。"""
+    for code in TRAINING_SCOPES:
+        training = get_scope(code)
+        assert training and training.desktop_only and not training.columns
     registered = {scope.code for scope in LIST_SCOPES} - NON_ONE_TO_ONE_SCOPES
     missing = sorted(registered - set(PANEL_SOURCES))
     stale = sorted(set(PANEL_SOURCES) - registered)

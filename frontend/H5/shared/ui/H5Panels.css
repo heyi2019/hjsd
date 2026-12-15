@@ -1,5 +1,20 @@
 /* 业务列表、报表、工具与个人设置的内容表面。保留页签滚动、字段显隐与各域列数。 */
 :root[data-h5-period] {
+  /* 自带二级顶栏的抽屉由顶栏和正文分别避让安全区。 */
+  & .ant-drawer:not(:has(.topbar__page)) .ant-drawer-content {
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    & .ant-drawer-header { padding-top: calc(var(--space-4) + env(safe-area-inset-top)); }
+    & .ant-drawer-close {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 44px;
+      height: 44px;
+      margin: calc(-1 * var(--space-2-half));
+      margin-inline-end: var(--space-half);
+    }
+  }
+
   /* 工具栏和弹窗提交保留标准触控高度，不跟随列表紧凑按钮。 */
   & :is(.ant-card-extra, .ui-h5-list-query, .payroll-toolbar, .ant-modal-footer, .ant-drawer-footer) .ant-btn:not(.ant-btn-link),
   & :is(.ant-modal, .ant-drawer) .ant-btn[type="submit"] {

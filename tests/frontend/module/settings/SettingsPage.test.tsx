@@ -186,6 +186,11 @@ it("手机设置中 AI 配置包含两个页面", async () => {
     await ui.click(screen.getByRole("button", { name: "image-test 测试连接说明" }));
     expect(await screen.findByText(/测试连接会调用所选模型/)).toBeVisible();
     expect(api.post).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole("button", { name: "新增模型" }));
+    const model = await screen.findByLabelText("视觉模型");
+    await waitFor(() => expect(model.closest(".ai-model-editor")).toHaveFocus());
+    expect(screen.getByLabelText("背景生图模型")).toBeVisible();
+    expect(screen.getByLabelText("接口密钥")).toBeVisible();
     expect(api.request).not.toHaveBeenCalledWith(expect.objectContaining({ method: "POST" }));
     await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
     expect(await screen.findByLabelText("选号网址")).toBeInTheDocument();

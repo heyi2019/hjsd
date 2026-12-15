@@ -296,6 +296,30 @@ describe("设置面板：游戏类型", () => {
     await waitFor(() => expect(saveSkin).toHaveBeenCalledWith({ ...current, game_id: 1, source: "人工复核" }));
   });
 
+  it("手机资料库搜索无匹配时可清空且新增英雄保留字段名", async () => {
+    const base = window.matchMedia("");
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...base, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    try {
+      vi.mocked(gameCatalogApi.list).mockResolvedValueOnce([
+        { game_id: 2, aliases: [], revision: 1, hero_id: null, id: 72, kind: "hero", name: "旅行者" },
+      ]);
+      renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+      await ui.click(await screen.findByRole("button", { name: "原神资料库" }));
+      expect(await screen.findByText("旅行者")).toBeVisible();
+      await ui.type(screen.getByPlaceholderText("搜名称、简称或属性"), "未找到");
+      await ui.click(await screen.findByRole("button", { name: "清空搜索" }));
+      expect(screen.getByText("旅行者")).toBeVisible();
+      await ui.click(screen.getByRole("button", { name: "新增英雄" }));
+      for (const label of ["英雄名称", "简称", "稀有属性", "价值等级"]) {
+        expect(screen.getByText(label, { selector: "label" })).toBeVisible();
+      }
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   it("资料库按游戏查看皮肤归属并新增道具简称", async () => {
     const base = { game_id: 1, aliases: [], revision: 1, hero_id: null };
     vi.mocked(gameCatalogApi.list).mockResolvedValueOnce([

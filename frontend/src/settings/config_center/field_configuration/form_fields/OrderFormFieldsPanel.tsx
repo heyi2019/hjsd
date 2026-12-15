@@ -116,7 +116,7 @@ export function OrderFormFieldsPanel({
             查看字段键
           </Checkbox>
         </div>
-        <DataTable<OrderFormField>
+        {(!mobile || !rowsError || visibleRows.length > 0) && <DataTable<OrderFormField>
           className="settings-summary-records"
           h5Summary={["label", "field_key", "section", "is_active"]}
           key={activeType}
@@ -127,7 +127,7 @@ export function OrderFormFieldsPanel({
           pagination={mobile ? undefined : false}
           pageSize={Math.max(visibleRows.length, 10)}
           total={visibleRows.length}
-          emptyText={mobile ? "该表单暂无字段配置" : rowsError ? "表单字段不可用，请点击重新加载"
+          emptyText={rowsError ? "表单字段不可用，请点击重新加载"
             : activeFilter !== "ALL" || sectionFilter !== "ALL" ? <div>
               没有符合条件的字段
               <div><button className="ui-period-shortcut" type="button" onClick={() => { setActiveFilter("ALL"); setSectionFilter("ALL"); }}>清空筛选</button></div>
@@ -148,7 +148,7 @@ export function OrderFormFieldsPanel({
               </div>
             ),
           }}
-        />
+        />}
       </div>
       {createOpen && editingId === null && !groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) ? (
         <div ref={mobile ? undefined : editorRef} className="settings-subpanel order-form-fields__container order-form-fields__create-container">

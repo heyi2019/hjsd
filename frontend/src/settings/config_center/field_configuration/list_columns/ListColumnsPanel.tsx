@@ -48,7 +48,7 @@ export function ListColumnsPanel() {
   const [showFieldKeys, setShowFieldKeys] = useState(false);
   const controller = useListColumnsController(mobile);
   const {
-    scopes, activeScope, rows, error, saving,
+    scopes, activeScope, rows, error, loadError, saving,
     selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
     reloadPanel, switchScope, toggle, setFixed, move, showAll,
     batchSetVisible, resetAll, openAdd, removeCustom,
@@ -58,6 +58,9 @@ export function ListColumnsPanel() {
   const [editingView, setEditingView] = useState(false);
   const { triggerId } = useInlineEditorFocus(mobile, editingView ? "preferences" : null, loading || saving, preferences);
 
+  const currentScope = scopes.find(item => item.code === activeScope);
+  const paginationOnly = currentScope?.columns.length === 0;
+  const actionsDisabled = saving || loading || Boolean(loadError) || !currentScope;
   const columns: ColumnsType<ListColumnConfig> = [
     {
       title: "顺序",
@@ -106,7 +109,7 @@ export function ListColumnsPanel() {
           aria-label={`固定_${row.key}`}
           value={fixed ?? "none"}
           options={FIXED_OPTIONS}
-          disabled={saving || !showControls}
+          disabled={actionsDisabled || !showControls}
           onChange={(next) => setFixed(row.key, String(next))}
         />
       ),
@@ -124,7 +127,7 @@ export function ListColumnsPanel() {
                 permission="field-definition.manage"
                 size="small"
                 aria-label={`显示_${row.key}`}
-                disabled={saving}
+                disabled={actionsDisabled}
                 onClick={() => void toggle(row.key, !row.is_visible)}
               >
                 {row.is_visible ? "隐藏" : "显示"}
@@ -133,7 +136,7 @@ export function ListColumnsPanel() {
                 permission="field-definition.manage"
                 size="small"
                 aria-label={`上移_${row.key}`}
-                disabled={index <= 0 || saving}
+                disabled={index <= 0 || actionsDisabled}
                 onClick={() => move(index, -1)}
               >
                 上移
@@ -142,13 +145,13 @@ export function ListColumnsPanel() {
                 permission="field-definition.manage"
                 size="small"
                 aria-label={`下移_${row.key}`}
-                disabled={index < 0 || index >= rows.length - 1 || saving}
+                disabled={index < 0 || index >= rows.length - 1 || actionsDisabled}
                 onClick={() => move(index, 1)}
               >
                 下移
               </PermissionButton>
               {row.custom ? (
-                  <PermissionButton permission="field-definition.manage" size="small" disabled={saving}
+                  <PermissionButton permission="field-definition.manage" size="small" disabled={actionsDisabled}
                     aria-label={`指定来源_${row.key}`} onClick={() => openAdd(row)}>
                     {row.source_scope == null ? "指定来源" : "更改来源"}
                   </PermissionButton>
@@ -163,7 +166,7 @@ export function ListColumnsPanel() {
                   description="删除后该列从所有列表页消失；行数据里的字段值仍保留。"
                   okText="确认删除"
                   aria-label={`删除_${row.key}`}
-                  disabled={saving}
+                  disabled={actionsDisabled}
                   onConfirm={() => removeCustom(row.key)}
                 >
                   删除
@@ -176,13 +179,12 @@ export function ListColumnsPanel() {
     },
   ];
 
-  const paginationOnly = scopes.find(item => item.code === activeScope)?.columns.length === 0;
   const batchActions = <>
     <PermissionButton
       permission="field-definition.manage"
       size={mobile ? "small" : "middle"}
       aria-label="显示全部列"
-      disabled={saving}
+      disabled={actionsDisabled}
       onClick={showAll}
     >
       全部显示
@@ -191,7 +193,7 @@ export function ListColumnsPanel() {
       permission="field-definition.manage"
       size={mobile ? "small" : "middle"}
       aria-label="显示所选列"
-      disabled={saving || selectedRowKeys.length === 0}
+      disabled={actionsDisabled || selectedRowKeys.length === 0}
       onClick={() => batchSetVisible(true)}
     >
       显示所选
@@ -200,7 +202,7 @@ export function ListColumnsPanel() {
       permission="field-definition.manage"
       size={mobile ? "small" : "middle"}
       aria-label="隐藏所选列"
-      disabled={saving || selectedRowKeys.length === 0}
+      disabled={actionsDisabled || selectedRowKeys.length === 0}
       onClick={() => batchSetVisible(false)}
     >
       隐藏所选
@@ -213,7 +215,7 @@ export function ListColumnsPanel() {
       okText="确认恢复"
       danger
       aria-label="恢复默认列配置"
-      disabled={saving}
+      disabled={actionsDisabled}
       onConfirm={resetAll}
     >
       恢复默认
@@ -239,7 +241,7 @@ export function ListColumnsPanel() {
             permission="field-definition.manage"
             size={mobile ? "small" : "middle"}
             aria-label="新增列"
-            disabled={saving}
+            disabled={actionsDisabled}
             onClick={() => void openAdd()}
           >
             新增列
@@ -251,13 +253,13 @@ export function ListColumnsPanel() {
         </>}
       </div>
 
-      {activeScope && <PermissionGate permission="field-definition.manage">
-        <div ref={preferences}><ListViewEditor key={JSON.stringify([activeScope, scopes.find((item) => item.code === activeScope)?.view, rows.map((row) => row.key).sort()])} scope={activeScope} columns={rows}
+      {currentScope && <PermissionGate permission="field-definition.manage">
+        <div ref={preferences}><ListViewEditor key={JSON.stringify([activeScope, currentScope?.view, rows.map((row) => row.key).sort()])} scope={activeScope} columns={rows}
           triggerId={triggerId("preferences")} onEditing={setEditingView}
-          saved={scopes.find((item) => item.code === activeScope)?.view} disabled={loading || saving}
+          saved={currentScope?.view} disabled={actionsDisabled}
           saving={saving} onSave={controller.saveView} /></div>
       </PermissionGate>}
-      {paginationOnly ? <Typography.Text type="secondary">
+      {mobile && loadError && !rows.length ? null : paginationOnly ? <Typography.Text type="secondary">
         本专项各页签共用默认每页条数，未设置时每页显示 10 条。临时切换仅影响当前页签。
       </Typography.Text> : <div className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>
@@ -277,10 +279,10 @@ export function ListColumnsPanel() {
             selectedRowKeys,
             onChange: (keys) => setSelectedRowKeys(keys),
             // 所有列（含身份列/操作列）均可勾选批量切换显示，与单行隐藏按钮同口径（#15）。
-            getCheckboxProps: () => ({ disabled: saving }),
+            getCheckboxProps: () => ({ disabled: actionsDisabled }),
           }}
           /** 整行拖拽排序：拖起记录来源键，drop 到目标行位置后整表重排提交。 */
-          onRow={!showControls ? undefined : (row) => ({
+          onRow={!showControls || actionsDisabled ? undefined : (row) => ({
             draggable: true,
             onDragStart: () => startDrag(row.key),
             onDragOver: (event) => event.preventDefault(),

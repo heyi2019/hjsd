@@ -188,6 +188,29 @@ describe("OrderFormFieldsPanel", () => {
     expect(screen.getByLabelText("必填_flag")).toBeChecked();
   });
 
+  it("手机表单字段区分读取失败与筛选无结果，重试后可清空筛选", async () => {
+    const base = window.matchMedia("");
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...base, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    try {
+      vi.mocked(orderFormFieldsApi.list).mockRejectedValueOnce(new Error("读取字段失败"))
+        .mockResolvedValue([makeField({ label: "已启用示例", is_active: true })]);
+      renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+      expect(await screen.findByText("读取字段失败")).toBeVisible();
+      expect(screen.queryByText("该表单暂无字段配置")).toBeNull();
+      await ui.click(screen.getByRole("button", { name: "重新加载" }));
+      expect(await screen.findByText("已启用示例")).toBeVisible();
+      await ui.click(screen.getByRole("combobox", { name: "字段启用状态筛选" }));
+      await ui.click(await screen.findByText("已停用", { selector: ".ant-select-item-option-content" }));
+      expect(await screen.findByText("没有符合条件的字段")).toBeVisible();
+      await ui.click(screen.getByRole("button", { name: "清空筛选" }));
+      expect(await screen.findByText("已启用示例")).toBeVisible();
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   it("字段列表响应异常时显示错误并可重试", async () => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(undefined as never);
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });

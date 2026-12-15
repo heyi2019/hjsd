@@ -2,7 +2,8 @@ import { AiModelRow } from "./AiModelRow";
 import { OpenAINetworkSettings } from "./OpenAINetworkSettings";
 import { isAxiosError } from "axios";
 import { DataTable, HelpHint, PermissionButton, Select } from "@/shared/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useH5EditorFocus } from "@h5/settings/config_center/useH5EditorFocus";
+import { type ReactNode, useEffect, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { Alert, Checkbox, Input, Space } from "antd";
@@ -16,7 +17,7 @@ type ModelSettingsProps = { onChanged?: () => void; deepseekModel?: string };
 const modelKey = (item: ModelConfig) => "model-" + (item.reference || item.id);
 
 function modelField(mobile: boolean, label: string, control: ReactNode) {
-  return mobile ? control : <label className="ai-model-field"><span>{label}</span>{control}</label>;
+  return <label className={mobile ? "h5-settings-field" : "ai-model-field"}><span>{label}</span>{control}</label>;
 }
 
 export function ArtworkSettings(props: ModelSettingsProps) {
@@ -40,8 +41,7 @@ function Configuration({ onChanged, deepseekModel }: ModelSettingsProps) {
   const [message, setMessage] = useState("");
   const session = useRequestSession("config");
   const { run, pending, error } = useAsyncAction();
-  const mobile = useH5Viewport();
-  const editor = useRef<HTMLDivElement>(null);
+  const { mobile, editorRef: editor, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   const { triggerId } = useInlineEditorFocus(mobile, !editing ? null : editing === "new" ? "create" : modelKey(editing), pending, editor);
 
   function load() {
@@ -117,7 +117,7 @@ function Configuration({ onChanged, deepseekModel }: ModelSettingsProps) {
         {item.device_id && " · " + devices.find(device => device.id === item.device_id)?.name}</>}
       status={!item.enabled ? "已停用" : item.id === settings.default_id ? "作图与描述默认" : "已配置"}
       edit={<PermissionButton permission="artwork.configure" id={triggerId(modelKey(item))} disabled={pending || !!editing || !item.enabled}
-        onClick={() => { setEditing(item); setMode(item.mode); setMessage(""); }}>编辑</PermissionButton>}
+        onClick={() => { setEditing(item); setMode(item.mode); setMessage(""); focusEditor(); }}>编辑</PermissionButton>}
       test={<PermissionButton permission="artwork.configure" disabled={pending || !!editing || !item.enabled}
         loading={pending && testing === item.id} onClick={() => update("tests", {}, item)}>测试连接</PermissionButton>}
       help={<HelpHint label={item.model + " 测试连接"}>测试连接会调用所选模型，可能产生费用。</HelpHint>}
@@ -128,9 +128,9 @@ function Configuration({ onChanged, deepseekModel }: ModelSettingsProps) {
     {message && <Alert message={[settings?.models?.find(item => item.id === testing)?.model, message].filter(Boolean).join(" · ")} />}
     {!editing && <Space wrap>
       <PermissionButton permission="artwork.configure" id={triggerId("create")} disabled={!settings || pending}
-        onClick={() => { setEditing("new"); setMessage(""); }}>新增模型</PermissionButton>
+        onClick={() => { setEditing("new"); setMessage(""); focusEditor(); }}>新增模型</PermissionButton>
     </Space>}
-    {editing && <div ref={editor} className="ui-stack ai-model-editor">
+    {editing && <div ref={editor} tabIndex={mobile ? -1 : undefined} className="ui-stack ai-model-editor">
     {!mobile && <strong>{editing === "new" ? "新增模型" : "编辑模型"}</strong>}
     {editing === "new" && <Checkbox checked={mode === "LOCAL"} disabled={pending}
       onChange={event => { setMode(event.target.checked ? "LOCAL" : "CLOUD"); setMessage(""); setCode(""); }}>

@@ -5,6 +5,7 @@ import { renderLight } from "@fixtures/render";
 import { BusinessActionModal } from "@/shared/ui/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
 import { Select } from "@/shared/ui/Select";
+import { H5DrawerHeader } from "@h5/shared/ui/H5Navigation";
 import { useH5ModalSwipe } from "@h5/shared/hooks/useH5ModalSwipe";
 import { DatePicker } from "antd";
 
@@ -53,6 +54,28 @@ vi.mock("rc-motion", async () => {
 });
 
 describe("BusinessActionModal", () => {
+  it("手机右滑全屏抽屉通过自定义顶栏返回", () => {
+    const base = window.matchMedia("");
+    const media = vi.spyOn(window, "matchMedia").mockReturnValue({ ...base, matches: true });
+    const back = vi.fn();
+    function Drawer() {
+      useH5ModalSwipe();
+      return <div className="ant-drawer">
+        <div className="ant-drawer-header"><H5DrawerHeader title="合约详情" parentLabel="分期与回款" onBack={back} /></div>
+        <div>合约正文</div>
+      </div>;
+    }
+    try {
+      renderLight(<Drawer />);
+      const area = screen.getByText("合约正文");
+      fireEvent.touchStart(area, { touches: [{ identifier: 1, clientX: 40, clientY: 110 }] });
+      fireEvent.touchEnd(area, { changedTouches: [{ identifier: 1, clientX: 260, clientY: 110 }] });
+      expect(back).toHaveBeenCalledTimes(1);
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   it("手机右滑只关闭最上层弹窗，表格横向滑动不关闭", () => {
     const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(() => ({
       matches: true, media: "", onchange: null, addListener: vi.fn(), removeListener: vi.fn(),

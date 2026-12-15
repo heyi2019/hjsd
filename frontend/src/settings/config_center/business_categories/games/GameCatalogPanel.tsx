@@ -231,8 +231,14 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
           onClick={() => setAdding(true)}>新增{labels[kind]}</PermissionButton>}
       </div>}
       {mobile ? editorOpen && <div ref={editor} className="game-catalog__editor">
-        <Space wrap>{owner}{titleField}{aliasField}</Space>
-        <Space wrap>{kind !== "term" && <>{rarityField}{gradeField}</>}{enabled}{actions}</Space>
+        {owner && <label className="h5-settings-field">所属英雄{owner}</label>}
+        <label className="h5-settings-field">{kind === "term" ? "标准词" : labels[kind] + "名称"}{titleField}</label>
+        <label className="h5-settings-field">{kind === "term" ? "别名" : "简称"}{aliasField}</label>
+        {kind !== "term" && <div className="game-catalog__attributes">
+          <label className="h5-settings-field">稀有属性{rarityField}</label>
+          <label className="h5-settings-field">价值等级{gradeField}</label>
+        </div>}
+        <Space wrap>{enabled}{actions}</Space>
         <small>{hint}</small>
       </div> : <div ref={editor} className="game-record-editor">
         <h2 className="ui-card-heading">{editing ? "编辑" : "新增"}{labels[kind]}<HelpHint label={labels[kind]}>{hint}</HelpHint></h2>
@@ -249,10 +255,10 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       </div>}
       {!mobile && search}
       <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={listView?.page_size ?? 12} total={filtered.length} onPageChange={() => undefined} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
-        resetKey={mobile ? undefined : JSON.stringify([kind, query])}
-        emptyText={loadError ? "游戏资料加载失败" : !mobile && query.trim() && !error ? <div>暂无匹配资料
+        resetKey={JSON.stringify([kind, query])}
+        emptyText={loadError ? "游戏资料加载失败" : query.trim() && !error ? <div>暂无匹配资料
           <div><button type="button" className="ui-period-shortcut" onClick={() => setQuery("")}>清空搜索</button></div>
-        </div> : "暂无匹配资料"}
+        </div> : "暂无" + labels[kind] + "资料"}
         columns={arrange(columns)} />
     </Space>
     </div>

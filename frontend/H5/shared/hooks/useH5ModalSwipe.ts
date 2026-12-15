@@ -64,7 +64,7 @@ export function useH5ModalSwipe() {
       const touch = Array.from(event.changedTouches).find((item) => item.identifier === gesture.id);
       if (!touch || touch.clientX - gesture.x < 80 || Math.abs(touch.clientY - gesture.y) > (touch.clientX - gesture.x) * 0.5) return;
       if (topOverlay() !== gesture.overlay || hasOpenPopup()) return;
-      const close = gesture.overlay.querySelector<HTMLButtonElement>(".ant-modal-close, .ant-drawer-close");
+      const close = gesture.overlay.querySelector<HTMLButtonElement>(".ant-modal-close, .ant-drawer-close, .ant-drawer-header .h5-drilldown-page__back");
       if (close && visible(close) && !close.disabled) close.click();
     };
     const onCancel = () => { start = null; };

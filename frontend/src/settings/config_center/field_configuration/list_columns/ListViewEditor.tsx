@@ -50,7 +50,6 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
     const token = session.current();
     if (await onSave(draft) && session.isCurrent(token)) setDraft(undefined);
   };
-  const preference = (label: string, control: React.ReactElement) => mobile ? control : <label>{label}{control}</label>;
   return <section className="ui-stack list-view-editor" aria-label="列表偏好">
     {error && <Alert type="error" message={error} />}
     <div className="list-columns__toolbar">
@@ -84,11 +83,11 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
           ({ value: ["none", "red", "green", "amber", "blue"][index], label }))}
         onChange={(value) => updateMark(value === "none" ? undefined : { color: value as ColumnMark["color"] })} /></label>
       {mark && <>
-        {preference("标记条件", <Select aria-label="标记条件" className="ui-control-width-120" disabled={disabled} value={mark.op}
+        <label>标记条件<Select aria-label="标记条件" className="ui-control-width-120" disabled={disabled} value={mark.op}
           options={[{ value: "eq", label: "等于" }, { value: "contains", label: "包含" }, { value: "gt", label: "大于" }, { value: "lt", label: "小于" }]}
-          onChange={(op) => updateMark({ op })} />)}
-        {preference("标记触发值", <Input aria-label="标记触发值" disabled={disabled} className="ui-control-width-180" maxLength={100}
-          value={mark.value} onChange={(event) => updateMark({ value: event.target.value })} />)}
+          onChange={(op) => updateMark({ op })} /></label>
+        <label>标记触发值<Input aria-label="标记触发值" disabled={disabled} className="ui-control-width-180" maxLength={100}
+          value={mark.value} onChange={(event) => updateMark({ value: event.target.value })} /></label>
       </>}
     </div>
     <Typography.Text type="secondary">按原始字段值匹配，命中后在桌面单元格左侧显示色条。无独立数据的操作列、组合列不适用。</Typography.Text>

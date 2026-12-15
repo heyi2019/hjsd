@@ -164,6 +164,31 @@ describe("ListColumnsPanel", () => {
     expect(await screen.findByText("每页20条")).toBeInTheDocument();
   });
 
+  it("手机列表字段首次加载失败暂停写入，重新加载后可配置标记条件", async () => {
+    const base = window.matchMedia("");
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...base, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    try {
+      vi.mocked(listColumnsApi.all).mockRejectedValueOnce(new Error("读取列表失败"));
+      renderLight(<ListColumnsPanel />, { user: "admin" });
+      expect(await screen.findByText("读取列表失败")).toBeVisible();
+      expect(screen.queryByText("该列表暂无可配置的列")).toBeNull();
+      for (const name of ["显示全部列", "新增列", "恢复默认列配置"]) {
+        expect(screen.getByRole("button", { name })).toBeDisabled();
+      }
+      await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+      await userEvent.click(await screen.findByRole("button", { name: "列表偏好" }));
+      expect(screen.getByRole("button", { name: "新增列" })).toBeEnabled();
+      await userEvent.click(screen.getByRole("combobox", { name: "颜色标记" }));
+      await userEvent.click(await screen.findByText("红色", { selector: ".ant-select-item-option-content" }));
+      expect(screen.getByText("标记条件", { selector: "label" })).toBeVisible();
+      expect(screen.getByText("标记触发值", { selector: "label" })).toBeVisible();
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   it("列表偏好保存后应用每页条数、时序和快捷筛选", async () => {
     const view = { widths: {}, marks: {}, keywords: ["微信"], page_size: 20, sort_desc: false };
     vi.mocked(listColumnsApi.all).mockResolvedValue([{ ...ledger, view }]);

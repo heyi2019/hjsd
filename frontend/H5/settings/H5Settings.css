@@ -159,7 +159,15 @@
   & > .ant-card-body { padding: var(--space-3) 0 0 !important; }
 }
 
-.h5-settings .organization-create-editor {
+:root[data-h5-period] .h5-settings-field {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  font: var(--font-caption);
+  & > :is(.ant-select, .ant-input, .ant-input-affix-wrapper) { width: 100%; min-width: 0; }
+}
+
+.h5-settings :is(.organization-create-editor, .ai-model-editor) {
   scroll-margin-block-start: calc(env(safe-area-inset-top) + var(--sz-48) + var(--space-2));
 }
 .h5-settings .settings-editor.ant-form-inline {

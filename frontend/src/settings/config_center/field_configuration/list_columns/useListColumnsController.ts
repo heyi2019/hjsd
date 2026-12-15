@@ -286,7 +286,7 @@ export function useListColumnsController(mobile: boolean) {
 
 
   return {
-    scopes, activeScope, rows, error, saving, addOpen, addError, fieldError, fieldsLoading, selectedField, customLabel, bindingColumn,
+    scopes, activeScope, rows, error, loadError, saving, addOpen, addError, fieldError, fieldsLoading, selectedField, customLabel, bindingColumn,
     selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
     setAddOpen, setSelectedField, setCustomLabel,
     reloadPanel, switchScope, toggle, setFixed, move, showAll,

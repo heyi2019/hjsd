@@ -158,7 +158,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
     {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
     <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
     {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false} disabled={write.pending}>
-      <DataTable<OrderCashflowDetail>
+      <DataTable<OrderCashflowDetail> loadFailed={Boolean(error)}
         ariaLabel="资金明细表"
         className="cashflow-details-table ui-editable-records"
         h5Summary={["amount", "direction", "created_at", "operator", "note", "actions"]}

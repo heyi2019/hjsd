@@ -349,7 +349,7 @@ describe("FinancePage：资金总览", () => {
     view.rerender(<FinancePage active />);
     const error = await screen.findByRole("alert");
     expect(screen.queryByRole("cell", { name: /经营主池/ })).not.toBeInTheDocument();
-    expect(screen.getByText("资金数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(screen.queryByText("资金数据不可用，请点击重新加载")).not.toBeInTheDocument();
     await ui.click(within(error).getByRole("button", { name: "重新加载" }));
     expect(await screen.findByRole("cell", { name: /经营主池/ })).toBeInTheDocument();
   });

@@ -75,7 +75,8 @@ describe("OptionDictionarySection", () => {
     expect(screen.getByRole("status", { name: "正在加载数据" })).toBeInTheDocument();
     expect(screen.queryByText("暂无包赔类型")).not.toBeInTheDocument();
     await act(async () => reject(new Error("读取失败")));
-    expect(await screen.findByText("包赔类型数据不可用，请点击重新加载")).toBeInTheDocument();
+    expect(await screen.findByText("读取失败")).toBeVisible();
+    expect(screen.queryByText("包赔类型数据不可用，请点击重新加载")).toBeNull();
     expect(screen.getByRole("button", { name: "新增" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("首保")).toBeInTheDocument();

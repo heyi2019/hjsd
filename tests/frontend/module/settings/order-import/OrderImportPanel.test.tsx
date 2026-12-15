@@ -126,8 +126,9 @@ it("导入记录加载失败后可原地重试并恢复批次", async () => {
     .mockRejectedValueOnce(new Error("记录加载失败"))
     .mockResolvedValueOnce({ data: pageResponse([{ id: 18, file_name: "恢复的批次.csv", actor: "admin", imported_at: "2026-07-30T10:00:00", created: 1, updated: 0, skipped: 0, status: "imported", reversible: true }]) });
   renderLight(<OrderImportPanel />, { user: "admin" });
-  expect(await screen.findByText("导入记录不可用，请重新加载")).toBeInTheDocument();
-  await ui.click(screen.getByRole("button", { name: "重新加载" }));
+  const retry = await screen.findByRole("button", { name: "重新加载" });
+  expect(screen.queryByText("导入记录不可用，请重新加载")).toBeNull();
+  await ui.click(retry);
   expect(await screen.findByText("恢复的批次.csv")).toBeInTheDocument();
   expect(screen.queryByText("记录加载失败")).not.toBeInTheDocument();
 });
@@ -279,9 +280,10 @@ it("撤回成功后记录刷新失败不继续展示旧状态，重试可恢复"
   renderLight(<OrderImportPanel />, { user: "admin" });
   await ui.click(await screen.findByRole("button", { name: "撤回" }));
   await ui.click(await screen.findByRole("button", { name: "确认撤回" }));
-  expect(await screen.findByText("导入记录不可用，请重新加载")).toBeInTheDocument();
+  const retry = await screen.findByRole("button", { name: "重新加载" });
+  expect(screen.queryByText("导入记录不可用，请重新加载")).toBeNull();
   expect(screen.queryByText("历史订单.csv")).not.toBeInTheDocument();
-  await ui.click(screen.getByRole("button", { name: "重新加载" }));
+  await ui.click(retry);
   expect(await screen.findByText("已撤回")).toBeInTheDocument();
 });
 

@@ -318,7 +318,7 @@ export function OrderConsignmentModal(props: {
       </BusinessRegistrationSection>
       <section ref={editRegion} aria-label="已上架记录">
         <Form form={editForm} component={false} disabled={submitting}>
-        <DataTable<ListedPlatform>
+        <DataTable<ListedPlatform> loadFailed={Boolean(listingError)}
           className="inventory-consignment-records-table"
           size="small"
           loading={listingLoading}

@@ -790,7 +790,9 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await page.route(`**/api/orders/${order.id}/execution-detail*`, route => route.fulfill({ status: 503, json: { detail: "上架记录不可用" } }));
   await page.getByRole("menuitem", { name: "寄售（上架）" }).click();
   const listing = page.getByRole("dialog", { name: "登记寄售" });
-  await expect(listing.getByText("上架记录不可用，请重新加载")).toBeVisible();
+  await expect(listing.getByRole("alert")).toHaveCount(1);
+  await expect(listing.getByRole("button", { name: "重新加载" })).toBeVisible();
+  await expect(listing.getByText("上架记录不可用，请重新加载")).toHaveCount(0);
   await expect(listing.getByText("暂无上架记录")).toHaveCount(0);
   await expect(listing.getByRole("button", { name: "确认上架" })).toBeDisabled();
   await page.unroute(`**/api/orders/${order.id}/execution-detail*`);

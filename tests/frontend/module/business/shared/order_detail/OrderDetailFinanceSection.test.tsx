@@ -61,6 +61,7 @@ it("资金明细加载失败时合计显示不可用", async () => {
     vi.mocked(orderCashflowsApi.listDetails).mockRejectedValue(new Error("明细加载失败"));
     renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
     expect(await screen.findByRole("alert")).toHaveTextContent("明细加载失败");
+    expect(screen.queryByText("资金明细加载失败")).toBeNull();
     expect(screen.getByRole("button", { name: "重新加载" })).toBeInTheDocument();
     expect(screen.getByText("总收入").parentElement).toHaveTextContent("不可用");
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("不可用");

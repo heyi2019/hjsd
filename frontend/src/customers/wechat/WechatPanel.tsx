@@ -5,7 +5,8 @@ import { ListFilterToggle } from "@/shared/ui/ListPanelCard";
 import { SearchOutlined, WechatOutlined } from "@ant-design/icons";
 import { BUSINESS_LABELS, INTENTION_LABELS, wechatConversationColumns } from "./WechatConversationColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { HelpHint, DataTable, PermissionButton, Select } from "@/shared/ui";
+import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
+import { ErrorBanner, HelpHint, DataTable, PermissionButton, Select } from "@/shared/ui";
 import { Alert, Checkbox, Modal, Space, Tabs, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
@@ -13,7 +14,7 @@ import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { customersApi, type CustomerOption } from "../../shared/api/customers.api";
 import { downloadBlob } from "../../shared/api/download";
-import { normalizeError } from "../../shared/api/client";
+import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { optionSetsApi } from "../../shared/api/options.api";
 import type { OptionItem } from "../../shared/api/types/common";
 import { wechatApi, type RecognitionSettings, type WechatBusinessRule, type WechatBusinessType, type WechatIntention, type WechatConversation, type WechatFollowupState, type WechatMessage } from "../../shared/api/wechat.api";
@@ -79,7 +80,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const [page, setPage] = useState(1);
   const [selectedSize, setPageSize] = useState<number>();
   const pageSize = selectedSize ?? listView?.page_size ?? 20;
-  const [error, setError] = useState("");
+  const [error, setError] = useState<NormalizedError | null>(null);
   const [loading, setLoading] = useState(false);
   const [target, setTarget] = useState<WechatConversation | null>(null);
   const [chatFullscreen, setChatFullscreen] = useState(false);
@@ -90,7 +91,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const [messageTotal, setMessageTotal] = useState(0);
   const [messagePage, setMessagePage] = useState(1);
   const [messageSize, setMessageSize] = useState(100);
-  const [messageError, setMessageError] = useState("");
+  const [messageError, setMessageError] = useState<NormalizedError | null>(null);
   const [options, setOptions] = useState<CustomerOption[]>([]);
   const [knownCustomers, setKnownCustomers] = useState<CustomerOption[]>([]);
   const [customerIds, setCustomerIds] = useState<number[]>([]);
@@ -132,21 +133,21 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const exportAction = useAsyncAction();
 
   const load = useCallback(async () => {
-    const token = listRequest.start(); setLoading(true); setError("");
+    const token = listRequest.start(); setLoading(true); setError(null);
     try { const data = await wechatApi.list({ limit: pageSize, offset: (page - 1) * pageSize, ...filters }); if (listRequest.isCurrent(token)) { setRows(data.items); setTotal(data.total); } }
     catch (err) {
       listRequest.onFailure(token, err, load);
-      if (listRequest.isCurrent(token)) { setRows([]); setTotal(0); setError(normalizeError(err).message); }
+      if (listRequest.isCurrent(token)) { setRows([]); setTotal(0); setError(normalizeError(err)); }
     }
     finally { if (listRequest.isCurrent(token)) setLoading(false); }
   }, [listRequest, page, pageSize, filters]);
   useEffect(() => { if (active) void load(); else listRequest.invalidate(); }, [active, load, listRequest]);
   const loadMessages = useCallback(() => {
     if (!target) return;
-    const token = messageRequest.start(); setMessageLoading(true); setMessageError(""); setMessages([]);
+    const token = messageRequest.start(); setMessageLoading(true); setMessageError(null); setMessages([]);
     void wechatApi.messages(target.id, { limit: messageSize, offset: (messagePage - 1) * messageSize, order: "desc" }).then((data) => {
       if (messageRequest.isCurrent(token)) { setMessages(data.items); setMessageTotal(data.total); }
-    }).catch((err: unknown) => { if (messageRequest.isCurrent(token)) setMessageError(normalizeError(err).message); })
+    }).catch((err: unknown) => { if (messageRequest.isCurrent(token)) setMessageError(normalizeError(err)); })
       .finally(() => { if (messageRequest.isCurrent(token)) setMessageLoading(false); });
   }, [messageRequest, target?.id, messagePage, messageSize]);
   useEffect(() => { loadMessages(); }, [loadMessages]);
@@ -192,7 +193,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     catch (err) { if (filterCustomerRequest.isCurrent(token)) setFilterCustomerError(normalizeError(err).message); }
   };
   const open = (row: WechatConversation) => {
-    optionsRequest.invalidate(); const token = knownCustomersRequest.start(); action.clearError(); replyAction.clearError(); exportAction.clearError(); setCustomerError(""); setOptions([]); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setMessageTotal(0); setMessages([]); setMessageError(""); setTarget(row);
+    optionsRequest.invalidate(); const token = knownCustomersRequest.start(); action.clearError(); replyAction.clearError(); exportAction.clearError(); setCustomerError(""); setOptions([]); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setMessageTotal(0); setMessages([]); setMessageError(null); setTarget(row);
     if (can("customer.read")) {
       void searchCustomers("");
       void (row.customer_ids.length ? customersApi.optionsByIds(row.customer_ids) : Promise.resolve([])).then((loaded) => {
@@ -280,11 +281,10 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     <div className="wechat-directory" hidden={view !== "conversations"}>
     {Boolean(employeesError) && <Alert type="error" showIcon message="员工目录加载失败" />}
     {filterCustomerError && <Alert type="error" showIcon message={filterCustomerError} />}
-    {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
-    <DataTable<WechatConversation> className="wechat-conversation-records" rowKey="id" rows={rows} loading={loading} page={page} pageSize={pageSize} total={total}
-      emptyText={mobile ? undefined : error ? "会话加载失败" : Object.keys(filters).length ? <div>没有符合条件的会话
-        <div><button type="button" className="ui-period-shortcut" onClick={clearConversationFilters}>清空筛选</button></div>
-      </div> : <div>暂无会话{canSync && <div><button type="button" className="ui-period-shortcut" onClick={() => setSection("sync")}>前往微信同步</button></div>}</div>}
+    <ErrorBanner error={error} onRetry={can("wechat.read") ? load : undefined} retrying={loading} />
+    <DataTable<WechatConversation> loadFailed={Boolean(error)} className="wechat-conversation-records" rowKey="id" rows={rows} loading={loading} page={page} pageSize={pageSize} total={total}
+      emptyText={mobile ? undefined : Object.keys(filters).length ? <FilteredListEmpty
+        subject="会话" clearLabel="清空会话筛选条件" onClear={clearConversationFilters} /> : <div>暂无会话{canSync && <div><button type="button" className="ui-period-shortcut" onClick={() => setSection("sync")}>前往微信同步</button></div>}</div>}
       onPageChange={(next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); }} controlledPaging h5Summary={["name", "customers", "intention", "select", "action"]} scroll={mobile ? undefined : { x: "max-content" }} columns={arrange(wechatConversationColumns({
         mobile, selectedConversations, setSelectedConversations, open,
       }))} />
@@ -300,9 +300,10 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
         <PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportChat()}>导出聊天 JSON</PermissionButton><PermissionButton permission="wechat.export" loading={exportAction.pending} onClick={() => void exportAnalyses()}>导出分析 JSON</PermissionButton><HelpHint label="导出">导出不含附件原文件。</HelpHint></Space>
         <div className="wechat-chat-dialog__customers"><Typography.Text>关联客户</Typography.Text><Select disabled={!target?.can_manage} mode="multiple" aria-label="关联客户" showSearch filterOption={false} value={customerIds} options={[...new Map([...knownCustomers.filter((customer) => customerIds.includes(customer.id)), ...options].map((customer) => [customer.id, customer])).values()].map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))} onSearch={(value) => void searchCustomers(value)} onChange={(value) => setCustomerIds(value as number[])} /></div>
       </div>
-      {messageError && <Alert type="error" showIcon message={messageError} action={<PermissionButton permission="wechat.read" onClick={loadMessages}>重新加载聊天</PermissionButton>} />}
+      <ErrorBanner error={messageError} onRetry={can("wechat.read") ? loadMessages : undefined}
+        retryText={mobile ? "重新加载聊天" : undefined} retrying={messageLoading} />
       <Typography.Text type="secondary">最新消息在前</Typography.Text>
-      <DataTable<WechatMessage> className="wechat-chat-messages" scroll={{ x: 720, y: 360 }} rowKey="id" loading={messageLoading} rows={messages} page={messagePage} pageSize={messageSize} total={messageTotal}
+      <DataTable<WechatMessage> loadFailed={Boolean(messageError)} className="wechat-chat-messages" scroll={{ x: 720, y: 360 }} rowKey="id" loading={messageLoading} rows={messages} page={messagePage} pageSize={messageSize} total={messageTotal}
         onPageChange={(next, size) => { setMessagePage(size === messageSize ? next : 1); setMessageSize(size); }} controlledPaging h5Summary={["sender", "content"]} columns={[
         { title: "选择", key: "select", width: 64, render: (_, row) => <Checkbox aria-label={`选择消息 ${row.id}`} checked={selectedIds.includes(row.id)} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /> },
         { title: "时间", dataIndex: "sent_at", width: 190, className: "wechat-chat-messages__time", render: (v: number) => new Date(v * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) },

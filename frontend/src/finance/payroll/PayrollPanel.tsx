@@ -306,10 +306,10 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {payday === null && <Typography.Paragraph type="secondary">尚未设置发薪日。</Typography.Paragraph>}
     {isHistorical && <Typography.Paragraph type="secondary">历史期次手工登记工资，发放后才生成资金流水。</Typography.Paragraph>}
     {summary?.payment_due ? <Alert type="info" showIcon message="所选期次已到发薪日，请核对工资并登记发放或确认结算。" /> : null}
-    {error && <Alert type="error" showIcon message={error.message} action={<PermissionButton permission="payroll.read" onClick={() => {
+    <ErrorBanner error={error} retrying={loading || periodChanging} retryText={mobile ? "重试" : fundsReady ? undefined : "重新加载工资"} onRetry={can("payroll.read") ? () => {
       const selection = lastPeriodSelection.current;
       void (periodLookupFailed && selection ? selectPeriod(selection.on, selection.previous) : month ? reload() : selectPeriod(undefined, true));
-    }}>重试</PermissionButton>} />}
+    } : undefined} />
     {!choosingEmployee && employeeNotice}
     {!action && <InlineError error={write.error} />}
     {unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={
@@ -325,7 +325,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       { label: "待发", amount: summary.remaining },
     ]} />}
     {summary && !loading && !error && mobile && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={summary.payable} /></span><span>已发 <MoneyText value={summary.paid} /></span><span>待发 <MoneyText value={summary.remaining} /></span></Space>}
-    {(!mobile || !error || displayRows.length > 0) && <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(showActions ? columns : columns.filter(column => column.key !== "actions"))}
+    {(!mobile || !error || displayRows.length > 0) && <DataTable<PayrollDisplayRow> loadFailed={Boolean(error)} key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(showActions ? columns : columns.filter(column => column.key !== "actions"))}
       emptyText={error ? "工资数据不可用，请点击重试" : undefined}
       page={1} pageSize={listView?.page_size ?? 20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
       h5Details={renderDetails} expandable={mobile ? undefined : { expandedRowRender: renderDetails }} />}

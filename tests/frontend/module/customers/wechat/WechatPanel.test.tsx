@@ -348,9 +348,26 @@ it("列出待关联的交易群并查看已归档聊天", async () => {
   expect(screen.getByText("待关联")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "查看聊天" }));
   await screen.findByText("聊天暂时不可用");
-  fireEvent.click(screen.getByRole("button", { name: "重新加载聊天" }));
+  expect(document.querySelector(".wechat-chat-messages")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
   expect(await screen.findByText("预算五千")).toBeInTheDocument();
   expect(wechatApi.messages).toHaveBeenCalledWith(7, { limit: 100, offset: 0, order: "desc" });
+});
+
+it("会话筛选无匹配时可清空筛选并恢复列表", async () => {
+  const list = vi.mocked(wechatApi.list).mockImplementation(async params => ({
+    items: params.keyword ? [] : [{ id: 8, name: "采购群", kind: "GROUP", account: "wx", can_manage: true, customer_ids: [] }],
+    total: params.keyword ? 0 : 1,
+  } as never));
+  render(<WechatPanel active />);
+  await screen.findByText("采购群");
+  fireEvent.change(screen.getByLabelText("搜索会话"), { target: { value: "销售" } });
+  fireEvent.click(screen.getByRole("button", { name: "搜索会话" }));
+  expect(await screen.findByText("没有符合条件的会话，请调整筛选条件")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "清空会话筛选条件" }));
+  expect(await screen.findByText("采购群")).toBeVisible();
+  expect(screen.getByLabelText("搜索会话")).toHaveValue("");
+  expect(list.mock.lastCall?.[0]).not.toHaveProperty("keyword");
 });
 
 it("加载失败时提供可见错误和重试", async () => {
@@ -364,6 +381,8 @@ it("加载失败时提供可见错误和重试", async () => {
   fireEvent.change(screen.getByLabelText("搜索会话"), { target: { value: "销售" } });
   fireEvent.click(screen.getByRole("button", { name: "搜索会话" }));
   expect(await screen.findByText(/无法加载会话/)).toBeVisible();
+  expect(screen.queryByText("会话加载失败")).toBeNull();
+  expect(screen.queryByRole("button", { name: "清空会话筛选条件" })).toBeNull();
   expect(screen.queryByText("采购群")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
   expect(await screen.findByText("销售群")).toBeVisible();

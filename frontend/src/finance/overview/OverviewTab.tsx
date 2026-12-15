@@ -113,7 +113,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
         </>}
         <p className="muted">各账户收入、支出累计至今天，含内部划转。</p>
       </Flex>
-      <DataTable<Pool>
+      <DataTable<Pool> loadFailed={Boolean(fundsError)}
         className="finance-overview-records"
         h5Summary={["pool_code", "status", "available", "deposit_held", "income", "expense"]}
         columns={arrangeFundPoolColumns(poolColumns)}

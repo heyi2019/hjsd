@@ -116,8 +116,9 @@ describe("工资发放", () => {
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资数据不完整，请重新加载")).toBeVisible();
+    expect(screen.queryByText("工资数据不可用，请点击重试")).toBeNull();
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText(/所选期次已到发薪日.*登记发放或确认结算/)).toBeVisible();
     for (const value of ["237.51", "30.00", "207.51"]) expect(screen.getByText(value)).toBeVisible();
   });
@@ -181,10 +182,10 @@ describe("工资发放", () => {
       .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
-    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    renderPanel(<PayrollPanel fundsReady={false} pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资数据不完整，请重新加载")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    await userEvent.click(screen.getByRole("button", { name: "重新加载工资" }));
     await waitFor(() => expect(screen.queryByText("工资数据不完整，请重新加载")).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
   });
@@ -220,7 +221,7 @@ describe("工资发放", () => {
     await waitFor(() => expect(payrollApi.month).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("工资再次读取失败")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(payrollApi.month).toHaveBeenCalledTimes(3));
     expect(screen.queryByText("工资再次读取失败")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
@@ -233,7 +234,7 @@ describe("工资发放", () => {
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资数据不完整，请重新加载")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.queryByText("工资数据不完整，请重新加载")).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
   });
@@ -321,7 +322,7 @@ describe("工资发放", () => {
     await userEvent.click(await screen.findByRole("button", { name: "确认结算" }));
     expect(await screen.findByText("工资刷新失败")).toBeVisible();
     expect(screen.queryByText("结算员工")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("结算员工")).toBeVisible();
     expect(screen.queryByRole("button", { name: "确认结算" })).toBeNull();
     expect(payrollApi.settle).toHaveBeenCalledTimes(1);
@@ -358,10 +359,10 @@ describe("工资发放", () => {
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("旧期员工");
     await userEvent.click(screen.getByRole("button", { name: "下一期" }));
-    await screen.findByRole("button", { name: "重试" });
+    await screen.findByRole("button", { name: "重新加载" });
     expect(screen.getByRole("button", { name: "奖金/扣款" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "登记发放" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("2026-11-16 至 2026-12-15")).toBeInTheDocument();
     expect(vi.mocked(payrollApi.period).mock.lastCall).toEqual(["2026-11-16", false]);
   });
@@ -443,7 +444,7 @@ describe("工资发放", () => {
     expect(await screen.findByText("工资数据与所选期次不一致，请重新加载")).toBeVisible();
     expect(screen.queryByText("员工甲")).toBeNull();
     expect(screen.getByRole("button", { name: "登记奖金/扣款" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("员工甲")).toBeVisible();
     expect(payrollApi.month).toHaveBeenLastCalledWith("2026-10-16");
   });

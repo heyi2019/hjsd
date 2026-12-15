@@ -226,7 +226,7 @@ test.describe("手机库存详情", () => {
 test.describe("手机订单台账", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-  test("订单和库存的资金明细在手机横竖屏展示摘要和完整流水卡片", async ({ page, request, browserName }) => {
+  test("订单和库存的资金明细在手机横竖屏展示摘要和流水表格", async ({ page, request, browserName }) => {
     const gameAccount = `cashflow-mobile-${Date.now()}`;
     const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
       order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-10-17",
@@ -274,18 +274,33 @@ test.describe("手机订单台账", () => {
         const width = page.viewportSize()!.width;
         expect.soft(boxes.every(box => box.left >= 0 && box.right <= width)).toBe(true);
 
-        const record = finance.getByRole("table", { name: "资金明细表" }).getByRole("row").filter({ hasText: note });
-        for (const viewport of [{ width: 320, height: 680 }, { width: 844, height: 390 }]) {
+        const table = finance.getByRole("table", { name: "资金明细表" });
+        const record = table.getByRole("row").filter({ hasText: note });
+        const execution = page.getByRole("table", { name: "操作明细" });
+        const readCellStyle = (cell: Element) => {
+          const style = getComputedStyle(cell);
+          return [style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.padding];
+        };
+        for (const viewport of [{ width: 320, height: 680 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
           await page.setViewportSize(viewport);
-          await expect(record.getByText("4,650.00")).toBeVisible();
-          await expect(record.getByText(note, { exact: true })).toBeVisible();
-          await expect(record.getByText("操作人", { exact: true })).toBeVisible();
+          await expect(table.getByRole("columnheader")).toHaveText(["收支", "金额", "创建时间", "操作人", "收支备注"]);
+          await expect(record.getByRole("cell", { name: "4,650.00" })).toBeVisible();
+          await expect(record.getByRole("cell", { name: note, exact: true })).toBeVisible();
+          await expect(record.getByRole("cell", { name: "支出", exact: true })).toHaveCSS("white-space", "nowrap");
           await expect(record.getByRole("button", { name: "编辑" })).toHaveCount(0);
-          const overflow = await record.evaluate(node => {
-            const content = node.closest(".ant-table-content")!;
-            return content.scrollWidth - content.clientWidth;
+          expect(await table.getByRole("columnheader", { name: "收支", exact: true }).evaluate(readCellStyle))
+            .toEqual(await execution.getByRole("columnheader", { name: "操作分类", exact: true }).evaluate(readCellStyle));
+          const scroll = await record.evaluate((row) => {
+            const content = row.closest<HTMLElement>(".ant-table-content")!;
+            const available = content.scrollWidth - content.clientWidth;
+            content.scrollLeft = available;
+            const reached = content.scrollLeft;
+            content.scrollLeft = 0;
+            return { available, reached, overflowX: getComputedStyle(content).overflowX };
           });
-          expect(overflow).toBeLessThanOrEqual(1);
+          expect(scroll.overflowX).toBe("auto");
+          expect(scroll.reached).toBe(scroll.available);
+          if (viewport.width <= 390) expect(scroll.available).toBeGreaterThan(0);
         }
         expect.soft(await page.evaluate(() => window.scrollX === 0 &&
           document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
@@ -303,7 +318,7 @@ test.describe("手机订单台账", () => {
     await search.press("Enter");
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 844 });
-      const record = panel.getByRole("row").filter({ hasText: flow.flow_no });
+      const record = panel.locator(".ant-table-row").filter({ hasText: flow.flow_no });
       await expect(record).toBeVisible();
       await expect(panel.getByRole("button", { name: "复制流水号", exact: true })).toHaveCount(0);
       await record.getByRole("button", { name: /expand|展开/i }).click();
@@ -316,6 +331,7 @@ test.describe("手机订单台账", () => {
           await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(value);
         }
       }
+      await record.getByRole("button", { expanded: true }).click();
     }
   });
 

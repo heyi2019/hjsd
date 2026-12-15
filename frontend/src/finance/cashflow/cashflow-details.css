@@ -78,7 +78,7 @@
   margin: 0 !important;
 }
 
-.cashflow-details-table .ant-table-cell {
+.cashflow-details-table:not(.h5-detail-table) .ant-table-cell {
   padding-inline: var(--space-2) !important;
 }
 

@@ -648,13 +648,27 @@ test.describe("UI visual baseline", () => {
 
     test("手机从订单利润打开详情，完整查看账号并滚动到末尾后关闭", async ({ page }) => {
       const gameAccount = "mobile-order-account-123456789012345678901234567890";
+      const platform = "跨平台寄售渠道验收长名称";
       const total = { income: "100.00", cost: "80.00", rebate: "0.00", net_profit: "20.00" };
       await page.route("**/api/reports/order-profit?*", (route) => route.fulfill({ json: {
         total, count: 1, items: [{ order_id: 875, order_no: "HS0875", order_type: "HS", status: "COMPLETED", ...total }],
       } }));
       await page.route("**/api/orders/875/execution-detail?*", (route) => route.fulfill({ json: {
         account: { id: 875, source_order_id: 875, game_account: gameAccount, camp_account: "营地验收账号" },
-        orders: [{ order_id: 875, order_no: "HS0875", order_type: "HS", events: [], active_consignments: [] }],
+        orders: [{ order_id: 875, order_no: "HS0875", order_type: "HS", active_consignments: [], events: [{
+          id: 876, event_type: "OPERATE", operation_type: "CONSIGNMENT", occurred_at: "2026-10-17T10:05:00",
+          operator: "种子用户一号", form_extra: { consignment_platforms: [platform], consignment_price: "1222.00" },
+        }, {
+          id: 877, event_type: "OPERATE", operation_type: "UNLIST", occurred_at: "2026-10-17T10:06:00",
+          operator: "种子用户一号", form_extra: { platform_unlist_scope: "SYSTEM" },
+        }] }],
+        detail_view: {
+          operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [],
+          execution_rows: [{
+            key: "876", order_id: 875, event_id: 876, category: "OPERATING", action: "上架平台",
+            platform, occurred_at: "2026-10-17T10:05:00", operator: "种子用户一号", note: "寄售上架",
+          }],
+        },
       } }));
       await page.route("**/api/orders/875/cashflow-details?*", (route) => route.fulfill({
         json: { items: [], summary: { count_in: 0, count_out: 0, total_in: "0.00", total_out: "0.00" } },
@@ -663,7 +677,7 @@ test.describe("UI visual baseline", () => {
       await page.getByRole("tab", { name: "业务分析" }).tap();
       await page.getByRole("tab", { name: "订单利润" }).tap();
       const order = page.getByRole("button", { name: "HS0875" });
-      for (const viewport of [{ width: 320, height: 680 }, { width: 844, height: 390 }]) {
+      for (const viewport of [{ width: 320, height: 680 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await order.tap();
         const dialog = page.getByRole("dialog", { name: "订单详情" });
@@ -674,6 +688,56 @@ test.describe("UI visual baseline", () => {
           return section.scrollWidth <= section.clientWidth + 1;
         })).toBe(true);
         await dialog.getByRole("button", { name: "复制游戏账号 / 产品" }).tap({ trial: true });
+        const operations = dialog.getByRole("table", { name: "运营信息" });
+        const execution = dialog.getByRole("table", { name: "操作明细" });
+        const listing = operations.getByRole("row").filter({ hasText: platform });
+        const readCellStyle = (cell: Element) => {
+          const style = getComputedStyle(cell);
+          return [style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.padding];
+        };
+        const executionRow = execution.getByRole("row").filter({ hasText: "寄售上架" });
+        expect(await operations.getByRole("columnheader", { name: "动作", exact: true }).evaluate(readCellStyle))
+          .toEqual(await execution.getByRole("columnheader", { name: "动作", exact: true }).evaluate(readCellStyle));
+        expect(await listing.getByRole("cell", { name: "上架平台", exact: true }).evaluate(readCellStyle))
+          .toEqual(await executionRow.getByRole("cell", { name: "上架平台", exact: true }).evaluate(readCellStyle));
+        const unlistAction = operations.getByRole("cell", { name: "本系统下架", exact: true });
+        await expect(unlistAction).toHaveCSS("white-space", "nowrap");
+        await expect(executionRow.getByRole("cell", { name: "账号运营", exact: true })).toHaveCSS("white-space", "nowrap");
+        expect(await unlistAction.evaluate((cell) => cell.scrollWidth)).toBeLessThanOrEqual(await unlistAction.evaluate((cell) => cell.clientWidth));
+        await expect(listing.getByRole("cell", { name: "2026-10-17 10:05" })).toBeVisible();
+        await expect(executionRow.getByRole("cell", { name: "2026-10-17 10:05" })).toBeVisible();
+        await expect(listing.getByRole("cell", { name: "种子用户一号" })).toBeVisible();
+        await expect.poll(() => listing.evaluate((row) => {
+          const content = row.closest(".ant-table-content")!;
+          const container = content.getBoundingClientRect();
+          const clippedCells = Array.from(row.children).flatMap((cell) => {
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            const text = range.getBoundingClientRect();
+            return text.left >= container.left - 1 && text.right <= Math.min(container.right, innerWidth) + 1
+              ? [] : [cell.textContent];
+          });
+          return { overflow: Math.max(0, content.scrollWidth - content.clientWidth - 1), clippedCells };
+        }), { message: `运营信息在 ${viewport.width}px 下完整可见` }).toEqual({
+          overflow: viewport.width === 320 ? expect.any(Number) : 0,
+          clippedCells: [],
+        });
+        if (viewport.width === 320) {
+          const scroll = await listing.evaluate((row) => {
+            const content = row.closest<HTMLElement>(".ant-table-content")!;
+            content.style.setProperty("max-width", "200px", "important");
+            const available = content.scrollWidth - content.clientWidth;
+            const overflowX = getComputedStyle(content).overflowX;
+            content.scrollLeft = available;
+            const reached = content.scrollLeft;
+            content.scrollLeft = 0;
+            content.style.removeProperty("max-width");
+            return { available, overflowX, reached };
+          });
+          expect(scroll.overflowX).toBe("auto");
+          expect(scroll.available).toBeGreaterThan(0);
+          expect(scroll.reached).toBe(scroll.available);
+        }
         const body = dialog.locator(".ant-modal-body");
         await expect(body).toBeInViewport({ ratio: 1 });
         await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });

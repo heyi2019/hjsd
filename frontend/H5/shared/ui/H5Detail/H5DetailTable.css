@@ -1,0 +1,13 @@
+.h5-detail-table.ui-detail-table {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+
+  .ant-table-content { overflow-x: auto !important; }
+  .ant-table-content > table { min-width: var(--h5-detail-table-min-width, 36rem) !important; }
+  .ant-table col[style] { width: auto !important; }
+  :is(th, td).ant-table-cell { padding-inline: var(--space-1); }
+  td.ant-table-cell { white-space: normal; }
+  .ant-table-row > td.ant-table-cell:first-child { white-space: nowrap; }
+}

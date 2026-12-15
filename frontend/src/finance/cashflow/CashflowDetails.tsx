@@ -13,6 +13,8 @@ import { isMoneyString } from "../../shared/lib/money";
 import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useSession } from "../../shared/state/session";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
 import "./cashflow-details.css";
 
 function snapshot(row: OrderCashflowDetail): OrderCashflowSnapshot {
@@ -41,6 +43,7 @@ type CashflowDetailsProps = {
   orderId: number; users: EmployeeOption[]; onChanged: () => void | Promise<void>;
   scope: "all" | "manual";
   onBusyChange?: (busy: boolean) => void; refreshKey?: unknown; showTitle?: boolean; showSummary?: boolean;
+  h5DetailTable?: boolean;
 };
 
 export function CashflowDetails(props: CashflowDetailsProps) {
@@ -48,8 +51,9 @@ export function CashflowDetails(props: CashflowDetailsProps) {
   return <OrderCashflowTable key={`${props.orderId}:${props.scope}`} {...props} />;
 }
 
-function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKey, scope, showTitle = true, showSummary = false }: CashflowDetailsProps) {
+function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKey, scope, showTitle = true, showSummary = false, h5DetailTable = false }: CashflowDetailsProps) {
   const { can } = useSession();
+  const showDetailTable = useH5Viewport(h5DetailTable);
   const canRead = can("finance.read");
   const [details, setDetails] = useState<OrderCashflowDetails | null>(null);
   const rows = details?.items ?? [];
@@ -136,36 +140,41 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
       }
     });
   };
+  const noteColumn: ColumnsType<OrderCashflowDetail>[number] = {
+    title: "收支备注", dataIndex: "note", width: 115, render: (value: string, row) => target?.id === row.id && row.kind === "MANUAL"
+      ? <Form.Item name="note" rules={[{ required: true, whitespace: true, message: "请输入收支备注" }]}><Input aria-label="编辑收支备注" /></Form.Item> : value || "-",
+  };
   const columns: ColumnsType<OrderCashflowDetail> = [
-    { title: "收支备注", dataIndex: "note", width: 115, render: (value: string, row) => target?.id === row.id && row.kind === "MANUAL"
-      ? <Form.Item name="note" rules={[{ required: true, whitespace: true, message: "请输入收支备注" }]}><Input aria-label="编辑收支备注" /></Form.Item> : value || "-" },
-    { title: "收支", dataIndex: "direction", width: 54, render: (value: string) => value === "IN" ? "收入" : "支出" },
-    { title: "金额", dataIndex: "amount", width: 105, align: "right", render: (value: string, row) => target?.id === row.id
+    ...(!showDetailTable ? [noteColumn] : []),
+    { title: "收支", dataIndex: "direction", width: 54, className: "order-cashflow-direction", render: (value: string) => value === "IN" ? "收入" : "支出" },
+    { title: "金额", dataIndex: "amount", width: 105, className: "order-cashflow-amount", align: "right", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : <MoneyText value={value} /> },
-    { title: "创建时间", dataIndex: "created_at", width: 165, render: (value: string, row) => target?.id === row.id
+    { title: "创建时间", dataIndex: "created_at", width: 165, className: "order-cashflow-time", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="created_at" rules={[{ required: true, message: "请选择创建时间" }]} getValueProps={dateValueProps} getValueFromEvent={(date) => date?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}><DateField aria-label="编辑创建时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" /></Form.Item>
       : dayjs(value).format("YYYY-MM-DD HH:mm") },
-    { title: "操作人", dataIndex: "operator", width: 125, render: (value: string, row) => target?.id === row.id
+    { title: "操作人", dataIndex: "operator", width: 125, className: "order-cashflow-operator", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="operator_user_ids"><EmployeeSelectControl aria-label="编辑操作人" mode="multiple" placeholder="选择操作人" employees={users} /></Form.Item> : value || "-" },
+    ...(showDetailTable ? [noteColumn] : []),
     { title: "操作", key: "actions", width: 120, render: (_, row) => row.kind === "OTHER" ? "-" : target?.id === row.id
       ? <Space><PermissionButton permission="order.event.post" size="small" type="primary" loading={write.pending} onClick={() => void save()}>保存</PermissionButton><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setTarget(null); if (error && !refresh.current.pending) setRevision((value) => value + 1); setError(null); }}>取消</PermissionButton></Space>
       : <Space><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton></Space> },
   ];
 
+  const table = {
+    ariaLabel: "资金明细表",
+    columns: columns.filter((column) => column.key !== "actions" || (can("order.event.post") && rows.some((row) => row.kind !== "OTHER"))),
+    rows, rowKey: "id", loading, loadFailed: Boolean(error),
+    scroll: { x: 684 }, emptyText: error ? "资金明细加载失败" : "暂无资金明细",
+  };
   return <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
     {showTitle ? <Typography.Text strong>{scope === "manual" ? "资金收支明细" : "资金明细"}</Typography.Text> : null}
     {canRead && showSummary ? <CashflowSummary summary={loading || error ? undefined : details?.summary} /> : null}
     {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
     <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
     {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false} disabled={write.pending}>
-      <DataTable<OrderCashflowDetail> loadFailed={Boolean(error)}
-        ariaLabel="资金明细表"
-        className="cashflow-details-table ui-editable-records"
-        h5Summary={["amount", "direction", "created_at", "operator", "note", "actions"]}
-        columns={columns.filter((column) => column.key !== "actions" || (can("order.event.post") && rows.some((row) => row.kind !== "OTHER")))} rows={rows} rowKey="id" size="small"
-        pagination={false} loading={loading} scroll={{ x: 684 }}
-        emptyText={error ? "资金明细加载失败" : "暂无资金明细"}
-      />
+      {showDetailTable ? <H5DetailTable {...table} className="cashflow-details-table" />
+        : <DataTable {...table} className="cashflow-details-table ui-editable-records" pagination={false} size="small"
+          h5Summary={["amount", "direction", "created_at", "operator", "note", "actions"]} />}
     </Form> : null}
   </section>;
 }

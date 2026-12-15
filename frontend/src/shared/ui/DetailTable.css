@@ -1,0 +1,46 @@
+.ui-detail-table {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  border: var(--border-w) solid color-mix(in srgb, var(--color-text-secondary) 42%, var(--color-border));
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  font-size: var(--fs-caption-2);
+}
+.ui-detail-table,
+.ui-detail-table .ant-table-wrapper,
+.ui-detail-table .ant-spin-nested-loading,
+.ui-detail-table .ant-spin-container {
+  margin-inline: 0 !important;
+  padding-inline: 0 !important;
+}
+.ui-detail-table .ant-table,
+.ui-detail-table .ant-table-container,
+.ui-detail-table .ant-table-content,
+.ui-detail-table .ant-table-content > table {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  margin-inline: 0 !important;
+  table-layout: fixed !important;
+}
+.ui-detail-table .ant-table-container { border: 0; border-radius: 0; padding-inline: 0 !important; }
+.ui-detail-table .ant-table-content { overflow-x: hidden !important; }
+.ui-detail-table .ant-table-thead > tr > th,
+.ui-detail-table .ant-table-tbody > tr > td {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-caption-2);
+  line-height: 1.45;
+}
+.ui-detail-table .ant-table-thead > tr > th {
+  background: color-mix(in srgb, var(--soft) 68%, transparent);
+  color: var(--color-text-secondary);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.ui-detail-table .ant-table-tbody > tr > td {
+  background: color-mix(in srgb, var(--glass) 84%, transparent);
+  overflow-wrap: anywhere;
+}
+.ui-detail-table .ant-table-cell-fix-left,
+.ui-detail-table .ant-table-cell-fix-right { background: var(--glass); }

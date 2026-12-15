@@ -3,7 +3,7 @@ import { Descriptions, Input, Typography } from "antd";
 import { useMemo } from "react";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { CashflowDetails } from "../../../finance/cashflow/CashflowDetails";
-import type { OrderDetailMeta } from "./OrderDetail.shared";
+import { OrderSectionHeading, type OrderDetailMeta } from "./OrderDetail.shared";
 import type { OrderDraft } from "./editing/editor-types";
 
 /** 订单详情与资金收支弹窗共用同一笔手工收支和返点明细。 */
@@ -30,7 +30,7 @@ export function OrderDetailFinanceSection({
 }) {
   const financeFields = useMemo(() => orderExtras.filter((field) => field.section === "FINANCE"), [orderExtras]);
   return <div className="order-detail__section order-detail__section--finance order-finance-list">
-    <div className="order-detail__section-heading order-finance-heading"><Typography.Text strong>资金明细</Typography.Text></div>
+    <OrderSectionHeading title="资金明细" />
     <div className="order-detail__meta">
       {financeFields.length ? <div className="order-detail__meta-group">
         <div className="order-detail__meta-group-title">费用与资金补充信息</div>
@@ -40,7 +40,7 @@ export function OrderDetailFinanceSection({
           </Descriptions.Item>)}
         </OrderDetailDescriptions>
       </div> : null}
-      {orderId != null ? <CashflowDetails orderId={orderId} scope="all" users={employees} onChanged={() => onCashflowChanged?.()} onBusyChange={onCashflowBusyChange} refreshKey={refreshKey} showTitle={false} showSummary />
+      {orderId != null ? <CashflowDetails orderId={orderId} scope="all" users={employees} onChanged={() => onCashflowChanged?.()} onBusyChange={onCashflowBusyChange} refreshKey={refreshKey} showTitle={false} showSummary h5DetailTable={!editing} />
         : <Typography.Text type="secondary">暂无资金明细</Typography.Text>}
     </div>
   </div>;

@@ -2,6 +2,7 @@ import { Button, Input, Space } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useMemo } from "react";
 import type { ColumnsType } from "antd/es/table";
+import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
 import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { OrderDraft } from "./editing/editor-types";
 import { DataTable, DateField, MoneyText, Select } from "../../../shared/ui";
@@ -171,10 +172,12 @@ export function OrderDetailExecutionSection({
     },
   ], [defaultOperatorIds, editing, eventDrafts, employeeOptions, onEventEdit, onOrderEdit, onOrderExtraChange, orderDrafts, platformLabels]);
 
+  const table = { ariaLabel: "操作明细", columns, rows: sortedRows, rowKey: "key" };
   return (
     <div className="order-detail__section order-detail__section--execution inventory-execution-list">
       <OrderSectionHeading title="操作明细" />
-      <DataTable className="order-detail__data-table inventory-execution-table" columns={columns} rows={sortedRows} pagination={false} rowKey="key" size="small" />
+      {editing ? <DataTable {...table} className="ui-detail-table inventory-execution-table" pagination={false} size="small" />
+        : <H5DetailTable {...table} className="inventory-execution-table" />}
     </div>
   );
 }

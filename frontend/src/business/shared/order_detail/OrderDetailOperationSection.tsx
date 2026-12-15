@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
+import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
 import { DataTable, DateField, MoneyInput, PermissionButton, Select } from "../../../shared/ui";
 import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
@@ -10,7 +11,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { OrderEventDraft, OrderOperationDraft, OrderOperationKey, OrderOperationRow } from "./OrderDetail.shared";
 import { OrderDetailImageGallery } from "./OrderDetailImageGallery";
 import { useOptionSet } from "../../../shared/lib/optionSets";
-import { money } from "../../../shared/lib/format";
+import { formatDateTimeMinute, money } from "../../../shared/lib/format";
 import { OrderSectionHeading, OPERATION_KEY_BY_TYPE, OPERATION_TYPE_BY_KEY, type OrderDetailMeta } from "./OrderDetail.shared";
 import { defaultOperatorUserIds } from "./editing/editor-utils";
 import { currentDevUser } from "../../../shared/api/client";
@@ -18,10 +19,10 @@ import type { ConsignmentListing } from "../operations/consignment-logic";
 import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
 
 const OPERATION_COLUMNS: ColumnsType<OrderOperationRow> = [
-  { title: "动作", dataIndex: "action", key: "action", width: 88 },
+  { title: "动作", dataIndex: "action", key: "action", width: 88, className: "order-operation-action" },
   { title: "内容", dataIndex: "content", key: "content", onCell: () => ({ className: "order-operation-content" }), render: (value: OrderOperationRow["content"]) => value || "-" },
-  { title: "时间", dataIndex: "occurredAt", key: "occurredAt", width: 142 },
-  { title: "操作人", dataIndex: "operator", key: "operator", width: 82 },
+  { title: "时间", dataIndex: "occurredAt", key: "occurredAt", width: 142, className: "order-operation-time", render: (value: string) => value === "-" ? value : formatDateTimeMinute(value) },
+  { title: "操作人", dataIndex: "operator", key: "operator", width: 82, className: "order-operation-operator" },
 ];
 
 function operationPlatforms(extra: Record<string, unknown>): string[] {
@@ -174,12 +175,12 @@ export function OrderDetailOperationSection({
         <PermissionButton permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("UNLIST")}>+ 添加下架行</PermissionButton>
       </Space>
       {orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
-      <DataTable className="order-detail__data-table order-operation-table" columns={editableOperationColumns(account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow, onProfileChange, employees, platformOptions, defaultOperatorIds, activeListings)} rows={rows} pagination={false} rowKey="key" size="small" />
+      <DataTable className="ui-detail-table order-operation-table" columns={editableOperationColumns(account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow, onProfileChange, employees, platformOptions, defaultOperatorIds, activeListings)} rows={rows} pagination={false} rowKey="key" size="small" />
     </div>;
   }
   return <div className="order-detail__section order-detail__section--operation">
-    <div className="order-detail__section-heading"><Typography.Text strong>运营信息</Typography.Text></div>
-    <DataTable className="order-detail__data-table order-operation-table" columns={OPERATION_COLUMNS} rows={rows} pagination={false} rowKey="key" size="small" />
+    <OrderSectionHeading title="运营信息" />
+    <H5DetailTable ariaLabel="运营信息" className="order-operation-table" columns={OPERATION_COLUMNS} rows={rows} rowKey="key" />
   </div>;
 }
 

@@ -215,3 +215,13 @@ it("样图详情显示布局，启用与撤回使用最新版本", async () => {
   await screen.findByText(/已撤回/);
   expect(artworkWrite).toHaveBeenCalledWith("samples/18/state", { enabled: false, expected_revision: 3 }, expect.any(String));
 });
+
+it("筛选结果缩减后自动回到最后有效页并保留作品状态", async () => {
+  vi.mocked(artworkRead).mockImplementation(async path => (path === "/runtime" ? { mode: "CLOUD" } : {
+    total: 25, items: path.includes("offset=24") ? [{ ...job, preview_id: null }] : [],
+  }));
+  render(<MemoryRouter initialEntries={["/workbench/artwork/works?status=FAILED&page=3"]}><ArtworkPage /></MemoryRouter>);
+  await waitFor(() => expect(artworkRead).toHaveBeenCalledWith("/jobs?kind=GENERATE&status=FAILED&offset=24", expect.anything()));
+  expect(await screen.findByText("共 25 项")).toBeVisible();
+  expect(screen.queryByText("清空筛选")).toBeNull();
+});

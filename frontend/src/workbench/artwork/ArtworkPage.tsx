@@ -1,11 +1,12 @@
-import { H5Pagination } from "@h5/shared/ui/H5Pagination";
+import { ListPagination } from "@/shared/ui/ListPagination";
+import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { PictureOutlined, FileTextOutlined, BookOutlined, AppstoreOutlined, CloudOutlined, DesktopOutlined } from "@ant-design/icons";
 import { PermissionButton, Select } from "@/shared/ui";
 import { type ElementRef, useRef, useState } from "react";
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
-import { Alert, Card, Empty, Pagination, Segmented, Skeleton, Spin, Tabs } from "antd";
+import { Alert, Card, Empty, Segmented, Skeleton, Spin, Tabs } from "antd";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "@/shared/state/session";
 import { type Library, type Runtime } from "@/shared/api/artwork.api";
@@ -96,18 +97,22 @@ function Page() {
   </section>;
 }
 
+const GALLERY_PAGE_SIZE = 24;
+
 function Gallery({ learning, describe, refresh }: { learning: boolean; describe: boolean; refresh: number }) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const query = new URLSearchParams(search);
   const status = query.get("status") ?? "";
-  const page = Math.max(1, Number(query.get("page")) || 1);
+  const requested = Number(query.get("page"));
+  const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
   const path = learning ? "samples?" : describe ? "jobs?kind=DESCRIBE&" : "jobs?kind=GENERATE&";
   const [retry, setRetry] = useState(0);
-  const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * 24}`, refresh + retry, true);
-  const change = (value: string, index = 1) => navigate(pathname + "?" + new URLSearchParams({ status: value, page: String(index) }));
+  const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * GALLERY_PAGE_SIZE}`, refresh + retry, true);
+  const change = (value: string, index = 1, replace = false) =>
+    navigate(pathname + "?" + new URLSearchParams({ status: value, page: String(index) }), { replace });
+  const correcting = usePageCorrection(page, GALLERY_PAGE_SIZE, data?.total, next => change(status, next, true));
   const mobile = useH5Viewport();
-  const Pager = mobile ? H5Pagination : Pagination;
   const statusRef = useRef<ElementRef<typeof Select>>(null);
   const subject = learning ? "学习样图" : describe ? "描述" : "作品";
   const filter = <Select ref={statusRef} className="ui-toolbar-select" aria-label="状态筛选" value={status} onChange={value => change(value)} options={[
@@ -121,13 +126,11 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
       {data && <span>共 {data.total} 项</span>}{filter}
     </div>}
     {error ? <Alert type="error" message={error} action={!mobile && <PermissionButton permission="artwork.use" onClick={() => setRetry(n => n + 1)}>重新加载</PermissionButton>} />
-      : !data ? (mobile ? <Spin /> : <Skeleton active title={false} paragraph={{ rows: 3 }} />) : <>
+      : !data || correcting ? (mobile ? <Spin /> : <Skeleton active title={false} paragraph={{ rows: 3 }} />) : <>
       {!data.items.length && <Empty image={mobile ? undefined : Empty.PRESENTED_IMAGE_SIMPLE}
         description={!mobile && status
           ? <FilteredListEmpty subject={subject} clearLabel="清空筛选" focusTarget={statusRef} onClear={() => change("", 1)} />
-          : "暂无匹配的" + subject}>
-        {!mobile && !status && page > 1 && <PermissionButton permission="artwork.use" onClick={() => change("", 1)}>返回第一页</PermissionButton>}
-      </Empty>}
+          : "暂无匹配的" + subject} />}
       <div className="art-gallery">{data.items.map(item => <Link key={item.id} to={pathname + "/" + item.id + search}>
         {describe ? <>
           <strong>{item.preview_id ? "图片提炼" : "文字转描述"} · #{item.id}</strong>
@@ -136,7 +139,7 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
         <strong>{jobLabel(item)}</strong>
         <small>{item.created_by} · {item.created_at.slice(0,16).replace("T"," ")}</small>
       </Link>)}</div>
-      <Pager hideOnSinglePage={!mobile} current={page} total={data.total} pageSize={24} showSizeChanger={false} onChange={value => change(status, value)} />
+      <ListPagination aria-label={subject + "分页"} hideOnSinglePage={!mobile} current={page} total={data.total} pageSize={GALLERY_PAGE_SIZE} showSizeChanger={false} onChange={value => change(status, value)} />
     </>}
   </>;
 }

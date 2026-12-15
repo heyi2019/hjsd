@@ -1,4 +1,4 @@
-import { H5PageSteps } from "@h5/shared/ui/H5Pagination";
+import { ListPageSteps } from "@/shared/ui/ListPagination";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DataTable, HelpHint, PermissionButton, PermissionGate, StatusTag } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
@@ -23,12 +23,20 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
   const request = useLatestRequest();
   const load = useCallback(async () => {
     const token = request.start(); setError(""); setLoading(true);
-    try { const result = await wechatApi.syncTaskList({ limit: PAGE_SIZE, offset: page * PAGE_SIZE }); if (request.isCurrent(token)) setTasks(result.items); }
-    catch (err) { if (request.isCurrent(token)) { setTasks(null); setError(normalizeError(err).message); } }
+    try {
+      // PC 多取一条判断下一页，偏移量始终按实际展示的任务数计算。
+      const result = await wechatApi.syncTaskList({ limit: mobile ? PAGE_SIZE : PAGE_SIZE + 1, offset: page * PAGE_SIZE });
+      if (!request.isCurrent(token)) return;
+      if (!mobile && page > 0 && !result.items.length) {
+        setPage(0);
+        return;
+      }
+      setTasks(result.items);
+    } catch (err) { if (request.isCurrent(token)) { setTasks(null); setError(normalizeError(err).message); } }
     finally { if (request.isCurrent(token)) setLoading(false); }
-  }, [page, request]);
+  }, [mobile, page, request]);
   useEffect(() => { if (open) void load(); else request.invalidate(); }, [open, load, request]);
-  const rows = (tasks ?? []).flatMap((task) => {
+  const rows = (tasks ?? []).slice(0, PAGE_SIZE).flatMap((task) => {
     const owner = employees.find((employee) => employee.id === task.owner_id)?.display_name ?? `员工 #${task.owner_id}`;
     return (task.items.length ? task.items : [null]).map((item) => ({
       key: `${task.id}-${item?.id ?? "empty"}`, task, owner, item,
@@ -80,11 +88,10 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
           } },
         ]}
       />}
-      {mobile ? <PermissionGate permission="wechat.read">
-        <H5PageSteps current={page + 1} hasNext={Boolean(tasks && tasks.length >= PAGE_SIZE)} disabled={loading}
-          onChange={next => setPage(next - 1)} />
-      </PermissionGate> : <Space><PermissionButton permission="wechat.read" disabled={loading || page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>上一页</PermissionButton>
-        <Typography.Text>第 {page + 1} 页</Typography.Text><PermissionButton permission="wechat.read" disabled={loading || !tasks || tasks.length < PAGE_SIZE} onClick={() => setPage((value) => value + 1)}>下一页</PermissionButton></Space>}
+      <PermissionGate permission="wechat.read">
+        <ListPageSteps current={page + 1} hasNext={Boolean(tasks && (mobile ? tasks.length >= PAGE_SIZE : tasks.length > PAGE_SIZE))}
+          disabled={loading} onChange={next => setPage(next - 1)} />
+      </PermissionGate>
     </>}
   </section>;
 }

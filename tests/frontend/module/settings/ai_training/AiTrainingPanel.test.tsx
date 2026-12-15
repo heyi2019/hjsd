@@ -194,3 +194,21 @@ it("样图与描述学习库在页签内展示并按各自列表偏好请求分�
   await screen.findByText("第二页成稿");
   expect(get).toHaveBeenCalledWith("/artwork/description-training?offset=100&limit=100", expect.anything());
 });
+
+it("描述学习库页数减少时使用后台每页条数补取有效页", async () => {
+  let total = 101;
+  vi.spyOn(api, "get").mockImplementation(async path => {
+    if (!path.startsWith("/artwork/description-training")) return { data: library() };
+    if (path.includes("offset=100")) {
+      total = 2;
+      return { data: { total, items: [] } };
+    }
+    return { data: { total, items: [{ id: 1, original: "原文内容", target: total === 2 ? "更新后成稿" : "旧成稿", enabled: true }] } };
+  });
+  render(<MemoryRouter><AiTrainingPanel feature="description" /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("tab", { name: "描述学习库" }));
+  const pager = await screen.findByLabelText("描述学习库分页");
+  fireEvent.click(within(pager).getByTitle("2"));
+  expect(await screen.findByText("更新后成稿")).toBeVisible();
+  expect(screen.getByText("共 2 条")).toBeVisible();
+});

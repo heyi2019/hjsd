@@ -31,15 +31,6 @@
   }
 }
 
-.ai-training-tabs .training-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--space-2) 0;
-  margin-block: var(--space-3) 0;
-}
-.training-pagination .ant-pagination-total-text { margin-inline-end: auto; }
 .ai-training-tabs .ant-tabs-tabpane { min-width: 0; }
 
 .ai-training-tabs :is(.training-image-grid, .training-text-pair) {

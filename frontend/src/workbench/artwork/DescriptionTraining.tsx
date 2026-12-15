@@ -1,9 +1,9 @@
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { H5Pagination } from "@h5/shared/ui/H5Pagination";
+import { ListPagination } from "@/shared/ui/ListPagination";
+import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useState } from "react";
-import { Alert, Card, Input, Pagination } from "antd";
+import { Alert, Card, Input, Skeleton } from "antd";
 import { PermissionButton, StatusTag } from "@/shared/ui";
 import { artworkWrite, type DescriptionSample } from "@/shared/api/artwork.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
@@ -56,12 +56,14 @@ export function TrainingPair({ source = "", finalText = "", onSaved }: {
   </section>;
 }
 
+const SAMPLE_PAGE_SIZE = 10;
+
 export function DescriptionTraining() {
-  const Pager = useH5Viewport() ? H5Pagination : Pagination;
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(1);
   const { data, error } = useArtworkData<{ total: number; items: DescriptionSample[] }>(
-    "/" + path + "?offset=" + (page - 1) * 10, refresh);
+    "/" + path + "?offset=" + (page - 1) * SAMPLE_PAGE_SIZE, refresh);
+  const correcting = usePageCorrection(page, SAMPLE_PAGE_SIZE, data?.total, setPage);
   const action = useAsyncAction();
   const session = useRequestSession(page);
   const draft = useIdempotencyDraft();
@@ -86,7 +88,8 @@ export function DescriptionTraining() {
     <Card title={`训练样本 · ${data?.total ?? 0}`}>
       {error && <Alert type="error" message={error} />}
       {action.error && <Alert type="error" message={action.error.message} />}
-      {data?.total === 0 && <p>暂无样本，当前使用默认版式。</p>}
+      {correcting && <Skeleton active />}
+      {!correcting && data?.total === 0 && <p>暂无样本，当前使用默认版式。</p>}
       {data?.items.map(row => <H5Actions as="article" className="art-training-row" key={row.id}>
         <H5Disclosure summary={<span>#{row.id} · {row.created_by}　<StatusTag status={row.enabled ? "ACTIVE" : "DISABLED"} label={row.enabled ? "已启用" : "已停用"} color={row.enabled ? "green" : "default"} />
               {row.model.order.map(key => (row.model.marks[key] ?? "") + key).join(" → ")}</span>}>
@@ -99,8 +102,8 @@ export function DescriptionTraining() {
         <PermissionButton permission="artwork.use" disabled={action.pending} loading={active === row.id && action.pending}
           onClick={() => toggle(row)}>{row.enabled ? "停用" : "启用"}</PermissionButton>
       </H5Actions>)}
-      {data && data.total > 10 && <Pager current={page} onChange={setPage} disabled={action.pending}
-        total={data.total} pageSize={10} showSizeChanger={false} />}
+      {!correcting && data && data.total > SAMPLE_PAGE_SIZE && <ListPagination aria-label="训练样本分页" current={page} onChange={setPage} disabled={action.pending}
+        total={data.total} pageSize={SAMPLE_PAGE_SIZE} showSizeChanger={false} />}
     </Card>
   </div>;
 }

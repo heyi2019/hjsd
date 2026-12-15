@@ -1,0 +1,22 @@
+.ui-list-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  margin-block: var(--space-3) 0;
+}
+.ui-list-pagination :is(.ant-pagination-jump-prev, .ant-pagination-jump-next) {
+  min-width: var(--sz-30);
+  height: var(--ui-control-height-compact);
+  line-height: var(--ui-control-height-compact);
+}
+.ui-list-pagination .ant-pagination-total-text {
+  height: var(--ui-control-height-compact);
+  line-height: var(--ui-control-height-compact);
+  margin-inline-end: auto;
+}
+.ui-list-page-steps { gap: var(--space-2); }
+.ui-list-page-steps .ant-btn.ant-btn-icon-only {
+  width: var(--ui-control-height-compact);
+  height: var(--ui-control-height-compact);
+}

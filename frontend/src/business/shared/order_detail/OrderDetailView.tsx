@@ -1,7 +1,7 @@
 import { OrderProofFiles } from "./OrderProofFiles";
 import { ConfigProvider, Space } from "antd";
 import { useState } from "react";
-import { createPortal } from "react-dom";
+import { H5ActionBar } from "@h5/shared/ui/H5ActionBar";
 import type { FormInstance } from "antd";
 import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -94,12 +94,10 @@ export function OrderDetailView({
   const creationType = detail?.orders.find((order) => order.order_no === meta.sourceOrderNo)?.order_type;
   const profileConfig = useOrderFormConfig(editing ? creationType : undefined);
   if (editing) {
-    const actions = (
-      <Space>
-        <PermissionButton permission="order.update" type="primary" loading={saving} disabled={saving || cashflowBusy} onClick={() => onSave?.()}>保存修改</PermissionButton>
-        <PermissionButton permission="order.update" disabled={saving || cashflowBusy} onClick={() => onCancel?.()}>取消</PermissionButton>
-      </Space>
-    );
+    const actions = [
+      <PermissionButton key="save" permission="order.update" type="primary" loading={saving} disabled={saving || cashflowBusy} onClick={() => onSave?.()}>保存修改</PermissionButton>,
+      <PermissionButton key="cancel" permission="order.update" disabled={saving || cashflowBusy} onClick={() => onCancel?.()}>取消</PermissionButton>,
+    ];
     return (
       <ConfigProvider componentDisabled={saving || cashflowBusy}>
         <div className="order-detail order-detail--editing">
@@ -150,8 +148,8 @@ export function OrderDetailView({
             />
           </fieldset>
           {h5EditFooter
-            ? createPortal(<div className="order-detail__h5-footer">{actions}</div>, document.body)
-            : <div className="order-detail__footer">{actions}</div>}
+            ? <H5ActionBar className="order-detail__h5-footer">{actions}</H5ActionBar>
+            : <div className="order-detail__footer"><Space>{actions}</Space></div>}
         </div>
       </ConfigProvider>
     );

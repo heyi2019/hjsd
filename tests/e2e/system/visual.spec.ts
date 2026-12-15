@@ -472,6 +472,13 @@ test.describe("UI visual baseline", () => {
         await modal.locator(".ant-modal-body").evaluate((node) => { node.scrollTop = node.scrollHeight; });
         expect((await submit.boundingBox())!.y).toBeCloseTo(before.y, 0);
       }
+      const session = await page.context().newCDPSession(page);
+      const insets = { left: 44, right: 32, bottom: 21 };
+      await session.send("Emulation.setSafeAreaInsetsOverride", { insets });
+      await expect.poll(() => submit.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return { left: Math.round(rect.left), right: Math.round(innerWidth - rect.right), bottom: Math.round(innerHeight - rect.bottom) };
+      }), { message: "横屏提交按钮只避让一次左右和底部安全区" }).toEqual(insets);
       await submit.tap();
       await expect(modal.locator(".ant-form-item-has-error").first()).toBeVisible();
       await modal.locator(".ant-modal-close").tap();

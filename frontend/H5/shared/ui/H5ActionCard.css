@@ -11,10 +11,6 @@
     color: var(--color-primary-text);
     border-radius: var(--radius-pill);
   }
-  & :is(.ant-modal-footer, .ant-drawer-footer) {
-    border-color: var(--h5-line);
-    background: var(--color-antd-bg-container);
-  }
   /* 整张表单只保留一层底板。分区和分组继续负责标题、字号、分列。 */
   & .adaptive-business-modal .business-registration-form .business-registration-group,
   & .h5-action-card .business-registration-form .business-registration-section {
@@ -93,20 +89,6 @@
   font: var(--font-card-title);
 }
 
-/* 标准双按钮底栏和业务操作卡保持相同的主次顺序。 */
-:root[data-h5-period] .business-registration-modal:not(.compact-form-modal, .h5-action-footer)
-  .ant-modal-footer:has(> .ant-btn:first-child + .ant-btn-primary:last-child) {
-  flex-direction: row;
-  align-items: center;
-  & > .ant-btn {
-    width: auto;
-    min-width: 0;
-    min-height: var(--ui-control-height);
-    margin: 0;
-  }
-  & > .ant-btn-primary { flex: 1; }
-}
-
 .h5-action-card .money-input .ant-input-number-input-wrap,
 .h5-action-card .money-input input.ant-input-number-input {
   height: 100%;
@@ -124,7 +106,7 @@
 @media (max-width: 640px),
   (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
   (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
-  .ant-modal-wrap:is(.adaptive-business-modal:not(.compact-form-modal), .order-create-modal, .h5-order-detail) {
+  .ant-modal-wrap:is(.adaptive-business-modal:not(.compact-form-modal), .h5-order-detail) {
     top: var(--h5-modal-top, 0px);
   }
 
@@ -141,17 +123,9 @@
     flex-direction: column;
     height: var(--h5-modal-height, 100dvh);
     max-height: var(--h5-modal-height, 100dvh);
-    padding: max(var(--space-2), env(safe-area-inset-top))
-      max(var(--space-2), env(safe-area-inset-right))
-      max(var(--space-1), env(safe-area-inset-bottom))
-      max(var(--space-2), env(safe-area-inset-left));
+    padding: var(--h5-modal-insets);
     border: 0;
     border-radius: 0;
-  }
-
-  /* 卡片已有正文边距，只在外壳预留设备安全区。 */
-  .adaptive-business-modal.h5-action-card:not(.compact-form-modal) .ant-modal-content {
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
 
   .adaptive-business-modal:not(.compact-form-modal) .ant-modal-header {
@@ -172,11 +146,6 @@
     max-height: none;
     overflow-y: auto;
     padding-bottom: 0;
-  }
-
-  .adaptive-business-modal:not(.compact-form-modal) .ant-modal-footer {
-    flex: none;
-    padding: var(--space-2) 0 0;
   }
 
   .adaptive-business-modal:not(.compact-form-modal) .resizable-modal__resize-handle {

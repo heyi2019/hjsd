@@ -10,10 +10,7 @@
   display: flex;
   flex-direction: column;
   height: var(--h5-modal-height, 100dvh);
-  padding: max(var(--space-2), env(safe-area-inset-top))
-    max(var(--space-2), env(safe-area-inset-right))
-    max(var(--space-2), env(safe-area-inset-bottom))
-    max(var(--space-2), env(safe-area-inset-left));
+  padding: var(--h5-modal-insets);
   border-radius: 0;
 }
 
@@ -139,28 +136,8 @@
 .h5-order-detail .order-finance-summary__item:not(.order-finance-summary__item--expense, .order-finance-summary__item--income) {
   border-inline-start: 0;
 }
-/* 移动端底部操作栏：仅在移动视口下生效（portal 到 body，无移动作用域父类，故用断点隔离） */
-@media (max-width: 640px),
-  (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
-  (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
-  .order-detail__h5-footer {
-    position: fixed;
-    z-index: 19;
-    inset-inline: 0;
-    bottom: 0;
-    padding: var(--space-2) max(var(--space-2), env(safe-area-inset-right))
-      max(var(--space-1), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left));
-    background: var(--color-surface);
-    border-top: var(--border-w) solid var(--color-border);
-  }
-  .order-detail__h5-footer .ant-space {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .order-detail__h5-footer .ant-btn-primary { width: 100%; }
-}
 .h5-order-detail:has(.order-detail--editing) {
-  padding-bottom: calc(var(--ui-control-height) + var(--space-3) + env(safe-area-inset-bottom));
+  padding-bottom: var(--h5-action-bar-height);
 }
 @media (orientation: landscape) {
   .h5-order-detail .order-detail {

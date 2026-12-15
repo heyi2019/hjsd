@@ -16,7 +16,7 @@
   }
 
   /* 工具栏和弹窗提交保留标准触控高度，不跟随列表紧凑按钮。 */
-  & :is(.ant-card-extra, .ui-h5-list-query, .payroll-toolbar, .ant-modal-footer, .ant-drawer-footer) .ant-btn:not(.ant-btn-link),
+  & :is(.ant-card-extra, .ui-h5-list-query, .payroll-toolbar) .ant-btn:not(.ant-btn-link),
   & :is(.ant-modal, .ant-drawer) .ant-btn[type="submit"] {
     min-height: var(--ui-control-height);
   }

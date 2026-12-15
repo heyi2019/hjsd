@@ -19,7 +19,14 @@ export interface AiFinderEvaluation {
   purpose?: "validation" | "test"; whole_match?: boolean | null; model_signature?: string | null;
 }
 
-export interface AiFinderItem {
+export interface AiFinderMatch {
+  match_score: number | null;
+  matched_conditions: string[];
+  missed_conditions: string[];
+  unverified_conditions?: string[];
+}
+
+export interface AiFinderItem extends AiFinderMatch {
   id: number;
   title: string;
   price: string;
@@ -27,10 +34,6 @@ export interface AiFinderItem {
   skin_count?: number | null;
   image: string | null;
   source_url: string;
-  match_score: number | null;
-  matched_conditions: string[];
-  missed_conditions: string[];
-  unverified_conditions?: string[];
 }
 
 export interface AiFinderResult {
@@ -53,6 +56,7 @@ export interface AiFinderCollection {
 }
 
 export interface AiFinderDetail {
+  verification: AiFinderMatch;
   collections?: AiFinderCollection[];
   id: number;
   game: string;
@@ -86,6 +90,6 @@ export const aiFinderApi = {
       { requirement, limit, filters },
       { timeout: 60_000 },
     ).then((response) => response.data),
-  detail: (id: number) =>
-    api.get<AiFinderDetail>(`/ai-finder/detail/${id}`, { timeout: 30_000 }).then((response) => response.data),
+  detail: (id: number, conditions: Required<Omit<AiFinderMatch, "match_score">>) =>
+    api.post<AiFinderDetail>(`/ai-finder/detail/${id}/verify`, conditions, { timeout: 30_000 }).then((response) => response.data),
 };

@@ -46,6 +46,68 @@ def test_reverted_import_event_number_is_not_reused(seeded_client, seeded_db, he
     assert event.event_no == f"{order.order_no}-EV-OPERATE-02"
 
 
+def test_import_history_without_paging_returns_all_visible_batches(seeded_client, seeded_db, headers):
+    from app.domain.enums import AuditAction
+    from app.domain.foundation import AuditLog
+    from app.shared.audit import record_audit
+
+    batches = [
+        AuditLog(entity_type="order_import_batch", action=AuditAction.ORDER_IMPORT.value, actor="operator",
+                 after_json={"file_name": f"{index}.csv", "created": 1, "reversible": True})
+        for index in range(501)
+    ]
+    seeded_db.add_all(batches)
+    seeded_db.flush()
+    ids = [batch.id for batch in reversed(batches)]
+    record_audit(seeded_db, entity_type="order_import_batch", action=AuditAction.ORDER_IMPORT_REVERT,
+                 entity_id=ids[-1], actor="admin")
+    other = record_audit(seeded_db, entity_type="order_import_batch", action=AuditAction.ORDER_IMPORT,
+                         after={"file_name": "管理员.csv"}, actor="admin")
+    seeded_db.commit()
+    url = "/api/order-imports/history"
+    operator = {"X-Dev-User": "operator"}
+    response = seeded_client.get(url, headers=operator)
+    assert response.status_code == 200, response.text
+    history = response.json()
+    assert isinstance(history, list)
+    assert [item["id"] for item in history] == ids
+    assert history[-1]["status"] == "reverted" and not history[-1]["reversible"]
+    assert [item["id"] for item in seeded_client.get(url, headers=headers).json()] == [other.id, *ids]
+    first = seeded_client.get(url, headers=operator, params={"limit": 2}).json()
+    assert first == {"items": history[:2], "total": 501, "limit": 2, "offset": 0}
+    last = seeded_client.get(url, headers=operator, params={"offset": 500}).json()
+    assert last == {"items": history[-1:], "total": 501, "limit": 10, "offset": 500}
+
+
+def test_import_history_is_paged_after_user_filtering(seeded_client, headers):
+    def upload(number, actor):
+        content = f"订单号,业务类型,入库时间\nDG{number},代挂,2026-07-30\n".encode()
+        result = seeded_client.post("/api/order-imports/execute", headers=actor, data={"existing": "skip"},
+                                    files={"file": (f"{number}.csv", content, "text/csv")})
+        assert result.status_code == 200, result.text
+        return result.json()["batch_id"]
+
+    operator = {"X-Dev-User": "operator"}
+    first = upload(9511, operator)
+    second = upload(9512, operator)
+    third = upload(9513, headers)
+    url = "/api/order-imports/history"
+    assert seeded_client.post(f"{url}/{first}/revert", headers=headers).status_code == 200
+    for actor, offset, expected_id, total, status in (
+        (headers, 0, third, 3, "imported"), (operator, 0, second, 2, "imported"),
+        (operator, 1, first, 2, "reverted"),
+    ):
+        page = seeded_client.get(url, headers=actor, params={"limit": 1, "offset": offset}).json()
+        assert (page["total"], page["limit"], page["offset"]) == (total, 1, offset)
+        assert [(item["id"], item["status"]) for item in page["items"]] == [(expected_id, status)]
+        assert page["items"][0]["reversible"] == (status == "imported")
+    assert seeded_client.get(url, headers=operator, params={"offset": 2}).json() == {
+        "items": [], "limit": 10, "offset": 2, "total": 2,
+    }
+    for params in ({"offset": -1}, {"limit": 0}, {"limit": 501}):
+        assert seeded_client.get(url, headers=headers, params=params).status_code == 422
+
+
 def test_import_history_can_revert_new_order_stock_and_cashflows(seeded_client, seeded_db, headers):
     from sqlalchemy import func, select
     from app.domain.trade_models.account import Account
@@ -412,7 +474,7 @@ def test_non_admin_cannot_view_or_revert_another_users_import(seeded_client, hea
     operator = {"X-Dev-User": "operator"}
     history = seeded_client.get("/api/order-imports/history", headers=operator)
     assert history.status_code == 200, history.text
-    assert all(item["id"] != batch_id for item in history.json())
+    assert history.json() == []
     assert seeded_client.post(f"/api/order-imports/history/{batch_id}/revert", headers=operator).status_code == 403
 
 

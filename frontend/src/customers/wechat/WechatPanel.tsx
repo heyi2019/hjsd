@@ -22,6 +22,7 @@ import { useSession } from "../../shared/state/session";
 import { WechatAnalysisPanel } from "./WechatAnalysisPanel";
 import { WechatMedia } from "./WechatMedia";
 import { WechatBatchAnalysis } from "./WechatBatchAnalysis";
+import { useConversationSelection } from "./useConversationSelection";
 import { WechatSyncHistory } from "./WechatSyncHistory";
 import { WechatFollowupPanel } from "./WechatFollowupPanel";
 import { collectorBridge } from "../../shared/api/wechatCollector.api";
@@ -50,7 +51,6 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const followupPendingRef = useRef(false);
   const [followupPending, setFollowupPendingState] = useState(false);
   const setFollowupPending = useCallback((value: boolean) => { followupPendingRef.current = value; setFollowupPendingState(value); }, []);
-  const [selectedConversations, setSelectedConversations] = useState<number[]>([]);
   const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
   const [messageKeywordInput, setMessageKeywordInput] = useState("");
@@ -101,8 +101,8 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     ...(followupState ? { followup_state: followupState } : {}), ...(followupStatus ? { followup_status: followupStatus } : {}),
   }), [keyword, messageKeyword, messagePeriod, kind, linked, ownerId, customerId, businessType, intention, followupState, followupStatus]);
   const listRequest = useRecoverableQuery(active);
-  const selectionSession = useRequestSession(JSON.stringify([active, filters]));
-  const selectionAction = useAsyncAction();
+  const { selectedConversations, setSelectedConversations, selectFiltered, pending: selectionPending, error: selectionError } =
+    useConversationSelection(filters, active && view === "conversations");
   const detailSession = useRequestSession(target?.id ?? null);
   // 消息翻页只替换聊天请求，保留同一会话的关联保存和导出操作。
   const messageRequest = useRequestSession(target?.id ?? null);
@@ -144,26 +144,6 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       .finally(() => { if (messageRequest.isCurrent(token)) setMessageLoading(false); });
   }, [messageRequest, target?.id, messagePage, messageSize]);
   useEffect(() => { loadMessages(); }, [loadMessages]);
-  const selectFiltered = async () => {
-    const token = selectionSession.current();
-    await selectionAction.run(async () => {
-      const selected: number[] = []; const seen = new Set<number>(); let offset = 0; let total: number | undefined;
-      do {
-        const data = await wechatApi.list({ limit: 500, offset, ...filters });
-        if (!selectionSession.isCurrent(token)) return;
-        if ((total !== undefined && total !== data.total) || (!data.items.length && offset < data.total)) throw new Error("会话列表已变化，请重新选择");
-        total = data.total;
-        for (const item of data.items) {
-          if (seen.has(item.id)) throw new Error("会话列表已变化，请重新选择");
-          seen.add(item.id);
-          if (item.can_manage) selected.push(item.id);
-          if (selected.length > 1000) throw new Error("单次最多选择 1000 个可维护会话，请缩小筛选范围");
-        }
-        offset += data.items.length;
-      } while (total !== undefined && offset < total);
-      if (selectionSession.isCurrent(token)) setSelectedConversations(selected);
-    });
-  };
   const loadSettings = useCallback(async () => {
     const token = settingsRequest.start(); setSettingsError("");
     try {
@@ -277,10 +257,10 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       <Select aria-label="跟进状态" allowClear placeholder="全部跟进状态" value={followupStatus} disabled={!followupStatuses} options={(followupStatuses ?? []).map((item) => ({ value: item.value, label: `${item.label}${item.disabled ? "（已停用）" : ""}` }))} onChange={(value) => { setPage(1); setFollowupStatus(value as string | undefined); if (value && followupState && followupState !== "SET") setFollowupState(undefined); }} />
       <DatePicker.RangePicker aria-label="最近沟通时间" placeholder={["沟通开始日期", "沟通结束日期"]} format="YYYY-MM-DD" value={messagePeriod ? [dayjs(messagePeriod[0]), dayjs(messagePeriod[1])] : null} onChange={(dates) => { setPage(1); setMessagePeriod(dates?.[0] && dates[1] ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")] : null); }} />
     </Space>}
-    {selectionAction.error && <Alert type="error" showIcon message={selectionAction.error.message} />}
-    <Space wrap className={mobile ? undefined : "wechat-selection"}><PermissionButton permission="wechat.read" loading={selectionAction.pending} onClick={() => void selectFiltered()}>选中筛选结果</PermissionButton><PermissionButton permission="wechat.read" onClick={() => setSelectedConversations([])}>清空选择</PermissionButton><Typography.Text>已选 {selectedConversations.length} 个可维护会话</Typography.Text></Space>
+    {selectionError && <Alert type="error" showIcon message={selectionError} />}
+    <Space wrap className={mobile ? undefined : "wechat-selection"}><PermissionButton permission="wechat.manage" loading={selectionPending} onClick={() => void selectFiltered()}>选中筛选结果</PermissionButton><PermissionButton permission="wechat.manage" onClick={() => setSelectedConversations([])}>清空选择</PermissionButton><Typography.Text>已选 {selectedConversations.length} 个可维护会话</Typography.Text></Space>
     </div>
-    {active && <WechatBatchAnalysis conversationIds={selectedConversations} enabled={autoEnabled} onComplete={() => void load()}
+    {active && <WechatBatchAnalysis conversationIds={selectedConversations} selectionPending={selectionPending} enabled={autoEnabled} onComplete={() => void load()}
       view={view === "tasks" ? "tasks" : "selection"} onStarted={() => setSection("tasks")} />}
     <div className="wechat-directory" hidden={view !== "conversations"}>
     {Boolean(employeesError) && <Alert type="error" showIcon message="员工目录加载失败" />}

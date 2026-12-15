@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { PermissionButton } from "../../shared/ui";
 import { Popover } from "antd";
 import { DownOutlined } from "@ant-design/icons";
-import { useSession } from "../../shared/state/session";
-import type { ContractAction } from "./contractColumns";
+import { useSession, type Permission } from "../../shared/state/session";
+
+export type ContractAction = { key: string; group: "contract" | "risk"; permission: Permission; button: ReactNode };
 
 export function ContractRowActions({ actions, available }: { actions: ContractAction[]; available: string[] }) {
   const { can } = useSession();

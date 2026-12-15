@@ -19,7 +19,8 @@ from app.shared.audit import record_audit
 from app.shared.order_sale import recognized_sale_date_expression
 
 from .order_locks import lock_orders
-from .reading import PAYROLL_START_DATE, period_commissions
+from .calculation import PAYROLL_START_DATE
+from .reading import period_commissions
 from .periods import payroll_period, period_bounds
 
 

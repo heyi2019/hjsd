@@ -76,8 +76,14 @@ def test_pending_payment_reserves_capacity_until_cancelled(seeded_db, seeded_cli
     assert waived.status_code == 422, waived.text
     terminated = seeded_client.post(f"/api/installments/{contract.id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={"cancelled_on": TODAY.isoformat(), "reason": "测试", "refund_amount": "0"})
     assert terminated.status_code == 409, terminated.text
+    detail = seeded_client.get(f"/api/orders/{contract.order_id}", headers=headers).json()
+    assert detail["installment_cancel_target"] is None
+    assert "待关联收款" in detail["installment_cancel_block_reason"]
     cancelled = seeded_client.delete(f"{url}/pending/{pending_id}", headers=headers)
     assert cancelled.status_code == 204, cancelled.text
+    detail = seeded_client.get(f"/api/orders/{contract.order_id}", headers=headers).json()
+    assert detail["installment_cancel_target"]["id"] == contract.id
+    assert detail["installment_cancel_block_reason"] is None
     posted = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={"amount": "30", "paid_on": TODAY.isoformat(), "pool_id": 2})
     assert posted.status_code == 200, posted.text
     rejected = seeded_client.post(f"{url}/pending/{pending_id}/link", headers=headers, json={"pool_id": 2})
@@ -216,6 +222,9 @@ def test_cancellation_missing_refund_details_can_be_completed_later(seeded_db, s
     assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.category == "REFUND", Cashflow.source_id == contract.inst_no)) is None
     listed = seeded_client.get("/api/installments", headers=headers).json()["items"]
     assert any(item["id"] == pending_id for row in listed if row["id"] == contract.id for item in row["pending_cancellations"])
+    detail = seeded_client.get(f"/api/orders/{contract.order_id}", headers=headers).json()
+    assert detail["installment_cancel_target"] is None
+    assert "待补退款资料" in detail["installment_cancel_block_reason"]
     link_url = f"{url}/cancellations/pending/{pending_id}/complete"
     assert seeded_client.post(link_url, headers=headers, json={"refund_amount": "0", "refund_pool_id": 999999}).status_code == 404
     completed = seeded_client.post(link_url, headers=headers, json={"refund_amount": "30", "refund_pool_id": 2})
@@ -706,6 +715,34 @@ def test_list_dispositions_endpoint_returns_records(seeded_client, seeded_db, he
 
 
 # —— available_actions 下发契约 ——
+def test_order_detail_only_targets_the_cancellable_contract(seeded_client, seeded_db, headers):
+    """保留取消历史时也只允许操作当前可取消的合约，终态不回退为普通退款。"""
+    order = _order(seeded_db)
+    contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="100")
+    inst_pay(seeded_db, contract.id, amount=Decimal("30"), paid_on=TODAY, period_no=1, actor="pytest", pool_id=2)
+    seeded_db.add(Installment(order_id=order.id, inst_no="FQ-HISTORY", contract_type=contract.contract_type,
+                              periods=1, status="CANCELLED"))
+    seeded_db.commit()
+    url = f"/api/orders/{order.id}"
+    detail = seeded_client.get(url, headers=headers).json()
+    assert detail["installment_cancel_target"] == {
+        "id": contract.id, "order_id": order.id, "inst_no": contract.inst_no, "paid_amount": "30.00",
+    }
+    assert detail["installment_cancel_block_reason"] is None
+    for status in ("SETTLED", "DELIVERED", "CLOSED", "DEFAULTED"):
+        contract.status = status
+        seeded_db.commit()
+        detail = seeded_client.get(url, headers=headers).json()
+        assert detail["installment_cancel_target"] is None
+        assert "不能取消" in detail["installment_cancel_block_reason"]
+    contract.status = "CANCELLED"
+    order.status = "ACTIVE"
+    seeded_db.commit()
+    detail = seeded_client.get(url, headers=headers).json()
+    assert detail["installment_cancel_target"] is None
+    assert detail["installment_cancel_block_reason"] is None
+
+
 def test_available_actions_match_business_rules():
     """后端纯函数按合约状态和处置记录生成可执行动作。"""
     from app.business.installments import action_availability as av

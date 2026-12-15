@@ -7,6 +7,58 @@ from app.domain.wechat import WechatMessage
 pytestmark = pytest.mark.db
 
 
+def test_batch_selection_matches_visible_filters_and_rechecks_ownership(seeded_client, seeded_db, headers, viewer_headers):
+    from app.domain.wechat import WechatConversation
+
+    owner = {"X-Dev-User": "employee"}
+    path = "/api/wechat/conversations"
+    selection = path + "/manageable-ids"
+
+    def create(source, auth, text="采购%渠道", timestamp=123):
+        payload = {"account": "wx", "conversation": source, "name": "采购客户", "kind": "PRIVATE",
+                   "messages": [{"server_id": "msg", "sent_at": timestamp, "sender": "客户", "kind": "text", "content": text}]}
+        result = post_wechat_import(seeded_client, json=payload, headers=auth)
+        assert result.status_code == 201, result.text
+        return result.json()["id"]
+
+    own, other = create("own", owner), create("other", headers)
+    create("outside", owner, timestamp=200)
+    create("different", owner, "采购X渠道")
+    params = {"keyword": "采购", "message_keyword": "采购%渠道", "last_message_from": 123, "last_message_to": 150,
+              "kind": "PRIVATE", "linked": False, "followup_state": "UNRECORDED"}
+    items = seeded_client.get(path, params=params, headers=owner).json()["items"]
+    assert [row["id"] for row in items if row["can_manage"]] == [own]
+    assert seeded_client.get(selection, params=params, headers=owner).json() == [own]
+    assert seeded_client.get(selection, params=params, headers=headers).json() == [other, own]
+    assert seeded_client.get(selection, params=params, headers=viewer_headers).status_code == 403
+    assert seeded_client.get(selection, params={**params, "last_message_to": 1}, headers=owner).status_code == 422
+    seeded_db.get(WechatConversation, own).owner_id = seeded_db.get(WechatConversation, other).owner_id
+    seeded_db.commit()
+    submitted = seeded_client.post("/api/wechat/batch-analyses", json={"conversation_ids": [own]},
+                                   headers={**owner, "Idempotency-Key": "owner-changed"})
+    assert submitted.status_code == 403
+
+
+def test_batch_selection_limits_manageable_ids_without_truncating(seeded_client, seeded_db, headers):
+    from app.domain.wechat import WechatConversation
+
+    def conversation(source):
+        return WechatConversation(owner_id=1, account="wx", source_id=source, name="测试", kind="PRIVATE",
+                                  created_by="test", updated_by="test")
+
+    seeded_db.add_all(conversation(str(index)) for index in range(1000))
+    seeded_db.add_all([conversation("gh_ignored"), conversation("filehelper")])
+    seeded_db.commit()
+    path = "/api/wechat/conversations/manageable-ids"
+    result = seeded_client.get(path, headers=headers)
+    assert result.status_code == 200, result.text
+    assert len(set(result.json())) == 1000
+    seeded_db.add(conversation("overflow"))
+    seeded_db.commit()
+    overflow = seeded_client.get(path, headers=headers)
+    assert overflow.status_code == 422 and "1000" in overflow.text
+
+
 def test_manual_and_batch_analysis_send_conversation_and_sender_roles(seeded_client, seeded_db, headers, monkeypatch):
     import app.customers.wechat.analysis_router as manual
     import app.customers.wechat.batch_router as batch
@@ -202,6 +254,9 @@ def test_latest_completed_whole_result_wins_and_legacy_is_unknown(seeded_client,
     sell = seeded_client.get('/api/wechat/conversations', params={'business_type': 'SELL', 'limit': 1}, headers=headers)
     assert sell.status_code == 200 and sell.json()['total'] == 1 and sell.json()['items'][0]['id'] == current
     assert sell.json()['items'][0]['latest_analysis']['intention'] == 'MEDIUM'
+    selected = seeded_client.get('/api/wechat/conversations/manageable-ids',
+                                 params={'business_type': 'SELL', 'intention': 'MEDIUM'}, headers=headers)
+    assert selected.json() == [current]
     unknown = seeded_client.get('/api/wechat/conversations', params={'intention': 'UNKNOWN'}, headers=headers)
     assert unknown.status_code == 200 and [x['id'] for x in unknown.json()['items']] == [legacy]
     assert next(x for x in seeded_client.get('/api/wechat/conversations', headers=headers).json()['items'] if x['id'] == unseen)['latest_analysis'] is None

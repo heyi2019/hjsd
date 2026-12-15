@@ -1,3 +1,4 @@
+import { orderCashflowDetails } from "@fixtures/api-responses";
 import { act, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
 import userEvent from "@testing-library/user-event";
@@ -31,7 +32,7 @@ let ui: ReturnType<typeof userEvent.setup>;
 
 beforeEach(() => {
   ui = setupInventoryWrite();
-  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "100.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }]);
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "100.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }], { count_out: 1, total_out: "100.00" }));
 });
 
 describe("InventoryPanel：写入与长路径", () => {

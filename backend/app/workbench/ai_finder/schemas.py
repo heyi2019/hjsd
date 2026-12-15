@@ -1,7 +1,11 @@
 """AI 找号请求/响应模型。"""
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
+
+from app.core.schemas import RequestModel
 
 
 class FinderFilters(BaseModel):
@@ -22,7 +26,25 @@ class FinderSearchIn(BaseModel):
     filters: FinderFilters | None = None
 
 
-class FinderItem(BaseModel):
+ConditionLabel = Annotated[str, StringConstraints(min_length=1, max_length=512, pattern=r"^[^\x00]+$")]
+
+
+class FinderVerificationIn(RequestModel):
+    """列表已有的文本证据分类；得分和图鉴结论仅由后端生成。"""
+
+    matched_conditions: list[ConditionLabel] = Field(max_length=128)
+    missed_conditions: list[ConditionLabel] = Field(max_length=128)
+    unverified_conditions: list[ConditionLabel] = Field(max_length=128)
+
+
+class FinderMatch(BaseModel):
+    match_score: int | None = Field(description="要求命中度百分比；存在待核实条件时为空")
+    matched_conditions: list[str] = Field(default_factory=list, description="命中的条件")
+    missed_conditions: list[str] = Field(default_factory=list, description="未命中的条件")
+    unverified_conditions: list[str] = Field(default_factory=list, description="无法仅凭现有信息确认的条件")
+
+
+class FinderItem(FinderMatch):
     id: int
     title: str
     price: str
@@ -30,10 +52,6 @@ class FinderItem(BaseModel):
     skin_count: int | None = Field(default=None, description="商品中明确提供的皮肤总数，无法确认时为空")
     image: str | None = None
     source_url: str
-    match_score: int | None = Field(description="要求命中度百分比；存在待核实条件时为空")
-    matched_conditions: list[str] = Field(default_factory=list, description="命中的条件")
-    missed_conditions: list[str] = Field(default_factory=list, description="未命中的条件")
-    unverified_conditions: list[str] = Field(default_factory=list, description="无法仅凭现有信息确认的条件")
 
 
 class FinderSearchOut(BaseModel):
@@ -74,3 +92,7 @@ class FinderDetailOut(BaseModel):
     safety: list[PropertyPair] = Field(default_factory=list)
     listed_at: str | None = None
     source_url: str
+
+
+class FinderVerifiedDetailOut(FinderDetailOut):
+    verification: FinderMatch

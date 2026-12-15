@@ -1,4 +1,4 @@
-import { installmentListFixture, ui, order3 as sharedOrder3, installment, openLedger, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
+import { ui, order3 as sharedOrder3, installment, openLedger, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
@@ -105,12 +105,14 @@ vi.mock("rc-motion", async () => {
 });
 
 const order3 = { ...sharedOrder3, installment_status: "ACTIVE" };
+const target = { id: installment.id, order_id: order3.id, inst_no: installment.inst_no, paid_amount: "3000.00" };
+const orderDetail = { ...order3, installment_cancel_target: target, installment_cancel_block_reason: null };
 
 describe("OrdersPage：操作与筛选分支", () => {
   it("取消：分期订单按合约取消并提示退款金额", async () => {
     vi.mocked(installmentsApi.cancel).mockRejectedValueOnce(new Error("退款服务不可用"));
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
+    vi.mocked(ordersApi.get).mockResolvedValue(orderDetail);
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
     const modal = await modalOf(/取消 · INS-1/);
@@ -133,7 +135,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const pending = new Promise<Awaited<ReturnType<typeof installmentsApi.cancel>>>((resolve) => { finish = resolve; });
     vi.mocked(installmentsApi.cancel).mockReturnValueOnce(pending);
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
+    vi.mocked(ordersApi.get).mockResolvedValue(orderDetail);
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
     const modal = await modalOf(/取消 · INS-1/);
@@ -147,39 +149,35 @@ describe("OrdersPage：操作与筛选分支", () => {
     finally { await act(async () => { finish({} as never); await pending; }); }
   });
 
-  it("取消分期订单时继续查找后续页的有效合约", async () => {
+  it("取消分期订单直接采用订单详情指定的合约，不再翻查分期列表", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    const history = Array.from({ length: 500 }, (_, id) => ({ ...installment, id: 1000 + id, status: "CANCELLED" }));
-    vi.mocked(installmentsApi.page)
-      .mockResolvedValueOnce(pageResponse(history, { total: 501, limit: 500, offset: 0 }) as never)
-      .mockResolvedValueOnce(pageResponse([installment], { total: 501, limit: 500, offset: 500 }) as never);
+    vi.mocked(ordersApi.get).mockResolvedValue({
+      ...orderDetail, installment_cancel_target: { ...target, id: 901, inst_no: "HS0003-FQ-02" },
+    });
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
-    expect(await modalOf(/取消 · INS-1/)).toBeVisible();
-    expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ order_id: 3, limit: 500, offset: 500 }));
+    expect(await modalOf(/取消 · HS0003-FQ-02/)).toBeVisible();
+    expect(installmentsApi.page).not.toHaveBeenCalled();
   });
 
-  it("取消分期订单遇到不完整分页时提示重试", async () => {
+  it("取消分期订单遇到不完整的合约信息时提示重试", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
     vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    vi.mocked(installmentsApi.page).mockResolvedValueOnce(pageResponse([], { total: 1, limit: 500, offset: 0 }));
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
     await waitFor(() => expect(message.error).toHaveBeenCalledWith("分期合约读取不完整，请重试"));
-    expect(screen.queryByRole("dialog", { name: /取消 · INS-1/ })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("取消分期订单遇到缺失总数的分页时停止查找", async () => {
+  it("取消分期订单拒绝使用其他订单的合约", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    vi.mocked(installmentsApi.page)
-      .mockResolvedValueOnce({ items: [{ ...installment, status: "CANCELLED" }] } as never)
-      .mockResolvedValueOnce(pageResponse([], { total: 0, limit: 500 }));
+    vi.mocked(ordersApi.get).mockResolvedValue({
+      ...orderDetail, installment_cancel_target: { ...target, order_id: 42 },
+    });
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
     await waitFor(() => expect(message.error).toHaveBeenCalledWith("分期合约读取不完整，请重试"));
-    expect(installmentsApi.page).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("订单入口取消分期提交所有板块字段并过滤空值", async () => {
@@ -191,7 +189,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     ];
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => fields.filter((field) => field.order_type_code === scope));
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
+    vi.mocked(ordersApi.get).mockResolvedValue(orderDetail);
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
     const modal = await modalOf(/取消 · INS-1/);
@@ -211,11 +209,13 @@ describe("OrdersPage：操作与筛选分支", () => {
 
   it("取消：分期订单无可用合约时提示", async () => {
     vi.mocked(ordersApi.listPage).mockResolvedValue(pageResponse([order3]));
-    vi.mocked(ordersApi.get).mockResolvedValue(order3);
-    installmentListFixture.mockResolvedValue([{ ...installment, status: "CANCELLED" }]);
+    vi.mocked(ordersApi.get).mockResolvedValue({
+      ...order3, installment_cancel_target: null, installment_cancel_block_reason: "请先处理待补退款资料，再终止分期",
+    });
     await openLedger();
     await openRowMenu("HS-2026-0003", "取消");
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith("未找到可取消的分期合约"));
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith("请先处理待补退款资料，再终止分期"));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
 });

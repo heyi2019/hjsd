@@ -1,7 +1,7 @@
 import { WalletOutlined } from "@ant-design/icons";
 /** 分期合约表及期次表的列定义。 */
-import { ContractRowActions } from "./ContractRowActions";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { ContractRowActions, type ContractAction } from "./ContractRowActions";
+import type { Dispatch, SetStateAction } from "react";
 import { Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { FormInstance } from "antd";
@@ -37,8 +37,6 @@ export type ContractColumnsDeps = {
   openDeliver: (row: Installment) => void;
   paymentPermission: Permission;
 };
-
-export type ContractAction = { key: string; group: "contract" | "risk"; permission: Permission; button: ReactNode };
 
 export function buildContractColumns(deps: ContractColumnsDeps): {
   columns: ColumnsType<Installment>;

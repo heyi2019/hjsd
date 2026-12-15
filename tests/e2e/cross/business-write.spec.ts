@@ -5,6 +5,22 @@ import { orderParticipant } from "../support/order-participant";
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
+async function openOrderImport(page: Page) {
+  await page.goto("/#/settings");
+  const tab = page.getByRole("tab", { name: "订单导入" });
+  // 等待设置页入场完成，避免点击点在布局切换时落到顶栏。
+  await tab.evaluate(async node => {
+    const animations = node.closest(".page-enter")?.getAnimations() ?? [];
+    await Promise.allSettled(animations.map(animation => animation.finished));
+  });
+  const loaded = page.waitForResponse(response => new URL(response.url()).pathname === "/api/order-imports/history");
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  const response = await loaded;
+  expect(response.ok()).toBe(true);
+  expect(new URL(response.url()).searchParams.has("limit")).toBe(true);
+}
+
 test("设置中下载订单模板并预检导入，重复订单可跳过", async ({ page, request }) => {
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
@@ -15,8 +31,7 @@ test("设置中下载订单模板并预检导入，重复订单可跳过", async
   expect(currentUser.id).toBeGreaterThan(0);
   expect(currentUser.username).toBeTruthy();
 
-  await page.goto("/#/settings");
-  await page.getByRole("tab", { name: "订单导入" }).click();
+  await openOrderImport(page);
   await page.getByRole("radio", { name: "带详情导入" }).check();
   await page.getByRole("checkbox", { name: "操作明细" }).click();
   await expect(page.getByRole("checkbox", { name: "操作明细" })).toBeChecked();
@@ -31,8 +46,19 @@ test("设置中下载订单模板并预检导入，重复订单可跳过", async
   });
   await page.getByRole("button", { name: "预检文件" }).click();
   await expect(page.getByRole("row").filter({ hasText: number })).toContainText("新建");
+  const refresh = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/order-imports/history" && url.searchParams.get("offset") === "0"
+      && url.searchParams.has("limit");
+  });
   await page.getByRole("button", { name: "确认导入" }).click();
   await expect(page.getByText(/导入完成：新建 1，更新 0，跳过 0/)).toBeVisible();
+  const history = await (await refresh).json();
+  const legacy = await (await request.get(`${apiBase}/order-imports/history`, { headers })).json();
+  expect(Array.isArray(legacy)).toBe(true);
+  expect(history.items[0]).toMatchObject({ file_name: "历史订单.csv", created: 1 });
+  expect(history.total).toBe(legacy.length);
+  expect(history.items).toEqual(legacy.slice(0, history.limit));
   const list = await (await request.get(`${apiBase}/orders`, { headers, params: { keyword: number } })).json();
   const order = list.items.find((item: { order_no: string }) => item.order_no === number);
   expect(order.account_id).toBeNull();
@@ -51,8 +77,7 @@ test("订单预览直接编辑账号和回收价后确认入库", { tag: "@core"
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const account = `00${Date.now()}`;
-  await page.goto("/#/settings");
-  await page.getByRole("tab", { name: "订单导入" }).click();
+  await openOrderImport(page);
   await page.getByLabel("选择订单文件").setInputFiles({
     name: "待补价订单.csv", mimeType: "text/csv",
     buffer: Buffer.from("业务类型,入库时间,入库操作人,游戏账号/产品,回收价\n回收,2026-10-17,admin,待改,\n"),
@@ -813,8 +838,7 @@ for (const section of ["订单详情", "操作明细", "资金明细", "返点�
     ];
     const fileName = `${section}-${number}.xlsx`;
     const note = `${section}已核对`;
-    await page.goto("/#/settings");
-    await page.getByRole("tab", { name: "订单导入" }).click();
+    await openOrderImport(page);
     await page.getByRole("radio", { name: "带详情导入" }).check();
     const checkbox = page.getByRole("checkbox", { name: section });
     await checkbox.click();
@@ -852,8 +876,8 @@ for (const section of ["订单详情", "操作明细", "资金明细", "返点�
     if (section === "返点明细") {
       await expect(batch).toContainText("返点登记不能删除或撤回");
       await expect(batch.getByRole("button", { name: "撤回" })).toHaveCount(0);
-      const history = await read("/order-imports/history");
-      const entry = history.find((item: { file_name: string }) => item.file_name === fileName);
+      const history = await read("/order-imports/history?limit=10&offset=0");
+      const entry = history.items.find((item: { file_name: string }) => item.file_name === fileName);
       expect(entry.reversible).toBe(false);
       const rejected = await request.post(`${base}/order-imports/history/${entry.id}/revert`, {
         headers: { "X-Dev-User": "admin" },

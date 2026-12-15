@@ -71,6 +71,8 @@ API Key 的加密依赖当前环境的 `JWT_SECRET_KEY`。将密文复制到使�
 
 迁移前核对目标路由注册、API 前缀、响应契约及前端代理配置。找号与详情为 `/ai-finder/search`、`/ai-finder/detail/{item_id}`；专项反馈、话术样本和图片分别位于 `/ai-training/finder`、`/ai-finder/samples`、`/ai-finder/image`；模型及网址配置分别位于 `/ai-configuration`、`/ai-search-configuration`。
 
+展开候选时调用 `POST /ai-finder/detail/{item_id}/verify`，携带搜索返回的 `matched_conditions`、`missed_conditions` 和 `unverified_conditions`。服务端按图鉴复核，前端直接展示 `verification` 中的条件和分数。原详情 GET 仍可独立读取，无须重新调用模型。
+
 保留权限边界：找号、详情使用 `order.create`，游戏资料维护使用 `order-type.manage`，话术样本管理及评测、模型和网址配置使用 `option-set.manage`。图片使用短期签名校验；公开或迁移该接口时应保留签名、有效期、地址与图片类型等校验。目标系统须等效实现鉴权、权限和操作审计，不应因为方便迁移而改成无权限访问。
 
 ## 四、迁移顺序与验收

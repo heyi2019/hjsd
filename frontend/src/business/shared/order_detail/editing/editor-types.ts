@@ -1,5 +1,4 @@
 import type { Form } from "antd";
-import type { ExecutionEventDraft } from "./execution-edit-payload";
 import type { OrderOperationDraft } from "../OrderDetail.shared";
 import type { AccountExecutionEvent } from "../../../../shared/api/types/account-execution";
 import type { Account } from "../../../../shared/api/types/accounts";
@@ -7,7 +6,16 @@ import type { EmployeeOption } from "../../../../shared/api/types/org";
 import type { Pool } from "../../../../shared/api/types/finance";
 import type { NormalizedError } from "../../../../shared/api/client";
 
-export type EventDraft = ExecutionEventDraft;
+export type EventDraft = {
+  id: number;
+  expected_amount: string;
+  amount: string;
+  note: string | null;
+  occurred_at: string;
+  operator_user_ids?: number[];
+  form_extra?: Record<string, unknown>;
+};
+
 export type OperationDraft = OrderOperationDraft;
 export type OrderDraft = {
   order_id: number;

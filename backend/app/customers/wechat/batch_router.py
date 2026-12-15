@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ, PERM_WECHAT_MANAGE
+from app.customers.wechat.schemas import MAX_BATCH_CONVERSATIONS
 from app.customers.wechat.customer_registration import RegistrationMode, register_private_contact, registration_mode
 from app.customers.wechat.ai_common import _owner, _settings, analysis_context, analysis_settings
 from app.customers.wechat.ai_usage import record_usage
@@ -38,7 +39,7 @@ class BatchSettingsUpdate(BaseModel):
     expected_registration_mode: RegistrationMode | None = None
 
 class BatchCreate(BaseModel):
-    conversation_ids: list[int] = Field(min_length=1, max_length=1000)
+    conversation_ids: list[int] = Field(min_length=1, max_length=MAX_BATCH_CONVERSATIONS)
 
 class BatchProcess(BaseModel):
     retry_failed: bool = False

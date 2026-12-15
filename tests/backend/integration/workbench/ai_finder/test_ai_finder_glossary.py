@@ -12,6 +12,47 @@ import pytest
 from app.workbench.ai_finder.schemas import FinderFilters
 
 
+def test_detail_verifies_collections_without_reparsing_or_fetching_other_items(client, headers):
+    from app.workbench.ai_finder import service
+
+    raw = {"id": 17, "propertyDetail": {"propertiesInfo": {"fps": [
+        {"title": "英雄", "countType": "ALL", "hasNum": 125, "total": 134},
+        {"title": "皮肤", "countType": "ALL", "hasNum": 900, "total": 900},
+    ]}}}
+    path = "/api/ai-finder/detail/17"
+    conditions = {
+        "matched_conditions": ["必须:全英雄"],
+        "missed_conditions": ["全皮肤", "典藏", "瑶", "貂蝉", "孙尚香"],
+        "unverified_conditions": ["排除:全部皮肤", "武则天"],
+    }
+    with patch.object(service, "parse_with_ai", side_effect=AssertionError("不能重新解析")), \
+         patch.object(service.client, "call_api", return_value={"data": raw}) as upstream:
+        response = client.post(path + "/verify", json=conditions, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["verification"] == {
+            "match_score": None, "matched_conditions": ["全皮肤"],
+            "missed_conditions": ["必须:全英雄", "典藏", "瑶", "貂蝉", "孙尚香", "排除:全部皮肤"],
+            "unverified_conditions": ["武则天"],
+        }
+        assert upstream.call_count == 1 and upstream.call_args.args[0] == "/api/account/goods/detail"
+        conditions["unverified_conditions"] = ["排除:全皮", "排除:全皮肤"]
+        resolved = client.post(path + "/verify", json=conditions, headers=headers).json()
+        # 与搜索共用 Python round，1/8 的得分为 12。
+        assert resolved["verification"]["match_score"] == 12
+        raw["propertyDetail"]["basePropertyPairs"] = [{"name": "英雄数", "value": 100}]
+        conflicting = client.post(path + "/verify", json=conditions, headers=headers).json()
+        assert conflicting["verification"]["unverified_conditions"] == ["必须:全英雄"]
+        assert conflicting["verification"]["match_score"] is None
+        plain = client.get(path, headers=headers)
+        assert plain.status_code == 200 and plain.json()["id"] == 17
+        assert "verification" not in plain.json()
+        upstream.reset_mock()
+        for invalid in ({"match_score": 99}, {"unverified_conditions": [""]},
+                        {"matched_conditions": ["x" * 1024]}, {"missed_conditions": ["x"] * 1000}):
+            assert client.post(path + "/verify", json={**conditions, **invalid}, headers=headers).status_code == 422
+        upstream.assert_not_called()
+
+
 def test_parse_and_search_use_confirmed_filters(client, headers):
     from app.workbench.ai_finder import service
 

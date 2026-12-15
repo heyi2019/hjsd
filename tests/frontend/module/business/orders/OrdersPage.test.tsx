@@ -18,7 +18,7 @@ import { stocksApi } from "@/shared/api/stocks.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse } from "@fixtures/api-responses";
+import { orderCashflowDetails, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse } from "@fixtures/api-responses";
 const installmentListFixture = vi.fn<(params?: import("@/shared/api/installments.api").InstallmentListParams) => Promise<import("@/shared/api/types/installments").Installment[]>>();
 let ui: ReturnType<typeof userEvent.setup>;
 
@@ -122,7 +122,7 @@ beforeEach(() => {
   seedOptionSets();
   seedOrderFormFields();
   setupLedgerApi();
-  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([]);
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails());
   vi.mocked(customersApi.options).mockResolvedValue([]);
   vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
   vi.mocked(orderTypesApi.list).mockResolvedValue(types);

@@ -80,6 +80,8 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   const save = page.waitForResponse((response) => response.url().includes(`/orders/${order.id}/cashflow-details/`) && response.request().method() === "PATCH");
   await rebateRow.getByRole("button", { name: "保存", exact: true }).click();
   expect((await save).status()).toBe(200);
+  const summary = page.locator(".order-finance-summary:visible");
+  await expect(summary).toContainText("132.00");
   const updatedRebates = await (await request.get(`${API_BASE}/rebates?source_order_id=${order.id}`, { headers: ADMIN })).json();
   expect(updatedRebates[0].amount).toBe("132.00");
   await page.setViewportSize({ width: 320, height: 680 });
@@ -97,6 +99,7 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   await flowCard.getByLabel("编辑金额", { exact: true }).fill("134.00");
   await flowCard.getByRole("button", { name: "保存" }).click();
   await expect(flowCard.getByText("134.00")).toBeVisible();
+  await expect(summary).toContainText("134.00");
   await page.getByRole("button", { name: "操作", exact: true }).click();
   await page.getByRole("menuitem", { name: "返点", exact: true }).click();
   const rebateCard = table.getByRole("row").filter({ hasText: "买号返点" });

@@ -16,6 +16,15 @@ it("可以继续加载较早的分析任务并保留当前任务", async () => {
   expect(wechatApi.batchList).toHaveBeenLastCalledWith({ before_id: 120 });
   expect(screen.queryByRole("button", { name: "加载更早任务" })).not.toBeInTheDocument();
 });
+it("筛选选择未完成期间不能误提交原有会话", async () => {
+  vi.clearAllMocks();
+  vi.mocked(wechatApi.batchList).mockResolvedValue({ items: [] } as never);
+  renderLight(<WechatBatchAnalysis conversationIds={[3]} enabled selectionPending />, { user: "admin" });
+  const button = screen.getByRole("button", { name: "批量分析所选会话" });
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(wechatApi.batchCreate).not.toHaveBeenCalled();
+});
 it("批量分析所选会话并显示实际处理进度", async () => {
   vi.mocked(wechatApi.batchList).mockResolvedValue({ items: [] } as never);
   vi.mocked(wechatApi.batchCreate).mockResolvedValue({ id: 9, status: "RUNNING", items: [{ conversation_id: 3, status: "PENDING", processed: 0, total: 1, cursor: 0, max_message_id: 8 }] } as never);

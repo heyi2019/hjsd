@@ -17,10 +17,12 @@ from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.business.shared.cancellation_model import apply_installment_cancellation_account_effect
-from app.domain.enums import AuditAction, InstallmentStatus
+from app.business.shared.installment_cancellation import (
+    CANCELLABLE_INSTALLMENT_STATUSES, CANCELLABLE_ORDER_STATUSES, pending_cancellation_blocks,
+)
+from app.domain.enums import AuditAction
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.installment import PendingInstallmentPayment, PendingInstallmentCancellation
 from .._shared import _merge_form_extra, configured_reason, get_installment, validate_refund_pool
 
 def cancel_installment(
@@ -43,22 +45,10 @@ def cancel_installment(
     text_reason = configured_reason(session, form_extra_scope, reason, context, "取消分期必须填写原因")
     installment = get_installment(session, installment_id, user, for_update=True)
     validate_refund_pool(session, refund_pool_id, user)
-    pending_conditions = [PendingInstallmentCancellation.installment_id == installment.id,
-                          PendingInstallmentCancellation.completed_result.is_(None), PendingInstallmentCancellation.cancelled.is_(False)]
-    if pending_cancellation_id is not None:
-        pending_conditions.append(PendingInstallmentCancellation.id != pending_cancellation_id)
-    if session.scalar(select(PendingInstallmentCancellation.id).where(*pending_conditions).limit(1)) is not None:
-        raise Conflict("请先处理待补退款资料，再终止分期")
-    if session.scalar(select(PendingInstallmentPayment.id).where(
-        PendingInstallmentPayment.installment_id == installment.id, PendingInstallmentPayment.pool_id.is_(None), PendingInstallmentPayment.cancelled.is_(False),
-    ).limit(1)) is not None:
-        raise Conflict("请先关联或取消待关联收款，再终止分期")
-    cancellable = {
-        InstallmentStatus.PENDING.value,
-        InstallmentStatus.ACTIVE.value,
-        InstallmentStatus.OVERDUE.value,
-    }
-    if installment.status not in cancellable:
+    block = pending_cancellation_blocks(session, [installment.id], completing_id=pending_cancellation_id)
+    if installment.id in block:
+        raise Conflict(block[installment.id])
+    if installment.status not in CANCELLABLE_INSTALLMENT_STATUSES:
         raise Conflict(
             f"合约 {installment.inst_no} 状态 {installment.status}，不能取消",
             code=ErrorCode.ORDER_STATUS_CONFLICT,
@@ -68,7 +58,7 @@ def cancel_installment(
     order = session.get(Order, installment.order_id)
     if order is None:
         raise NotFound("分期合约所属订单不存在", details={"order_id": installment.order_id})
-    if order.status not in {"ACTIVE", "INSTALLMENT"}:
+    if order.status not in CANCELLABLE_ORDER_STATUSES:
         raise Conflict(
             f"订单 {order.order_no} 当前状态 {order.status}，不能取消分期",
             code=ErrorCode.ORDER_STATUS_CONFLICT,

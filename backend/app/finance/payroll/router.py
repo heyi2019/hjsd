@@ -11,7 +11,7 @@ from app.core.security import PERM_PAYROLL_MANAGE, PERM_PAYROLL_PAY, PERM_PAYROL
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 
-from .reading import period_commissions
+from .reading import payroll_overview
 from .periods import payroll_period
 from .writes_projects import create_project, update_project
 from .writes import add_item, delete_item, pay, settle_nonpositive
@@ -87,10 +87,20 @@ class PayrollRowOut(BaseModel):
     payable: str
 
 
+class PayrollSummaryOut(BaseModel):
+    payable: Decimal
+    paid: Decimal
+    remaining: Decimal
+    payday: int | None
+    is_historical: bool
+    payment_due: bool
+
+
 class PayrollMonthOut(BaseModel):
     month: str
     period_start: str
     period_end: str
+    summary: PayrollSummaryOut
     items: list[PayrollRowOut]
     unidentified_pending_orders: list[dict]
 
@@ -106,7 +116,7 @@ def get_payroll_period(on: date | None = None, previous: bool = False,
 
 @router.get("/payroll/periods/{month}", response_model=PayrollMonthOut)
 def get_payroll_month(month: str, db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
-    return period_commissions(db, month)
+    return payroll_overview(db, month)
 
 
 @router.get("/payroll/settings", response_model=SettingsOut)

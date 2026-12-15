@@ -1,3 +1,4 @@
+import type { OrderCashflowDetail, OrderCashflowDetails } from "@/shared/api/orderCashflows.api";
 import type { PageResponse } from "@/shared/api/types/common";
 import type { InventoryStats } from "@/shared/api/types/accounts";
 import type { PoolBalance, PoolBalanceTotals } from "@/shared/api/types/finance";
@@ -7,6 +8,12 @@ import type { DataCenterSummary } from "@/shared/api/types/reporting";
 import type { WorkbenchSummary } from "@/shared/api/workbench.api";
 import type { Customer, CustomerDetail, CustomerSummary } from "@/shared/api/types/customers";
 import type { OptionSet, OptionSetList } from "@/shared/api/types/common";
+
+export function orderCashflowDetails(
+  items: OrderCashflowDetail[] = [], summary: Partial<OrderCashflowDetails["summary"]> = {},
+): OrderCashflowDetails {
+  return { items, summary: { count_in: 0, count_out: 0, total_in: "0.00", total_out: "0.00", ...summary } };
+}
 
 export type OrderLedgerSummary = {
   total_count: number;

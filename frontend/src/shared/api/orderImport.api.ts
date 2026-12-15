@@ -1,5 +1,6 @@
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
+import type { PageResponse } from "./types/common";
 
 export type ImportSection = "details" | "events" | "cashflows" | "rebates";
 export type ExistingOrderAction = "skip" | "update" | "inventory";
@@ -97,7 +98,8 @@ function importForm(file: File, existing: ExistingOrderAction, sections: ImportS
 }
 
 export const orderImportApi = {
-  history: () => api.get<ImportHistory[]>("/order-imports/history").then((response) => response.data),
+  history: (params: { limit: number; offset: number }) =>
+    api.get<PageResponse<ImportHistory>>("/order-imports/history", { params }).then((response) => response.data),
   revert: (id: number) => api.post<ImportHistory>(`/order-imports/history/${id}/revert`).then((response) => response.data),
   template: (sections: ImportSection[], mapping?: string) => {
     const config: CacheAwareRequestConfig = {

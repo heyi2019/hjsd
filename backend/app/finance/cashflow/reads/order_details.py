@@ -6,7 +6,9 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
+from app.core.money import ZERO, to_money
 from app.core.security import CurrentUser
+from app.domain.enums import Direction
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.order_access import get_order
@@ -14,6 +16,18 @@ from app.shared.order_amounts import business_cashflow_filter
 from app.shared.rebate_links import rebate_timestamps
 from app.shared.operator_display import OperatorDisplay
 from .order_editable import editable_rows_for_order
+
+
+def detail_summary(items: list[dict]) -> dict:
+    """对同一次读取中通过业务范围和账户权限过滤的明细计数、求和。"""
+    counts = {Direction.IN.value: 0, Direction.OUT.value: 0}
+    totals = dict.fromkeys(counts, ZERO)
+    for row in items:
+        direction = row["direction"]
+        counts[direction] += 1
+        totals[direction] += to_money(row["amount"])
+    return {"count_in": counts[Direction.IN.value], "count_out": counts[Direction.OUT.value],
+            "total_in": totals[Direction.IN.value], "total_out": totals[Direction.OUT.value]}
 
 
 def detail_outputs(session: Session, rows: list[tuple[Cashflow, RebateRecord | None]]) -> list[dict]:

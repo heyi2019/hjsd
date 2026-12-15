@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/render";
 import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
-import { inventoryLedgerResponse } from "@fixtures/api-responses";
+import { orderCashflowDetails, inventoryLedgerResponse } from "@fixtures/api-responses";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
 import { useInventoryActions } from "@/business/inventory/InventoryPanel/useInventoryActions";
@@ -43,7 +43,7 @@ let ui: ReturnType<typeof userEvent.setup>;
 
 beforeEach(() => {
   ui = setupInventoryWrite();
-  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "100.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }]);
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "100.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }], { count_out: 1, total_out: "100.00" }));
 });
 
 describe("InventoryPanel：写入与长路径", () => {

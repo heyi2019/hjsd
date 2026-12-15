@@ -1,8 +1,34 @@
-"""工资金额、应发与负数结转口径。"""
+"""工资金额、负数结转与期次发薪提醒。"""
+from calendar import monthrange
 from dataclasses import dataclass
+from datetime import date, timedelta
 from decimal import Decimal
 
-from app.core.money import to_money
+from app.core.money import ZERO, to_money
+
+PAYROLL_START_DATE = date(2026, 10, 16)
+
+
+def _first_payday_after(period_end: date, payday: int) -> date:
+    """期末当天仍属本期。短月顺延到下月时，重新使用配置的原始日号。"""
+    last_day = monthrange(period_end.year, period_end.month)[1]
+    candidate = period_end.replace(day=min(payday, last_day))
+    if candidate > period_end:
+        return candidate
+    next_month = period_end.replace(day=last_day) + timedelta(days=1)
+    return next_month.replace(day=min(payday, monthrange(next_month.year, next_month.month)[1]))
+
+
+def payroll_summary(items: list[dict], period_end: date, *, payday: int | None, today: date) -> dict:
+    """仅汇总真实工资行，历史期次按包含在期次内的最后一天判断。"""
+    totals = {field: sum((to_money(row[field]) for row in items), ZERO)
+              for field in ("payable", "paid", "remaining")}
+    due = (
+        payday is not None
+        and today >= _first_payday_after(period_end, payday)
+        and any(row["status"] not in {"PAID", "SETTLED"} for row in items)
+    )
+    return {**totals, "payday": payday, "is_historical": period_end < PAYROLL_START_DATE, "payment_due": due}
 
 
 @dataclass(frozen=True)

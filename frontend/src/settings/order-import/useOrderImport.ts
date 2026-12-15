@@ -1,10 +1,11 @@
 import axios from "axios";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
-import { orderImportApi, type EditKey, type ExistingOrderAction, type ImportEdits, type ImportHistory, type ImportPreview, type ImportResult, type ImportSection } from "../../shared/api/orderImport.api";
+import { orderImportApi, type EditKey, type ExistingOrderAction, type ImportEdits, type ImportPreview, type ImportResult, type ImportSection } from "../../shared/api/orderImport.api";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
+import { useOrderImportHistory } from "./useOrderImportHistory";
 
 function importError(error: unknown): { message: string; preview?: ImportPreview } {
   const detail = axios.isAxiosError(error) ? error.response?.data?.details : undefined;
@@ -24,7 +25,7 @@ export interface OrderImportPreset {
 
 const emptyMapping = { aliases: {}, defaults: {} };
 
-export function useOrderImport(loadHistory = true) {
+export function useOrderImport(loadHistory = true, defaultHistorySize = 10) {
   const [mapping, setMapping] = useState<OrderImportPreset["mapping"]>(emptyMapping);
   const rules = Object.keys(mapping.aliases).length || Object.keys(mapping.defaults).length
     ? JSON.stringify(mapping) : undefined;
@@ -38,10 +39,7 @@ export function useOrderImport(loadHistory = true) {
   const [previewing, setPreviewing] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [history, setHistory] = useState<ImportHistory[]>([]);
-  const [historyError, setHistoryError] = useState("");
-  const [historyUnavailable, setHistoryUnavailable] = useState(false);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const { setHistoryError, refreshHistory, ...historyState } = useOrderImportHistory(loadHistory, defaultHistorySize);
   const [revertingId, setRevertingId] = useState<number | null>(null);
   const edits = useRef<ImportEdits>({});
   const busy = useRef(false);
@@ -49,33 +47,8 @@ export function useOrderImport(loadHistory = true) {
   const downloadRequest = useLatestRequest();
   const downloadingRef = useRef(false);
   const request = useLatestRequest();
-  const historyRequest = useLatestRequest();
   const mounted = useMountedRef();
   const selected = mode === "details" ? sections : [];
-
-  const refreshHistory = useCallback(async () => {
-    if (!mounted.current) return;
-    const token = historyRequest.start();
-    setHistoryLoading(true);
-    try {
-      const data = await orderImportApi.history();
-      if (historyRequest.isCurrent(token)) {
-        if (!Array.isArray(data)) throw new Error("导入记录数据不完整，请重新加载");
-        setHistory(data);
-        setHistoryError("");
-        setHistoryUnavailable(false);
-      }
-    } catch (cause) {
-      if (historyRequest.isCurrent(token)) {
-        setHistory([]);
-        setHistoryUnavailable(true);
-        setHistoryError(importError(cause).message);
-      }
-    } finally {
-      if (historyRequest.isCurrent(token)) setHistoryLoading(false);
-    }
-  }, [historyRequest, mounted]);
-  useEffect(() => { if (loadHistory) void refreshHistory(); }, [refreshHistory, loadHistory]);
 
   async function revert(id: number) {
     if (busy.current) return;
@@ -164,7 +137,7 @@ export function useOrderImport(loadHistory = true) {
       if (!mounted.current) return;
       setResult(data);
       setPreview(null);
-      await refreshHistory();
+      await refreshHistory(true);
     } catch (cause) {
       if (!mounted.current) return;
       const failure = importError(cause);
@@ -224,7 +197,7 @@ export function useOrderImport(loadHistory = true) {
 
   return {
     mapping, applyPreset, file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
-    history, historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
+    ...historyState, refreshHistory, revertingId, blocked,
     changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
   };
 }

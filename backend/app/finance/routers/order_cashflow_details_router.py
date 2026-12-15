@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import PERM_FINANCE_READ, PERM_ORDER_EVENT_POST, CurrentUser
 from app.settings.auth.session import require_permissions
-from app.finance.cashflow_schemas import OrderCashflowDetailOut, OrderCashflowDetailUpdate
+from app.finance.cashflow.reads.order_details import detail_summary, list_details
+from app.finance.cashflow_schemas import OrderCashflowDetailOut, OrderCashflowDetailsOut, OrderCashflowDetailUpdate
 from app.core.actor import actor_name as _actor
 
 router = APIRouter(tags=["资金流水"])
@@ -14,10 +15,11 @@ read_order_cashflow_detail = require_permissions(PERM_FINANCE_READ)
 edit_order_cashflow_detail = require_permissions(PERM_FINANCE_READ, PERM_ORDER_EVENT_POST)
 
 
-@router.get("/orders/{order_id}/cashflow-details", response_model=list[OrderCashflowDetailOut])
-def order_cashflow_details(order_id: int, scope: Literal["all", "manual"], db: Session = Depends(get_db), user: CurrentUser = read_order_cashflow_detail):
-    from app.finance.cashflow.reads.order_details import list_details
-    return list_details(db, order_id, user, scope=scope)
+@router.get("/orders/{order_id}/cashflow-details", response_model=OrderCashflowDetailsOut | list[OrderCashflowDetailOut])
+def order_cashflow_details(order_id: int, scope: Literal["all", "manual"], include_summary: bool = False,
+                           db: Session = Depends(get_db), user: CurrentUser = read_order_cashflow_detail):
+    items = list_details(db, order_id, user, scope=scope)
+    return {"items": items, "summary": detail_summary(items)} if include_summary else items
 
 
 @router.patch("/orders/{order_id}/cashflow-details/{cashflow_id}", response_model=OrderCashflowDetailOut)

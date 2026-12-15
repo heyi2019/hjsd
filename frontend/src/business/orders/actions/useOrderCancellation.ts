@@ -7,14 +7,12 @@ import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
 import { poolsApi } from "../../../shared/api/pools.api";
 import type { Pool } from "../../../shared/api/types/finance";
-import type { Installment } from "../../../shared/api/types/installments";
 import type { Order } from "../../../shared/api/types/orders";
 import { currentDevUser, currentUser, normalizeError } from "../../../shared/api/client";
 import { money, today } from "../../../shared/lib/format";
-import { compareMoney } from "../../../shared/lib/money";
+import { compareMoney, isMoneyString } from "../../../shared/lib/money";
 import { cancelRefundSuccess } from "../../../shared/lib/cancellationCopy";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
-import { assertPageResponse } from "../../../shared/lib/pageResponse";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
@@ -35,7 +33,7 @@ export function useOrderCancellation(params: {
   const { selectedOrder, setSelectedOrder, load, refreshCachedLedgerDetail, actionRequest } = params;
   const currentOperator = currentDevUser();
   const [cancelOrderTarget, setCancelOrderTarget] = useState<Order | null>(null);
-  const [cancelInstallmentTarget, setCancelInstallmentTarget] = useState<Installment | null>(null);
+  const [cancelInstallmentTarget, setCancelInstallmentTarget] = useState<NonNullable<Order["installment_cancel_target"]> | null>(null);
   const [cancelScope, setCancelScope] = useState<CancelFormScope>("ORDERCANC");
   const cancelWrite = useAsyncAction();
   const [cancelError, setCancelError] = useState<{ message: string; code?: string } | null>(null);
@@ -69,27 +67,18 @@ export function useOrderCancellation(params: {
     try {
       const order = sourceOrder ? await ordersApi.get(sourceOrder.id) : selectedOrder;
       if (!order || !actionRequest.isCurrent(request)) return;
-      const installmentStatus = order.installment?.status ?? order.installment_status;
-      const hasActiveInstallment = Boolean(installmentStatus && installmentStatus !== "CANCELLED");
-      if (hasActiveInstallment) {
-        let target: Installment | undefined;
-        let offset = 0;
-        do {
-          const page = await installmentsApi.page({ order_id: order.id, limit: 500, offset, sort_desc: false });
-          if (!actionRequest.isCurrent(request)) return;
-          assertPageResponse(page, "分期合约读取不完整，请重试");
-          target = page.items.find((item) => !["CANCELLED", "DELIVERED"].includes(item.status));
-          offset += page.items.length;
-          if (target || offset >= page.total) break;
-          if (page.items.length === 0) {
-            appMessage.error("分期合约读取不完整，请重试");
-            return;
-          }
-        } while (true);
-        if (!target) {
-          appMessage.error("未找到可取消的分期合约");
-          return;
-        }
+      if (order.installment_cancel_block_reason) {
+        appMessage.error(order.installment_cancel_block_reason);
+        return;
+      }
+      const target = order.installment_cancel_target;
+      if ((target === undefined && (order.installment || order.installment_status))
+        || (target != null && (target.order_id !== order.id || !Number.isSafeInteger(target.id) || target.id < 1
+          || !target.inst_no || !isMoneyString(target.paid_amount)))) {
+        appMessage.error("分期合约读取不完整，请重试");
+        return;
+      }
+      if (target) {
         cancelForm.resetFields();
         cancelForm.setFieldsValue({ cancelled_on: today() });
         setCancelInstallmentTarget(target);

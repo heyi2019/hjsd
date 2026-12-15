@@ -22,7 +22,7 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { rebatesApi } from "@/shared/api/rebates.api";
 import { stocksApi } from "@/shared/api/stocks.api";
 import { allFormFields } from "@fixtures/orderFormFieldsSeed";
-import { inventoryLedgerResponse } from "@fixtures/api-responses";
+import { orderCashflowDetails, inventoryLedgerResponse } from "@fixtures/api-responses";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/orderCashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -50,7 +50,7 @@ let ui: ReturnType<typeof userEvent.setup>;
 
 beforeEach(() => {
   ui = setupInventoryWrite();
-  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "100.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }]);
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "100.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }], { count_out: 1, total_out: "100.00" }));
 });
 
 describe("InventoryPanel：写入与长路径", () => {
@@ -256,7 +256,7 @@ describe("InventoryPanel：写入与长路径", () => {
     fireEvent.click(row.querySelector(".ant-table-row-expand-icon") as Element);
     await screen.findByText("千寻");
     vi.mocked(ordersApi.executionDetail).mockResolvedValue(detail("250.00", "盼之"));
-    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "250.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }]);
+    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([{ id: 1, flow_no: "CF0001", kind: "MANUAL", rebate_id: null, note: "手续费", direction: "OUT", amount: "250.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "admin" }], { count_out: 1, total_out: "250.00" }));
 
     if (action === "下架") {
       await ui.click(within(row).getByRole("button", { name: "运营" }));

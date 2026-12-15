@@ -8,9 +8,10 @@ from app.business.installments._shared import configured_reason, get_installment
 from app.business.installments.operation_schema import CancelIn
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import CurrentUser
-from app.domain.enums import AuditAction, InstallmentStatus
+from app.business.shared.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES, pending_cancellation_blocks
+from app.domain.enums import AuditAction
 from app.domain.trade_models.form_config import OrderFormField
-from app.domain.trade_models.installment import PendingInstallmentCancellation, PendingInstallmentPayment
+from app.domain.trade_models.installment import PendingInstallmentCancellation
 from app.shared.audit import record_audit
 from app.shared.form_field_rules import validate_form_extra
 from app.shared.form_field_value import field_is_required
@@ -37,12 +38,11 @@ def needs_pending_cancellation(session: Session, scope: str, payload: CancelIn) 
 
 def create_pending_cancellation(session: Session, installment_id: int, scope: str, payload: CancelIn, *, actor: str, user: CurrentUser) -> PendingInstallmentCancellation:
     installment = get_installment(session, installment_id, user, for_update=True)
-    if installment.status not in {InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value, InstallmentStatus.OVERDUE.value}:
+    if installment.status not in CANCELLABLE_INSTALLMENT_STATUSES:
         raise Conflict("当前合约状态不能取消")
-    if session.scalar(select(PendingInstallmentCancellation.id).where(PendingInstallmentCancellation.installment_id == installment_id, PendingInstallmentCancellation.completed_result.is_(None), PendingInstallmentCancellation.cancelled.is_(False))):
-        raise Conflict("请先处理已有的待补退款资料")
-    if session.scalar(select(PendingInstallmentPayment.id).where(PendingInstallmentPayment.installment_id == installment_id, PendingInstallmentPayment.pool_id.is_(None), PendingInstallmentPayment.cancelled.is_(False))):
-        raise Conflict("请先关联或取消待关联收款，再终止分期")
+    block = pending_cancellation_blocks(session, [installment_id])
+    if installment_id in block:
+        raise Conflict(block[installment_id])
     context = {**(payload.form_extra or {}), **payload.model_dump(exclude={"form_extra"})}
     configured_reason(session, scope, payload.reason, context, "取消分期必须填写原因")
     validate_form_extra(session, order_type_code=scope, values=payload.form_extra, context=context)

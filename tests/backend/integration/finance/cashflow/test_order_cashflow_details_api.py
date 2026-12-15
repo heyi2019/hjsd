@@ -71,11 +71,12 @@ def test_all_cashflow_details_reads_order_flows_once(seeded_client, seeded_db, h
             statements.append(sql)
     event.listen(seeded_db.bind, "before_cursor_execute", track)
     try:
-        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers)
+        response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all&include_summary=true", headers=headers)
     finally:
         event.remove(seeded_db.bind, "before_cursor_execute", track)
     assert response.status_code == 200, response.text
-    assert any(row["flow_no"] == flow.flow_no for row in response.json())
+    assert any(row["flow_no"] == flow.flow_no for row in response.json()["items"])
+    assert response.json()["summary"] == {"count_in": 0, "total_in": "0.00", "count_out": 2, "total_out": "525.00"}
     assert len(statements) == 1
 
 
@@ -385,6 +386,10 @@ def test_order_cashflow_scopes_honor_order_and_pool_permissions(seeded_client, s
         numbers = {row["flow_no"] for row in response.json()}
         assert visible.flow_no in numbers
         assert hidden.flow_no not in numbers
+        result = seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope={scope}&include_summary=true").json()
+        assert result["items"] == response.json()
+        assert result["summary"]["count_in"] == 1 and result["summary"]["total_in"] == "5.00"
+        assert result["summary"]["total_out"] == ("500.00" if scope == "all" else "0.00")
         assert seeded_client.get(f"/api/orders/{other_order_id}/cashflow-details?scope={scope}").status_code == 404
     finally:
         seeded_client.app.dependency_overrides.pop(get_current_user, None)

@@ -249,15 +249,18 @@ test("真实微信会话展示原文并将交易群关联多个客户", async ({
   const conversation = await imported.json();
 
   await page.goto("/#/workbench");
-  const card = page.getByRole("button", { name: "AI获客分析" });
-  const toolGroup = page.getByRole("region", { name: "工具" });
-  const cardBox = await card.boundingBox();
-  const groupBox = await toolGroup.boundingBox();
-  expect(cardBox).not.toBeNull(); expect(groupBox).not.toBeNull();
-  expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(groupBox!.y + groupBox!.height);
+  const toolGroup = page.getByRole("group", { name: "快捷操作" });
+  const card = toolGroup.getByRole("button", { name: "AI获客分析" });
+  await expect(card).toBeVisible();
+  await expect.poll(() => card.evaluate((button) => {
+    const bounds = button.closest('[role="group"]')?.getBoundingClientRect();
+    const rect = button.getBoundingClientRect();
+    return bounds && rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+  })).toBe(true);
   await card.click();
   await expect(page).toHaveURL(/#\/workbench\/acquisition/);
   await expect(page.getByRole("region", { name: "AI获客分析" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "选中筛选结果" })).toBeEnabled();
   const row = page.getByRole("row").filter({ hasText: "微信联测交易群" });
   await expect(row).toContainText("待关联");
   await row.getByRole("button", { name: "查看聊天" }).click();
@@ -476,17 +479,26 @@ test("真实私信会话可查看并关联客户", async ({ page, request }) => 
 test("只有微信查看权限时工具区单卡完整显示并可进入", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("hj.dev-user", "viewer"));
   await page.goto("/#/workbench");
+  const desktop = page.getByRole("group", { name: "快捷操作" });
+  await expect(desktop.getByRole("button", { name: "AI获客分析" })).toBeVisible();
+  await expect(desktop.getByRole("button", { name: "AI 找号" })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
   const tools = page.getByRole("region", { name: "工具" });
   const card = tools.getByRole("button", { name: "AI获客分析" });
   await expect(card).toBeVisible();
   await expect(tools.getByRole("button", { name: "AI 找号" })).toHaveCount(0);
-  const cardBox = await card.boundingBox();
-  const groupBox = await tools.boundingBox();
-  expect(cardBox).not.toBeNull(); expect(groupBox).not.toBeNull();
-  expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(groupBox!.y + groupBox!.height);
+  // H5 工具分组为 display: contents，需在同一动画帧内核对卡片与实际网格边界。
+  await expect.poll(() => card.evaluate((button) => {
+    const bounds = button.closest(".ui-entry-row")?.getBoundingClientRect();
+    const rect = button.getBoundingClientRect();
+    return bounds && rect.left >= bounds.left && rect.right <= bounds.right
+      && rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+  })).toBe(true);
   await card.click();
   await expect(page).toHaveURL(/#\/workbench\/acquisition/);
   await expect(page.getByRole("region", { name: "AI获客分析" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "选中筛选结果" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "批量分析所选会话" })).toHaveCount(0);
 });
 
 test("真实接口按业务类型和合作意向筛选，待确认与未分析分开呈现", async ({ page, request }) => {
@@ -592,10 +604,11 @@ test("聊天关键词和最近沟通日期组合筛选并用于批量选择", as
   await expect(row("沟通筛选关键词不同")).toHaveCount(0);
   const selection = page.waitForRequest((outgoing) => {
     const url = new URL(outgoing.url());
-    return url.pathname.endsWith("/wechat/conversations") && url.searchParams.get("limit") === "500";
+    return url.pathname.endsWith("/wechat/conversations/manageable-ids");
   });
   await page.getByRole("button", { name: "选中筛选结果" }).click();
   const query = new URL((await selection).url()).searchParams;
+  expect(query.has("limit") || query.has("offset")).toBe(false);
   expect(query.get("keyword")).toBe("沟通筛选");
   expect(query.get("message_keyword")).toBe("采购%渠道");
   expect(query.get("last_message_from")).toBe(String(Date.parse("2025-01-08T00:00:00+08:00") / 1000));
@@ -616,6 +629,13 @@ test("聊天关键词和最近沟通日期组合筛选并用于批量选择", as
   await expect(row("沟通筛选无消息")).toBeVisible();
   await page.getByRole("button", { name: "选中筛选结果" }).click();
   await expect(page.getByText("已选 4 个可维护会话")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "清空选择" }).click();
+  await expect(page.getByRole("button", { name: "批量分析所选会话" })).toBeDisabled();
+  await page.getByRole("button", { name: "选中筛选结果" }).click();
+  await expect(page.getByText("已选 4 个可维护会话")).toBeVisible();
+  await page.getByRole("checkbox", { name: "选择会话 沟通筛选命中" }).uncheck();
+  await expect(page.getByText("已选 3 个可维护会话")).toBeVisible();
 });
 
 test("获客规则可保存并用于筛选，停用和改名不改写历史分类", async ({ page, request }) => {

@@ -7,7 +7,7 @@ import { Alert, Form, Input, InputNumber, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { payrollApi, type PayrollProject, type PayrollRow } from "../../shared/api/payroll.api";
+import { payrollApi, type PayrollMonth, type PayrollProject, type PayrollRow } from "../../shared/api/payroll.api";
 import type { Pool, PoolBalance } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
@@ -15,7 +15,7 @@ import { EmployeeSelectControl } from "../../shared/forms/ResponsibleEmployeeSel
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { compareMoney, hundredths, sumMoney } from "../../shared/lib/money";
+import { compareMoney, hundredths } from "../../shared/lib/money";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { StatRow, StatusTag, DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
@@ -28,9 +28,6 @@ type Values = { user_id: number; project_id: number; amount: string; note?: stri
   pool_id: number; occurred_on: Dayjs;
   name: string; kind: string; payday: number };
 const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAID: "待发放", PARTIAL: "部分发放", PAID: "已发放", SETTLED: "无需发放" };
-function total(rows: PayrollRow[], key: "payable" | "paid" | "remaining"): string {
-  return sumMoney(rows.map((row) => row[key]));
-}
 
 function PayrollDetailGroup({ title, mobile, children }: { title: string; mobile: boolean; children: ReactNode[] }) {
   const heading = <Typography.Title level={3} className="ui-section-heading">{title}</Typography.Title>;
@@ -47,12 +44,13 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const [periodEnd, setPeriodEnd] = useState("");
   const [periodChanging, setPeriodChanging] = useState(false);
   const periodChangingRef = useRef(false);
-  const lastPeriodSelection = useRef<{ on: string; previous: boolean } | null>(null);
+  const lastPeriodSelection = useRef<{ on?: string; previous: boolean } | null>(null);
   const [periodLookupFailed, setPeriodLookupFailed] = useState(false);
-  const [rows, setRows] = useState<PayrollRow[]>([]);
-  const [unknownOrders, setUnknownOrders] = useState<{ order_id: number; order_no?: string; reason: string }[]>([]);
+  const [salary, setSalary] = useState<PayrollMonth | null>(null);
+  const summary = salary?.summary;
+  const payday = summary?.payday;
+  const unknownOrders = salary?.unidentified_pending_orders ?? [];
   const [projects, setProjects] = useState<PayrollProject[]>([]);
-  const [payday, setPayday] = useState<number | null>(null);
   const [error, setError] = useState<NormalizedError | null>(null);
   const salaryNeedsReload = useRef(false);
   const [loading, setLoading] = useState(false);
@@ -69,6 +67,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const actionSession = useRequestSession(`${month}:${action ?? "page"}:${target?.user_id ?? ""}`);
   const { employees, activeEmployees, error: employeeError, loading: employeesLoading, settled: employeesSettled, reloadFresh } = useEmployeeOptions();
   const displayRows = useMemo<PayrollDisplayRow[]>(() => {
+    const rows = salary?.items ?? [];
     if (!month || error) return rows;
     const present = new Set(rows.map(row => row.user_id));
     return [...rows, ...activeEmployees.filter(employee => !present.has(employee.id)).map(employee => ({
@@ -77,7 +76,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       payable: "0.00", next_carry: "0.00", paid: "0.00", remaining: "0.00", status: "DRAFT" as const,
       locked_at: null, pending_orders: [], items: [], orders: [], payments: [], placeholder: true,
     }))];
-  }, [month, error, rows, activeEmployees]);
+  }, [month, error, salary, activeEmployees]);
 
   const reload = useCallback(async () => {
     if (!month) return;
@@ -87,22 +86,19 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     setError(null);
     setPeriodLookupFailed(false);
     try {
-      const [salary, projectList, settings] = await Promise.all([payrollApi.month(month), payrollApi.projects(), payrollApi.settings()]);
+      const [salary, projectList] = await Promise.all([payrollApi.month(month), payrollApi.projects()]);
       if (!request.isCurrent(token)) return;
-      validatePayrollResources(salary, projectList, settings);
+      validatePayrollResources(salary, projectList);
       if (salary.month !== month || salary.period_start !== month || salary.period_end !== periodEnd) {
         throw new Error("工资数据与所选期次不一致，请重新加载");
       }
       salaryNeedsReload.current = false;
-      setRows(salary.items);
-      setUnknownOrders(salary.unidentified_pending_orders);
+      setSalary(salary);
       setProjects(projectList);
-      setPayday(settings.payday);
     } catch (err) {
       if (request.isCurrent(token)) {
         request.onFailure(token, err, reload);
-        setRows([]);
-        setUnknownOrders([]);
+        setSalary(null);
         setError(normalizeError(err));
       }
     } finally {
@@ -112,7 +108,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const reloadRef = useRef(reload);
   useLayoutEffect(() => { reloadRef.current = reload; }, [reload]);
   useEffect(() => { void reload(); return () => request.invalidate(); }, [reload, request]);
-  const selectPeriod = useCallback(async (on: string, previous = false) => {
+  const selectPeriod = useCallback(async (on?: string, previous = false) => {
     // 切换期次时撤销旧工资补读，同一期尚未读完则在期次确认后重查。
     request.invalidate();
     setLoading(false);
@@ -126,8 +122,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       if (monthRef.current !== selected.start) {
         request.invalidate();
         salaryNeedsReload.current = false;
-        setRows([]);
-        setUnknownOrders([]);
+        setSalary(null);
         setLoading(true);
         monthRef.current = selected.start;
       } else if (salaryNeedsReload.current) {
@@ -150,7 +145,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       }
     }
   }, [periodRequest, request]);
-  useEffect(() => { void selectPeriod(dayjs().format("YYYY-MM-DD"), true); return () => periodRequest.invalidate(); }, [periodRequest, selectPeriod]);
+  useEffect(() => { void selectPeriod(undefined, true); return () => periodRequest.invalidate(); }, [periodRequest, selectPeriod]);
 
   function open(next: Action, row: PayrollRow | null = null) {
     if (periodChangingRef.current || loading || error || write.isPending() || (next === "payment" && !fundsReady)) return false;
@@ -199,7 +194,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     if (action === "settings") return execute(() => payrollApi.saveSettings(values.payday));
   }
   const poolName = (id: number) => pools.find(pool => pool.id === id)?.name ?? `账户 ${id}`;
-  const isHistorical = Boolean(periodEnd && periodEnd <= "2026-10-15");
+  const isHistorical = summary?.is_historical;
   const paymentAmount = hundredths(enteredAmount ?? "");
   const available = selectedPool && balances[selectedPool] ? hundredths(balances[selectedPool].available) : null;
   const actionsBlocked = periodChanging || loading || Boolean(error) || write.pending;
@@ -238,33 +233,39 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const employeeNotice = <ErrorBanner error={employeeError ? { ...employeeError, message: "员工名单加载失败" } : null}
     onRetry={() => void reloadFresh().catch(() => undefined)} retrying={employeesLoading} />;
   return <section className="payroll-panel">
-    <h2 className={mobile ? "ui-page-header__title payroll-panel__title" : "ui-card-heading payroll-panel__title"} aria-label="工资发放">工资发放<HelpHint label="工资发放">{payday ? `每月 ${payday} 日发放上期工资；当月没有该日期时按月末提醒。` : "尚未设置发薪日。"} 按系统业务期次核算；发放金额填写员工实得金额，系统不会自动转账。</HelpHint></h2>
+    <h2 className={mobile ? "ui-page-header__title payroll-panel__title" : "ui-card-heading payroll-panel__title"} aria-label="工资发放">
+      工资发放<HelpHint label="工资发放">
+        {payday === null && "尚未设置发薪日。"}
+        {payday && `每月 ${payday} 日发薪，当月没有这一天时按月末计算。每期结束后的首个发薪日起提醒，直至该期结清。`}
+        工资按系统业务期次核算。请填写员工实得金额，系统不会自动转账。
+      </HelpHint>
+    </h2>
     <Space wrap className="ui-filter-bar payroll-toolbar">
       <DateField value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
       <span className="payroll-period">{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
       <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
       <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
-      <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod(dayjs().format("YYYY-MM-DD"))}>本期</PermissionButton>
+      <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod()}>本期</PermissionButton>
       <PermissionButton className="payroll-register" type={mobile ? "default" : "primary"} permission="payroll.manage" disabled={!month || actionsBlocked} onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
       <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
       <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
     </Space>
-    {!payday && <Typography.Paragraph type="secondary">尚未设置发薪日。</Typography.Paragraph>}
+    {payday === null && <Typography.Paragraph type="secondary">尚未设置发薪日。</Typography.Paragraph>}
     {isHistorical && <Typography.Paragraph type="secondary">历史期次手工登记工资，发放后才生成资金流水。</Typography.Paragraph>}
-    {payday && periodEnd && dayjs(periodEnd).isBefore(dayjs(), "day") && dayjs().date() >= Math.min(payday, dayjs().daysInMonth()) && rows.some(row => row.status !== "PAID" && row.status !== "SETTLED") ? <Alert type="info" showIcon message="已到发薪日，请核对上期工资并登记发放。" /> : null}
+    {summary?.payment_due ? <Alert type="info" showIcon message="所选期次已到发薪日，请核对工资并登记发放或确认结算。" /> : null}
     {error && <Alert type="error" showIcon message={error.message} action={<PermissionButton permission="payroll.read" onClick={() => {
       const selection = lastPeriodSelection.current;
-      void (periodLookupFailed && selection ? selectPeriod(selection.on, selection.previous) : month ? reload() : selectPeriod(dayjs().format("YYYY-MM-DD"), true));
+      void (periodLookupFailed && selection ? selectPeriod(selection.on, selection.previous) : month ? reload() : selectPeriod(undefined, true));
     }}>重试</PermissionButton>} />}
     {!choosingEmployee && employeeNotice}
     {!action && <InlineError error={write.error} />}
     {unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={<details><summary>查看 {unknownOrders.length} 笔待处理订单</summary><Space wrap>{unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}</Space></details>} />}
-    {!loading && !error && !mobile && <StatRow illustrations={[["wallet", "blue"], ["coins", "green"], ["clock", "orange"]]} items={[
-      { label: "应发", amount: total(rows, "payable") },
-      { label: "已发", amount: total(rows, "paid") },
-      { label: "待发", amount: total(rows, "remaining") },
+    {summary && !loading && !error && !mobile && <StatRow illustrations={[["wallet", "blue"], ["coins", "green"], ["clock", "orange"]]} items={[
+      { label: "应发", amount: summary.payable },
+      { label: "已发", amount: summary.paid },
+      { label: "待发", amount: summary.remaining },
     ]} />}
-    {!loading && !error && mobile && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={total(rows, "payable")} /></span><span>已发 <MoneyText value={total(rows, "paid")} /></span><span>待发 <MoneyText value={total(rows, "remaining")} /></span></Space>}
+    {summary && !loading && !error && mobile && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={summary.payable} /></span><span>已发 <MoneyText value={summary.paid} /></span><span>待发 <MoneyText value={summary.remaining} /></span></Space>}
     <DataTable<PayrollDisplayRow> key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(showActions ? columns : columns.filter(column => column.key !== "actions"))}
       emptyText={!mobile && error ? "工资数据不可用，请点击重试" : undefined}
       page={1} pageSize={listView?.page_size ?? 20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}

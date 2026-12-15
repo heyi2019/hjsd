@@ -12,14 +12,18 @@ export type PayrollRow = {
   orders: { order_id: number; order_no: string; amount: string; rule: string }[];
   payments: PayrollPayment[];
 };
+export type PayrollMonth = {
+  month: string; period_start: string; period_end: string;
+  summary: { payable: string; paid: string; remaining: string; payday: number | null; is_historical: boolean; payment_due: boolean };
+  items: PayrollRow[]; unidentified_pending_orders: PayrollIssue[];
+};
 export type PayrollProject = { id: number; name: string; kind: "BONUS" | "DEDUCTION"; active: boolean };
 const fresh = { bypassCache: true } as CacheAwareRequestConfig;
 
 export const payrollApi = {
-  period: (on: string, previous = false) => api.get<{ start: string; end: string }>("/payroll/period", { ...fresh, params: { on, previous } }).then(r => r.data),
-  month: (month: string) => api.get<{ month: string; period_start: string; period_end: string; items: PayrollRow[]; unidentified_pending_orders: PayrollIssue[] }>(`/payroll/periods/${month}`, fresh).then(r => r.data),
+  period: (on?: string, previous = false) => api.get<{ start: string; end: string }>("/payroll/period", { ...fresh, params: { on, previous } }).then(r => r.data),
+  month: (month: string) => api.get<PayrollMonth>(`/payroll/periods/${month}`, fresh).then(r => r.data),
   projects: () => api.get<PayrollProject[]>("/payroll/projects", fresh).then(r => r.data),
-  settings: () => api.get<{ payday: number | null }>("/payroll/settings", fresh).then(r => r.data),
   saveSettings: (payday: number) => api.put("/payroll/settings", { payday }),
   createProject: (name: string, kind: string) => api.post("/payroll/projects", { name, kind }),
   updateProject: (id: number, name: string, active: boolean) => api.patch(`/payroll/projects/${id}`, { name, active }),

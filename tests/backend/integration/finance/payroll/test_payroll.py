@@ -152,6 +152,7 @@ def test_historical_period_salary_is_manual_and_posts_account_expense(seeded_cli
     assert item.status_code == 201, item.text
     assert seeded_db.scalar(select(func.count(Cashflow.id))) == before
     view = seeded_client.get("/api/payroll/periods/2026-09-16", headers=headers).json()
+    assert view["summary"]["is_historical"] is True
     employee = next(row for row in view["items"] if row["user_id"] == 1)
     assert Decimal(employee["profit"]) == 0 and Decimal(employee["payable"]) == 100
     paid = seeded_client.post("/api/payroll/periods/2026-09-16/employees/1/payments",
@@ -282,6 +283,11 @@ def test_payday_configuration_survives_reload(seeded_client, headers):
     assert result.status_code == 200, result.text
     loaded = seeded_client.get("/api/payroll/settings", headers=headers)
     assert loaded.json()["payday"] == 10
+    period = seeded_client.get("/api/payroll/periods/2026-10-16", headers=headers).json()
+    assert period["summary"] == {
+        "payable": "0.00", "paid": "0.00", "remaining": "0.00",
+        "payday": 10, "is_historical": False, "payment_due": False,
+    }
     invalid = seeded_client.put("/api/payroll/settings", headers=headers, json={"payday": 32})
     assert invalid.status_code == 422
 
@@ -445,7 +451,15 @@ def test_salary_may_be_paid_in_parts_from_different_accounts(seeded_client, seed
     assert employee["status"] == "PAID" and Decimal(employee["paid"]) == Decimal("100.00")
 
 
-def test_remaining_locked_salary_can_be_paid_after_next_period_is_settled(seeded_client, headers):
+def test_remaining_locked_salary_can_be_paid_after_next_period_is_settled(seeded_client, headers, monkeypatch):
+    from app.finance.payroll import reading
+
+    class FirstOfDecember(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 1)
+
+    monkeypatch.setattr(reading, "date", FirstOfDecember)
     project = seeded_client.post("/api/payroll/projects", headers=headers,
                                  json={"name": "奖金", "kind": "BONUS"}).json()
     for period, amount in [("2026-10-16", "100"), ("2026-11-16", "50")]:
@@ -458,6 +472,15 @@ def test_remaining_locked_salary_can_be_paid_after_next_period_is_settled(seeded
                                   headers={**headers, "Idempotency-Key": key},
                                   json={"pool_id": 1, "occurred_on": "2026-12-01", "amount": amount})
     assert pay("2026-10-16", "40", "old-part").status_code == 201
+    partial = seeded_client.get("/api/payroll/periods/2026-10-16", headers=headers).json()
+    assert partial["summary"] == {
+        "payable": "100.00", "paid": "40.00", "remaining": "60.00",
+        "payday": None, "is_historical": False, "payment_due": False,
+    }
+    assert seeded_client.put("/api/payroll/settings", headers=headers, json={"payday": 20}).status_code == 200
+    overdue = seeded_client.get("/api/payroll/periods/2026-10-16", headers=headers).json()
+    assert overdue["summary"]["payment_due"] is True
+    assert overdue["summary"]["remaining"] == "60.00"
     assert pay("2026-11-16", "50", "next-period").status_code == 201
     remaining = pay("2026-10-16", "60", "old-remainder")
     assert remaining.status_code == 201, remaining.text
@@ -467,6 +490,7 @@ def test_remaining_locked_salary_can_be_paid_after_next_period_is_settled(seeded
                                 json={"project_id": project["id"], "amount": "1"})
     assert change.status_code == 422
     first = seeded_client.get("/api/payroll/periods/2026-10-16", headers=headers).json()
+    assert first["summary"]["payment_due"] is False
     employee = next(row for row in first["items"] if row["user_id"] == 1)
     assert employee["status"] == "PAID" and Decimal(employee["paid"]) == 100
 

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.schemas import PageOut
 from app.core.security import CurrentUser, PERM_ORDER_CREATE
 from app.domain.foundation import Pool
 from app.settings.auth.session import require_permissions
@@ -27,9 +28,21 @@ router = APIRouter(prefix="/order-imports", tags=["订单导入"])
 _create_orders = require_permissions(PERM_ORDER_CREATE)
 
 
-@router.get("/history", response_model=list[ImportHistoryOut])
-def order_import_history(db: Session = Depends(get_db), user: CurrentUser = _create_orders):
-    return list_imports(db, user)
+@router.get("/history", response_model=PageOut[ImportHistoryOut] | list[ImportHistoryOut])
+def order_import_history(
+    limit: int | None = Query(default=None, ge=1, le=500),
+    offset: int | None = Query(default=None, ge=0),
+    db: Session = Depends(get_db),
+    user: CurrentUser = _create_orders,
+):
+    """未指定分页参数时返回全部可见批次。指定任一参数时返回分页结果。"""
+    if limit is None and offset is not None:
+        limit = 10
+    offset = offset or 0
+    items, total = list_imports(db, user, limit=limit, offset=offset)
+    if limit is None:
+        return items
+    return PageOut[ImportHistoryOut](items=items, total=total, limit=limit, offset=offset)
 
 
 @router.post("/history/{batch_id}/revert", response_model=ImportHistoryOut)

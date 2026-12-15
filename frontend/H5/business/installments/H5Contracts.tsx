@@ -2,7 +2,7 @@ import { RightOutlined } from "@ant-design/icons";
 import { Drawer, Pagination } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { Fragment, useId, type ReactNode } from "react";
-import type { ContractAction } from "@/business/installments/contractColumns";
+import type { ContractAction } from "@/business/installments/ContractRowActions";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";
 import { columnKey } from "@/shared/lib/listColumns";

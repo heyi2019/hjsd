@@ -17,13 +17,13 @@ vi.mock("@/shared/state/session", () => ({ useSession: () => ({ can: (permission
 vi.mock("@/shared/ui/PermissionButton", () => ({ PermissionButton: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button> }));
 vi.mock("@/customers/wechat/WechatBatchAnalysis", () => ({ WechatBatchAnalysis: () => null }));
 vi.mock("@/customers/wechat/WechatSyncHistory", () => ({ WechatSyncHistory: () => null }));
-vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { leadRules: vi.fn(), recognitionSettings: vi.fn(), autoSettings: vi.fn(), list: vi.fn(), messages: vi.fn(), linkCustomers: vi.fn(), analyses: vi.fn(), analyze: vi.fn(), confirm: vi.fn(), message: vi.fn(), exportConversation: vi.fn(), exportAnalyses: vi.fn(), voice: vi.fn(), image: vi.fn(), recognition: vi.fn(), recognizeImage: vi.fn(), followups: vi.fn(), createFollowup: vi.fn() } }));
+vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { leadRules: vi.fn(), recognitionSettings: vi.fn(), autoSettings: vi.fn(), list: vi.fn(), manageableIds: vi.fn(), messages: vi.fn(), linkCustomers: vi.fn(), analyses: vi.fn(), analyze: vi.fn(), confirm: vi.fn(), message: vi.fn(), exportConversation: vi.fn(), exportAnalyses: vi.fn(), voice: vi.fn(), image: vi.fn(), recognition: vi.fn(), recognizeImage: vi.fn(), followups: vi.fn(), createFollowup: vi.fn() } }));
 vi.mock("@/shared/api/customers.api", () => ({ customersApi: { options: vi.fn().mockResolvedValue([]), optionsByIds: vi.fn().mockResolvedValue([]) } }));
 vi.mock("@/shared/api/options.api", () => ({ optionSetsApi: { get: vi.fn() } }));
 vi.mock("@/shared/api/wechatCollector.api", () => ({ collectorBridge: { probe: vi.fn().mockResolvedValue(true), connect: vi.fn().mockResolvedValue("session"), command: vi.fn(), isUnavailable: () => false } }));
 
 beforeEach(() => { access.canReadCustomers = true; vi.clearAllMocks(); for (const fn of Object.values(wechatApi)) vi.mocked(fn).mockReset(); vi.mocked(wechatApi.leadRules).mockResolvedValue({ revision: 0, business_types: [{ code: "COOP", label: "合作", enabled: true, keywords: [] }] }); vi.mocked(customersApi.options).mockResolvedValue([]); vi.mocked(customersApi.optionsByIds).mockResolvedValue([]); vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "OPEN", label: "待跟进" }] } as never); vi.mocked(wechatApi.followups).mockResolvedValue({ items: [], total: 0, latest_id: null, current_status_code: null, current_status_label: null, limit: 50, offset: 0 } as never); vi.mocked(wechatApi.analyses).mockResolvedValue([]); vi.mocked(wechatApi.recognitionSettings).mockResolvedValue({ voice_enabled: false, image_enabled: false }); vi.mocked(wechatApi.autoSettings).mockResolvedValue({ auto_enabled: false }); });
-beforeEach(() => { vi.mocked(collectorBridge.probe).mockResolvedValue(true); vi.mocked(collectorBridge.connect).mockResolvedValue("session"); });
+beforeEach(() => { vi.mocked(wechatApi.manageableIds).mockResolvedValue([]); vi.mocked(collectorBridge.probe).mockResolvedValue(true); vi.mocked(collectorBridge.connect).mockResolvedValue("session"); });
 
 it("企业微信发送人未能解析时显示占位名称，不展示内部标识", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "业务群", kind: "GROUP", account: "wxid_self_1234", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
@@ -172,7 +172,7 @@ it("跟进状态筛选用于列表和批量选择，切换未设置状态会清�
   fireEvent.click(await screen.findByText("待跟进"));
   await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 20, offset: 0, followup_status: "OPEN" }));
   fireEvent.click(screen.getByRole("button", { name: "选中筛选结果" }));
-  await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 500, offset: 0, followup_status: "OPEN" }));
+  await waitFor(() => expect(wechatApi.manageableIds).toHaveBeenCalledWith({ followup_status: "OPEN" }));
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "跟进情况" }));
   fireEvent.click(await screen.findByText("未设置状态"));
   await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 20, offset: 0, followup_state: "UNSET" }));
@@ -525,11 +525,44 @@ it("可按员工和客户筛选全部会话", async () => {
 });
 
 it("按当前筛选跨页选择可维护的业务会话", async () => {
-  vi.mocked(wechatApi.list).mockImplementation(async (params) => ({ items: params.limit === 500 ? [{ id: 1, name: "可维护", kind: "PRIVATE", account: "wx_a", owner_id: 1, can_manage: true, customer_ids: [] }, { id: 2, name: "只读", kind: "PRIVATE", account: "wx_b", owner_id: 2, can_manage: false, customer_ids: [] }] : [], total: params.limit === 500 ? 2 : 0, limit: params.limit, offset: params.offset } as never));
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+  vi.mocked(wechatApi.manageableIds).mockResolvedValue([1, 502]);
   render(<WechatPanel active />);
   fireEvent.click(await screen.findByRole("button", { name: "选中筛选结果" }));
-  await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 500, offset: 0 }));
-  expect(await screen.findByText("已选 1 个可维护会话")).toBeInTheDocument();
+  expect(await screen.findByText("已选 2 个可维护会话")).toBeInTheDocument();
+  expect(wechatApi.manageableIds).toHaveBeenCalledWith({});
+  expect(wechatApi.list).toHaveBeenCalledTimes(1);
+});
+
+it("全选返回前清空或手动改选，以最后一次操作为准", async () => {
+  const row = { id: 7, name: "保留会话", kind: "PRIVATE", account: "wx", owner_id: 1, can_manage: true, customer_ids: [] };
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [row], total: 1, limit: 20, offset: 0 } as never);
+  let finish!: (ids: number[]) => void;
+  vi.mocked(wechatApi.manageableIds).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  render(<WechatPanel active />);
+  const checkbox = await screen.findByRole("checkbox", { name: "选择会话 保留会话" });
+  fireEvent.click(checkbox);
+  fireEvent.click(screen.getByRole("button", { name: "选中筛选结果" }));
+  fireEvent.click(screen.getByRole("button", { name: "清空选择" }));
+  await act(async () => finish([1, 7]));
+  expect(screen.getByText("已选 0 个可维护会话")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "选中筛选结果" }));
+  fireEvent.click(checkbox);
+  await act(async () => finish([1, 2]));
+  expect(checkbox).toBeChecked();
+  expect(screen.getByText("已选 1 个可维护会话")).toBeInTheDocument();
+});
+
+it("切换筛选后旧请求的失败不污染当前选择", async () => {
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
+  let reject!: (reason: Error) => void;
+  vi.mocked(wechatApi.manageableIds).mockImplementation(() => new Promise((_, fail) => { reject = fail; }));
+  render(<WechatPanel active />);
+  fireEvent.click(screen.getByRole("button", { name: "选中筛选结果" }));
+  fireEvent.change(screen.getByLabelText("搜索会话"), { target: { value: "新会话" } });
+  fireEvent.click(screen.getByRole("button", { name: "搜索会话" }));
+  await act(async () => reject(new Error("旧选择失败")));
+  expect(screen.queryByText("旧选择失败")).toBeNull();
 });
 
 it("从客户档案进入时首个会话请求即限定该客户", async () => {
@@ -585,7 +618,7 @@ it("业务类型和意向筛选应用于分页与批量选择", async () => {
   fireEvent.click(await screen.findByText("高意向"));
   await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 20, offset: 0, business_type: "COOP", intention: "HIGH" }));
   fireEvent.click(screen.getByRole("button", { name: "选中筛选结果" }));
-  await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 500, offset: 0, business_type: "COOP", intention: "HIGH" }));
+  await waitFor(() => expect(wechatApi.manageableIds).toHaveBeenCalledWith({ business_type: "COOP", intention: "HIGH" }));
 });
 
 it("自定义及已停用分类可筛选，历史结果显示分析时的名称", async () => {
@@ -616,7 +649,7 @@ it("聊天关键词应用于会话列表和批量选择，支持最近沟通时�
   await user.type(screen.getByPlaceholderText("沟通结束日期"), "2026-12-03{Enter}");
   await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 20, offset: 0, message_keyword: "长期合作", last_message_from: 1796054400, last_message_to: 1796313599 }));
   fireEvent.click(screen.getByRole("button", { name: "选中筛选结果" }));
-  await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 500, offset: 0, message_keyword: "长期合作", last_message_from: 1796054400, last_message_to: 1796313599 }));
+  await waitFor(() => expect(wechatApi.manageableIds).toHaveBeenCalledWith({ message_keyword: "长期合作", last_message_from: 1796054400, last_message_to: 1796313599 }));
 });
 
 it("区分最新 AI 结果和历史人工确认并显示确认信息", async () => {

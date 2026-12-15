@@ -3,13 +3,13 @@ import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useEffect, useId, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
-import { orderCashflowsApi, type OrderCashflowDetail, type OrderCashflowSnapshot } from "../../shared/api/orderCashflows.api";
+import { orderCashflowsApi, type OrderCashflowDetail, type OrderCashflowDetails, type OrderCashflowSnapshot } from "../../shared/api/orderCashflows.api";
 import type { EmployeeOption } from "../../shared/api/types/org";
 import { EmployeeSelectControl } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { useKeyedAsyncAction } from "../../shared/hooks/useKeyedAsyncAction";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
-import { isMoneyString, sumMoney } from "../../shared/lib/money";
+import { isMoneyString } from "../../shared/lib/money";
 import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useSession } from "../../shared/state/session";
@@ -32,14 +32,27 @@ function isCompleteDetail(item: OrderCashflowDetail | null | undefined): item is
     && (item.rebate_id === null || Number.isSafeInteger(item.rebate_id));
 }
 
-export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refreshKey, scope, showTitle = true, showSummary = false }: {
+function isCompleteSummary(summary: OrderCashflowDetails["summary"] | undefined) {
+  return summary && [summary.count_in, summary.count_out].every(count => Number.isSafeInteger(count) && count >= 0)
+    && [summary.total_in, summary.total_out].every(amount => isMoneyString(amount) && !amount.startsWith("-"));
+}
+
+type CashflowDetailsProps = {
   orderId: number; users: EmployeeOption[]; onChanged: () => void | Promise<void>;
   scope: "all" | "manual";
   onBusyChange?: (busy: boolean) => void; refreshKey?: unknown; showTitle?: boolean; showSummary?: boolean;
-}) {
+};
+
+export function CashflowDetails(props: CashflowDetailsProps) {
+  // 切换订单或明细范围时同时隔离表单和表格的上一次加载结果。
+  return <OrderCashflowTable key={`${props.orderId}:${props.scope}`} {...props} />;
+}
+
+function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKey, scope, showTitle = true, showSummary = false }: CashflowDetailsProps) {
   const { can } = useSession();
   const canRead = can("finance.read");
-  const [rows, setRows] = useState<OrderCashflowDetail[]>([]);
+  const [details, setDetails] = useState<OrderCashflowDetails | null>(null);
+  const rows = details?.items ?? [];
   const [target, setTarget] = useState<OrderCashflowDetail | null>(null);
   const currentTarget = useRef(target);
   currentTarget.current = target;
@@ -52,7 +65,8 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
   const [revision, setRevision] = useState(0);
   const refresh = useRef({ key: refreshKey, pending: false });
   useEffect(() => {
-    if (!Object.is(refresh.current.key, refreshKey)) {
+    // 同单在另一个弹窗中仍在保存时，当前读到的明细可能早于写入提交。
+    if (!Object.is(refresh.current.key, refreshKey) || (write.pending && !target)) {
       refresh.current = { key: refreshKey, pending: true };
     }
     if (refresh.current.pending && !target && !write.pending) {
@@ -65,16 +79,16 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
 
   useEffect(() => {
     const token = request.start();
-    if (!canRead) { setLoading(false); setRows([]); return request.invalidate; }
+    if (!canRead) { setLoading(false); setDetails(null); return request.invalidate; }
     setLoading(true);
     setError(null);
-    setRows([]);
+    setDetails(null);
     setTarget(null);
-    void orderCashflowsApi.listDetails(orderId, scope).then((items) => {
-      if (!Array.isArray(items) || !items.every(isCompleteDetail)) {
+    void orderCashflowsApi.listDetails(orderId, scope).then((result) => {
+      if (!Array.isArray(result?.items) || !result.items.every(isCompleteDetail) || !isCompleteSummary(result.summary)) {
         throw new Error("资金明细数据不可用");
       }
-      if (request.isCurrent(token)) setRows(items);
+      if (request.isCurrent(token)) setDetails(result);
     }).catch((cause) => {
       if (request.isCurrent(token)) setError(normalizeError(cause));
     }).finally(() => {
@@ -104,9 +118,12 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
         const valid = isCompleteDetail(updated) && updated.id === target.id;
         if (request.isCurrent(token)) {
           setTarget(null);
-          if (valid) setRows((current) => current.map((row) => row.id === target.id ? updated : row));
-          else {
-            setRows([]);
+          setDetails(null);
+          if (valid) {
+            // 与外部刷新合并，写入结束后统一读取最新明细及同一范围的汇总。
+            refresh.current.pending = true;
+            setLoading(true);
+          } else {
             setError({ message: "资金明细已更新，但返回数据异常，请重新加载" });
           }
         }
@@ -137,7 +154,7 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
 
   return <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
     {showTitle ? <Typography.Text strong>{scope === "manual" ? "资金收支明细" : "资金明细"}</Typography.Text> : null}
-    {canRead && showSummary ? <CashflowSummary rows={rows} unavailable={loading || Boolean(error)} /> : null}
+    {canRead && showSummary ? <CashflowSummary summary={loading || error ? undefined : details?.summary} /> : null}
     {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
     <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
     {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false} disabled={write.pending}>
@@ -154,17 +171,11 @@ export function CashflowDetails({ orderId, users, onChanged, onBusyChange, refre
   </section>;
 }
 
-function CashflowSummary({ rows, unavailable }: { rows: OrderCashflowDetail[]; unavailable: boolean }) {
-  const totals = (direction: string) => {
-    const matching = rows.filter((row) => row.direction === direction);
-    return { count: matching.length, amount: sumMoney(matching.map((row) => row.amount)) };
-  };
-  const income = totals("IN");
-  const expense = totals("OUT");
+function CashflowSummary({ summary }: { summary?: OrderCashflowDetails["summary"] }) {
   return <div className="order-finance-summary">
-    <div className="order-finance-summary__item order-finance-summary__item--expense"><span>支出</span><strong>{unavailable ? "—" : expense.count} 笔</strong></div>
-    <div className="order-finance-summary__item order-finance-summary__item--income"><span>收入</span><strong>{unavailable ? "—" : income.count} 笔</strong></div>
-    <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总支出</span>{unavailable ? "不可用" : <MoneyText value={expense.amount} />}</div>
-    <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总收入</span>{unavailable ? "不可用" : <MoneyText value={income.amount} />}</div>
+    <div className="order-finance-summary__item order-finance-summary__item--expense"><span>支出</span><strong>{summary?.count_out ?? "—"} 笔</strong></div>
+    <div className="order-finance-summary__item order-finance-summary__item--income"><span>收入</span><strong>{summary?.count_in ?? "—"} 笔</strong></div>
+    <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总支出</span>{summary ? <MoneyText value={summary.total_out} /> : "不可用"}</div>
+    <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总收入</span>{summary ? <MoneyText value={summary.total_in} /> : "不可用"}</div>
   </div>;
 }

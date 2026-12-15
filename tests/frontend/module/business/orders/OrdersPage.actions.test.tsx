@@ -21,7 +21,7 @@ import { employeesApi } from "@/shared/api/org.api";
 import { profitAllocationApi } from "@/shared/api/profitAllocation.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { allFormFields } from "@fixtures/orderFormFieldsSeed";
-import { pageResponse } from "@fixtures/api-responses";
+import { orderCashflowDetails, pageResponse } from "@fixtures/api-responses";
 import * as format from "@/shared/lib/format";
 import * as client from "@/shared/api/client";
 import type { Order } from "@/shared/api/types/orders";
@@ -909,7 +909,7 @@ describe("OrdersPage：操作与筛选分支", () => {
 it("资金收支切换订单时旧明细保存不阻止新订单", async () => {
   const first = { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, rebate_id: null, note: "甲费用", direction: "OUT", amount: "25.00", created_at: "2026-11-28T10:30:00", operator_user_ids: [], operator: "管理员" };
   const second = { ...first, id: 12, flow_no: "ZC00012", note: "乙费用" };
-  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [first] : [second]);
+  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderCashflowDetails([orderId === 1 ? first : second], { count_out: 1, total_out: orderId === 1 ? first.amount : second.amount }));
   let finish!: (value: typeof first) => void;
   const pending = new Promise<typeof first>((resolve) => { finish = resolve; });
   vi.mocked(orderCashflowsApi.updateDetail).mockImplementation((orderId) => orderId === 1 ? pending : Promise.resolve(second));
@@ -939,7 +939,7 @@ it("资金收支切换订单时旧明细保存不阻止新订单", async () => {
 it("切换订单后旧流水保存失败时提示流水号", async () => {
   const first = { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, rebate_id: null, note: "甲费用", direction: "OUT", amount: "25.00", created_at: "2026-11-28T10:30:00", operator_user_ids: [], operator: "管理员" };
   const second = { ...first, id: 12, flow_no: "ZC00012", note: "乙费用" };
-  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderId === 1 ? [first] : [second]);
+  vi.mocked(orderCashflowsApi.listDetails).mockImplementation(async (orderId) => orderCashflowDetails([orderId === 1 ? first : second], { count_out: 1, total_out: orderId === 1 ? first.amount : second.amount }));
   let reject!: (reason: Error) => void;
   const pending = new Promise<never>((_resolve, rejectPromise) => { reject = rejectPromise; });
   vi.mocked(orderCashflowsApi.updateDetail).mockReturnValue(pending);
@@ -959,7 +959,7 @@ it("资金收支明细查询入口登记的收支并可行内编辑", async () =
   const rows = [
     { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, rebate_id: null, note: "修图费", direction: "OUT", amount: "25.00", created_at: "2026-11-28T10:30:00", operator_user_ids: [9], operator: "小轩" },
   ];
-  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(rows);
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails(rows, { count_out: 1, total_out: "25.00" }));
   vi.mocked(orderCashflowsApi.updateDetail).mockResolvedValue({ ...rows[0], amount: "35.00", note: "修图费用" });
   const onCreated = vi.fn();
   renderLight(<CashflowModal target={{ orderId: 1, orderNo: "HS0001" }} pools={[]} users={[{ id: 9, username: "xiaoxuan", display_name: "小轩", is_active: true }]} showDetails onClose={() => undefined} onCreated={onCreated} />, { user: "admin" });

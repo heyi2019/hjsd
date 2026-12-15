@@ -1,4 +1,5 @@
 import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
 import { postWithConfirmation } from "./idempotency";
 import type { Cashflow } from "./types/finance";
 
@@ -17,6 +18,11 @@ export type OrderCashflowDetail = {
   operator: string;
 };
 
+export type OrderCashflowDetails = {
+  items: OrderCashflowDetail[];
+  summary: { count_in: number; count_out: number; total_in: string; total_out: string };
+};
+
 export type OrderCashflowSnapshot = Pick<OrderCashflowDetail, "amount" | "created_at" | "operator_user_ids" | "note" | "pool_id" | "direction">;
 export type OrderCashflowDetailUpdate = Omit<OrderCashflowSnapshot, "note" | "pool_id" | "direction"> & { note?: string; expected: OrderCashflowSnapshot };
 
@@ -24,7 +30,9 @@ export const orderCashflowsApi = {
   create: (orderId: number, data: Record<string, unknown>, key: string) =>
     postWithConfirmation<Cashflow>(`/orders/${orderId}/cashflows`, data, key),
   listDetails: (orderId: number, scope: "all" | "manual") =>
-    api.get<OrderCashflowDetail[]>(`/orders/${orderId}/cashflow-details`, { params: { scope } }).then((r) => r.data),
+    api.get<OrderCashflowDetails>(`/orders/${orderId}/cashflow-details`, {
+      params: { scope, include_summary: true }, bypassCache: true,
+    } as CacheAwareRequestConfig).then((r) => r.data),
   updateDetail: (orderId: number, flowId: number, data: OrderCashflowDetailUpdate) =>
     api.patch<OrderCashflowDetail>(`/orders/${orderId}/cashflow-details/${flowId}`, data).then((r) => r.data),
   removeDetail: (orderId: number, flowId: number, expected: OrderCashflowSnapshot) =>

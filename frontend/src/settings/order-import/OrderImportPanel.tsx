@@ -28,13 +28,14 @@ export function OrderImportPanel({ templateOnly = false }: { templateOnly?: bool
 }
 
 function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
-  const {
-    mapping, applyPreset, file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
-    history, historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
-    changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
-  } = useOrderImport(!templateOnly);
   const mobile = useH5Viewport();
   const { arrange, view: listView } = useListViewColumns("ORDER_IMPORT_HISTORY", !mobile && !templateOnly);
+  const {
+    mapping, applyPreset, file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
+    history, historyTotal, historyPage, historyPageSize, changeHistoryPage,
+    historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
+    changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
+  } = useOrderImport(!templateOnly, listView?.page_size ?? 10);
   const columns: ColumnsType<ImportHistory> = [
     { title: "导入时间", dataIndex: "imported_at", render: (value: string) => formatDateTimeMinute(value) },
     { title: "文件", dataIndex: "file_name" },
@@ -46,7 +47,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
       title="确认撤回本次导入？"
       description="本次导入生成的数据将撤回；后续发生变更的记录不能直接撤回。"
       okText="确认撤回"
-      disabled={executing || revertingId !== null}
+      disabled={executing || revertingId !== null || historyLoading}
       onConfirm={() => revert(row.id)}
     >撤回</ConfirmButton> : <Typography.Text type="secondary">{row.status === "reverted" ? "—" : row.reason || "不可撤回"}</Typography.Text> },
   ];
@@ -160,7 +161,8 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
         <ErrorBanner error={historyError ? { message: historyError } : null} onRetry={historyUnavailable ? () => void refreshHistory() : undefined} retrying={historyLoading} />
         <DataTable<ImportHistory> className="settings-summary-records" h5Summary={["file_name", "imported_at", "status"]}
           size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
-          page={1} pageSize={listView?.page_size ?? 10} total={history.length} onPageChange={() => undefined} emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : "暂无导入记录"} scroll={mobile ? { x: 820 } : undefined} columns={arrange(columns)} />
+          controlledPaging page={historyPage} pageSize={historyPageSize} total={historyTotal} onPageChange={changeHistoryPage}
+          emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : "暂无导入记录"} scroll={mobile ? { x: 820 } : undefined} columns={arrange(columns)} />
       </div>
     </Card>
   );

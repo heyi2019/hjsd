@@ -1,6 +1,6 @@
 import type { AccountExecutionEvent, AccountExecutionOrder } from "../../../../shared/api/types/account-execution";
 import type { Account } from "../../../../shared/api/types/accounts";
-import type { OrderDraft } from "./editor-types";
+import type { EventDraft, OrderDraft } from "./editor-types";
 
 /** 保持变更与原值字段一一对应，用于服务端并发校验。 */
 export function buildProfileEdits(original: Account, edited: Account, originalExtras: Record<string, unknown>, formExtras: Record<string, unknown>) {
@@ -22,16 +22,6 @@ export function buildProfileEdits(original: Account, edited: Account, originalEx
   };
   return { profile, expectedProfile };
 }
-
-export type ExecutionEventDraft = {
-  id: number;
-  expected_amount: string;
-  amount: string;
-  note: string | null;
-  occurred_at: string;
-  operator_user_ids?: number[];
-  form_extra?: Record<string, unknown>;
-};
 
 export type ExecutionEventEdit = {
   id: number;
@@ -106,7 +96,7 @@ function sameOperators(left?: number[] | null, right?: number[]) {
 
 export function buildEventEdits(
   events: Array<Pick<AccountExecutionEvent, "id" | "amount" | "note" | "occurred_at" | "operator_user_ids" | "form_extra">>,
-  drafts: Record<number, ExecutionEventDraft>,
+  drafts: Record<number, EventDraft>,
 ): ExecutionEventEdit[] {
   const originals = new Map<number, (typeof events)[number]>();
   for (const event of events) {

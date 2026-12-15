@@ -3,7 +3,7 @@ import { FileSearchOutlined } from "@ant-design/icons";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { Alert, Empty, Input, Modal, Spin, Typography } from "antd";
 import { useCallback, useEffect, useId, useState } from "react";
-import { aiFinderApi, type AiFinderCollection, type AiFinderDetail as Detail, type AiFinderItem, type AiFinderFilters, type AiFinderResult } from "../../shared/api/aiFinder.api";
+import { aiFinderApi, type AiFinderMatch, type AiFinderDetail as Detail, type AiFinderFilters, type AiFinderResult } from "../../shared/api/aiFinder.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { ErrorBanner, PermissionButton } from "../../shared/ui";
@@ -12,29 +12,6 @@ import { AiFinderConditions } from "./AiFinderConditions";
 import "./AiFinderModal.css";
 
 const EXAMPLES = ["王者荣耀 安卓QQ 3000以内 皮肤多", "和平精英 苹果微信 段位高", "光遇 1000以内"];
-
-function verifiedItem(item: AiFinderItem, groups?: AiFinderCollection[]): AiFinderItem {
-  if (!groups?.length) return item;
-  const matched: string[] = [];
-  const missed: string[] = [];
-  const pending: string[] = [];
-  const classify = (label: string, original: string[]) => {
-    const word = label.replace(/^(必须|排除):/, "");
-    const group = groups.find((entry) => entry.terms.includes(word));
-    if (!group) original.push(label);
-    else if (group.complete === null) pending.push(label);
-    else if (group.complete !== label.startsWith("排除:")) matched.push(label);
-    else missed.push(label);
-  };
-  item.matched_conditions.forEach((label) => classify(label, matched));
-  item.missed_conditions.forEach((label) => classify(label, missed));
-  item.unverified_conditions?.forEach((label) => classify(label, pending));
-  const total = matched.length + missed.length;
-  return {
-    ...item, matched_conditions: matched, missed_conditions: missed, unverified_conditions: pending,
-    match_score: pending.length ? null : total ? Math.round(100 * matched.length / total) : item.match_score,
-  };
-}
 
 function summarize(filters?: AiFinderFilters) {
   return filters
@@ -55,9 +32,9 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
   const [result, setResult] = useState<AiFinderResult | null>(null);
   const [original, setOriginal] = useState<AiFinderFilters>();
   const [editingConditions, setEditingConditions] = useState(false);
-  const [verified, setVerified] = useState<Record<number, AiFinderCollection[]>>({});
+  const [verified, setVerified] = useState<Record<number, AiFinderMatch>>({});
   const onVerified = useCallback((detail: Detail) => {
-    setVerified((previous) => ({ ...previous, [detail.id]: detail.collections ?? [] }));
+    setVerified((previous) => ({ ...previous, [detail.id]: detail.verification }));
   }, []);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -90,6 +67,8 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
   const requirementId = useId();
   const conditionSummary = summarize(result?.filters);
   const originalSummary = summarize(original);
+  const matches = result?.items.map((item) => verified[item.id] ?? item) ?? [];
+  const hasPending = matches.some((item) => item.match_score === null);
 
   return (
     <Modal
@@ -186,16 +165,16 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
               <button type="button" className="ai-finder__expand" onClick={() => setEditingConditions((value) => !value)}>
                 {editingConditions ? "收起条件" : "修改条件"}
               </button>
-              <Typography.Text type="secondary">{result.items.some((item) => item.match_score === null)
+              <Typography.Text type="secondary">{hasPending
                 ? `扫描 ${result.scanned} 个账号，找到 ${result.matched} 个候选`
                 : `扫描 ${result.scanned} 个候选，命中 ${result.matched} 个`}</Typography.Text>
-              {result.items.length > 0 && result.items.some((item) => item.match_score === null) && (
+              {result.items.length > 0 && hasPending && (
                 <Typography.Text>部分要求待核实，请查看账号详情。</Typography.Text>
               )}
-              {result.items.length > 0 && result.items.every((item) => item.match_score !== null) && (
+              {result.items.length > 0 && !hasPending && (
                 <Typography.Text>
                   要求命中度：
-                  <strong className="ai-finder__best-score">{Math.max(...result.items.map((item) => item.match_score ?? 0))}%</strong>
+                  <strong className="ai-finder__best-score">{Math.max(...matches.map((item) => item.match_score ?? 0))}%</strong>
                   <span className="ai-finder__hint">（按你提的要求逐项核对，越高越贴合）</span>
                 </Typography.Text>
               )}
@@ -209,7 +188,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
             ) : (
               <div className="ai-finder__results">
                 {result.items.map((original) => {
-                  const item = verifiedItem(original, verified[original.id]);
+                  const item = { ...original, ...verified[original.id] };
                   const expanded = expandedId === item.id;
                   return (
                     <div key={item.id} className={`ai-finder__card${expanded ? " ai-finder__card--expanded" : ""}`}>
@@ -245,7 +224,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
                           </button>
                         </div>
                       </div>
-                      {expanded && <AiFinderDetail onVerified={onVerified} itemId={item.id} fullscreen={fullscreen} />}
+                      {expanded && <AiFinderDetail onVerified={onVerified} item={original} fullscreen={fullscreen} />}
                     </div>
                   );
                 })}

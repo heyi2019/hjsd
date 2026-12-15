@@ -1,15 +1,16 @@
 """订单导入批次审计记录与查询。"""
 from __future__ import annotations
-from app.shared.user_identity import actor_display_names
 
 from pathlib import Path
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+
+from sqlalchemy import Row, String, cast, func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.shared.audit import record_audit
+from app.shared.user_identity import actor_display_names
 from .snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
 
 _ENTITY = "order_import_batch"
@@ -54,27 +55,42 @@ def record_import(session: Session, *, before: dict, result: dict, file_name: st
     return entry.id
 
 
-def _view(entry: AuditLog, reverted: bool) -> dict:
-    value = entry.after_json or {}
+def _view(entry: AuditLog | Row, reverted: bool) -> dict:
+    value = (entry.after_json or {}) if isinstance(entry, AuditLog) else entry._mapping
     return {
-        "id": entry.id, "file_name": value.get("file_name", ""), "actor": entry.actor,
-        "imported_at": entry.occurred_at, "created": value.get("created", 0),
-        "updated": value.get("updated", 0), "skipped": value.get("skipped", 0),
-        "inventories_created": value.get("inventories_created", 0),
+        "id": entry.id, "file_name": value.get("file_name") or "", "actor": entry.actor,
+        "imported_at": entry.occurred_at, "created": value.get("created") or 0,
+        "updated": value.get("updated") or 0, "skipped": value.get("skipped") or 0,
+        "inventories_created": value.get("inventories_created") or 0,
         "status": "reverted" if reverted else "imported",
         "reversible": bool(value.get("reversible")) and not reverted,
         "reason": value.get("reason"),
     }
 
 
-def list_imports(session: Session, user: CurrentUser) -> list[dict]:
-    stmt = select(AuditLog).where(AuditLog.entity_type == _ENTITY, AuditLog.action == _CREATE)
+def list_imports(session: Session, user: CurrentUser, *, limit: int | None, offset: int) -> tuple[list[dict], int]:
+    filters = [AuditLog.entity_type == _ENTITY, AuditLog.action == _CREATE]
     if not user.is_admin:
-        stmt = stmt.where(AuditLog.actor == user.username)
-    entries = session.scalars(stmt.order_by(AuditLog.id.desc())).all()
-    reverted = set(session.scalars(select(AuditLog.entity_id).where(
-        AuditLog.entity_type == _ENTITY, AuditLog.action == _REVERT,
-        AuditLog.entity_id.in_([str(entry.id) for entry in entries]),
-    )).all()) if entries else set()
+        filters.append(AuditLog.actor == user.username)
+    # 撤回所需的订单快照、哈希和变更明细仅在实际撤回时读取。
+    fields = ("file_name", "created", "updated", "skipped", "inventories_created", "reversible", "reason")
+    # 直接按批次关联撤回记录，全量读取时也无需拼接所有批次编号。
+    revert = aliased(AuditLog)
+    reverted = select(revert.id).where(
+        revert.entity_type == _ENTITY, revert.action == _REVERT,
+        revert.entity_id == cast(AuditLog.id, String),
+    ).exists()
+    statement = select(
+        AuditLog.id, AuditLog.actor, AuditLog.occurred_at, reverted.label("reverted"),
+        *(AuditLog.after_json[key].label(key) for key in fields),
+    ).where(*filters).order_by(AuditLog.id.desc())
+    if limit is not None:
+        total = session.scalar(select(func.count()).select_from(AuditLog).where(*filters)) or 0
+        if offset >= total:
+            return [], total
+        statement = statement.limit(limit).offset(offset)
+    entries = session.execute(statement).all()
     names = actor_display_names(session, [entry.actor for entry in entries if entry.actor])
-    return [{**_view(entry, str(entry.id) in reverted), "actor_display_name": names.get(entry.actor, entry.actor)} for entry in entries]
+    items = [{**_view(entry, entry.reverted), "actor_display_name": names.get(entry.actor, entry.actor)}
+             for entry in entries]
+    return items, len(items) if limit is None else total

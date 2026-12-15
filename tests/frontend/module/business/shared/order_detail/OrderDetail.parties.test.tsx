@@ -9,7 +9,7 @@ import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { optionSetList } from "@fixtures/api-responses";
+import { orderCashflowDetails, optionSetList } from "@fixtures/api-responses";
 import { renderApp } from "@fixtures/render";
 
 const account = {
@@ -35,7 +35,7 @@ afterEach(async () => {
 beforeEach(() => {
   // OrderDetail 编辑态会按 scope 异步加载字段配置。测试不关心配置接口本身，
   // 固定为空响应并主动等待一次微任务，避免异步清理状态落在测试 act 之外。
-  vi.spyOn(orderCashflowsApi, "listDetails").mockResolvedValue([]);
+  vi.spyOn(orderCashflowsApi, "listDetails").mockResolvedValue(orderCashflowDetails());
   vi.spyOn(orderFormFieldsApi, "list").mockResolvedValue([]);
   vi.spyOn(orderFormFieldsApi, "listSectionLabels").mockResolvedValue({});
   vi.spyOn(optionSetsApi, "list").mockResolvedValue(optionSetList([

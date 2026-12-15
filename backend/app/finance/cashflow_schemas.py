@@ -136,3 +136,13 @@ class OrderCashflowDetailOut(BaseModel):
     created_at: datetime
     operator_user_ids: list[int]
     operator: str
+
+
+class OrderCashflowSummaryOut(CashflowTotalsOut):
+    count_in: int
+    count_out: int
+
+
+class OrderCashflowDetailsOut(BaseModel):
+    items: list[OrderCashflowDetailOut]
+    summary: OrderCashflowSummaryOut

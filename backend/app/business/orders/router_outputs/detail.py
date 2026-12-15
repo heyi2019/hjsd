@@ -11,7 +11,7 @@ from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.shared.rebate_links import REBATE_CORRECTION_REASON
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.business.orders.router_outputs.detail_schema import OrderAuditOut, OrderCashflowOut, OrderDetailOut, OrderInstallmentOut, OrderRebateOut, OrderScheduleOut
+from app.business.orders.router_outputs.detail_schema import OrderAuditOut, OrderCashflowOut, OrderDetailOut, OrderInstallmentCancelTarget, OrderInstallmentOut, OrderRebateOut, OrderScheduleOut
 from app.settings.attachments.schemas import AttachmentOut
 from app.business.orders.router_outputs.output_labels import _selected_operator_label
 from app.business.orders.router_outputs.detail_preload import DetailBatch, load_detail_batch
@@ -20,6 +20,8 @@ from app.business.orders.router_outputs._shared import (
     _event_output,
     cancellable_by_event,
 )
+from app.business.shared.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES, CANCELLABLE_ORDER_STATUSES
+from app.domain.enums import InstallmentStatus, OrderStatus
 
 
 def _assemble_order_detail(
@@ -124,6 +126,17 @@ def _assemble_order_detail(
             for item in rebates if unrestricted or item.rebate_no in visible_rebate_numbers
         ]
     installments = data.installments.get(order.id, [])
+    # 详情展示保留最新历史。取消操作只认该订单唯一的未取消合约。
+    current = next((item for item in installments if item.status != InstallmentStatus.CANCELLED.value), None)
+    if current is not None:
+        if current.status not in CANCELLABLE_INSTALLMENT_STATUSES or order.status not in CANCELLABLE_ORDER_STATUSES:
+            output.installment_cancel_block_reason = f"合约 {current.inst_no} 当前状态不能取消"
+        elif current.id in data.installment_cancel_blocks:
+            output.installment_cancel_block_reason = data.installment_cancel_blocks[current.id]
+        else:
+            output.installment_cancel_target = OrderInstallmentCancelTarget.model_validate(current)
+    elif order.status == OrderStatus.INSTALLMENT.value:
+        output.installment_cancel_block_reason = "未找到可取消的分期合约"
     installment = installments[0] if installments else None
     if installment is not None:
         output.installment = OrderInstallmentOut.model_validate(installment)

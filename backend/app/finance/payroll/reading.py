@@ -12,17 +12,25 @@ from app.business.profit_allocation.rules import rules_for_orders
 from app.business.profit_allocation.terms import company_rate_for_order
 from app.domain.trade_models.cashflow import Cashflow, OrderProfitAllocation
 from app.domain.trade_models.order import Order
-from app.domain.payroll import PayrollItem, PayrollOrderLock, PayrollPayment, PayrollStatement
+from app.domain.payroll import PayrollItem, PayrollOrderLock, PayrollPayment, PayrollSettings, PayrollStatement
 from app.domain.users import User
 from app.shared.order_amounts import order_cashflow_profit_by_order
 from app.shared.order_sale import order_sale_dates, recognized_sale_date_expression
 from app.shared.profit_allocation import order_allocation_block_reason
 from app.shared.reminder_config import read_reminder_config
 
-from .calculation import calculate_payroll
+from .calculation import PAYROLL_START_DATE, calculate_payroll, payroll_summary
 from .periods import payroll_period, period_bounds
 
-PAYROLL_START_DATE = date(2026, 10, 16)
+
+def payroll_overview(session: Session, period: str) -> dict:
+    view = period_commissions(session, period)
+    settings = session.get(PayrollSettings, 1)
+    view["summary"] = payroll_summary(
+        view["items"], date.fromisoformat(view["period_end"]),
+        payday=settings.payday if settings else None, today=date.today(),
+    )
+    return view
 
 
 def period_commissions(session: Session, period: str) -> dict:

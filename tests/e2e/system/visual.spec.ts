@@ -522,7 +522,9 @@ test.describe("UI visual baseline", () => {
         account: { id: 875, source_order_id: 875, game_account: gameAccount, camp_account: "营地验收账号" },
         orders: [{ order_id: 875, order_no: "HS0875", order_type: "HS", events: [], active_consignments: [] }],
       } }));
-      await page.route("**/api/orders/875/cashflow-details?*", (route) => route.fulfill({ json: [] }));
+      await page.route("**/api/orders/875/cashflow-details?*", (route) => route.fulfill({
+        json: { items: [], summary: { count_in: 0, count_out: 0, total_in: "0.00", total_out: "0.00" } },
+      }));
       await page.goto("/#/operations");
       await page.getByRole("tab", { name: "业务分析" }).tap();
       await page.getByRole("tab", { name: "订单利润" }).tap();

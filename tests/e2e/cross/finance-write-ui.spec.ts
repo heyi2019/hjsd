@@ -695,7 +695,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await expect(monthly).toContainText(money(Number(previousMonth?.sales_income ?? 0) + 350));
   await expect(monthly).toContainText(money(Number(previousMonth?.cost ?? 0) + 150));
   await expect(monthly).toContainText(money(Number(previousMonth?.net_profit ?? 0) + 200));
-  await page.getByRole("tab", { name: "经营总览" }).click();
+  await page.getByRole("tab", { name: "经营概况" }).click();
   const soldCost = page.getByText("售出成本", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
   await expect(soldCost).toContainText(money(Number(beforeDataCenter.sold_cost) + 100));
   const saleProfit = page.getByText("订单利润", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");

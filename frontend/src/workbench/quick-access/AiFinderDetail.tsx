@@ -1,13 +1,13 @@
 import { Descriptions, Image, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
-import { aiFinderApi, type AiFinderDetail as Detail } from "../../shared/api/aiFinder.api";
+import { aiFinderApi, type AiFinderDetail as Detail, type AiFinderItem } from "../../shared/api/aiFinder.api";
 import { normalizeError } from "../../shared/api/client";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { ErrorBanner } from "../../shared/ui";
 
 /** 账号详情：在结果卡片内就地展开，避免嵌套 Modal，也免于跳站外。 */
-export function AiFinderDetail({ itemId, fullscreen = false, onVerified }: {
-  itemId: number;
+export function AiFinderDetail({ item, fullscreen = false, onVerified }: {
+  item: AiFinderItem;
   fullscreen?: boolean;
   onVerified: (detail: Detail) => void;
 }) {
@@ -15,12 +15,16 @@ export function AiFinderDetail({ itemId, fullscreen = false, onVerified }: {
   const [error, setError] = useState<ReturnType<typeof normalizeError> | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const session = useRequestSession(itemId);
+  const session = useRequestSession(item);
   useEffect(() => {
     const token = session.start();
     setLoading(true);
     setError(null);
-    aiFinderApi.detail(itemId)
+    aiFinderApi.detail(item.id, {
+      matched_conditions: item.matched_conditions,
+      missed_conditions: item.missed_conditions,
+      unverified_conditions: item.unverified_conditions ?? [],
+    })
       .then((data) => {
         if (!session.isCurrent(token)) return;
         setDetail(data);
@@ -28,7 +32,7 @@ export function AiFinderDetail({ itemId, fullscreen = false, onVerified }: {
       })
       .catch((reason: unknown) => { if (session.isCurrent(token)) setError(normalizeError(reason)); })
       .finally(() => { if (session.isCurrent(token)) setLoading(false); });
-  }, [itemId, session, onVerified]);
+  }, [item, session, onVerified]);
 
   if (loading) return <div className="ai-finder__detail-loading"><Spin size="small" /> 正在读取账号详情…</div>;
   if (error) return <ErrorBanner error={error} />;

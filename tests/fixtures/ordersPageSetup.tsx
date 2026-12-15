@@ -16,7 +16,7 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
 import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { installmentTotals, orderLedgerSummary, pageResponse, profitAllocationResponse } from "@fixtures/api-responses";
+import { orderCashflowDetails, installmentTotals, orderLedgerSummary, pageResponse, profitAllocationResponse } from "@fixtures/api-responses";
 import * as client from "@/shared/api/client";
 import type { Installment, InstallmentCancelResult } from "@/shared/api/types/installments";
 import type { Order } from "@/shared/api/types/orders";
@@ -114,7 +114,7 @@ export const actionAllocationRows: ProfitAllocation[] = [
 beforeEach(() => {
   seedOptionSets();
   seedOrderFormFields();
-  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([]);
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails());
   vi.mocked(customersApi.options).mockResolvedValue([]);
   vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
   vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});

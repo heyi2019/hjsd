@@ -1,8 +1,11 @@
-"""PAYROLL-01 工资净额和负数结转的金额契约。"""
+"""PAYROLL-01 工资金额、负数结转与期次发薪提醒。"""
+from datetime import date
 from decimal import Decimal
+
 import pytest
 
-from app.finance.payroll.calculation import calculate_payroll
+from app.finance.payroll.calculation import calculate_payroll, payroll_summary
+
 
 @pytest.mark.parametrize(
     ("profit", "bonus", "deduction", "carry", "result", "payable", "next_carry"),
@@ -38,7 +41,53 @@ def test_payroll_rejects_negative_bonus_deduction_and_carry(field):
     ("2026-11-20", "2026-11-16", 20, ("2026-11-20", "2026-12-19")),
 ])
 def test_payroll_period_change_bridges_without_overlaps(day, effective, start_day, expected):
-    from datetime import date
     from app.finance.payroll.periods import period_for_date
     actual = period_for_date(date.fromisoformat(day), 16, [(date.fromisoformat(effective), start_day)])
     assert tuple(value.isoformat() for value in actual) == expected
+
+
+def test_payroll_reminder_uses_month_end_and_only_finished_periods_with_outstanding_work():
+    end = date(2027, 2, 15)
+    last_day = date(2027, 2, 28)
+    items = [
+        {"payable": "100.03", "paid": "0.00", "remaining": "100.03", "status": "DRAFT"},
+        {"payable": "20.01", "paid": "20.01", "remaining": "0.00", "status": "PAID"},
+    ]
+    summary = payroll_summary(items, end, payday=31, today=last_day)
+    assert summary == {"payable": Decimal("120.04"), "paid": Decimal("20.01"), "remaining": Decimal("100.03"),
+                       "payday": 31, "is_historical": False, "payment_due": True}
+    assert not payroll_summary(items, end, payday=31, today=date(2027, 2, 27))["payment_due"]
+    assert not payroll_summary(items, last_day, payday=1, today=last_day)["payment_due"]
+    assert not payroll_summary(items[1:], end, payday=31, today=last_day)["payment_due"]
+
+
+@pytest.mark.parametrize(("period_end", "payday", "today", "due"), [
+    ("2026-11-15", 10, "2026-11-16", False),
+    ("2026-11-15", 10, "2026-12-09", False),
+    ("2026-11-15", 10, "2026-12-10", True),
+    ("2026-11-15", 20, "2026-11-20", True),
+    ("2026-11-15", 20, "2027-01-01", True),
+    ("2026-12-15", 15, "2026-12-31", False),
+    ("2026-12-15", 15, "2027-01-15", True),
+    ("2027-02-28", 31, "2027-03-30", False),
+    ("2027-02-28", 31, "2027-03-31", True),
+    ("2028-01-31", 31, "2028-02-28", False),
+    ("2028-01-31", 31, "2028-02-29", True),
+    ("2028-01-31", 31, "2028-03-01", True),
+    ("2026-11-15", None, "2027-01-01", False),
+])
+def test_payment_due_starts_on_first_payday_after_period_and_persists(period_end, payday, today, due):
+    items = [{"payable": "100.00", "paid": "40.00", "remaining": "60.00", "status": "PARTIAL"}]
+    summary = payroll_summary(items, date.fromisoformat(period_end), payday=payday, today=date.fromisoformat(today))
+    assert summary["payment_due"] is due
+    assert summary["remaining"] == Decimal("60.00")
+
+
+def test_zero_payroll_reminder_stops_after_settlement():
+    items = [{"payable": "0.00", "paid": "0.00", "remaining": "0.00", "status": "DRAFT"}]
+    end = date(2026, 11, 15)
+    today = date(2026, 12, 1)
+    assert payroll_summary(items, end, payday=20, today=today)["payment_due"]
+    items[0]["status"] = "SETTLED"
+    assert not payroll_summary(items, end, payday=20, today=today)["payment_due"]
+    assert not payroll_summary([], end, payday=20, today=today)["payment_due"]

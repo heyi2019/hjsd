@@ -10,6 +10,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Iterable
 
+from app.business.shared.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES
 from app.domain.enums import (
     InstallmentDispositionAction,
     InstallmentStatus,
@@ -39,12 +40,7 @@ _RECOVER_ALLOWED = frozenset({
     InstallmentStatus.OVERDUE.value,
     InstallmentStatus.DEFAULTED.value,
 })  # 需 status ∈ 此集合，且无 RECOVER 处置
-_CANCEL_ALLOWED = frozenset({
-    InstallmentStatus.PENDING.value,
-    InstallmentStatus.ACTIVE.value,
-    InstallmentStatus.OVERDUE.value,
-})  # disabled = status ∉ 此集合
-_SETTLE_ALLOWED = frozenset(_CANCEL_ALLOWED)  # 与终止退款同口径
+_SETTLE_ALLOWED = CANCELLABLE_INSTALLMENT_STATUSES  # 与终止退款同口径
 _DEFAULT_ALLOWED = frozenset({
     InstallmentStatus.OVERDUE.value,
 })  # disabled = status ∉ 此集合
@@ -76,7 +72,7 @@ def available_installment_actions(
     has_recover = _RECOVER_ACTION in existing
     if status in _RECOVER_ALLOWED and not has_recover:
         actions.append(RECOVER)
-    if status in _CANCEL_ALLOWED:
+    if status in CANCELLABLE_INSTALLMENT_STATUSES:
         actions.append(CANCEL)
     if status in _SETTLE_ALLOWED:
         actions.append(SETTLE_EARLY)

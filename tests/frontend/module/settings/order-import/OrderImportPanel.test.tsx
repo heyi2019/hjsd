@@ -3,6 +3,7 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { pageResponse } from "@fixtures/api-responses";
 import { renderLight } from "@fixtures/render";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { OrderImportPanel } from "@/settings/order-import/OrderImportPanel";
@@ -21,7 +22,7 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
 }));
 
 beforeEach(() => {
-  vi.mocked(api.get).mockResolvedValue({ data: [] });
+  vi.mocked(api.get).mockResolvedValue({ data: pageResponse([]) });
 });
 
 it("导入模板在本地保存前拒绝保留列名、首尾空白和隐藏字符", async () => {
@@ -86,7 +87,7 @@ it("导入页面卸载后旧历史刷新不再请求", async () => {
 });
 
 it("导入记录结构异常时提示并可重试", async () => {
-  vi.mocked(api.get).mockResolvedValueOnce({ data: {} }).mockResolvedValueOnce({ data: [] });
+  vi.mocked(api.get).mockResolvedValueOnce({ data: {} }).mockResolvedValueOnce({ data: pageResponse([]) });
   const { result } = renderHook(() => useOrderImport());
   await waitFor(() => expect(result.current.historyError).toBe("导入记录数据不完整，请重新加载"));
   expect(result.current.historyUnavailable).toBe(true);
@@ -108,7 +109,7 @@ it("导入记录加载失败后可原地重试并恢复批次", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.mocked(api.get)
     .mockRejectedValueOnce(new Error("记录加载失败"))
-    .mockResolvedValueOnce({ data: [{ id: 18, file_name: "恢复的批次.csv", actor: "admin", imported_at: "2026-07-30T10:00:00", created: 1, updated: 0, skipped: 0, status: "imported", reversible: true }] });
+    .mockResolvedValueOnce({ data: pageResponse([{ id: 18, file_name: "恢复的批次.csv", actor: "admin", imported_at: "2026-07-30T10:00:00", created: 1, updated: 0, skipped: 0, status: "imported", reversible: true }]) });
   renderLight(<OrderImportPanel />, { user: "admin" });
   expect(await screen.findByText("导入记录不可用，请重新加载")).toBeInTheDocument();
   await ui.click(screen.getByRole("button", { name: "重新加载" }));
@@ -131,10 +132,10 @@ function setImportActions(fixed: "right" | null, visible: boolean, pageSize?: nu
 }
 
 it("桌面导入记录即时应用操作列固定、取消固定与隐藏配置", async () => {
-  vi.mocked(api.get).mockResolvedValue({ data: [{
+  vi.mocked(api.get).mockResolvedValue({ data: pageResponse([{
     id: 18, file_name: "配置测试.csv", imported_at: "2026-07-30T10:00:00",
     created: 2, updated: 0, skipped: 0, status: "imported", reversible: true,
-  }] });
+  }]) });
   renderLight(<OrderImportPanel />, { user: "admin" });
   await screen.findByText("配置测试.csv");
   const action = () => screen.getByRole("button", { name: "撤回" }).closest("td");
@@ -154,15 +155,51 @@ it("桌面导入历史按后台每页条数展示，清除偏好后恢复十条"
     id: index + 1, file_name: "批次-" + (index + 1) + ".csv", imported_at: "2026-07-30T10:00:00",
     created: 1, updated: 0, skipped: 0, status: "imported", reversible: false,
   }));
-  vi.mocked(api.get).mockResolvedValue({ data });
+  vi.mocked(api.get).mockImplementation(async (_path, config) => {
+    const { offset, limit } = config?.params as { offset: number; limit: number };
+    return { data: pageResponse(data.slice(offset, offset + limit), { total: data.length, limit, offset }) } as never;
+  });
   renderLight(<OrderImportPanel />, { user: "admin" });
   await screen.findByText("批次-1.csv");
   setImportActions("right", true, 20);
   expect(await screen.findByText("批次-20.csv")).toBeVisible();
   expect(screen.queryByText("批次-21.csv")).toBeNull();
+  fireEvent.click(screen.getByTitle("2"));
+  expect(await screen.findByText("批次-21.csv")).toBeVisible();
+  expect(api.get).toHaveBeenLastCalledWith("/order-imports/history", expect.objectContaining({ params: { limit: 20, offset: 20 } }));
   setImportActions("right", true);
   await waitFor(() => expect(screen.queryByText("批次-11.csv")).toBeNull());
-  expect(screen.getByText("批次-10.csv")).toBeVisible();
+  expect(await screen.findByText("批次-10.csv")).toBeVisible();
+  expect(api.get).toHaveBeenLastCalledWith("/order-imports/history", expect.objectContaining({ params: { limit: 10, offset: 0 } }));
+});
+
+it("导入历史保留手动页大小，导入新批次后刷新第一页且忽略旧页响应", async () => {
+  let resolvePrevious!: (value: unknown) => void;
+  const batch = { id: 27, file_name: "新批次.csv", status: "imported", reversible: true };
+  vi.mocked(api.get)
+    .mockResolvedValueOnce({ data: pageResponse([], { total: 0 }) })
+    .mockResolvedValueOnce({ data: pageResponse([{ ...batch, id: 18 }], { limit: 20, total: 26 }) })
+    .mockImplementationOnce(() => new Promise((resolve) => { resolvePrevious = resolve; }) as never)
+    .mockResolvedValueOnce({ data: pageResponse([batch], { limit: 20, total: 27 }) });
+  const { result, rerender } = renderHook((pageSize) => useOrderImport(true, pageSize), { initialProps: 10 });
+  await waitFor(() => expect(result.current.historyLoading).toBe(false));
+  act(() => result.current.changeHistoryPage(1, 20));
+  await waitFor(() => expect(result.current.historyTotal).toBe(26));
+  act(() => result.current.changeHistoryPage(2, 20));
+  rerender(50);
+  expect(result.current.historyPageSize).toBe(20);
+  expect(result.current.historyPage).toBe(2);
+  vi.mocked(api.post)
+    .mockResolvedValueOnce({ data: { rows: [], detail_errors: [] } })
+    .mockResolvedValueOnce({ data: { batch_id: 27, created: 1 } });
+  act(() => result.current.changeFile(new File(["订单号"], "新批次.csv")));
+  await act(async () => { await result.current.check(); });
+  await act(async () => { await result.current.execute(); });
+  await waitFor(() => expect(result.current.history[0]?.id).toBe(27));
+  await act(async () => resolvePrevious({ data: pageResponse([{ ...batch, id: 3 }], { limit: 20, offset: 20, total: 26 }) }));
+  expect(result.current.historyPage).toBe(1);
+  expect(result.current.historyTotal).toBe(27);
+  expect(result.current.history[0]?.id).toBe(27);
 });
 
 it("手机导入记录可展开查看操作人，并在摘要中发起撤回", async () => {
@@ -172,11 +209,11 @@ it("手机导入记录可展开查看操作人，并在摘要中发起撤回", a
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
     ...media, media: query, matches: query.includes("(max-width: 640px)"),
   }));
-  vi.mocked(api.get).mockResolvedValue({ data: [{
+  vi.mocked(api.get).mockResolvedValue({ data: pageResponse([{
     id: 18, file_name: "历史订单.csv", actor_display_name: "登记员工",
     imported_at: "2026-07-30T10:00:00", created: 2, updated: 0, skipped: 0,
     status: "imported", reversible: true,
-  }] });
+  }]) });
   renderLight(<OrderImportPanel />, { user: "admin" });
   await screen.findByText("历史订单.csv");
   const revert = screen.getByRole("button", { name: "撤回" });
@@ -193,11 +230,11 @@ it("订单导入记录展示批次并在撤回后更新状态", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   let reverted = false;
   vi.mocked(api.get).mockImplementation((path) => {
-    if (path === "/order-imports/history") return Promise.resolve({ data: [{
+    if (path === "/order-imports/history") return Promise.resolve({ data: pageResponse([{
       id: 18, file_name: "历史订单.csv", actor: "admin", imported_at: "2026-07-30T10:00:00",
       created: 2, updated: 0, skipped: 0, inventories_created: 2,
       status: reverted ? "reverted" : "imported", reversible: !reverted, reason: null,
-    }] }) as never;
+    }]) }) as never;
     return Promise.resolve({ data: { overrides: {}, revision: "v1" } }) as never;
   });
   vi.mocked(api.post).mockImplementation((path) => {
@@ -220,9 +257,9 @@ it("撤回成功后记录刷新失败不继续展示旧状态，重试可恢复"
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   const batch = { id: 18, file_name: "历史订单.csv", actor: "admin", imported_at: "2026-07-30T10:00:00", created: 2, updated: 0, skipped: 0 };
   vi.mocked(api.get)
-    .mockResolvedValueOnce({ data: [{ ...batch, status: "imported", reversible: true }] })
+    .mockResolvedValueOnce({ data: pageResponse([{ ...batch, status: "imported", reversible: true }]) })
     .mockRejectedValueOnce(new Error("记录刷新失败"))
-    .mockResolvedValueOnce({ data: [{ ...batch, status: "reverted", reversible: false }] });
+    .mockResolvedValueOnce({ data: pageResponse([{ ...batch, status: "reverted", reversible: false }]) });
   vi.mocked(api.post).mockResolvedValueOnce({ data: {} });
   renderLight(<OrderImportPanel />, { user: "admin" });
   await ui.click(await screen.findByRole("button", { name: "撤回" }));
@@ -240,9 +277,9 @@ it.each([false, true])("撤回后作废旧预检（请求在途：%s）", async 
   const preview = { data: { rows: [{ sheet: "主订单信息", row: 2, order_no: "HS0981", action: "create", errors: [], warnings: [] }],
     available_sections: {}, selected_sections: [], detail_errors: [] } };
   vi.mocked(api.get).mockImplementation((path) => {
-    if (path === "/order-imports/history") return Promise.resolve({ data: [{ id: 18, file_name: "历史订单.csv", actor: "admin",
+    if (path === "/order-imports/history") return Promise.resolve({ data: pageResponse([{ id: 18, file_name: "历史订单.csv", actor: "admin",
       imported_at: "2026-07-30T10:00:00", created: 2, updated: 0, skipped: 0, inventories_created: 2,
-      status: reverted ? "reverted" : "imported", reversible: !reverted, reason: null }] }) as never;
+      status: reverted ? "reverted" : "imported", reversible: !reverted, reason: null }]) }) as never;
     return Promise.resolve({ data: [] }) as never;
   });
   vi.mocked(api.post).mockImplementation((path) => {
@@ -267,9 +304,9 @@ it("撤回进行中禁用预检和导入，失败后恢复原预检", async () =
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   let failRevert!: (error: Error) => void;
   vi.mocked(api.get).mockImplementation((path) => {
-    if (path === "/order-imports/history") return Promise.resolve({ data: [{ id: 18, file_name: "历史订单.csv", actor: "admin",
+    if (path === "/order-imports/history") return Promise.resolve({ data: pageResponse([{ id: 18, file_name: "历史订单.csv", actor: "admin",
       imported_at: "2026-07-30T10:00:00", created: 2, updated: 0, skipped: 0, inventories_created: 2,
-      status: "imported", reversible: true, reason: null }] }) as never;
+      status: "imported", reversible: true, reason: null }]) }) as never;
     return Promise.resolve({ data: [] }) as never;
   });
   vi.mocked(api.post).mockImplementation((path) => {
@@ -301,7 +338,7 @@ it("导入成功后迟到的旧历史请求不能覆盖新批次", async () => {
   vi.mocked(api.get).mockImplementation((path) => {
     if (path === "/order-imports/history") {
       historyCalls += 1;
-      return (historyCalls === 1 ? new Promise((resolve) => { finishOld = resolve; }) : Promise.resolve({ data: [batch] })) as never;
+      return (historyCalls === 1 ? new Promise((resolve) => { finishOld = resolve; }) : Promise.resolve({ data: pageResponse([batch]) })) as never;
     }
     return Promise.resolve({ data: [] }) as never;
   });
@@ -314,7 +351,7 @@ it("导入成功后迟到的旧历史请求不能覆盖新批次", async () => {
   await ui.click(screen.getByRole("button", { name: "预检文件" }));
   await ui.click(await screen.findByRole("button", { name: "确认导入" }));
   expect(await screen.findByRole("cell", { name: "新批次.csv" })).toBeInTheDocument();
-  await act(async () => finishOld({ data: [] }));
+  await act(async () => finishOld({ data: pageResponse([]) }));
   expect(screen.getByRole("cell", { name: "新批次.csv" })).toBeInTheDocument();
 });
 

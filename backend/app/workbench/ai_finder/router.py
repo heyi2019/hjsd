@@ -13,8 +13,10 @@ from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_ORDER_CREATE, PERM_ORDER_TYPE_MANAGE
 from app.shared.ai_usage import finder_usage
 from app.settings.auth.session import require_permissions
-from app.workbench.ai_finder import catalog_suggestions, client, glossary, image_proxy, samples, service
-from app.workbench.ai_finder.schemas import FinderDetailOut, FinderSearchIn, FinderSearchOut
+from app.workbench.ai_finder import catalog_suggestions, client, glossary, image_proxy, matching, samples, service
+from app.workbench.ai_finder.schemas import (
+    FinderDetailOut, FinderSearchIn, FinderSearchOut, FinderVerificationIn, FinderVerifiedDetailOut,
+)
 from app.workbench.ai_finder.website_configuration import load_website_url
 
 router = APIRouter(tags=["AI 找号"])
@@ -106,17 +108,35 @@ def ai_finder_image(
     )
 
 
-@router.get("/ai-finder/detail/{item_id}", response_model=FinderDetailOut)
-def ai_finder_detail(
-    item_id: int,
-    db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser = access,
-) -> FinderDetailOut:
+def _load_detail(item_id: int, db: Session) -> FinderDetailOut:
     website_url = load_website_url(db)
     try:
         return service.get_detail(item_id, website_url)
     except client.FinderUpstreamError as error:
         raise Validation(str(error)) from None
+
+
+@router.get("/ai-finder/detail/{item_id}", response_model=FinderDetailOut)
+def ai_finder_detail(
+    item_id: Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)],
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = access,
+) -> FinderDetailOut:
+    return _load_detail(item_id, db)
+
+
+@router.post("/ai-finder/detail/{item_id}/verify", response_model=FinderVerifiedDetailOut)
+def verify_finder_detail(
+    item_id: Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)],
+    conditions: FinderVerificationIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = access,
+) -> FinderVerifiedDetailOut:
+    detail = _load_detail(item_id, db)
+    return FinderVerifiedDetailOut(
+        **detail.model_dump(), verification=matching.verify_collections(conditions, detail.collections),
+    )
+
 
 @router.post("/game-types/{game_id}/catalog/suggestions", response_model=list[dict])
 def suggest_catalog(game_id: Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)], payload: catalog_suggestions.SuggestionRequest,

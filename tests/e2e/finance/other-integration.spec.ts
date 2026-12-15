@@ -4,6 +4,26 @@ import { selectParty } from "../support/party-selection";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { navItem } from "../support/api-stub";
 
+test("工资发放在桌面与窄屏切换时沿用同一期次和服务端合计", async ({ page }) => {
+  await page.goto("/#/funds");
+  const loaded = page.waitForResponse(response => response.url().includes("/api/payroll/periods/"));
+  await page.getByRole("tab", { name: "工资发放" }).click();
+  const response = await loaded;
+  expect(response.status()).toBe(200);
+  const { period_start, period_end, summary } = await response.json();
+  const panel = page.getByRole("tabpanel", { name: "工资发放" });
+  const amounts = [summary.payable, summary.paid, summary.remaining].map((value: string) =>
+    value.replace(/\B(?=(\d{3})+\.)/g, ","));
+  for (const width of [1440, 720, 641, 640, 480, 390, 360, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(panel.getByText(`${period_start} 至 ${period_end}`)).toBeVisible();
+    const values = panel.locator(width <= 640 ? ".payroll-totals .ant-space-item" : ".ui-stat__value");
+    await expect(values).toContainText(amounts);
+    await expect(panel.getByRole("button", { name: "发薪日设置" })).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
+});
+
 test("资金中心页面划转后生成一收一支的内部资金流水", async ({ page }) => {
   await page.goto("/");
   const initialOverview = page.waitForResponse(r => r.url().includes("/api/finance/overview") && r.request().method() === "GET");

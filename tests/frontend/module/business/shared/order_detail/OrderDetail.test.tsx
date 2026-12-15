@@ -17,7 +17,7 @@ import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { optionSetList } from "@fixtures/api-responses";
+import { orderCashflowDetails, optionSetList } from "@fixtures/api-responses";
 import { renderApp, renderLight } from "@fixtures/render";
 import { Descriptions } from "antd";
 import { OrderDetailDescriptions } from "@/business/shared/order_detail/OrderDetailDescriptions";
@@ -56,7 +56,7 @@ afterEach(async () => {
 beforeEach(() => {
   // OrderDetail 编辑态会按 scope 异步加载字段配置。测试不关心配置接口本身，
   // 固定为空响应并主动等待一次微任务，避免异步清理状态落在测试 act 之外。
-  vi.spyOn(orderCashflowsApi, "listDetails").mockResolvedValue([]);
+  vi.spyOn(orderCashflowsApi, "listDetails").mockResolvedValue(orderCashflowDetails());
   vi.spyOn(orderFormFieldsApi, "list").mockResolvedValue([]);
   vi.spyOn(orderFormFieldsApi, "listSectionLabels").mockResolvedValue({});
   vi.spyOn(optionSetsApi, "list").mockResolvedValue(optionSetList());
@@ -810,7 +810,7 @@ describe("OrderDetail", () => {
 
   it("编辑订单时资金明细可单独保存，保留其他编辑内容", async () => {
     const row = { id: 36, flow_no: "CF0036", kind: "MANUAL" as const, rebate_id: null, note: "旧备注", direction: "OUT", amount: "100.00", created_at: "2026-10-15T10:20:00", operator_user_ids: [1], operator: "管理员" };
-    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue([row]);
+    vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([row], { count_out: 1, total_out: "100.00" }));
     const update = vi.spyOn(orderCashflowsApi, "updateDetail").mockResolvedValue({ ...row, amount: "88.50" });
     const changed = vi.fn();
     const detail = { orders: [{ active_consignments: [], order_id: 36, order_no: "HS0036", order_type: "HS", events: [] }], detail_view: { operation_rows: [], execution_rows: [], finance_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] } } as unknown as AccountExecutionDetail;

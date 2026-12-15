@@ -33,15 +33,39 @@ describe("工资发放权限", () => {
   });
 });
 
+function payrollSummary(row?: PayrollRow) {
+  return {
+    payable: row?.payable ?? "0.00", paid: row?.paid ?? "0.00", remaining: row?.remaining ?? "0.00",
+    payday: null, payment_due: false, is_historical: false,
+  };
+}
+
 describe("工资发放", () => {
   beforeEach(() => {
     vi.mocked(payrollApi.period).mockResolvedValue({ start: "2026-10-16", end: "2026-11-15" });
   });
 
-  it("登记工资时可在弹窗重新加载员工名单并继续选择", async () => {
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });
+  it("工资统计与发薪提醒使用后端当期结果，汇总损坏时阻止操作", async () => {
+    const period = {
+      month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15",
+      summary: { ...payrollSummary(), payable: "237.51", paid: "30.00", remaining: "207.51", payday: 10, payment_due: true },
+      items: [], unidentified_pending_orders: [],
+    };
+    vi.mocked(payrollApi.month).mockResolvedValueOnce({ ...period, summary: { ...period.summary, paid: "异常" } })
+      .mockResolvedValueOnce(period);
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    expect(await screen.findByText("工资数据不完整，请重新加载")).toBeVisible();
+    expect(screen.getByRole("button", { name: "新增工资项目" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByText(/所选期次已到发薪日.*登记发放或确认结算/)).toBeVisible();
+    for (const value of ["237.51", "30.00", "207.51"]) expect(screen.getByText(value)).toBeVisible();
+  });
+
+  it("登记工资时可在弹窗重新加载员工名单并继续选择", async () => {
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("暂时不可用"))
       .mockResolvedValue([{ id: 8, username: "staff", display_name: "员工甲", is_active: true }]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
@@ -68,9 +92,8 @@ describe("工资发放", () => {
   });
 
   it("工资项目的三级标题有工资发放二级标题作为上级", async () => {
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(screen.getByRole("heading", { level: 2, name: "工资发放" })).toBeInTheDocument();
@@ -79,9 +102,8 @@ describe("工资发放", () => {
 
   it("删除奖金须先确认，取消不会删除", async () => {
     const row = { user_id: 1, user_name: "测试员工", profit: "0", bonus: "10", deduction: "0", carry: "0", result: "10", gross: "10", payable: "10", next_carry: "0", paid: "0", remaining: "10", status: "DRAFT", locked_at: null, pending_orders: [], items: [{ id: 31, name: "奖金", kind: "BONUS", amount: "10.00", note: "" }], orders: [], payments: [] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     const view = renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("测试员工");
@@ -97,9 +119,8 @@ describe("工资发放", () => {
 
   it("工资数据响应不完整时显示错误并可重试", async () => {
     vi.mocked(payrollApi.month).mockResolvedValueOnce({ items: null, unidentified_pending_orders: [] } as never)
-      .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });
+      .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资数据不完整，请重新加载")).toBeInTheDocument();
@@ -112,9 +133,8 @@ describe("工资发放", () => {
   it("工资断线后切换期次，重连只恢复新期次查询", async () => {
     const offline = Object.assign(new Error("网络中断"), { code: "ERR_NETWORK" });
     vi.mocked(payrollApi.month).mockRejectedValueOnce(offline)
-      .mockResolvedValueOnce({ month: "2026-11-16", period_start: "2026-11-16", period_end: "2026-12-15", items: [], unidentified_pending_orders: [] });
+      .mockResolvedValueOnce({ month: "2026-11-16", period_start: "2026-11-16", period_end: "2026-12-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await waitFor(() => expect(payrollApi.month).toHaveBeenCalledOnce());
@@ -131,9 +151,8 @@ describe("工资发放", () => {
   it("工资读取失败后重新选择同一期会重新加载", async () => {
     vi.mocked(payrollApi.month).mockRejectedValueOnce(new Error("工资读取失败"))
       .mockRejectedValueOnce(new Error("工资再次读取失败"))
-      .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });
+      .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资读取失败")).toBeInTheDocument();
@@ -149,10 +168,9 @@ describe("工资发放", () => {
   });
 
   it("待处理订单含无效条目时提示错误并可重新加载", async () => {
-    vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [null] } as never)
-      .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [null] } as never)
+      .mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资数据不完整，请重新加载")).toBeInTheDocument();
@@ -165,9 +183,8 @@ describe("工资发放", () => {
     const row = { user_id: 1, user_name: "异常员工", profit: "0", bonus: "0", deduction: "0", carry: "0",
       result: "0", gross: "0", payable: "-0.50", next_carry: "0", paid: "0", remaining: "0", status: "DRAFT", locked_at: null,
       pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资数据不完整，请重新加载")).toBeInTheDocument();
@@ -179,9 +196,8 @@ describe("工资发放", () => {
     const row = { user_id: 1, user_name: "期次员工", profit: "100", bonus: "0", deduction: "0", carry: "0",
       result: "100", gross: "100", payable: "100", next_carry: "0", paid: "0", remaining: "100", status: "DRAFT",
       locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("期次员工");
@@ -198,9 +214,8 @@ describe("工资发放", () => {
     const row = { user_id: 2, user_name: "待结算员工", profit: "0", bonus: "0", deduction: "0", carry: "0",
       result: "0", gross: "0", payable: "0", next_carry: "0", paid: "0", remaining: "0", status: "DRAFT",
       locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(payrollApi.settle).mockReturnValueOnce(new Promise(() => {}));
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
@@ -216,9 +231,8 @@ describe("工资发放", () => {
       result: "0", gross: "0", payable: "0", next_carry: "0", paid: "0", remaining: "0", status: "DRAFT",
       locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
     let finish!: (value: never) => void;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([{ id: 3, name: "业绩奖", kind: "BONUS", active: true }]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(payrollApi.settle).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
@@ -237,12 +251,11 @@ describe("工资发放", () => {
     const row = { user_id: 2, user_name: "结算员工", profit: "0", bonus: "0", deduction: "0", carry: "0",
       result: "0", gross: "0", payable: "0", next_carry: "0", paid: "0", remaining: "0", status: "DRAFT",
       locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
-    const salary = { month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] };
+    const salary = { month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] };
     vi.mocked(payrollApi.month).mockResolvedValueOnce(salary)
       .mockRejectedValueOnce(new Error("工资刷新失败"))
       .mockResolvedValueOnce({ ...salary, items: [{ ...row, status: "SETTLED", locked_at: "2026-11-16" }] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(payrollApi.settle).mockResolvedValueOnce({} as never);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
@@ -262,9 +275,8 @@ describe("工资发放", () => {
     let finish!: (value: { start: string; end: string }) => void;
     vi.mocked(payrollApi.period).mockResolvedValueOnce({ start: "2026-10-16", end: "2026-11-15" })
       .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("上期员工");
@@ -281,9 +293,8 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.period).mockResolvedValueOnce({ start: "2026-10-16", end: "2026-11-15" })
       .mockRejectedValueOnce(new Error("期次读取失败"))
       .mockResolvedValueOnce({ start: "2026-11-16", end: "2026-12-15" });
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("旧期员工");
@@ -303,9 +314,8 @@ describe("工资发放", () => {
       carry: "0.00", gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00",
       paid: "100.00", remaining: "0.00", status: "PAID", locked_at: "2026-11-01", pending_orders: [],
       items: [], orders: [], payments: [{ id: 9, cashflow_id: 9, occurred_on: "2026-11-01", pool_id: 1, amount: "100.00", flow_no: "ZC001", operator: "admin", note: null, voided_at: null }] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     const view = renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("小王");
@@ -316,9 +326,8 @@ describe("工资发放", () => {
   });
 
   it("没有工资记录时仍显示在职员工并可登记项目", async () => {
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([
       { id: 8, username: "staff", display_name: "在职员工", is_active: true },
       { id: 9, username: "left", display_name: "已离职员工", is_active: false },
@@ -333,9 +342,8 @@ describe("工资发放", () => {
 
   it("历史期次提供工资登记入口并说明发放后才记录流水", async () => {
     vi.mocked(payrollApi.period).mockResolvedValue({ start: "2026-09-16", end: "2026-10-15" });
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-09-16", period_start: "2026-09-16", period_end: "2026-10-15", items: [], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-09-16", period_start: "2026-09-16", period_end: "2026-10-15", summary: { ...payrollSummary(), is_historical: true }, items: [], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "历史员工", is_active: false }]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     // 历史期次切换是异步的，等期间切换与加载结束后按钮才可用。
@@ -353,9 +361,8 @@ describe("工资发放", () => {
       result: "100", gross: "100", payable: "100", next_carry: "0", paid: "100", remaining: "0", status: "PAID",
       locked_at: "2026-12-01T12:00:00", pending_orders: [], items: [], orders: [],
       payments: [{ id: 1, cashflow_id: 3, flow_no: "ZC00001", pool_id: 1, occurred_on: "2026-12-01", amount: "100", operator: "admin", note: null, voided_at: null }] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     const view = renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("工资员工");
@@ -367,12 +374,11 @@ describe("工资发放", () => {
   });
 
   it("工资期次不匹配时隐藏错误期次的工资，重试仍查询所选期次", async () => {
-    const salary = { month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [], unidentified_pending_orders: [] };
+    const salary = { month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] };
     vi.mocked(payrollApi.month)
       .mockResolvedValueOnce({ ...salary, period_end: "2026-12-15" })
       .mockResolvedValueOnce(salary);
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "员工甲", is_active: true }]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("工资数据与所选期次不一致，请重新加载")).toBeVisible();
@@ -389,10 +395,9 @@ describe("工资发放", () => {
       status: "DRAFT", locked_at: null, pending_orders: [], pending_adjustments: [], items: [], orders: [], adjustments: [], payments: [] } as PayrollRow;
     vi.mocked(payrollApi.period).mockResolvedValueOnce({ start: "2026-10-16", end: "2026-11-15" })
       .mockResolvedValueOnce({ start: "2026-11-16", end: "2026-12-15" });
-    vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] })
+    vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] })
       .mockImplementationOnce(() => new Promise(() => {}));
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "在职员工", is_active: true }]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("上一期员工")).toBeInTheDocument();
@@ -404,10 +409,9 @@ describe("工资发放", () => {
     expect(screen.queryByText("在职员工")).toBeNull();
   });
   it("无法确定分润人员的订单提供直达处理入口", async () => {
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [],
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [],
       unidentified_pending_orders: [{ order_id: 42, order_no: "HS0042", reason: "未配置" }] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("2026-10-16 至 2026-11-15")).toBeInTheDocument();
@@ -422,9 +426,8 @@ describe("工资发放", () => {
       paid: "0.00", remaining: "100.00", status: "DRAFT", locked_at: null,
       pending_orders: [{ order_id: 7, order_no: "HS0007", reason: "待调整" }], pending_adjustments: [],
       items: [], orders: [], adjustments: [], payments: [] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: { ...payrollSummary(row), payday: 10 }, items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: 10 });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("小王")).toBeInTheDocument();
@@ -438,9 +441,8 @@ describe("工资发放", () => {
       carry: "0.00", adjustment: "0.00", gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00",
       paid: "0.00", remaining: "100.00", status: "DRAFT", locked_at: null,
       pending_orders: [], pending_adjustments: [], items: [], orders: [], adjustments: [], payments: [] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: { ...payrollSummary(row), payday: 10 }, items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: 10 });
     vi.mocked(payrollApi.pay).mockResolvedValue({} as never);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }]}
@@ -468,9 +470,8 @@ describe("工资发放", () => {
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00", carry: "0.00",
       gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00", paid: "0.00", remaining: "100.00",
       status: "DRAFT", locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     const pools = [{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }];
     const reloadFunds = async () => {};
@@ -494,9 +495,8 @@ describe("工资发放", () => {
     const row = { user_id: 1, user_name: "小王", profit: "100.00", bonus: "0.00", deduction: "0.00", carry: "0.00",
       gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00", paid: "0.00", remaining: "100.00",
       status: "DRAFT", locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     const pools = [{ id: 1, code: "P1", name: "工资账户", pool_type: "OTHER", status: "ACTIVE" }];
     const reloadFunds = async () => {};
@@ -519,9 +519,8 @@ describe("工资发放", () => {
       gross: "100.00", result: "100.00", payable: "100.00", next_carry: "0.00", paid: "0.00", remaining: "100.00",
       status: "DRAFT", locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
     let finish!: (value: never) => void;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(payrollApi.pay).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     const reloadFunds = vi.fn().mockRejectedValue(new Error("余额不可用"));
@@ -545,9 +544,8 @@ describe("工资发放", () => {
     const row = { user_id: 1, user_name: "小王", profit: "0", bonus: "0", deduction: "0", carry: "0",
       result: "0", gross: "0", payable: "0", next_carry: "0", paid: "0", remaining: "0", status: "DRAFT",
       locked_at: null, pending_orders: [], items: [], orders: [], payments: [] } as PayrollRow;
-    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", items: [row], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] });
     vi.mocked(payrollApi.projects).mockResolvedValue([{ id: 3, name: "业绩奖", kind: "BONUS", active: true }]);
-    vi.mocked(payrollApi.settings).mockResolvedValue({ payday: null });
     vi.mocked(payrollApi.addItem).mockRejectedValueOnce(new Error("网络失败")).mockResolvedValueOnce({} as never);
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });

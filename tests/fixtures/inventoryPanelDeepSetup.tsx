@@ -13,7 +13,7 @@ import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { stocksApi } from "@/shared/api/stocks.api";
 import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { inventoryLedgerResponse } from "@fixtures/api-responses";
+import { orderCashflowDetails, inventoryLedgerResponse } from "@fixtures/api-responses";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
 
@@ -144,7 +144,7 @@ beforeEach(() => {
   vi.mocked(ordersApi.postEvent).mockResolvedValue({} as never);
   vi.mocked(ordersApi.inventoryOffsale).mockResolvedValue({ ok: true });
   vi.mocked(ordersApi.executionDetail).mockResolvedValue(sellDetail);
-  vi.spyOn(orderCashflowsApi, "listDetails").mockResolvedValue([]);
+  vi.spyOn(orderCashflowsApi, "listDetails").mockResolvedValue(orderCashflowDetails());
   vi.mocked(stocksApi.inventoryLedgerExport).mockResolvedValue({ blob: new Blob(["csv"]), failedDetailCount: 0 });
   vi.spyOn(message, "success").mockImplementation((() => undefined) as never);
   vi.spyOn(message, "error").mockImplementation((() => undefined) as never);

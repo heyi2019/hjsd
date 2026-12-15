@@ -5,7 +5,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from app.workbench.ai_finder import glossary
-from app.workbench.ai_finder.schemas import CollectionEvidence, FinderFilters, PropertyPair
+from app.workbench.ai_finder.schemas import CollectionEvidence, FinderFilters, FinderMatch, FinderVerificationIn, PropertyPair
 
 
 FULL_HERO_TERMS = ("全英雄", "全部英雄", "英雄全齐", "英雄齐全")
@@ -203,6 +203,41 @@ def matches(item: dict, filters: FinderFilters, entries: list[dict] | None = Non
     return True
 
 
+def _score(matched: list[str], missed: list[str], unverified: list[str]) -> int | None:
+    if unverified:
+        return None
+    total = len(matched) + len(missed)
+    return round(len(matched) * 100 / total) if total else 100
+
+
+def verify_collections(conditions: FinderVerificationIn, collections: list[CollectionEvidence]) -> FinderMatch:
+    """只用详情图鉴复核齐全条件，其他条件和缺少图鉴的分组保留列表证据。"""
+    evidence = {term: group.complete for group in collections for term in group.terms}
+    matched: list[str] = []
+    missed: list[str] = []
+    unverified: list[str] = []
+    for labels, original in (
+        (conditions.matched_conditions, matched),
+        (conditions.missed_conditions, missed),
+        (conditions.unverified_conditions, unverified),
+    ):
+        for label in labels:
+            excluded = label.startswith("排除:")
+            term = label.removeprefix("排除:" if excluded else "必须:").strip()
+            if term not in evidence:
+                original.append(label)
+            elif evidence[term] is None:
+                unverified.append(label)
+            elif evidence[term] != excluded:
+                matched.append(label)
+            else:
+                missed.append(label)
+    return FinderMatch(
+        match_score=_score(matched, missed, unverified), matched_conditions=matched,
+        missed_conditions=missed, unverified_conditions=unverified,
+    )
+
+
 def requirement_match(item: dict, filters: FinderFilters, game_resolved: bool, entries: list[dict] | None = None) -> tuple[int | None, list[str], list[str], list[str]]:
     """返回命中度、命中项、未满足项和待核实项；待核实时不计算百分比。"""
     title = str(item.get("title") or "")
@@ -249,9 +284,7 @@ def requirement_match(item: dict, filters: FinderFilters, game_resolved: bool, e
         else:
             unverified.append(f"排除:{keyword}")
 
-    total = len(matched) + len(missed)
-    score = None if unverified else round(len(matched) * 100 / total) if total else 100
-    return score, matched, missed, unverified
+    return _score(matched, missed, unverified), matched, missed, unverified
 
 
 def rank_key(item: dict, filters: FinderFilters, game_resolved: bool, entries: list[dict] | None = None) -> tuple:

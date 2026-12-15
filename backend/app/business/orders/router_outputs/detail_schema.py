@@ -15,6 +15,8 @@ class OrderDetailOut(OrderOut):
     cashflows: list["OrderCashflowOut"] = Field(default_factory=list)
     rebates: list["OrderRebateOut"] = Field(default_factory=list)
     installment: "OrderInstallmentOut | None" = None
+    installment_cancel_target: "OrderInstallmentCancelTarget | None" = None
+    installment_cancel_block_reason: str | None = None
     installment_schedule: list["OrderScheduleOut"] = Field(default_factory=list)
     audit: list["OrderAuditOut"] = Field(default_factory=list)
     attachments: list[AttachmentOut] = Field(default_factory=list)
@@ -58,6 +60,15 @@ class OrderRebateOut(BaseModel):
     note: str | None = None
     created_at: datetime
     operator: str
+
+
+class OrderInstallmentCancelTarget(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    inst_no: str
+    order_id: int
+    paid_amount: Decimal
 
 
 class OrderInstallmentOut(BaseModel):

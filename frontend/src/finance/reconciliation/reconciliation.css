@@ -66,15 +66,6 @@
   row-gap: var(--space-3);
 }
 
-/* 差异原因是单行输入，说明位于输入下方时标签仍与输入框居中。 */
-.reconciliation-modal .reconciliation-modal__reason .ant-form-item-label {
-  align-self: start;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-height: var(--ui-control-height);
-}
-
 .reconciliation-modal .business-registration-group__fields > .reconciliation-modal__difference,
 .reconciliation-modal .business-registration-group__fields > .reconciliation-modal__message,
 .reconciliation-modal .business-registration-group__fields > .reconciliation-modal__reason,

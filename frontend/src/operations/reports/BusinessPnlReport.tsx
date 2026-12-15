@@ -74,11 +74,9 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
         rows={data?.items ?? []}
         loading={loading}
         resetKey={JSON.stringify([params.from, params.to])}
-        page={1}
         pageSize={pageSize}
         total={data?.items.length ?? 0}
         emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无业务数据" range={range} />}
-        onPageChange={() => undefined}
       />
     </ListPanelCard>
   );

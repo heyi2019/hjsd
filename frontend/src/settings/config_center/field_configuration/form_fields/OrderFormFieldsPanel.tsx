@@ -126,14 +126,11 @@ export function OrderFormFieldsPanel({
           columns={showFieldKeys ? columns : columns.filter((column) => column.key !== "field_key")}
           rows={visibleRows}
           loading={rowsLoading}
-          page={1}
           pagination={mobile ? undefined : false}
           pageSize={Math.max(visibleRows.length, 10)}
-          total={visibleRows.length}
           emptyText={activeFilter !== "ALL" || sectionFilter !== "ALL" ? <FilteredListEmpty
             subject="字段" shortHint compact={mobile} clearLabel="清空筛选" focusTarget={statusRef}
             onClear={() => { setActiveFilter("ALL"); setSectionFilter("ALL"); }} /> : "该表单暂无字段配置"}
-          onPageChange={() => undefined}
           expandable={{
             expandedRowKeys: editingId === null ? [] : [String(editingId)],
             showExpandColumn: false,

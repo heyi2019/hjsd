@@ -12,6 +12,33 @@
 }
 .ui-grid-full { grid-column: 1 / -1; }
 
+/* 长字段标签在表单网格内换行，避免挤压输入控件。 */
+.ui-wrap-form-labels .ant-form-item-label > label {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 文件控件覆盖可见入口，保留原生选择、拖放和键盘操作。 */
+.ui-file-picker {
+  position: relative;
+  cursor: pointer;
+}
+.ui-file-picker > input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+.ui-file-picker:has(> input[type="file"]:disabled) { cursor: not-allowed; }
+.ui-file-picker:focus-within {
+  outline: 2px solid var(--file-picker-focus-color, var(--color-primary));
+  outline-offset: var(--file-picker-focus-offset, 2px);
+}
+
 /* 建单补充字段统一使用独立网格，避免长标签挤压默认 labelCol。 */
 .business-registration-modal .custom-field-section {
   grid-column: 1 / -1;
@@ -347,11 +374,4 @@
   width: 100% !important;
   min-width: 0;
   max-width: 100%;
-}
-
-.order-cancel-meta .responsible-employee-select .ant-select-selection-overflow {
-  flex-wrap: wrap;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
 }

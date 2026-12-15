@@ -66,10 +66,6 @@ export function TeamsPanel() {
       h5Summary={["name", "is_active"]}
       className="ui-admin-table settings-summary-records"
       rows={rows}
-      page={1}
-      pageSize={Math.max(rows.length, 20)}
-      total={rows.length}
-      onPageChange={() => undefined}
       pagination={false}
       emptyText={error ? "团队数据不可用，请点击重新加载" : "暂无团队"}
       loading={loading}

@@ -127,10 +127,6 @@ export function SequencesPanel() {
             rows={arrangedRows}
             rowKey="sequence_key"
             loading={loading}
-            page={1}
-            pageSize={sequenceRows.length || 1}
-            total={sequenceRows.length}
-            onPageChange={() => undefined}
             pagination={false}
             emptyText="暂无编号序列"
           />

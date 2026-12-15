@@ -60,7 +60,7 @@ export function CustomFieldSection(props: { testIdSuffix?: string; section?: Ord
   return <CustomFieldSectionContent defs={defs} section={props.section ?? "EXTRA"} testIdSuffix={props.testIdSuffix} />;
 }
 
-function CustomFieldSectionContent({ defs, section, testIdSuffix }: { defs: OrderFormField[]; section: string; testIdSuffix?: string }): ReactElement | null {
+function CustomFieldSectionContent({ defs, section, testIdSuffix, className }: { defs: OrderFormField[]; section: string; testIdSuffix?: string; className?: string }): ReactElement | null {
   const sectionLabels = useSectionLabels();
   const layout = useContext(SectionLayouts)[section];
   const [expanded, setExpanded] = useState<boolean>();
@@ -81,7 +81,7 @@ function CustomFieldSectionContent({ defs, section, testIdSuffix }: { defs: Orde
   if (defs.length === 0) return null;
   const title = sectionLabels[section] ?? CUSTOM_SECTION_LABEL[section] ?? section;
   return (
-    <section ref={root} className="ui-stack custom-field-section" data-columns={layout?.columns}
+    <section ref={root} className={["ui-stack", "custom-field-section", className].filter(Boolean).join(" ")} data-columns={layout?.columns}
       data-collapsed={collapsed || undefined} data-testid={`custom-fields${testIdSuffix ? `-${testIdSuffix}` : ""}`}>
       {layout ? <button type="button" className="custom-field-section__toggle" aria-expanded={!collapsed}
         onClick={() => setExpanded(collapsed)}>{title}<span>{collapsed ? "展开" : "收起"}</span></button>
@@ -94,7 +94,7 @@ function CustomFieldSectionContent({ defs, section, testIdSuffix }: { defs: Orde
 }
 
 /** 在没有固定板块布局的表单中展示所有已配置的自定义字段。 */
-export function CustomFieldSections({ testIdSuffix, excludeSections = [] }: { testIdSuffix?: string; excludeSections?: string[] }): ReactElement {
+export function CustomFieldSections({ testIdSuffix, excludeSections = [], className }: { testIdSuffix?: string; excludeSections?: string[]; className?: string }): ReactElement {
   const cfg = useFieldConfig();
   const cached = useContext(CustomFieldSectionsContext);
   const excluded = new Set(excludeSections);
@@ -103,7 +103,7 @@ export function CustomFieldSections({ testIdSuffix, excludeSections = [] }: { te
   const ordered = [...sections].filter(([section]) => !excluded.has(section) || layouts[section]?.position)
     .sort(([left], [right]) => (layouts[left]?.position ?? 0) - (layouts[right]?.position ?? 0));
   return <>{ordered.map(([section, defs]) => <CustomFieldSectionContent key={section} section={section}
-    defs={defs}
+    defs={defs} className={className}
     testIdSuffix={testIdSuffix ? `${testIdSuffix}-${section.toLowerCase()}` : undefined} />)}</>;
 }
 

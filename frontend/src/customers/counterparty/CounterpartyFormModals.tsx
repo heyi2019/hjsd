@@ -1,3 +1,5 @@
+import { PartyContactFields } from "../shared/PartyContactFields";
+import { partyContactsFromForm, partyContactInitialValues } from "../shared/partyContacts";
 import { EditOutlined, TeamOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { useEffect, useId, useRef } from "react";
@@ -69,10 +71,7 @@ export function CounterpartyFormModals({
       await counterpartiesApi.create({
         display_name: values.display_name as string,
         type: values.type as string,
-        contact_name: values.contact_name as string,
-        phone: values.phone as string,
-        wechat: values.wechat as string,
-        qq: values.qq as string,
+        ...partyContactsFromForm(values),
         source: (values.source as string) || null,
         note: (values.note as string) || null,
         extra_values: collectCounterpartyExtras(values),
@@ -91,10 +90,7 @@ export function CounterpartyFormModals({
     await write.run(async () => {
       await counterpartiesApi.patch(editTarget.id, {
         display_name: values.display_name as string,
-        contact_name: values.contact_name as string,
-        phone: values.phone as string,
-        wechat: values.wechat as string,
-        qq: values.qq as string,
+        ...partyContactsFromForm(values),
         source: (values.source as string) || null,
         note: (values.note as string) || null,
         extra_values: collectCounterpartyExtras(values, true),
@@ -155,15 +151,7 @@ export function CounterpartyFormModals({
         <CfgItem name="source" fixedLabel="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
           <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={sources.options ?? []} />
         </CfgItem>
-        <CfgItem name="contact_name" label="联系人">
-          <Input />
-        </CfgItem>
-        <CfgItem name="phone" label="手机号">
-          <Input />
-        </CfgItem>
-        <CfgItem name="wechat" label="微信号">
-          <Input />
-        </CfgItem>
+        <PartyContactFields configured showQQ={false} />
         </BusinessRegistrationSection>
         <CustomFieldSection testIdSuffix="counterparty-create" />
       </BusinessRegistrationModal>
@@ -198,10 +186,7 @@ export function CounterpartyFormModals({
           initialValues: editTarget
               ? {
                   display_name: editTarget.display_name,
-                  contact_name: editTarget.contact_name ?? "",
-                  phone: editTarget.phone ?? "",
-                  wechat: editTarget.wechat ?? "",
-                  qq: editTarget.qq ?? "",
+                  ...partyContactInitialValues(editTarget),
                   source: editTarget.source ?? undefined,
                   note: editTarget.note ?? "",
                   form_extra: editTarget.extra_values ?? {},
@@ -225,18 +210,7 @@ export function CounterpartyFormModals({
         <Form.Item name="source" label="合作方来源" extra={!fieldConfigError && sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>
           <Select allowClear placeholder="请选择合作方来源" loading={sources.loading} disabled={sources.options === null} options={editSourceOptions ?? []} />
         </Form.Item>
-        <Form.Item name="contact_name" label="联系人">
-          <Input />
-        </Form.Item>
-        <Form.Item name="phone" label="手机号">
-          <Input />
-        </Form.Item>
-        <Form.Item name="wechat" label="微信号">
-          <Input />
-        </Form.Item>
-        <Form.Item name="qq" label="QQ">
-          <Input />
-        </Form.Item>
+        <PartyContactFields />
         <Form.Item name="note" label="备注" className="counterparty-form-note">
           <Input placeholder="可选填" />
         </Form.Item>

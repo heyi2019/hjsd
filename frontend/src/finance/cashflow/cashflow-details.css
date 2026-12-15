@@ -48,13 +48,6 @@
   overflow: visible;
 }
 
-.cashflow-modal .cashflow-form-grid .ant-form-item .ant-form-item-label > label {
-  height: auto;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .cashflow-form-note {
   grid-column: 1 / -1;
 }

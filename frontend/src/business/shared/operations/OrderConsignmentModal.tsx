@@ -1,4 +1,4 @@
-import { activeEmployeeList } from "@/shared/lib/referenceOptions";
+import { useScopedEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useSession } from "@/shared/state/session";
@@ -7,11 +7,9 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号寄售：每次只登记一个中介平台及其实际上架时间。 */
 import { Form, Space } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
-import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
-import type { EmployeeOption } from "../../../shared/api/types/org";
 import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import { normalizeError } from "../../../shared/api/client";
 import { useOptionSetResource } from "../../../shared/lib/optionSets";
@@ -19,7 +17,7 @@ import { BusinessRegistrationModal, BusinessRegistrationSection, DataTable, Date
 import { moneyRules } from "../../../shared/lib/validators";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { EmployeeSelectControl, ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
@@ -58,36 +56,19 @@ export function OrderConsignmentModal(props: {
   const { triggerId } = useInlineEditorFocus(mobile, editTarget ? encodeURIComponent(editTarget.id) : null, submitting || listingLoading, editRegion);
   const [listingError, setListingError] = useState<{ message: string; code?: string } | null>(null);
   const requestGeneration = useLatestRequest();
-  const employeesRequest = useLatestRequest();
   const session = useRequestSession(actionKey);
-  const [employeeData, setEmployeeData] = useState<{ key: string; items: EmployeeOption[] } | null>(null);
-  const [employeeError, setEmployeeError] = useState<{ message: string; code?: string } | null>(null);
-  const [employeesLoading, setEmployeesLoading] = useState(false);
-  const employees = employeeData?.key === actionKey ? employeeData.items : [];
   const [sourceOrderId, setSourceOrderId] = useState<number | null>(props.orderId ?? props.account?.source_order_id ?? null);
   const [form] = Form.useForm();
   const open = Boolean(props.account);
-  const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(open ? "CONSIGN" : undefined);
+  const { data: employees, error: employeeError, loading: employeesLoading, retry: loadEmployees } =
+    useScopedEmployeeOptions(open ? actionKey : undefined);
+  const fieldConfig = useOrderFormConfig(open ? "CONSIGN" : undefined);
+  const { config, ready: configReady } = fieldConfig;
   const customFieldCount = countCustomFields(config);
   const { labels } = useOrderFormSectionLabels(open ? "CONSIGN" : undefined);
   const platformResource = useOptionSetResource("INTERMEDIARY_PLATFORM", open);
   const platforms = platformResource.options ?? [];
   const availablePlatforms = availableConsignmentPlatforms(platforms, listed);
-  const loadEmployees = useCallback(() => {
-    const employeeToken = employeesRequest.start();
-    const sessionToken = session.current();
-    setEmployeesLoading(true);
-    void employeesApi.list().then((items) => {
-      if (session.isCurrent(sessionToken) && employeesRequest.isCurrent(employeeToken)) {
-        setEmployeeData({ key: actionKey, items: activeEmployeeList(items) });
-        setEmployeeError(null);
-      }
-    }).catch((cause) => {
-      if (session.isCurrent(sessionToken) && employeesRequest.isCurrent(employeeToken)) setEmployeeError(normalizeError(cause));
-    }).finally(() => {
-      if (session.isCurrent(sessionToken) && employeesRequest.isCurrent(employeeToken)) setEmployeesLoading(false);
-    });
-  }, [actionKey, employeesRequest, session]);
 
   const refreshListed = async (orderId: number, generation: number) => {
     const detail = await ordersApi.executionDetail(orderId, { fresh: true });
@@ -119,10 +100,7 @@ export function OrderConsignmentModal(props: {
     initializedPlatformKey.current = null;
     setOffsaleTarget(null);
     setEditTarget(null);
-    if (!open) {
-      setEmployeeData(null);
-      return;
-    }
+    if (!open) return;
     form.resetFields();
     form.setFieldsValue({ listed_at: dayjs().second(0).millisecond(0) });
   }, [actionKey, form, open]);
@@ -141,12 +119,10 @@ export function OrderConsignmentModal(props: {
     setListed([]);
     setListingReady(false);
     setSourceOrderId(props.orderId ?? props.account?.source_order_id ?? null);
-    setEmployeeError(null);
-    loadEmployees();
     const orderId = props.orderId ?? props.account?.source_order_id;
     if (orderId != null) void reloadListed(orderId);
-    return () => { requestGeneration.invalidate(); employeesRequest.invalidate(); };
-  }, [actionKey, employeesRequest, form, loadEmployees, open, requestGeneration, session]);
+    return requestGeneration.invalidate;
+  }, [actionKey, form, open, requestGeneration, session]);
 
   const submit = async (values: { platform_ids?: string; consignment_price?: string | null; listed_at?: Dayjs; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;
@@ -278,13 +254,11 @@ export function OrderConsignmentModal(props: {
           <ErrorBanner error={platformResource.error} onRetry={platformResource.retry} retrying={platformResource.loading} />
           <ErrorBanner error={listingError} onRetry={sourceOrderId != null ? () => void reloadListed(sourceOrderId) : undefined} retrying={listingLoading} />
           <InventoryAccountSummary account={props.account} />
-          <FieldConfigContext.Provider value={config}>
-            {registrationForm}
-          </FieldConfigContext.Provider>
+          {registrationForm}
         </>
       )}
     >
-      <FieldConfigStatus scope="CONSIGN" ready={configReady} error={configError} retry={retryConfig} />
+      <FieldConfigBoundary scope="CONSIGN" state={fieldConfig} labels={labels} keepMounted>
       <BusinessRegistrationSection className="consignment-fields" title="寄售信息" description="每次确认只登记一个平台；可继续选择下一个平台并填写其上架时间。">
       <CfgItem
         name="platform_ids"
@@ -325,10 +299,6 @@ export function OrderConsignmentModal(props: {
           pagination={false}
           rowKey="id"
           rows={listed}
-          page={1}
-          pageSize={10}
-          total={listed.length}
-          onPageChange={() => undefined}
           scroll={listed.length > 5 ? { x: "max-content", y: 180 } : { x: "max-content" }}
           emptyText={listingError || !listingReady ? "上架记录不可用，请重新加载" : "暂无上架记录"}
           columns={[
@@ -354,7 +324,8 @@ export function OrderConsignmentModal(props: {
         />
         </Form>
       </section>
-      <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inventory-consignment" /></SectionLabelsContext.Provider>
+      <CustomFieldSections testIdSuffix="inventory-consignment" />
+      </FieldConfigBoundary>
     </BusinessRegistrationModal>
     <OrderPlatformOffsaleModal
       account={offsaleTarget ? props.account : null}

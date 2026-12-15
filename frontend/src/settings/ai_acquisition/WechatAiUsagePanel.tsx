@@ -67,14 +67,14 @@ export function WechatAiUsagePanel() {
     </>}
     {(data || loading) && <>
       <Typography.Text strong>按用途统计</Typography.Text>
-      <DataTable ariaLabel="按用途统计" rowKey="operation" loading={loading} rows={byOperation} page={1} pageSize={20} total={byOperation.length} onPageChange={() => undefined} pagination={false} h5Summary={["operation", "usage", "cost"]} columns={[
+      <DataTable ariaLabel="按用途统计" rowKey="operation" loading={loading} rows={byOperation} pagination={false} h5Summary={["operation", "usage", "cost"]} columns={[
         { title: "用途", key: "operation", render: (_, item) => labels[item.operation] ?? item.operation },
         { title: "调用次数", key: "calls", render: (_, item) => `${number(item.calls)} 次` },
         { title: "用量", key: "usage", render: (_, item) => item.operation === "VOICE" ? `${item.voice_duration_ms / 1000} 秒` : `${number(item.total_tokens)} Token` },
         { title: "预估费用", key: "cost", render: (_, item) => <>{money(item.estimated_yuan)}{item.incomplete_calls > 0 && <Typography.Text type="warning"> · {item.incomplete_calls} 次待核对</Typography.Text>}</> },
       ]} />
       <Typography.Text strong>调用明细</Typography.Text>
-      <DataTable ariaLabel="调用明细" rowKey={(item) => String(item.id)} loading={loading} rows={recent} page={1} pageSize={Math.max(50, recent.length)} total={recent.length} onPageChange={() => undefined} pagination={false} emptyText="暂无调用记录" h5Summary={["project", "actor", "time", "total", "cost", "actions"]} expandable={{
+      <DataTable ariaLabel="调用明细" rowKey={(item) => String(item.id)} loading={loading} rows={recent} pagination={false} emptyText="暂无调用记录" h5Summary={["project", "actor", "time", "total", "cost", "actions"]} expandable={{
         showExpandColumn: false,
         expandedRowKeys: expandedRows,
         expandedRowRender: (item) => <div className="wechat-ai-usage-details">{item.attempts?.map((attempt) => <div key={attempt.id}>{attempt.created_at.replace("T", " ")} · {labels[attempt.operation] ?? attempt.operation} · {attempt.model} · {attempt.tokens ? `${number(attempt.tokens.total)} Token` : "用量待核对"} · {attempt.estimated_yuan != null ? `预估 ${money(attempt.estimated_yuan)}` : "费用待核对"}</div>)}</div>,

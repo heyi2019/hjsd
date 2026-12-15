@@ -80,10 +80,6 @@ export function RebateDetails({ mobile, rebates, employees, editTarget, editForm
           pagination={false}
           scroll={{ x: mobile ? "max-content" : 698 }}
           emptyText="暂无返点明细"
-          page={1}
-          pageSize={10}
-          total={rebates.length}
-          onPageChange={() => undefined}
         />
       </Form>
     </section>

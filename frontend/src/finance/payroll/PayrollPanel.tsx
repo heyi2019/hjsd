@@ -338,7 +338,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {summary && !loading && !error && mobile && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={summary.payable} /></span><span>已发 <MoneyText value={summary.paid} /></span><span>待发 <MoneyText value={summary.remaining} /></span></Space>}
     {(!mobile || !error || displayRows.length > 0) && <DataTable<PayrollDisplayRow> loadFailed={Boolean(error)} key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(showActions ? columns : columns.filter(column => column.key !== "actions"))}
       emptyText={error ? "工资数据不可用，请点击重试" : undefined}
-      page={1} pageSize={listView?.page_size ?? 20} total={displayRows.length} onPageChange={() => {}} h5Summary={["user_name", "payable", "remaining", "status"]}
+      pageSize={listView?.page_size ?? 20} h5Summary={["user_name", "payable", "remaining", "status"]}
       h5Details={renderDetails} expandable={mobile ? undefined : { expandedRowRender: renderDetails }} />}
     {(!mobile || projects.length > 0) && <section className="payroll-projects">
       <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>

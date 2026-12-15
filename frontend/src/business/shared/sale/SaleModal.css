@@ -57,11 +57,3 @@
   margin-top: var(--space-3);
 }
 .inventory-sale-plan > .business-registration-group__fields > .installment-schedule-list { grid-column: 1 / -1; }
-/* 提示或错误占据额外高度时，标签仍与单行控件本身居中。 */
-.inventory-sale-modal :is(.ant-form-item-has-error, .ant-form-item:has(.ant-form-item-extra)):not(:has(textarea)) .ant-form-item-label {
-  align-self: start;
-  min-height: var(--ui-control-height);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}

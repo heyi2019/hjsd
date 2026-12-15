@@ -1,3 +1,4 @@
+import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { MetricBars } from "../../shared/ui/MetricCharts";
 import { useListDefaults } from "@/shared/lib/listColumns";
@@ -10,14 +11,14 @@ import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 
 import { Button, Segmented } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useState } from "react";
+import { useRef, useState, type ElementRef } from "react";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { CommissionOrderGroup, CommissionReport, CommissionRow } from "../../shared/api/types/reporting";
 import { normalizeError } from "../../shared/api/client";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, HelpHint, MoneyText, StatRow } from "../../shared/ui";
-import { ReportEmpty, type ReportRange, useReport, useReportPageLimit } from "./shared";
+import { ReportEmpty, type ReportRange, useReport } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 import { CommissionDetailsTable } from "./CommissionDetailsTable";
 import { useSession } from "../../shared/state/session";
@@ -26,6 +27,7 @@ import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetai
 export function Commission({ range, mine: requestedMine = false, onMineChange }: { range: ReportRange; mine?: boolean; onMineChange?: (mine: boolean) => void }) {
   const mobile = useH5Viewport();
   const { params, picker } = range;
+  const personFocus = useRef<ElementRef<typeof ToolbarSelect>>(null);
   const { can, role, ownerScope } = useSession();
   const canViewAll = role === "admin" || ownerScope === "ALL";
   const mine = requestedMine || !canViewAll;
@@ -51,7 +53,8 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const { employees, error: employeeCause, reloadFresh: reloadEmployees } = useEmployeeOptions(needsEmployeeDirectory);
   const employeeError = needsEmployeeDirectory && employeeCause ? { ...normalizeError(employeeCause), message: `员工目录加载失败：${normalizeError(employeeCause).message}` } : null;
   const count = data?.total.order_count ?? 0;
-  useReportPageLimit(data ? count : undefined, page, pageSize, onPageChange);
+  const correctingPage = usePageCorrection(page, pageSize, data ? count : undefined,
+    next => onPageChange(next, pageSize), { includeMobile: true });
   const employeeOptions = new Map(employees.map((employee) => [employee.id, { name: employee.display_name, isActive: employee.is_active }]));
   for (const person of data?.people ?? []) {
     employeeOptions.set(person.user_id, { name: person.user_name, isActive: person.is_active });
@@ -95,6 +98,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
             onChange={(value) => onMineChange(value === "mine")} /> : null}
           {!mine ? (
             <ToolbarSelect
+              ref={personFocus}
               aria-label="分润人员筛选"
               value={selectedUserId}
               onChange={(value) => setSelectedUserId((value as number) || 0)}
@@ -126,7 +130,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
          className="ui-datatable--expandable commission-records"
          columns={arrangeCommission(columns)}
          rows={data?.order_groups ?? []}
-         loading={loading}
+         loading={loading || correctingPage}
          controlledPaging
          page={page}
          pageSize={pageSize}
@@ -139,7 +143,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
            ),
          }}
          emptyText={error ? "分润数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无分润记录" range={range}
-           clearPerson={!mine && selectedUserId ? () => setSelectedUserId(0) : undefined} />}
+           personFocus={personFocus} clearPerson={!mine && selectedUserId ? () => setSelectedUserId(0) : undefined} />}
          onPageChange={onPageChange}
       />
     </ListPanelCard>

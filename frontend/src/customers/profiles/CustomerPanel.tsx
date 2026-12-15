@@ -9,7 +9,7 @@ import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { CustomerListEmpty } from "../shared/CustomerListEmpty";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
-import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
+import { CustomerStatusFilter } from "../shared/CustomerStatusFilter";
 import "./CustomerPanel.css";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import type { Customer } from "../../shared/api/types/customers";
@@ -104,17 +104,13 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           <>
             {createdPicker}
             {orderFilter ? <span className="customer-order-filter">订单操作人：{creatorOptions?.find((item) => item.value === username)?.label || username} · 订单日期：{orderFilter.from && orderFilter.to ? `${orderFilter.from} 至 ${orderFilter.to}` : "全部时间"}<button type="button" aria-label="清除订单筛选" onClick={onClearOrderFilter}>×</button></span> : null}
-            <ToolbarSelect
+            <CustomerStatusFilter
               aria-label="客户状态"
-              allowClear
-              placeholder="全部状态"
               value={statusFilter}
               disabled={Boolean(error) || rows === null || customerStatusOptions === null}
               options={customerStatusOptions ?? []}
-              onChange={(value) => {
-                setStatusFilter(value);
-                setPage(1);
-              }}
+              onStatusChange={setStatusFilter}
+              setPage={setPage}
             />
             <ToolbarMultiSelect
               aria-label="客户创建操作人筛选"

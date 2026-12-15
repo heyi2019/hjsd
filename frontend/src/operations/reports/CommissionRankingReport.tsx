@@ -1,13 +1,15 @@
 /** 按选定期间或单日展示已确认的人员分润排行。 */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Card, Empty, Skeleton, Tooltip } from "antd";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { CommissionReport } from "../../shared/api/types/reporting";
 import { money } from "../../shared/lib/format";
 import { isDecimalString } from "../../shared/lib/money";
 import { useSession } from "../../shared/state/session";
 import { ErrorBanner, HelpHint, MoneyText, PermissionButton } from "../../shared/ui";
+import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
+import type { FilterFocusTarget } from "@/shared/ui/ListFilterResetButton";
 import { DesktopToolbar } from "../../shared/ui/DesktopToolbar";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
@@ -20,11 +22,12 @@ type RankingProps = {
   range: ReportRange;
   teamId: number | null;
   teamFilter: ReactNode;
+  teamFocus?: FilterFocusTarget;
   clearDay: () => void;
   clearTeam?: () => void;
 };
 
-function Ranking({ day, range, teamId, teamFilter, clearDay, clearTeam }: RankingProps) {
+function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTeam }: RankingProps) {
   const mobile = useH5Viewport();
   const from = day ?? range.params.from;
   const to = day ?? range.params.to;
@@ -49,7 +52,8 @@ function Ranking({ day, range, teamId, teamFilter, clearDay, clearTeam }: Rankin
   const span = high - low || 1;
   const position = (amount: number) => (amount - low) / span * 1000;
   const zero = position(0);
-  const personFilter = <ToolbarSelect aria-label="人员筛选" value={personId} disabled={loading || !!error}
+  const personFocus = useRef<ElementRef<typeof ToolbarSelect>>(null);
+  const personFilter = <ToolbarSelect ref={personFocus} aria-label="人员筛选" value={personId} disabled={loading || !!error}
     onChange={(value) => setPersonId(Number(value) || 0)} showSearch optionFilterProp="label"
     options={[{ value: 0, label: "全部人员" }, ...Array.from(people, ([id, person]) => ({ value: id, label: `${person.name}${person.active ? "" : "（已停用）"}` }))]} />;
   const title = `分润排行榜 · ${day ?? "所选期间"}`;
@@ -85,17 +89,19 @@ function Ranking({ day, range, teamId, teamFilter, clearDay, clearTeam }: Rankin
         </li>;
       })}
     </ol> : !error && (mobile ? <p className="muted">{empty}</p> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description={<ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam} clearPerson={personId ? () => setPersonId(0) : undefined} />} />)}
+      description={<ReportEmpty message={empty} range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam} teamFocus={teamFocus} personFocus={personFocus} clearPerson={personId ? () => setPersonId(0) : undefined} />} />)}
     {data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
       ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}
   </section>;
   return mobile ? <ListPanelCard className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction}
     filters={<>{teamFilter}{personFilter}</>} activeFilterCount={Number(teamId != null) + Number(personId !== 0)}>
     {content}
-  </ListPanelCard> : <Card className="commission-ranking-panel glass">
-    <DesktopToolbar criteria={<>{range.picker}<div className="commission-ranking-filters">{teamFilter}{personFilter}</div></>} />
-    {content}
-  </Card>;
+  </ListPanelCard> : <ListFilterFocusScope>
+    <Card className="commission-ranking-panel glass">
+      <DesktopToolbar criteria={<>{range.picker}<div className="commission-ranking-filters">{teamFilter}{personFilter}</div></>} />
+      {content}
+    </Card>
+  </ListFilterFocusScope>;
 }
 
 export function CommissionRanking(props: RankingProps) {

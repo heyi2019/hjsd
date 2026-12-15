@@ -1,7 +1,8 @@
+import { partyContactsFromForm } from "../shared/partyContacts";
 import { Form } from "antd";
 import { useCustomerColumns } from "./useCustomerColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { customersApi } from "../../shared/api/customers.api";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
@@ -10,7 +11,7 @@ import { useOptionSet } from "../../shared/lib/optionSets";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { collectExtras } from "../shared/customer-form-extra";
-import type { CustomerDetailSelection } from "./CustomerDetailDrawer";
+import { usePartyDetailSelection } from "../shared/usePartyDetailSelection";
 
 export function useCustomerController({ active = true, focusId, load, h5Detail = false, onStatusChanged }: {
   active?: boolean;
@@ -25,7 +26,7 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
   const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Customer | null>(null);
-  const [detailSelection, setDetailSelection] = useState<CustomerDetailSelection | null>(null);
+  const { detailSelection, openDetail, closeDetail } = usePartyDetailSelection<Customer>(active, focusId);
   const [mergeTarget, setMergeTarget] = useState<Customer | null>(null);
   const write = useAsyncAction();
   const { employees, settled: employeesSettled } = useEmployeeOptions();
@@ -35,29 +36,13 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
   const [editForm] = Form.useForm();
 
   const activeDefs = fieldDefs.filter((def) => def.is_active);
-  const openDetail = (row: Customer) => setDetailSelection({ id: row.id, row });
-  const handledFocusRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (!active || focusId == null) {
-      if (!active || handledFocusRef.current !== null) setDetailSelection(null);
-      handledFocusRef.current = null;
-      return;
-    }
-    if (handledFocusRef.current === focusId) return;
-    handledFocusRef.current = focusId;
-    setDetailSelection({ id: focusId });
-  }, [active, focusId]);
-
   const submitCreate = async (values: Record<string, unknown>) => {
     if (!fieldConfigResource.ready) return;
     await write.run(async () => {
       const extraValues = collectExtras(values, activeDefs);
       const result = await customersApi.create({
         display_name: values.display_name as string,
-        contact_name: values.contact_name as string,
-        phone: values.phone as string,
-        wechat: values.wechat as string,
-        qq: values.qq as string,
+        ...partyContactsFromForm(values),
         source: (values.source as string) || null,
         note: (values.note as string) || null,
         extra_values: Object.keys(extraValues).length > 0 ? extraValues : undefined,
@@ -79,10 +64,7 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
       const extraValues = collectExtras(values, activeDefs, { includeEmpty: true });
       await customersApi.patch(editTarget.id, {
         display_name: values.display_name as string,
-        contact_name: values.contact_name as string,
-        phone: values.phone as string,
-        wechat: values.wechat as string,
-        qq: values.qq as string,
+        ...partyContactsFromForm(values),
         source: (values.source as string) || null,
         note: (values.note as string) || null,
         extra_values: extraValues,
@@ -96,7 +78,6 @@ export function useCustomerController({ active = true, focusId, load, h5Detail =
 
   const clearActionError = write.clearError;
   const cancelEdit = () => { clearActionError(); setEditTarget(null); editForm.resetFields(); };
-  const closeDetail = () => setDetailSelection(null);
   const requestEdit = (target: Customer) => { closeDetail(); clearActionError(); setEditTarget(target); };
   const requestMerge = (target: Customer) => { clearActionError(); setMergeTarget(target); };
   const cancelMerge = () => setMergeTarget(null);

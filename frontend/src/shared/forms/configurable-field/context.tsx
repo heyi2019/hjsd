@@ -70,6 +70,24 @@ export function sectionLabel(key: string, fallback: string): string {
   return labels[key] ?? fallback;
 }
 
+type FieldConfigState = Pick<ReturnType<typeof useOrderFormConfig>, "config" | "ready" | "error" | "retry">;
+
+/** 已读取的表单配置与板块名称共用一套加载、重试和提交校验。 */
+export function FieldConfigBoundary({ scope, state, labels, keepMounted = false, children }: {
+  scope: string;
+  state: FieldConfigState;
+  labels: Record<string, string>;
+  keepMounted?: boolean;
+  children: ReactNode;
+}) {
+  return <FieldConfigContext.Provider value={state.config}>
+    <SectionLabelsContext.Provider value={labels}>
+      <FieldConfigStatus scope={scope} ready={state.ready} error={state.error} retry={state.retry} />
+      {keepMounted || state.ready ? children : null}
+    </SectionLabelsContext.Provider>
+  </FieldConfigContext.Provider>;
+}
+
 /** 按「表单作用域」按需拉取配置并注入上下文。
  *  仅在 active 为 true 时请求，避免多弹窗面板挂载时一次性拉取全部作用域配置；
  *  配置加载失败时提示并禁止提交，重试后恢复表单。 */
@@ -81,12 +99,7 @@ export function FieldConfigScope(props: {
   const state = useOrderFormConfig(props.active ? props.scope : undefined);
   const { labels } = useOrderFormSectionLabels(props.active ? props.scope : undefined);
   const outerForm = Form.useFormInstance();
-  return (
-    <FieldConfigContext.Provider value={state.config}>
-      <SectionLabelsContext.Provider value={labels}>
-        <FieldConfigStatus scope={props.scope} ready={state.ready} error={state.error} retry={state.retry} />
-        {outerForm || state.ready ? props.children : null}
-      </SectionLabelsContext.Provider>
-    </FieldConfigContext.Provider>
-  );
+  return <FieldConfigBoundary scope={props.scope} state={state} labels={labels} keepMounted={Boolean(outerForm)}>
+    {props.children}
+  </FieldConfigBoundary>;
 }

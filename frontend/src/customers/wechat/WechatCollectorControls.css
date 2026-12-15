@@ -21,21 +21,7 @@
   gap: 10px;
 }
 .wc-heading, .wc-account { padding: 12px 16px; }
-.wc-heading > strong, .wc-settings > strong, .wc-empty-title strong, .wc-empty strong {
-  font: var(--font-card-title);
-}
-.wc-heading > strong, .wc-settings > strong, .wc-empty-title strong {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.wc-heading > strong::before, .wc-settings > strong::before, .wc-empty-title strong::before {
-  content: "";
-  width: 4px;
-  height: 16px;
-  border-radius: 4px;
-  background: var(--color-primary);
-}
+.wc-empty strong { font: var(--font-card-title); }
 .wc-heading .ant-typography { color: var(--color-text-secondary); font: var(--font-body-s); }
 .wc-heading .wc-connected {
   padding: 5px 10px;

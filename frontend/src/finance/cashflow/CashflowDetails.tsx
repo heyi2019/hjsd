@@ -165,7 +165,6 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
         columns={columns.filter((column) => column.key !== "actions" || (can("order.event.post") && rows.some((row) => row.kind !== "OTHER")))} rows={rows} rowKey="id" size="small"
         pagination={false} loading={loading} scroll={{ x: 684 }}
         emptyText={error ? "资金明细加载失败" : "暂无资金明细"}
-        page={1} pageSize={10} total={rows.length} onPageChange={() => undefined}
       />
     </Form> : null}
   </section>;

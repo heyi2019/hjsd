@@ -2,34 +2,12 @@
   container-type: inline-size;
   gap: 16px;
 }
-.page-content--desktop .ai-acquisition-page > a {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  gap: 6px;
-  font: var(--font-body-s);
-}
 .page-content--desktop .wechat-workspace-tabs .ant-tabs-tab-btn { font: var(--font-card-title); }
 .page-content--desktop .ai-acquisition-page :is(.wechat-workspace,.wechat-task-history:not(.wechat-workspace *)) {
   border-radius: 16px;
   padding: 20px;
   background: var(--color-antd-bg-container);
   box-shadow: var(--shadow-soft);
-}
-.page-content--desktop .ai-acquisition-page .wechat-directory-title strong,
-.page-content--desktop .wechat-task-history > strong {
-  font: var(--font-card-title);
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.page-content--desktop .wechat-directory-title strong::before,
-.page-content--desktop .wechat-task-history > strong::before {
-  content: "";
-  width: 4px;
-  height: 16px;
-  border-radius: 4px;
-  background: var(--color-primary);
 }
 .page-content--desktop .wechat-directory-title > span {
   color: var(--color-primary-text);

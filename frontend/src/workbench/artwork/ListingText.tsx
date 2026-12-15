@@ -56,7 +56,7 @@ export function ListingText({ runtime, original = "", sourceId, initialDetails }
     <Input.TextArea aria-label="账号原文" placeholder="粘贴原文，例如：售价3688，苹果QQ 无双V10，满皮西施，瑶差无双"
       autoSize={{ minRows: mobile ? 4 : 7, maxRows: 14 }} disabled={action.pending} value={text} onChange={e => change(e.target.value)} />
     <Space wrap>
-      <label className="art-picker">{!mobile && <FileTextOutlined aria-hidden />}导入 TXT
+      <label className="art-picker ui-file-picker">{!mobile && <FileTextOutlined aria-hidden />}导入 TXT
         <input type="file" aria-label="导入 TXT" accept=".txt,text/plain" disabled={action.pending} onChange={e => {
           const file = e.target.files?.[0];
           e.target.value = "";

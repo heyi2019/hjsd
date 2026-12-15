@@ -269,13 +269,10 @@ export function ListColumnsPanel() {
           columns={showControls ? columns : columns.filter(column => column.key !== "actions")}
           rows={rows}
           rowKey="key"
-          page={1}
           pagination={mobile ? undefined : false}
           pageSize={Math.max(rows.length, 10)}
-          total={rows.length}
           loading={loading || saving}
           emptyText="该列表暂无可配置的列"
-          onPageChange={() => undefined}
           rowSelection={!showControls ? undefined : {
             selectedRowKeys,
             onChange: (keys) => setSelectedRowKeys(keys),

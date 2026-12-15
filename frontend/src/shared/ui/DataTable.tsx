@@ -23,6 +23,12 @@ export function DataTableLoadingProvider({ children, enabled = true, preparing =
   return <TableLoadingContext.Provider value={mode}>{children}</TableLoadingContext.Provider>;
 }
 
+type PageChange = (page: number, pageSize: number) => void;
+
+type TablePaging =
+  | { controlledPaging: true; page: number; pageSize: number; total: number; onPageChange: PageChange }
+  | { controlledPaging?: false; page?: number; pageSize?: number; total?: number; onPageChange?: PageChange };
+
 export function DataTable<T>(props: {
   columns: ColumnsType<T>;
   /** 手机上直接展示的字段，其他可见字段可逐行展开。 */
@@ -37,13 +43,6 @@ export function DataTable<T>(props: {
   loadFailed?: boolean;
   /** 首次加载或空列表刷新时保留表头，在表格内容区显示加载状态。 */
   showHeaderWhileLoading?: boolean;
-  page: number;
-  pageSize: number;
-  total: number;
-  onPageChange: (page: number, pageSize: number) => void;
-  /** true=受控服务端分页（调用方自管 page/pageSize 并向后端取数）；
-   *  缺省=前端分页（调用方一次加载全量 rows，DataTable 内部自管翻页）。 */
-  controlledPaging?: boolean;
   /** 前端分页的筛选或时序变化时，重置到第一页；页大小保持不变。 */
   resetKey?: string | number | boolean;
   rowKey?: string | ((row: T) => string);
@@ -61,7 +60,7 @@ export function DataTable<T>(props: {
   onRow?: TableProps<T>["onRow"];
   className?: string;
   size?: TableProps<T>["size"];
-}) {
+} & TablePaging) {
   const loadingMode = useContext(TableLoadingContext);
   const mobile = useH5Viewport();
   const loading = Boolean(props.loading || loadingMode === "preparing");
@@ -144,7 +143,7 @@ export function DataTable<T>(props: {
     : {
         current: innerPage,
         pageSize: innerSize,
-        total: props.total,
+        total: props.total ?? props.rows.length,
         showSizeChanger: true,
         onChange: (p: number, s: number) => {
           if (!mobile && s !== innerSize) manualSize.current = true;

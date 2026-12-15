@@ -1,7 +1,8 @@
+import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { ListPageSteps } from "@/shared/ui/ListPagination";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { DataTable, HelpHint, PermissionButton, PermissionGate, StatusTag } from "@/shared/ui";
-import { Alert, Space, Typography } from "antd";
+import { ErrorBanner, DataTable, HelpHint, PermissionButton, PermissionGate, StatusTag } from "@/shared/ui";
+import { Space, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { wechatApi, type WechatSyncTask } from "../../shared/api/wechat.api";
@@ -46,16 +47,16 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
       {open && <PermissionButton permission="wechat.read" loading={loading} onClick={() => void load()}>刷新同步历史</PermissionButton>}</Space>;
   return <section className="ui-stack wechat-task-history" aria-label="同步历史">
     {mobile ? controls : <div className="wechat-directory-title">
-      <strong>同步历史<HelpHint label="同步历史">{countHelp}</HelpHint></strong>{controls}
+      <CompactPanelHeading>同步历史<HelpHint label="同步历史">{countHelp}</HelpHint></CompactPanelHeading>{controls}
     </div>}
     {open && <>
       {mobile && <Typography.Text type="secondary">{countHelp}</Typography.Text>}
-      {error && <Alert type="error" showIcon message={error} action={!mobile && <PermissionButton permission="wechat.read" onClick={() => void load()}>重试</PermissionButton>} />}
+      {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" retryText="重试" onRetry={!mobile ? () => void load() : undefined} />}
       {!error && <DataTable<(typeof rows)[number]>
         rows={rows} rowKey="key" loading={loading} emptyText="暂无同步任务。"
         h5Summary={["chat", "status", "count", "task", "messages"]} h5ExpandRight
-        page={1} pageSize={Math.max(1, rows.length)} total={rows.length} pagination={false}
-        onPageChange={() => {}} scroll={{ x: "max-content" }}
+        pagination={false}
+        scroll={{ x: "max-content" }}
         expandable={{
           expandedRowRender: ({ task, item }) => <div className="wechat-sync-history__detail">
             <div>任务 {task.id} · {STATUS[task.status] ?? task.status} · 发起于 {task.created_at.replace("T", " ")}</div>

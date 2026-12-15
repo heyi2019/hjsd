@@ -8,6 +8,13 @@
   flex-wrap: wrap;
 }
 
+/* 表单网格和详情表格中的长多选标签限制在控件宽度内。 */
+.ui-select-wrap-values .ant-select-selection-overflow {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
 :where(.ui-select-pop .ant-select-item-option-selected:not(.ant-select-item-option-disabled),
         .ui-select-pop .ant-select-item-option-active:not(.ant-select-item-option-disabled)) {
   background: var(--select-option-bg, var(--brand-soft)) !important;

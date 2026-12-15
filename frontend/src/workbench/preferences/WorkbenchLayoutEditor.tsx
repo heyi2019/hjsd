@@ -1,3 +1,4 @@
+import { moveAdjacent } from "@/shared/lib/moveAdjacent";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { ArrowDownOutlined, ArrowUpOutlined, SettingOutlined } from "@ant-design/icons";
 import { Alert, Checkbox, Drawer, Space, Typography } from "antd";
@@ -18,11 +19,9 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
   const groups = shortcutGroups(can, mobile);
   const visibleCount = (items: { id: string }[]) => items.filter(item => !current.hidden.includes(item.id)).length;
   const shortcuts = groups.flatMap(group => group.items);
-  const move = (index: number, delta: number) => {
-    const ids = metrics.map(item => item.id);
-    const target = index + delta;
-    [ids[index], ids[target]] = [ids[target], ids[index]];
-    setDraft({ ...current, metrics: ids });
+  const move = (index: number, delta: -1 | 1) => {
+    const ids = moveAdjacent(metrics.map(item => item.id), index, delta);
+    if (ids) setDraft({ ...current, metrics: ids });
   };
   const toggle = ({ id, label }: { id: string; label: string }, icon?: ReactNode) => (
     <Checkbox key={id} checked={!current.hidden.includes(id)} onChange={event => setDraft({
@@ -62,7 +61,7 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
         {!mobile && <span className="layout-index" aria-hidden>{String(index + 1).padStart(2, "0")}</span>}
         {toggle(item)}
         <Space>
-          {[-1, 1].map(delta => <button key={delta} type="button" className="workbench-layout-button"
+          {([-1, 1] as const).map(delta => <button key={delta} type="button" className="workbench-layout-button"
             disabled={!metrics[index + delta]} aria-label={(delta < 0 ? "上移" : "下移") + item.label}
             onClick={() => move(index, delta)}>
             {mobile ? (delta < 0 ? "↑" : "↓") : (delta < 0 ? <ArrowUpOutlined aria-hidden /> : <ArrowDownOutlined aria-hidden />)}

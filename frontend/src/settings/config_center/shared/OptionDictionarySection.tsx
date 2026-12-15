@@ -1,3 +1,4 @@
+import { moveAdjacent } from "@/shared/lib/moveAdjacent";
 import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useListViewColumns } from "@/shared/lib/listColumns";
@@ -102,11 +103,8 @@ export function OptionDictionarySection({ code, title, description, linkedField,
   const move = async (value: string, offset: -1 | 1) => {
     if (!canEdit) return;
     const index = rows.findIndex((item) => item.value === value);
-    const nextIndex = index + offset;
-    if (index < 0 || nextIndex < 0 || nextIndex >= rows.length) return;
-    const next = [...rows];
-    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
-    await updateOptions(next);
+    const next = moveAdjacent(rows, index, offset);
+    if (next) await updateOptions(next);
   };
   const { can } = useSession();
   const mobile = useH5Viewport();
@@ -171,7 +169,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>
       </PermissionGate>}>
     <ErrorBanner error={error} onRetry={() => void reloadSection()} />
-    <DataTable<OptionItem> loadFailed={Boolean(loadError)} className="master-data-records" h5Summary={["label", "sort_order"]} columns={arrange(columns.filter(column => column.key !== "actions" || mobile || can(permission)))} rows={rows} loading={loading} page={1} pageSize={Math.max(rows.length, 10)} total={rows.length} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} onPageChange={() => undefined} pagination={false} rowKey="value" />
+    <DataTable<OptionItem> loadFailed={Boolean(loadError)} className="master-data-records" h5Summary={["label", "sort_order"]} columns={arrange(columns.filter(column => column.key !== "actions" || mobile || can(permission)))} rows={rows} loading={loading} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} pagination={false} rowKey="value" />
     <PermissionGate permission={permission}><div ref={editorRef} hidden={!editorOpen}>{editorStale && <Alert type="warning" showIcon message="选项已刷新，请重新选择要编辑的选项；当前输入已保留。" />}<FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} disabled={!canEdit}>
       <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>
       {allowDefault && editingValue === null && <Form.Item name="is_default" label="默认" valuePropName="checked"><Switch checkedChildren="是" unCheckedChildren="否" /></Form.Item>}

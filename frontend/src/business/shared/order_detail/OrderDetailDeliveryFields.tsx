@@ -151,7 +151,7 @@ export function DeliverySubSection({
                     <Select
                       mode="multiple"
                       aria-label="编辑交付操作人"
-                      className="order-detail__delivery-responsible"
+                      className="order-detail__delivery-responsible ui-select-wrap-values"
                       value={operatorIds}
                       options={(employees ?? []).map((employee) => ({ value: employee.id, label: employee.display_name, disabled: !employee.is_active }))}
                       showSearch

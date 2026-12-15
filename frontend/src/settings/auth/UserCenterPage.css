@@ -8,19 +8,6 @@
   border-radius: 14px;
   border: 1px solid var(--color-border);
 }
-.desktop-user-center .user-center__card .ant-card-head-title {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font: var(--font-card-title);
-}
-.desktop-user-center .user-center__card .ant-card-head-title::before {
-  content: "";
-  width: 4px;
-  height: 16px;
-  background: var(--color-primary);
-  border-radius: 4px;
-}
 .desktop-user-center .user-center__meta,
 .desktop-user-center .user-center__form .ant-form-item-label > label,
 .desktop-user-center .user-center__username { font: var(--font-body-s); }

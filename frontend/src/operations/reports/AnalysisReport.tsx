@@ -76,7 +76,7 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
     <DataTable<AnalysisRow> loadFailed={Boolean(error)} className="analysis-records" columns={arrange(columns)} rows={data ?? []} rowKey="key" loading={loading}
       h5Summary={columns.map(col => String(col.key))} resetKey={JSON.stringify([dimension, params])}
-      pagination={false} page={1} pageSize={data?.length || 1} total={data?.length ?? 0} onPageChange={() => undefined}
+      pagination={false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />
   </ListPanelCard>;
 }

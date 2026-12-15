@@ -69,10 +69,6 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
               },
             ]}
             rows={sectionManagementRows}
-            page={1}
-            pageSize={sectionManagementRows.length}
-            total={sectionManagementRows.length}
-            onPageChange={() => undefined}
             pagination={false}
             rowKey="value"
           />

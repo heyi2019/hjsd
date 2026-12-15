@@ -1,3 +1,4 @@
+import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import "./UserCenterPage.css";
 import { Button, Card, Form, Input } from "antd";
@@ -29,7 +30,7 @@ function AccountInfo({ standalone }: { standalone: boolean }) {
   );
 
   return (
-    <Card title="账号信息" className="user-center__card">
+    <Card title={standalone ? "账号信息" : <CompactPanelHeading as="span">账号信息</CompactPanelHeading>} className="user-center__card">
       <dl className="user-center__meta">
         {standalone && <div>
           <dt>当前用户名</dt>
@@ -72,7 +73,7 @@ function UsernameForm({ title }: { title?: string }) {
   });
 
   return (
-    <Card title={title} className="user-center__card">
+    <Card title={title && <CompactPanelHeading as="span">{title}</CompactPanelHeading>} className="user-center__card">
       <ErrorBanner error={action.error} />
       <Form name="change-username" form={form} layout="vertical" className="user-center__form" onFinish={submit} disabled={action.pending}>
         <Form.Item label="当前用户名">
@@ -113,7 +114,7 @@ function PasswordForm({ title }: { title?: string }) {
   });
 
   return (
-    <Card title={title} className="user-center__card">
+    <Card title={title && <CompactPanelHeading as="span">{title}</CompactPanelHeading>} className="user-center__card">
       <ErrorBanner error={action.error} />
       <Form form={form} layout="vertical" className="user-center__form" onFinish={submit} disabled={action.pending}>
         <Form.Item name="old_password" label="当前密码" rules={[{ required: true }]}>

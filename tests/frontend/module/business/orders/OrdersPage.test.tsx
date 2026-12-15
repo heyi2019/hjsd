@@ -1029,9 +1029,9 @@ describe("OrdersPage：四类订单台账", () => {
     const menu = await openMore(row!);
     expect(menu.queryByRole("menuitem", { name: "取消" })).toBeNull();
     await ui.click(menu.getByRole("menuitem", { name: "运营" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "下架" }));
-    expect(await screen.findByText("下架")).toBeInTheDocument();
-    expect(await screen.findByText("寄售平台A")).toBeInTheDocument();
+    await ui.click(await screen.findByRole("menuitem", { name: "下架" }));
+    const offsale = await screen.findByRole("dialog", { name: "下架" });
+    expect(await within(offsale).findByText("寄售平台A")).toBeVisible();
   });
 
   it("回收订单有活跃寄售记录时运营菜单显示下架（与库存中心对齐）", async () => {

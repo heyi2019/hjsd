@@ -125,10 +125,7 @@ function ContractTable({
           className="h5-contract-schedule"
           h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
           rows={row.schedules}
-          page={1}
           pageSize={20}
-          total={row.schedules.length}
-          onPageChange={() => undefined}
           emptyText="暂无期次"
           columns={scheduleColumns.filter((column) => column.key !== "actions" || can("order.update"))}
         />
@@ -138,10 +135,6 @@ function ContractTable({
             <DataTable
               h5Summary={["operation_key", "operator_user_ids", "occurred_at"]}
               rows={operationOperators}
-              page={1}
-              pageSize={20}
-              total={operationOperators.length}
-              onPageChange={() => undefined}
               pagination={false}
               rowKey="operation_key"
               size="small"

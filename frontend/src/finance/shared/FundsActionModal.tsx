@@ -10,7 +10,7 @@ import type { Permission } from "../../shared/state/session";
 import type { EmployeeOption } from "../../shared/api/types/org";
 import type { Pool } from "../../shared/api/types/finance";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
 
@@ -122,12 +122,9 @@ export function FundsActionModal({
           <InlineError error={write.error} />
           {showOperator && reloadEmployees ? <EmployeeDirectoryError error={employeeError} reload={reloadEmployees} /> : null}
           {intro}
-          <FieldConfigContext.Provider value={fieldConfig.config}>
-          <SectionLabelsContext.Provider value={labels}>
-            <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
-            {fieldConfig.ready && registrationForm}
-          </SectionLabelsContext.Provider>
-          </FieldConfigContext.Provider>
+          <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels}>
+            {registrationForm}
+          </FieldConfigBoundary>
         </>
       )}
     >

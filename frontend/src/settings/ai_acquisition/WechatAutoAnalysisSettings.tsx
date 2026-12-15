@@ -1,4 +1,4 @@
-import { HelpHint, PermissionButton } from "@/shared/ui";
+import { ErrorBanner, HelpHint, PermissionButton } from "@/shared/ui";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Space, Switch, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
@@ -53,7 +53,7 @@ export function WechatAutoAnalysisSettings({ onChange }: { onChange?: (enabled: 
   const saveButton = <PermissionButton permission="option-set.manage" disabled={saved === null || !canConfigure} loading={action.pending} onClick={() => void save()}>保存自动分析设置</PermissionButton>;
   return <section aria-label="自动分析设置" className="ai-acquisition-setting">
     {!mobile && title}
-    {error && <Alert type="error" message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
+    {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" showIcon={false} onRetry={() => void load()} />}
     {action.error && <Alert type="error" message={action.error.message} />}
     {mobile ? <Space wrap>{title}{toggle}{status}{registration}{modeSelect}{saveButton}</Space> :
       <Space wrap><Space>{toggle}{status}</Space><Space>{registration}{modeSelect}</Space>{saveButton}</Space>}

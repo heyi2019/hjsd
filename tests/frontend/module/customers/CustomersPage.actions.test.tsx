@@ -397,12 +397,16 @@ describe("CustomersPage：行内动作", () => {
       for (const uid of uids) expect(modal.getByText(uid)).toBeVisible();
       const wechat = modal.getByLabelText("微信号");
       expect(wechat).toHaveValue("z");
+      const phone = modal.getByLabelText("手机号");
+      expect(phone).toHaveValue(customers[0].phone);
+      await ui.clear(phone);
       await ui.clear(wechat);
       await ui.type(wechat, "new_id");
       await ui.click(modal.getByRole("button", { name: "保存" }));
       await waitFor(() => expect(customersApi.patch).toHaveBeenCalledTimes(1));
       const [, payload] = vi.mocked(customersApi.patch).mock.calls[0];
       expect(payload.wechat).toBe("new_id");
+      expect(payload.phone).toBe("");
       expect(payload).not.toHaveProperty("wechat_uids");
       expect(payload.extra_values).not.toHaveProperty("wechat_uids");
     });

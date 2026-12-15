@@ -1,6 +1,6 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { HelpHint, Select, PermissionButton, DataTable } from "@/shared/ui";
+import { ErrorBanner, HelpHint, Select, PermissionButton, DataTable } from "@/shared/ui";
 import { Alert, Input, Space, Typography } from "antd";
 import { useCallback, useEffect, useId, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -99,9 +99,9 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
       ...customerIds.map((id) => { const customer = customers.find((item) => item.id === id); return { value: id, label: customer ? `${customer.customer_no} ${customer.display_name}` : `客户 #${id}` }; }),
     ]} /> : <Typography.Text>会话整体 / 待关联</Typography.Text>}
     {!canReadCustomers && customerIds.length > 0 && <Typography.Text type="secondary">客户跟进需要客户查看权限。</Typography.Text>}
-    {statusesError && <Alert type="error" showIcon message={`跟进状态加载失败：${statusesError}`} action={<PermissionButton permission="wechat.read" onClick={onReloadStatuses}>重新加载状态</PermissionButton>} />}
-    {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load(page)}>重新加载跟进记录</PermissionButton>} />}
-    {action.error && <Alert type="error" showIcon message={action.error.message} action={<PermissionButton permission="wechat.read" onClick={() => void load(page)}>刷新记录</PermissionButton>} />}
+    {statusesError && <ErrorBanner error={{ message: `跟进状态加载失败：${statusesError}` }} retryPermission="wechat.read" retryText="重新加载状态" onRetry={onReloadStatuses} />}
+    {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" retryText="重新加载跟进记录" onRetry={() => void load(page)} />}
+    {action.error && <ErrorBanner error={{ message: action.error.message }} retryPermission="wechat.read" retryText="刷新记录" onRetry={() => void load(page)} />}
     <Typography.Text>当前人工状态：{history ? currentStatus : error ? "暂不可用" : "加载中"}</Typography.Text>
     {canManage && <div className="ui-stack wechat-followup__editor">
       {!mobile && <label htmlFor={fieldId + "-status"}>更改状态</label>}

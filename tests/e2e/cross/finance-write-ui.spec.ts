@@ -102,6 +102,17 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await dialog.locator(".ant-segmented-item").filter({ hasText: "收入" }).click();
     await dialog.getByRole("combobox", { name: /科目/ }).click();
     await page.getByTitle(incomeItem, { exact: true }).last().click();
+
+    await dialog.getByRole("button", { name: "登记入账" }).click();
+    const amountError = dialog.locator(".ant-form-item-has-error").filter({ has: page.getByLabel("金额") });
+    await expect(amountError).toBeVisible();
+    const labelOffset = await amountError.evaluate((item) => {
+      const label = item.querySelector(".ant-form-item-label")!.getBoundingClientRect();
+      const control = item.querySelector(".ant-form-item-control-input")!.getBoundingClientRect();
+      return Math.abs(label.top + label.height / 2 - control.top - control.height / 2);
+    });
+    expect(labelOffset).toBeLessThanOrEqual(1);
+
     await dialog.getByLabel("金额").fill("10.00");
     const note = `E2E 工作室收入 ${Date.now()}`;
     await dialog.getByLabel("备注").fill(note);

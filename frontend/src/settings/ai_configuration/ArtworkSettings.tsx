@@ -263,7 +263,7 @@ export function ArtworkUsage() {
       {Object.entries(rows.totals).map(([group, value]) => <span key={group}> · {group} {value}</span>)}</div>}
     {mobile ? rows?.items.map((r, i) => <div key={i}>#{r.job_id} · {kind(r)} · {r.mode === "LOCAL" ? "本地" : "云端"} · {r.model} · {r.usage.total_tokens ?? "未知"} tokens · {cost(r)}</div>)
       : rows && <DataTable ariaLabel="作图与描述调用记录" rowKey="index" rows={rows.items.map((row, index) => ({ ...row, index }))}
-        loading={action.pending} page={1} pageSize={50} total={rows.items.length} pagination={false} onPageChange={() => undefined}
+        loading={action.pending} pagination={false}
         emptyText="暂无作图与描述调用记录" columns={[
           { title: "任务", key: "job", render: (_, row) => "#" + row.job_id },
           { title: "用途", key: "kind", render: (_, row) => kind(row) },

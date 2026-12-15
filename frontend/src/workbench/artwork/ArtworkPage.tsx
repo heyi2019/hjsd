@@ -1,9 +1,9 @@
 import { ListPagination } from "@/shared/ui/ListPagination";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
+import { ToolPageHeader } from "@/shared/ui/ToolPageHeader";
 import { PictureOutlined, FileTextOutlined, BookOutlined, AppstoreOutlined, CloudOutlined, DesktopOutlined } from "@ant-design/icons";
-import { PermissionButton, Select } from "@/shared/ui";
+import { ErrorBanner, Select } from "@/shared/ui";
 import { type ElementRef, useRef, useState } from "react";
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { Alert, Card, Empty, Segmented, Skeleton, Spin, Tabs } from "antd";
@@ -74,9 +74,7 @@ function Page() {
       onChange={value => navigate(section + "?input=" + value, { replace: true })} />}
   </>;
   return <section className="art-page ui-stack">
-    {mobile
-      ? <H5PageHeader title={describe ? "AI描述" : "AI作图"} parent={parent} parentLabel={parentLabel} />
-      : <Link to={parent}>‹ 返回{parentLabel}</Link>}
+    <ToolPageHeader title={describe ? "AI描述" : "AI作图"} parent={parent} parentLabel={parentLabel} />
     <Tabs activeKey={describe ? "describe" : ""} items={tabs} onChange={key => navigate(key ? base + "/describe" : base)} />
     {runtime.error && <Alert type="error" message={runtime.error} />}
     {!id && (mobile ? navigation : <div className="art-navigation">{navigation}</div>)}
@@ -125,7 +123,7 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
       <strong>{learning ? "学习样图" : describe ? "描述作品" : "作图作品"}</strong>
       {data && <span>共 {data.total} 项</span>}{filter}
     </div>}
-    {error ? <Alert type="error" message={error} action={!mobile && <PermissionButton permission="artwork.use" onClick={() => setRetry(n => n + 1)}>重新加载</PermissionButton>} />
+    {error ? <ErrorBanner error={{ message: error }} retryPermission="artwork.use" showIcon={false} onRetry={!mobile ? () => setRetry(n => n + 1) : undefined} />
       : !data || correcting ? (mobile ? <Spin /> : <Skeleton active title={false} paragraph={{ rows: 3 }} />) : <>
       {!data.items.length && <Empty image={mobile ? undefined : Empty.PRESENTED_IMAGE_SIMPLE}
         description={!mobile && status

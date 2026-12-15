@@ -1,3 +1,4 @@
+import { moveAdjacent } from "@/shared/lib/moveAdjacent";
 import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -144,10 +145,8 @@ export function PoolsPanel() {
     if (loading || error) return;
     const ids = rows.map((item) => item.id);
     const index = ids.indexOf(pool.id);
-    const target = index + offset;
-    if (index < 0 || target < 0 || target >= ids.length) return;
-    const reordered = [...ids];
-    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    const reordered = moveAdjacent(ids, index, offset);
+    if (!reordered) return;
     try {
       await poolsApi.reorder(reordered, ids);
       setMutationError(null);
@@ -215,11 +214,7 @@ export function PoolsPanel() {
         columns={arrange(columns.filter((column) => column.key !== "actions" || can("pool.manage")))}
         rows={rows}
         loading={loading}
-        page={1}
-        pageSize={Math.max(rows.length, 10)}
-        total={rows.length}
         emptyText={error ? "资金账户数据不可用，请点击重新加载" : "暂无资金账户"}
-        onPageChange={() => undefined}
         pagination={false}
      />
       <PermissionGate

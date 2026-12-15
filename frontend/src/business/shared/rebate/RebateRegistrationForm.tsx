@@ -51,6 +51,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
       <BusinessRegistrationSection title="返点信息">
       <CfgItem
         name="rebate_type"
+        className="ui-wrap-form-labels"
         label="返点类型"
         rules={[{ required: true, message: "请选择一种返点类型" }]}
       >
@@ -63,7 +64,7 @@ export function RebateRegistrationForm({ config, configReady, configError, retry
         />
       </CfgItem>
       {!availableKinds.length ? <p className="muted">{unavailableMessage}</p> : null}
-      <div className="rebate-core-fields">
+      <div className="rebate-core-fields ui-wrap-form-labels">
         <CfgItem
           name="amount"
           label="返点金额"

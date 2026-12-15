@@ -1,7 +1,9 @@
 /** 错误条：按错误码给可执行的下一步，而不只是复述报错。 */
-import { Alert, Button } from "antd";
+import { Alert, Button, type ButtonProps } from "antd";
 import type { NormalizedError } from "../api/client";
 import { useModalErrorScroll } from "../hooks/useModalErrorScroll";
+import type { Permission } from "../state/session";
+import { PermissionButton } from "./PermissionButton";
 
 const HINTS: Record<string, string> = {
   AUTH_REQUIRED: "请先登录或选择开发用户。",
@@ -20,8 +22,11 @@ export function ErrorBanner(props: {
   /** 页面统一传入 normalizeError() 产出的错误对象。 */
   error?: NormalizedError | null;
   onRetry?: () => void;
+  retryPermission?: Permission;
+  retryDisabled?: boolean;
   retrying?: boolean;
   retryText?: string;
+  showIcon?: boolean;
 }) {
   const ref = useModalErrorScroll(props.error);
   const message = props.error?.message;
@@ -38,23 +43,28 @@ export function ErrorBanner(props: {
     }
   }
   const canRetry = Boolean(props.onRetry) && !["AUTH_REQUIRED", "TOKEN_EXPIRED", "PERMISSION_DENIED"].includes(code ?? "");
+  const retryButtonProps: ButtonProps = {
+    type: "link",
+    size: "small",
+    loading: props.retrying,
+    disabled: props.retryDisabled,
+    onClick: props.onRetry,
+    children: props.retryText ?? "重新加载",
+  };
+  const retryButton = props.retryPermission
+    ? <PermissionButton {...retryButtonProps} permission={props.retryPermission} />
+    : <Button {...retryButtonProps} />;
   return (
     <Alert
       ref={ref}
       className="ui-error-banner"
       type="error"
-      showIcon
+      showIcon={props.showIcon ?? true}
       role="alert"
       aria-live="assertive"
       message={message}
       description={reasons.length ? <ul>{reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul> : hint}
-      action={
-        canRetry ? (
-          <Button type="link" size="small" loading={props.retrying} onClick={props.onRetry}>
-            {props.retryText ?? "重新加载"}
-          </Button>
-        ) : undefined
-      }
+      action={canRetry ? retryButton : undefined}
     />
   );
 }

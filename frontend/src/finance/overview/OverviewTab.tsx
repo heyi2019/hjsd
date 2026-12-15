@@ -119,12 +119,8 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
         columns={arrangeFundPoolColumns(poolColumns)}
         rows={fundsReady ? pools : []}
         pagination={false}
-        page={1}
-        pageSize={10}
-        total={fundsReady ? pools.length : 0}
         emptyText={fundsError ? "资金数据不可用，请点击重新加载" : "尚未配置资金账户"}
         loading={fundsLoading}
-        onPageChange={() => undefined}
       />
     </ListPanelCard>
   </>;

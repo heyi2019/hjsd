@@ -1,3 +1,4 @@
+import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { GroupedToolbar } from "@/shared/ui/DesktopToolbar";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { useListViewColumns } from "@/shared/lib/listColumns";
@@ -249,10 +250,10 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     {active && view === "tasks" && <WechatSyncHistory employees={employees} initiallyOpen />}
     <div className="wechat-workspace" hidden={view === "sync"}>
     <div className="wechat-directory" hidden={view !== "conversations"}>
-    {settingsError && <Alert type="error" showIcon message={settingsError} action={<PermissionButton permission="wechat.read" onClick={() => void loadSettings()}>重新加载设置</PermissionButton>} />}
-    {rulesError && <Alert type="error" showIcon message={`业务分类加载失败：${rulesError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadRules()}>重新加载分类</PermissionButton>} />}
-    {followupStatusError && <Alert type="error" showIcon message={`跟进状态加载失败：${followupStatusError}`} action={<PermissionButton permission="wechat.read" onClick={() => void loadFollowupStatuses()}>重新加载状态</PermissionButton>} />}
-    <div className="wechat-directory-title"><strong>已同步会话</strong><span>共 {total} 个</span></div>
+    {settingsError && <ErrorBanner error={{ message: settingsError }} retryPermission="wechat.read" retryText="重新加载设置" onRetry={() => void loadSettings()} />}
+    {rulesError && <ErrorBanner error={{ message: `业务分类加载失败：${rulesError}` }} retryPermission="wechat.read" retryText="重新加载分类" onRetry={() => void loadRules()} />}
+    {followupStatusError && <ErrorBanner error={{ message: `跟进状态加载失败：${followupStatusError}` }} retryPermission="wechat.read" retryText="重新加载状态" onRetry={() => void loadFollowupStatuses()} />}
+    <div className="wechat-directory-title"><CompactPanelHeading>已同步会话</CompactPanelHeading><span>共 {total} 个</span></div>
     <GroupedToolbar mobile={mobile} mobileClassName="h5-toolbar-searches" className="wechat-search"
       criteria={<>
         <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"} aria-label="搜索会话" value={keywordInput} onChange={(event) => setKeywordInput(event.target.value)} onPressEnter={submitSearch} placeholder="搜索会话名称" maxLength={128} />

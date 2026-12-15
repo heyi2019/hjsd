@@ -84,7 +84,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
         <Space wrap>
           <PermissionButton permission="order.create" onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
           <label>
-            <span className="order-import-file">
+            <span className="order-import-file ui-file-picker">
               <span className="order-import-file__button" aria-hidden="true">选择文件</span>
               <span className="order-import-file__name" aria-hidden="true">{file?.name ?? "尚未选择"}</span>
               <input aria-label="选择订单文件" type="file" accept=".csv,.xlsx" disabled={executing} onChange={(event) => changeFile(event.target.files?.[0] ?? null)} />
@@ -101,7 +101,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
           <Alert type={blocked ? "warning" : "info"} showIcon message={previousPreview ? "当前显示上次预览，请重新预检后再导入" : blocked ? (preview.choices ? "预检发现问题，可修改预览中开放的字段后重新预检" : "预检发现问题，请修正文件后重新预检") : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
           {preview.detail_errors.map((item, index) => <Alert key={`${item.sheet}-${item.row}-${index}`} type="error" message={`${item.sheet}${item.row ? ` 第 ${item.row} 行` : ""}：${item.message}`} />)}
           <DataTable<ImportRow> h5Summary={["position", "order_no", "stock_no", "action", "issues"]}
-            size="small" rowKey={(row) => `${row.sheet}-${row.row}`} rows={preview.rows} page={1} pageSize={20} total={preview.rows.length} onPageChange={() => undefined} scroll={{ x: 700 }} columns={[
+            size="small" rowKey={(row) => `${row.sheet}-${row.row}`} rows={preview.rows} pageSize={20} scroll={{ x: 700 }} columns={[
             { title: "位置", key: "position", render: (_, row) => <Space wrap>
               {`${row.sheet} 第 ${row.row} 行`}
               {row.edit_index !== undefined && row.values && <OrderImportRowEditor
@@ -121,7 +121,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
           {!!preview.editable_events?.length && <>
             <Typography.Title level={4}>操作明细</Typography.Title>
             <DataTable<EditableEvent> size="small" rowKey="edit_index" rows={preview.editable_events}
-              page={1} pageSize={20} total={preview.editable_events.length} onPageChange={() => undefined}
+              pageSize={20}
               h5Summary={["event_no", "action", "date", "edit"]} scroll={{ x: 860 }} columns={[
                 { title: "事件号", dataIndex: "event_no" },
                 { title: "动作", dataIndex: "action" },
@@ -140,7 +140,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
           {!!preview.editable_details?.length && <>
             <Typography.Title level={4}>订单详情</Typography.Title>
             <DataTable<EditableDetail> size="small" rowKey="edit_index" rows={preview.editable_details}
-              page={1} pageSize={20} total={preview.editable_details.length} onPageChange={() => undefined}
+              pageSize={20}
               h5Summary={["source", "linked", "note", "edit"]} columns={[
                 { title: "详情行", key: "source", render: (_, row) => `第 ${row.row} 行` },
                 { title: "关联订单", key: "linked", render: (_, row) => {

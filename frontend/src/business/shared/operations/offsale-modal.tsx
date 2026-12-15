@@ -1,18 +1,16 @@
-import { activeEmployeeList } from "@/shared/lib/referenceOptions";
+import { useScopedEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import { ExportOutlined, StopOutlined } from "@ant-design/icons";
 import { Form, Input, type FormInstance } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
-import { employeesApi } from "../../../shared/api/org.api";
 import type { Account } from "../../../shared/api/types/accounts";
-import type { EmployeeOption } from "../../../shared/api/types/org";
 import { normalizeError } from "../../../shared/api/client";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { BusinessRegistrationModal, BusinessRegistrationGroup, BusinessRegistrationSection, DataTable, DateField, ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import type { ConsignmentListing } from "./consignment-logic";
 import type { SystemOffsaleInput } from "./system-offsale";
@@ -20,7 +18,7 @@ import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { countCustomFields, formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
-import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import "./offsale-modal.css";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
 
@@ -63,13 +61,10 @@ export function OrderPlatformOffsaleModal(props: {
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
   const session = useRequestSession(accountKey);
-  const employeesRequest = useLatestRequest();
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const [employeeData, setEmployeeData] = useState<{ key: string; items: EmployeeOption[] } | null>(null);
-  const [employeeError, setEmployeeError] = useState<{ message: string; code?: string } | null>(null);
-  const [employeesLoading, setEmployeesLoading] = useState(false);
-  const employees = employeeData?.key === accountKey ? employeeData.items : [];
   const open = Boolean(props.account);
+  const { data: employees, error: employeeError, loading: employeesLoading, retry: loadEmployees } =
+    useScopedEmployeeOptions(open ? accountKey : undefined);
   const canSystemOffsale = !props.platformOnly && props.account?.inventory_type === "CONSIGNMENT";
   const systemRecord: SystemConsignment | null = canSystemOffsale && props.account
     ? {
@@ -84,37 +79,16 @@ export function OrderPlatformOffsaleModal(props: {
     : null;
   const displayRecords: DisplayConsignment[] = systemRecord ? [...props.records, systemRecord] : props.records;
   const [selectedMode, setSelectedMode] = useState<"PLATFORM" | "SYSTEM">("PLATFORM");
-  const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(open ? "INVOID" : undefined);
+  const fieldConfig = useOrderFormConfig(open ? "INVOID" : undefined);
+  const { config, ready: configReady } = fieldConfig;
   const customFieldCount = countCustomFields(config);
   const { labels } = useOrderFormSectionLabels(open ? "INVOID" : undefined);
-  const loadEmployees = useCallback(() => {
-    const request = employeesRequest.start();
-    const token = session.current();
-    setEmployeesLoading(true);
-    void employeesApi.list().then((items) => {
-      if (session.isCurrent(token) && employeesRequest.isCurrent(request)) {
-        setEmployeeData({ key: accountKey, items: activeEmployeeList(items) });
-        setEmployeeError(null);
-      }
-    }).catch((cause) => {
-      if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployeeError(normalizeError(cause));
-    }).finally(() => {
-      if (session.isCurrent(token) && employeesRequest.isCurrent(request)) setEmployeesLoading(false);
-    });
-  }, [accountKey, employeesRequest, session]);
-
-  useLayoutEffect(() => {
-    if (!open) setEmployeeData(null);
-  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setSelectedMode(props.records.length ? "PLATFORM" : canSystemOffsale ? "SYSTEM" : "PLATFORM");
-    setEmployeeError(null);
-    loadEmployees();
-    return employeesRequest.invalidate;
-  }, [accountKey, canSystemOffsale, employeesRequest, loadEmployees, open, props.initialListingId, session]);
+  }, [accountKey, canSystemOffsale, open, props.initialListingId]);
 
   const submit = async (values: { listing_id: string; unlisted_at?: Dayjs; reason: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;
@@ -211,19 +185,13 @@ export function OrderPlatformOffsaleModal(props: {
           <ErrorBanner error={employeeError} onRetry={loadEmployees} retrying={employeesLoading} />
           {props.account ? <InventoryAccountSummary account={props.account} /> : null}
           <p className="muted">寄售平台下架只关闭所选平台，不结算利润；本系统下架使账号退出库存，并按本系统下架日期核算订单利润。</p>
-          <FieldConfigContext.Provider value={config}>
-            {registrationForm}
-          </FieldConfigContext.Provider>
+          {registrationForm}
           <DataTable
             size="small"
             pagination={false}
             scroll={{ x: "max-content" }}
             rowKey="id"
             rows={displayRecords}
-            page={1}
-            pageSize={10}
-            total={displayRecords.length}
-            onPageChange={() => undefined}
             emptyText="暂无可下架的平台"
             columns={[
               { title: "上架平台", dataIndex: "platform", render: (value: string, row: DisplayConsignment) => row.platformLabel ?? value },
@@ -236,7 +204,7 @@ export function OrderPlatformOffsaleModal(props: {
       )}
     >
       <OffsaleFormInitializer form={form} open={open} accountKey={accountKey} initialListingId={props.initialListingId} />
-      <FieldConfigStatus scope="INVOID" ready={configReady} error={configError} retry={retryConfig} />
+      <FieldConfigBoundary scope="INVOID" state={fieldConfig} labels={labels} keepMounted>
       <BusinessRegistrationSection title="下架信息">
         <BusinessRegistrationGroup className="offsale-fields">
           <CfgItem name="listing_id" label="下架平台" rules={[{ required: true, message: "请选择下架平台" }]}>
@@ -256,7 +224,8 @@ export function OrderPlatformOffsaleModal(props: {
           <ResponsibleEmployeeSelect key={accountKey} name="operator_user_ids" label="操作人" employees={employees} />
         </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
-      <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inv-platform-offsale" /></SectionLabelsContext.Provider>
+      <CustomFieldSections testIdSuffix="inv-platform-offsale" />
+      </FieldConfigBoundary>
     </BusinessRegistrationModal>
   );
 }

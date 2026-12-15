@@ -27,7 +27,7 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
   }, []);
 
   function choose(purpose: UploadPurpose, label: string) {
-    return <label className="art-picker">
+    return <label className="art-picker ui-file-picker">
       {!mobile && <span className="art-upload-symbol" aria-hidden><PictureOutlined /><CloudUploadOutlined /></span>}
       {label}
       {!mobile && <small>{paired && purpose !== "PAIRED" ? "选择一张成品图" : "点击或拖入图片，可多选"} · JPG / PNG / WebP · 单张最大 19 MB</small>}

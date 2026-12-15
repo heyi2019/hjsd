@@ -1,3 +1,4 @@
+import { moveAdjacent } from "@/shared/lib/moveAdjacent";
 import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useListViewColumns } from "@/shared/lib/listColumns";
@@ -118,10 +119,8 @@ export function GameTypeSettingsPanel() {
   const move = (row: GameTypeOption, offset: -1 | 1) => {
     const ids = rows.map((item) => item.id);
     const index = ids.indexOf(row.id);
-    const target = index + offset;
-    if (index < 0 || target < 0 || target >= ids.length) return;
-    const reordered = [...ids];
-    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    const reordered = moveAdjacent(ids, index, offset);
+    if (!reordered) return;
     void run(() => gameTypesApi.reorder(reordered, ids));
   };
 
@@ -223,10 +222,6 @@ export function GameTypeSettingsPanel() {
           columns={arrange(columns.filter((column) => column.key !== "actions" || can("order-type.manage")))}
           rows={rows}
           loading={loading}
-          page={1}
-          pageSize={10}
-          total={rows.length}
-          onPageChange={() => undefined}
           pagination={false}
           emptyText={loadError ? "游戏类型数据不可用，请点击重新加载" : "暂无游戏类型"}
         />

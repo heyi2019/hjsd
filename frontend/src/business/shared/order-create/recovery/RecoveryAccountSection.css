@@ -12,10 +12,3 @@
   min-width: 0;
   max-width: 100%;
 }
-
-.account-section .account-secondary-images .ant-form-item-label > label {
-  height: auto;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}

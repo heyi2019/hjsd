@@ -1,7 +1,7 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
-import { PermissionButton } from "@/shared/ui";
+import { ErrorBanner, PermissionButton } from "@/shared/ui";
 import { useState } from "react";
 import { Alert, Checkbox, Input, Space, Spin } from "antd";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -28,7 +28,7 @@ export function ArtworkDetail({ id, runtime }: { id: number; runtime?: Runtime }
   const { pathname, search } = useLocation();
   const [refresh, setRefresh] = useState(0);
   const { data, error } = useArtworkData<Detail>("/jobs/" + id, refresh, true);
-  if (error) return <Alert type="error" message={error} action={!mobile && <PermissionButton permission="artwork.use" onClick={() => setRefresh(n => n + 1)}>重新加载</PermissionButton>} />;
+  if (error) return <ErrorBanner error={{ message: error }} retryPermission="artwork.use" showIcon={false} onRetry={!mobile ? () => setRefresh(n => n + 1) : undefined} />;
   if (data?.kind === "DESCRIBE" && !pathname.includes("/describe/")) {
     return <Navigate replace to={"/workbench/artwork/describe/works/" + id + search} />;
   }

@@ -3,7 +3,7 @@ import { StopOutlined } from "@ant-design/icons";
 import { Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { DateField, MoneyInput, Select, BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { executionActionLabel, money } from "../../../shared/lib/format";
@@ -127,8 +127,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
           </>
         )}
       >
-        <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
-        <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+        <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels} keepMounted>
         <Typography.Paragraph type="secondary" className="ui-grid-full">
           {cancelInstallmentTarget
             ? cancelRefundIntro()
@@ -180,7 +179,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         </CfgItem>
         </BusinessRegistrationSection>
         <CustomFieldSections testIdSuffix="order-cancel" />
-        </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+        </FieldConfigBoundary>
       </BusinessRegistrationModal>
   );
 }

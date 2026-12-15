@@ -21,7 +21,7 @@ import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions,
 import { moneyRules } from "../../shared/lib/validators";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext } from "../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, FieldConfigContext, FieldConfigStatus } from "../../shared/forms/configurable-field/context";
 import { configurableLabel, useOptionSet, useOptionSetResource } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
@@ -244,10 +244,9 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         <>
           <InlineError error={write.error} />
           {employeeBanner}
-          <FieldConfigContext.Provider value={closeConfig.config}><SectionLabelsContext.Provider value={closeLabels}>
-            <FieldConfigStatus scope="LEADCLOSE" ready={closeConfig.ready} error={closeConfig.error} retry={closeConfig.retry} />
-            {closeConfig.ready && registrationForm}
-          </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+          <FieldConfigBoundary scope="LEADCLOSE" state={closeConfig} labels={closeLabels}>
+            {registrationForm}
+          </FieldConfigBoundary>
         </>
       )}
     >
@@ -281,10 +280,9 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
           <InlineError error={write.error} />
           {employeeBanner}
           <ErrorBanner error={convertCustomerSearch.error} onRetry={convertCustomerSearch.retry} retrying={convertCustomerSearch.loading} />
-          <FieldConfigContext.Provider value={convertConfig.config}><SectionLabelsContext.Provider value={convertLabels}>
-            <FieldConfigStatus scope="LEADCONVERT" ready={convertConfig.ready} error={convertConfig.error} retry={convertConfig.retry} />
-            {convertConfig.ready && registrationForm}
-          </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+          <FieldConfigBoundary scope="LEADCONVERT" state={convertConfig} labels={convertLabels}>
+            {registrationForm}
+          </FieldConfigBoundary>
         </>
       )}
     >

@@ -1,3 +1,4 @@
+import { moveAdjacent } from "@/shared/lib/moveAdjacent";
 import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { ArrowDownOutlined, ArrowUpOutlined, InboxOutlined, LinkOutlined, ProductOutlined, InfoCircleOutlined } from "@ant-design/icons";
@@ -60,10 +61,8 @@ export function OrderTypesPanel() {
   const move = (row: OrderType, offset: -1 | 1) => {
     const ids = rows.map((item) => item.id);
     const index = ids.indexOf(row.id);
-    const target = index + offset;
-    if (index < 0 || target < 0 || target >= ids.length) return;
-    const reordered = [...ids];
-    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    const reordered = moveAdjacent(ids, index, offset);
+    if (!reordered) return;
     void reorderAction.run(async () => {
       await orderTypesApi.reorder(reordered, ids);
       setMutationError(null);
@@ -142,11 +141,7 @@ export function OrderTypesPanel() {
         columns={arrange(columns.filter((column) => column.key !== "actions" || can("order-type.manage")))}
         rows={rows}
         loading={loading}
-        page={1}
-        pageSize={Math.max(rows.length, 10)}
-        total={rows.length}
         emptyText={error ? "业务类型数据不可用，请点击重新加载" : "暂无业务类型"}
-        onPageChange={() => undefined}
         pagination={false}
      />
       {!mobile && can("order-type.manage") && <div className="order-type-note">

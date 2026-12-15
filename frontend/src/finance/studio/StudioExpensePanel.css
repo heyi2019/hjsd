@@ -89,6 +89,7 @@
 .studio-ledger-modal .studio-ledger-form .ant-form-item {
   margin-block-end: 10px !important;
 }
+.studio-ledger-modal .studio-ledger-form { --feedback-field-control-height: 50px; }
 .studio-ledger-modal .studio-ledger-form .ant-form-item-row {
   align-items: center;
   grid-template-columns: minmax(0, min(108px, 45%)) minmax(0, 1fr) !important;
@@ -124,15 +125,6 @@
 .studio-ledger-modal .studio-ledger-form .ant-form-item-has-error .ant-form-item-label > label {
   color: var(--color-error) !important;
 }
-/* 错误说明增加行高时，单行字段标签仍与控件居中，而不是与说明一起居中。 */
-.studio-ledger-modal .studio-ledger-form .ant-form-item-has-error:not(:has(textarea)) .ant-form-item-label {
-  align-self: start;
-  min-height: 50px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
-
 /* ④ 控件：统一 50px 触控高 + 14px 圆角（18–22 岁用户以手机为主，44 以上才稳）。
  *
  * 底色/描边不照搬视觉稿的「白 52% 玻璃 + 白描边」——视觉稿背后是深蓝渐变，白边框能透出层次；
@@ -382,9 +374,7 @@
   .studio-ledger-modal .studio-ledger-form .ant-select {
     height: var(--ui-control-height);
   }
-  .studio-ledger-modal .studio-ledger-form .ant-form-item-has-error:not(:has(textarea)) .ant-form-item-label {
-    min-height: var(--ui-control-height);
-  }
+  .studio-ledger-modal .studio-ledger-form { --feedback-field-control-height: var(--ui-control-height); }
   .studio-ledger-modal .studio-ledger-form .ant-select-single .ant-select-selector :is(.ant-select-selection-item, .ant-select-selection-placeholder) {
     line-height: 34px;
   }

@@ -1,0 +1,7 @@
+.page-content--desktop .ui-tool-page-back {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  gap: var(--space-1-half);
+  font: var(--font-body-s);
+}

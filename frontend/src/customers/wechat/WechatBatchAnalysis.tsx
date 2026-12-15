@@ -1,3 +1,4 @@
+import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { DataTable, HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -71,14 +72,14 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
   );
   const taskCell = ({ rowSpan }: (typeof rows)[number]) => ({ rowSpan });
   return <section className="ui-stack wechat-task-history" aria-label="批量分析任务">
-    {view === "tasks" ? <strong>批量分析任务</strong> : <Space wrap>{view === "all" && <Typography.Text>已选 {conversationIds.length} 个会话</Typography.Text>}<PermissionButton permission="wechat.manage" disabled={selectionPending || !conversationIds.length || conversationIds.length > 1000} loading={action.pending} onClick={() => void start()}>批量分析所选会话</PermissionButton><HelpHint label="批量分析">将所选会话内容发送 DeepSeek，可能产生费用；任务可中断后继续。关闭自动分析时仍可手动发起或继续批量分析。</HelpHint></Space>}
+    {view === "tasks" ? <CompactPanelHeading>批量分析任务</CompactPanelHeading> : <Space wrap>{view === "all" && <Typography.Text>已选 {conversationIds.length} 个会话</Typography.Text>}<PermissionButton permission="wechat.manage" disabled={selectionPending || !conversationIds.length || conversationIds.length > 1000} loading={action.pending} onClick={() => void start()}>批量分析所选会话</PermissionButton><HelpHint label="批量分析">将所选会话内容发送 DeepSeek，可能产生费用；任务可中断后继续。关闭自动分析时仍可手动发起或继续批量分析。</HelpHint></Space>}
     {!enabled && <Typography.Text type="secondary">自动分析已关闭</Typography.Text>}
     {error && <Alert type="error" showIcon message={error} />}{action.error && <Alert type="error" showIcon message={action.error.message} />}{pageAction.error && <Alert type="error" showIcon message={pageAction.error.message} />}
     {view !== "selection" && <>
     {view === "tasks" && !tasks.length && !error && <Typography.Text type="secondary">暂无批量分析任务</Typography.Text>}
     {rows.length > 0 && <DataTable<(typeof rows)[number]>
-      rows={rows} rowKey="key" page={1} pageSize={rows.length} total={rows.length}
-      pagination={false} onPageChange={() => {}} scroll={{ x: "max-content" }}
+      rows={rows} rowKey="key"
+      pagination={false} scroll={{ x: "max-content" }}
       columns={[
         { key: "task", title: "任务状态", onCell: taskCell, render: (_, { task, rowSpan }) => rowSpan ? (
           <Typography.Text strong type={task.status === "COMPLETE" ? "success" : task.status === "PARTIAL" ? "warning" : undefined}>

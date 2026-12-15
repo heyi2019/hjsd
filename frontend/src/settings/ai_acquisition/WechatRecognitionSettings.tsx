@@ -1,4 +1,4 @@
-import { PermissionButton } from "@/shared/ui";
+import { ErrorBanner, PermissionButton } from "@/shared/ui";
 import { Alert, Space, Switch, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -28,7 +28,7 @@ export function WechatRecognitionSettings({ onChange }: { onChange?: (settings: 
   };
   return <section aria-label="识别设置" className="ui-stack ai-acquisition-setting">
     <Typography.Text strong>识别设置</Typography.Text>
-    {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
+    {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" onRetry={() => void load()} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     <Space wrap>
       <span>语音转写 <Switch aria-label="语音转写" checked={draft?.voice_enabled ?? false} disabled={!draft || !canConfigure || action.pending} onChange={(value) => setDraft((old) => old && { ...old, voice_enabled: value })} /> {!draft || !saved ? "未加载" : draft.voice_enabled !== saved.voice_enabled ? `${draft.voice_enabled ? "开启" : "关闭"}（未保存）` : draft.voice_enabled ? "已开启" : "已关闭"}</span>

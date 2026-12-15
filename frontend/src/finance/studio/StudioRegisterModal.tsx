@@ -7,7 +7,7 @@ import type { Pool } from "../../shared/api/types/finance";
 import type { OptionItem } from "../../shared/api/types/common";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { DateField, BusinessRegistrationModal, BusinessRegistrationSection, InlineError, MoneyInput, PermissionButton, Select } from "../../shared/ui";
 import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
@@ -99,8 +99,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
           </>
         )}
       >
-        <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
-        <FieldConfigStatus scope="STUDIOEXP" ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+        <FieldConfigBoundary scope="STUDIOEXP" state={fieldConfig} labels={labels} keepMounted>
         <BusinessRegistrationSection title="收支信息">
         <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
           <Select
@@ -140,7 +139,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         </BusinessRegistrationSection>
         <CustomFieldSections testIdSuffix="studio-expense" />
         {mobile && submitButton}
-        </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+        </FieldConfigBoundary>
       </BusinessRegistrationModal>
   );
 }

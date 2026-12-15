@@ -3,7 +3,7 @@ import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { LinkOutlined } from "@ant-design/icons";
 import { customerLabel, counterpartyLabel } from "./partyLabels";
 import { Form, Modal } from "antd";
-import { useRef, useState } from "react";
+import { usePartySelectSearchInput } from "./usePartySelectSearchInput";
 import { customersApi, counterpartiesApi } from "../../api/customers.api";
 import { usePartyOptionSearch } from "./usePartyOptionSearch";
 import { useAsyncAction } from "../../hooks/useAsyncAction";
@@ -33,10 +33,9 @@ type PartyLinkProps = {
 export function PartyLinkModal({ label, orderNo, save, onClose, onSaved }: PartyLinkProps) {
   const mobile = useH5Viewport();
   const [form] = Form.useForm<{ party_id: number }>();
-  const [query, setQuery] = useState("");
   const options = usePartyOptionSearch(label === "客户" ? findCustomers : findCounterparties);
   const { rows, loading, error, retry } = options;
-  const dropdownOpen = useRef(false);
+  const { selectSearch } = usePartySelectSearchInput(options.search);
   const session = useRequestSession(label);
   const write = useAsyncAction();
   const submit = () => write.run(async () => {
@@ -60,11 +59,7 @@ export function PartyLinkModal({ label, orderNo, save, onClose, onSaved }: Party
     <ErrorBanner error={error} onRetry={retry} retrying={loading} />
   </>;
   const field = <Form.Item name="party_id" label={label} rules={[{ required: true, message: `请选择${label}` }]}>
-      <Select showSearch placeholder={mobile ? undefined : `搜索并选择${label}`} filterOption={false} loading={loading} disabled={write.pending} searchValue={query}
-        onOpenChange={(open) => { dropdownOpen.current = open; }}
-        // 单选框关闭时会触发空搜索，不能覆盖失败的关键词和重试入口。
-        onSearch={(keyword) => { if (keyword || dropdownOpen.current) { setQuery(keyword); options.search(keyword); } }}
-        onSelect={() => setQuery("")}
+      <Select showSearch placeholder={mobile ? undefined : `搜索并选择${label}`} filterOption={false} loading={loading} disabled={write.pending} {...selectSearch}
         options={rows} />
     </Form.Item>;
   if (mobile) return <Modal {...modal} title={<OverlayTitle icon={<LinkOutlined />}>{title}</OverlayTitle>}>

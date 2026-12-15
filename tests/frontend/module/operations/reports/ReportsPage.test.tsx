@@ -144,6 +144,7 @@ describe("ReportsPage：经营中心报表", () => {
     await gotoTab("订单利润");
     await screen.findByText("所选区间无订单");
     await ui.click(screen.getByRole("button", { name: "查看全部时间" }));
+    expect(screen.getByRole("button", { name: "全部" })).toHaveFocus();
     await waitFor(() => expect(reportsApi.orderProfit).toHaveBeenLastCalledWith(firstReportPage));
     expect(screen.queryByRole("button", { name: "查看全部时间" })).not.toBeInTheDocument();
   });
@@ -154,6 +155,7 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.click(await screen.findByText("业务同事", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith(expect.objectContaining({ user_id: 7, ...currentReportPeriod() })));
     await ui.click(screen.getByRole("button", { name: "清空人员筛选" }));
+    expect(screen.getByRole("combobox", { name: "分润人员筛选" })).toHaveFocus();
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...firstReportPage, all_people: true, ...currentReportPeriod() }));
     expect(screen.queryByRole("button", { name: "清空人员筛选" })).not.toBeInTheDocument();
   });

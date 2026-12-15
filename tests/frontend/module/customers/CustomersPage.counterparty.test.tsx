@@ -39,6 +39,8 @@ describe("CustomersPage：客户档案", () => {
     vi.mocked(counterpartiesApi.merge).mockResolvedValue(target);
     renderLight(<CustomersPage />, { user: "admin" });
     await user.click(screen.getByRole("tab", { name: /合作方/ }));
+    const status = await screen.findByRole("combobox", { name: "合作方状态" });
+    expect(status.closest(".ant-select")).toHaveTextContent("全部状态");
     await user.click(await screen.findByRole("button", { name: /^合\s*并$/ }));
     const dialog = await screen.findByRole("dialog", { name: /合并合作方/ });
     await user.click(within(dialog).getByLabelText("目标合作方"));
@@ -102,10 +104,12 @@ describe("CustomersPage：客户档案", () => {
     await user.click(await screen.findByRole("button", { name: "新建合作方" }));
     const dialog = await screen.findByRole("dialog", { name: "新建合作方" });
     await user.type(within(dialog).getByLabelText("名称"), "合作方乙");
+    expect(within(dialog).queryByLabelText("QQ")).toBeNull();
+    await user.type(within(dialog).getByLabelText("手机号"), "13800000006");
     await user.click(within(dialog).getByLabelText("合作方来源"));
     await user.click(await screen.findByText("朋友介绍", { selector: ".ant-select-item-option-content" }));
     await user.click(within(dialog).getByRole("button", { name: "建档" }));
-    await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({ source: "REF" })));
+    await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({ source: "REF", phone: "13800000006" })));
   });
 
   it("合作方来源在详情显示名称并可修改", async () => {

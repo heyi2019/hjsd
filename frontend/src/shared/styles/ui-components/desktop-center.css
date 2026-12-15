@@ -46,6 +46,20 @@
   vertical-align: -3px;
 }
 .desktop-center .profile-list .ui-card-heading::before { margin: 0; }
+:is(.page-content--desktop, .desktop-user-center) .ui-compact-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-px9);
+  font: var(--font-card-title);
+}
+:is(.page-content--desktop, .desktop-user-center) .ui-compact-panel-heading::before {
+  content: "";
+  flex: none;
+  width: var(--space-1);
+  height: var(--space-4);
+  border-radius: var(--space-1);
+  background: var(--color-primary);
+}
 .desktop-center .ant-card-head { min-height: 58px; border-bottom: none; }
 .desktop-center .ant-card-head-title { white-space: normal; }
 .desktop-center .ant-card-head + .ant-card-body { padding-top: 8px; }

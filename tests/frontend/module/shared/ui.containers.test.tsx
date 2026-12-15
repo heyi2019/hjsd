@@ -452,18 +452,13 @@ describe("DataTable：两种分页模式", () => {
     expect(onPageChange.mock.calls[0][0]).toBe(2);
   });
 
-  it("前端分页（默认）内部自管翻页，不回调调用方", async () => {
-    const onPageChange = vi.fn();
-    render(
-      <DataTable columns={tableColumns} rows={tableRows} page={1} pageSize={10} total={12} onPageChange={onPageChange} />,
-    );
-    // 默认前端分页：第 11 行在第 2 页，翻页后应出现
+  it("前端分页从行数计算总量，省略分页参数也可翻页", async () => {
+    render(<DataTable columns={tableColumns} rows={tableRows} />);
     const next = document.querySelector(".ant-pagination-next");
     expect(next).toBeTruthy();
     expect(screen.queryByText("第11行")).toBeNull();
     await ui.click(next as Element);
     expect(await screen.findByText("第11行")).toBeInTheDocument();
-    expect(onPageChange).not.toHaveBeenCalled();
   });
 
   it("排序条件变化时前端分页回到首页", async () => {

@@ -1,3 +1,5 @@
+import { PartyContactFields } from "../shared/PartyContactFields";
+import { partyContactInitialValues } from "../shared/partyContacts";
 import { IdcardOutlined } from "@ant-design/icons";
 import { useId } from "react";
 import { Form, Input } from "antd";
@@ -66,10 +68,7 @@ export function CustomerEditModal({
               ? {
                   ...editTarget.extra_values,
                   display_name: editTarget.display_name,
-                  contact_name: editTarget.contact_name ?? "",
-                  phone: editTarget.phone ?? "",
-                  wechat: editTarget.wechat ?? "",
-                  qq: editTarget.qq ?? "",
+                  ...partyContactInitialValues(editTarget),
                   source: editTarget.source ?? undefined,
                   note: editTarget.note ?? "",
                 }
@@ -96,23 +95,11 @@ export function CustomerEditModal({
             options={sources.options ?? []}
           />
         </Form.Item>
-        <Form.Item name="contact_name" label="联系人姓名">
-          <Input />
-        </Form.Item>
-        <Form.Item name="phone" label="手机号">
-          <Input />
-        </Form.Item>
-        <Form.Item name="wechat" label="微信号">
-          <Input />
-        </Form.Item>
-        {showWechatUids && (
+        <PartyContactFields contactLabel="联系人姓名" afterWechat={showWechatUids && (
           <Form.Item label="微信 UID" tooltip="从关联的微信私信自动获取">
             <CustomerWechatUids uids={editTarget?.wechat_uids} />
           </Form.Item>
-        )}
-        <Form.Item name="qq" label="QQ">
-          <Input />
-        </Form.Item>
+        )} />
         {activeDefs.map((def) => (
           <CustomFormField key={def.field_key} def={def} flat showValueTitle />
         ))}

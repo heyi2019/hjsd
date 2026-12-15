@@ -100,7 +100,7 @@ it("无模型时可粘贴原文并追加 TXT，保存后进入纯文字作品", 
   expect(screen.getByLabelText("满意成稿")).toHaveValue("✨ 苹果QQ\n💖 瑶差无双");
   expect(uploadImage).not.toHaveBeenCalled();
   expect(screen.queryByText("账号截图")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByText("‹ 返回作品库"));
+  fireEvent.click(screen.getByRole("link", { name: "返回作品库" }));
   fireEvent.click(await screen.findByText("已保存的描述摘要"));
   expect(artworkRead).toHaveBeenCalledWith("/jobs?kind=DESCRIBE&status=&offset=0", expect.any(AbortSignal));
   expect(await screen.findByLabelText("账号描述")).toHaveValue("✨ 苹果QQ\n💖 瑶差无双");

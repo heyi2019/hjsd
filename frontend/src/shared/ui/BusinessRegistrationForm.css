@@ -32,13 +32,15 @@
 .business-registration-modal .business-registration-form .ant-form-item-label {
   text-align: end !important;
 }
-/* 提示或错误显示在控件下方时，标签与单行控件居中。 */
-.business-registration-modal:not(.studio-ledger-modal):not(.inventory-sale-modal) .business-registration-form :is(.ant-form-item-has-error, .ant-form-item:has(.ant-form-item-extra)):not(:has(textarea)) .ant-form-item-label {
+/* 校验提示增加行高时，标签仍对齐到控件所在的第一行。 */
+.business-registration-modal .business-registration-form :is(.ant-form-item-has-error, .ant-form-item:has(.ant-form-item-extra)):not(:has(textarea)) > .ant-form-item-row > .ant-form-item-label,
+.ui-align-label-to-control > .ant-form-item-row > .ant-form-item-label,
+.form-field.ui-align-label-on-error:has(.ant-form-item-has-error) > .form-field__label {
   align-self: start;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  height: var(--ui-control-height);
+  min-height: var(--feedback-field-control-height, var(--ui-control-height));
 }
 .business-registration-modal .ant-modal-footer {
   flex: 0 0 auto;

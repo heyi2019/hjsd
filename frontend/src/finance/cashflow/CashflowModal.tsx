@@ -4,7 +4,7 @@ import { Form, Input } from "antd";
 import { useState } from "react";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { normalizeError } from "../../shared/api/client";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
@@ -110,10 +110,9 @@ export function CashflowModal({
         </>
       )}
     >
-      <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
-        <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+      <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels} keepMounted>
         <BusinessRegistrationSection title="收支信息">
-        <div className="cashflow-form-grid">
+        <div className="cashflow-form-grid ui-wrap-form-labels">
         <CfgItem name="direction" label="资金流向" rules={[{ required: true, message: "请选择资金流向" }]}>
           <UiSelect
             aria-label="资金流向"
@@ -138,7 +137,7 @@ export function CashflowModal({
         </div>
         </BusinessRegistrationSection>
         <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} />
-      </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+      </FieldConfigBoundary>
     </BusinessRegistrationModal>
   );
 }

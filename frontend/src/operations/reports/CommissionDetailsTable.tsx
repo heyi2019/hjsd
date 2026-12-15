@@ -24,10 +24,6 @@ export function CommissionDetailsTable({ row, personName }: { row: CommissionOrd
           pagination={false}
           size="small"
           scroll={{ x: "max-content" }}
-          page={1}
-          pageSize={10}
-          total={row.orders.length}
-          onPageChange={() => undefined}
         />
       </div>
     </div>

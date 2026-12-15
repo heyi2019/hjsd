@@ -98,7 +98,7 @@ export function ResponsibleEmployeeSelect(props: { name: string; label: string; 
       label={props.label}
       rules={[{ required: true, message: `${props.label}必填` }]}
     >
-      <EmployeeSelectControl mode="multiple" placeholder="默认当前员工，可多选" employees={props.employees} />
+      <EmployeeSelectControl className="ui-select-wrap-values" mode="multiple" placeholder="默认当前员工，可多选" employees={props.employees} />
     </CfgItem>
   );
 }

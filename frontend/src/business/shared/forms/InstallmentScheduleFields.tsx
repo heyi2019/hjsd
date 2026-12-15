@@ -29,7 +29,7 @@ export function InstallmentScheduleFields(props: { name: string }) {
   return <Form.List name={props.name} initialValue={[{}]}>{(fields) => (
     <div className="installment-schedule-list">
       {fields.map((field, index) => <div className="installment-schedule-row" key={field.key}>
-        <BusinessRegistrationField label={`第 ${index + 1} 期到期日`} required>
+        <BusinessRegistrationField label={`第 ${index + 1} 期到期日`} className="ui-align-label-on-error" required>
           <Form.Item name={[field.name, "due_on"]} rules={[{ required: true, message: "请选择到期日" }]}><DateField aria-label={`第 ${index + 1} 期到期日`} placeholder="请选择日期" /></Form.Item>
         </BusinessRegistrationField>
       </div>)}

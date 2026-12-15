@@ -380,6 +380,25 @@ describe("ErrorBanner：给可执行下一步，不只复述报错", () => {
     expect(screen.queryByRole("button", { name: "重新加载" })).not.toBeInTheDocument();
   });
 
+  it("保留错误信息并按角色门控重新加载", () => {
+    renderLight(<ErrorBanner error={{ message: "加载订单失败" }} retryPermission="order.create" onRetry={vi.fn()} />,
+      { user: "viewer" });
+    expect(screen.getByRole("alert")).toHaveTextContent("加载订单失败");
+    expect(screen.queryByRole("button", { name: "重新加载" })).toBeNull();
+  });
+
+  it("授权后可重新加载，忙碌时保留禁用状态", async () => {
+    const onRetry = vi.fn();
+    const banner = (retryDisabled: boolean) => <ErrorBanner error={{ message: "加载订单失败" }}
+      retryPermission="order.create" retryText="刷新订单" retryDisabled={retryDisabled} onRetry={onRetry} />;
+    const { rerender } = renderLight(banner(true), { user: "admin" });
+    const button = screen.getByRole("button", { name: "刷新订单" });
+    expect(button).toBeDisabled();
+    rerender(banner(false));
+    await ui.click(button);
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
   it("可恢复错误提供重新加载动作", () => {
     const onRetry = () => undefined;
     render(<ErrorBanner error={{ message: "后端不可达" }} onRetry={onRetry} />);

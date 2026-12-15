@@ -1,10 +1,10 @@
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
-import { DataTable, PermissionButton } from "@/shared/ui";
+import { ErrorBanner, DataTable, PermissionButton } from "@/shared/ui";
 import { useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
-import { Alert, Space } from "antd";
+import { Space } from "antd";
 import { type SkinValue } from "@/shared/api/artwork.api";
 import { SkinPriorityEditor } from "@/shared/ui/SkinPriorityEditor";
 import { useSession } from "@/shared/state/session";
@@ -40,13 +40,12 @@ function Values() {
     onSaved={() => { reset(); setRefresh(n => n + 1); }} />;
   return <div className="ui-stack">
     <small>优先级越大越靠前，只调整展示顺序。请按英雄·皮肤完整名称填写。</small>
-    {error && <Alert type="error" message={error} action={!mobile && <PermissionButton permission="artwork.use" disabled={busy}
-      onClick={() => setRefresh(n => n + 1)}>重新加载</PermissionButton>} />}
+    {error && <ErrorBanner error={{ message: error }} retryPermission="artwork.use" retryDisabled={busy} showIcon={false} onRetry={!mobile ? () => setRefresh(n => n + 1) : undefined} />}
     {mobile ? data?.map(item => <Space wrap key={item.name}>
       <strong>{item.name}</strong>{item.quality} · {item.priority} · {item.source}
       {edit && <H5Actions as="span">{adjust(item)}</H5Actions>}
     </Space>) : !error && <DataTable<SkinValue> rowKey="name" rows={data ?? []} loading={!data || refreshing}
-      page={1} pageSize={data?.length || 1} total={data?.length ?? 0} onPageChange={() => undefined} pagination={false}
+        pagination={false}
       emptyText="暂无皮肤价值记录" columns={[
         { title: "皮肤全名", dataIndex: "name" },
         { title: "品质", dataIndex: "quality" },

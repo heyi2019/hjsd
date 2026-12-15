@@ -1,0 +1,27 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { Button } from "antd";
+import type { RefObject } from "react";
+import { useListFilterFocus } from "./ListFilterFocus";
+
+export type FilterFocusTarget = RefObject<{ focus(): void }>;
+
+type Props = {
+  label: string;
+  desktopLabel?: string;
+  onReset: () => void;
+  focusTarget?: FilterFocusTarget;
+  disabled?: boolean;
+  compact?: boolean;
+};
+
+export function ListFilterResetButton({ label, desktopLabel, onReset, focusTarget, disabled, compact }: Props) {
+  const mobile = useH5Viewport();
+  const targets = useListFilterFocus();
+  const reset = () => {
+    onReset();
+    if (!mobile) (focusTarget?.current ?? targets?.search.current ?? targets?.allPeriods.current)?.focus();
+  };
+
+  if (compact) return <button type="button" className="ui-period-shortcut" disabled={disabled} onClick={reset}>{label}</button>;
+  return <Button type="link" aria-label={label} disabled={disabled} onClick={reset}>{!mobile && desktopLabel ? desktopLabel : label}</Button>;
+}

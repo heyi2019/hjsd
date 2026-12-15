@@ -16,7 +16,7 @@ import {
 } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { money } from "../../../shared/lib/format";
 import { compareMoney } from "../../../shared/lib/money";
 import { moneyRules } from "../../../shared/lib/validators";
@@ -122,8 +122,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
       )}
     >
       <div ref={noteRef} className="inventory-cancellation-note">{props.description}</div>
-      <FieldConfigContext.Provider value={fieldConfig.config}><SectionLabelsContext.Provider value={labels}>
-        <FieldConfigStatus scope={props.scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
+      <FieldConfigBoundary scope={props.scope} state={fieldConfig} labels={labels} keepMounted>
         <BusinessRegistrationSection title="退款信息">
           <BusinessRegistrationGroup>
             <AdaptiveFormGrid className="inventory-void-fields">
@@ -187,7 +186,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
         </CfgItem>
         </BusinessRegistrationSection>
         <CustomFieldSections testIdSuffix={props.scope === "INVOID" ? "inv-void" : props.scope === "INVREFUND" ? "inv-refund" : "order-cancel"} />
-      </SectionLabelsContext.Provider></FieldConfigContext.Provider>
+      </FieldConfigBoundary>
     </BusinessRegistrationModal>
   );
 }

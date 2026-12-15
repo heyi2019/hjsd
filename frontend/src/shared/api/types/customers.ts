@@ -8,17 +8,13 @@ export type ParticipantResolution =
   | { action: "USE"; record_id: number }
   | { action: "UPDATE"; record_id: number; expected_contacts: PartyContacts };
 
-export interface Customer {
+export interface Customer extends PartyContacts {
   cumulative_profit?: string | null;
   id: number;
   customer_no: string;
   display_name: string;
-  contact_name?: string | null;
-  phone?: string | null;
-  wechat?: string | null;
   /** 从当前用户可见的关联私信自动获取，不参与客户资料提交。 */
   readonly wechat_uids?: string[];
-  qq?: string | null;
   source?: string | null;
   note?: string | null;
   status: string;
@@ -105,7 +101,7 @@ export interface CustomerDetail {
   }>;
 }
 
-export interface Counterparty {
+export interface Counterparty extends PartyContacts {
   merged_into_id?: number | null;
   merged_into_no?: string | null;
   cumulative_profit?: string | null;
@@ -114,10 +110,6 @@ export interface Counterparty {
   display_name: string;
   type: string;
   status: string;
-  contact_name?: string | null;
-  phone?: string | null;
-  wechat?: string | null;
-  qq?: string | null;
   source?: string | null;
   note?: string | null;
   created_at?: string;

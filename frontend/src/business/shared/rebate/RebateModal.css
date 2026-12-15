@@ -29,14 +29,6 @@
   padding: 0 !important;
   overflow: visible;
 }
-.business-registration-modal .inventory-rebate-form .business-registration-section__fields > .ant-form-item:first-child .ant-form-item-label > label,
-.business-registration-modal .inventory-rebate-form .rebate-core-fields > .ant-form-item .ant-form-item-label > label {
-  height: auto;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* 标题与明细表属于同一组，去掉通用表单的额外上边距和表格自带间距，避免双重留白。 */
 .inventory-rebate-details {
   gap: var(--space-2);

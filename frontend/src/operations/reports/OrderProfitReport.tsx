@@ -1,3 +1,4 @@
+import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validOrderProfit } from "./reportValidation";
@@ -13,7 +14,7 @@ import type { OrderProfitReport, OrderProfitRow } from "../../shared/api/types/r
 import { ORDER_TYPE_LABEL } from "../../shared/lib/labels";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow, StatusTag } from "../../shared/ui";
-import { ReportEmpty, type ReportRange, useReport, useReportPageLimit } from "./shared";
+import { ReportEmpty, type ReportRange, useReport } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
 import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
@@ -28,7 +29,8 @@ export function OrderProfit({ range }: { range: ReportRange }) {
     validOrderProfit,
   );
   const count = data?.count ?? data?.items.length ?? 0;
-  useReportPageLimit(data ? count : undefined, page, pageSize, onPageChange);
+  const correctingPage = usePageCorrection(page, pageSize, data ? count : undefined,
+    next => onPageChange(next, pageSize), { includeMobile: true });
   const { arrange: arrangeOrderProfit } = useListViewColumns("RPT_ORDER_PROFIT");
   const columns: ColumnsType<OrderProfitRow> = [
     { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => <Button type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</Button> },
@@ -65,7 +67,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
         h5Summary={["order_no", "net_profit", "trade_date", "status"]}
          columns={arrangeOrderProfit(columns)}
          rows={data?.items ?? []}
-         loading={loading}
+         loading={loading || correctingPage}
          controlledPaging
          page={page}
          pageSize={pageSize}

@@ -1,4 +1,4 @@
-import { HelpHint, PermissionButton } from "@/shared/ui";
+import { ErrorBanner, HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Input, Space, Switch, Typography } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -47,7 +47,7 @@ export function WechatLeadRulesSettings() {
   };
   return <section aria-label="获客分类规则" className="ui-stack wechat-lead-rules">
     <span><Typography.Text strong>获客分类规则</Typography.Text><HelpHint label="获客分类规则">编码以大写英文字母开头，可包含数字和下划线，保存后不可修改。关键词用逗号分隔，仅辅助判断，不直接代表客户意向；修改仅影响之后新建的分析任务，重新分析可能产生费用。已有分类可停用，历史结果保留原名称。</HelpHint></span>
-    {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载规则</PermissionButton>} />}
+    {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" retryText="重新加载规则" onRetry={() => void load()} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     {!mobile && rows.length > 0 && <div className="wechat-lead-rules__head" aria-hidden>
       <span>分类编码</span><span>分类名称</span><span>关键词</span>

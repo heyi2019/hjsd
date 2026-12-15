@@ -17,7 +17,7 @@ export function OrderImportFinancePreview({ preview, disabled, onApply }: Props)
     return <section key={section}>
       <Typography.Title level={4}>{rebate ? "有效返点" : "手工流水"}</Typography.Title>
       <DataTable<EditableFinance> size="small" rowKey="edit_index" rows={rows}
-        page={1} pageSize={20} total={rows.length} onPageChange={() => undefined}
+        pageSize={20}
         h5Summary={["number", "kind", "amount", "edit"]} scroll={{ x: 920 }} columns={[
           { title: "订单号", dataIndex: "order_no" },
           { title: rebate ? "返点单号" : "流水号", dataIndex: "number" },

@@ -6,7 +6,7 @@ import {
 import "@h5/business/installments/InstallmentActionModal.css";
 import { BusinessRegistrationModal, BusinessActionModal, BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useOpenVersion } from "../../../shared/hooks/useOpenVersion";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
@@ -116,12 +116,9 @@ export function InstallmentActionModal({
             retrying={employeeDirectory.employeesLoading}
             onRetry={() => { void employeeDirectory.reloadEmployees().catch(() => undefined); }}
           />
-          <FieldConfigContext.Provider value={fieldConfig.config}>
-          <SectionLabelsContext.Provider value={labels}>
-            <FieldConfigStatus scope={scope} ready={fieldConfig.ready} error={fieldConfig.error} retry={fieldConfig.retry} />
-            {fieldConfig.ready && registrationForm}
-          </SectionLabelsContext.Provider>
-          </FieldConfigContext.Provider>
+          <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels}>
+            {registrationForm}
+          </FieldConfigBoundary>
         </>
       )}
     >

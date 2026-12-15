@@ -1,3 +1,4 @@
+import { PartyContactFields } from "../shared/PartyContactFields";
 import { UserAddOutlined } from "@ant-design/icons";
 import { Input } from "antd";
 import type { FormInstance } from "antd";
@@ -95,18 +96,7 @@ export function CustomerCreateModal({
               options={sources.options ?? []}
             />
           </CfgItem>
-          <CfgItem name="contact_name" label="联系人姓名">
-            <Input />
-          </CfgItem>
-          <CfgItem name="phone" label="手机号">
-            <Input />
-          </CfgItem>
-          <CfgItem name="wechat" label="微信号">
-            <Input />
-          </CfgItem>
-          <CfgItem name="qq" label="QQ">
-            <Input />
-          </CfgItem>
+          <PartyContactFields configured contactLabel="联系人姓名" />
           {activeDefs.map((def) => (
             <CustomFormField key={def.field_key} def={def} flat />
           ))}

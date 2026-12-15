@@ -252,7 +252,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         <div className="form-cols-2">
           {owner && <FormField label="所属英雄" required>{owner}</FormField>}
           <FormField label={kind === "term" ? "标准词" : labels[kind] + "名称"} required>{titleField}</FormField>
-          <FormField className={owner ? "ui-grid-full" : undefined} label={kind === "term" ? "别名" : "简称"}>{aliasField}</FormField>
+          <FormField label={kind === "term" ? "别名" : "简称"}>{aliasField}</FormField>
           {kind !== "term" && <>
             <FormField label="稀有属性">{rarityField}</FormField>
             <FormField label="价值等级">{gradeField}</FormField>
@@ -261,7 +261,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         <div className="game-record-editor__actions">{enabled}<Space wrap>{actions}</Space></div>
       </div>}
       {!mobile && search}
-      {(!loadError || filtered.length > 0) && <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={listView?.page_size ?? 12} total={filtered.length} onPageChange={() => undefined} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
+      {(!loadError || filtered.length > 0) && <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} pageSize={listView?.page_size ?? 12} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
         resetKey={JSON.stringify([kind, query])}
         emptyText={query.trim() && !error ? <FilteredListEmpty
           subject="资料" shortHint compact={mobile} clearLabel={mobile ? "清空搜索" : "清空筛选"} focusTarget={searchRef} onClear={() => setQuery("")} /> : "暂无" + labels[kind] + "资料"}

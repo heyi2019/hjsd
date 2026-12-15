@@ -59,7 +59,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
       </div>
       {hasError ? <Alert className="reconciliation-modal__message" type="error" showIcon message="系统余额加载失败" action={<Button size="small" onClick={retry}>重试</Button>} /> : null}
       <Form.Item name="account_label" hidden><Input type="hidden" /></Form.Item>
-      <CfgItem name="reason" label="差异原因" className="reconciliation-modal__reason" extra="有差异时必填"
+      <CfgItem name="reason" label="差异原因" className="reconciliation-modal__reason ui-align-label-to-control" extra="有差异时必填"
         alwaysActive={showReason}><Input.TextArea rows={1} /></CfgItem>
       <CfgItem name="note" label="说明"><Input /></CfgItem>
     </FundsActionModal>

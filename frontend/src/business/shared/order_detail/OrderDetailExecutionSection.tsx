@@ -174,7 +174,7 @@ export function OrderDetailExecutionSection({
   return (
     <div className="order-detail__section order-detail__section--execution inventory-execution-list">
       <OrderSectionHeading title="操作明细" />
-      <DataTable className="order-detail__data-table inventory-execution-table" columns={columns} rows={sortedRows} page={1} pageSize={10} total={sortedRows.length} onPageChange={() => undefined} pagination={false} rowKey="key" size="small" />
+      <DataTable className="order-detail__data-table inventory-execution-table" columns={columns} rows={sortedRows} pagination={false} rowKey="key" size="small" />
     </div>
   );
 }

@@ -73,7 +73,7 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
     {mobile ? <strong>{heading}</strong> : <h2 className="ui-card-heading">{heading}</h2>}
     <small>支持多张 JPG、PNG、WebP 静态图片，单张不超过 20 MB。同一资料的重复图片只保留一份。</small>
     <Space wrap>
-      {mobile ? picker : <label className="game-catalog__upload">
+      {mobile ? picker : <label className="game-catalog__upload ui-file-picker">
         <PictureOutlined aria-hidden />选择参考图{picker}
       </label>}
       {!mobile && <span className="game-catalog__files" role="status">

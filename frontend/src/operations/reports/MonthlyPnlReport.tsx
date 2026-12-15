@@ -61,11 +61,9 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
         rows={sortedRows}
         loading={loading}
         resetKey={JSON.stringify([params.from, params.to, sortDesc])}
-        page={1}
         pageSize={defaultPageSize}
         total={data?.items.length ?? 0}
         emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无数据" range={range} />}
-        onPageChange={() => undefined}
       />
     </ListPanelCard>
   );

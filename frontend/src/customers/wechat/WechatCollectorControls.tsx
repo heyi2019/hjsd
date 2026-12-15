@@ -1,3 +1,4 @@
+import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Checkbox, Space, Typography } from "antd";
@@ -294,7 +295,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
   const connectButton = <PermissionButton type={session ? "default" : "primary"} permission="wechat.manage" onClick={() => void connect()} loading={action.pending} disabled={insecureOrigin || (running && !recovering) || availability === "checking"}>连接微信</PermissionButton>;
   return <section aria-label="本机微信采集" className="ui-stack wc-collector">
     {insecureOrigin && <Alert type="warning" showIcon message="连接微信需要 HTTPS。请使用公司提供的安全网址打开 ERP，无需重装助手。" />}
-    <div className="wc-heading"><strong>微信助手</strong><Space wrap>{session && connectButton}<WechatCollectorDownloads key={session} currentVersion={collectorVersion}
+    <div className="wc-heading"><CompactPanelHeading>微信助手</CompactPanelHeading><Space wrap>{session && connectButton}<WechatCollectorDownloads key={session} currentVersion={collectorVersion}
       blocked={running || autoEnabled || action.pending} onUpdate={canUpdate && session ? async (target) => {
         const result = await command<{ queued: boolean }>(session, "update", { version: target });
         if (!result?.queued) throw new Error("助手未接受更新，请手动下载。");
@@ -329,7 +330,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
         {sessions.length > 0 ? <WechatSessionPicker sessions={sessions} selected={selected} locked={locked}
           onChange={(ids) => { setSelected(ids); setScopeMessage(""); }} /> :
           <div className="wc-picker">
-            <div className="wc-empty-title"><strong>本机会话</strong><span>{!session ? "等待连接" : autoEnabled ? "自动同步中" : hasRead ? "已读取" : "等待读取"}</span></div>
+            <div className="wc-empty-title"><CompactPanelHeading>本机会话</CompactPanelHeading><span>{!session ? "等待连接" : autoEnabled ? "自动同步中" : hasRead ? "已读取" : "等待读取"}</span></div>
             <div className="wc-empty">
               <svg width="68" height="68" viewBox="0 0 68 68" aria-hidden="true" fill="none">
                 <rect width="68" height="68" rx="22" fill="var(--wc-success-fill)"/>
@@ -345,7 +346,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
             <div className="wc-empty-footer">仅同步你选中的业务会话，已同步的记录可在下方查看。</div>
           </div>}
         <div className="wc-settings">
-          <strong>同步设置</strong>
+          <CompactPanelHeading>同步设置</CompactPanelHeading>
           {(!autoEnabled || sessions.length > 0) && <>
             <div className="wc-summary" aria-live="polite">
               已选 <b>{selected.length}</b> 个会话

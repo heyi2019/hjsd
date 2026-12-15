@@ -1,27 +1,33 @@
+import type { PartyDetailSelection } from "../shared/usePartyDetailSelection";
+import { partyContactDescriptions } from "../shared/partyContactDescriptions";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { IdcardOutlined } from "@ant-design/icons";
 import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { Descriptions, Drawer, Spin, Typography } from "antd";
+import { Descriptions } from "antd";
 import { useNavigate } from "react-router-dom";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
+import type { ReactNode } from "react";
+import { PartyExtraFields } from "../shared/PartyExtraFields";
 import { customersApi } from "../../shared/api/customers.api";
-import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import type { Customer, CustomerBusiness, CustomerDetail, CustomerInstallment } from "../../shared/api/types/customers";
+import type { Customer, CustomerBusiness, CustomerInstallment } from "../../shared/api/types/customers";
 import type { OrderFormField } from "../../shared/api/types/forms";
-import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
+import { usePartyDetail } from "../shared/usePartyDetail";
+import { PartyDetailDrawer } from "../shared/PartyDetailDrawer";
 import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { useSession } from "../../shared/state/session";
-import { DataTable, ErrorBanner, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
+import { DataTable, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { CustomerWechatUids } from "./CustomerWechatUids";
 import "@h5/customers/H5CustomerDetail.css";
 
-export type CustomerDetailSelection = { id: number; row?: Customer };
+async function fetchDetail(id: number) {
+  const data = await customersApi.detail(id);
+  if (!data?.customer || !data.overview || !Array.isArray(data.business) || !Array.isArray(data.installments)) throw new Error("客户详情数据不完整，请重新加载");
+  return data;
+}
 
 export function CustomerDetailDrawer({
   selection,
@@ -36,7 +42,7 @@ export function CustomerDetailDrawer({
   inline?: boolean;
   parent?: string;
   renderActions?: (row: Customer) => ReactNode;
-  selection: CustomerDetailSelection | null;
+  selection: PartyDetailSelection<Customer> | null;
   fieldDefs: OrderFormField[];
   fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
   onClose: () => void;
@@ -48,45 +54,12 @@ export function CustomerDetailDrawer({
   const showWechatUids = can("wechat.read");
   const columns = inline || !mobile ? 2 : 1;
   const navigate = useNavigate();
-  const request = useRecoverableQuery(Boolean(selection));
-  const [state, setState] = useState<{
-    selection: CustomerDetailSelection;
-    data: CustomerDetail | null;
-    error: NormalizedError | null;
-    loading: boolean;
-  } | null>(null);
-  const loadDetail = useCallback(async () => {
-    if (!selection) return;
-    const token = request.start();
-    setState({ selection, data: null, error: null, loading: true });
-    try {
-      const data = await customersApi.detail(selection.id);
-      if (request.isCurrent(token)) {
-        if (!data?.customer || !data.overview || !Array.isArray(data.business) || !Array.isArray(data.installments)) {
-          throw new Error("客户详情数据不完整，请重新加载");
-        }
-        setState({ selection, data, error: null, loading: false });
-      }
-    } catch (err) {
-      request.onFailure(token, err, loadDetail);
-      if (request.isCurrent(token)) setState({ selection, data: null, error: normalizeError(err), loading: false });
-    }
-  }, [selection, request]);
-  useEffect(() => {
-    if (!selection) return;
-    void loadDetail();
-    return request.invalidate;
-  }, [selection, loadDetail, request]);
-
-  const current = state?.selection === selection ? state : null;
-  const detailData = current?.data ?? null;
-  const detailError = current?.error ?? null;
-  const detailLoading = Boolean(selection) && (!current || current.loading);
+  const { detailData, detailError, detailLoading, loadDetail, clearDetail } = usePartyDetail(selection, fetchDetail);
   const detailTarget = selection?.row ?? detailData?.customer;
   const customer = detailData?.customer;
   const wechatAction = customer && (
     <PermissionGate permission="customer.read">
-      <PermissionButton permission="wechat.read" onClick={() => { request.invalidate(); setState(null); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}`); }}>
+      <PermissionButton permission="wechat.read" onClick={() => { clearDetail(); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}`); }}>
         查看关联微信
       </PermissionButton>
     </PermissionGate>
@@ -100,15 +73,11 @@ export function CustomerDetailDrawer({
             <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={columns} bordered size="small">
               <Descriptions.Item label="客户编号">{customer.customer_no}</Descriptions.Item>
               <Descriptions.Item label="名字">{desktop ? <strong>{customer.display_name}</strong> : customer.display_name}</Descriptions.Item>
-              <Descriptions.Item label="联系人">{customer.contact_name || "-"}</Descriptions.Item>
-              <Descriptions.Item label="手机">{customer.phone || "-"}</Descriptions.Item>
-              <Descriptions.Item label="微信">{customer.wechat || "-"}</Descriptions.Item>
-              {showWechatUids && (
-                <Descriptions.Item label="微信 UID">
+              {partyContactDescriptions(customer, showWechatUids && (
+                <Descriptions.Item key="wechat-uids" label="微信 UID">
                   <CustomerWechatUids uids={customer.wechat_uids} />
                 </Descriptions.Item>
-              )}
-              <Descriptions.Item label="QQ">{customer.qq || "-"}</Descriptions.Item>
+              ))}
               <Descriptions.Item label="状态">
                 <StatusTag status={customer.status} optionSet="CUSTOMER_STATUS" />
               </Descriptions.Item>
@@ -116,33 +85,8 @@ export function CustomerDetailDrawer({
               <Descriptions.Item label="备注" span={columns}>{customer.note || "-"}</Descriptions.Item>
             </Descriptions>
             {!desktop && wechatAction}
-            <h3 className="ui-title-spaced customer-detail__section-title">
-              扩展字段
-            </h3>
-            {fieldConfigResource.error ? <ErrorBanner error={{ ...fieldConfigResource.error, message: `字段配置加载失败：${fieldConfigResource.error.message}` }} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} /> : !fieldConfigResource.ready ? <div role="status">正在加载字段配置…</div> : (() => {
-              const items = buildFormExtraDisplay(customer.extra_values, fieldDefs);
-              if (items.length === 0) {
-                return (
-                  <Typography.Paragraph type="secondary">
-                    {fieldDefs.length === 0
-                      ? "未配置扩展字段；在「设置 › 表单字段 › 客户建档」新增自定义字段后，建档与详情会自动带出。"
-                      : "无扩展字段值"}
-                  </Typography.Paragraph>
-                );
-              }
-              return (
-                <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={columns} bordered size="small">
-                  {items.map((it) => (
-                    <Descriptions.Item
-                      key={it.key}
-                      label={`${it.label}${it.status === "deleted" ? "（已删除）" : it.status === "inactive" ? "（已停用）" : ""}`}
-                    >
-                      {formatExtraDisplayValue(it.value, fieldDefs.find((field) => field.field_key === it.key)?.options) || "未填写"}
-                    </Descriptions.Item>
-                  ))}
-                </Descriptions>
-              );
-            })()}
+            <PartyExtraFields scopeLabel="客户建档" values={customer.extra_values}
+              fieldDefs={fieldDefs} resource={fieldConfigResource} columns={columns} inline={inline} />
             {detailData ? (
               <>
                 <h3 className="ui-title-spaced customer-detail__section-title">经营概览</h3>
@@ -180,10 +124,6 @@ export function CustomerDetailDrawer({
                     { title: "日期", dataIndex: "trade_date" },
                   ]}
                   rows={detailData.business}
-                  page={1}
-                  pageSize={detailData.business.length || 1}
-                  total={detailData.business.length}
-                  onPageChange={() => undefined}
                   pagination={false}
                   emptyText="暂无关联订单"
                />
@@ -199,10 +139,6 @@ export function CustomerDetailDrawer({
                     { title: "逾期", dataIndex: "overdue_periods", render: (_value, row) => row.overdue_periods > 0 ? `逾期 ${row.overdue_periods} 期` : "-" },
                   ]}
                   rows={detailData.installments}
-                  page={1}
-                  pageSize={detailData.installments.length || 1}
-                  total={detailData.installments.length}
-                  onPageChange={() => undefined}
                   pagination={false}
                   emptyText="暂无分期合约"
                />
@@ -213,34 +149,32 @@ export function CustomerDetailDrawer({
   if (inline) return selection ? <H5DetailPage className="h5-customer-detail"
     loading={detailLoading} error={detailError} onRetry={loadDetail} emptyText="未找到这条客户"
     title="客户详情" parent={parent} parentLabel="客户列表" action={customer && <div className="h5-customer-detail__profile-actions">
-      {customer.status === "ACTIVE" && <PermissionButton className="h5-customer-detail__edit" permission="customer.update" size="small" onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}>编辑</PermissionButton>}
+      {customer.status === "ACTIVE" && <PermissionButton className="h5-customer-detail__edit" permission="customer.update" size="small" onClick={() => { clearDetail(); onRequestEdit(customer); }}>编辑</PermissionButton>}
       {renderActions?.(customer)}
     </div>}>
     {content}
   </H5DetailPage> : null;
   return (
-      <Drawer
-        rootClassName={mobile ? undefined : "customer-detail-drawer"}
+      <PartyDetailDrawer
+        loadingLabel="正在加载客户详情" loading={detailLoading} error={detailError}
+        onRetry={() => void loadDetail()}
         title={<OverlayTitle icon={<IdcardOutlined />}>{detailTarget ? `客户档案 · ${detailTarget.customer_no}` : "客户档案"}</OverlayTitle>}
         open={selection !== null}
-        onClose={() => { request.invalidate(); setState(null); onClose(); }}
+        onClose={() => { clearDetail(); onClose(); }}
         width="min(720px, 100%)"
-        destroyOnHidden
         extra={
           customer && customer.status === "ACTIVE" ? (
             <PermissionButton
               permission="customer.update"
               size="small"
-              onClick={() => { request.invalidate(); setState(null); onRequestEdit(customer); }}
+              onClick={() => { clearDetail(); onRequestEdit(customer); }}
             >
               编辑
             </PermissionButton>
           ) : null
         }
       >
-        {detailError ? <ErrorBanner error={detailError} onRetry={() => void loadDetail()} retrying={detailLoading} /> : detailLoading ? (
-          <div role="status" aria-label="正在加载客户详情"><Spin /></div>
-        ) : content}
-      </Drawer>
+        {content}
+      </PartyDetailDrawer>
   );
 }

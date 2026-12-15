@@ -1,4 +1,4 @@
-import { HelpHint, PermissionButton } from "@/shared/ui";
+import { ErrorBanner, HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, InputNumber, Space, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -28,7 +28,7 @@ export function WechatCollectorSessionSettings() {
   };
   return <section aria-label="微信助手登录设置" className="ui-stack ai-acquisition-setting">
     <span><Typography.Text strong>微信助手登录有效期</Typography.Text><HelpHint label="微信助手登录有效期">仅影响之后新登录的微信助手；ERP 网页登录期限不变。已签发的登录凭证按原期限到期。</HelpHint></span>
-    {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="wechat.read" onClick={() => void load()}>重新加载</PermissionButton>} />}
+    {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" onRetry={() => void load()} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     <Space wrap><InputNumber aria-label="微信助手登录有效期（小时）" min={1} max={720} precision={0} value={hours} disabled={saved === null || !canConfigure || action.pending} onChange={setHours} /> <Typography.Text>小时（1–720）</Typography.Text>
       <PermissionButton permission="option-set.manage" disabled={saved === null || hours === null || hours < 1 || hours > 720 || !canConfigure} loading={action.pending} onClick={() => void save()}>保存登录有效期</PermissionButton></Space>

@@ -9,7 +9,7 @@ import { SearchInput } from "../../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
 import { ToolbarMultiSelect } from "../../../shared/ui/ToolbarMultiSelect";
 import { ToolbarSelect } from "../../../shared/ui/ToolbarSelect";
-import { BusinessDateRangeFilter } from "../../../shared/ui/BusinessDateRangeFilter";
+import { BusinessPeriodPicker } from "../../../shared/ui/BusinessPeriodPicker";
 import type { InventoryController } from "./useInventoryController";
 
 type InventoryToolbarList = Pick<InventoryController["list"],
@@ -66,7 +66,7 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
   const shortcuts = <ListKeywordFilters scope="INVENTORY" value={keyword} onChange={(next) => { list.setKeyword(next); setPage(1); }} />;
   const criteria = (
     <>
-      <BusinessDateRangeFilter
+      <BusinessPeriodPicker
         label="库存日期区间"
         value={dateRange}
         onChange={(value) => {

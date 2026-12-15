@@ -14,18 +14,9 @@
 }
 
 /* 日期独占首行，期间快捷键与报表操作共用第二行。 */
-.h5-reports .ui-h5-list-query:has(> .ui-toolbar-period) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-}
-.h5-reports .ui-h5-list-query > .ui-toolbar-period { display: contents; }
-.h5-reports .ui-h5-list-query .ui-toolbar-period > .ant-space-item:has(.ant-picker-range) {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-.h5-reports .ui-h5-list-query:has(> .ui-toolbar-period) > .ant-btn:last-child {
-  margin-inline-start: auto;
+.h5-reports .ui-h5-list-query > .ui-toolbar-period {
+  display: contents;
+  --period-date-width: 100%;
 }
 .h5-reports .ui-h5-list-query.h5-overview-period { margin-bottom: 0; }
 /* 一项筛选独占一行时，团队名和导出入口使用整行宽度。 */

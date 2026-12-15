@@ -47,7 +47,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   }, [active, initialReportTab, initialReportFrom, initialReportTo, initialReportAll, periodState.ready, appliedEntry, entryKey]);
   const reportRange: ReportRange = {
     params: periodState.period ?? {},
-    picker: <BusinessPeriodPicker label="报表日期区间" state={periodState} showAll />,
+    picker: <BusinessPeriodPicker label="报表日期区间" state={periodState} />,
     showAll: periodState.useAllPeriods,
   };
   const groups = [

@@ -26,16 +26,10 @@ export function DailyCenter({ range }: { range: ReportRange }) {
   const visibleTeams = teams.items.filter((team) => (role === "admin" || ownerScope === "ALL" || teamIds.includes(team.id)));
   const selectedTeam = teamId != null && visibleTeams.some((team) => team.id === teamId) ? teamId : null;
   const day = rankingDay && (!range.params.from || rankingDay >= range.params.from) && (!range.params.to || rankingDay <= range.params.to) ? rankingDay : null;
-  const rankingPickerState = {
-    ...periodState,
-    period: day ? { from: day, to: day } : periodState.period,
-    setPeriod: (period: { from: string; to: string }) => { setRankingDay(null); periodState.setPeriod(period); },
-    useCurrentPeriod: () => { setRankingDay(null); periodState.useCurrentPeriod(); },
-    usePreviousPeriod: () => { setRankingDay(null); periodState.usePreviousPeriod(); },
-    useAllPeriods: () => { setRankingDay(null); periodState.useAllPeriods(); },
-  };
-  const dailyRange: ReportRange = { ...range, picker: <BusinessPeriodPicker label="报表日期区间" state={{ ...rankingPickerState, period: periodState.period }} showAll /> };
-  const rankingRange: ReportRange = { ...range, picker: <BusinessPeriodPicker label="报表日期区间" state={rankingPickerState} showAll /> };
+  const clearRankingDay = () => setRankingDay(null);
+  const dailyRange: ReportRange = { ...range, picker: <BusinessPeriodPicker label="报表日期区间" state={periodState} onSelect={clearRankingDay} /> };
+  const rankingRange: ReportRange = day ? { ...range, picker: <BusinessPeriodPicker label="报表日期区间"
+    state={{ ...periodState, period: { from: day, to: day } }} onSelect={clearRankingDay} /> } : dailyRange;
   const teamFilter = <ToolbarSelect aria-label="团队筛选" value={selectedTeam ?? 0} loading={teams.loading}
     onChange={(value) => setTeamId(Number(value) || null)}
     options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />;

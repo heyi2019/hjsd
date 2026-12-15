@@ -21,9 +21,9 @@ import { BusinessOverview } from "./overview/BusinessOverview";
 import { Notifications } from "./notifications/Notifications";
 import "@h5/workbench/H5Workbench.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { samePeriod, useWorkbenchSummary } from "./overview/useWorkbenchSummary";
+import { useWorkbenchSummary } from "./overview/useWorkbenchSummary";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
-import { currentReportPeriod, previousReportPeriod } from "../shared/lib/reportPeriod";
+import { currentReportPeriod, samePeriod } from "../shared/lib/reportPeriod";
 import { useSession } from "../shared/state/session";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 
@@ -83,11 +83,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   const contractsDue = showContracts && !summaryLoading && !error ? summary?.installments?.overdue_count : null;
   const openInventoryDue = () => openWorkbenchPath("/business/inventory?age_gt_days=30");
   const openContractsDue = () => openWorkbenchPath("/business/collections?status=OVERDUE");
-  const activePreset = !mobile || !periodState.ready ? undefined
-    : samePeriod(periodState.period, currentPeriod) ? "current"
-    : samePeriod(periodState.period, previousReportPeriod(undefined, periodState.startDay)) ? "previous"
-    : "other";
-  const picker = <BusinessPeriodPicker state={periodState} showAll activePreset={activePreset} separator={mobile ? "至" : undefined} />;
+  const picker = <BusinessPeriodPicker state={periodState} />;
   const messages = (
     <Notifications
       mobile={mobile}

@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import dayjs from "dayjs";
 import { optionSetsApi } from "../api/options.api";
 import { parseBusinessPeriodOptions } from "../lib/businessPeriodConfig";
-import { currentReportPeriod, previousReportPeriod, type ReportPeriod } from "../lib/reportPeriod";
+import { currentReportPeriod, previousReportPeriod, samePeriod, type ReportPeriod } from "../lib/reportPeriod";
 
 export const BUSINESS_PERIOD_CODE = "BUSINESS_PERIOD";
 const PERIOD_CHANGED = "business-period-config-changed";
@@ -112,7 +112,7 @@ function usePeriodState(): PeriodState {
   const retry = useCallback(() => setRetryCount((value) => value + 1), []);
   const setPeriod = useCallback((next: ReportPeriod) => {
     const current = currentReportPeriod(dayjs(), startDay);
-    setSelection(next.from === current.from && next.to === current.to ? undefined : next);
+    setSelection(samePeriod(next, current) ? undefined : next);
   }, [startDay]);
   const useCurrentPeriod = useCallback(() => setSelection(undefined), []);
   const usePreviousPeriod = useCallback(() => setSelection(previousReportPeriod(dayjs(), startDay)), [startDay]);
@@ -140,4 +140,10 @@ export function useBusinessPeriod(): PeriodState {
   const context = useContext(PeriodContext);
   if (!context) throw new Error("useBusinessPeriod 必须在 BusinessPeriodProvider 中使用");
   return context;
+}
+
+/** 独立列表不参与全局期间联动，配置不可用时仍可手选或清空日期。 */
+export function useBusinessPeriodStartDay(): number | null {
+  const state = useContext(PeriodContext);
+  return state?.ready ? state.startDay : null;
 }

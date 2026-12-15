@@ -13,7 +13,7 @@ import { ToolbarSelect } from "../../../shared/ui/ToolbarSelect";
 import { ExportButton, StatRow } from "../../../shared/ui";
 import { ORDER_STATUS_LABEL } from "../../../shared/lib/labels";
 import type { EmployeeOption } from "../../../shared/api/types/org";
-import { BusinessDateRangeFilter } from "../../../shared/ui/BusinessDateRangeFilter";
+import { BusinessPeriodPicker } from "../../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";
 import { ALLOCATION_STATUS_LABEL } from "../helpers";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "../helpers";
@@ -79,7 +79,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
   );
   const shortcuts = <ListKeywordFilters scope="LEDGER" value={keyword} onChange={(next) => { setKeyword(next); setPage(1); }} />;
   const criteria = <>
-    <BusinessDateRangeFilter
+    <BusinessPeriodPicker
       label="订单日期区间"
       value={dateRange}
       onChange={(value) => { setDateRange(value); setPage(1); }}

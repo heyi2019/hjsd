@@ -1,30 +1,72 @@
 import { DatePicker, Space } from "antd";
-import dayjs from "dayjs";
-import type { PeriodState } from "../state/businessPeriod";
+import dayjs, { type Dayjs } from "dayjs";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { currentReportPeriod, previousReportPeriod, samePeriod, type ReportPeriod } from "../lib/reportPeriod";
+import { useBusinessPeriodStartDay, type PeriodState } from "../state/businessPeriod";
 import "./BusinessPeriodPicker.css";
 
-export function BusinessPeriodPicker({ label = "当期日期区间", state, showAll = false, activePreset, separator }: {
+type Range = [Dayjs, Dayjs];
+type Props = {
   label?: string;
-  separator?: string;
-  state: PeriodState;
-  showAll?: boolean;
-  activePreset?: "current" | "previous" | "other";
-}) {
-  const { period, setPeriod, useCurrentPeriod, usePreviousPeriod, useAllPeriods, ready } = state;
+  className?: string;
+  placeholder?: [string, string];
+} & (
+  | { state: PeriodState; onSelect?: () => void }
+  | { value: Range | null; onChange: (value: Range | null) => void }
+);
+
+function toRange(period: ReportPeriod | null): Range | null {
+  return period && [dayjs(period.from), dayjs(period.to)];
+}
+
+function toPeriod(range: Range | null): ReportPeriod | null {
+  return range && { from: range[0].format("YYYY-MM-DD"), to: range[1].format("YYYY-MM-DD") };
+}
+
+/** 联动报表沿用共享期间，独立列表只读取起始日，日期始终由各自页面保存。 */
+export function BusinessPeriodPicker(props: Props) {
+  const mobile = useH5Viewport();
+  const configuredDay = useBusinessPeriodStartDay();
+  const shared = "state" in props;
+  const startDay = shared ? (props.state.ready ? props.state.startDay : null) : configuredDay;
+  const period = shared ? props.state.period : toPeriod(props.value);
+  const today = dayjs();
+  const current = startDay === null ? null : currentReportPeriod(today, startDay);
+  const previous = startDay === null ? null : previousReportPeriod(today, startDay);
+  const disabled = shared && !props.state.ready;
+
+  function choose(preset: "current" | "previous" | "all") {
+    if (!shared) {
+      props.onChange(toRange(preset === "current" ? current : preset === "previous" ? previous : null));
+      return;
+    }
+    props.onSelect?.();
+    if (preset === "current") props.state.useCurrentPeriod();
+    else if (preset === "previous") props.state.usePreviousPeriod();
+    else props.state.useAllPeriods();
+  }
+
   return <Space className="ui-toolbar-period" size="small" wrap>
     <DatePicker.RangePicker
-      {...(separator ? { separator } : {})}
-      aria-label={label} placeholder={["开始日期", "结束日期"]} format="YYYY-MM-DD"
+      aria-label={props.label ?? "当期日期区间"} className={props.className}
+      placeholder={props.placeholder ?? ["开始日期", "结束日期"]} format="YYYY-MM-DD"
+      separator={mobile ? "至" : undefined}
       size="small" placement="bottomLeft" classNames={{ popup: { root: "compact-date-range-picker" } }}
-      value={period ? [dayjs(period.from), dayjs(period.to)] : null} allowClear={false} allowEmpty={[true, true]} disabled={!ready}
-      onChange={(value) => {
-        if (value?.[0] && value?.[1]) setPeriod({ from: value[0].format("YYYY-MM-DD"), to: value[1].format("YYYY-MM-DD") });
+      value={shared ? toRange(period) : props.value} allowClear={!shared} allowEmpty={shared ? [true, true] : undefined} disabled={disabled}
+      onChange={next => {
+        const range: Range | null = next?.[0] && next[1] ? [next[0], next[1]] : null;
+        if (!shared) return props.onChange(range);
+        const selected = toPeriod(range);
+        if (selected) {
+          props.onSelect?.();
+          props.state.setPeriod(selected);
+        }
       }}
     />
     <Space className="ui-toolbar-presets" size="small">
-      <button type="button" className="ui-period-shortcut" disabled={!ready} aria-pressed={activePreset && activePreset === "current"} onClick={useCurrentPeriod}>本期</button>
-      <button type="button" className="ui-period-shortcut" disabled={!ready} aria-pressed={activePreset && activePreset === "previous"} onClick={usePreviousPeriod}>上期</button>
-      {showAll ? <button type="button" className="ui-period-shortcut" disabled={!ready} aria-pressed={period === null} onClick={useAllPeriods}>全部</button> : null}
+      <button type="button" className="ui-period-shortcut" disabled={!current} aria-pressed={!!current && samePeriod(period, current)} onClick={() => choose("current")}>本期</button>
+      <button type="button" className="ui-period-shortcut" disabled={!previous} aria-pressed={!!previous && samePeriod(period, previous)} onClick={() => choose("previous")}>上期</button>
+      <button type="button" className="ui-period-shortcut" disabled={disabled} aria-pressed={period === null} onClick={() => choose("all")}>全部</button>
     </Space>
   </Space>;
 }

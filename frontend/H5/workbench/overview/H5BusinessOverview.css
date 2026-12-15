@@ -32,37 +32,10 @@
 .h5-workbench .workbench-overview .ui-stack { gap: var(--space-1); }
 .h5-workbench .workbench-overview .ui-toolbar-period {
   width: 100%;
-  gap: var(--space-1) !important;
+  --period-date-width: 206px;
+  --period-preset-width: var(--ui-control-height);
 }
-.h5-workbench .ui-toolbar-period > .ant-space-item:has(.ant-picker) {
-  flex: 1 1 206px;
-  min-width: 0;
-}
-.h5-workbench .ui-toolbar-period .ant-picker {
-  width: 100%;
-  min-height: var(--ui-control-height);
-  padding-inline: var(--space-1);
-  font-size: var(--fs-footnote);
-  & input {
-    text-align: center;
-    letter-spacing: var(--ls-tight);
-    font-weight: 400;
-  }
-}
-.h5-workbench .ui-toolbar-period .ant-picker-suffix { margin-inline-start: var(--space-half); }
-.h5-workbench .ui-toolbar-period .ant-picker-range-separator { padding-inline: var(--space-half); }
 .h5-workbench .ui-toolbar-period > .ant-space-item:has(.ui-toolbar-presets) { margin-inline-start: auto; }
-.h5-workbench .ui-toolbar-period .ui-toolbar-presets { gap: var(--space-half) !important; }
-.h5-workbench .ui-period-shortcut {
-  min-height: var(--ui-control-height);
-  padding-inline: clamp(var(--space-compact), 5vw - 15px, var(--space-2));
-  border-radius: var(--radius-xs);
-  font-size: var(--fs-footnote);
-  color: var(--color-primary);
-}
-.h5-workbench .ui-period-shortcut:is([aria-pressed="true"], :active) {
-  background: var(--brand-soft);
-}
 
 .h5-workbench .workbench-overview .workbench-disclosure > .h5-detail-trigger {
   justify-content: center;

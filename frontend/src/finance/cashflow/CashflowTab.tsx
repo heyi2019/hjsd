@@ -136,7 +136,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
       sortAction={<TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />}
       filters={
         <>
-          <BusinessPeriodPicker label="流水日期区间" state={periodState} showAll />
+          <BusinessPeriodPicker label="流水日期区间" state={periodState} />
           <ToolbarSelect aria-label="流水资金账户" allowClear disabled={filtersDisabled || !fundsReady} value={cashflowPoolId} placeholder="全部资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} onChange={setCashflowPoolId} />
           <ToolbarSelect aria-label="流水方向" allowClear disabled={filtersDisabled} value={cashflowDirection} placeholder="全部收支" options={flowDirectionOptions ?? []} onChange={setCashflowDirection} />
           <ToolbarSelect aria-label="流水账簿" allowClear disabled={filtersDisabled} value={cashflowLedgerType || undefined} placeholder="全部账簿" options={Object.entries(LEDGER_TYPE_LABEL).map(([value, label]) => ({ value, label }))} onChange={(value) => setCashflowLedgerType(value ?? "")} />

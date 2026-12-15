@@ -138,17 +138,36 @@
     }
     & > .ant-btn { margin-inline-start: auto; }
   }
-  & .ui-h5-list-query .ui-toolbar-period > .ant-space-item:has(.ant-picker-range) {
-    flex: 1 1 240px;
+  & .ui-toolbar-period {
     min-width: 0;
+    max-width: 100%;
+    gap: var(--space-1) !important;
+    & > .ant-space-item:has(> .ant-picker-range) {
+      flex: 1 1 var(--period-date-width, 240px);
+      min-width: 0;
+    }
+    & .ant-picker-range {
+      width: 100%;
+      min-width: 0;
+      min-height: var(--ui-control-height);
+      padding-inline: var(--space-1);
+      border-radius: var(--radius-control);
+      font-size: var(--fs-footnote);
+      & input {
+        text-align: center;
+        letter-spacing: var(--ls-tight);
+        font-weight: 400;
+      }
+    }
+    & .ant-picker-suffix { margin-inline-start: var(--space-half); }
+    & .ant-picker-range-separator { padding-inline: var(--space-half); }
   }
-  /* 日期栏和展开筛选里的快捷期间共用一组按钮。 */
-  & :is(.ui-h5-list-query, .ui-h5-list-query + .ui-filter-bar) .ui-toolbar-presets {
+  & .ui-toolbar-period .ui-toolbar-presets {
     gap: 0 !important;
     border-radius: var(--radius-control);
     background: var(--h5-accent-soft);
     & .ui-period-shortcut {
-      min-width: clamp(var(--ui-control-height), 12vw, 56px);
+      min-width: var(--period-preset-width, clamp(var(--ui-control-height), 12vw, 56px));
       min-height: var(--ui-control-height);
       padding-inline: var(--space-1);
       border-radius: var(--radius-sm);
@@ -163,8 +182,7 @@
   /* 日期下方的快捷期间和筛选按钮共用一行。 */
   @media (max-width: 520px) {
     & .ui-h5-list-query:has(> .ui-toolbar-period) {
-      & > .ui-toolbar-period { display: contents; }
-      & .ui-toolbar-period > .ant-space-item:has(.ant-picker-range) { flex-basis: 100%; }
+      & > .ui-toolbar-period { display: contents; --period-date-width: 100%; }
     }
   }
   & .ui-h5-list-query:has(> .ant-btn) {
@@ -243,7 +261,6 @@
     & > .ant-space-item > .ui-toolbar-period { display: contents; }
     & .ant-space-item:has(> .ant-picker-range),
     & > .ant-space-item:has(> .ant-segmented, > .inventory-type-filter) { flex: 1 1 100%; }
-    & .ant-picker-range { width: 100%; min-width: 0; }
     & > .ant-space-item:has(> .ant-select) {
       flex: 1 1 45%;
       min-width: 0;
@@ -261,7 +278,7 @@
       & .ant-segmented-item { flex: 1; min-width: 0; }
     }
   }
-  & .ui-h5-list-query .ant-picker:not(:focus-within, .ant-input-status-error) {
+  & .ui-toolbar-period .ant-picker:not(:focus-within, .ant-input-status-error) {
     background-color: var(--h5-mist);
     box-shadow: none;
   }

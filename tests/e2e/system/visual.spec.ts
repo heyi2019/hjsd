@@ -1302,6 +1302,45 @@ test.describe("UI visual baseline", () => {
     });
   });
 
+  test("电脑和手机库存日期快捷选择只改变当前列表，清空日期保留搜索", async ({ page }) => {
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/#/business/inventory");
+      if (width === 320) {
+        await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "dark"));
+        await page.reload();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      }
+      const inventory = page.getByRole("tabpanel", { name: "库存中心", exact: true });
+      const search = inventory.getByRole("searchbox", { name: "搜索库存账号" });
+      await search.fill("HS0001");
+      if (width === 320) await inventory.getByRole("button", { name: /^筛选/ }).click();
+      const date = inventory.getByPlaceholder("开始日期");
+      const presets = inventory.locator(".ui-toolbar-presets");
+      const current = presets.getByRole("button", { name: "本期" });
+      const previous = presets.getByRole("button", { name: "上期" });
+      const all = presets.getByRole("button", { name: "全部" });
+      await expect(all).toHaveAttribute("aria-pressed", "true");
+      await current.click();
+      await expect(current).toHaveAttribute("aria-pressed", "true");
+      const start = await date.inputValue();
+      expect(start).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      await previous.click();
+      await expect(previous).toHaveAttribute("aria-pressed", "true");
+      expect(await date.inputValue()).not.toEqual(start);
+      await expect.poll(() => inventory.locator(".ant-picker-range, .ui-period-shortcut").evaluateAll(nodes =>
+        nodes.length === 4 && nodes.every(node => {
+          const rect = node.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth + 1 && rect.height >= 24;
+        }))).toBe(true);
+      await all.click();
+      await expect(date).toHaveValue("");
+      await expect(search).toHaveValue("HS0001");
+      await page.goto("/#/workbench");
+      await expect(page.locator(".workbench-overview:visible").getByRole("button", { name: "本期", exact: true })).toHaveAttribute("aria-pressed", "true");
+    }
+  });
+
   test("电脑端审计按配置中心筛选客户建档", async ({ page }) => {
     await page.goto("/#/settings");
     await page.getByRole("tab", { name: /审\s*计\s*记\s*录/ }).click();

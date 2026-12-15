@@ -4,13 +4,7 @@ import { useMountedRef } from "@/shared/hooks/useMountedRef";
 import { useEffect, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { workbenchApi, type WorkbenchSummary } from "../../shared/api/workbench.api";
-import type { ReportPeriod } from "../../shared/lib/reportPeriod";
-
-export function samePeriod(left: ReportPeriod | null, right: ReportPeriod | null): boolean {
-  return left === null || right === null
-    ? left === right
-    : left.from === right.from && left.to === right.to;
-}
+import { samePeriod, type ReportPeriod } from "../../shared/lib/reportPeriod";
 
 export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPeriod | null, periodReady: boolean, currentPeriod: ReportPeriod) {
   const [summary, setSummary] = useState<WorkbenchSummary | null>(null);

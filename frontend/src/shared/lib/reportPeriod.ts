@@ -26,3 +26,9 @@ export function previousReportPeriod(reference: Dayjs = dayjs(), startDay = 16):
   const from = periodStart(currentFrom.startOf("month").subtract(1, "month"), startDay);
   return { from: from.format("YYYY-MM-DD"), to: currentFrom.subtract(1, "day").format("YYYY-MM-DD") };
 }
+
+export function samePeriod(left: ReportPeriod | null, right: ReportPeriod | null): boolean {
+  return left === null || right === null
+    ? left === right
+    : left.from === right.from && left.to === right.to;
+}

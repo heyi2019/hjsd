@@ -6,9 +6,10 @@ import { SearchOutlined, WechatOutlined } from "@ant-design/icons";
 import { BUSINESS_LABELS, INTENTION_LABELS, wechatConversationColumns } from "./WechatConversationColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { HelpHint, DataTable, PermissionButton, Select } from "@/shared/ui";
-import { Alert, Checkbox, DatePicker, Modal, Space, Tabs, Typography } from "antd";
+import { Alert, Checkbox, Modal, Space, Tabs, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
+import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { customersApi, type CustomerOption } from "../../shared/api/customers.api";
 import { downloadBlob } from "../../shared/api/download";
@@ -267,7 +268,9 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       <Select aria-label="业务类型" allowClear placeholder="全部业务类型" value={businessType} options={businessRules ? businessRules.map((rule) => ({ value: rule.code, label: `${rule.label}${rule.enabled ? "" : "（已停用）"}` })) : Object.entries(BUSINESS_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setBusinessType(value as WechatBusinessType | undefined); }} />
       <Select aria-label="跟进情况" allowClear placeholder="全部跟进情况" value={followupState} options={[{ value: "UNRECORDED", label: "未记录" }, { value: "UNSET", label: "未设置状态" }, { value: "SET", label: "已设置状态" }]} onChange={(value) => { setPage(1); setFollowupState(value as WechatFollowupState | undefined); if (value !== "SET") setFollowupStatus(undefined); }} />
       <Select aria-label="跟进状态" allowClear placeholder="全部跟进状态" value={followupStatus} disabled={!followupStatuses} options={(followupStatuses ?? []).map((item) => ({ value: item.value, label: `${item.label}${item.disabled ? "（已停用）" : ""}` }))} onChange={(value) => { setPage(1); setFollowupStatus(value as string | undefined); if (value && followupState && followupState !== "SET") setFollowupState(undefined); }} />
-      <DatePicker.RangePicker aria-label="最近沟通时间" placeholder={["沟通开始日期", "沟通结束日期"]} format="YYYY-MM-DD" value={messagePeriod ? [dayjs(messagePeriod[0]), dayjs(messagePeriod[1])] : null} onChange={(dates) => { setPage(1); setMessagePeriod(dates?.[0] && dates[1] ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")] : null); }} />
+      <BusinessPeriodPicker label="最近沟通时间" placeholder={["沟通开始日期", "沟通结束日期"]}
+        value={messagePeriod ? [dayjs(messagePeriod[0]), dayjs(messagePeriod[1])] : null}
+        onChange={(dates) => { setPage(1); setMessagePeriod(dates ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")] : null); }} />
     </Space>}
     {selectionError && <Alert type="error" showIcon message={selectionError} />}
     <Space wrap className={mobile ? undefined : "wechat-selection"}><PermissionButton permission="wechat.manage" loading={selectionPending} onClick={() => void selectFiltered()}>选中筛选结果</PermissionButton><PermissionButton permission="wechat.manage" onClick={() => setSelectedConversations([])}>清空选择</PermissionButton><Typography.Text>已选 {selectedConversations.length} 个可维护会话</Typography.Text></Space>

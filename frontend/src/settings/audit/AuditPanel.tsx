@@ -105,7 +105,7 @@ function auditActionLabel(row: AuditLogRow): string {
   return actionFilterLabel(action);
 }
 import { DataTable, ErrorBanner, Select } from "../../shared/ui";
-import { BusinessDateRangeFilter } from "../../shared/ui/BusinessDateRangeFilter";
+import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import "./AuditPanel.css";
 
@@ -258,7 +258,7 @@ export function AuditPanel() {
       },
     },
   ];
-  const dateFilter = <BusinessDateRangeFilter
+  const dateFilter = <BusinessPeriodPicker
     className="audit-filter-date"
     label="审计日期范围"
     value={fromDate && toDate ? [dayjs(fromDate), dayjs(toDate)] : null}

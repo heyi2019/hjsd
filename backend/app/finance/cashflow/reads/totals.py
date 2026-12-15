@@ -8,7 +8,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import Direction
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from ._shared import _apply_cashflow_filters, _direction_sums
+from ._shared import _apply_cashflow_filters, _direction_sums, ledger_total_amount
 
 def cashflow_totals(
     session: Session,
@@ -30,12 +30,12 @@ def cashflow_totals(
     为什么必须在服务端算：列表有 `limit` 上限（当前 2000），前端对当页求和会在流水
     超过上限时静默少算且没有任何提示；聚合走 SQL SUM 也避免前端用浮点累加金额。
 
-    合计只汇总 `amount`，与明细列表保持一致。
+    与分页接口共用实际收支金额，押金损失不重复计入支出。
     """
     if pool_id is not None and user is not None and not user.can_see_pool(pool_id):
         return Decimal("0"), Decimal("0")
     stmt = _apply_cashflow_filters(
-        select(Cashflow.direction, func.sum(Cashflow.amount)).outerjoin(
+        select(Cashflow.direction, func.sum(ledger_total_amount())).outerjoin(
             Order, Order.id == Cashflow.order_id
         ),
         session=session,

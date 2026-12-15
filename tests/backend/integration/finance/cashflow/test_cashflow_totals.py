@@ -128,6 +128,39 @@ def _totals(client, headers, **params):
     return Decimal(str(body["total_in"])), Decimal(str(body["total_out"])), body
 
 
+def test_deposit_loss_keeps_ledger_rows_without_duplicate_expense(committed_finance_client, headers):
+    """押金损失保留明细、笔数和导出金额，不重复计入现金支出。"""
+    client, engine = committed_finance_client
+    with Session(engine) as db:
+        for number, direction, category, amount in (
+            ("ZC99981", "OUT", "DEPOSIT_HOLD", "200.00"),
+            ("SR99981", "IN", "DEPOSIT_RELEASE", "75.00"),
+            ("ZC99982", "OUT", "日用", "25.00"),
+            ("ZC99983", "OUT", "DEPOSIT_LOSS", "100.00"),
+        ):
+            db.add(Cashflow(flow_no=number, pool_id=1, occurred_on=TODAY, direction=direction,
+                            category=category, accounting_attribute="DEPOSIT", source_type="DEPOSIT",
+                            amount=Decimal(amount), note="押金合计验证", created_by="pytest", updated_by="pytest"))
+        db.commit()
+
+    for filters, expected in (({}, (4, 75, 200)), ({"direction": "OUT"}, (3, 0, 200)),
+                              ({"category": "日用"}, (1, 0, 0))):
+        params = {"keyword": "押金合计验证", **filters}
+        income, expense, page = _totals(client, headers, **params)
+        assert (page["total"], income, expense) == expected
+        result = client.get("/api/cashflows/totals", headers=headers, params=params)
+        assert result.status_code == 200, result.text
+        assert (Decimal(result.json()["total_in"]), Decimal(result.json()["total_out"])) == (income, expense)
+        if filters.get("category") == "日用":
+            assert page["items"][0]["flow_no"] == "ZC99982"
+            assert Decimal(page["items"][0]["amount"]) == 25
+    exported = client.get("/api/cashflows/export.csv", headers=headers, params={"keyword": "押金合计验证"})
+    assert exported.status_code == 200, exported.text
+    rows = csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff")))
+    amounts = {row["流水号"]: Decimal(row["金额"]) for row in rows}
+    assert amounts == {"ZC99981": 200, "SR99981": 75, "ZC99982": 25, "ZC99983": 100}
+
+
 @pytest.mark.parametrize("endpoint", ["/api/cashflows", "/api/cashflows/studio-summary"], ids=["ledger", "studio"])
 def test_cashflow_page_uses_one_snapshot_during_correction(committed_finance_client, headers, endpoint):
     from app.finance.cashflow.writes.create import create_cashflow

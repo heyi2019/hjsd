@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from sqlalchemy import Select, and_, func, or_
+from sqlalchemy import Select, and_, case, func, or_
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.like_pattern import like_contains
@@ -20,6 +20,13 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.user_identity import actor_names
 from app.shared.amount_search import amount_keyword
+from app.shared.order_amounts import business_cashflow_filter
+
+
+def ledger_total_amount():
+    """押金损失只作重分类。仅调整聚合金额，保留原始流水、笔数和分页。"""
+    return case((business_cashflow_filter(), Cashflow.amount), else_=0)
+
 
 def _apply_cashflow_filters(
     stmt: Select[Any],

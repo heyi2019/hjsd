@@ -12,14 +12,16 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 
 from ..rows import flow_row
-from ._shared import _apply_cashflow_filters
+from ._shared import _apply_cashflow_filters, ledger_total_amount
 
 
 def cashflow_page(
     session: Session, *, sort_desc: bool, limit: int, offset: int,
     conditions: Sequence[ColumnElement[bool]] = (),
-    sum_direction=Cashflow.direction, sum_amount=Cashflow.amount, **filters: Any,
+    sum_direction=Cashflow.direction, sum_amount=None, **filters: Any,
 ) -> dict[str, Any]:
+    if sum_amount is None:
+        sum_amount = ledger_total_amount()
     matched = _apply_cashflow_filters(
         select(Cashflow.id, Cashflow.occurred_on, Order.order_no,
                sum_direction.label("direction"), sum_amount.label("amount"))

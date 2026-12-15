@@ -226,3 +226,11 @@
     justify-self: center;
   }
 }
+
+/* 对账的摘要与操作共用右列，从状态标签下方开始排列按钮。 */
+.h5-finance .h5-record--secondary-actions:has(> .h5-record__summary > [data-field-key="reconciled_on"]) {
+  &:has(> .h5-record__summary > [data-field-key="status"]) > .h5-record__controls > .h5-record__fields:has(.ant-btn) {
+    padding-block-start: calc(var(--ui-control-height-chip) + var(--space-1));
+  }
+  & > .h5-record__controls .ant-space { row-gap: var(--space-1) !important; }
+}

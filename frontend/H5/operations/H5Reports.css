@@ -74,7 +74,6 @@
   display: flex;
   flex-flow: row wrap;
   align-items: baseline;
-  justify-content: space-between;
   gap: var(--space-1);
 }
 .h5-reports :is(.data-center-profit, .commission-layout section[aria-label="人员分润汇总"]) .ui-money {
@@ -293,7 +292,7 @@
 .h5-reports .commission-detail-table [data-field-key="user_name"] dt::after { content: "人员"; font: var(--font-caption); }
 .h5-reports .commission-detail-table [data-field-key="profit_base"] dt::after { content: "金额"; font: var(--font-caption); }
 .h5-reports .commission-records [data-field-key="user_name"] dt { white-space: nowrap; }
-/* 分析报表沿用两列摘要。列内左侧为标签，金额和数量对齐到各自的右边线。 */
+/* 分析报表沿用两列摘要，金额和数量紧随各自的标签。 */
 .h5-reports :is(.analysis-records, .business-pnl-records) {
   & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
     padding: var(--space-2) 0 !important;
@@ -301,8 +300,6 @@
   & .h5-record__fields {
     gap: var(--space-1) var(--space-4);
     & dd {
-      margin-inline-start: auto;
-      text-align: end;
       font-size: var(--fs-14);
       font-variant-numeric: tabular-nums;
     }
@@ -317,8 +314,6 @@
         color: var(--color-primary-text);
       }
       & dd {
-        margin-inline-start: 0;
-        text-align: start;
         font-size: var(--fs-subheadline);
         font-weight: 650;
       }

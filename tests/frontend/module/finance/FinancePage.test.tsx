@@ -294,6 +294,7 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "viewer" });
     await ui.click(screen.getByRole("tab", { name: tab }));
     const text = await screen.findByText(tab === "押金" ? "CP0016" : "房租");
+    if (tab === "押金") expect(text.closest('[data-field-key="counterparty"]')).toHaveTextContent("合作方CP0016");
     const row = text.closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "更多字段" }));
     expect(within(row).queryByText("操作")).not.toBeInTheDocument();

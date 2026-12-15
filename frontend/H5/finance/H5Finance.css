@@ -114,10 +114,10 @@
   & .finance-overview-records .h5-record__fields dd,
   & .finance-overview-records .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
   & .finance-overview-records .h5-record > .h5-record__fields:first-child {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr)) max-content;
   }
   & .finance-overview-records .h5-record__fields [data-field-key="pool_code"] {
-    grid-area: 1 / 1;
+    grid-area: 1 / 1 / 2 / 3;
   }
   & .finance-overview-records .h5-record > .h5-record__fields:first-child > [data-field-key="pool_code"] dd {
     font-size: var(--fs-subheadline);
@@ -128,7 +128,7 @@
   & .finance-overview-records .h5-record__fields [data-field-key="income"] { grid-area: 3 / 1; }
   & .finance-overview-records .h5-record__fields [data-field-key="expense"] { grid-area: 3 / 2; }
   & .finance-overview-records .h5-record__fields [data-field-key="status"] {
-    grid-area: 1 / 2;
+    grid-area: 1 / 3 / 4 / 4;
     align-self: center;
     justify-content: flex-end;
   }
@@ -182,13 +182,7 @@
       color: var(--color-text-secondary);
       font-size: var(--fs-caption-2);
     }
-    & > :is([data-field-key="payable"], [data-field-key="remaining"]) {
-      grid-column: 2;
-      & dt {
-        width: 4em;
-        text-align: end;
-      }
-    }
+    & > :is([data-field-key="payable"], [data-field-key="remaining"]) { grid-column: 2; }
   }
   & .payroll-panel .payroll-toolbar {
     display: grid;
@@ -300,11 +294,7 @@
     grid-template-columns: minmax(0, max-content) max-content minmax(0, 1fr);
 
     & > [data-field-key="flow_no"] { grid-column: 1 / 3; }
-    & > :is([data-field-key="amount"], [data-field-key="occurred_on"]) {
-      grid-column: 3;
-      justify-content: flex-end;
-      text-align: end;
-    }
+    & > :is([data-field-key="amount"], [data-field-key="occurred_on"]) { grid-column: 3; }
     & > [data-field-key="order_no"] { grid-column: 1; }
     & > [data-field-key="direction"] { grid-column: 2; }
     & > [data-field-key="direction"]::before {
@@ -367,7 +357,7 @@
     align-content: space-between;
     min-height: 74px;
     & > [data-field-key="pool"] { grid-area: 1 / 1 / 2 / 3; padding-inline-end: 0; }
-    & > [data-field-key="status"] { position: static; grid-area: 1 / 3; justify-content: center; white-space: nowrap; }
+    & > [data-field-key="status"] { position: static; grid-area: 1 / 3; align-self: start; justify-content: center; white-space: nowrap; }
     & > [data-field-key="difference"] { grid-area: 2 / 1; }
     & > [data-field-key="reconciled_on"] { grid-area: 2 / 2; }
     @media (max-width: 380px) {
@@ -382,7 +372,7 @@
   & .h5-record.h5-record--secondary-actions:has(> .h5-record__summary [data-field-key="reconciled_on"]) {
     grid-template-columns: minmax(0, 1fr) 64px var(--h5-toggle-width);
     column-gap: var(--space-1);
-    & > .h5-record__fields:first-child { grid-area: 1 / 1 / 2 / 3; }
+    & > .h5-record__fields:first-child { grid-area: 1 / 1 / 2 / 3; align-self: stretch; }
     & > .h5-record__controls .ant-btn { min-width: 56px; }
     & > .h5-record__controls > .h5-record__toggle { grid-area: 1 / 3; position: static; align-self: center; }
     & > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }

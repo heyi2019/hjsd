@@ -20,7 +20,7 @@
   line-height: 1.5;
 }
 
-/* 金额和日期在各自的单元格内对齐，不改变收支颜色及日期按钮的点击区域。 */
+/* 金额和日期使用等宽数字，资金与经营记录沿用字段内的紧凑间距。 */
 :is(.h5-finance, .h5-reports, .h5-customers) .h5-record__summary {
   & > :is([data-field-key="date"], [data-field-key="month"], [data-field-key="order_no"], [data-field-key="flow_no"]) > dd {
     font-variant-numeric: tabular-nums;
@@ -33,10 +33,12 @@
     [data-field-key="remaining"], [data-field-key="payable"], [data-field-key="difference"],
     :has(> dd .ui-money)
   ):not(.h5-record__actions, :has(.ant-form-item)) > dd {
-    margin-inline-start: auto;
-    text-align: end;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
+    &:where(.h5-customers *) {
+      margin-inline-start: auto;
+      text-align: end;
+    }
   }
 }
 

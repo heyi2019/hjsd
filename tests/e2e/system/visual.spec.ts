@@ -776,6 +776,89 @@ test.describe("UI visual baseline", () => {
       }
     });
 
+    test("手机对账状态与纵排操作之间保留间距", async ({ page }) => {
+      await page.route(/\/api\/reconciliations\/page(?:\?|$)/, (route) => route.fulfill({ json: {
+        total: 2, limit: 10, offset: 0, items: [
+          { id: 1, pool_id: 1, reconciled_on: "2026-12-04", system_balance: "100.00", statement_balance: "80.00", difference: "-20.00", status: "OPEN" },
+          { id: 2, pool_id: 1, reconciled_on: "2026-12-03", system_balance: "80.00", statement_balance: "90.00", difference: "10.00", status: "RESOLVED" },
+        ],
+      } }));
+      await page.goto("/#/funds");
+      await page.getByRole("tab", { name: "对账", exact: true }).click();
+      const panel = page.getByRole("tabpanel", { name: "对账", exact: true });
+      const open = panel.getByRole("row").filter({ hasText: "2026-12-04" });
+      const closed = panel.getByRole("row").filter({ hasText: "2026-12-03" });
+      const status = open.getByText("未核销", { exact: true });
+      const calibrate = open.getByRole("button", { name: "转为校准" });
+      const resolve = open.getByRole("button", { name: /核\s*销/ });
+      for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await expect(calibrate).toBeVisible();
+        await expect.poll(async () => {
+          const [tag, first, second] = await Promise.all([status.boundingBox(), calibrate.boundingBox(), resolve.boundingBox()]);
+          return tag && first && second ? Math.min(first.y - tag.y - tag.height, second.y - first.y - first.height) : 0;
+        }).toBeGreaterThanOrEqual(3.5);
+        await expect(closed.getByText("已核销", { exact: true })).toBeVisible();
+        await expect(closed.getByRole("button", { name: "转为校准" })).toHaveCount(0);
+        const toggle = open.getByRole("button", { name: "更多字段" });
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await toggle.tap();
+        await expect(open.getByText("账面余额", { exact: true })).toBeVisible();
+        await open.getByRole("button", { name: "收起字段" }).tap();
+      }
+    });
+
+    test("手机资金和经营记录的金额与日期紧跟标签", async ({ page }) => {
+      const amounts = { income: "9876543.21", cost: "0.00", net_profit: "9876543.21", rebate: "0.00" };
+      await page.route(/\/api\/cashflows(?:\?|$)/, (route) => route.fulfill({ json: {
+        total: 1, total_in: amounts.income, total_out: amounts.cost, items: [{
+          id: 1, flow_no: "SR00531", order_id: 1, order_no: "HS0001",
+          amount: amounts.income, direction: "IN", occurred_on: "2026-12-04", pool_id: 1,
+        }],
+      } }));
+      await page.route(/\/api\/reports\/order-profit(?:\?|$)/, (route) => route.fulfill({ json: {
+        count: 1, total: amounts, items: [{
+          ...amounts, order_id: 1, order_no: "HS0001", order_type: "HS", status: "COMPLETED", sale_date: "2026-12-04",
+        }],
+      } }));
+      const expectCompactFields = async (list: Locator, keys: string[]) => {
+        for (const key of keys) {
+          const field = list.locator(`.h5-record__summary > [data-field-key="${key}"]`).first();
+          await expect(field).toBeVisible();
+          await expect.poll(() => field.evaluate((node) => {
+            const label = node.querySelector("dt")!;
+            const value = node.querySelector("dd")!.getBoundingClientRect();
+            const labelBounds = label.getBoundingClientRect();
+            const column = node.getBoundingClientRect();
+            const gap = getComputedStyle(label).position === "absolute" ? 0 : value.left - labelBounds.right;
+            return value.width > 0 && gap >= -1 && gap <= 8 && value.right <= column.right + 1;
+          })).toBe(true);
+        }
+      };
+      for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto("/#/funds");
+        await page.getByRole("tab", { name: "总览", exact: true }).click();
+        const accounts = page.locator(".finance-overview-records");
+        await expectCompactFields(accounts, ["available", "deposit_held", "income", "expense"]);
+        const account = accounts.locator(".h5-record__summary").first();
+        const status = account.locator('[data-field-key="status"] dd');
+        await expect(status).toBeVisible();
+        await expect.poll(async () => {
+          const [row, badge] = await Promise.all([account.boundingBox(), status.boundingBox()]);
+          return row && badge ? Math.abs(row.y + row.height / 2 - badge.y - badge.height / 2) : Infinity;
+        }).toBeLessThanOrEqual(1);
+        await page.getByRole("tab", { name: "资金明细", exact: true }).click();
+        const cashflow = page.locator(".finance-cashflow");
+        await expectCompactFields(cashflow, ["amount", "occurred_on"]);
+        await expect(cashflow.locator(".h5-record__toggle").first()).toHaveAttribute("aria-expanded", "false");
+        await page.goto("/#/operations");
+        await page.getByRole("tab", { name: "业务分析", exact: true }).click();
+        await page.getByRole("tab", { name: "订单利润", exact: true }).click();
+        await expectCompactFields(page.locator(".order-profit-records"), ["net_profit", "trade_date"]);
+      }
+    });
+
     test("资金列表收起次要筛选，经营报表首屏保留周期和汇总", async ({ page }) => {
       test.setTimeout(120000);
       for (const [path, tab, stat] of [

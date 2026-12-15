@@ -4,14 +4,14 @@
 
 - **按人模式**（items 不带 allocation_type）：每行一个姓名（user_id，空=公司归属），
   比例与金额都选填、同一行只能填一个。
-  - 2026 年 10 月及之后的订单：公司占固定比例，未分配部分归最后一名人员。
+  - 规则二按盈亏匹配有效期内的公司比例，未分配部分归最后一名人员。
 - **按动作模式**（items 都带 allocation_type）：入库、售出、运营和公司四项。
 """
 
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -26,12 +26,14 @@ from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.order import Order
 from app.operations.reports.commission import commission_reconciliation
+from app.operations.reports.profit import order_profit_detail
 
 
 D = date(2026, 10, 17)
 
 
-def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale_date: date = D) -> int:
+def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale_date: date = D,
+                       entry_date: date | None = None) -> int:
     """造一单有已过账 BUY/SELL 的订单，利润 = sell - buy。"""
     account = create_account(
         seeded_db,
@@ -48,6 +50,8 @@ def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
         actor="pytest",
         account_id=account.id,
     )
+    account.inventory_entry_at = datetime.combine(entry_date or min(D, sale_date), datetime.min.time())
+    seeded_db.flush()
     post_event(
         seeded_db, order.id, event_type="BUY", amount=Decimal(buy),
         occurred_on=D, actor="pytest", pool_id=1,
@@ -370,3 +374,114 @@ def test_rule_two_restores_weights_after_full_company_share(seeded_client, seede
         assert get_allocations_view(seeded_db, locked)["company_rate"] == Decimal(40)
         group = next(g for g in commission_reconciliation(seeded_db)["order_groups"] if g["order_id"] == locked)
         assert {r["user_id"]: r["profit_base"] for r in group["orders"]} == {1: 120, 2: 240, None: 240}
+
+
+def test_loss_entry_rule_and_outbound_payroll_period(seeded_client, seeded_db, headers):
+    """跨期亏损按入库日匹配和重算，利润报表、分润对账和工资按出库日归期。"""
+    from app.business.profit_allocation.rule_write import save_rule
+    from app.business.profit_allocation.rules import list_rules
+
+    early = next(r for r in list_rules(seeded_db) if r.rule_type.endswith("02"))
+    close = date(2026, 10, 31)
+    save_rule(seeded_db, rule_id=early.id, rule_type=early.rule_type, starts_on=early.starts_on,
+              ends_on=close, profit_rate=Decimal(40), loss_rate=Decimal(50), actor="pytest")
+    late = save_rule(seeded_db, rule_type=early.rule_type, starts_on=date(2026, 11, 1), ends_on=None,
+                     profit_rate=Decimal(25), loss_rate=Decimal(75), actor="pytest")
+    sale = date(2026, 11, 17)
+    oid = _order_with_profit(seeded_db, sell="600", entry_date=close, sale_date=sale)
+    order = seeded_db.get(Order, oid)
+    assert order.profit_rule_id == early.id
+    order.profit_rule_id = late.id  # 历史订单曾按出库日期绑定
+    seeded_db.flush()
+    view = get_allocations_view(seeded_db, oid)
+    assert view["company_rate"] == 50 and view["sale_date"] == sale
+    policy_allocations.set_allocations(seeded_db, oid, items=[
+        {"user_id": 1, "role": "OWNER", "allocation_rate": "20"},
+        {"user_id": 2, "role": "OWNER", "allocation_rate": "30"},
+    ])
+    assert order.profit_rule_id == early.id
+    save_rule(seeded_db, rule_id=early.id, rule_type=early.rule_type, starts_on=early.starts_on,
+              ends_on=close, profit_rate=Decimal(40), loss_rate=Decimal(60), actor="pytest")
+    report = commission_reconciliation(seeded_db, from_date=sale, to_date=sale)
+    group = next(g for g in report["order_groups"] if g["order_id"] == oid)
+    assert group["outbound_date"] == sale
+    assert {r["user_id"]: r["profit_base"] for r in group["orders"]} == {None: -240, 1: -64, 2: -96}
+    assert not order_profit_detail(seeded_db, from_date=close, to_date=close)["items"]
+    assert order_profit_detail(seeded_db, from_date=sale, to_date=sale)["items"][0]["net_profit"] == -400
+    for period, expected in [("2026-10-16", 0), ("2026-11-16", -64)]:
+        response = seeded_client.get(f"/api/payroll/periods/{period}", headers=headers)
+        assert response.status_code == 200, response.text
+        employees = {r["user_id"]: r for r in response.json()["items"]}
+        if period == "2026-10-16":
+            assert 1 not in employees
+        else:
+            assert Decimal(employees[1]["profit"]) == expected
+
+
+def test_profit_sign_switches_rule_without_moving_sale_date(seeded_db):
+    """盈利和零利润匹配出库日，后续支出使订单转亏后改用入库日的逐单比例。"""
+    from app.domain.trade_models.cashflow import Cashflow
+
+    oid = _order_with_profit(seeded_db, entry_date=date(2026, 9, 30))
+    for expense, expected in [(0, "02"), (500, "02"), (10, "01")]:
+        if expense:
+            seeded_db.add(Cashflow(flow_no=f"test-sign-{expense}", pool_id=1, occurred_on=D, direction="OUT",
+                                   category="OTHER", amount=Decimal(expense), order_id=oid,
+                                   created_by="pytest", updated_by="pytest"))
+            seeded_db.flush()
+        view = get_allocations_view(seeded_db, oid)
+        assert view["profit_rule"].endswith(expected) and view["sale_date"] == D
+    assert view["company_rate_editable"] and view["company_rate"] is None
+    policy_allocations.set_allocations(seeded_db, oid, items=[
+        {"user_id": 1, "role": "OWNER", "allocation_rate": "70"},
+        {"user_id": None, "role": "OWNER", "allocation_rate": "30"},
+    ])
+    assert get_allocations_view(seeded_db, oid)["allocatable_profit"] == -7
+
+
+def test_loss_in_entry_gap_waits_for_entry_rule(seeded_client, seeded_db, headers):
+    """入库日断档时亏损订单不能套用出库规则，补齐后按入库日匹配。"""
+    from app.business.profit_allocation.rules import list_rules
+    from app.business.profit_allocation.rule_write import save_rule
+    from app.core.errors import Validation
+
+    current = next(r for r in list_rules(seeded_db) if r.rule_type.endswith("02"))
+    save_rule(seeded_db, rule_id=current.id, rule_type=current.rule_type, starts_on=date(2026, 10, 5),
+              ends_on=None, profit_rate=Decimal(40), loss_rate=Decimal(50), actor="pytest")
+    oid = _order_with_profit(seeded_db, sell="900", entry_date=date(2026, 10, 2))
+    order = seeded_db.get(Order, oid)
+    assert order.profit_rule_id is None
+    assert not get_allocations_view(seeded_db, oid)["rule_configured"]
+    with pytest.raises(Validation, match="入库日期"):
+        policy_allocations.set_allocations(seeded_db, oid, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "50"}])
+    added = save_rule(seeded_db, rule_type=current.rule_type, starts_on=date(2026, 10, 1),
+                      ends_on=date(2026, 10, 4), profit_rate=Decimal(20), loss_rate=Decimal(35), actor="pytest")
+    assert order.profit_rule_id == added.id
+    order.profit_rule_id = current.id
+    seeded_db.flush()
+    detail = seeded_client.get(f"/api/orders/{oid}", headers=headers).json()
+    assert detail["profit_rule_id"] == added.id
+    assert get_allocations_view(seeded_db, oid)["company_rate"] == 35
+    with pytest.raises(Validation, match="不能排除"):
+        save_rule(seeded_db, rule_id=added.id, rule_type=added.rule_type, starts_on=date(2026, 10, 3),
+                  ends_on=added.ends_on, profit_rate=Decimal(20), loss_rate=Decimal(35), actor="pytest")
+
+
+def test_settled_loss_keeps_rule_when_entry_date_changes(seeded_db):
+    """工资锁定后修改入库日期，已结算亏损单保留结算时的规则和比例。"""
+    from app.business.profit_allocation.rules import assign_sale_rule
+    from app.domain.trade_models.account import Account
+    from app.finance.payroll.order_locks import lock_orders
+
+    oid = _order_with_profit(seeded_db, sell="800")
+    order = seeded_db.get(Order, oid)
+    original_id = order.profit_rule_id
+    policy_allocations.set_allocations(seeded_db, oid, items=[
+        {"user_id": 1, "role": "OWNER", "allocation_rate": "50"},
+    ])
+    lock_orders(seeded_db, [oid], month=date(2026, 10, 16), actor="pytest")
+    seeded_db.get(Account, order.account_id).inventory_entry_at = datetime(2026, 9, 30, 16)
+    seeded_db.flush()
+    assign_sale_rule(seeded_db, order, D)
+    assert order.profit_rule_id == original_id
+    assert get_allocations_view(seeded_db, oid)["company_rate"] == 50

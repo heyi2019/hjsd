@@ -31,6 +31,7 @@ def _assemble_order_detail(
     output = OrderDetailOut.model_validate(order)
     _apply_common_output(output, order)
     rule = data.profit_rules.get(order.id)
+    output.profit_rule_id = rule.id if rule else None
     output.profit_rule = rule.rule_type if rule else None
     events = data.events.get(order.id, [])
     operator_names = data.operator_names

@@ -2,7 +2,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
@@ -11,8 +11,8 @@ from app.domain.enums import AuditAction
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.audit import record_audit
-from app.shared.order_sale import order_sale_date_expression
 
+from .rule_impact import affected_orders
 from .rule_recalculation import rescale_orders
 from .rules import list_rules, lock_rules
 
@@ -25,39 +25,12 @@ def _snapshot(rule: ProfitAllocationRule) -> dict[str, str | None]:
     return {key: str(value) if value is not None else None for key, value in values.items()}
 
 
-def _unbound_in_period(rule: ProfitAllocationRule, sold_on):
-    filters = [Order.profit_rule_id.is_(None), sold_on.is_not(None)]
-    if rule.starts_on is not None:
-        filters.append(sold_on >= rule.starts_on)
-    if rule.ends_on is not None:
-        filters.append(sold_on <= rule.ends_on)
-    return and_(*filters)
-
-
-def _check_usage(
-    session: Session, rule: ProfitAllocationRule, rule_type: str, starts_on: date | None, ends_on: date | None,
-) -> list[int]:
-    """按旧有效期查找受保护订单，返回有售出日期的重算范围。"""
-    sold_on = order_sale_date_expression()
-    used = select(Order.id, sold_on).where(or_(
-        Order.profit_rule_id == rule.id, _unbound_in_period(rule, sold_on),
-    ))
-    order_ids = []
-    for order_id, day in session.execute(used):
-        if rule.rule_type != rule_type:
-            raise Validation("该规则已有订单使用，不能更改规则类型")
-        if day is None:
-            continue
-        if (starts_on is not None and day < starts_on) or (ends_on is not None and day > ends_on):
-            raise Validation("调整后的有效期不能排除已使用该规则的订单")
-        order_ids.append(order_id)
-    return order_ids
-
-
-def _bind_unmatched(session: Session, rule: ProfitAllocationRule) -> int:
-    # 跳过正在售出的订单以避免互锁。读取仍会按售出日期匹配，后续保存分润时再绑定。
-    pending = select(Order).where(_unbound_in_period(rule, order_sale_date_expression()))
-    matched = session.scalars(pending.with_for_update(skip_locked=True)).all()
+def _bind_unmatched(session: Session, rule: ProfitAllocationRule, ids: list[int]) -> int:
+    # 跳过正在售出的订单以避免互锁。读取仍按当前盈亏方向匹配，保存分润时再绑定。
+    if not ids:
+        return 0
+    pending = select(Order).where(Order.id.in_(ids)).with_for_update(skip_locked=True)
+    matched = session.scalars(pending).all()
     for order in matched:
         order.profit_rule_id = rule.id
     return len(matched)
@@ -96,14 +69,14 @@ def save_rule(
             other.ends_on is None or starts_on is None or starts_on <= other.ends_on
         ):
             raise Validation("分润规则有效期不可重叠")
+    impact = affected_orders(session, row, rule_type, starts_on, ends_on)
     rescaled = 0
     before = None
     if row is not None:
         before = _snapshot(row)
-        order_ids = _check_usage(session, row, rule_type, starts_on, ends_on)
-        if order_ids and (row.profit_rate != profit_rate or row.loss_rate != loss_rate):
+        if impact.used_ids and (row.profit_rate != profit_rate or row.loss_rate != loss_rate):
             assert profit_rate is not None and loss_rate is not None
-            rescaled = rescale_orders(session, order_ids, row, profit_rate=profit_rate, loss_rate=loss_rate)
+            rescaled = rescale_orders(session, impact.used_ids, row, profit_rate=profit_rate, loss_rate=loss_rate)
     else:
         row = ProfitAllocationRule(created_by=actor, updated_by=actor)
         session.add(row)
@@ -115,7 +88,7 @@ def save_rule(
     row.updated_by = actor
     session.flush()
 
-    matched = _bind_unmatched(session, row)
+    matched = _bind_unmatched(session, row, impact.unmatched_ids)
     record_audit(
         session, action=AuditAction.POLICY_CHANGE, entity_type="profit_allocation_rule", entity_id=str(row.id),
         actor=actor, before=before,

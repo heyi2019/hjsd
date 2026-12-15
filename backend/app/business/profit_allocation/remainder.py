@@ -1,4 +1,4 @@
-"""按订单售出日期启用分润余量归属规则。"""
+"""按适用的公司比例计算分润余量归属。"""
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 

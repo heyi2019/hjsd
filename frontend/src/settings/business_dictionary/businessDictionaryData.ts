@@ -47,7 +47,7 @@ export const BUSINESS_DICTIONARY_ENTRIES = [
   { id: "stock_status.outbound", label: "状态机 · 库存状态 · 出库", defaultText: "账号售出完成或系统出库（代挂下架）后离开库存中心，状态变为出库。" },
   { id: "rebate.buy", label: "返点规则 · 买号返点", defaultText: "回收和提号订单可登记买号返点；登记即形成收入流水。" },
   { id: "rebate.sell", label: "返点规则 · 卖号返点", defaultText: "回收、提号和代挂订单均可登记，订单建立后可在售出前登记；登记即形成收入流水。" },
-  { id: "allocation.applicable", label: "分润规则 · 适用时间", defaultText: "订单按售出日期自动匹配分润规则；规则有效期不能重叠，无匹配规则时可先售出，配置后再分润。分期须已结清、已交付或已结案才能分润。" },
+  { id: "allocation.applicable", label: "分润规则 · 适用时间", defaultText: "亏损按入库日期匹配分润比例，盈利或持平按出库日期匹配。利润报表和工资仍按出库日期归期。规则有效期不能重叠，无匹配规则时可先售出，配置后再分润。分期须已结清、已交付或已结案才能分润。" },
   { id: "allocation.rule1", label: "分润规则 · 规则一", defaultText: "每笔订单单独填写公司比例，盈利和亏损均可填写 0% 至 100%；剩余份额给最后实际配置的分润人员。" },
   { id: "allocation.rule2", label: "分润规则 · 规则二", defaultText: "公司盈利和亏损比例按有效期配置；保留公司比例后，剩余份额给最后实际配置的分润人员。" },
   { id: "cancel.principle", label: "取消模型 · 取消原则", defaultText: "取消不删除已登记记录；实际退回的资金按退款登记，并记录取消原因、实际登录操作人和操作时间。" },

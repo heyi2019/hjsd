@@ -36,7 +36,8 @@ def profit_details_for_notifications(db: Session, notifications: list[Notificati
     block_reasons = allocation_block_reasons(db, orders)
     results = []
     sale_dates = order_sale_dates(db, (order.id for order in orders))
-    rules = rules_for_orders(db, orders, sale_dates=sale_dates)
+    rules = rules_for_orders(db, orders, sale_dates=sale_dates,
+                             profits={oid: summary.profit_base for oid, summary in amounts_by_id.items()})
     allocations_by_order: dict[int, list[OrderProfitAllocation]] = defaultdict(list)
     for allocation in db.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id.in_([order.id for order in orders]))):
         allocations_by_order[allocation.order_id].append(allocation)

@@ -21,8 +21,8 @@ def lock_orders(session: Session, order_ids: list[int], *, month, actor: str) ->
         return
     orders = list(session.scalars(select(Order).where(Order.id.in_(order_ids)).order_by(Order.id).with_for_update()))
     existing = {row.order_id for row in session.scalars(select(PayrollOrderLock).where(PayrollOrderLock.order_id.in_(order_ids)))}
-    rules = rules_for_orders(session, orders, sale_dates=order_sale_dates(session, order_ids))
     profits = order_cashflow_profit_by_order(session, order_ids=order_ids)
+    rules = rules_for_orders(session, orders, sale_dates=order_sale_dates(session, order_ids), profits=profits)
     rows_by_order = defaultdict(list)
     for row in session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id.in_(order_ids)).order_by(OrderProfitAllocation.id)):
         rows_by_order[row.order_id].append(row)
@@ -40,6 +40,7 @@ def lock_orders(session: Session, order_ids: list[int], *, month, actor: str) ->
         for row in rows:
             if row.user_id is not None:
                 by_user[row.user_id] += amounts[row.id]
+        order.profit_rule_id = rule.id
         snapshot = {
             "profit": str(profit), "rule_type": rule.rule_type,
             "profit_rate": str(rule.profit_rate) if rule.profit_rate is not None else None,

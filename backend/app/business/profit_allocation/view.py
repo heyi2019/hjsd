@@ -11,13 +11,12 @@ from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.payroll import PayrollOrderLock
 from app.shared.order_access import get_order
-from app.shared.order_sale import order_sale_dates
 from app.shared.profit_allocation import order_allocation_block_reason
 from .calculation import calculate_distribution
 from .candidates import allocation_candidates, allocation_override_flags
 from .listing import allocation_form_rows, summarize_allocations_by_type
-from .rules import rules_for_orders
-from .terms import allocation_terms, order_profit_of
+from .rules import order_rule_context
+from .terms import allocation_terms
 
 
 def get_allocations_view(
@@ -31,11 +30,10 @@ def get_allocations_view(
     HTTP 层只负责将结果映射到响应契约。
     """
     order = get_order(session, order_id, user)
-    sale_date = order_sale_dates(session, [order.id]).get(order.id)
-    rule = rules_for_orders(session, [order], sale_dates={order.id: sale_date} if sale_date is not None else {}).get(order.id)
+    sale_date, profit, rule = order_rule_context(session, order)
     use_remainder = rule is not None
     stored = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id).order_by(OrderProfitAllocation.id)).all())
-    terms = allocation_terms(order_profit_of(session, order), rule=rule, allocations=stored)
+    terms = allocation_terms(profit, rule=rule, allocations=stored)
     rows, amounts, rates, needs_adjustment = calculate_distribution(
         stored, terms["order_profit"], terms["company_rate"],
     )

@@ -32,6 +32,7 @@ def _order_output(order: Order) -> OrderOut:
     if db is not None:
         from app.business.profit_allocation.rules import rules_for_orders
         rule = rules_for_orders(db, [order]).get(order.id)
+        output.profit_rule_id = rule.id if rule else None
         output.profit_rule = rule.rule_type if rule else None
     return _apply_common_output(output, order)
 

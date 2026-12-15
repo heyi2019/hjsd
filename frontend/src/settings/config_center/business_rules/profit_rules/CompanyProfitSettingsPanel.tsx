@@ -95,7 +95,7 @@ export function CompanyProfitSettingsPanel() {
       }
     }
   };
-  return <Card className="glass company-profit-settings" title={<h3 className="ui-card-heading">已配置分润规则<HelpHint label="分润规则">订单按售出日期匹配规则，起止当天都算在内。两个日期都留空时，规则适用于所有日期。各规则的有效期不能重叠。</HelpHint></h3>} extra={<PermissionButton permission="policy.manage" id={triggerId("new")} type="primary" aria-label="新增有效期" onClick={() => startEditing()} disabled={editorDisabled}>新增</PermissionButton>}>
+  return <Card className="glass company-profit-settings" title={<h3 className="ui-card-heading">已配置分润规则<HelpHint label="分润规则">亏损按入库日期匹配分润比例，盈利或持平按出库日期匹配。利润报表和工资仍按出库日期归期。有效期包含起止当天。两个日期都留空时，规则适用于所有日期。各规则的有效期不能重叠。</HelpHint></h3>} extra={<PermissionButton permission="policy.manage" id={triggerId("new")} type="primary" aria-label="新增有效期" onClick={() => startEditing()} disabled={editorDisabled}>新增</PermissionButton>}>
     <ErrorBanner error={mutationError ?? loadError} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
     <PermissionGate permission="policy.manage">
       <ProfitStartDateSettings />
@@ -118,11 +118,11 @@ export function CompanyProfitSettingsPanel() {
             <Select options={[{ value: "profit_allocation_rule_01", label: "规则一" }, { value: "profit_allocation_rule_02", label: "规则二" }]} />
           </Form.Item>
           <Form.Item name="starts_on" label="开始日期" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent}
-            extra={<span className="company-profit-settings__date-note">留空则不限开始日期<HelpHint label="开始日期">从当天售出的订单开始适用。留空时，更早售出的订单也适用。</HelpHint></span>}>
+            extra={<span className="company-profit-settings__date-note">留空则不限开始日期<HelpHint label="开始日期">从当天起生效，留空则不设起点。亏损看入库日期，盈利或持平看出库日期。</HelpHint></span>}>
             <DateField />
           </Form.Item>
           <Form.Item name="ends_on" label="结束日期" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent}
-            extra={<span className="company-profit-settings__date-note">留空则长期有效<HelpHint label="结束日期">当天售出的订单仍适用。留空时，之后售出的订单也适用。</HelpHint></span>}>
+            extra={<span className="company-profit-settings__date-note">留空则长期有效<HelpHint label="结束日期">截至当天仍有效，留空则不设终点。亏损看入库日期，盈利或持平看出库日期。</HelpHint></span>}>
             <DateField />
           </Form.Item>
           {ruleType === "profit_allocation_rule_02" ? <>
@@ -143,7 +143,7 @@ export function CompanyProfitSettingsPanel() {
         open={gapReview !== null}
         title="分润规则有效期有空档"
         description={<>
-          <div>以下日期没有分润规则，这些日期售出的订单暂时无法分润。</div>
+          <div>以下日期没有分润规则。期间入库的亏损订单、期间出库的盈利或持平订单暂时无法分润。</div>
           <ul className="company-profit-settings__gaps">
             {gapReview?.gaps.map(gap => <li key={gap}>{gap}</li>)}
           </ul>

@@ -303,7 +303,21 @@ describe("OrdersPage：订单分润", () => {
     await openLedger();
     await openRowMenu("HS-2026-0001", "分润配置");
     const modal = await modalOf(/分润 · HS-2026-0001/);
-    expect(within(modal).getByText("该订单售出日期未配置分润规则，请先在设置中配置有效期。" )).toBeInTheDocument();
+    expect(within(modal).getByText("该订单出库日期未匹配分润规则，请检查出库日期和规则有效期。" )).toBeInTheDocument();
+    expect(modal.querySelector(".ant-modal-footer .ant-btn-primary")).toBeDisabled();
+    expect(profitAllocationApi.set).not.toHaveBeenCalled();
+  });
+
+  it("亏损订单未匹配规则时提示检查入库日期并禁止保存", async () => {
+    const result = profitAllocationResponse([], {
+      order_profit: "-500.00", company_rate: null, allocatable_profit: null,
+      company_rate_editable: false, rule_configured: false, profit_rule: null,
+    } as never);
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(result);
+    await openLedger();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    expect(within(modal).getByText("该订单入库日期未匹配分润规则，请检查入库日期和规则有效期。" )).toBeInTheDocument();
     expect(modal.querySelector(".ant-modal-footer .ant-btn-primary")).toBeDisabled();
     expect(profitAllocationApi.set).not.toHaveBeenCalled();
   });

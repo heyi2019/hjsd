@@ -1,4 +1,4 @@
-"""按售出日期匹配分润规则，已结算订单读取工资快照。"""
+"""按盈亏方向匹配分润规则，已结算订单读取工资快照。"""
 from __future__ import annotations
 
 from datetime import date
@@ -14,6 +14,9 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.order_sale import order_sale_dates
 
+from .rule_dates import in_period, rule_dates
+from .terms import order_profit_of
+
 _RULES_LOCK = 730264812
 
 
@@ -27,62 +30,61 @@ def list_rules(session: Session) -> list[ProfitAllocationRule]:
     return list(session.scalars(stmt))
 
 
-def _contains(rule: ProfitAllocationRule, day: date) -> bool:
-    return (rule.starts_on is None or rule.starts_on <= day) and (rule.ends_on is None or day <= rule.ends_on)
-
-
 def _match_date(rules: list[ProfitAllocationRule], day: date) -> ProfitAllocationRule | None:
-    matches = [rule for rule in rules if _contains(rule, day)]
+    matches = [rule for rule in rules if in_period(day, rule.starts_on, rule.ends_on)]
     if len(matches) > 1:
         raise Validation("分润规则有效期存在重叠，请先检查设置")
     return matches[0] if matches else None
 
 
 def assign_sale_rule(session: Session, order: Order, sale_date: date) -> ProfitAllocationRule | None:
-    """售出时固定规则；无匹配规则也允许售出。"""
+    """售出流水入账后绑定规则；后续收支改变盈亏方向时，读取按当前利润重新匹配。"""
     lock_rules(session, shared=True)
-    rule = _match_date(list_rules(session), sale_date)
+    rule = rules_for_orders(session, [order], sale_dates={order.id: sale_date}).get(order.id)
     order.profit_rule_id = rule.id if rule else None
     return rule
 
 
 def rules_for_orders(
     session: Session, orders: Iterable[Order], *, sale_dates: dict[int, date] | None = None,
+    profits: dict[int, Decimal] | None = None,
 ) -> dict[int, ProfitAllocationRule]:
-    orders = list(orders)
-    if not orders:
+    bound = {order.id: order.profit_rule_id for order in orders}
+    if not bound:
         return {}
     rules = list_rules(session)
     by_id = {rule.id: rule for rule in rules}
     if sale_dates is None:
-        sale_dates = order_sale_dates(session, (order.id for order in orders))
+        sale_dates = order_sale_dates(session, bound)
+    dates = rule_dates(session, sale_dates, profits)
+    locks = dict(session.execute(select(PayrollOrderLock.order_id, PayrollOrderLock.snapshot)
+                                 .where(PayrollOrderLock.order_id.in_(bound))).all())
     result = {}
-    for order in orders:
-        if order.profit_rule_id is not None:
-            rule = by_id.get(order.profit_rule_id)
+    for oid, stored_id in bound.items():
+        snapshot = locks.get(oid)
+        # 已结算订单和缺售出事件的历史记录沿用原绑定；其他订单不能被旧出库绑定覆盖。
+        if stored_id is not None and (snapshot or oid not in sale_dates):
+            rule = by_id.get(stored_id)
             if rule is None:
                 raise Validation("订单关联的分润规则不存在")
         else:
-            day = sale_dates.get(order.id)
+            day = dates.get(oid)
             rule = _match_date(rules, day) if day is not None else None
-        if rule is not None:
-            result[order.id] = rule
-    _apply_payroll_rates(session, result)
+        if rule is None:
+            continue
+        if snapshot and rule.rule_type == "profit_allocation_rule_02" and snapshot.get("company_rate") is not None:
+            rate = Decimal(snapshot["company_rate"])
+            rule = ProfitAllocationRule(
+                id=rule.id, rule_type=rule.rule_type, starts_on=rule.starts_on, ends_on=rule.ends_on,
+                profit_rate=rate, loss_rate=rate,
+            )
+        result[oid] = rule
     return result
 
 
-def _apply_payroll_rates(session: Session, rules: dict[int, ProfitAllocationRule]) -> None:
-    """仅替换锁定订单的读取结果，不能改写同一期其他订单共享的规则。"""
-    ids = [order_id for order_id, rule in rules.items() if rule.rule_type == "profit_allocation_rule_02"]
-    if not ids:
-        return
-    stmt = select(PayrollOrderLock.order_id, PayrollOrderLock.snapshot).where(PayrollOrderLock.order_id.in_(ids))
-    for order_id, snapshot in session.execute(stmt):
-        if snapshot.get("company_rate") is None:
-            continue
-        rate = Decimal(snapshot["company_rate"])
-        rule = rules[order_id]
-        rules[order_id] = ProfitAllocationRule(
-            id=rule.id, rule_type=rule.rule_type, starts_on=rule.starts_on, ends_on=rule.ends_on,
-            profit_rate=rate, loss_rate=rate,
-        )
+def order_rule_context(session: Session, order: Order) -> tuple[date | None, Decimal, ProfitAllocationRule | None]:
+    """分润表单读取和保存共用同一利润及规则口径，保留出库日用于展示。"""
+    sales = order_sale_dates(session, [order.id])
+    profit = order_profit_of(session, order)
+    rules = rules_for_orders(session, [order], sale_dates=sales, profits={order.id: profit})
+    return sales.get(order.id), profit, rules.get(order.id)

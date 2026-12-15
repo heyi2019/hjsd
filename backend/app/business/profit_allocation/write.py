@@ -20,7 +20,6 @@ from app.domain.payroll import PayrollOrderLock
 from app.business.profit_allocation.schemas import ProfitAllocationItem
 
 from app.shared.order_access import get_order
-from app.shared.order_sale import order_sale_dates
 from app.shared.profit_allocation import order_allocation_block_reason
 from .candidates import allocation_override_flags, resolve_action_actor_ids
 from .action import set_action_allocations
@@ -29,7 +28,7 @@ from .listing import collect_allocations
 from .notifications import notify_profit_recipients
 from .person import set_person_allocations
 from .remainder import complete_allocations
-from .rules import assign_sale_rule, rules_for_orders
+from .rules import lock_rules, order_rule_context
 from .terms import (
     company_rate_for_order,
     order_profit_of,
@@ -85,16 +84,13 @@ def set_allocations(
     block_reason = order_allocation_block_reason(session, order)
     if block_reason:
         raise Validation(block_reason, details={"order_id": order_id})
-    sale_date = order_sale_dates(session, [order.id]).get(order.id)
     previous_rule_id = order.profit_rule_id
-    if order.profit_rule_id is None and sale_date is not None:
-        rule = assign_sale_rule(session, order, sale_date)
-    else:
-        rule = rules_for_orders(session, [order], sale_dates={order.id: sale_date} if sale_date is not None else {}).get(order.id)
+    lock_rules(session, shared=True)
+    _, order_profit, rule = order_rule_context(session, order)
     if rule is None:
-        raise Validation("售出日期尚未配置分润规则，请先设置有效期")
+        basis = "入库日期" if order_profit < 0 else "出库日期"
+        raise Validation(f"{basis}未匹配分润规则，请检查日期和规则有效期")
     rule_one = rule.rule_type == "profit_allocation_rule_01"
-    order_profit = order_profit_of(session, order)
     configured_rate = company_rate_for_order(order_profit, rule=rule, allocations=[])
 
     def snapshot(rows: Sequence[dict[str, Any]]) -> tuple:
@@ -140,6 +136,7 @@ def set_allocations(
     if checked_extra:
         order.form_extra = {**(order.form_extra or {}), **checked_extra}
     try:
+        order.profit_rule_id = rule.id
         if typed and len(typed) != len(normalized_items):
             raise Validation("按动作分润与按人分润不能混用，请统一为其中一种")
         company_override = None

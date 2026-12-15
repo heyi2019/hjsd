@@ -39,14 +39,14 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
     order_ids = [item.id for item in orders]
     outbound_times = dict(db.execute(select(Order.id, outbound_time_expression())
         .outerjoin(Account, Account.id == Order.account_id).where(Order.id.in_(order_ids))).all()) if order_ids else {}
-    profit_rules = rules_for_orders(db, orders)
     amount_summaries, events_by_order = order_amount_summaries(db, orders)
+    profits = {key: summary.profit_base for key, summary in amount_summaries.items()}
+    profit_rules = rules_for_orders(db, orders, profits=profits)
     consignment_ids = [item.id for item in orders if item.order_type == "DG"]
     recognition_dates = dict(db.execute(
         select(Order.id, recognized_profit_date_expression()).where(Order.id.in_(consignment_ids))
     ).all()) if consignment_ids else {}
-    confirmed = confirmed_allocation_ids(db, orders, rules=profit_rules,
-                                        profits={key: summary.profit_base for key, summary in amount_summaries.items()})
+    confirmed = confirmed_allocation_ids(db, orders, rules=profit_rules, profits=profits)
     profit_start = read_reminder_config(db)["profit_start_date"]
     account_ids = [item.account_id for item in orders if item.account_id is not None]
     accounts_by_id = (
@@ -187,7 +187,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             "business_type": classification.get("business_type"),
             "value_added_service": classification.get("value_added_service"),
             "trade_date": order.trade_date,
-            "profit_rule_id": order.profit_rule_id,
+            "profit_rule_id": profit_rules[order.id].id if order.id in profit_rules else None,
             "profit_rule": profit_rules[order.id].rule_type if order.id in profit_rules else None,
             "account_id": order.account_id,
             "status": order.status,

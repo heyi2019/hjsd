@@ -180,9 +180,6 @@ def post_event(
     session.add(event)
     session.flush()
 
-    if event_type == EventType.SELL.value:
-        assign_sale_rule(session, order, occurred_on)
-
     flow = None if historical_cashflows_supplied else post_event_cashflow(session, event, funding)
     apply_event_state(
         session, order, event, offset=offset, cancel_fully_consumed=funding.cancel_fully_consumed,
@@ -190,6 +187,10 @@ def post_event(
         historical_import=historical_import, actor=actor,
     )
     session.flush()
+
+    if event_type == EventType.SELL.value:
+        assign_sale_rule(session, order, occurred_on)
+        session.flush()
 
     # 每次售出完成后提醒本次 SELL 执行人检查分润。
     if event_type == EventType.SELL.value and not installment_sale and not historical_import:

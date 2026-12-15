@@ -72,9 +72,6 @@ def shift_accounting_dates(
             event.form_extra = _shift_extra_times(event.form_extra, keys, shift)
         event.updated_by = actor
     latest_sale = latest_sale_event(order.order_type, (event for event in events if event.is_posted))
-    if latest_sale:
-        from app.business.profit_allocation.rules import assign_sale_rule
-        assign_sale_rule(session, order, latest_sale.occurred_on)
     for flow in flows:
         flow.occurred_on = flow.occurred_on + shift
         flow.updated_by = actor
@@ -134,6 +131,11 @@ def shift_accounting_dates(
             else:
                 account.inventory_entry_at = business_timestamp(new_trade_date, order.created_at)
             account.updated_by = actor
+
+    if latest_sale:
+        from app.business.profit_allocation.rules import assign_sale_rule
+        session.flush()
+        assign_sale_rule(session, order, latest_sale.occurred_on)
 
     return {
         "shifted_days": delta,

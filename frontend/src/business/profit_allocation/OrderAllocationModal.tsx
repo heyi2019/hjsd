@@ -166,6 +166,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     });
   };
 
+  const ruleDateLabel = allocationIsLoss ? "入库日期" : "出库日期";
   return (
     <>
     <BusinessRegistrationModal
@@ -204,9 +205,9 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
         className="ui-form-spaced"
         type={allocationIsLoss || needsAdjustment ? "warning" : "info"}
         showIcon
-        description={allocationBlockReason ?? (needsAdjustment ? "待调整：订单利润变化，原人员份额超出可分配范围，请重新配置分润。" : !ruleConfigured ? "该订单售出日期未配置分润规则，请先在设置中配置有效期。" : companyRateEditable
+        description={allocationBlockReason ?? (needsAdjustment ? "待调整：订单利润变化，原人员份额超出可分配范围，请重新配置分润。" : !ruleConfigured ? `该订单${ruleDateLabel}未匹配分润规则，请检查${ruleDateLabel}和规则有效期。` : companyRateEditable
           ? (!companyRateConfigured ? "公司比例未配置，请填写；未分配的份额自动分给最后配置的人员。" : "公司比例按本单填写，未分配的份额自动分给最后配置的人员。")
-          : "公司比例按设置执行，未分配的份额自动分给最后一位已选分润人员。")}
+          : `公司比例按${ruleDateLabel}匹配，未分配的份额自动分给最后一位已选分润人员。`)}
         message={(
           <span className="allocation-profit-summary">
             <span>{companyRateEditable || !ruleConfigured ? "订单利润：" : "可分配利润："}<MoneyText value={companyRateEditable || !ruleConfigured ? allocationOrderProfit : allocationProfit} tone="auto" strong />

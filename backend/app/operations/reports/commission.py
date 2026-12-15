@@ -72,7 +72,7 @@ def _commission_rows_and_bases(
         allocations_by_order[order.id].append(allocation)
     orders = {order.id: order for _, order in rows}
     sale_dates = order_sale_dates(session, orders)
-    rules = rules_for_orders(session, orders.values(), sale_dates=sale_dates)
+    rules = rules_for_orders(session, orders.values(), sale_dates=sale_dates, profits=per_order_profit)
     projected_rows = []
     base_by_allocation = {}
     pending_order_ids: set[int] = set()

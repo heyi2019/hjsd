@@ -115,7 +115,11 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     apply_event_edits(db, event_changes, user.username)
     if system_offsale_change is not None:
         apply_system_offsale_time_change(db, order, system_offsale_change, user.username)
-    if any(change.event.event_type == "SELL" and change.item.occurred_at is not None for change in event_changes):
+    apply_operation_event_creates(db, order_id, payload.new_events, user.username, user)
+    if payload.cashflows:
+        db.flush()
+    apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows)
+    if event_changes or payload.cashflows:
         from app.business.profit_allocation.rules import assign_sale_rule
         from app.shared.order_sale import order_sale_dates
 
@@ -123,10 +127,6 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
         sale_date = order_sale_dates(db, [order.id]).get(order.id)
         if sale_date is not None:
             assign_sale_rule(db, order, sale_date)
-    apply_operation_event_creates(db, order_id, payload.new_events, user.username, user)
-    if payload.cashflows:
-        db.flush()
-    apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows)
     apply_party_edits(db, account.id, order, payload.parties, user)
 
     account.cost_amount = Decimal(str(account.cost_amount)) + cost_delta

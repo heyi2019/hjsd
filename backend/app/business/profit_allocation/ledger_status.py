@@ -37,7 +37,7 @@ def confirmed_allocation_ids(
     if profits is None:
         profits = order_cashflow_profit_by_order(db, order_ids=by_order)
     if rules is None:
-        rules = rules_for_orders(db, [order for order in orders if order.id in by_order])
+        rules = rules_for_orders(db, [order for order in orders if order.id in by_order], profits=profits)
     confirmed = set()
     for order_id, rows in by_order.items():
         profit = profits.get(order_id, Decimal(0))

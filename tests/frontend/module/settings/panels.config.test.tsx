@@ -471,9 +471,9 @@ describe("CompanyProfitSettingsPanel", () => {
     expect(screen.getByText("留空则不限开始日期")).toBeVisible();
     expect(screen.getByText("留空则长期有效")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "开始日期说明" }));
-    expect(await screen.findByText("从当天售出的订单开始适用。留空时，更早售出的订单也适用。")).toBeVisible();
+    expect(await screen.findByText("从当天起生效，留空则不设起点。亏损看入库日期，盈利或持平看出库日期。")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "结束日期说明" }));
-    expect(await screen.findByText("当天售出的订单仍适用。留空时，之后售出的订单也适用。")).toBeVisible();
+    expect(await screen.findByText("截至当天仍有效，留空则不设终点。亏损看入库日期，盈利或持平看出库日期。")).toBeVisible();
     expect(profitAllocationApi.updateRule).not.toHaveBeenCalled();
     expect(profit).toHaveValue("40.00");
     expect(loss).toHaveValue("50.00");

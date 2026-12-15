@@ -51,7 +51,7 @@ def period_commissions(session: Session, period: str) -> dict:
     profits = order_cashflow_profit_by_order(session, order_ids=ids) if ids else {}
     sale_dates = order_sale_dates(session, ids)
     profit_start = read_reminder_config(session)["profit_start_date"]
-    rules = rules_for_orders(session, orders, sale_dates=sale_dates)
+    rules = rules_for_orders(session, orders, sale_dates=sale_dates, profits=profits)
     locked = {row.order_id: row for row in session.scalars(select(PayrollOrderLock).where(
         PayrollOrderLock.order_id.in_(ids)))} if ids else {}
     amounts = defaultdict(lambda: Decimal("0.00"))

@@ -14,7 +14,8 @@ from app.core.errors import Validation
 def test_import_mapping_rejects_collisions_and_unsafe_defaults():
     from app.business.orders.importing.preview.editing import read_edited_tables
 
-    for mapping in ('{"aliases":{"业务类型":"订单号"}}', '{"defaults":{"回收价":"100"}}',
+    for mapping in ('{"defaults":{"业务模式":"自营"}}', '{"aliases":{"业务模式":"外部类型"}}',
+                    '{"aliases":{"业务类型":"业务模式"}}', '{"aliases":{"业务类型":"订单号"}}', '{"defaults":{"回收价":"100"}}',
                     '{"aliases":{"业务类型":"外部类型"}}', '{"aliases":{"业务类型":"=SUM(1)"}}'):
         with pytest.raises(Validation):
             read_edited_tables("订单.csv", "业务类型,外部类型\n回收,提号".encode(), "", mapping)
@@ -144,7 +145,7 @@ def test_template_includes_key_fields_and_selected_details():
     assert workbook.sheetnames == ["主订单信息", "详情信息", "操作明细", "资金明细", "返点明细"]
     headers = [cell.value for cell in workbook["主订单信息"][1]
                if not str(cell.value).startswith("__import_options_")]
-    assert headers == ["参考示例（只读）", "业务模式", "业务类型", "游戏/产品类型", "游戏账号/产品",
+    assert headers == ["参考示例（只读）", "业务类型", "游戏/产品类型", "游戏账号/产品",
                        "入库时间", "入库操作人", "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润"]
     assert parse_order_import("模板.xlsx", content)["main"].rows == ()
     secondary_col = next(cell.column for cell in workbook["详情信息"][3] if cell.value == "有无二次")
@@ -209,7 +210,8 @@ def test_default_template_is_one_sheet_and_long_operator_dropdown_does_not_creat
 def test_template_places_inventory_and_business_columns():
     workbook = load_workbook(BytesIO(build_order_import_template(set())))
     headers = [cell.value for cell in workbook["主订单信息"][1]]
-    assert headers[1:3] == ["业务模式", "业务类型"]
+    assert headers[1:3] == ["业务类型", "游戏/产品类型"]
+    assert "业务模式" not in headers
     assert not {"库存编号", "订单号"}.intersection(headers)
     assert "库存状态" not in headers
 
@@ -250,7 +252,7 @@ def test_template_preview_assigns_order_and_inventory_numbers_and_reuses_them(se
     create_pool(seeded_db, name="导入资金账户", actor="pytest", is_default=True)
     seeded_db.commit()
     sections = ["details", "events", "cashflows", "rebates"]
-    mapping = '{"aliases":{"入库时间":"采购日期"},"defaults":{"业务模式":"自营"}}'
+    mapping = '{"aliases":{"入库时间":"采购日期"},"defaults":{}}'
     download = seeded_client.get("/api/order-imports/template.xlsx", params={"sections": sections, "mapping": mapping}, headers=headers)
     assert download.status_code == 200
     book = load_workbook(BytesIO(download.content))
@@ -258,8 +260,8 @@ def test_template_preview_assigns_order_and_inventory_numbers_and_reuses_them(se
     assert "采购日期" in [cell.value for cell in sheet[1]]
     for row, values in enumerate([{"业务类型": "回收", "回收价": 100,
                                    "售卖时间": "2026-10-03 14:00", "售卖操作人": "admin", "售出金额": 180},
-                                  {"业务模式": "分销", "业务类型": "提号", "提号价": 200},
-                                  {"业务模式": "分销", "业务类型": "代挂"}], 2):
+                                  {"业务类型": "提号", "提号价": 200},
+                                  {"业务类型": "代挂"}], 2):
         for cell in sheet[1]:
             value = {**values, "采购日期": "2026-10-01", "入库操作人": "admin"}.get(cell.value)
             if value is not None:
@@ -322,6 +324,8 @@ def test_template_preview_assigns_order_and_inventory_numbers_and_reuses_them(se
 
 
 @pytest.mark.parametrize(("content", "field"), [
+    ("业务模式,业务类型,入库操作人,回收价\n自营,回收,admin,100", "业务模式"),
+    ("业务模式,业务类型,入库操作人,回收价\n,回收,admin,100", "业务模式"),
     ("入库操作人,回收价\nadmin,100", "业务类型"),
     ("业务类型,入库操作人\n回收,admin", "回收价"),
     ("业务类型,入库操作人,提号价\n提号,admin,", "提号价"),
@@ -339,28 +343,28 @@ def test_template_protects_examples_and_filters_editable_order_columns():
     content = build_order_import_template(set(), games=["王者荣耀"], operators=["admin"])
     sheet = load_workbook(BytesIO(content)).active
     assert sheet.protection.sheet and not sheet.protection.autoFilter
-    assert sheet.freeze_panes == "B2" and sheet.auto_filter.ref == "B1:M5001"
-    assert sheet["A2"].value == "业务模式：自营"
-    assert sheet["A4"].value == "游戏/产品类型：王者荣耀"
+    assert sheet.freeze_panes == "B2" and sheet.auto_filter.ref == "B1:L5001"
+    assert sheet["A2"].value == "业务类型：回收"
+    assert sheet["A3"].value == "游戏/产品类型：王者荣耀"
     assert sheet["A2"].protection.locked and sheet["B1"].protection.locked
-    assert not sheet["B2"].protection.locked and not sheet.column_dimensions["M"].protection.locked
-    assert sheet["E2"].number_format == "@"
+    assert not sheet["B2"].protection.locked and not sheet.column_dimensions["L"].protection.locked
+    assert sheet["D2"].number_format == "@"
     rules = sheet.data_validations.dataValidation
-    assert {str(rule.sqref) for rule in rules} == {f"{col}2:{col}5001" for col in "BCDGK"}
-    assert {str(rule.sqref) for rule in rules if rule.allow_blank} == {"B2:B5001", "D2:D5001", "K2:K5001"}
+    assert {str(rule.sqref) for rule in rules} == {f"{col}2:{col}5001" for col in "BCFJ"}
+    assert {str(rule.sqref) for rule in rules if rule.allow_blank} == {"C2:C5001", "J2:J5001"}
     assert all(rule.type == "list" and rule.showErrorMessage and rule.errorStyle == "stop" for rule in rules)
     assert parse_order_import("模板.xlsx", content)["main"].rows == ()
 
 
 @pytest.mark.parametrize(("field", "value"), [
-    ("业务模式", "SELF"), ("业务类型", "HS"), ("游戏/产品类型", "未配置游戏"),
+    ("业务类型", "HS"), ("游戏/产品类型", "未配置游戏"),
     ("入库操作人", "admin、admin"), ("售卖操作人", "—"),
 ])
 def test_template_preview_checks_pasted_dropdown_values(seeded_client, headers, field, value):
     response = seeded_client.get("/api/order-imports/template.xlsx", headers=headers)
     book = load_workbook(BytesIO(response.content))
     sheet = book.active
-    values = {"业务模式": "自营", "业务类型": "回收", "入库操作人": "admin", "入库时间": "2026-10-01",
+    values = {"业务类型": "回收", "入库操作人": "admin", "入库时间": "2026-10-01",
               "回收价": 100, "售卖时间": "2026-10-03", "售出金额": 180, "售卖操作人": "admin", field: value}
     for cell in sheet[1]:
         if cell.value in values:

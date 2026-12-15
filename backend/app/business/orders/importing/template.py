@@ -25,7 +25,7 @@ def _write_main_sheet(workbook, games: Sequence[str], operators: Sequence[str]) 
     columns = [("reference", REFERENCE_HEADER, True), *[(key, label, True) for key, label in MAIN_FIELDS]]
     sheet = write_sheet(workbook, title="主订单信息", rows=[], columns=columns)
     operator = operators[0] if operators else "选择操作人"
-    examples = ("自营", "回收", games[0] if games else "选择游戏", "00123456",
+    examples = ("回收", games[0] if games else "选择游戏", "00123456",
                 "2026-10-01 10:00", operator, "100", "留空", "2026-10-03 14:00", operator, "180", "留空")
     sheet.column_dimensions["A"].width = 38
     for row, ((_, label), value) in enumerate(zip(MAIN_FIELDS, examples, strict=True), 2):

@@ -35,6 +35,8 @@ it("手机配置中心的导入模板设置默认收起，手动展开后可再�
     expect(details).not.toHaveAttribute("open");
     fireEvent.click(trigger);
     expect(details).toHaveAttribute("open");
+    expect(screen.queryByLabelText("业务模式来源列")).toBeNull();
+    expect(screen.queryByLabelText("游戏账号/产品默认值")).toBeNull();
     fireEvent.click(trigger);
     expect(details).not.toHaveAttribute("open");
   } finally { media.mockRestore(); }

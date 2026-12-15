@@ -28,12 +28,14 @@ def active_template_options(session: Session) -> tuple[Sequence[str], Sequence[s
 
 def main_choices(operators: Sequence[str], games: Sequence[str]) -> dict[str, Sequence[str]]:
     return {
-        "业务模式": ("自营", "分销"), "业务类型": tuple(ORDER_CODES),
+        "业务类型": tuple(ORDER_CODES),
         "入库操作人": operators, "售卖操作人": operators, "游戏/产品类型": games,
     }
 
 
 def validate_main_choices(session: Session, table: ImportTable) -> None:
+    if "业务模式" in table.headers:
+        raise Validation("请删除业务模式列或下载新版模板，系统将按业务类型自动匹配", details={"field": "业务模式"})
     choices = main_choices(*active_template_options(session))
     columns = [(table.headers.index(name), name, set(options))
                for name, options in choices.items() if name in table.headers]

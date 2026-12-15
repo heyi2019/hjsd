@@ -3,8 +3,10 @@ import { Input, Typography } from "antd";
 import { NamedTemplatePicker } from "../../shared/forms/NamedTemplatePicker";
 import type { OrderImportPreset } from "./useOrderImport";
 
-const labels = ["业务模式", "业务类型", "游戏/产品类型", "游戏账号/产品", "入库时间", "入库操作人",
+const labels = ["业务类型", "游戏/产品类型", "游戏账号/产品", "入库时间", "入库操作人",
   "回收价", "提号价", "售卖时间", "售卖操作人", "售出金额", "代挂利润"];
+
+const defaultFields = ["业务类型", "游戏/产品类型"];
 
 function validate(preset: OrderImportPreset) {
   if (!["ledger", "details"].includes(preset.mode) || !["skip", "update", "inventory"].includes(preset.existing)
@@ -12,9 +14,9 @@ function validate(preset: OrderImportPreset) {
     return "模板范围无效";
   const { aliases, defaults } = preset.mapping;
   if (Object.keys(aliases).some(key => !labels.includes(key)) ||
-      Object.keys(defaults).some(key => !labels.slice(0, 3).includes(key))) return "导入模板含不支持的字段";
+      Object.keys(defaults).some(key => !defaultFields.includes(key))) return "导入模板含不支持的字段";
   const sources = Object.values(aliases);
-  if (new Set(sources).size !== sources.length || sources.some(name => labels.includes(name) || ["订单号", "库存编号", "行类型", "参考示例（只读）"].includes(name)))
+  if (new Set(sources).size !== sources.length || sources.some(name => labels.includes(name) || ["业务模式", "订单号", "库存编号", "行类型", "参考示例（只读）"].includes(name)))
     return "映射列名重复或与标准列冲突";
   if ([...sources, ...Object.values(defaults)].some(value => typeof value !== "string" || !value
     || value.trim() !== value || Array.from(value).length > 64 || /^(?:[=+@-]|__)|[\p{C}\p{Zl}\p{Zp}]|[^\S ]/u.test(value)))
@@ -37,12 +39,12 @@ export function OrderImportTemplate({ preset, apply, disabled, expanded }: {
   );
   return <H5Disclosure desktopOpen={expanded} summary="导入模板设置">
     <div className="ui-stack">
-      <Typography.Text type="secondary">保存当前导入范围、已有订单处理方式及主表映射。仅新订单支持映射，默认值只填空白，修改后须重新预检。</Typography.Text>
+      <Typography.Text type="secondary">业务模式自动匹配，回收为自营，提号和代挂为分销。仅新订单支持映射，默认值只填空白，修改后须重新预检。</Typography.Text>
       <NamedTemplatePicker kind="导入" value={preset} apply={apply} disabled={disabled} validate={validate} />
       {preset.existing !== "inventory" && <div className="order-import-mapping">
         <strong>系统字段</strong><strong>来源列名</strong><strong>默认值</strong>
-        {labels.map((label, index) => <div className="order-import-mapping-row" key={label}>
-          <span>{label}</span>{field(label, "aliases")}{index < 3 ? field(label, "defaults") : <span>—</span>}
+        {labels.map(label => <div className="order-import-mapping-row" key={label}>
+          <span>{label}</span>{field(label, "aliases")}{defaultFields.includes(label) ? field(label, "defaults") : <span>—</span>}
         </div>)}
       </div>}
     </div>

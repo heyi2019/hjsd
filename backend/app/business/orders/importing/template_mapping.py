@@ -9,7 +9,7 @@ from app.core.errors import Validation
 from .parser import MAX_COLUMNS, REFERENCE_HEADER, ImportTable
 
 MAIN_FIELDS = (
-    ("business_mode", "业务模式"), ("inventory_type", "业务类型"),
+    ("inventory_type", "业务类型"),
     ("account_game_type", "游戏/产品类型"), ("account_game_account", "游戏账号/产品"),
     ("inventory_entry_at", "入库时间"), ("inventory_operator", "入库操作人"),
     ("recovery_price", "回收价"), ("pickup_price", "提号价"),
@@ -29,7 +29,7 @@ def template_rules(raw: str) -> tuple[dict[str, str], dict[str, str]]:
         raise Validation("导入模板配置无效")
     aliases, defaults = rules.get("aliases", {}), rules.get("defaults", {})
     labels = {label for _, label in MAIN_FIELDS}
-    for mapping, allowed in ((aliases, labels), (defaults, {"业务模式", "业务类型", "游戏/产品类型"})):
+    for mapping, allowed in ((aliases, labels), (defaults, {"业务类型", "游戏/产品类型"})):
         if not isinstance(mapping, dict) or set(mapping) - allowed:
             raise Validation("导入模板含不支持的字段")
         for value in mapping.values():
@@ -37,7 +37,7 @@ def template_rules(raw: str) -> tuple[dict[str, str], dict[str, str]]:
                     or not value.isprintable() or value.startswith(("=", "+", "-", "@", "__"))):
                 raise Validation("模板列名或默认值无效")
     if len(set(aliases.values())) != len(aliases) or any(
-        label in labels | {REFERENCE_HEADER, "订单号", "库存编号", "行类型"} for label in aliases.values()
+        label in labels | {REFERENCE_HEADER, "业务模式", "订单号", "库存编号", "行类型"} for label in aliases.values()
     ):
         raise Validation("导入列名重复或与系统列冲突")
     return aliases, defaults

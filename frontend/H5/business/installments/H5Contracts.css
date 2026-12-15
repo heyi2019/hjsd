@@ -96,7 +96,7 @@
 }
 
 .h5-contract-drawer .h5-contract-schedule .ant-table-tbody > tr > td.ant-table-cell {
-  padding-inline: var(--space-2) !important;
+  padding-inline: var(--space-2) 0 !important;
 }
 
 .h5-contract-drawer .h5-contract-schedule .h5-record > .h5-record__fields:first-child:has(.h5-record__actions) {
@@ -118,17 +118,11 @@
 }
 .h5-contract-drawer .h5-contract-schedule .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child { display: contents; }
 .h5-contract-drawer .h5-contract-schedule .h5-record:has(.h5-record__toggle) > .h5-record__fields:not(:first-child) { grid-area: 4 / 1 / 5 / -1; }
-.h5-contract-drawer .h5-contract-schedule .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child > [data-field-key="period_no"] { grid-area: 1 / 1 / 2 / 5; }
+.h5-contract-drawer .h5-contract-schedule .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child > [data-field-key="period_no"] { grid-area: 1 / 1 / 2 / 4; }
 .h5-contract-drawer .h5-contract-schedule .h5-record__toggle {
   position: static;
-  grid-area: 2 / 4 / 4 / 5;
+  grid-area: 1 / 4 / 4 / 5;
   align-self: center;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  width: 36px;
-  height: 36px;
-  font-size: 0;
 }
 .h5-contract-drawer .h5-contract-schedule .h5-record__actions {
   display: flex;

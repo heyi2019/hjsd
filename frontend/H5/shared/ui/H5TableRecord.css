@@ -73,8 +73,8 @@
     box-shadow: none;
     border-radius: var(--radius-2xs);
     /* 覆盖全站主按钮渐变，禁用和加载状态优先。 */
-    background: color-mix(in srgb, var(--color-text-secondary) 8%, transparent) !important;
-    color: var(--color-text-secondary) !important;
+    background: var(--row-action-muted-bg, color-mix(in srgb, var(--color-text-secondary) 8%, transparent)) !important;
+    color: var(--row-action-muted-text, var(--color-text-secondary)) !important;
     &:not(:disabled, .ant-btn-disabled, .ant-btn-loading) {
       --row-action-color: var(--color-primary);
       --row-action-text: var(--color-primary-text);
@@ -82,7 +82,7 @@
         --row-action-color: var(--color-error);
         --row-action-text: var(--color-error);
       }
-      background: color-mix(in srgb, var(--row-action-color) 13%, var(--color-antd-bg-container)) !important;
+      background: color-mix(in srgb, var(--row-action-color) var(--row-action-tint, 13%), var(--color-antd-bg-container)) !important;
       color: var(--row-action-text) !important;
     }
   }
@@ -106,6 +106,8 @@
 .h5-record__fields .ant-space { max-width: 100%; flex-wrap: wrap; }
 .h5-record__fields .ant-space-item { min-width: 0; max-width: 100%; }
 .h5-record__toggle {
+  display: inline-grid;
+  place-items: center;
   position: absolute;
   inset: 0 0 auto auto;
   width: 36px;
@@ -151,8 +153,8 @@
 .h5-record__controls > .h5-record__fields { display: block; min-width: 0; }
 .h5-record.h5-record--secondary-actions .h5-record__controls > .h5-record__toggle {
   position: static;
-  flex: 0 0 36px;
-  width: 36px;
+  flex: 0 0 var(--h5-toggle-width, 36px);
+  width: var(--h5-toggle-width, 36px);
   height: 36px;
 }
 
@@ -181,16 +183,16 @@
 .h5-record__toggle::after {
   content: "";
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
 }
 
 .h5-row-expand[aria-expanded="true"]::after,
 .h5-record__toggle[aria-expanded="true"]::after {
-  transform: rotate(225deg);
+  transform: translateY(2px) rotate(225deg);
 }
 .h5-record__toggle[aria-expanded="true"], .h5-row-expand[aria-expanded="true"] {
   color: var(--color-primary);

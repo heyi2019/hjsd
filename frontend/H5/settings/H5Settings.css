@@ -326,6 +326,7 @@
 
 .h5-settings :is(.master-data-records, .settings-summary-records) .ant-table-tbody > tr > td.ant-table-cell {
   padding: var(--space-1) !important;
+  &:has(.h5-record__toggle) { padding-inline-end: 0 !important; }
 }
 
 .h5-settings :is(.master-data-records, .settings-summary-records) .h5-record {
@@ -372,24 +373,8 @@
   inset: 0 0 auto;
   width: 100%;
   height: 48px;
-  text-align: end;
-  font-size: 0;
-}
-
-.h5-settings :is(.master-data-records, .settings-summary-records) .h5-record__toggle::after {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-inline-end: 4px;
-  border: solid var(--color-text-secondary);
-  border-width: 1.5px 1.5px 0 0;
-  transform: rotate(45deg);
-}
-
-.h5-settings :is(.master-data-records, .settings-summary-records) .h5-record__toggle[aria-expanded="true"]::after {
-  border-color: var(--color-primary);
-  transform: rotate(135deg);
+  justify-items: end;
+  padding-inline-end: 14px;
 }
 
 .h5-settings :is(.master-data-records, .settings-summary-records) .h5-record__toggle + dl {
@@ -426,7 +411,8 @@
   inset: 0 0 auto auto;
   width: 36px;
   height: 52px;
-  text-align: center;
+  justify-items: center;
+  padding-inline-end: 0;
 }
 
 .h5-settings .order-form-fields-panel .h5-record--secondary-actions > .h5-record__fields:first-child {

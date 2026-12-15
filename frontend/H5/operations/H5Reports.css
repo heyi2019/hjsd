@@ -166,13 +166,16 @@
   line-height: 1.2;
 }
 .h5-reports :is(.daily-records, .monthly-records) .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
-  padding: var(--space-2) var(--space-1) !important;
+  padding: var(--space-1) 0 !important;
 }
 .h5-reports :is(.daily-records, .monthly-records) .h5-record {
   position: relative;
 }
 .h5-reports :is(.daily-records, .monthly-records) .h5-record__fields {
-  gap: var(--space-1) var(--space-2);
+  gap: 2px var(--space-1);
+}
+.h5-reports .daily-records .h5-record > .h5-record__fields:first-child {
+  grid-template-columns: 36% minmax(0, 1fr);
 }
 .h5-reports :is(.daily-records, .monthly-records) .h5-record__fields > div {
   display: flex;
@@ -193,23 +196,21 @@
   clip-path: inset(50%);
 }
 .h5-reports .daily-records [data-field-key="date"] button {
-  min-height: 40px;
+  min-height: 36px;
   height: auto;
   padding: 0;
   font-size: var(--fs-14);
   font-weight: 650;
 }
-.h5-reports :is(.daily-records, .monthly-records) .h5-record__toggle {
+.h5-reports :is(.daily-records, .monthly-records, .order-profit-records) .h5-record__toggle {
   position: static;
   grid-area: 1 / 2;
   align-self: center;
-  width: 36px;
   height: 40px;
-  min-height: 0;
-  font-size: 0;
 }
 .h5-reports :is(.daily-records, .monthly-records) .h5-record:has(.h5-record__toggle) {
   grid-template-columns: minmax(0, 1fr) 36px;
+  column-gap: 0;
   align-items: center;
 }
 .h5-reports :is(.daily-records, .monthly-records) .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child {
@@ -270,7 +271,8 @@
 }
 
 .h5-reports .order-profit-records .h5-record:has(.h5-record__toggle) {
-  grid-template-columns: minmax(0, 1fr) 32px;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  column-gap: 0;
   align-items: center;
 }
 .h5-reports .order-profit-records .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child { grid-area: 1 / 1; }
@@ -309,15 +311,6 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-
-.h5-reports .order-profit-records .h5-record__toggle {
-  position: static;
-  grid-area: 1 / 2;
-  align-self: center;
-  width: 32px;
-  height: 48px;
-  font-size: 0;
 }
 
 @media (max-width: 360px) {

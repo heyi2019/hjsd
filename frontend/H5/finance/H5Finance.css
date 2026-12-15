@@ -74,7 +74,18 @@
 
   /* 资金记录的摘要和展开区域 */
   & .ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell {
-    padding: var(--space-1-half) var(--space-1) !important;
+    padding: var(--space-half) var(--space-1) !important;
+    &:has(.h5-record--secondary-actions .h5-record__toggle) { padding-inline-end: 0 !important; }
+  }
+
+  /* 首尾有状态或操作的列表借用卡片内边距，按钮与金额仍在卡片内。 */
+  & :is(.finance-overview-records, .finance-deposit-records, .payroll-panel > .ui-datatable--records) {
+    width: calc(100% + 2 * var(--space-2));
+    max-width: none;
+    margin-inline: calc(-1 * var(--space-2));
+  }
+  & .payroll-panel .ui-datatable--records .ant-table-row > td.ant-table-cell {
+    padding-inline: 0 !important;
   }
 
   & .h5-record {
@@ -86,7 +97,7 @@
       align-content: center;
       align-items: baseline;
       min-height: 48px;
-      gap: var(--space-1) var(--space-1);
+      gap: var(--space-half) var(--space-1);
 
       & > div {
         display: flex;
@@ -97,7 +108,8 @@
         line-height: 1.5;
       }
 
-      & > div dt { font: inherit; }
+      & > div dt { font: var(--font-caption-2); }
+      & > [data-field-key="status"] .ant-tag { margin-inline-end: 0; }
 
       & > div:first-child dd {
         font: var(--font-body-m);
@@ -167,12 +179,11 @@
   & .finance-overview-records .h5-record__fields dt { font: var(--font-caption-2) !important; }
   & .finance-overview-records .h5-record__fields dd,
   & .finance-overview-records .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
-  & .finance-overview-records .h5-record > .h5-record__fields:first-child > div { column-gap: 2px; }
   & .finance-overview-records .h5-record > .h5-record__fields:first-child {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   & .finance-overview-records .h5-record__fields [data-field-key="pool_code"] {
-    grid-area: 1 / 1 / 2 / 3;
+    grid-area: 1 / 1;
   }
   & .finance-overview-records .h5-record > .h5-record__fields:first-child > [data-field-key="pool_code"] dd {
     font-size: var(--fs-subheadline);
@@ -183,7 +194,7 @@
   & .finance-overview-records .h5-record__fields [data-field-key="income"] { grid-area: 3 / 1; }
   & .finance-overview-records .h5-record__fields [data-field-key="expense"] { grid-area: 3 / 2; }
   & .finance-overview-records .h5-record__fields [data-field-key="status"] {
-    grid-area: 1 / 3 / 4 / 4;
+    grid-area: 1 / 2;
     align-self: center;
     justify-content: flex-end;
   }
@@ -193,19 +204,39 @@
     align-items: start;
   }
 
+  & .h5-record__controls {
+    gap: 0;
+    & .ant-space-item { display: flex; }
+  }
   & .h5-record__controls .ant-btn {
     min-width: 48px;
   }
 
   /* 操作沿用右侧纵排，摘要给较长的账簿名留出空间。 */
+  & .finance-deposit-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+    padding-block: 5px !important;
+  }
   & .finance-deposit-records .h5-record {
+    --h5-toggle-width: 28px;
+    --row-action-tint: 6%;
+    --row-action-muted-bg: transparent;
+    --row-action-muted-text: var(--color-text-tertiary);
+
+    & .h5-record__toggle[aria-expanded="false"] {
+      color: color-mix(in srgb, var(--color-text-tertiary) 75%, var(--color-primary));
+    }
     & > .h5-record__fields:first-child {
       grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
       @media (max-width: 360px) {
-        grid-template-columns: minmax(0, 1fr) auto;
-        & > :is([data-field-key="counterparty"], [data-field-key="customer"]) { grid-column: 1 / -1; }
+        grid-template-columns: minmax(0, 1fr) 64px;
       }
       & > div:first-child dd { font-size: var(--fs-subheadline); }
+      & > [data-field-key="status"] .ant-tag {
+        border-color: transparent !important;
+        box-shadow: none !important;
+      }
+      /* 对齐标签内的文字，包含标签的内边距和边框。 */
+      & > [data-field-key="customer"] { padding-inline-start: var(--space-2); }
       & > [data-field-key="remaining"] { grid-column: 1 / -1; }
     }
   }
@@ -240,12 +271,15 @@
   & .payroll-panel .payroll-panel__title { font: var(--font-card-title); }
 
   /* 工资摘要分为员工与状态、应付与待发两列，操作与两行文字对齐。 */
-  & .payroll-panel .ui-datatable--records .ant-table-row > td.ant-table-cell {
-    padding-block: var(--space-half) !important;
-  }
   & .payroll-panel .h5-record > dl:first-child {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
-    row-gap: var(--space-half);
+    grid-template-columns: minmax(5em, 1fr) minmax(0, 1.8fr);
+    font-size: var(--fs-caption-2);
+    min-height: 0;
+    row-gap: 0;
+    & > [data-field-key="user_name"] dd {
+      font-size: var(--fs-subheadline);
+      line-height: 1.4;
+    }
     & > [data-field-key="user_name"] dt {
       position: absolute;
       clip-path: inset(50%);
@@ -257,8 +291,10 @@
     }
     & > :is([data-field-key="payable"], [data-field-key="remaining"]) {
       grid-column: 2;
-      justify-content: space-between;
-      & dt { font-size: var(--fs-caption-2); }
+      & dt {
+        width: 4em;
+        text-align: end;
+      }
     }
   }
   & .payroll-panel .payroll-toolbar {
@@ -428,20 +464,26 @@
   }
 
   & .h5-record.h5-record--secondary-actions > dl:first-child:has([data-field-key="reconciled_on"]) {
-    grid-template-columns: minmax(0, .55fr) minmax(0, 1.45fr) 64px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 64px;
     grid-template-rows: auto minmax(var(--ui-control-height), auto);
     align-content: space-between;
-    min-height: 76px;
+    min-height: 74px;
     & > [data-field-key="pool"] { grid-area: 1 / 1 / 2 / 3; padding-inline-end: 0; }
     & > [data-field-key="status"] { position: static; grid-area: 1 / 3; justify-content: center; white-space: nowrap; }
     & > [data-field-key="difference"] { grid-area: 2 / 1; }
     & > [data-field-key="reconciled_on"] { grid-area: 2 / 2; }
+    @media (max-width: 380px) {
+      & > [data-field-key="difference"] { grid-area: 2 / 1 / 3 / 3; }
+      & > [data-field-key="reconciled_on"] { grid-area: 3 / 1 / 4 / 3; }
+      grid-template-rows: auto auto auto;
+    }
     & > div dt { font: var(--font-caption-2); }
     & dd, & > div:first-child dd { font-size: var(--fs-14); }
   }
 
   & .h5-record.h5-record--secondary-actions:has(> dl:first-child [data-field-key="reconciled_on"]) {
-    grid-template-columns: minmax(0, 1fr) 64px 36px;
+    --h5-toggle-width: 28px;
+    grid-template-columns: minmax(0, 1fr) 64px var(--h5-toggle-width);
     column-gap: var(--space-1);
     & > .h5-record__fields:first-child { grid-area: 1 / 1 / 2 / 3; }
     & > .h5-record__controls { display: contents; }

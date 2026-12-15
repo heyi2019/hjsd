@@ -71,7 +71,11 @@
   .h5-business .ui-list-card--h5 .ui-stat-row > .ui-stat { padding: var(--space-1); }
 }
 
-/* 三个台账的摘要各自排布，点击区域和视觉反馈保持一致。 */
+/* 三个台账共用间距和点击反馈，长账号、客户和金额按内容增高。 */
+.h5-business :is(.inventory-h5-row, .orders-h5-row, .contract-h5-row) {
+  --ledger-row-gap: var(--space-half);
+  padding-block: var(--space-1);
+}
 .h5-business :is(.inventory-h5-row__main, .orders-h5-row__main, .contract-h5-row__open) {
   border-radius: var(--radius-xs);
   &:enabled:active { background: var(--h5-accent-soft); }
@@ -166,7 +170,7 @@
     gap: var(--space-2);
     width: 100%;
     min-height: var(--sz-48);
-    padding: var(--space-3) 0;
+    padding-inline: 0;
     border: 0;
     border-bottom: var(--border-w) solid var(--h5-line);
     background: transparent;
@@ -187,7 +191,7 @@
   }
   .contract-h5-summary { position: relative; min-width: 0; flex: 1; pointer-events: none; }
   .contract-h5-summary a { pointer-events: auto; }
-  .contract-h5-summary dl { align-items: baseline; gap: var(--space-1-half); }
+  .contract-h5-summary dl { align-items: baseline; gap: var(--ledger-row-gap) var(--space-1); }
   .contract-h5-summary :is([data-field-key="status"], [data-field-key="remaining"]) { grid-column: 2; text-align: end; }
   .contract-h5-summary [data-field-key="party"] { grid-column: 1; }
   .contract-h5-summary dt { position: absolute; clip-path: inset(50%); }

@@ -9,16 +9,16 @@
 
 .inventory-h5-row {
   width: 100%;
-  padding: var(--space-3) 0;
+  padding-inline: 0;
   border-bottom: var(--border-w) solid var(--h5-line);
 }
 
 .inventory-h5-row__main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 38%) auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(42%) auto;
   grid-template-areas: "identity age arrow" "ids cost arrow";
   align-items: baseline;
-  gap: var(--space-1-half) var(--space-2);
+  gap: var(--ledger-row-gap) var(--space-1);
   width: 100%;
   min-height: var(--sz-48);
   padding: 0;
@@ -30,7 +30,7 @@
   cursor: pointer;
 }
 
-.inventory-h5-row__customer { display: block; margin-top: var(--space-1-half); min-width: 0; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
+.inventory-h5-row__customer { display: block; margin-top: var(--ledger-row-gap); min-width: 0; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
 
 .inventory-h5-row__identity { grid-area: identity; font-weight: 600; }
 .inventory-h5-row__account {

@@ -11,12 +11,12 @@
 }
 .h5-party-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 45%) 20px;
-  gap: var(--space-1-half) var(--space-2);
+  grid-template-columns: minmax(0, 1fr) fit-content(56%) var(--space-4);
+  gap: var(--space-half) var(--space-1);
   align-items: center;
   text-align: left;
   width: 100%;
-  padding: var(--space-3) var(--space-1);
+  padding: var(--space-1);
   background: transparent;
   color: var(--color-text-primary);
   border: 0;

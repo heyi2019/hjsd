@@ -16,6 +16,13 @@ import { navItem } from "../support/api-stub";
  * 设置页保留固定的管理员入口断言，同时动态遍历实际渲染的页签。
  */
 
+const REPORT_TABS = {
+  "经营总览": ["经营概况", "每日经营", "经营损益"],
+  "业务分析": ["业务类型", "订单利润", "客户分析", "游戏分析", "渠道分析"],
+  "资金与库存": ["资金效率", "库存分析", "库龄分析", "风险分析"],
+  "人员业绩": ["人员排名", "业绩明细", "分润对账"],
+};
+
 const CENTERS: Array<{ nav: string; tabs?: string[]; dynamic?: boolean }> = [
   {
     nav: "业务中心",
@@ -31,14 +38,7 @@ const CENTERS: Array<{ nav: string; tabs?: string[]; dynamic?: boolean }> = [
   },
   {
     nav: "经营中心",
-    tabs: [
-      "经营损益",
-      "分润对账",
-      "订单利润",
-      "经营总览",
-      "每日经营",
-      "业务分析",
-    ],
+    tabs: Object.entries(REPORT_TABS).flatMap(([group, tabs]) => [group, ...tabs]),
   },
   {
     nav: "设置",
@@ -75,11 +75,12 @@ async function clickTab(page: Page, label: string) {
     const viewportWidth = page.viewportSize()?.width ?? 1280;
     const overflowed = !!box && box.x + box.width > viewportWidth - 80;
 
-    if (overflowed) {
+    const more = tab.locator("xpath=ancestor::*[@role='tablist'][1]").locator(".ant-tabs-nav-more");
+    if (overflowed && await more.isVisible()) {
       // 短超时：CI 负载下 click 偶发卡在 actionability 自动等待上，若不限定会
       // 把用例自带 195s 预算悄悄吃光（表现为「超时失败」）。限定 5s 让卡点快速
       // 失败，配合 config 的 retries 廉价重试，整轮不会被一个卡点拖沉。
-      await page.locator(".ant-tabs-nav-more").first().click({ timeout: 5000 });
+      await more.click({ timeout: 5000 });
       await page
         .locator(".ant-tabs-dropdown-menu-item", { hasText: label })
         .first()
@@ -202,7 +203,7 @@ for (const center of CENTERS) {
         await page.mouse.click(0, 0);
         if (dailyViewport) await page.setViewportSize(dailyViewport);
         await pane.getByRole("img", { name: "近30日出库利润趋势" }).hover();
-        await expect(pane.locator(".daily-trend__readout")).toContainText(/\d{4}-\d{2}-\d{2}：-?\d+\.\d{2} 元/);
+        await expect(pane.locator(".desktop-trend__tooltip")).toContainText(/\d{4}-\d{2}-\d{2}：-?\d+\.\d{2} 元/);
         await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "团队筛选" })).toBeVisible();
         for (const column of ["入库订单", "入库资金占用", "出库订单", "出库利润"]) {
           await expect(pane.getByRole("columnheader", { name: column })).toBeVisible();
@@ -263,7 +264,7 @@ test.describe("每日经营手机布局", () => {
     });
     await page.goto("/#/operations");
     await clickTab(page, "每日经营");
-    const daily = page.getByRole("tabpanel", { name: "每日明细" });
+    const daily = page.getByRole("tabpanel", { name: "每日经营", exact: true });
     const trend = daily.getByRole("img", { name: "近30日出库利润趋势" });
     await expect(trend).toBeVisible();
     const date = daily.getByRole("button", { name: day, exact: true });
@@ -307,7 +308,7 @@ test.describe("每日经营手机布局", () => {
     await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "dark"));
     await page.reload();
     await clickTab(page, "每日经营");
-    await page.getByRole("tab", { name: "分润排行榜" }).tap();
+    await daily.getByRole("button", { name: "分润排行", exact: true }).tap();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(ranking.getByRole("img", { name: "长姓名测试人员甲 分润 12345.67" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

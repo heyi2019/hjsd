@@ -106,8 +106,13 @@ test.describe("手机库存详情", () => {
     const summary = page.getByRole("button", { name: new RegExp(orderNo) });
     await expect(summary).toContainText(gameAccount);
     await expect(summary).toContainText(/KU_\d{5}/);
+    const firstSummary = page.getByRole("button").filter({ hasText: `${prefix}-8` });
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);
+      // 横屏保留两行统计卡，先滚到首条库存，再验证滚向目标记录及返回定位。
+      if (viewport.width > viewport.height) await firstSummary.scrollIntoViewIfNeeded();
+      await expect(firstSummary).toBeInViewport();
+      await firstSummary.tap({ trial: true });
       await expect(summary.getByText(/成本/)).toBeVisible();
       await expect(summary).toContainText("0.00");
       await expect.poll(() => summary.evaluate((node) => {
@@ -115,8 +120,6 @@ test.describe("手机库存详情", () => {
         return box.left >= 0 && box.right <= innerWidth && node.scrollWidth <= node.clientWidth + 1;
       })).toBe(true);
     }
-    const firstSummary = page.getByRole("button").filter({ hasText: `${prefix}-8` });
-    await expect(firstSummary).toBeInViewport();
     await expect.poll(() => summary.evaluate(async (element) => {
       element.scrollIntoView({ block: "center", behavior: "instant" });
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));

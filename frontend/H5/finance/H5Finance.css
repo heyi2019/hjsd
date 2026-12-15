@@ -249,6 +249,49 @@
   }
   & .payroll-panel .payroll-panel__title { font: var(--font-card-title); }
 
+  /* 工资摘要分为员工与状态、应付与待发两列，操作与两行文字对齐。 */
+  & .payroll-panel .ui-datatable--records .ant-table-row > td.ant-table-cell {
+    padding-block: var(--space-half) !important;
+  }
+  & .payroll-panel .h5-record > dl:first-child {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+    row-gap: var(--space-half);
+    & > [data-field-key="user_name"] dt {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+    & > [data-field-key="status"] {
+      grid-area: 2 / 1;
+      color: var(--color-text-secondary);
+      font-size: var(--fs-caption-2);
+    }
+    & > :is([data-field-key="payable"], [data-field-key="remaining"]) {
+      grid-column: 2;
+      justify-content: space-between;
+      & dt { font-size: var(--fs-caption-2); }
+    }
+  }
+  & .payroll-panel .h5-record__actions {
+    & .ant-space { row-gap: var(--space-half) !important; }
+    & .ant-btn {
+      width: 100%;
+      min-height: var(--ui-control-height-sm);
+      padding: 0 var(--space-1);
+      font-size: var(--fs-caption-2);
+      line-height: 1.4;
+      border: 0;
+      box-shadow: none;
+      border-radius: var(--radius-2xs);
+      /* 按可操作状态着色，覆盖全站主按钮渐变。 */
+      background: color-mix(in srgb, var(--color-text-secondary) 8%, transparent) !important;
+      color: var(--color-text-secondary) !important;
+      &:not(:disabled, .ant-btn-disabled, .ant-btn-loading) {
+        background: color-mix(in srgb, var(--color-primary) 13%, var(--color-antd-bg-container)) !important;
+        color: var(--color-primary-text) !important;
+      }
+    }
+  }
+
   & .payroll-panel .payroll-toolbar {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));

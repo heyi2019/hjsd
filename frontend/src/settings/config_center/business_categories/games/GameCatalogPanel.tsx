@@ -1,7 +1,7 @@
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import type { ColumnsType } from "antd/es/table";
-import { SearchOutlined, ReadOutlined } from "@ant-design/icons";
+import { EllipsisOutlined, SearchOutlined, ReadOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -10,7 +10,7 @@ import { CatalogImages } from "./CatalogImages";
 import { CatalogSkinPriority } from "./CatalogSkinPriority";
 import { useSession } from "@/shared/state/session";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { Checkbox, Drawer, Input, Space, Tabs } from "antd";
+import { Checkbox, Drawer, Dropdown, Input, Space, Tabs } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { gameCatalogApi, type CatalogEntry, type CatalogKind } from "../../../../shared/api/gameCatalog.api";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
@@ -30,6 +30,8 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState<CatalogEntry[]>([]);
   const [kind, setKind] = useState<CatalogKind>("hero");
+  const [adding, setAdding] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const [editing, setEditing] = useState<CatalogEntry>();
   const [name, setName] = useState("");
   const [aliases, setAliases] = useState("");
@@ -42,6 +44,10 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
   const [loadError, setLoadError] = useState<NormalizedError | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const transfer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (transferOpen) transfer.current?.scrollIntoView?.({ block: "nearest" });
+  }, [transferOpen]);
   const lock = useRef(false);
   const editor = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLDivElement>(null);
@@ -58,14 +64,14 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
       setRows(data);
     }).catch(reason => {
       if (!session.isCurrent(token)) return;
-      if (mobile) setError(normalizeError(reason));
-      else setLoadError(normalizeError(reason));
+      setLoadError(normalizeError(reason));
     }).finally(() => {
       if (session.isCurrent(token)) setLoading(false);
     });
   }, [game.id, session, refresh]);
 
   function edit(row?: CatalogEntry) {
+    setAdding(false);
     setEditing(row);
     setName(row?.name ?? "");
     setAliases(row?.aliases.join("，") ?? "");
@@ -109,6 +115,10 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     can("artwork.use") && can("artwork.value.manage");
   const drafting = !!editing || !!name || !!aliases || !!hero || !!rarity || !!grade || !active;
   const { arrange, view: listView } = useListViewColumns("GAME_CATALOG", !mobile);
+  const editorOpen = adding || drafting;
+  useEffect(() => {
+    if (mobile && editorOpen && !suggest) editor.current?.scrollIntoView?.({ block: "nearest" });
+  }, [mobile, editorOpen, editing, suggest]);
   const columns: ColumnsType<CatalogEntry> = [
     { key: "name", title: kind === "term" ? "标准词" : "名称", render: (_, row) => <Space wrap>
       <span>{row.name}</span>
@@ -118,13 +128,22 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     </Space> },
     ...(kind === "skin" ? [{ key: "hero", title: "所属英雄", render: (_: unknown, row: CatalogEntry) => heroes.get(row.hero_id!) }] : []),
     { key: "aliases", title: kind === "term" ? "别名" : "简称", render: (_, row) => row.aliases.join("、") || "—" },
-    ...(kind !== "term" ? [{ key: "grade", title: "稀有属性 / 价值等级", render: (_: unknown, row: CatalogEntry) =>
+    ...(kind !== "term" ? [{ key: "grade", title: mobile ? "稀有/等级" : "稀有属性 / 价值等级", render: (_: unknown, row: CatalogEntry) =>
       [row.rarity, row.value_grade].filter(Boolean).join(" / ") || "—" }] : []),
     { key: mobile ? "edit" : "actions", title: "操作", render: (_, row) => <Space wrap>
-      <PermissionButton permission="order-type.manage" id={triggerId(`edit-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving} onClick={() => edit(row)}>编辑</PermissionButton>
-      {kind !== "term" && <PermissionButton permission="order-type.manage" id={detailTrigger(`images-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving || drafting}
+      <PermissionButton permission="order-type.manage" id={triggerId(`edit-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving || (mobile && drafting)} onClick={() => edit(row)}>编辑</PermissionButton>
+      {mobile && kind !== "term" && can("order-type.manage") && <Dropdown trigger={["click"]} menu={{
+        items: [
+          { key: "images", label: "参考图 (" + (row.reference_images?.length ?? 0) + ")", onClick: () => setImageEntry(row.id) },
+          ...(canPrioritize && row.hero_id && heroes.has(row.hero_id)
+            ? [{ key: "priority", label: "品质与展示优先级", onClick: () => setPriority(row) }] : []),
+        ],
+      }}>
+        <PermissionButton permission="order-type.manage" disabled={saving || drafting} aria-label={fullName(row) + "更多操作"} icon={<EllipsisOutlined />} />
+      </Dropdown>}
+      {!mobile && kind !== "term" && <PermissionButton permission="order-type.manage" id={detailTrigger(`images-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving || drafting}
         aria-label={fullName(row) + "参考图"} onClick={() => setImageEntry(row.id)}>参考图 ({row.reference_images?.length ?? 0})</PermissionButton>}
-      {canPrioritize && row.hero_id && heroes.has(row.hero_id) &&
+      {!mobile && canPrioritize && row.hero_id && heroes.has(row.hero_id) &&
         <PermissionButton permission="artwork.value.manage" id={detailTrigger(`priority-${row.id}`)} size={mobile ? undefined : "small"} disabled={saving || drafting}
           aria-label={fullName(row) + "展示优先级"}
           onClick={() => setPriority(row)}>品质与展示优先级</PermissionButton>}
@@ -152,11 +171,16 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         (kind === "skin" && (!hero || inactiveHeroes.has(hero)))}
       title={kind === "skin" ? "先选择所属英雄，再生成皮肤预览" : "预览当前类别的新资料或新别名"}
       onClick={() => setSuggest(true)}>AI 补充</PermissionButton>}
-    {drafting && <PermissionButton permission="order-type.manage" disabled={saving} onClick={() => edit()}>取消编辑</PermissionButton>}
+    {(drafting || (mobile && adding)) && <PermissionButton permission="order-type.manage" disabled={saving} onClick={() => edit()}>{mobile && !editing ? "取消" : "取消编辑"}</PermissionButton>}
   </>;
   const hint = kind === "term" ? "行业术语仅在本游戏生效。多个别名可用逗号分隔，英雄、皮肤和道具的简称请在对应分类维护。"
     : `停用游戏或英雄后，所属资料暂停用于 AI。保存资料后可添加参考图${canPrioritize ? "，并设置皮肤品质和展示优先级" : ""}。`;
-  return <Drawer rootClassName={mobile ? undefined : "settings-overlay desktop-center"} open title={<OverlayTitle icon={<ReadOutlined />}>{game.name + "资料库"}</OverlayTitle>} width={960} onClose={() => { if (!saving) close(); }}
+  const search = <Input className={mobile ? undefined : "ui-filter-search"} prefix={<SearchOutlined aria-hidden />} allowClear title={kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级"} placeholder={kind === "term" ? "搜索标准词或别名" : mobile ? "搜名称、简称或属性" : "搜名称、简称、英雄或属性"}
+        value={query} onChange={e => setQuery(e.target.value)} />;
+  return <Drawer extra={mobile && !priority && !imageRow && !suggest && (
+    <PermissionButton permission="order-type.manage" type="text" disabled={saving} aria-expanded={transferOpen}
+      onClick={() => setTransferOpen(open => !open)}>{transferOpen ? "收起" : "更多"}</PermissionButton>
+  )} rootClassName={mobile ? undefined : "settings-overlay desktop-center"} open title={<OverlayTitle icon={<ReadOutlined />}>{game.name + "资料库"}</OverlayTitle>} width={960} onClose={() => { if (!saving) close(); }}
     afterOpenChange={open => {
       if (open && !mobile && document.activeElement === editor.current?.closest(".ant-drawer")) {
         editor.current?.querySelector("input")?.focus();
@@ -177,31 +201,38 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
     </div>
     <div hidden={!!priority || !!imageRow || suggest}>
     <Space direction="vertical" className="game-catalog__body">
-      <LibraryTransfer example={{ game: game.name, kind: "hero", name: "替换为英雄名", aliases: ["替换为别名"] }}
-        key={game.id} title="游戏资料" target={{ game: game.id }} disabled={loading || saving || drafting}
-        onPending={setSaving} reload={() => { setError(null); setLoading(true); setQuery(""); setRefresh(n => n + 1); }}
-        read={async () => {
-          const entries = await gameCatalogApi.list(game.id);
-          const owners = new Map(entries.filter(r => r.kind === "hero").map(r => [r.id, r.name]));
-          return entries.map(r => ({
-            game: game.name, kind: r.kind, name: r.name, hero: r.hero_id ? owners.get(r.hero_id) : null,
-            aliases: r.aliases, rarity: r.rarity, value_grade: r.value_grade, is_active: r.is_active,
-          }));
-        }} />
-      <Tabs activeKey={kind} onChange={k => { setKind(k as CatalogKind); setQuery(""); edit(); }}
+      <div ref={transfer} className="game-catalog__transfer" hidden={mobile && !transferOpen}>
+        <LibraryTransfer example={{ game: game.name, kind: "hero", name: "替换为英雄名", aliases: ["替换为别名"] }}
+          key={game.id} title="游戏资料" target={{ game: game.id }} disabled={loading || saving || drafting}
+          onPending={setSaving} reload={() => { setError(null); setLoading(true); setQuery(""); setRefresh(n => n + 1); }}
+          read={async () => {
+            const entries = await gameCatalogApi.list(game.id);
+            const owners = new Map(entries.filter(r => r.kind === "hero").map(r => [r.id, r.name]));
+            return entries.map(r => ({
+              game: game.name, kind: r.kind, name: r.name, hero: r.hero_id ? owners.get(r.hero_id) : null,
+              aliases: r.aliases, rarity: r.rarity, value_grade: r.value_grade, is_active: r.is_active,
+            }));
+          }} />
+      </div>
+      <Tabs tabBarGutter={mobile ? 12 : undefined} activeKey={kind} onChange={k => { setKind(k as CatalogKind); setQuery(""); edit(); }}
         items={Object.entries(labels).map(([key, label]) => ({
-          key, disabled: saving, label: label + " (" + rows.filter(r => r.kind === key).length + ")",
+          key, disabled: saving, label: label + (mobile ? "(" : " (") + rows.filter(r => r.kind === key).length + ")",
         }))} />
       <ErrorBanner error={loadError} retrying={loading} onRetry={saving ? undefined : () => {
         setLoading(true);
         setRefresh(n => n + 1);
       }} />
       <ErrorBanner error={error} />
-      {mobile ? <>
+      {mobile && <div className="game-catalog__toolbar">
+        {search}
+        {!editorOpen && <PermissionButton permission="order-type.manage" type="primary" disabled={loading || saving}
+          onClick={() => setAdding(true)}>新增{labels[kind]}</PermissionButton>}
+      </div>}
+      {mobile ? editorOpen && <div ref={editor} className="game-catalog__editor">
         <Space wrap>{owner}{titleField}{aliasField}</Space>
         <Space wrap>{kind !== "term" && <>{rarityField}{gradeField}</>}{enabled}{actions}</Space>
         <small>{hint}</small>
-      </> : <div ref={editor} className="game-record-editor">
+      </div> : <div ref={editor} className="game-record-editor">
         <h2 className="ui-card-heading">{editing ? "编辑" : "新增"}{labels[kind]}<HelpHint label={labels[kind]}>{hint}</HelpHint></h2>
         <div className="form-cols-2">
           {owner && <FormField label="所属英雄" required>{owner}</FormField>}
@@ -214,8 +245,7 @@ export function GameCatalogPanel({ game, close }: { game: { id: number; name: st
         </div>
         <div className="game-record-editor__actions">{enabled}<Space wrap>{actions}</Space></div>
       </div>}
-      <Input className={mobile ? undefined : "ui-filter-search"} prefix={mobile ? undefined : <SearchOutlined aria-hidden />} allowClear title={kind === "term" ? "搜索标准词或别名" : "搜索名称、简称、所属英雄、稀有属性或价值等级"} placeholder={kind === "term" ? "搜索标准词或别名" : "搜名称、简称、英雄或属性"}
-        value={query} onChange={e => setQuery(e.target.value)} />
+      {!mobile && search}
       <DataTable<CatalogEntry> rowKey="id" loading={loading} rows={filtered} page={1} pageSize={listView?.page_size ?? 12} total={filtered.length} onPageChange={() => undefined} pagination={mobile ? { pageSize: 12, showSizeChanger: false } : undefined}
         resetKey={mobile ? undefined : JSON.stringify([kind, query])}
         emptyText={loadError ? "游戏资料加载失败" : !mobile && query.trim() && !error ? <div>暂无匹配资料

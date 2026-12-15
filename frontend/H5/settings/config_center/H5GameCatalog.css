@@ -5,6 +5,43 @@
 
 :root[data-h5-period] .game-catalog__body {
   & .ant-space-item { min-width: 0; }
+  & > .ant-space-item:has(> .game-catalog__transfer[hidden]) { display: none; }
+  & .ant-tabs-nav { margin-bottom: 0; }
+  & .ant-tabs-tab { padding-block: var(--space-2); }
+  & .game-catalog__toolbar {
+    display: flex;
+    gap: var(--space-2);
+    & .ant-input-affix-wrapper { min-width: 0; }
+    & .ant-btn { padding-inline: var(--space-2); }
+  }
+  & .game-catalog__editor {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    background: var(--color-antd-bg-container);
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    border-radius: var(--radius-md);
+  }
+  /* 仅按当前分页的可见内容排宽，避免短列均分剩余空间。 */
+  & .ui-datatable .ant-table-content > table {
+    width: max-content !important;
+    min-width: 0 !important;
+  }
+  & .ui-datatable .ant-table-cell {
+    padding: var(--space-1) var(--space-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 148px;
+  }
+  & .ui-datatable .ant-table-cell:first-child {
+    max-width: 108px;
+  }
+  & .ui-datatable .ant-table-cell:has(.ant-btn) {
+    max-width: none;
+    white-space: nowrap;
+    & .ant-space { width: max-content; }
+    & .ant-btn { padding-inline: var(--space-2); }
+  }
   & .ant-space-horizontal:has(input[type="file"]) {
     & > .ant-space-item:has(input[hidden]) { display: none; }
     & > .ant-space-item:has(.ant-btn) { flex: 1 1 auto; }

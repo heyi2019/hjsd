@@ -193,7 +193,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "workbench-schedule",
     label: "欢迎语与背景",
-    summary: "统一设置所有账号的工作台欢迎语、背景图片和切换时间",
+    summary: "统一设置全系统顶栏背景、工作台欢迎语和切换时间",
     group: "PREFERENCES",
     adminOnly: true,
     entityTypes: [],

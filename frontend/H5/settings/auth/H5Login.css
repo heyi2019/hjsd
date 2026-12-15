@@ -8,7 +8,7 @@
   height: 64px;
   opacity: 1;
   mask-image: none;
-  background: var(--h5-horizon);
+  background: url("../../shared/ui/H5Mountains.svg"), var(--h5-scene);
   background-size: 100% 100%;
 }
 :root[data-h5-period] .login-shell .login-card.ant-card {

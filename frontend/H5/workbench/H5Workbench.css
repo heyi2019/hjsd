@@ -1,11 +1,5 @@
-/* 沿用 useDayPeriod 的设备时段，让吸顶品牌栏、问候语和湖景同步切换。 */
-:root[data-h5-period="predawn"], [data-lake="predawn"] { --workbench-lake: url("./landscape/LakePredawn.webp"); }
-:root[data-h5-period="morning"], [data-lake="morning"] { --workbench-lake: url("./landscape/LakeMorning.webp"); }
-:root[data-h5-period="noon"], [data-lake="noon"] { --workbench-lake: url("./landscape/LakeNoon.webp"); }
-:root[data-h5-period="afternoon"], [data-lake="afternoon"] { --workbench-lake: url("./landscape/LakeAfternoon.webp"); }
-:root[data-h5-period="evening"], [data-lake="evening"] { --workbench-lake: url("./landscape/LakeEvening.webp"); }
-
-:root[data-h5-period] .main:has(.page-slot[aria-hidden="false"] .h5-workbench) {
+/* 工作台将公共顶栏场景延伸到问候区，两处使用相同的裁切和明暗遮罩。 */
+:root[data-h5-period] .main[data-workbench-hero] {
   --lake-height: 136px;
   --lake-width: min(100%, 408px);
   --lake-surface: color-mix(in srgb, var(--chart-2) 8%, var(--color-antd-bg-container));
@@ -14,7 +8,7 @@
   --lake-header:
     linear-gradient(to bottom, var(--lake-shade) 72%, var(--lake-surface) 99%) var(--lake-area),
     linear-gradient(to right, var(--lake-surface), color-mix(in srgb, var(--lake-surface) 50%, transparent) 45%, transparent 60%) var(--lake-area),
-    var(--workbench-lake) var(--lake-area);
+    var(--day-scene-image) var(--lake-area);
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--lake-header), linear-gradient(var(--lake-surface) 280px, var(--paper) 610px);
@@ -32,8 +26,8 @@
   }
 }
 
-:root[data-h5-period][data-theme="dark"] .main:has(.page-slot[aria-hidden="false"] .h5-workbench) {
-  --lake-shade: color-mix(in srgb, var(--paper) 52%, transparent);
+:root[data-h5-period][data-theme="dark"] .main[data-workbench-hero] {
+  --lake-shade: var(--day-scene-shade);
   --lake-surface: var(--h5-sky);
 }
 

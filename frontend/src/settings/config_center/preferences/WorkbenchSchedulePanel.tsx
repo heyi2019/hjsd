@@ -93,7 +93,7 @@ function ScheduleSettings() {
     title={<h3 className="ui-card-heading">欢迎语与背景</h3>}>
     <ErrorBanner error={error} onRetry={refresh} retrying={loading} />
     {schedule && baseline && <>
-      <p className="workbench-schedule-intro">点选时段换图，保存后对所有账号生效。</p>
+      <p className="workbench-schedule-intro">点选时段换图。所有账号登录后共用这组顶栏背景，深色模式自动调暗。欢迎语显示在工作台。</p>
       <ScheduleEditor schedule={schedule} images={images} name={displayName?.trim() || username} issue={issue}
         busy={busy || loading} reading={upload.pending} onChange={setDraft} onUpload={replace}
         onRestore={id => {
@@ -142,8 +142,8 @@ function ScheduleEditor({ schedule, images, name, issue, busy, reading, onChange
   const scene = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const style = scene.current?.style;
-    if (url) style?.setProperty("--workbench-lake", `url("${url}")`);
-    else style?.removeProperty("--workbench-lake");
+    if (url) style?.setProperty("--day-scene-image", `url("${url}")`);
+    else style?.removeProperty("--day-scene-image");
   }, [url]);
   const change = (id: DayPeriod, patch: Partial<DaySchedule[DayPeriod]>) => {
     select(id);

@@ -10,6 +10,8 @@ export function useDayImage(period: DayPeriod, digest?: string) {
   const session = useRequestSession(key);
   const [loaded, setLoaded] = useState<{ key: string; url?: string }>();
   useEffect(() => {
+    // 上一个临时地址已在清理时释放，切回同一时段也必须等本次请求完成。
+    setLoaded(undefined);
     if (!key || !digest) return;
     let url: string | undefined;
     const load = async () => {

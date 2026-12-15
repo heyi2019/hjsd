@@ -24,6 +24,7 @@ import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { reportsApi } from "@/shared/api/reports.api";
 import { workbenchApi } from "@/shared/api/workbench.api";
+import { defaultDaySchedule } from "@/shared/lib/daySchedule";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/workbench.api");
 vi.mock("@/shared/api/orderCashflows.api");
@@ -166,6 +167,47 @@ async function renderShell(options: { user?: string; initialPath?: string } = {}
 }
 
 describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => {
+  it("电脑直接进入业务中心即读取当前场景，跨页面复用上传图，恢复原图时释放旧图", async ({ onTestFinished }) => {
+    vi.setSystemTime(new Date(2026, 11, 16, 8, 0));
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", class extends URL {
+      static createObjectURL = () => "blob:morning";
+      static revokeObjectURL = revoke;
+    });
+    onTestFinished(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+    const image = "1".repeat(64);
+    vi.mocked(workbenchApi.daySchedule).mockResolvedValue({
+      ...defaultDaySchedule, morning: { ...defaultDaySchedule.morning, image },
+    });
+    vi.mocked(workbenchApi.dayImage).mockResolvedValue(new Blob(["morning"], { type: "image/webp" }));
+    await renderShell({ user: "admin", initialPath: "/business/inventory" });
+    const root = document.documentElement;
+    expect(root.dataset.h5Period).toBeUndefined();
+    expect(root.dataset.dayPeriod).toBe("morning");
+    expect(workbenchApi.dayImage).toHaveBeenCalledWith("morning", image);
+    expect(root.style.getPropertyValue("--day-scene-image")).toContain("blob:morning");
+    await ui.click(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", { name: "工作台" }));
+    expect(await screen.findByRole("heading", { name: /^上午好，/ })).toBeVisible();
+    expect(workbenchApi.dayImage).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(new Date(2026, 11, 16, 11, 0));
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(root.dataset.dayPeriod).toBe("noon");
+    expect(revoke).toHaveBeenCalledWith("blob:morning");
+    // 再次进入同一时段，新请求还没完成时，不能渲染前一天已释放的地址。
+    let finish!: (blob: Blob) => void;
+    vi.mocked(workbenchApi.dayImage).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    vi.setSystemTime(new Date(2026, 11, 17, 8, 0));
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(root.style.getPropertyValue("--day-scene-image")).toBe("");
+    await act(async () => { finish(new Blob(["morning"], { type: "image/webp" })); });
+    expect(root.style.getPropertyValue("--day-scene-image")).toContain("blob:morning");
+    vi.mocked(workbenchApi.daySchedule).mockResolvedValue(defaultDaySchedule);
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(root.style.getPropertyValue("--day-scene-image")).toBe("");
+    expect(root.dataset.dayPeriod).toBe("morning");
+    expect(revoke).toHaveBeenCalledTimes(2);
+  });
+
   it("员工手机按后台欢迎语切换湖景，跨午夜先更新日期，回到前台读取管理员新配置", async ({ onTestFinished }) => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.mocked(window.matchMedia).mockImplementation(query => ({
@@ -189,6 +231,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     expect(screen.getByRole("heading", { name: /^拂晓好，/ })).toBeVisible();
     expect(document.documentElement.dataset.h5Period).toBe("predawn");
+    expect(document.documentElement.dataset.dayPeriod).toBe("predawn");
     vi.mocked(workbenchApi.daySchedule).mockResolvedValue({ ...schedule, predawn: { start: "00:30", greeting: "早" } });
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     expect(screen.getByRole("heading", { name: /^夜深了，/ })).toBeVisible();

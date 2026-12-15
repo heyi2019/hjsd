@@ -1,0 +1,27 @@
+/* 登录后全站只使用一张当前背景。配置预览以自己的时段覆盖继承值，未保存时不改动页面顶栏。 */
+:root[data-day-period="predawn"], [data-lake="predawn"] { --day-scene-image: url("./landscape/LakePredawn.webp"); }
+:root[data-day-period="morning"], [data-lake="morning"] { --day-scene-image: url("./landscape/LakeMorning.webp"); }
+:root[data-day-period="noon"], [data-lake="noon"] { --day-scene-image: url("./landscape/LakeNoon.webp"); }
+:root[data-day-period="afternoon"], [data-lake="afternoon"] { --day-scene-image: url("./landscape/LakeAfternoon.webp"); }
+:root[data-day-period="evening"], [data-lake="evening"] { --day-scene-image: url("./landscape/LakeEvening.webp"); }
+
+:root[data-day-period] { --day-scene-shade: transparent; }
+:root[data-day-period][data-theme="dark"] {
+  --day-scene-shade: color-mix(in srgb, var(--paper) 52%, transparent);
+}
+
+/* 桌面顶栏中段保留景色，两端淡出，避让标题和右侧主题、账户操作。 */
+:root[data-day-period]:not([data-h5-period]) .topbar-actions { order: 1; }
+:root[data-day-period]:not([data-h5-period]) .topbar.view-head::after {
+  position: static;
+  flex: 1 1 0;
+  align-self: stretch;
+  margin: calc(-1 * var(--space-4)) auto calc(-1 * var(--space-3));
+  width: auto;
+  max-width: 312px;
+  height: auto;
+  border-radius: 0;
+  background: linear-gradient(var(--day-scene-shade), var(--day-scene-shade)),
+    var(--day-scene-image) center 53% / cover no-repeat;
+  mask-image: linear-gradient(to right, transparent, black 36% 78%, transparent);
+}

@@ -252,12 +252,16 @@ describe("AppShell：退出登录", () => {
       vi.spyOn(authClient, "changePassword").mockResolvedValueOnce(undefined);
       renderApp(<HashRouter><AppShell /></HashRouter>);
       expect(await screen.findByRole("heading", { name: "登录工作台" })).toBeVisible();
+      expect(workbenchApi.daySchedule).not.toHaveBeenCalled();
+      expect(workbenchApi.dayImage).not.toHaveBeenCalled();
+      expect(document.documentElement.dataset.dayPeriod).toBeUndefined();
       expect(window.location.hash).toBe(bookmark);
       expect(ordersApi.listPage).not.toHaveBeenCalled();
       await ui.type(screen.getByPlaceholderText("请输入用户名"), "admin");
       await ui.type(screen.getByPlaceholderText("请输入密码"), "test-password");
       await ui.click(screen.getByRole("button", { name: "登录" }));
       expect(await screen.findByRole("heading", { name: "首次登录设置密码" })).toBeVisible();
+      expect(workbenchApi.daySchedule).not.toHaveBeenCalled();
       expect(ordersApi.listPage).not.toHaveBeenCalled();
       await ui.type(screen.getByLabelText("当前密码"), "test-password");
       await ui.type(screen.getByLabelText("新密码"), "changed-password");
@@ -282,6 +286,8 @@ describe("AppShell：退出登录", () => {
     const popconfirm = desc.closest(".ant-popconfirm") as HTMLElement;
     await ui.click(within(popconfirm).getByRole("button", { name: /退出/ }));
     expect(await screen.findByText("登录工作台")).toBeInTheDocument();
+    expect(document.documentElement.dataset.dayPeriod).toBeUndefined();
+    expect(document.documentElement.style.getPropertyValue("--day-scene-image")).toBe("");
   });
 
   it("重新登录后为新侧栏绑定滚动边缘效果", async () => {

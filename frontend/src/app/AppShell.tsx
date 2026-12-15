@@ -39,16 +39,22 @@ export function AppShell() {
   const { authenticated, mustChangePassword, dataOwnerKey } = useSession();
   const { pathname, search } = useLocation();
   const mobile = useH5Viewport();
-  const schedule = useSystemDaySchedule(authenticated && !mustChangePassword ? dataOwnerKey : null);
-  const { period } = useDayPeriod(mobile, schedule);
-  const image = useDayImage(period, mobile ? schedule[period].image : undefined);
+  const signedIn = authenticated && !mustChangePassword;
+  const schedule = useSystemDaySchedule(signedIn ? dataOwnerKey : null);
+  const { period } = useDayPeriod(signedIn || mobile, schedule);
+  const image = useDayImage(period, signedIn ? schedule[period].image : undefined);
+  // 当前场景属于登录后的整套界面，不受路由、工作台是否挂载或主题变化影响。
   useLayoutEffect(() => {
-    if (!image?.url) return;
-    const style = document.documentElement.style;
-    style.setProperty("--workbench-lake", `url("${image.url}")`);
-    return () => { style.removeProperty("--workbench-lake"); };
-  }, [image]);
-  // 登录、主页面和挂在 body 的弹窗共用时段，切到桌面立即移除。
+    if (!signedIn) return;
+    const root = document.documentElement;
+    root.dataset.dayPeriod = period;
+    if (image?.url) root.style.setProperty("--day-scene-image", `url("${image.url}")`);
+    return () => {
+      delete root.dataset.dayPeriod;
+      root.style.removeProperty("--day-scene-image");
+    };
+  }, [signedIn, period, image]);
+  // H5 的布局标记仍只在手机和窄窗启用。登录前保留原有的内置品牌图。
   useLayoutEffect(() => {
     if (!mobile) return;
     document.documentElement.dataset.h5Period = period;
@@ -189,7 +195,7 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
             onClick={() => setCollapsed(value => !value)}>{collapsed ? <DoubleRightOutlined /> : <DoubleLeftOutlined />}</button>}
         </div>
       </aside>
-      <div className="main">
+      <div className="main" data-workbench-hero={mobile && active === "workbench" && !toolTitle ? true : undefined}>
         <header className="topbar view-head">
           {mobile && active === "operations" && <div className="topbar__page">
             <H5BackButton parent={fromWorkbench ? "/workbench" : "/me"} parentLabel={fromWorkbench ? "工作台" : "我的"} />

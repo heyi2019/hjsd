@@ -19,6 +19,7 @@ import "./shared/styles/a11y.css";
 import "./shared/styles/hierarchy.css";
 import "./shared/styles/page-layouts.css";
 import "./shared/styles/navigation.css";
+import "./shared/styles/day-scene.css";
 import "./shared/styles/ui-components.css";
 // 直接操纵反馈层必须排在 ui-components.css / antd-adapter.css 之后：
 // 本文件用 :where() 零特异性 + 非 !important，靠层叠顺序取胜，

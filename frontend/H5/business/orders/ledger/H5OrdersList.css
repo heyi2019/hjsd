@@ -30,17 +30,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     & > span[aria-label] { grid-area: 1 / 2; justify-self: start; }
   }
-  & > span[aria-label] {
-    padding-inline: var(--space-1);
-    background: var(--h5-accent-soft);
-    border-radius: var(--radius-xs);
-    color: var(--color-primary-text);
-    font: var(--font-caption-2);
-    font-weight: 600;
-  }
 }
 .orders-h5-row :is(.orders-h5-row__status, .orders-h5-row__allocation) .ant-tag {
-  box-sizing: border-box;
   min-width: min(64px, 100%);
 }
 

@@ -1001,15 +1001,41 @@ test.describe("UI visual baseline", () => {
       }
       await expect(row("TH0107")).toContainText("已完成");
       await expect(row("TH0107")).not.toContainText(/28\.36|0\.00/);
+      const themeColors = [];
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
+        await page.reload();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const overdue = row("HS0103").getByText("逾期", { exact: true });
+        const installment = row("HS0103").getByText("分期中", { exact: true });
+        const colors = [];
+        for (const tag of [overdue, installment, row("TH0104").getByText("进行中", { exact: true })]) {
+          await expect(tag).toHaveCSS("border-radius", "8px");
+          await expect(tag).toHaveCSS("min-height", "24px");
+          expect(await tag.evaluate(node => Math.round(parseFloat(getComputedStyle(node).fontSize)))).toBe(13);
+          colors.push(await tag.evaluate(node => getComputedStyle(node).color));
+        }
+        expect(new Set(colors).size).toBe(3);
+        themeColors.push(colors[0]);
+      }
+      expect(themeColors[0]).not.toBe(themeColors[1]);
+      const longLabel = "已完成并确认全部交付手续";
+      await page.route(/\/api\/option-sets(?:\?|$)/, route => route.fulfill({ json: {
+        items: [{ code: "ORDER_STATUS", options: [{ value: "COMPLETED", label: longLabel, is_active: true }] }],
+      } }));
+      await page.reload();
+      await expect(row("HS0101").getByText(longLabel)).toBeVisible();
       for (const viewport of [{ width: 320, height: 667 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         const summary = row("HS0101");
         await expect.poll(() => summary.evaluate((node) => {
           const identity = node.querySelector(".h5-account-card__identity")!.getBoundingClientRect();
-          const status = node.querySelector(".orders-h5-row__status")!.getBoundingClientRect();
+          const tag = node.querySelector(".orders-h5-row__status .ant-tag")!;
+          const status = tag.getBoundingClientRect();
           const fields = node.querySelector(".orders-h5-row__fields")!.getBoundingClientRect();
           const values = node.querySelectorAll<HTMLElement>(".orders-h5-row__fields > span");
           return Math.max(identity.top, status.top) < Math.min(identity.bottom, status.bottom)
+            && tag.scrollWidth <= tag.clientWidth + 1 && (innerWidth > 320 || status.height > 24)
             && Math.max(identity.bottom, status.bottom) <= fields.top + 1
             && Array.from(values).every((value) => value.scrollWidth <= value.clientWidth + 1)
             && node.scrollWidth <= node.clientWidth + 1 && node.getBoundingClientRect().right <= innerWidth;

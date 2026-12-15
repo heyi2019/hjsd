@@ -61,7 +61,7 @@ export function StatusTag(props: { status: string; label?: string; color?: strin
   const fallback = props.optionSet === "CUSTOMER_STATUS" || props.optionSet === "COUNTERPARTY_STATUS" ? PARTY_LABELS : LABELS;
   const cfgLabel = options?.find((item) => item.value === props.status)?.label;
   return (
-    <Tag color={props.color ?? statusColor(props.status)} bordered={false}>
+    <Tag className="ui-status-tag" color={props.color ?? statusColor(props.status)} bordered={false}>
       {props.label ?? cfgLabel ?? fallback[props.status] ?? props.status}
     </Tag>
   );

@@ -85,7 +85,7 @@
 .h5-record > .h5-record__fields:not(:first-child) > div > :is(dt, dd) {
   font: var(--font-caption) !important;
 }
-.h5-record__fields .ant-tag {
+.h5-record__fields .ant-tag:not(.ui-status-tag) {
   border-radius: var(--radius-2xs);
   font-weight: 550;
 }

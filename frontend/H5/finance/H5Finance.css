@@ -160,10 +160,6 @@
         grid-template-columns: minmax(0, 1fr) 64px;
       }
       & > div:first-child dd { font-size: var(--fs-subheadline); }
-      & > [data-field-key="status"] .ant-tag {
-        border-color: transparent !important;
-        box-shadow: none !important;
-      }
       /* 对齐标签内的文字，包含标签的内边距和边框。 */
       & > [data-field-key="customer"] { padding-inline-start: var(--space-2); }
       & > [data-field-key="remaining"] { grid-column: 1 / -1; }
@@ -340,7 +336,7 @@
       overflow-wrap: anywhere;
       & .ui-money { text-align: end; white-space: normal; font-weight: 600; }
       & .muted { grid-area: 2 / 1; font: var(--font-caption); }
-      & .ant-tag { grid-area: 2 / 2; justify-self: end; margin: 0; }
+      & .ant-tag { grid-area: 2 / 2; justify-self: end; }
     }
     & .ant-collapse-content-box {
       & .ant-descriptions-row:not(:last-child) > td { padding-bottom: var(--space-1); }

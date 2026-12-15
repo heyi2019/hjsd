@@ -1,5 +1,6 @@
 import type { Order } from "@/shared/api/types/orders";
 import { getLedgerProfit } from "@/business/orders/helpers";
+import { StatusTag } from "@/shared/ui/StatusTag";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import { INSTALLMENT_STATUS_LABEL } from "@/shared/lib/labels";
 
@@ -25,7 +26,9 @@ export function H5OrderSummary({ order, visible, statusLabel }: {
       return <>
         {visible.has("sale_amount") && <span>售出金额 {amount(order.sale_amount)}</span>}
         <span>分期已收 {amount(order.installment_paid)}</span>
-        {status && !["ACTIVE", "SETTLED", "CLOSED"].includes(status) && <span aria-label={`合约状态：${label}`}>{label}</span>}
+        {status && !["ACTIVE", "SETTLED", "CLOSED"].includes(status) && (
+          <span aria-label={`合约状态：${label}`}><StatusTag status={status} label={label} /></span>
+        )}
       </>;
     }
     case "ACTIVE":

@@ -14,13 +14,7 @@
   font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
   overflow-wrap: anywhere;
 }
-.h5-party-row > .ant-tag {
-  justify-self: end;
-  margin: 0;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
+.h5-party-row > .ui-status-tag { justify-self: end; }
 .h5-party-row__number, .h5-party-row__profit {
   grid-row: 2;
   min-width: 0;

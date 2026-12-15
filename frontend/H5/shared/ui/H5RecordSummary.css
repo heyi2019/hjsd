@@ -3,7 +3,6 @@
 :is(.h5-finance, .h5-customers) .h5-record > .h5-record__summary {
   align-items: baseline;
   gap: var(--space-half) var(--space-1);
-  & > [data-field-key="status"] .ant-tag { margin-inline-end: 0; }
 }
 
 /* 紧凑字段按文字基线排布，放不下时先将值移到下一行。 */

@@ -14,7 +14,6 @@
 .h5-customers .h5-record > .h5-record__summary > :is([data-field-key="created_at"],[data-field-key="budget"],[data-field-key="type"],[data-field-key="list_profit"]) :is(dt,dd) { font-size: var(--fs-14); line-height: 1.5; }
 .h5-customers .h5-record > .h5-record__summary > :is([data-field-key="customer_no"],[data-field-key="counterparty_no"],[data-field-key="lead_no"]) { grid-column: 1; grid-row: 2; font-size: var(--fs-14); line-height: 1.5; }
 .h5-customers .h5-record > .h5-record__summary > .h5-record__actions { grid-column: 4; grid-row: 1; font: var(--font-caption-2); text-align: end; }
-.h5-customers .h5-record .ant-tag { margin-inline-end: 0; }
 .h5-customers .h5-record__toggle { inset-block-start: 28px; width: 30px; min-height: 24px; }
 
 @media (max-width: 360px) {

@@ -86,21 +86,6 @@
   color: var(--color-text-tertiary);
   font-size: var(--fs-caption-2);
 }
-.h5-business :is(.orders-h5-row__status, .orders-h5-row__allocation, .contract-h5-summary) .ant-tag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--ui-control-height-chip);
-  max-width: 100%;
-  margin-inline-end: 0;
-  padding-inline: var(--space-1-half);
-  border-radius: var(--radius-xs);
-  font: var(--font-nav-secondary);
-  text-align: center;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* 库存、订单详情复用同一套双列摘要和正文卡片。 */
 .orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .h5-drilldown-page.h5-order-detail) > .ant-tabs-nav {
   display: none;
@@ -127,7 +112,7 @@
     font-variant-numeric: tabular-nums;
     color: var(--color-text-primary);
   }
-  & :is(.ui-money, .ant-tag) {
+  & .ui-money {
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;

@@ -1,0 +1,26 @@
+/* 状态含义由 StatusTag 和业务字典决定，普通分类与可选标签沿用各自样式。 */
+:root[data-h5-period] .ant-tag.ui-status-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--ui-control-height-chip);
+  max-width: 100%;
+  margin-inline-end: 0;
+  padding-inline: var(--space-1-half);
+  border-radius: var(--radius-xs);
+  font: var(--font-nav-secondary);
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  /* 红绿蓝橙文字复用 antd-adapter 的主题色。浅底随文字变色，显式自定义色保持原样。 */
+  &:is(.ant-tag-green, .ant-tag-success, .ant-tag-blue, .ant-tag-processing,
+       .ant-tag-orange, .ant-tag-warning, .ant-tag-red, .ant-tag-error,
+       .ant-tag-cyan, .ant-tag-default) {
+    background: color-mix(in srgb, currentColor 9%, var(--color-antd-bg-container)) !important;
+    border-color: transparent !important;
+  }
+  &.ant-tag-default { color: var(--color-text-secondary); }
+  &.ant-tag-cyan { color: color-mix(in srgb, var(--color-success) 55%, var(--code-badge-text)); }
+}

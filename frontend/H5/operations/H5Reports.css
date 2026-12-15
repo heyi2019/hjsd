@@ -253,7 +253,6 @@
   height: 26px;
   padding: 0;
 }
-.h5-reports .order-profit-records .ant-tag { margin-inline-end: 0; }
 
 .h5-reports .commission-records .h5-record > .h5-record__summary:has(> [data-field-key="order_no"]) {
   display: flex;

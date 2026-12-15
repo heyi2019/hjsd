@@ -6,6 +6,7 @@ import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions } from "antd";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import type { ReactNode } from "react";
 import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Counterparty } from "../../shared/api/types/customers";
@@ -46,7 +47,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           <>
           {desktop && <h3 className="customer-detail__section-title">基本信息</h3>}
           <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
-            <Descriptions.Item label="合作方编号">{detailData.counterparty_no}</Descriptions.Item>
+            <Descriptions.Item label="合作方编号"><CopyableValue inline label="合作方编号" value={detailData.counterparty_no} /></Descriptions.Item>
             <Descriptions.Item label="名称">{desktop ? <strong>{detailData.display_name}</strong> : detailData.display_name}</Descriptions.Item>
             <Descriptions.Item label="类型">{configurableLabel("COUNTERPARTY_TYPE", detailData.type)}</Descriptions.Item>
             <Descriptions.Item label="合作方来源">{configurableLabel("SUPPLIER_SOURCE", detailData.source)}</Descriptions.Item>

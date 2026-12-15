@@ -2,6 +2,7 @@ import { Drawer } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { Fragment, useId, type ReactNode } from "react";
 import type { ContractAction } from "@/business/installments/ContractRowActions";
+import { ContractNumber } from "@/business/installments/ContractNumber";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";
 import { columnKey } from "@/shared/lib/listColumns";
@@ -31,6 +32,10 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
   const close = () => navigate(-1);
   const fields = fieldsOf(columns);
   const summary = summaryFields(fields, ["inst_no", "status", "party", "remaining"]);
+  const detailHeader = fields.filter(field => ["inst_no", "status"].includes(columnKey(field))).map(field =>
+    columnKey(field) === "inst_no"
+      ? { ...field, render: (_value: unknown, contract: Installment) => <ContractNumber contract={contract} copyable /> }
+      : field);
   const details = rows.find(row => row.id === selectedId);
   const actionColumn = fields.find(field => columnKey(field) === "actions");
   const actions = details && actionColumn ? getContractActions(details).filter(action => can(action.permission)) : [];
@@ -58,7 +63,7 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
         error={!details && error ? { message: "合约详情加载失败" } : null} onRetry={onReload}>
         {details && <>
           <div className="h5-detail-group">
-            <RecordFields fields={fields.filter(field => ["inst_no", "status"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
+            <RecordFields fields={detailHeader} row={details} index={rows.indexOf(details)} />
             {fields.some(field => columnKey(field) === "remaining") && <div className="h5-contract-remaining h5-detail-divider">
               <span>剩余应收</span><strong><MoneyText value={details.remaining_receivable} yuan emptyText="—" /></strong>
             </div>}

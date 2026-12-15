@@ -6,12 +6,13 @@ import { SearchInput } from "../../shared/ui/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 /** 资金明细 Tab：资金流水列表与筛选。 */
-import { Typography } from "antd";
+import { Descriptions, Typography } from "antd";
 import { Link, useLocation } from "react-router-dom";
 import type { ColumnsType } from "antd/es/table";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, StatRow } from "../../shared/ui";
-import { useListViewColumns } from "../../shared/lib/listColumns";
+import { columnKey, useListViewColumns } from "../../shared/lib/listColumns";
+import { CopyableValue } from "../../shared/ui/CopyableValue";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import {
@@ -129,6 +130,20 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
     { title: "备注", dataIndex: "note", render: (v: string | null) => v || "—" },
 
   ];
+  const columns = arrangeCashflowColumns(cashflowColumns);
+  const visibleKeys = new Set(columns.filter(column => !column.hidden).map(columnKey));
+  const canCopyFlowNo = visibleKeys.has("flow_no");
+  const canCopyOrderNo = visibleKeys.has("order_no");
+  const hasIdentifiers = (row: Cashflow) => Boolean((canCopyFlowNo && row.flow_no) || (canCopyOrderNo && row.order_no));
+  const renderIdentifiers = (row: Cashflow) => {
+    const items = [
+      canCopyFlowNo && row.flow_no ? { key: "flow_no", label: "流水号", value: row.flow_no } : null,
+      canCopyOrderNo && row.order_no ? { key: "order_no", label: "关联订单号", value: row.order_no } : null,
+    ].flatMap(item => item ? [{
+      key: item.key, label: item.label, children: <CopyableValue inline label={item.label} value={item.value} />,
+    }] : []);
+    return items.length > 0 ? <Descriptions size="small" colon={false} column={mobile ? 1 : 2} items={items} /> : null;
+  };
   return (
     <ListPanelCard desktopLayout="summary" title="资金明细" className="finance-cashflow" showH5Title filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="flex"
       activeFilterCount={[periodState.period, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory].filter(Boolean).length}
@@ -181,7 +196,10 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
     >
       <DataTable<Cashflow>
         h5Summary={["flow_no", "amount", "order_no", "direction", "occurred_on"]}
-        columns={arrangeCashflowColumns(cashflowColumns)}
+        h5Details={mobile && (canCopyFlowNo || canCopyOrderNo) ? renderIdentifiers : undefined}
+        expandable={!mobile && (canCopyFlowNo || canCopyOrderNo)
+          ? { rowExpandable: hasIdentifiers, expandedRowRender: renderIdentifiers } : undefined}
+        columns={columns}
         rows={cashflowUnavailable ? [] : cashflows}
         page={cashflowPage}
         pageSize={cashflowPageSize}

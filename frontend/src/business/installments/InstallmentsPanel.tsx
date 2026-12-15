@@ -10,7 +10,8 @@ import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
  * 收款必须选择首付或期次；未结清不可换绑交付。 */
-import { Dropdown, Space, Typography } from "antd";
+import { Descriptions, Dropdown, Space, Typography } from "antd";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -118,6 +119,10 @@ function ContractTable({
     const operationOperators = row.operation_operators ?? [];
     return (
       <div className="installment-detail-stack">
+        {!mobile && row.inst_no && columns.some(column => !column.hidden && columnKey(column) === "inst_no") &&
+          <Descriptions size="small" colon={false} items={[
+            { key: "inst_no", label: "合约编号", children: <CopyableValue inline label="合约编号" value={row.inst_no} /> },
+          ]} />}
         {Boolean(row.pending_payments?.length) && <PendingInstallmentPayments row={row} permission={controller.paymentPermission} onSaved={load} />}
         {Boolean(row.pending_cancellations?.length) && <PendingInstallmentCancellations row={row} permission={controller.paymentPermission} onSaved={load} />}
         {!mobile && <Typography.Text strong>分期明细</Typography.Text>}

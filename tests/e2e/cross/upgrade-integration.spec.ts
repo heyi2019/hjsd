@@ -226,7 +226,7 @@ test.describe("手机库存详情", () => {
 test.describe("手机订单台账", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-  test("订单和库存的资金明细在手机横竖屏展示摘要和完整流水卡片", async ({ page, request }) => {
+  test("订单和库存的资金明细在手机横竖屏展示摘要和完整流水卡片", async ({ page, request, browserName }) => {
     const gameAccount = `cashflow-mobile-${Date.now()}`;
     const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
       order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-10-17",
@@ -241,6 +241,10 @@ test.describe("手机订单台账", () => {
       data: { event_type: "BUY", amount: "4650.00", occurred_on: "2026-10-17", operator_user_ids: [1], note },
     });
     expect(buy.status(), await buy.text()).toBe(201);
+    const flows = await request.get(base + "/orders/" + order.id + "/cashflow-details?scope=all&include_summary=true", { headers });
+    expect(flows.ok()).toBe(true);
+    const flow = (await flows.json()).items.find((item: { note: string }) => item.note === note);
+    expect(flow?.flow_no).toBeTruthy();
     for (const entry of ["订单台账", "库存中心"]) {
       await test.step(entry, async () => {
         await page.setViewportSize({ width: 390, height: 844 });
@@ -286,6 +290,32 @@ test.describe("手机订单台账", () => {
         expect.soft(await page.evaluate(() => window.scrollX === 0 &&
           document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
       });
+    }
+    if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/funds");
+    await page.getByRole("tab", { name: "资金明细" }).click();
+    const panel = page.getByRole("tabpanel", { name: "资金明细" });
+    await panel.getByRole("button", { name: /^筛选/ }).tap();
+    await panel.getByRole("button", { name: "全部", exact: true }).tap();
+    const search = panel.getByRole("searchbox", { name: "流水搜索" });
+    await search.fill(flow.flow_no);
+    await search.press("Enter");
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      const record = panel.getByRole("row").filter({ hasText: flow.flow_no });
+      await expect(record).toBeVisible();
+      await expect(panel.getByRole("button", { name: "复制流水号", exact: true })).toHaveCount(0);
+      await record.getByRole("button", { name: /expand|展开/i }).click();
+      for (const [label, value] of [["流水号", flow.flow_no], ["关联订单号", order.order_no]]) {
+        const copy = panel.getByRole("button", { name: "复制" + label, exact: true });
+        await expect(copy).toHaveCSS("width", "24px");
+        if (browserName === "chromium") {
+          await page.evaluate(() => navigator.clipboard.writeText(""));
+          await copy.click();
+          await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(value);
+        }
+      }
     }
   });
 

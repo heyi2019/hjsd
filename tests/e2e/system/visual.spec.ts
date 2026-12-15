@@ -781,7 +781,8 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机横竖屏可直接查看分期合约并操作期次", async ({ page }) => {
+    test("手机横竖屏可直接查看分期合约并操作期次", async ({ page, browserName }) => {
+      if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       await page.route(/\/api\/installments\?/, (route) => route.fulfill({ json: {
         total: 1, items: [{
           id: 1, inst_no: "HS0001-INS01", status: "ACTIVE", display_status: "OVERDUE", order: { order_no: "HS0001", order_type: "HS" },
@@ -795,6 +796,7 @@ test.describe("UI visual baseline", () => {
       await page.goto("/#/business/collections");
       const contract = page.getByRole("button", { name: "HS0001-INS01", exact: true });
       await expect(page.locator(".contract-h5-row").filter({ has: contract }).getByText("逾期", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "复制合约编号" })).toHaveCount(0);
       await contract.tap();
       const drawer = page.getByRole("dialog", { name: "合约详情", exact: true });
       const back = drawer.getByRole("button", { name: "返回分期与回款" });
@@ -809,6 +811,10 @@ test.describe("UI visual baseline", () => {
       const extension = detail.getByRole("button", { name: "展期", exact: true });
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
+        const copyNumber = drawer.getByRole("button", { name: "复制合约编号", exact: true });
+        await expect(copyNumber).toHaveCSS("width", "24px");
+        await copyNumber.tap({ trial: browserName !== "chromium" });
+        if (browserName === "chromium") await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("HS0001-INS01");
         await expect(drawer.getByRole("heading", { name: "合约详情" })).toBeInViewport();
         await expect(actions).toHaveCSS("box-shadow", /.+px/);
         await expect(detail).toHaveCSS("border-radius", await actions.evaluate(node => getComputedStyle(node).borderRadius));
@@ -835,6 +841,17 @@ test.describe("UI visual baseline", () => {
       await contract.tap();
       await extension.tap();
       await expect(page.getByRole("dialog", { name: /展期/ })).toBeVisible();
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.reload();
+      const desktopContract = page.getByRole("row").filter({ hasText: "HS0001-INS01" });
+      await desktopContract.getByRole("button", { name: /expand|展开/i }).click();
+      const desktopCopy = page.getByRole("button", { name: "复制合约编号", exact: true });
+      await expect(desktopCopy).toBeVisible();
+      if (browserName === "chromium") {
+        await page.evaluate(() => navigator.clipboard.writeText(""));
+        await desktopCopy.click();
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("HS0001-INS01");
+      }
     });
 
     test("手机从游戏列表编辑时直接看到所选游戏的编辑区", async ({ page }) => {
@@ -1626,6 +1643,55 @@ test.describe("UI visual baseline", () => {
         await overview.getByRole("button", { name: /^筛选/ }).click();
         await expect(overview.locator(".ui-filter-bar").getByPlaceholder("开始日期")).toBeVisible();
         await expect(overview.locator(".ui-filter-bar .ui-toolbar-presets")).toHaveCount(0);
+      }
+    }
+  });
+
+  test("手机和电脑可在客户、合作方和需求详情复制编号", async ({ page, request, browserName }) => {
+    const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
+    const headers = { "X-Dev-User": "admin" };
+    const suffix = String(Date.now());
+    const create = async (path: string, data: Record<string, unknown>) => {
+      const result = await request.post(base + path, { headers, data });
+      expect(result.ok(), await result.text()).toBe(true);
+      return result.json();
+    };
+    const { customer } = await create("/customers", { display_name: "复制编号客户-" + suffix });
+    const party = await create("/counterparties", { display_name: "复制编号合作方-" + suffix, type: "PEER", source: "E2E" });
+    const lead = await create("/leads", { customer_id: customer.id, request_type: "FIND_ACCOUNT", target: "复制需求编号-" + suffix });
+    const records = [
+      { tab: "客户档案", search: "搜索客户", code: customer.customer_no, label: "客户编号" },
+      { tab: /合作方/, search: "搜索合作方", code: party.counterparty_no, label: "合作方编号" },
+      { tab: "客户需求池", search: "搜索客户需求", code: lead.lead_no, label: "需求编号" },
+    ];
+    if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const record of records) {
+        await test.step(width + " " + record.label, async () => {
+          await page.goto("/#/customers");
+          if (width > 640) await page.reload();
+          await page.getByRole("tab", { name: record.tab }).click({ timeout: 10000 });
+          const search = page.getByRole("searchbox", { name: record.search, exact: true });
+          await search.fill(record.code);
+          await search.press("Enter");
+          const copy = page.getByRole("button", { name: "复制" + record.label, exact: true });
+          await expect(copy).toHaveCount(0);
+          if (width === 390) {
+            await page.getByRole("button").filter({ hasText: record.code }).click();
+          } else if (record.label === "需求编号") {
+            await page.getByRole("row").filter({ hasText: record.code }).getByRole("button", { name: /expand|展开/i }).click();
+          } else {
+            await page.getByRole("link", { name: record.code, exact: true }).click();
+          }
+          await expect(copy).toHaveCSS("width", "24px");
+          if (browserName === "chromium") {
+            await page.evaluate(() => navigator.clipboard.writeText(""));
+            await copy.click();
+            await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(record.code);
+          }
+        });
       }
     }
   });

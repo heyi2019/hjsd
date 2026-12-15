@@ -1,6 +1,7 @@
 import type { PartyDetailSelection } from "../shared/usePartyDetailSelection";
 import { partyContactDescriptions } from "../shared/partyContactDescriptions";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { IdcardOutlined } from "@ant-design/icons";
 import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
@@ -71,7 +72,7 @@ export function CustomerDetailDrawer({
               {wechatAction}
             </div>}
             <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={columns} bordered size="small">
-              <Descriptions.Item label="客户编号">{customer.customer_no}</Descriptions.Item>
+              <Descriptions.Item label="客户编号"><CopyableValue inline label="客户编号" value={customer.customer_no} /></Descriptions.Item>
               <Descriptions.Item label="名字">{desktop ? <strong>{customer.display_name}</strong> : customer.display_name}</Descriptions.Item>
               {partyContactDescriptions(customer, showWechatUids && (
                 <Descriptions.Item key="wechat-uids" label="微信 UID">

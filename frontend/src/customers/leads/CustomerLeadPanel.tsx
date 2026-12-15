@@ -13,7 +13,8 @@ import { CustomerListEmpty } from "../shared/CustomerListEmpty";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
-import { Checkbox, Form, Input, Space } from "antd";
+import { Checkbox, Descriptions, Form, Input, Space } from "antd";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Lead } from "../../shared/api/types/customers";
@@ -167,6 +168,12 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         pageSize={pageSize}
         total={error ? 0 : total}
         controlledPaging
+        expandable={h5Columns.has("lead_no") ? {
+          rowExpandable: row => Boolean(row.lead_no),
+          expandedRowRender: row => <Descriptions size="small" colon={false} items={[
+            { key: "lead_no", label: "需求编号", children: <CopyableValue inline label="需求编号" value={row.lead_no} /> },
+          ]} />,
+        } : undefined}
         emptyText={emptyText}
         pagination={error ? false : undefined}
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}

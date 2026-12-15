@@ -2,7 +2,7 @@ import { WalletOutlined } from "@ant-design/icons";
 /** 分期合约表及期次表的列定义。 */
 import { ContractRowActions, type ContractAction } from "./ContractRowActions";
 import type { Dispatch, SetStateAction } from "react";
-import { Space, Typography } from "antd";
+import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { FormInstance } from "antd";
 import type { Installment, Schedule } from "../../shared/api/types/installments";
@@ -12,6 +12,7 @@ import { configurableLabel } from "../../shared/lib/optionSets";
 import { MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 import type { Permission } from "../../shared/state/session";
 import { OrderPartyLinks } from "../shared/order_detail/OrderPartyLinks";
+import { ContractNumber } from "./ContractNumber";
 
 // 可用动作 key 由后端 action_availability 下发（InstallmentOut/ScheduleOut.available_actions）。
 // 前端只回显，不再按 status/dispositions 拼白名单——口径收敛到后端唯一来源。
@@ -117,11 +118,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
   ];
 
   const columns: ColumnsType<Installment> = [
-    { title: "合约号", dataIndex: "inst_no", render: (value: string, row) => <Space wrap>
-      <span>{value}</span>
-      {Boolean(row.pending_cancellations?.length) && <Typography.Text type="warning">待补退款资料</Typography.Text>}
-      {Boolean(row.pending_payments?.length) && <Typography.Text type="warning">待关联收款</Typography.Text>}
-    </Space> },
+    { title: "合约号", dataIndex: "inst_no", render: (_value, row) => <ContractNumber contract={row} /> },
     {
       title: "还款客户",
       key: "party",

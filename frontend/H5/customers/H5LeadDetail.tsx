@@ -1,4 +1,5 @@
 import { Descriptions } from "antd";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { useMemo, type ReactNode } from "react";
 import { leadsApi } from "@/shared/api/customers.api";
 import type { Lead } from "@/shared/api/types/customers";
@@ -18,7 +19,7 @@ export function H5LeadDetail({ id, parent, actions, fieldDefs }: { id: number; p
     loading={detailLoading} error={detailError} onRetry={loadDetail} emptyText="未找到这条需求">
     {row &&
       <Descriptions column={1} bordered size="small">
-        <Descriptions.Item label="需求编号">{row.lead_no}</Descriptions.Item>
+        <Descriptions.Item label="需求编号"><CopyableValue inline label="需求编号" value={row.lead_no} /></Descriptions.Item>
         <Descriptions.Item label="客户">{row.customer_display_name || row.customer_id || "待关联客户"}</Descriptions.Item>
         <Descriptions.Item label="需求类型">{configurableLabel("LEAD_TYPE", row.request_type)}</Descriptions.Item>
         <Descriptions.Item label="预算">{row.budget == null ? "—" : <MoneyText value={row.budget} />}</Descriptions.Item>

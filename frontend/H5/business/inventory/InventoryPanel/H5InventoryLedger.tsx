@@ -15,13 +15,12 @@ import { inventoryRowKey, type InventoryOrderRow } from "@/business/inventory/In
 import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
 import "./H5InventoryLedger.css";
 
-export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, createAction, renderDetail, onLeaveDetail }: {
+export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, renderDetail, onLeaveDetail }: {
   list: H5InventoryDetailList & Pick<InventoryController["list"], "page" | "pageSize" | "totalCount" | "setPage" | "setPageSize">;
   detail: H5InventoryDetailState;
   toolbar: ReactNode;
   stats: ReactNode;
   emptyText: ReactNode;
-  createAction?: ReactNode;
   renderDetail: (row: InventoryOrderRow) => ReactNode;
   onLeaveDetail: (row: InventoryOrderRow) => void;
 }) {
@@ -37,7 +36,7 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, cre
       list={list} detail={detail} renderDetail={renderDetail} onLeave={onLeaveDetail} />
   );
   return (
-    <Card className="glass ui-list-card--h5 inventory-h5-ledger" title={<h2 className="ui-card-heading">库存中心</h2>} extra={createAction}>
+    <Card className="glass ui-list-card--h5 inventory-h5-ledger" title={<h2 className="ui-card-heading">库存中心</h2>}>
       <ErrorBanner error={list.error} onRetry={() => void list.load()} />
       {toolbar}
       {stats}

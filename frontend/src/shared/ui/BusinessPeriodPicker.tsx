@@ -11,6 +11,7 @@ type Props = {
   label?: string;
   className?: string;
   placeholder?: [string, string];
+  part?: "range" | "presets";
 } & (
   | { state: PeriodState; onSelect?: () => void }
   | { value: Range | null; onChange: (value: Range | null) => void }
@@ -49,7 +50,7 @@ export function BusinessPeriodPicker(props: Props) {
   }
 
   return <Space className="ui-toolbar-period" size="small" wrap>
-    <DatePicker.RangePicker
+    {props.part !== "presets" && <DatePicker.RangePicker
       aria-label={props.label ?? "当期日期区间"} className={props.className}
       placeholder={props.placeholder ?? ["开始日期", "结束日期"]} format="YYYY-MM-DD"
       separator={mobile ? "至" : undefined}
@@ -64,11 +65,11 @@ export function BusinessPeriodPicker(props: Props) {
           props.state.setPeriod(selected);
         }
       }}
-    />
-    <Space className="ui-toolbar-presets" size="small">
+    />}
+    {props.part !== "range" && <Space className="ui-toolbar-presets" size="small">
       <button type="button" className="ui-period-shortcut" disabled={!current} aria-pressed={!!current && samePeriod(period, current)} onClick={() => choose("current")}>本期</button>
       <button type="button" className="ui-period-shortcut" disabled={!previous} aria-pressed={!!previous && samePeriod(period, previous)} onClick={() => choose("previous")}>上期</button>
       <button ref={targets?.allPeriods} type="button" className="ui-period-shortcut" disabled={disabled} aria-pressed={period === null} onClick={() => choose("all")}>全部</button>
-    </Space>
+    </Space>}
   </Space>;
 }

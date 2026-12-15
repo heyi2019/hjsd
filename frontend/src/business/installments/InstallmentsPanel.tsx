@@ -256,8 +256,10 @@ function ContractTable({
       <ErrorBanner error={employeeError ? { ...employeeError, message: `员工目录加载失败：${employeeError.message}` } : null} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
       <ErrorBanner error={totalsError ? { ...totalsError, message: `合计加载失败：${totalsError.message}` } : null} onRetry={() => void load()} />
 
-      {mobile ? <ListPanelCard title="分期与回款" createAction={overdueAction}
-        activeFilterCount={Number(Boolean(status))} primaryControl={datePicker} filters={sort}
+      {mobile ? <ListPanelCard title="分期与回款" showH5Title createAction={overdueAction}
+        activeFilterCount={Number(Boolean(status))} filterClassName="business-ledger-filters"
+        primaryControl={<BusinessPeriodPicker part="presets" value={dateRange} onChange={setDateRange} />}
+        filters={<><BusinessPeriodPicker part="range" label="分期日期区间" value={dateRange} onChange={setDateRange} />{sort}</>}
         exportAction={exportAction} stats={<>{filterTag}{stats}</>}>{table}</ListPanelCard>
         : <DesktopLedger title="分期合约" className="contract-list" total={loading || listError ? undefined : pageTotal}
           metrics={stats}>

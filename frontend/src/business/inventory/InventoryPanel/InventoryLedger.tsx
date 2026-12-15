@@ -131,7 +131,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       expanded={filtersExpanded} onToggle={() => setFiltersExpanded((open) => !open)} />
   );
   if (mobile) return (<>
-    <H5InventoryLedger list={list} detail={detail} toolbar={toolbar} stats={<>{filterSummary}{stats}</>} emptyText={emptyText} createAction={createAction}
+    <H5InventoryLedger list={list} detail={detail} toolbar={toolbar} stats={<>{filterSummary}{stats}</>} emptyText={emptyText}
       renderDetail={renderDetail} onLeaveDetail={(row) => void handleExpand(false, row)} />
   </>);
   return (

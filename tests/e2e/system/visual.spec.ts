@@ -951,8 +951,8 @@ test.describe("UI visual baseline", () => {
     test("库存和订单统计在列表卡内排在筛选之后、数据之前，台账、分期和客户列表可以收起筛选并保留时序选择", async ({ page }) => {
       const business = page.locator(".orders-page");
       for (const [entry, tab, belowStats, action, exportLabel] of [
-        ["/#/business/inventory", "库存中心", ".inventory-h5-list, .ui-datatable", "新建", "导出"],
-        [null, "订单台账", ".orders-h5-list", "新建", "导出"],
+        ["/#/business/inventory", "库存中心", ".inventory-h5-list, .ui-datatable", null, "导出"],
+        [null, "订单台账", ".orders-h5-list", null, "导出"],
         [null, "分期与回款", '[aria-label="分期合约列表"]', "标记逾期", "导出分期与回款数据"],
         ["/#/customers", "客户档案", ".h5-party-list", "新建", "导出客户数据"],
         [null, "合作方", null, "新建", null],
@@ -968,7 +968,15 @@ test.describe("UI visual baseline", () => {
         const head = panel.locator(".ant-card-head").filter({ has: page.getByText(tab, { exact: true }) });
         for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
           await page.setViewportSize(viewport);
-          if (tab !== "分期与回款") {
+          if (tab === "分期与回款") {
+            const query = panel.locator(".ui-h5-list-query");
+            await expect(head.locator(".ant-card-head-title")).toHaveText(tab);
+            await expect(head).toHaveCSS("border-bottom-width", "1px");
+            await expect(query.locator(".ant-picker-range")).toHaveCount(0);
+            for (const preset of ["本期", "上期", "全部"]) {
+              await expect(query.getByRole("button", { name: preset, exact: true })).toBeInViewport();
+            }
+          } else {
             const query = panel.locator(".ui-h5-list-query");
             await expect(query.locator(".ant-input-affix-wrapper")).toHaveCSS("height", "36px");
             await expect(query.locator(".ant-input-search-button")).toHaveCSS("height", "36px");
@@ -977,10 +985,14 @@ test.describe("UI visual baseline", () => {
             await expect(head.locator(".ant-card-head-title")).toHaveText(tab);
             await expect(head).toHaveCSS("border-bottom-width", "1px");
             await expect(head).toHaveCSS("border-bottom-style", "solid");
-            await expect(page.getByRole("button", { name: action, exact: true })).toHaveCount(1);
-            const button = head.locator(".ant-card-extra").getByRole("button", { name: action, exact: true });
-            await expect(button).toBeInViewport({ ratio: 0.999 });
-            await button.tap({ trial: true });
+            if (action) {
+              await expect(page.getByRole("button", { name: action, exact: true })).toHaveCount(1);
+              const button = head.locator(".ant-card-extra").getByRole("button", { name: action, exact: true });
+              await expect(button).toBeInViewport({ ratio: 0.999 });
+              await button.tap({ trial: true });
+            } else {
+              await expect(panel.getByRole("button", { name: /^新建(订单)?$/ })).toHaveCount(0);
+            }
           }
         }
         await expect(filters).toHaveAttribute("aria-expanded", "false");
@@ -1024,6 +1036,11 @@ test.describe("UI visual baseline", () => {
           })).toBe(true);
         }
         await filters.click();
+        if (tab === "分期与回款") {
+          const filterBar = panel.locator(".ui-filter-bar");
+          await expect(filterBar.locator(".ant-picker-range")).toBeVisible();
+          await expect(filterBar.locator(".ui-toolbar-presets")).toHaveCount(0);
+        }
         if (exportLabel) {
           await expect(panel.getByRole("button", { name: exportLabel, exact: true })).toHaveCount(1);
           await expect(panel.locator(".ui-filter-bar").getByRole("button", { name: exportLabel, exact: true })).toBeVisible();

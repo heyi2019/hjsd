@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.schemas import RequestModel
@@ -59,3 +61,13 @@ class PasswordChangeOut(OkOut):
     access_token: str
 
 
+ReleasePlatform = Literal["pc", "h5"]
+
+
+class ReleaseAcknowledgement(RequestModel):
+    version: str = Field(pattern=r"^\d+\.\d+\.\d+$", max_length=32)
+    platform: ReleasePlatform
+
+
+class ReleaseStatus(BaseModel):
+    acknowledged: bool

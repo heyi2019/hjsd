@@ -1,0 +1,187 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { VersionUpdateNotice } from "@/app/version_update/VersionUpdateNotice";
+import { getBackendVersion } from "@/shared/api/client";
+import { getReleaseReceipt, acknowledgeRelease, hasAcknowledgedRelease } from "@/shared/api/versionHistory.api";
+
+vi.mock("@/shared/api/client", () => ({ getBackendVersion: vi.fn(), normalizeError: (error: Error) => error }));
+vi.mock("@/shared/api/versionHistory.api", () => ({ getReleaseReceipt: vi.fn(), hasAcknowledgedRelease: vi.fn(), acknowledgeRelease: vi.fn() }));
+
+vi.mock("virtual:version-history", () => ({ default: {
+  currentCandidate: { version: "V1.4.2", h5Version: "V1.1.2", highlights: ["优化订单显示。", "手机端支持点按查看资金构成。"] },
+  publishedVersions: [{ version: "V1.4.1", h5Version: "V1.1.1", date: "2026-12-09", highlights: ["历史版本"] }],
+} }));
+
+describe("系统版本更新提示", () => {
+  const refresh = vi.fn();
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getBackendVersion).mockResolvedValue("1.4.2");
+    vi.mocked(getReleaseReceipt).mockResolvedValue(null);
+    vi.mocked(hasAcknowledgedRelease).mockResolvedValue(false);
+    vi.mocked(acknowledgeRelease).mockResolvedValue(undefined);
+  });
+
+  it("当前版本没有发布凭据不弹窗或查询已读状态", async () => {
+    render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
+    await waitFor(() => expect(getBackendVersion).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(hasAcknowledgedRelease).not.toHaveBeenCalled();
+  });
+
+  it("仅在新版本发布确认后提示，且由用户选择刷新", async () => {
+    vi.mocked(getBackendVersion).mockResolvedValue("1.4.3");
+    vi.mocked(getReleaseReceipt).mockResolvedValueOnce(null).mockResolvedValue({ version: "1.4.3", published_at: "2026-12-10T18:00:00+08:00" });
+    render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
+    await waitFor(() => expect(getReleaseReceipt).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent(window, new Event("focus"));
+    const notice = await screen.findByRole("dialog");
+    expect(notice).toHaveTextContent("发现新版本");
+    expect(screen.queryByText("稍后")).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "立即刷新" }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("每人确认本端更新，不能通过遮罩、退出键或查看历史跳过，失败可重试", async () => {
+    vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.2", published_at: "2026-12-10T18:00:00+08:00" });
+    vi.mocked(acknowledgeRelease).mockRejectedValueOnce(new Error("确认失败"));
+    render(<VersionUpdateNotice platform="h5" currentVersion="1.4.2" onRefresh={refresh} />);
+    await screen.findByText("手机端支持点按查看资金构成。");
+    expect(screen.queryByText("优化订单显示。")).toBeNull();
+    fireEvent.click(screen.getByText("V1.4.2"));
+    expect(screen.getByText("优化订单显示。")).toBeVisible();
+    expect(screen.queryByText("手机端支持点按查看资金构成。")).toBeNull();
+    fireEvent.click(screen.getByText("H5 V1.1.2"));
+    expect(screen.getByText("手机端支持点按查看资金构成。")).toBeVisible();
+    expect(hasAcknowledgedRelease).toHaveBeenCalledWith("1.4.2", "h5", expect.any(AbortSignal));
+    fireEvent.click(screen.getByText("查看完整更新记录"));
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", keyCode: 27 });
+    fireEvent.click(document.querySelector(".ant-modal-wrap")!);
+    expect(acknowledgeRelease).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("我知道了"));
+    await screen.findByText("确认失败");
+    fireEvent.click(screen.getByText("我知道了"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(acknowledgeRelease).toHaveBeenCalledWith("1.4.2", "h5");
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(getBackendVersion).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("已经确认的账号在同端重新进入时不重复弹窗", async () => {
+    vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.2", published_at: "2026-12-10T18:00:00+08:00" });
+    vi.mocked(hasAcknowledgedRelease).mockResolvedValue(true);
+    render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
+    await waitFor(() => expect(hasAcknowledgedRelease).toHaveBeenCalledWith("1.4.2", "pc", expect.any(AbortSignal)));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("断网和无效发布凭据不误报，重新回到前台可重试", async () => {
+    vi.mocked(getBackendVersion).mockRejectedValueOnce(new Error("offline")).mockResolvedValue("1.4.3");
+    vi.mocked(getReleaseReceipt).mockResolvedValueOnce({ version: "1.4.2", published_at: "2026-12-10T18:00:00+08:00" })
+      .mockResolvedValue({ version: "1.4.3", published_at: "2026-12-10T18:00:00+08:00" });
+    render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
+    await waitFor(() => expect(getBackendVersion).toHaveBeenCalledTimes(1));
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(getReleaseReceipt).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("编辑器和抽屉内表单关闭后立即弹窗，搜索与隐藏表单不阻挡刷新", async () => {
+    vi.mocked(getBackendVersion).mockResolvedValue("1.4.3");
+    vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.3", published_at: "2026-12-10T18:00:00+08:00" });
+    function Page({ editing }: { editing: boolean }) {
+      return <><div className="ui-desktop-toolbar"><input type="search" /></div>
+        <div hidden={!editing}><div className="business-registration-form"><input /></div></div>
+        {editing && <div className="ant-drawer-body"><textarea /></div>}
+        <VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} /></>;
+    }
+    const view = render(<Page editing />);
+    expect(await screen.findByRole("status", { name: "系统更新" })).toHaveTextContent("保存或取消");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    view.rerender(<Page editing={false} />);
+    await screen.findByText("立即刷新");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("常驻表单输入后保护草稿，重置时即使字段仍在也恢复更新提示", async () => {
+    vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.2", published_at: "2026-12-10T18:00:00+08:00" });
+    render(<>
+      <form><input aria-label="备注" /><input type="search" /><button type="reset">重置</button></form>
+      <VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />
+    </>);
+    fireEvent.input(screen.getByLabelText("备注"), { target: { value: "待提交" } });
+    fireEvent.input(screen.getByRole("searchbox"), { target: { value: "查找" } });
+    await screen.findByRole("status", { name: "系统更新" });
+    fireEvent.click(screen.getByText("重置"));
+    await screen.findByText("我知道了");
+    expect(acknowledgeRelease).not.toHaveBeenCalled();
+  });
+
+  it("本人已确认后，较早发出的未读查询不能再次弹窗", async () => {
+    vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.2", published_at: "2026-12-10T18:00:00+08:00" });
+    render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
+    await screen.findByText("我知道了");
+    let resolve!: (read: boolean) => void;
+    vi.mocked(hasAcknowledgedRelease).mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(hasAcknowledgedRelease).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByText("我知道了"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(async () => resolve(false));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("兼容 Safari 对带微秒的发布时间解析", async () => {
+    const originalParse = Date.parse;
+    const parse = vi.spyOn(Date, "parse").mockImplementation((value) => /\.\d{4,}(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? NaN : originalParse(value));
+    try {
+      vi.mocked(getBackendVersion).mockResolvedValue("1.4.3");
+      vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.3", published_at: "2026-12-10T18:00:00.123456+08:00" });
+      render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it("较早的慢请求不能覆盖较新的版本检查结果", async () => {
+    let finishOld!: (value: string) => void;
+    vi.mocked(getBackendVersion).mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }))
+      .mockResolvedValue("1.4.2");
+    render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(getBackendVersion).toHaveBeenCalledTimes(2));
+    await act(async () => { finishOld("1.4.3"); await Promise.resolve(); });
+    expect(getReleaseReceipt).toHaveBeenCalledTimes(1);
+    expect(getReleaseReceipt).toHaveBeenCalledWith("1.4.2", expect.any(AbortSignal));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("使用中定时检查新版本，隐藏页面回到前台时立即检查", async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    try {
+      render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
+      await act(async () => { await Promise.resolve(); });
+      vi.mocked(getBackendVersion).mockResolvedValue("1.4.3");
+      vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.3", published_at: "2026-12-10T18:00:00+08:00" });
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      const count = vi.mocked(getBackendVersion).mock.calls.length;
+      visibility.mockReturnValue("hidden");
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(getBackendVersion).toHaveBeenCalledTimes(count);
+      visibility.mockReturnValue("visible");
+      await act(async () => { fireEvent(document, new Event("visibilitychange")); });
+      expect(getBackendVersion).toHaveBeenCalledTimes(count + 1);
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});

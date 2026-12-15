@@ -24,7 +24,7 @@ import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useDayPeriod } from "../shared/hooks/useDayPeriod";
-import { VersionUpdateNotice } from "./VersionUpdateNotice";
+import { VersionUpdateNotice } from "./version_update/VersionUpdateNotice";
 
 const AiAcquisitionPage = lazyPage(() => import("../customers/wechat/AiAcquisitionPage").then(module => ({ default: module.AiAcquisitionPage })));
 const ArtworkPage = lazyPage(() => import("../workbench/artwork/ArtworkPage").then(module => ({ default: module.ArtworkPage })));
@@ -239,7 +239,8 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
             <LogoutButton className="topbar-action topbar-action--logout" />
           </Space>
         </header>
-        <VersionUpdateNotice currentVersion={projectVersion} onRefresh={() => window.location.reload()} />
+        {username && <VersionUpdateNotice key={JSON.stringify([dataOwnerKey, mobile])} platform={mobile ? "h5" : "pc"}
+          currentVersion={projectVersion} onRefresh={() => window.location.reload()} />}
         <BusinessPeriodProvider key={dataOwnerKey}><main
           ref={timingRootRef}
           id="main-content"

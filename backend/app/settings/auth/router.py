@@ -11,11 +11,12 @@ from app.core.security import CurrentUser, configured_role_name
 from app.core.settings import get_settings
 from app.core.tokens import build_access_token, decode_token, verify_password
 from app.domain.users import CustomRole, User
-from app.settings.auth import credentials
+from app.settings.auth import credentials, release_acknowledgements
 from app.settings.auth.account_output import public_user
 from app.settings.auth.collector_settings import collector_hours
 from app.settings.auth.schemas import (
-    LoginOut, LoginRequest, OkOut, PasswordChange, PasswordChangeOut, PublicUserOut, UsernameChange,
+    LoginOut, LoginRequest, OkOut, PasswordChange, PasswordChangeOut, PublicUserOut,
+    ReleaseAcknowledgement, ReleasePlatform, ReleaseStatus, UsernameChange,
 )
 from app.settings.auth.session import current_for_account, get_current_user
 
@@ -122,3 +123,16 @@ def logout(authorization: str | None = Header(default=None, alias="Authorization
             if jti:
                 credentials.revoke_token(db, jti=jti, expires_at=int(payload.get("exp", 0)))
     return {"ok": True}
+
+
+@router.get("/release-acknowledgement", response_model=ReleaseStatus)
+def release_status(version: str, platform: ReleasePlatform, user: CurrentUser = Depends(get_current_user),
+                   db: Session = Depends(get_db)) -> ReleaseStatus:
+    return ReleaseStatus(acknowledged=release_acknowledgements.acknowledged(db, user, version, platform))
+
+
+@router.post("/release-acknowledgement", response_model=ReleaseStatus)
+def acknowledge_release(payload: ReleaseAcknowledgement, user: CurrentUser = Depends(get_current_user),
+                        db: Session = Depends(get_db)) -> ReleaseStatus:
+    release_acknowledgements.acknowledge(db, user, payload.version, payload.platform)
+    return ReleaseStatus(acknowledged=True)

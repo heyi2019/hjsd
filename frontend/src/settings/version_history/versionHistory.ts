@@ -65,3 +65,11 @@ export function confirmPublishedCandidate(candidate: CurrentVersionCandidate, re
   const beijing = new Date(timestamp + 8 * 60 * 60 * 1000).toISOString();
   return { ...candidate, date: beijing.slice(0, 10), time: beijing.slice(11, 19) };
 }
+
+/** 独立手机端条目沿用发布说明的 H5、手机端前缀。双端条目在两边均展示。 */
+export function releaseLines(lines: string[], h5: boolean) {
+  const mobileOnly = /^(?:【H5】|H5(?![a-z0-9])|手机端|移动端)/i;
+  const relevant = lines.filter(line => h5 ? /H5|手机端|移动端|双端/i.test(line)
+    : !mobileOnly.test(line) || /PC|电脑端|双端/i.test(line));
+  return relevant.length ? relevant : [h5 ? "本次未单独列出手机端变更，可切换到 ERP 版本查看。" : "本次未单独列出电脑端变更。"];
+}

@@ -1,3 +1,6 @@
+import { api } from "./client";
+import type { CacheAwareRequestConfig } from "./getCache";
+
 /** 读取部署成功后生成的公开版本凭据。 */
 export async function getReleaseReceipt(version: string, signal: AbortSignal): Promise<unknown | null> {
   if (!/^\d+\.\d+\.\d+$/.test(version)) return null;
@@ -15,4 +18,19 @@ export async function getVersionUpdate(version: string, signal: AbortSignal): Pr
   const { version: recordedVersion, h5Version, highlights } = value as Record<string, unknown>;
   if (recordedVersion !== `V${version}` || !Array.isArray(highlights) || !highlights.every((item) => typeof item === "string")) return null;
   return { version: recordedVersion, h5Version: typeof h5Version === "string" ? h5Version : null, highlights };
+}
+
+const endpoint = "/auth/release-acknowledgement";
+export type ReleasePlatform = "pc" | "h5";
+
+export async function hasAcknowledgedRelease(version: string, platform: ReleasePlatform, signal: AbortSignal) {
+  const { data } = await api.get<{ acknowledged: boolean }>(endpoint, {
+    params: { version, platform }, signal, bypassCache: true,
+  } as CacheAwareRequestConfig);
+  return data.acknowledged === true;
+}
+
+export async function acknowledgeRelease(version: string, platform: ReleasePlatform) {
+  const { data } = await api.post<{ acknowledged: boolean }>(endpoint, { version, platform });
+  if (data.acknowledged !== true) throw new Error("未能记录确认，请重试");
 }

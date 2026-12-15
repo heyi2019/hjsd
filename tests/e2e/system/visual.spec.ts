@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /** 模拟软键盘只改变可视区域。输入框必须留在可滚动正文内，提交按钮必须完整可见。 */
@@ -117,25 +118,46 @@ test.describe("UI visual baseline", () => {
   test.describe("版本更新提示", () => {
     // Service Worker 的 fetch 不经过 Playwright 页面路由；此处用真实页面和受控发布响应验证提示。
     test.use({ serviceWorkers: "block" });
-    test("电脑和手机在发现已发布的新版本时提示保存后刷新", async ({ page }) => {
+    test("电脑和手机发现新版本后刷新，完整阅读入口不代替本人确认", async ({ page }) => {
       await page.route("**/api/health", (route) => route.fulfill({ json: { status: "ok", app_version: "99.0.0" } }));
       await page.route("**/release-info/99.0.0.json", (route) => route.fulfill({
         json: { version: "99.0.0", published_at: "2026-12-10T18:00:00+08:00" },
       }));
-      await page.route("**/version-update.json?version=99.0.0", (route) => route.fulfill({
-        json: { version: "V99.0.0", h5Version: "V9.0.0", highlights: ["优化订单显示。"] },
+      const version = readFileSync("../VERSION", "utf8").trim();
+      await page.route(`**/release-info/${version}.json`, route => route.fulfill({
+        json: { version, published_at: "2026-12-10T18:00:00+08:00" },
       }));
+      const confirmed = new Set<string>();
+      await page.route("**/api/auth/release-acknowledgement*", route => {
+        const request = route.request();
+        const write = request.method() === "POST";
+        const platform = write ? request.postDataJSON().platform : new URL(request.url()).searchParams.get("platform");
+        if (write) confirmed.add(platform);
+        return route.fulfill({ json: { acknowledged: confirmed.has(platform) } });
+      });
       for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
         await page.goto("/#/workbench");
         await page.reload();
-        const notice = page.getByRole("status", { name: "系统更新" });
-        await expect(notice).toContainText("先保存当前内容");
-        await notice.getByText("查看更新内容").click();
-        await expect(notice.getByText("优化订单显示。")).toBeVisible();
-        await expect(notice.getByRole("button", { name: "保存后刷新" })).toBeVisible();
-        await notice.getByRole("button", { name: "稍后" }).click();
-        await expect(notice).toBeHidden();
+        const notice = page.getByRole("dialog", { name: "发现新版本" });
+        await expect(notice).toContainText("V99.0.0");
+        const health = (route: import("@playwright/test").Route) => route.fulfill({ json: { status: "ok", app_version: version } });
+        await page.route("**/api/health", health);
+        await notice.getByRole("button", { name: "立即刷新" }).click();
+        const updated = page.getByRole("dialog", { name: "宜游轩 ERP 已更新" });
+        await updated.getByText(/^H5 V[0-9.]+$/).click();
+        await expect(updated.getByText("H5 本次更新")).toBeVisible();
+        await updated.getByText("V" + version, { exact: true }).click();
+        await expect(updated.getByText("本次更新", { exact: true })).toBeVisible();
+        await updated.getByText("查看完整更新记录").click();
+        await page.keyboard.press("Escape");
+        await expect(updated).toBeVisible();
+        const platform = viewport.width === 390 ? "h5" : "pc";
+        expect(confirmed.has(platform)).toBe(false);
+        await updated.getByRole("button", { name: "我知道了" }).click();
+        await expect(updated).toBeHidden();
+        expect(confirmed.has(platform)).toBe(true);
+        await page.unroute("**/api/health", health);
         await expect(page).toHaveURL(/#\/workbench$/);
       }
     });

@@ -499,3 +499,24 @@ def test_collector_bridge_proof_binds_the_current_account_and_challenge(seeded_c
     assert seeded_client.post('/api/wechat/bridge-verify', json={'proof': token, 'challenge': challenge}, headers=bob).status_code == 401
     assert seeded_client.post('/api/wechat/bridge-verify', json={'proof': token, 'challenge': 'b' * 43}, headers=alice).status_code == 401
     assert seeded_client.post('/api/wechat/bridge-verify', json={'proof': token, 'challenge': challenge}, headers=alice).status_code == 200
+
+
+def test_release_acknowledgement_per_user_and_platform(client: TestClient, db: Session):
+    """每个账号和终端独立确认当前版本，重复点击不重复登记。"""
+    from app.core.settings import get_settings
+    from app.domain.foundation import AuditLog
+
+    url = "/api/auth/release-acknowledgement"
+    admin = {"X-Dev-User": "admin"}
+    data = {"version": get_settings().app_version, "platform": "pc"}
+    assert client.get(url, params=data, headers=admin).json() == {"acknowledged": False}
+    assert client.post(url, json=data).status_code == 401
+    assert client.post(url, json={**data, "user_id": 2}, headers=admin).status_code == 422
+    assert client.post(url, json={**data, "version": "9999.0.0"}, headers=admin).status_code == 409
+    for _ in range(2):
+        assert client.post(url, json=data, headers=admin).json() == {"acknowledged": True}
+    assert client.get(url, params=data, headers=admin).json() == {"acknowledged": True}
+    assert client.get(url, params={**data, "platform": "h5"}, headers=admin).json() == {"acknowledged": False}
+    assert client.get(url, params=data, headers={"X-Dev-User": "viewer"}).json() == {"acknowledged": False}
+    logs = db.scalars(select(AuditLog).where(AuditLog.action == "RELEASE_ACKNOWLEDGE")).all()
+    assert len(logs) == 1 and logs[0].actor == "admin"

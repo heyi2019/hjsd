@@ -9,6 +9,16 @@ export function useInlineEditorFocus(mobile: boolean, editor: string | null, bus
   const triggerId = (key: string) => mobile ? undefined : `${prefix}-${key}`;
 
   useLayoutEffect(() => {
+    if (editor === null) return;
+    const root = region?.current ?? firstField.current?.input?.form;
+    if (!root) return;
+    root.setAttribute("data-inline-editing", prefix);
+    return () => {
+      if (root.getAttribute("data-inline-editing") === prefix) root.removeAttribute("data-inline-editing");
+    };
+  }, [editor, prefix, region, mobile]);
+
+  useLayoutEffect(() => {
     if (mobile) {
       previous.current = editor;
       return;

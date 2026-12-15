@@ -32,6 +32,11 @@ def website(monkeypatch):
         assert params["account_id"] == "shop"
         if path == "/api/misc/home/game":
             return {"data": {"list": [{"id": 9, "title": "王者荣耀"}]}}
+        if path == "/api/account/goods/detail":
+            heroes = [{"title": "露娜", "hasNum": 8, "total": 8}] if params["id"] == 1 else []
+            return {"data": {"id": params["id"], "game_title": "王者荣耀",
+                             "propertyDetail": {"propertiesInfo": {"fps": [
+                                 {"title": "皮肤", "countType": "ALL", "sps": [{"title": "英雄", "pvs": heroes}]}]}}}}
         assert params["game_id"] == "9"
         if path == "/api/account/game/servers":
             return {"data": data["servers"]}

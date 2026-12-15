@@ -17,7 +17,7 @@ def test_similar_phrases_keep_current_search_constraints():
                {"data": {"list": [{"id": 1, "title": "安卓QQ 天鹅之梦", "price": "2200"},
                                   {"id": 2, "title": "苹果微信 天鹅之梦", "price": "1200"},
                                   {"id": 3, "title": "安卓QQ 天鹅之梦", "price": "8000"}]}},
-               {"data": {"list": []}}]
+               {"data": {"list": []}}, {"data": {"id": 1, "game_title": "王者荣耀", "price": "2200"}}]
     with patch.object(service.glossary, "search_entries", return_value=terms), \
          patch.object(requirements.samples, "load", return_value=rows), \
          patch.object(service.client, "call_api", side_effect=website), \

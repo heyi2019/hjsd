@@ -5,7 +5,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from app.workbench.ai_finder import glossary
-from app.workbench.ai_finder.schemas import CollectionEvidence, FinderFilters, FinderMatch, FinderVerificationIn, PropertyPair
+from app.workbench.ai_finder.schemas import CollectionEvidence, FinderFilters, FinderItem, FinderMatch, FinderVerificationIn, PropertyPair
 
 
 FULL_HERO_TERMS = ("全英雄", "全部英雄", "英雄全齐", "英雄齐全")
@@ -235,9 +235,8 @@ def _score(matched: list[str], missed: list[str], unverified: list[str]) -> int 
     return round(len(matched) * 100 / total) if total else 100
 
 
-def verify_collections(conditions: FinderVerificationIn, collections: list[CollectionEvidence]) -> FinderMatch:
-    """只用详情图鉴复核齐全条件，其他条件和缺少图鉴的分组保留列表证据。"""
-    evidence = {term: group.complete for group in collections for term in group.terms}
+def verify_conditions(conditions: FinderVerificationIn | FinderItem, evidence: dict[str, bool | None]) -> FinderMatch:
+    """只更新详情覆盖的条件，保留其余列表证据。"""
     matched: list[str] = []
     missed: list[str] = []
     unverified: list[str] = []

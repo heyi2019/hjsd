@@ -63,6 +63,7 @@ def test_parse_and_search_use_confirmed_filters(client, headers):
              {'data': []},  # 当前游戏没有可映射的原站属性
              {'data': {'list': [{'id': 1, 'title': '天鹅', 'price': '100'}]}},
              {'data': {'list': []}},
+             {'data': {'id': 1, 'game_title': '王者荣耀', 'price': '100'}},
          ]):
         result = client.post('/api/ai-finder/search', headers=headers,
                              json={'requirement': '王者猴子', 'filters': confirmed})
@@ -377,6 +378,8 @@ def test_search_falls_back_when_ai_repeatedly_returns_invalid_budget():
     def website(path, params):
         if path.endswith("/game"):
             return {"data": {"list": [{"id": 1, "title": "王者荣耀"}]}}
+        if path.endswith("/goods/detail"):
+            return {"data": {"id": params["id"], "game_title": "王者荣耀", "price": "2500"}}
         items = [{"id": 11, "title": "账号 A", "price": "2500"},
                  {"id": 12, "title": "账号 B", "price": "3500"}]
         return {"data": {"list": items if params["page"] == 1 else []}}
@@ -612,6 +615,8 @@ def test_search_returns_reported_skin_count_without_claiming_vague_match(client,
             return {'data': {'list': [{'id': 1, 'title': '王者荣耀'}]}}
         if path in ('/api/account/game/servers', '/api/game/v2/goods/filter'):
             return {'data': []}
+        if path.endswith('/goods/detail'):
+            return {'data': {'id': params['id'], 'game_title': '王者荣耀', 'sub_title': '499皮肤', 'price': '100'}}
         return {'data': {'list': [{'id': 1, 'title': '安卓QQ', 'sub_title': '499皮肤', 'price': '100'}] if params['page'] == 1 else []}}
     with patch.object(service.client, 'call_api', side_effect=upstream):
         response = client.post('/api/ai-finder/search', headers=headers, json={

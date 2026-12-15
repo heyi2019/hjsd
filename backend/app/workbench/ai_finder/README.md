@@ -3,7 +3,8 @@
 `router.py` 提供找号接口，`service.py` 编排商品搜索和详情查询。
 `model_client.py` 负责模型配置、请求和重试，`requirements.py` 解析找号条件并在模型不可用时按关键词解析。
 
-`matching.py` 核验商品条件并排序，
+`matching.py` 核验商品条件并排序。`detail_review.py` 负责王者荣耀前三个候选的自动复核和展开详情时的条件核对。详情查询最多并发三条，等待上限六秒，失败项保留待核实状态。
+
 `native_filters.py` 把可确认对应关系的条件转换为选号站当前游戏的区服、价格和属性筛选，未识别的条件仍由本地核验，
 `catalog_suggestions.py` 生成游戏资料预览，`glossary.py` 从公共游戏知识库读取当前启用的资料并扩展同义词，`client.py` 访问选号站，`image_proxy.py`
 处理图片访问，`schemas.py` 定义接口数据。`samples.py` 管理话术样本和原话示例。

@@ -7,8 +7,10 @@ import urllib.parse
 
 from sqlalchemy.orm import Session
 
-from app.workbench.ai_finder import client, glossary, image_proxy, matching, native_filters, requirements
-from app.workbench.ai_finder.schemas import FinderDetailOut, FinderFilters, FinderItem, PropertyPair
+from app.workbench.ai_finder import client, detail_review, glossary, image_proxy, matching, native_filters, requirements
+from app.workbench.ai_finder.schemas import (
+    FinderDetailOut, FinderFilters, FinderItem, FinderVerificationIn, FinderVerifiedDetailOut, PropertyPair,
+)
 
 MAX_PAGES = 8
 PAGE_SIZE = 20
@@ -134,7 +136,9 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
     raw_items.sort(key=lambda pair: matching.rank_key(
         pair[0], match_filters, game_id is not None, entries, native=pair[1]))
     items = []
-    for item, evidence in raw_items[:limit]:
+    auto_review = canonical_game == "王者荣耀" and bool(raw_items)
+    reserve = min(limit, detail_review.REVIEW_LIMIT) if auto_review else 0
+    for item, evidence in raw_items[:limit + reserve]:
         score, matched_conditions, missed_conditions, unverified_conditions = matching.requirement_match(
             item, match_filters, game_id is not None, entries, native=evidence)
         items.append(FinderItem(
@@ -150,22 +154,40 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
             missed_conditions=missed_conditions,
             unverified_conditions=unverified_conditions,
         ))
-    return filters, items, scanned, len(raw_items), ai_parsed, notice
+    removed = 0
+    if auto_review:
+        items, removed, report = detail_review.review_top(
+            items, limit, match_filters.keywords, lambda item: get_verified_detail(item.id, website_url, item, entries),
+        )
+        notice = "；".join(filter(None, [notice, report]))
+    return filters, items, scanned, len(raw_items) - removed, ai_parsed, notice
 
 
 def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
-    """拉取单个账号的完整详情（结构化属性 + 截图），供弹窗内展示。"""
+    return _read_detail(item_id, website_url)[0]
+
+
+def get_verified_detail(item_id: int, website_url: str, conditions: FinderVerificationIn | FinderItem,
+                        entries: list[dict]) -> FinderVerifiedDetailOut:
+    detail, groups = _read_detail(item_id, website_url)
+    verification = detail_review.verify(detail, groups, conditions, glossary.scope_entries(entries, detail.game))
+    return FinderVerifiedDetailOut(**detail.model_dump(), verification=verification)
+
+
+def _read_detail(item_id: int, website_url: str) -> tuple[FinderDetailOut, list[dict]]:
+    """只在服务内读取原始图鉴，不把整个皮肤清单传到客户端。"""
     account_id = client.account_id_from_url(website_url) or "nnOv"
     payload = client.call_api("/api/account/goods/detail", {"id": item_id, "account_id": account_id})
     data = payload.get("data") or {}
-    if not isinstance(data, dict) or str(data.get("id")) != str(item_id):
+    if (payload.get("success") is False or payload.get("status") not in (None, 0, "0")
+            or not isinstance(data, dict) or str(data.get("id")) != str(item_id)):
         raise client.FinderUpstreamError("选号站未返回该账号详情，可能已下架")
 
     detail = data.get("propertyDetail")
     detail = detail if isinstance(detail, dict) else {}
     info = detail.get("propertiesInfo")
     groups = info.get("fps") if isinstance(info, dict) else []
-    groups = groups if isinstance(groups, list) else []
+    groups = [g for g in groups if isinstance(g, dict)] if isinstance(groups, list) else []
 
     def pairs(key: str) -> list[PropertyPair]:
         raw = detail.get(key) or []
@@ -176,20 +198,13 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
         return result
 
     screenshots: list[str] = []
-    for group in groups:
-        if not isinstance(group, dict):
-            continue
-        for image in ((group.get("gameImage") or {}).get("screenshots") or []):
-            if isinstance(image, dict) and image.get("url"):
-                screenshots.append(str(image["url"]))
-            elif isinstance(image, str):
-                screenshots.append(image)
-    # 部分账号把截图放在顶层 gameImage
-    top_images = (detail.get("gameImage") or {}).get("screenshots") or []
-    for image in top_images:
-        value = image.get("url") if isinstance(image, dict) else image
-        if value and value not in screenshots:
-            screenshots.append(str(value))
+    for group in [*groups, detail]:
+        container = group.get("gameImage")
+        images = container.get("screenshots") if isinstance(container, dict) else None
+        for image in images if isinstance(images, list) else []:
+            value = image.get("url") if isinstance(image, dict) else image
+            if isinstance(value, str) and value and value not in screenshots:
+                screenshots.append(value)
 
     screenshots = [signed for url in screenshots if (signed := image_proxy.signed_url(url))]
     properties = pairs("basePropertyPairs")
@@ -211,4 +226,4 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
         safety=pairs("safePropertyPairs"),
         listed_at=data.get("upper_at"),
         source_url=_detail_url(website_url, int(data["id"]), account_id),
-    )
+    ), groups

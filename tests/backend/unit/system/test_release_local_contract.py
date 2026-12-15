@@ -909,6 +909,9 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['base'] == base and plan['paths'] == ['backend/alembic/versions/0012.py']
     assert plan['reason'].startswith('P0 全站或关键基础设施变更：')
+    for name in ('inventory_ledger_router.py', 'inventory_ledger_export.py'):
+        monkeypatch.setattr(module, 'release_diff_paths', lambda *_: [f'backend/app/business/{name}'])
+        assert module.release_test_plan(candidate, {'commit': base})['reason'].startswith('P0 全站或关键基础设施变更：')
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['tests/frontend/unmapped.test.ts'])
     assert module.release_test_plan(candidate, {'commit': base})['reason'] == '前端测试路径无法归类'
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['backend/app/business/orders/example.py'])

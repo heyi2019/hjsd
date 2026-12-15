@@ -8,7 +8,7 @@ from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 
-from ..timestamps import business_timestamp
+from app.business.shared.order_detail.timestamps import business_timestamp
 from .schemas import ExecutionCashflowEditItem, ExecutionEditItem, ExecutionEditRequest
 
 

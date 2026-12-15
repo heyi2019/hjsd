@@ -18,8 +18,8 @@ from app.business.orders.router_outputs.detail_preload import DetailBatch, load_
 from app.business.orders.router_outputs._shared import (
     _apply_common_output,
     _event_output,
-    cancellable_by_event,
 )
+from app.business.shared.cancellation_model import cancellable_by_event
 from app.business.shared.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES, CANCELLABLE_ORDER_STATUSES
 from app.domain.enums import InstallmentStatus, OrderStatus
 

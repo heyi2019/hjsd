@@ -65,6 +65,73 @@ def test_deposit_customer_upgrade_preserves_existing_deposit(migration_db):
         assert "ix_deposits_customer_id" in {index["name"] for index in inspect(connection).get_indexes("deposits")}
 
 
+def _legacy_calibration(connection, *, first_time="08:00", system_balance=900):
+    from datetime import date, datetime
+    from app.domain.foundation import Pool
+    from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
+
+    day = date(2026, 12, 1)
+    pool = connection.scalar(Pool.__table__.insert().values(
+        code="calibration_test", name="实盘账户"
+    ).returning(Pool.id))
+    receipt = Cashflow.__table__.insert().values(pool_id=pool, occurred_on=day, direction="IN")
+    first = connection.scalar(receipt.values(
+        flow_no="SR00001", amount=900, created_at=datetime.fromisoformat(f"{day} {first_time}")
+    ).returning(Cashflow.id))
+    connection.execute(receipt.values(
+        flow_no="SR00002", amount=20, created_at=datetime(2026, 12, 1, 14)
+    ))
+    record = connection.scalar(Reconciliation.__table__.insert().values(
+        pool_id=pool, reconciled_on=day, account_label="实盘账户", adjust_balance=True,
+        status="RESOLVED", system_balance=system_balance, statement_balance=1000,
+        difference=1000 - system_balance, created_at=datetime(2026, 12, 1, 9),
+    ).returning(Reconciliation.id))
+    connection.execute(BalanceSnapshot.__table__.insert().values(
+        pool_id=pool, snapshot_on=day, balance=system_balance, reconciliation_id=record,
+    ))
+    connection.execute(text("ALTER TABLE reconciliations DROP COLUMN calibration_flow_ids"))
+    return pool, first
+
+
+def test_legacy_calibration_requires_replay_and_preserves_later_receipts(migration_db):
+    """旧 0017 不得静默跳过补列。重放只覆盖实盘前的流水，保留原差异与快照。"""
+    from datetime import date
+    from app.finance.balances import account_totals_query
+
+    engine, _, env = migration_db
+    with engine.begin() as connection:
+        pool, first = _legacy_calibration(connection)
+    skipped = _alembic(env, "upgrade", "head")
+    assert skipped.returncode != 0 and "calibration_flow_ids" in skipped.stderr
+    for _ in range(2):
+        with engine.begin() as connection:
+            connection.execute(text("UPDATE alembic_version SET version_num = '0016'"))
+        result = _alembic(env, "upgrade", "head")
+        assert result.returncode == 0, result.stderr
+        with engine.connect() as connection:
+            row = connection.execute(account_totals_query([pool], as_of=date(2026, 12, 1))).one()
+            assert row.income - row.expense + row.adjustment == 1020
+            assert connection.execute(text("""
+                SELECT calibration_flow_ids, difference, balance
+                FROM reconciliations r JOIN balance_snapshots b ON b.reconciliation_id = r.id
+            """)).one() == ([first], 100, 900)
+
+
+@pytest.mark.parametrize(("first_time", "system_balance"), [("09:00", 900), ("08:00", 850)])
+def test_legacy_calibration_aborts_on_uncertain_snapshot(migration_db, first_time, system_balance):
+    """同秒先后不明或无法对平旧系统余额时，停止并回滚整个升级。"""
+    engine, _, env = migration_db
+    with engine.begin() as connection:
+        _legacy_calibration(connection, first_time=first_time, system_balance=system_balance)
+        connection.execute(text("UPDATE alembic_version SET version_num = '0016'"))
+    result = _alembic(env, "upgrade", "head")
+    assert result.returncode != 0 and "校准" in result.stderr
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
+        assert "calibration_flow_ids" not in _column_names(engine, "reconciliations")
+        assert connection.scalar(text("SELECT system_balance FROM reconciliations")) == system_balance
+
+
 def test_reconciliation_exact_difference_migration_preserves_existing_record(migration_db):
     from datetime import date
     from decimal import Decimal

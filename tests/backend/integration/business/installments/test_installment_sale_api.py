@@ -303,7 +303,7 @@ class TestInstallmentsApi:
         assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == "伪造客户")) is None
 
     def test_sale_customer_creation_keeps_customer_permission_check(self, seeded_db):
-        from app.business.shared.operations.sale import apply_sale_details
+        from app.business.orders.actions.sale_details import apply_sale_details
         from app.business.orders.participant_schema import CustomerDraftInput
         from app.core.errors import PermissionDenied
         from app.core.security import PERM_ORDER_UPDATE

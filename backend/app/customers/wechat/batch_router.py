@@ -13,7 +13,8 @@ from app.customers.wechat.schemas import MAX_BATCH_CONVERSATIONS
 from app.customers.wechat.customer_registration import RegistrationMode, register_private_contact, registration_mode
 from app.customers.wechat.ai_common import _owner, _settings, analysis_context, analysis_settings
 from app.customers.wechat.ai_usage import record_usage
-from app.customers.wechat.analysis_input import annotate_senders, model_content
+from app.customers.wechat.analysis_input import MAX_SEGMENT_MESSAGES, annotate_senders
+from app.customers.wechat.analysis_queries import message_segments, synthesis_inputs
 from app.customers.wechat.batch_snapshot import conversation_snapshot, conversation_snapshots
 from app.customers.wechat.input_fingerprint import FingerprintInputError, segment_matches
 from app.customers.wechat.deepseek import analyze_messages, synthesize_analyses
@@ -22,7 +23,7 @@ from app.customers.wechat.lead_rules import snapshot_lead_rules
 from app.domain.enums import AuditAction
 from app.domain.options import OptionSet
 from app.domain.wechat import WechatConversation, WechatMessage
-from app.domain.wechat_ai import WechatAnalysis, WechatVoice, WechatImage, WechatBatchAnalysis, WechatBatchAnalysisItem
+from app.domain.wechat_ai import WechatAnalysis, WechatBatchAnalysis, WechatBatchAnalysisItem
 from app.settings.auth.session import get_current_user, require_permissions
 from app.shared.audit import record_audit
 from app.shared.fixed_option_codes import WECHAT_BATCH_ANALYSIS_SETTINGS_CODE
@@ -213,15 +214,13 @@ def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, d
     if conversation is None: raise NotFound('微信会话不存在')
     if item.processed == item.total and item.total > 0:
         if _input_changed(db, item): return _mark_stale(db, task, item, compact)
-        parts=db.scalars(select(WechatAnalysis).where(WechatAnalysis.id.in_(item.part_ids)).order_by(WechatAnalysis.id)).all()
+        parts = db.scalars(select(WechatAnalysis).where(
+            WechatAnalysis.id.in_(item.part_ids), WechatAnalysis.conversation_id == item.conversation_id,
+        ).order_by(WechatAnalysis.id)).all()
         if len(parts) != len(item.part_ids):
             item.status='FAILED'; db.flush()
             return JSONResponse(status_code=502,content={'code':'WECHAT_ANALYSIS_FAILED','message':'分析分段缺失','details':{'status':'FAILED'}})
-        inputs=[]
-        for part in parts:
-            times=db.execute(select(func.min(WechatMessage.sent_at),func.max(WechatMessage.sent_at)).where(WechatMessage.id.in_(part.message_ids))).one()
-            inputs.append({'summary':part.summary,'evidence_ids':part.evidence_ids,'lead_data':part.lead_data,'start_time':times[0],'end_time':times[1], 'conversation_kind': conversation.kind})
-        inputs.sort(key=lambda part: (part['end_time'] or 0, part['start_time'] or 0))
+        inputs = synthesis_inputs(db, conversation, parts, item.max_message_id)
         try:
             key, model, provider = analysis_settings(db, _settings)
             if not _accept_batch_model(item, model): return _mark_stale(db, task, item, compact)
@@ -241,22 +240,24 @@ def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, d
         item.status='COMPLETE'; db.flush()
         record_audit(db,action=AuditAction.WECHAT_ANALYZE,entity_type='wechat_batch_analysis',entity_id=task.id,actor=user.username,after={'conversation_id':item.conversation_id,'status':'COMPLETE'})
         return _process_output(db, task, item, compact)
-    messages=db.scalars(select(WechatMessage).where(WechatMessage.conversation_id==item.conversation_id,WechatMessage.id>item.cursor,WechatMessage.id<=item.max_message_id).order_by(WechatMessage.id).limit(200)).all()
+    messages = db.scalars(select(WechatMessage).where(
+        WechatMessage.conversation_id == item.conversation_id,
+        WechatMessage.id > item.cursor, WechatMessage.id <= item.max_message_id,
+    ).order_by(WechatMessage.id).limit(MAX_SEGMENT_MESSAGES)).all()
     if not messages:
         if item.input_snapshot is not None: return _mark_stale(db, task, item, compact)
         if item.processed != item.total: item.status='FAILED'
         else: item.status='COMPLETE'
         db.flush()
         return _process_output(db, task, item, compact)
-    voices={v.message_id:v for v in db.execute(select(WechatVoice.message_id, WechatVoice.status, WechatVoice.transcript).where(WechatVoice.message_id.in_([m.id for m in messages])))}
-    images={i.message_id:i for i in db.execute(select(WechatImage.message_id, WechatImage.status, WechatImage.recognition_text).where(WechatImage.message_id.in_([m.id for m in messages])))}
-    rows=[]; chars=0; included=[]
-    for m in messages:
-        content=model_content(m, voices.get(m.id), images.get(m.id))
-        size=len(content or '')
-        if rows and chars+size>50000: break
-        if size>50000: item.status='FAILED'; db.flush(); return JSONResponse(status_code=502,content={'code':'WECHAT_ANALYSIS_FAILED','message':'单条消息过长','details':{'status':'FAILED'}})
-        rows.append({'id':m.id,'sender':m.sender,'sent_at':m.sent_at,'content':content}); included.append(m); chars+=size
+    try:
+        rows = next(message_segments(db, messages))
+    except Validation:
+        item.status = 'FAILED'
+        db.flush()
+        return JSONResponse(status_code=502, content={
+            'code': 'WECHAT_ANALYSIS_FAILED', 'message': '单条消息过长', 'details': {'status': 'FAILED'},
+        })
     if item.input_snapshot is not None:
         segments = item.input_snapshot.get('segments') if isinstance(item.input_snapshot, dict) else None
         index = len(item.part_ids or [])
@@ -274,10 +275,15 @@ def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, d
         item.status='FAILED'; db.flush()
         record_audit(db,action=AuditAction.WECHAT_ANALYZE,entity_type='wechat_batch_analysis',entity_id=task.id,actor=user.username,after={'conversation_id':item.conversation_id,'status':'FAILED'})
         return JSONResponse(status_code=502,content={'code':'WECHAT_ANALYSIS_FAILED','message':'批量分析失败，可重试','details':{'status':'FAILED'}})
-    part=WechatAnalysis(conversation_id=item.conversation_id,summary=result['summary'],evidence_ids=result['evidence_ids'],message_ids=[m.id for m in included],lead_data=result.get('lead_data'),kind='BATCH_SEGMENT',created_by=user.username,updated_by=user.username)
+    part = WechatAnalysis(
+        conversation_id=item.conversation_id, summary=result['summary'], evidence_ids=result['evidence_ids'],
+        message_ids=[row['id'] for row in rows], lead_data=result.get('lead_data'), kind='BATCH_SEGMENT',
+        created_by=user.username, updated_by=user.username,
+    )
     db.add(part); db.flush()
     item.part_ids=[*(item.part_ids or []), part.id]
-    item.cursor=included[-1].id; item.processed+=len(included)
+    item.cursor = rows[-1]['id']
+    item.processed += len(rows)
     item.status='SYNTHESIZING' if item.processed == item.total else 'RUNNING'
     db.flush()
     return _process_output(db, task, item, compact)

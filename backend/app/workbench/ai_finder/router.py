@@ -13,7 +13,7 @@ from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_ORDER_CREATE, PERM_ORDER_TYPE_MANAGE
 from app.shared.ai_usage import finder_usage
 from app.settings.auth.session import require_permissions
-from app.workbench.ai_finder import catalog_suggestions, client, glossary, image_proxy, matching, samples, service
+from app.workbench.ai_finder import catalog_suggestions, client, glossary, image_proxy, matching, requirements, samples, service
 from app.workbench.ai_finder.schemas import (
     FinderDetailOut, FinderSearchIn, FinderSearchOut, FinderVerificationIn, FinderVerifiedDetailOut,
 )
@@ -42,7 +42,7 @@ def ai_finder_sample_suggest(payload: samples.SampleSuggestionIn, db: Annotated[
     if not requirement or "\x00" in requirement:
         raise Validation("请输入有效的找号原话")
     with finder_usage(db, user.id):
-        filters = service.parse_with_ai(db, requirement, glossary.search_entries(db), include_training_examples=False)
+        filters = requirements.parse_with_ai(db, requirement, glossary.search_entries(db), include_training_examples=False)
     if filters is None:
         raise Validation("AI 未配置或识别失败，请检查配置后重试")
     return {"filters": filters}
@@ -82,7 +82,7 @@ def ai_finder_search(
     except client.FinderUpstreamError as error:
         # 上游故障归一化为友好提示，不暴露堆栈/内部细节。
         return FinderSearchOut(
-            filters=payload.filters or service.parse_fallback(payload.requirement.strip()),
+            filters=payload.filters or requirements.parse_fallback(payload.requirement.strip()),
             items=[], scanned=0, matched=0, ai_parsed=False,
             notice=f"暂时无法访问选号站：{error}",
         )

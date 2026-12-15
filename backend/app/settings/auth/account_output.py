@@ -1,9 +1,13 @@
-from app.core.errors import PermissionDenied
-from app.core.security import CurrentUser
+"""账号的公开字段和审计快照分别按白名单输出。"""
 from app.domain.users import User
 
+_USER_FIELDS = (
+    "username", "display_name", "role", "owner_scope", "pool_ids", "team_ids",
+    "phone", "hired_on", "note", "is_active", "deactivated_on", "handover_user_id", "handover_note",
+)
 
-def _public(user: User) -> dict:
+
+def public_user(user: User) -> dict:
     return {
         "id": user.id, "username": user.username, "employee_code": user.employee_code, "display_name": user.display_name,
         "role": user.role, "owner_scope": user.owner_scope, "phone": user.phone,
@@ -16,8 +20,10 @@ def _public(user: User) -> dict:
     }
 
 
-def _admin(actor: CurrentUser) -> None:
-    if not actor.is_admin:
-        raise PermissionDenied("仅系统管理员可管理用户")
-
-
+def user_snapshot(user: User) -> dict[str, object]:
+    snapshot = {field: getattr(user, field) for field in _USER_FIELDS}
+    if user.hired_on is not None:
+        snapshot["hired_on"] = user.hired_on.isoformat()
+    if user.deactivated_on is not None:
+        snapshot["deactivated_on"] = user.deactivated_on.isoformat()
+    return snapshot

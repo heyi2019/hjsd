@@ -1,0 +1,34 @@
+/* 资料库通过抽屉挂载在页面之外，跟随 H5 模式切换。 */
+:root[data-h5-period] .ant-drawer-body:has(.game-catalog__body) {
+  padding: var(--space-3);
+}
+
+:root[data-h5-period] .game-catalog__body {
+  & .ant-space-item { min-width: 0; }
+  & .ant-space-horizontal:has(input[type="file"]) {
+    & > .ant-space-item:has(input[hidden]) { display: none; }
+    & > .ant-space-item:has(.ant-btn) { flex: 1 1 auto; }
+    & .ant-btn {
+      width: 100%;
+      padding-inline: var(--space-2);
+    }
+  }
+  & .ant-space-horizontal:has([aria-label="标准名称"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    & .game-catalog__hero { width: 100%; }
+  }
+  & .ant-space-horizontal:has(.ant-checkbox-wrapper) {
+    display: flex;
+    & > .ant-space-item:has(.ant-input) { flex: 1 1 45%; }
+    & > .ant-space-item:has(.ant-checkbox-wrapper) { margin-inline-end: auto; }
+    & .ant-btn { padding-inline: var(--space-2); }
+  }
+}
+
+:root[data-h5-period] fieldset.ui-stack:has([aria-label="展示优先级"]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  & > :not([aria-label="品质"], .ant-input-number) { grid-column: 1 / -1; }
+  & > .ant-input-number { width: 100%; }
+}

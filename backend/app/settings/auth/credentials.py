@@ -7,12 +7,13 @@ from app.core.tokens import hash_password, verify_password
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.domain.users import RevokedToken, User
-from app.settings.users._validation import _claim_username, _required_password, _required_text, _user_snapshot
+from app.settings.auth.account_output import user_snapshot
+from app.settings.auth.account_validation import claim_username, required_password, required_text
 from app.shared.audit import record_audit
 
 
 def change_username(session: Session, user_id: int, *, username: str, current_password: str) -> User:
-    normalized = _required_text(username, message="用户名不能为空")
+    normalized = required_text(username, message="用户名不能为空")
     if not 2 <= len(normalized) <= 64:
         raise Validation("用户名须为 2 至 64 个字符")
     account = session.scalar(
@@ -20,10 +21,10 @@ def change_username(session: Session, user_id: int, *, username: str, current_pa
     )
     if account is None or not account.is_active or not verify_password(current_password, account.password_hash):
         raise Validation("当前密码不正确")
-    _claim_username(session, normalized)
+    claim_username(session, normalized)
     if session.scalar(select(AuditLog.id).where(AuditLog.actor == normalized).limit(1)) is not None:
         raise Conflict("用户名已存在")
-    before = _user_snapshot(account)
+    before = user_snapshot(account)
     actor = account.username
     account.username = normalized
     session.flush()
@@ -34,7 +35,7 @@ def change_username(session: Session, user_id: int, *, username: str, current_pa
         entity_id=account.id,
         actor=actor,
         before=before,
-        after=_user_snapshot(account),
+        after=user_snapshot(account),
     )
     return account
 
@@ -53,7 +54,7 @@ def change_password(
         raise AuthError("原密码错误")
     if not verify_password(old_password, user.password_hash):
         raise AuthError("原密码错误")
-    new_password = _required_password(new_password)
+    new_password = required_password(new_password)
     user.password_hash = hash_password(new_password)
     user.must_change_password = False
     session.flush()
@@ -76,7 +77,7 @@ def reset_password(
     user = session.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
     if user is None:
         raise Validation("用户不存在")
-    password = _required_password(password)
+    password = required_password(password)
     user.password_hash = hash_password(password)
     user.must_change_password = True
     session.flush()

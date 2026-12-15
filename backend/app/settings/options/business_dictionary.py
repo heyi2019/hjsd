@@ -10,10 +10,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, Validation
-from app.domain.options import OptionSet
+from app.domain.options import BUSINESS_DICTIONARY_TEXT, OptionSet
 from app.shared.audit import record_audit
-
-BUSINESS_DICTIONARY_TEXT = "BUSINESS_DICTIONARY_TEXT"
 
 
 def _content(row: OptionSet | None) -> dict:

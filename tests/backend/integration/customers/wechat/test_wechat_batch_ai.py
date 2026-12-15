@@ -503,6 +503,60 @@ def test_analysis_list_flags_recognition_completed_after_summary(seeded_client, 
     assert found[pending]['has_updated_recognition'] is False
 
 
+def test_batch_summary_reads_segment_times_in_one_query_and_orders_by_message_time(
+    seeded_client, seeded_db, headers, monkeypatch,
+):
+    from sqlalchemy import event
+    import app.customers.wechat.batch_router as batch
+    from app.domain.wechat import WechatConversation
+
+    conversation = WechatConversation(owner_id=1, account='wx-segments', source_id='chat', name='测试', kind='GROUP')
+    seeded_db.add(conversation)
+    seeded_db.flush()
+    # 每两条恰好 50000 字，导入顺序与发送时间相反。
+    for index, sent_at in enumerate((301, 300, 201, 200, 101, 100)):
+        seeded_db.add(WechatMessage(conversation_id=conversation.id, source_id=str(index), sent_at=sent_at,
+                                    sender='客户', kind='text', content='文' * 25000))
+    seeded_db.commit()
+    parts_seen = []
+
+    def synthesize(_key, _model, parts, **_kwargs):
+        parts_seen.extend(parts)
+        return {'summary': '汇总', 'evidence_ids': parts[0]['evidence_ids']}
+
+    monkeypatch.setattr(batch, '_settings', lambda db: ('secret', 'test'))
+    monkeypatch.setattr(batch, 'analyze_messages', lambda key, model, rows, **kwargs: {
+        'summary': str(rows[0]['sent_at']), 'evidence_ids': [rows[0]['id']],
+    })
+    monkeypatch.setattr(batch, 'synthesize_analyses', synthesize)
+    task = seeded_client.post('/api/wechat/batch-analyses', json={'conversation_ids': [conversation.id]},
+                              headers={**headers, 'Idempotency-Key': 'segment-order'})
+    assert task.status_code == 201, task.text
+    path = f"/api/wechat/batch-analyses/{task.json()['id']}/process"
+    for count in (2, 4, 6):
+        response = seeded_client.post(path, json={}, headers=headers)
+        assert response.json()['items'][0]['processed'] == count
+
+    reads = []
+
+    def capture(_conn, _cursor, sql, _params, _context, _many):
+        if 'from wechat_messages' in sql.lower():
+            reads.append(sql)
+
+    engine = seeded_db.get_bind()
+    event.listen(engine, 'before_cursor_execute', capture)
+    try:
+        result = seeded_client.post(path, json={}, headers=headers)
+    finally:
+        event.remove(engine, 'before_cursor_execute', capture)
+    assert result.json()['status'] == 'COMPLETE'
+    assert [(part['summary'], part['start_time'], part['end_time']) for part in parts_seen] == [
+        ('101', 100, 101), ('201', 200, 201), ('301', 300, 301),
+    ]
+    # 模型前后各校验一次快照，所有分段至多再查一次时间。
+    assert 1 <= len(reads) <= 3
+
+
 def test_batch_creation_queries_do_not_grow_per_conversation(seeded_client, seeded_db, headers):
     from sqlalchemy import event
     from app.domain.wechat import WechatConversation, WechatMessage

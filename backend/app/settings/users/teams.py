@@ -11,10 +11,10 @@ from app.core.errors import Validation
 from app.domain.enums import AuditAction
 from app.domain.users import Team
 from app.shared.option_codes import allocate_option_code
+from app.settings.auth.account_validation import required_text
 from app.settings.users._validation import (
     _TEAM_MUTABLE_FIELDS,
     _required_bool,
-    _required_text,
     _team_snapshot,
 )
 
@@ -26,7 +26,7 @@ def create_team(
     description: str | None,
     actor: str,
 ) -> Team:
-    normalized_name = _required_text(name, message="团队名称不能为空")
+    normalized_name = required_text(name, message="团队名称不能为空")
     normalized_code = allocate_option_code(session, "team", "team", list(session.scalars(select(Team.code))))
     team = Team(code=normalized_code, name=normalized_name, description=description)
     session.add(team)
@@ -57,7 +57,7 @@ def update_team(
         raise Validation("团队更新字段不受支持", details={"fields": unsupported})
     normalized_changes = dict(changes)
     if "name" in normalized_changes:
-        normalized_changes["name"] = _required_text(
+        normalized_changes["name"] = required_text(
             normalized_changes["name"], message="团队名称不能为空"
         )
     if "is_active" in normalized_changes:

@@ -6,11 +6,14 @@
  */
 import { Alert } from "antd";
 import type { NormalizedError } from "../api/client";
+import { useModalErrorScroll } from "../hooks/useModalErrorScroll";
 
 export function InlineError(props: { error: NormalizedError | null | undefined }) {
+  const ref = useModalErrorScroll(props.error);
   if (!props.error) return null;
   return (
     <Alert
+      ref={ref}
       type="error"
       showIcon
       role="alert"

@@ -13,7 +13,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.business.orders.date_shift import shift_accounting_dates
 from app.business.shared.system_offsale_metadata import validate_system_offsale_metadata_edit
 from app.shared.form_field_rules import validate_business_responsible
-from ..timestamps import business_timestamp
+from app.business.shared.order_detail.timestamps import business_timestamp
 
 from .schemas import ExecutionOrderEditItem
 

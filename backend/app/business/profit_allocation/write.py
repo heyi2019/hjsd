@@ -26,6 +26,7 @@ from .candidates import allocation_override_flags, resolve_action_actor_ids
 from .action import set_action_allocations
 from .action_rows import expand_action_form_rows
 from .listing import collect_allocations
+from .notifications import notify_profit_recipients
 from .person import set_person_allocations
 from .remainder import complete_allocations
 from .rules import assign_sale_rule, rules_for_orders
@@ -199,8 +200,6 @@ def set_allocations(
             order.form_extra = original_form_extra
         raise
     # 分润配置保存完成 → 通知利润接收人（幂等，重复保存不重复打扰）。
-    from app.workbench.notifications.triggers import notify_profit_recipients
-
     changed = snapshot(previous_allocations) != snapshot(result)
     previous_recipients = None
     if not changed and not new_sale:

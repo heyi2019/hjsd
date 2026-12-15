@@ -18,7 +18,7 @@ def test_existing_system_offsale_event_matches_full_export_without_duplicate(see
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.creation.create import create_order
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
-    from app.business.shared.operations.consignment import register_consignment
+    from app.business.orders.event_processing.consignment import register_consignment
     from app.core.security import DEV_USERS
     from app.domain.trade_models.order import OrderEvent
     from app.finance.cashflow.writes.create import create_cashflow

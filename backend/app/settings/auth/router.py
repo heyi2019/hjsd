@@ -11,12 +11,13 @@ from app.core.security import CurrentUser, configured_role_name
 from app.core.settings import get_settings
 from app.core.tokens import build_access_token, decode_token, verify_password
 from app.domain.users import CustomRole, User
+from app.settings.auth import credentials
+from app.settings.auth.account_output import public_user
 from app.settings.auth.collector_settings import collector_hours
-from app.settings.auth.schemas import LoginOut, LoginRequest, PasswordChange, PasswordChangeOut, UsernameChange
+from app.settings.auth.schemas import (
+    LoginOut, LoginRequest, OkOut, PasswordChange, PasswordChangeOut, PublicUserOut, UsernameChange,
+)
 from app.settings.auth.session import current_for_account, get_current_user
-from app.settings.users import credentials
-from app.settings.users.presentation import _public
-from app.settings.users.schemas import OkOut, PublicUserOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -43,7 +44,7 @@ def _client_ip(request: Request) -> str:
 
 def _login_result(user: User, db: Session, *, collector: bool = False) -> LoginOut:
     current = current_for_account(user, db)
-    public = _public(user)
+    public = public_user(user)
     public["permissions"] = sorted(current.permissions)
     role = db.get(CustomRole, user.role)
     public["role_name"] = configured_role_name(user.role, role.name if role else user.role)
@@ -69,7 +70,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
 @router.get("/me", response_model=PublicUserOut)
 def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     record = db.get(User, user.id)
-    payload = _public(record) if record else {
+    payload = public_user(record) if record else {
         "id": user.id, "username": user.username, "display_name": user.display_name,
         "role": user.roles[0] if user.roles else "VIEWER", "is_active": True,
     }

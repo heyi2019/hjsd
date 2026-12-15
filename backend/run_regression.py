@@ -437,6 +437,7 @@ GROUPS = {
         "tests/backend/integration/shared/test_openai_network_transport.py",
         "tests/backend/integration/workbench/ai_finder/test_ai_finder_glossary.py",
         "tests/backend/integration/workbench/ai_finder/test_ai_finder_evaluation.py",
+        "tests/backend/integration/workbench/ai_finder/test_ai_finder_training.py",
     ],
     "migration": [
         "tests/backend/integration/system/test_migration.py",
@@ -514,19 +515,20 @@ def _groups_for_source_path(path: str) -> set[str]:
     if path.startswith("backend/app/settings/field_definitions/") or "foundation" in path \
         or "order_type" in path or "pool" in path or "live_field" in path:
         selected.add("foundation")
-    if "account" in path:
+    if "account" in path or path.startswith("backend/app/business/inventory"):
         selected.add("accounts")
     if path.startswith("backend/app/trade/") or any(
         t in path for t in ("business/", "order", "state_machine", "request_schema")
     ):
         selected.add("orders")
-    if "installment" in path:
+    if "installment" in path or path == "backend/app/business/shared/recovered_sale.py":
         selected.add("installments")
     if path.startswith("backend/app/finance/") or "finance" in path or "rebate" in path:
         selected.add("finance")
     # 订单日期、事件与详情资金编辑会改同一批资金凭证；资金写入也影响订单和经营报表。
     if (path in (
             "backend/app/business/orders/mutations.py", "backend/app/business/orders/date_shift.py",
+            "backend/app/business/orders/creation/initial_costs.py",
             "backend/app/business/shared/cancellation_model.py",
             "backend/app/business/shared/consignment_return_validation.py",
             "backend/app/business/shared/system_offsale_metadata.py",
@@ -534,25 +536,29 @@ def _groups_for_source_path(path: str) -> set[str]:
         or path.startswith("backend/app/business/orders/actions/")
         or path.startswith("backend/app/business/orders/event_processing/")
         or path.startswith("backend/app/business/orders/importing/")
-        or path.startswith("backend/app/business/shared/order_detail/editing/")):
+        or path.startswith("backend/app/business/orders/editing/")):
         selected.add("finance")
     if path in (
         "backend/app/business/orders/actions/inventory_offsale.py",
         "backend/app/business/orders/mutations.py",
         "backend/app/business/shared/consignment_return_validation.py",
         "backend/app/business/shared/system_offsale_metadata.py",
-        "backend/app/business/shared/order_detail/editing/events.py",
-        "backend/app/business/shared/order_detail/editing/orders.py",
-        "backend/app/business/shared/order_detail/editing/system_offsale_time.py",
-        "backend/app/business/shared/order_detail/editing/editor.py",
-        "backend/app/business/shared/order_detail/editing/event_writes.py",
+        "backend/app/business/orders/editing/events.py",
+        "backend/app/business/orders/editing/orders.py",
+        "backend/app/business/orders/editing/system_offsale_time.py",
+        "backend/app/business/orders/editing/editor.py",
+        "backend/app/business/orders/editing/event_writes.py",
     ):
         selected.add("reporting")
-    if (path.startswith(("backend/app/finance/cashflow/writes/", "backend/app/finance/deposits/", "backend/app/finance/rebate/"))):
+    if path == "backend/app/finance/order_cashflow_edit.py" or path.startswith((
+        "backend/app/finance/cashflow/writes/", "backend/app/finance/deposits/", "backend/app/finance/rebate/",
+    )):
         selected.update(("orders", "reporting"))
     if path == "backend/app/finance/cashflow/reads/studio.py":
         selected.add("reporting")
     if path.startswith("backend/app/business/inventory/exporting/") or path in (
+        "backend/app/business/inventory_ledger_router.py",
+        "backend/app/business/inventory_ledger_export.py",
         "backend/app/business/inventory/router_output.py",
         "backend/app/business/shared/order_detail/view/derived.py",
         "backend/app/business/shared/order_detail/view/finance_rows.py",
@@ -566,6 +572,9 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.add("platform")
     if path == "desktop/customers/wechat_collector/openai_network.py":
         selected.add("governance")  # 桌面转发同时覆盖共享 TLS 链路
+    if path.startswith("backend/app/workbench/ai_finder/"):
+        # 找号解析、搜索、评测与模型设置及样本训练共用配置。
+        selected.update(("foundation", "governance"))
     if any(t in path for t in ("customers", "parties", "leads")):
         selected.add("parties")
     if "report" in path:
@@ -590,7 +599,8 @@ STRUCTURAL_PREFIXES = (
     "tests/config/catalog.py", "backend/scripts/promise_catalog.py",
     "conftest.py", "pytest.ini", "tests/conftest.py", "tests/backend/conftest.py",
     "backend/app/business/amounts.py", "backend/app/operations/",
-    "backend/app/business/installments/", "backend/app/business/profit_allocation/",
+    "backend/app/business/installments/", "backend/app/business/shared/recovered_sale.py",
+    "backend/app/business/profit_allocation/",
 )
 # 自动发版只改版本常量，不影响测试范围；本地 changed 遇到它也不该触发全量。
 NON_STRUCTURAL_FILES = {"VERSION"}

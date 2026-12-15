@@ -181,7 +181,7 @@ it("导入历史保留手动页大小，导入新批次后刷新第一页且忽�
     .mockResolvedValueOnce({ data: pageResponse([{ ...batch, id: 18 }], { limit: 20, total: 26 }) })
     .mockImplementationOnce(() => new Promise((resolve) => { resolvePrevious = resolve; }) as never)
     .mockResolvedValueOnce({ data: pageResponse([batch], { limit: 20, total: 27 }) });
-  const { result, rerender } = renderHook((pageSize) => useOrderImport(true, pageSize), { initialProps: 10 });
+  const { result, rerender } = renderHook((pageSize) => useOrderImport(true, false, pageSize), { initialProps: 10 });
   await waitFor(() => expect(result.current.historyLoading).toBe(false));
   act(() => result.current.changeHistoryPage(1, 20));
   await waitFor(() => expect(result.current.historyTotal).toBe(26));
@@ -551,6 +551,76 @@ it("预览中补填回收价后自动预检，确认使用已修改的订单", a
     expect(JSON.parse(String((call[1] as FormData).get("edits")))).toEqual({ 0: { 回收价: "100" } });
   }
   expect((post.mock.calls[2][1] as FormData).get("numbering_token")).toBe("checked");
+});
+
+it("订单编辑重检失败时保留草稿，取消后不能提交旧预览，重试成功仅使用新编号", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const preview = (price: string, number: string) => ({ data: {
+    numbering_token: number, rows: [{ sheet: "主订单信息", row: 2, edit_index: 0, values: { 回收价: price },
+      order_no: number, action: "create", errors: [], warnings: [] }],
+    available_sections: {}, selected_sections: [], detail_errors: [],
+  } });
+  let fail!: () => void;
+  const post = vi.mocked(api.post).mockClear()
+    .mockResolvedValueOnce(preview("100", "HS0001"))
+    .mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error("重新预检失败")); }) as never)
+    .mockRejectedValueOnce(new Error("重新预检失败"))
+    .mockResolvedValueOnce(preview("300", "HS0002"))
+    .mockResolvedValueOnce({ data: { created: 1, updated: 0, skipped: 0, cashflows_renumbered: [] } });
+  renderLight(<OrderImportPanel />, { user: "admin" });
+  await ui.upload(screen.getByLabelText("选择订单文件"), new File(["回收价\n100"], "订单.csv", { type: "text/csv" }));
+  await ui.click(screen.getByRole("button", { name: "预检文件" }));
+  const edit = await screen.findByRole("button", { name: "编辑" });
+  const confirm = screen.getByRole("button", { name: "确认导入" });
+  expect(confirm).toBeEnabled();
+  await ui.click(edit);
+  const first = within(await screen.findByRole("dialog"));
+  fireEvent.change(first.getByLabelText("回收价"), { target: { value: "200" } });
+  const save = first.getByRole("button", { name: "保存并重新预检" });
+  await ui.dblClick(save);
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(first.getByLabelText("回收价")).toBeDisabled();
+  expect(first.getByRole("button", { name: "取消" })).toBeDisabled();
+  await act(async () => fail());
+  expect(await first.findByText("重新预检失败")).toBeVisible();
+  expect(first.getByLabelText("回收价")).toHaveValue("200");
+  await ui.click(first.getByRole("button", { name: "取消" }));
+  expect(confirm).toBeDisabled();
+  await ui.click(edit);
+  const retry = within(await screen.findByRole("dialog"));
+  expect(retry.queryByText("重新预检失败")).toBeNull();
+  expect(retry.getByLabelText("回收价")).toHaveValue("100");
+  fireEvent.change(retry.getByLabelText("回收价"), { target: { value: "300" } });
+  await ui.click(retry.getByRole("button", { name: "保存并重新预检" }));
+  expect(await retry.findByText("重新预检失败")).toBeVisible();
+  await ui.click(retry.getByRole("button", { name: "保存并重新预检" }));
+  expect(await screen.findByText("HS0002")).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await ui.click(confirm);
+  expect(post.mock.calls[4][0]).toBe("/order-imports/execute");
+  const payload = post.mock.calls[4][1] as FormData;
+  expect(payload.get("numbering_token")).toBe("HS0002");
+  expect(JSON.parse(String(payload.get("edits")))).toEqual({ 0: { 回收价: "300" } });
+});
+
+it("编辑重检时换文件，迟到的结果不能恢复旧行或把草稿带入新文件", async () => {
+  const { result } = renderHook(() => useOrderImport(false));
+  const preview = (number: string) => ({ data: { rows: [], detail_errors: [], numbering_token: number } });
+  let finish!: () => void;
+  const post = vi.mocked(api.post).mockClear()
+    .mockResolvedValueOnce(preview("HS0001"))
+    .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(preview("HS0002")); }) as never)
+    .mockResolvedValueOnce(preview("HS0003"));
+  act(() => result.current.changeFile(new File(["回收价\n100"], "旧.csv")));
+  await act(() => result.current.check());
+  let pending!: Promise<string | undefined>;
+  act(() => { pending = result.current.applyEdit(0, { 回收价: "200" }); });
+  act(() => result.current.changeFile(new File(["回收价\n300"], "新.csv")));
+  await act(() => result.current.check());
+  await act(async () => { finish(); await pending; });
+  expect(result.current.preview?.numbering_token).toBe("HS0003");
+  expect(result.current.previousPreview).toBeNull();
+  expect((post.mock.calls[2][1] as FormData).has("edits")).toBe(false);
 });
 
 it("详情预览按主表行显示关联订单，保存备注后重新预检", async () => {

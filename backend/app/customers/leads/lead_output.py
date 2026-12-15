@@ -1,4 +1,4 @@
-"""customers.router 输出装配 helper（需求池 / 合作方）。"""
+"""需求池单条及列表输出装配。"""
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -6,11 +6,9 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.customers.counterparty.counterparty_schemas import CounterpartyOut
 from app.customers.leads.lead_schemas import LeadOperationOperatorOut, LeadOut
-from app.customers._common import to_counterparty_out
 from app.domain.foundation import BusinessOperationOperator
-from app.domain.parties import Counterparty, Customer, CustomerLead
+from app.domain.parties import Customer, CustomerLead
 from app.shared.operation_operators import list_operation_operators_bulk
 from app.shared.user_identity import actor_display_names
 
@@ -72,9 +70,3 @@ def _lead_outputs(db: Session, items: Sequence[CustomerLead]) -> list[LeadOut]:
         )
         for item in items
     ]
-
-
-def _counterparty_output(db: Session, item: Counterparty, creator_names: dict[str, str] | None = None) -> CounterpartyOut:
-    if creator_names is None:
-        creator_names = actor_display_names(db, [item.created_by] if item.created_by else [])
-    return CounterpartyOut.model_validate(to_counterparty_out(item, creator_names=creator_names))

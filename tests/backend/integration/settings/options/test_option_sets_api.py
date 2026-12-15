@@ -99,48 +99,6 @@ def _put_options(client, url, *, json, headers):
     return client.put(url, json={**json, "expected_options": current.json()["options"] or []}, headers=headers)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def test_duplicate_option_code_returns_business_error(client, headers):
     payload = {"code": "CUSTOM_DUPLICATE", "label": "重复测试"}
     assert client.post(OPTION_SETS, json=payload, headers=headers).status_code == 201
@@ -183,16 +141,16 @@ def test_allocation_types_are_fixed_even_though_old_seed_marks_them_editable(see
     assert _put_options(seeded_client, url, json={"options": [{"value": "OTHER", "label": "其他"}]}, headers=headers).status_code == 422
 
 
-
-
-
-
 def test_missing_builtin_enum_cannot_be_recreated_with_arbitrary_values(client, headers):
     response = client.post(OPTION_SETS, json={"code": "ORDER_STATUS", "label": "订单状态", "options": [{"value": "FAKE", "label": "错误"}]}, headers=headers)
     assert response.status_code == 422
 
 
 def test_seed_catalog_batches_lookups_and_preserves_existing_configuration(seeded_db):
+    from app.domain.foundation import DocumentSequence
+    from app.shared.option_archive import archive_option_items
+    from app.shared.option_codes import option_sequence_key
+
     seed_catalog(seeded_db, actor="pytest")
     dictionary = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "CUSTOMER_SOURCE"))
     field = seeded_db.scalar(select(OrderFormField).where(OrderFormField.order_type_code == "LEAD", OrderFormField.field_key == "target"))
@@ -201,6 +159,11 @@ def test_seed_catalog_batches_lookups_and_preserves_existing_configuration(seede
     dictionary.options = [{"value": "user_source", "label": "自定义来源"}]
     source_field.options = [{"value": "user_source", "label": "自定义来源"}]
     field.label = "管理员目标名称"
+    archive_option_items(seeded_db, "CUSTOMER_SOURCE", [
+        {"value": "customer_source_37", "label": "历史来源"},
+    ], actor="pytest")
+    # 旧库即便误将业务字典说明设为可编辑，也不能分配普通选项编码。
+    seeded_db.add(OptionSet(code="BUSINESS_DICTIONARY_TEXT", label="业务字典说明", editable=True, options=[]))
     seeded_db.flush()
     queries = []
     def capture(_conn, _cursor, statement, _parameters, _context, _many):
@@ -213,14 +176,13 @@ def test_seed_catalog_batches_lookups_and_preserves_existing_configuration(seede
         seed_catalog(seeded_db, actor="pytest")
     finally:
         event.remove(connection, "before_cursor_execute", capture)
-    assert len(queries) <= 6, f"配置种子查询次数过多: {len(queries)}"
+    assert len(queries) <= 2, f"配置种子应复用已经加载的字典和表单字段: {len(queries)}"
+    counters = dict(seeded_db.execute(select(DocumentSequence.sequence_key, DocumentSequence.current_value)).all())
+    assert counters[option_sequence_key("option-set:CUSTOMER_SOURCE")] == 37
+    assert option_sequence_key("option-set:BUSINESS_DICTIONARY_TEXT") not in counters
     assert dictionary.label == "管理员名称" and field.label == "管理员目标名称"
     assert dictionary.options == [{"value": "user_source", "label": "自定义来源"}]
     assert source_field.options == [{"value": "user_source", "label": "自定义来源"}]
-
-
-
-
 
 
 def test_list_empty_initially(client, headers):
@@ -393,6 +355,30 @@ def test_option_set_rejects_ambiguous_options(client, headers, options):
     assert client.get(f"{OPTION_SETS}/VALID_OPTIONS", headers=headers).json()["options"] == []
 
 
+@pytest.mark.parametrize(("code", "changes"), [
+    pytest.param("CUSTOM_TAG", [{"is_default": True}, {}], id="unsupported-default"),
+    pytest.param("CUSTOM_TAG", [{"disabled": True}, {}], id="unsupported-disable"),
+    pytest.param("COUNTERPARTY_TYPE", [{"is_default": True}, {"is_default": True}], id="multiple-defaults"),
+    pytest.param("COUNTERPARTY_TYPE", [{"is_default": True, "disabled": True}, {}], id="disabled-default"),
+    pytest.param("WECHAT_FOLLOWUP_STATUS", [{"value": "__KEEP__"}, {}], id="reserved-status"),
+])
+def test_option_set_create_and_update_apply_same_item_rules(client, headers, code, changes):
+    url = f"{OPTION_SETS}/{code}"
+    original = [{"value": "A", "label": "甲"}, {"value": "B", "label": "乙"}]
+    invalid = [{**item, **change} for item, change in zip(original, changes)]
+    metadata = {"code": code, "label": "测试"}
+    rejected = client.post(OPTION_SETS, json={**metadata, "options": invalid}, headers=headers)
+    assert rejected.status_code == 422, rejected.text
+    assert client.get(url, headers=headers).status_code == 404
+
+    created = client.post(OPTION_SETS, json={**metadata, "options": original}, headers=headers)
+    assert created.status_code == 201, created.text
+    update = client.put(url, json={"options": invalid, "expected_options": original}, headers=headers)
+    assert update.status_code == 422, update.text
+    assert update.json()["message"] == rejected.json()["message"]
+    assert client.get(url, headers=headers).json()["options"] == original
+
+
 @pytest.mark.parametrize("code", [" CUSTOMER_SOURCE ", "", "A" * 65, "SOURCE:CHANNEL"])
 def test_option_set_code_rejects_invalid_values(client, headers, code):
     response = client.post(OPTION_SETS, json={"code": code, "label": "测试"}, headers=headers)
@@ -478,7 +464,6 @@ def test_update_options_on_editable_set(client, headers):
     )
     assert updated.status_code == 200, updated.text
     assert [o["value"] for o in updated.json()["options"]] == ["HOT", new_value]
-
 
 
 def test_dead_enum_rejects_option_change(client, headers):

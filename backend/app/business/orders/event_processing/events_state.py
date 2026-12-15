@@ -1,0 +1,104 @@
+"""订单事件引发的库存变更和订单状态推进。"""
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.business.shared.recovered_sale import link_recovered_sale
+from app.business.shared.cancellation_model import apply_cancellation_account_effect
+from app.business.shared.order_detail.timestamps import business_timestamp
+from app.core.money import to_money
+from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
+from app.domain.enums import EventType, SALE_RETURN_ORDER_TYPES
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order, OrderEvent
+
+
+def _apply_account_effect(
+    session: Session,
+    order: Order,
+    event_type: str,
+    amount: Decimal,
+    *,
+    offset_event: OrderEvent | None = None,
+    reopened_at: datetime | None = None,
+    cancel_fully_consumed: bool = True,
+    actor: str | None = None,
+) -> None:
+    """账号状态与成本只由事件驱动（ACC-01-03/04）。"""
+    if order.account_id is None:
+        return
+    account = session.get(Account, order.account_id)
+    if account is None:
+        return
+    if event_type == EventType.BUY.value:
+        account.cost_amount = to_money(account.cost_amount) + amount
+        account.buy_date = order.trade_date
+        if reopened_at is not None:
+            account.inventory_entry_at = reopened_at
+        # 买号统一使用 BUY_STOCK；全款/分期由 SELL 的 SALE_MODE 属性区分，
+        # 不再把“信用买入”伪装成账号状态动作。
+        target = ACCOUNT_TRANSITIONS.get(account.status, {}).get("BUY_STOCK")
+        if target is not None:
+            account.status = target
+    elif event_type == EventType.SELL.value:
+        account.status = transition(ACCOUNT_TRANSITIONS, account.status, "SELL", entity="账号")
+    elif event_type == EventType.CANCEL.value:
+        apply_cancellation_account_effect(
+            account,
+            amount,
+            offset_event=offset_event,
+            cancel_fully_consumed=cancel_fully_consumed,
+            actor=actor,
+        )
+        return
+    if actor is not None:
+        account.updated_by = actor
+
+
+def apply_event_state(
+    session: Session,
+    order: Order,
+    event: OrderEvent,
+    *,
+    offset: OrderEvent | None,
+    cancel_fully_consumed: bool,
+    can_reopen_for_buy: bool,
+    installment_sale: bool,
+    historical_import: bool,
+    actor: str,
+) -> None:
+    """历史售出补退只影响原交易的资金，不改变当前库存和订单。"""
+    if event.event_type not in {EventType.BUY.value, EventType.SELL.value, EventType.CANCEL.value}:
+        return
+    sale_refund = offset is not None and offset.event_type == EventType.SELL.value
+    if sale_refund:
+        latest_sell_id = session.scalar(
+            select(OrderEvent.id).where(
+                OrderEvent.order_id == order.id,
+                OrderEvent.event_type == EventType.SELL.value,
+                OrderEvent.is_posted.is_(True),
+            ).order_by(OrderEvent.id.desc()).limit(1)
+        )
+        if latest_sell_id != offset.id:
+            return
+
+    _apply_account_effect(
+        session, order, event.event_type, event.amount,
+        reopened_at=business_timestamp(event.occurred_on, event.posted_at) if can_reopen_for_buy else None,
+        offset_event=offset, cancel_fully_consumed=cancel_fully_consumed, actor=actor,
+    )
+    if event.event_type == EventType.SELL.value and not installment_sale:
+        # 分期售出由合约推进订单状态，全款直接完成。
+        order.status = transition(ORDER_TRANSITIONS, order.status, "COMPLETE", entity="订单")
+        link_recovered_sale(session, order, occurred_on=event.occurred_on, actor=actor, note=event.note)
+    elif event.event_type == EventType.BUY.value and can_reopen_for_buy:
+        order.status = transition(ORDER_TRANSITIONS, order.status, "BUY", entity="订单")
+    elif event.event_type == EventType.CANCEL.value and cancel_fully_consumed:
+        return_to_stock = (
+            sale_refund and (order.account_id is not None or historical_import)
+            and order.order_type in SALE_RETURN_ORDER_TYPES
+        )
+        action = "CANCEL_SELL" if return_to_stock else "CANCEL"
+        order.status = transition(ORDER_TRANSITIONS, order.status, action, entity="订单")

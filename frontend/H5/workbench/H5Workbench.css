@@ -161,33 +161,40 @@
   transform: translateY(2px) rotate(225deg);
 }
 
-.h5-workbench .notification__message {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
-  align-items: baseline;
+/* 快捷入口分组对齐到同一列，不随可选项多少左右跳动。 */
+:root[data-h5-period] .ant-drawer-body:has(.workbench-layout-line) {
+  padding: var(--space-3) var(--space-4);
+  & h5.ant-typography {
+    margin: var(--space-3) 0 var(--space-1);
+    font: var(--font-card-title);
+  }
+  & .workbench-layout-line + h5.ant-typography {
+    padding-top: var(--space-3);
+    border-top: var(--border-w) solid var(--h5-line);
+  }
+  & .workbench-layout-line:has(> .ant-typography) {
+    display: grid;
+    grid-template-columns: 2.5em minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    & .ant-checkbox-wrapper { margin: 0; }
+  }
 }
 
-.h5-workbench .notification__title {
-  grid-area: 1 / 1 / 2 / -1;
-  padding-inline-end: 3em;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.h5-workbench :is(.notification__read, .notification__unread) { grid-area: 1 / 2; }
-
-.h5-workbench .notification__details,
-.h5-workbench .notification__time {
-  grid-row: 2;
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font: var(--font-caption-2);
-}
-
-.h5-workbench .notification__details { grid-column: 1; text-align: start; }
-.h5-workbench .notification__time { grid-column: 2; text-align: end; }
-
-.h5-workbench .notification__details:empty {
-  display: none;
+:root[data-h5-period] .ai-finder {
+  & .ai-finder__input { flex-direction: column; align-items: stretch; }
+  & .ai-finder__input > textarea { flex: none; }
+  & .ai-finder__example {
+    min-height: var(--ui-control-height);
+    text-align: start;
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    font: var(--font-caption);
+    color: var(--color-primary-text);
+    background: var(--h5-accent-soft);
+  }
 }
 
 @media (max-width: 350px) {

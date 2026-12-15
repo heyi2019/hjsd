@@ -490,6 +490,29 @@
   }
   &:not(.order-detail--editing) .inventory-execution-table .ant-table-content > table {
     min-width: 760px !important;
+    table-layout: auto !important;
+  }
+  &:not(.order-detail--editing) .inventory-execution-table .ant-table-row > td {
+    min-width: var(--col-w-90);
+  }
+  .cashflow-details-table .ant-table-tbody > tr > td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  &:not(.order-detail--editing) :is(.cashflow-details-table, .inventory-execution-table) .ant-table-row > td {
+    vertical-align: top;
+  }
+  /* 两种明细的备注分别位于首列、末列。留出多行文字的阅读宽度。 */
+  .cashflow-details-table .ant-table-row > td:first-child,
+  &:not(.order-detail--editing) .inventory-execution-table .ant-table-row > td:last-child {
+    min-width: var(--col-w-200);
+  }
+  .cashflow-details {
+    container-type: inline-size;
+  }
+  .order-finance-summary {
+    /* 笔数卡可让出空间，金额卡优先保留完整数字。 */
+    grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(2, minmax(max-content, 1fr));
   }
   .order-finance-summary__item {
     font: var(--font-caption);
@@ -497,5 +520,15 @@
   .order-finance-summary__item :is(strong, .ui-money) {
     font: 600 var(--fs-title-2)/1.2 var(--font-sans);
     font-variant-numeric: tabular-nums;
+  }
+  @container (max-width: 821px) {
+    .order-finance-summary {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .order-finance-summary__item :is(strong, .ui-money) {
+      font-size: clamp(var(--fs-subheadline), 3.25cqi, var(--fs-title-2));
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
   }
 }

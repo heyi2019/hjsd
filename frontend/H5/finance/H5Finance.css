@@ -3,12 +3,41 @@
   grid-template-columns: minmax(0, min(92px, 45%)) minmax(0, 1fr);
 }
 
+.h5-action-card.funds-action-modal .ant-typography-warning {
+  color: var(--warning-ink);
+}
+
+/* 工资短表单保留全屏和固定底栏，正文只留一个分区。 */
+:root[data-h5-period] .payroll-modal.adaptive-business-modal {
+  & .ant-modal-content { background: var(--h5-mist) !important; }
+  & .business-registration-form .business-registration-section {
+    padding: var(--space-3);
+    border: 0;
+    background: var(--color-antd-bg-container);
+    box-shadow: var(--h5-panel-shadow);
+  }
+  /* 横屏未启用单列子网格时，四字项目名无需预留六字标签宽度。 */
+  @container (min-width: 521px) {
+    & .business-registration-section__fields:has(label:is([title="工资项目"], [title="项目名称"]))
+      > .ant-form-item > .ant-form-item-row {
+      grid-template-columns: minmax(0, min(76px, 45%)) minmax(0, 1fr);
+    }
+  }
+}
+
 /* 工作室登记沿用紧凑弹窗，提交键与整个表单对齐。 */
 .h5-action-card.studio-ledger-modal .studio-ledger-form {
   /* 分区的 grid 已提供行距。 */
   & .business-registration-section__fields > .ant-form-item { margin-block-end: 0 !important; }
   & .ant-form-item-label { padding: 0 !important; }
   & .ant-form-item-label > label::after { display: none; }
+  @container (min-width: 521px) {
+    & .business-registration-section__fields:not(:has(.ant-form-item-label > label:not(
+      [title="资金账户"], [title="日期"], [title="收支"], [title="科目"], [title="金额"], [title="备注"], [title="操作人"]
+    ))) > .ant-form-item > .ant-form-item-row {
+      grid-template-columns: minmax(0, min(80px, 45%)) minmax(0, 1fr) !important;
+    }
+  }
   & > .ant-btn[type="submit"] {
     width: 100% !important;
     margin-inline-start: 0;
@@ -164,6 +193,32 @@
     align-items: start;
   }
 
+  & .h5-record__controls .ant-btn {
+    min-height: var(--ui-control-height);
+    min-width: 48px;
+  }
+
+  /* 押金操作单独占一行，让账簿名称和交易双方用足上方两列。 */
+  & .finance-deposit-records .h5-record {
+    & > .h5-record__fields:first-child {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      & > div:first-child dd { font-size: var(--fs-subheadline); }
+      & > [data-field-key="remaining"] { grid-column: 1 / -1; }
+    }
+    & > .h5-record__controls {
+      display: contents;
+      & > .h5-record__toggle { grid-area: 1 / 2; }
+      & > .h5-record__fields { grid-area: 2 / 1 / 3 / -1; }
+      & .ant-space {
+        display: flex;
+        flex-flow: row wrap;
+        gap: var(--space-1-half) !important;
+      }
+      & .ant-space-item { flex: 1 0 auto; }
+      & .ant-btn { width: 100%; }
+    }
+  }
+
   & .studio-expense-shell .h5-record--secondary-actions {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -174,7 +229,7 @@
     grid-template-columns: minmax(0, .55fr) minmax(0, 1.45fr);
   }
   & .studio-expense-shell .h5-record--secondary-actions > .h5-record__controls { grid-area: 1 / 2; }
-  & .studio-expense-shell .h5-record__controls .ant-space { flex-direction: column; align-items: stretch; }
+  & .studio-expense-shell .h5-record__controls .ant-space { gap: var(--space-1) !important; }
   & .studio-expense-shell .h5-record__fields dt { font: var(--font-caption-2); }
   & .studio-expense-shell .h5-record__fields dd,
   & .studio-expense-shell .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
@@ -212,9 +267,20 @@
   & .payroll-period {
     display: block;
     color: var(--color-text-secondary);
-    font: var(--font-caption);
+    font-size: var(--fs-caption-1);
     font-variant-numeric: tabular-nums;
+    text-align: center;
+    text-wrap: balance;
     overflow-wrap: anywhere;
+  }
+  & .payroll-detail > .ant-alert-warning {
+    margin-bottom: 0;
+    padding: var(--space-2) 0;
+    border: 0;
+    border-bottom: var(--border-w) solid var(--h5-line) !important;
+    border-radius: 0;
+    background: transparent !important;
+    & .ant-alert-message { font: var(--font-caption); }
   }
   & .payroll-pending-warning { padding: 10px 12px; }
   & .payroll-pending-warning .ant-alert-message { font-size: var(--fs-14); line-height: 1.5; }
@@ -244,6 +310,23 @@
   & .payroll-projects .ant-space { width: 100%; }
 
   /* 流水号、关联订单、收支和金额 */
+  & .finance-cashflow-filters {
+    & > .ui-toolbar-period,
+    & > .ui-toolbar-period > .ant-space-item:has(.ant-picker-range) {
+      flex: 1 1 100%;
+      max-width: 100%;
+    }
+    & > .ui-toolbar-select { flex: 0 1 calc(50% - var(--space-1)); }
+    & > .ui-toolbar-select:has(+ .ui-time-order) { flex: 1 1 100px; }
+    & > .ui-export-button { min-height: var(--ui-control-height); }
+  }
+  & .studio-expense-filters > .ui-toolbar-select { flex: 1 1 auto; }
+  & .finance-cashflow .h5-record > .h5-record__fields:not(:first-child) {
+    padding-inline: 0;
+    border-top: var(--border-w) solid var(--h5-line);
+    border-radius: 0;
+    background: transparent;
+  }
   & .finance-cashflow .h5-record > .h5-record__fields > [data-field-key] :is(dt, dd) {
     font-size: var(--fs-caption-2);
   }
@@ -280,6 +363,35 @@
     }
   }
 
+  /* 自动核对直接使用外层面板，账户与余额、流水笔数与状态分别对齐。 */
+  & .account-check-panel {
+    & .ant-collapse {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    & .ant-collapse-item { border-color: var(--h5-line); }
+    & .ant-collapse-header {
+      flex-direction: row-reverse;
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-2) 0;
+    }
+    & .ant-collapse-expand-icon { padding-inline: 0; color: var(--color-primary-text); }
+    & .ant-collapse-header-text { min-width: 0; flex: 1; }
+    & .ant-collapse-header-text > .ant-flex {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-1);
+      overflow-wrap: anywhere;
+      & .ui-money { text-align: end; white-space: normal; font-weight: 600; }
+      & .muted { grid-area: 2 / 1; font: var(--font-caption); }
+      & .ant-tag { grid-area: 2 / 2; justify-self: end; margin: 0; }
+    }
+    & .ant-collapse-content-box { padding-inline: 0; }
+  }
+
   /* 对账状态固定在账户名称右侧 */
   & .h5-record > dl:first-child:has([data-field-key="reconciled_on"]) {
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
@@ -298,6 +410,8 @@
 
   & .h5-record.h5-record--secondary-actions > dl:first-child:has([data-field-key="reconciled_on"]) {
     grid-template-columns: minmax(0, .55fr) minmax(0, 1.45fr) 64px;
+    grid-template-rows: auto minmax(var(--ui-control-height), auto);
+    align-content: space-between;
     min-height: 76px;
     & > [data-field-key="pool"] { grid-area: 1 / 1 / 2 / 3; padding-inline-end: 0; }
     & > [data-field-key="status"] { position: static; grid-area: 1 / 3; justify-content: center; white-space: nowrap; }
@@ -312,6 +426,7 @@
     column-gap: var(--space-1);
     & > .h5-record__fields:first-child { grid-area: 1 / 1 / 2 / 3; }
     & > .h5-record__controls { display: contents; }
+    & > .h5-record__controls .ant-btn { min-width: 56px; }
     & > .h5-record__controls > .h5-record__fields { grid-area: 1 / 2; align-self: end; justify-self: center; }
     & > .h5-record__controls > .h5-record__toggle { grid-area: 1 / 3; position: static; align-self: center; }
     & > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }

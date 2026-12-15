@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
+from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFIT_PENDING
 from app.core.database import get_db
 from app.core.security import (
     CurrentUser,
@@ -51,7 +52,7 @@ def pending_profit_order(
         item = db.scalar(select(Notification).where(
             Notification.id == notification_id,
             Notification.recipient_user_id == user.id,
-            Notification.notification_type == service.PROFIT_PENDING,
+            Notification.notification_type == PROFIT_PENDING,
             Notification.entity_type == "order",
             query.visibility_filter(db, user),
         ))
@@ -59,7 +60,7 @@ def pending_profit_order(
         item = db.scalar(select(Notification).where(
             Notification.recipient_user_id == user.id,
             Notification.read_at.is_(None),
-            Notification.notification_type == service.PROFIT_PENDING,
+            Notification.notification_type == PROFIT_PENDING,
             Notification.entity_type == "order",
             query.visibility_filter(db, user),
         ).order_by(Notification.id.desc()).limit(1))
@@ -80,7 +81,7 @@ def profit_notification_details(
 ) -> list[schemas.ProfitNotificationDetailOut]:
     notifications = db.scalars(select(Notification).where(
         Notification.id.in_(ids), Notification.recipient_user_id == user.id,
-        Notification.notification_type.in_([service.PROFIT_ALLOCATED, service.PROFIT_PENDING]), Notification.entity_type == "order",
+        Notification.notification_type.in_([PROFIT_ALLOCATED, PROFIT_PENDING]), Notification.entity_type == "order",
     )).all()
     return profit_details_for_notifications(db, notifications, user)
 

@@ -3,7 +3,8 @@ from alembic import op
 import sqlalchemy as sa
 
 from app.domain.lists import ListViewPreference
-from app.domain.trade_models.cashflow import CalibrationCorrection
+from app.domain.trade_models.cashflow import CalibrationCorrection, Cashflow
+from app.shared.order_amounts import business_cashflow_filter
 
 revision = "0017"
 down_revision = "0016"
@@ -18,8 +19,49 @@ def upgrade() -> None:
 
     op.execute("ALTER TABLE reconciliations ADD COLUMN IF NOT EXISTS adjust_balance BOOLEAN NOT NULL DEFAULT FALSE")
     op.execute("ALTER TABLE reconciliations ADD COLUMN IF NOT EXISTS calibration_flow_ids INTEGER[]")
+    _restore_calibration_flow_ids()
     CalibrationCorrection.__table__.create(op.get_bind(), checkfirst=True)
     _upgrade_party_statuses()
+
+
+def _restore_calibration_flow_ids() -> None:
+    """旧开发版仅保存差额。实盘当日已有流水须能还原原系统余额，历史日仍按整日处理。"""
+    connection = op.get_bind()
+    records = connection.execute(sa.text("""
+        SELECT r.id, r.pool_id, r.reconciled_on, r.created_at, r.system_balance,
+               COALESCE((SELECT sum(p.difference) FROM reconciliations p
+                         WHERE p.pool_id = r.pool_id AND p.adjust_balance AND p.status = 'RESOLVED'
+                           AND p.reconciled_on < r.reconciled_on), 0) AS prior_adjustment
+        FROM reconciliations r
+        WHERE r.adjust_balance AND r.status = 'RESOLVED' AND r.calibration_flow_ids IS NULL
+          AND r.reconciled_on = r.created_at::date
+    """)).all()
+    if not records:
+        return
+
+    # 仅旧开发库需要复原，后续重放不触碰已确认的快照（包括空数组）。
+    connection.execute(sa.text("LOCK TABLE cashflow IN SHARE MODE"))
+    signed = sa.case((Cashflow.direction == "IN", Cashflow.amount), else_=-Cashflow.amount)
+    for record in records:
+        cutoff = record.created_at
+        ids, net, tied = connection.execute(sa.select(
+            sa.func.array_agg(Cashflow.id).filter(Cashflow.occurred_on == record.reconciled_on),
+            sa.func.coalesce(sa.func.sum(signed), 0),
+            sa.func.bool_or((Cashflow.created_at == cutoff) | (Cashflow.deleted_at == cutoff)),
+        ).where(
+            Cashflow.pool_id == record.pool_id, Cashflow.occurred_on <= record.reconciled_on,
+            Cashflow.created_at <= cutoff, sa.or_(Cashflow.deleted_at.is_(None), Cashflow.deleted_at >= cutoff),
+            business_cashflow_filter(),
+        )).one()
+        if tied or net + record.prior_adjustment != record.system_balance:
+            raise RuntimeError(
+                f"旧版 0017 校准记录 {record.id} 存在同秒流水或原系统余额不符，"
+                "请核对当日已纳入的流水 ID 后再升级"
+            )
+        connection.execute(sa.text("""
+            UPDATE reconciliations SET calibration_flow_ids = CAST(:ids AS INTEGER[])
+            WHERE id = :id AND calibration_flow_ids IS NULL
+        """), {"ids": sorted(ids or []), "id": record.id})
 
 
 def _upgrade_party_statuses() -> None:

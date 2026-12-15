@@ -40,8 +40,8 @@ def _cashflow_original(flow, *fields):
 
 
 def test_event_edit_resolves_team_scope_once_for_same_order(seeded_db):
-    from app.business.shared.order_detail.editing.events import validate_event_edits
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.business.orders.editing.events import validate_event_edits
+    from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.core.security import CurrentUser
     from app.domain.users import User
 
@@ -72,8 +72,8 @@ def test_event_edit_resolves_team_scope_once_for_same_order(seeded_db):
 
 
 def test_event_edit_rejects_event_from_another_order(seeded_db):
-    from app.business.shared.order_detail.editing.events import validate_event_edits
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.business.orders.editing.events import validate_event_edits
+    from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.core.errors import NotFound
     from app.core.security import CurrentUser
 
@@ -679,8 +679,8 @@ def test_concurrent_profile_edits_check_after_obtaining_locks(v1_engine, same_fi
     from uuid import uuid4
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
-    from app.business.shared.order_detail.editing.editor import edit_execution_detail
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.business.orders.editing.editor import edit_execution_detail
+    from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.core.errors import Conflict
     from app.core.security import DEV_USERS
     from app.domain.base import Base

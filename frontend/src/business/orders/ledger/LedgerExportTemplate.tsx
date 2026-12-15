@@ -5,6 +5,7 @@ import { Alert, Checkbox, Drawer, Input, Space, Typography } from "antd";
 import { useRef, useState } from "react";
 import { NamedTemplatePicker } from "../../../shared/forms/NamedTemplatePicker";
 import { useSession } from "../../../shared/state/session";
+import { useModalErrorScroll } from "../../../shared/hooks/useModalErrorScroll";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useListViewColumns } from "../../../shared/lib/listColumns";
 import { FormField, PermissionButton } from "../../../shared/ui";
@@ -24,6 +25,7 @@ export function LedgerExportTemplate({ close, pending, download }: {
     .sort((a, b) => a.sort_order - b.sort_order).map(({ key, label }) => ({ key, label }));
   const [draft, setDraft] = useState<Preset | null>(null);
   const [error, setError] = useState("");
+  const errorRef = useModalErrorScroll({ message: error });
   const preset = draft ?? { filename: "订单台账", fields: available };
   const { fields } = preset;
   const validate = (value: Preset) => {
@@ -81,7 +83,7 @@ export function LedgerExportTemplate({ close, pending, download }: {
         apply={value => { setDraft(value); setError(""); }} />
       {mobile ? filename : <FormField label="文件名前缀">{filename}</FormField>}
       {!ready && <Alert type="info" message="尚未获取台账列配置，请稍后重试。" />}
-      {error && <Alert type="error" message={error} />}
+      {error && <Alert ref={errorRef} type="error" message={error} />}
       {!mobile && <h2 className="ui-card-heading">导出字段 <small>已选 {fields.length} / {available.length}</small></h2>}
       <Space className={mobile ? undefined : "ledger-export__fields"} wrap>{available.map(item => <Checkbox key={item.key} disabled={pending}
         checked={fields.some(field => field.key === item.key)}

@@ -8,7 +8,7 @@ from app.business.installments.creation import create as inst_create
 from app.business.installments.creation.create_schema import StockSaleIn
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.event_processing.events import post_event as orders_post_event
-from app.business.shared.operations.sale import apply_sale_details, sale_form_context
+from app.business.orders.actions.sale_details import apply_sale_details, sale_form_context
 
 
 def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> Installment:

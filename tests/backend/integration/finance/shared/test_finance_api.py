@@ -67,7 +67,7 @@ def test_related_funding_requests_reject_invalid_account_ids(invalid_pool):
     from app.business.installments.operation_schema import EarlySettlementIn, PaymentIn
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.actions.stock_sale_schema import StockSaleIn
-    from app.business.shared.order_detail.editing.schemas import ExecutionCashflowEditItem
+    from app.business.orders.editing.schemas import ExecutionCashflowEditItem
     from app.finance.cashflow_schemas import CashflowUpdate, OrderCashflowDetailSnapshot
     from app.finance.transfers.transfer_schemas import TransferRepair
 

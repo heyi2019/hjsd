@@ -15,7 +15,7 @@ from app.settings.users.schemas import (
     UserCreate,
     UserUpdate,
 )
-from app.finance.deposit_schemas import DepositCreate, DepositLoss, DepositReturn
+from app.finance.deposits.deposit_schemas import DepositCreate, DepositLoss, DepositReturn
 from app.finance.cashflow_schemas import CashflowCreate
 from app.finance.reconciliation_schemas import ReconciliationCreate, ReconciliationResolve
 from app.finance.transfers.transfer_schemas import TransferCreate, TransferRepair
@@ -29,7 +29,7 @@ from app.settings.field_definitions.schemas import (
 from app.business.installments.creation.create_schema import InstallmentCreate, ScheduleCreate
 from app.business.installments.operation_schema import DefaultIn, DeliverIn, EarlySettlementIn, PaymentIn, ScheduleExtendIn, ScheduleWaiveIn
 from app.business.orders.event_processing.event_schema import EventCreate
-from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+from app.business.orders.editing.schemas import ExecutionEditRequest
 from app.customers.profiles.customer_schemas import CustomerCreate, CustomerStatusUpdate, CustomerUpdate, MergeRequest
 from app.customers.counterparty.counterparty_schemas import CounterpartyCreate, CounterpartyUpdate
 

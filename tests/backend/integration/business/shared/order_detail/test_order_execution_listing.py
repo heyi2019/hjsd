@@ -191,7 +191,7 @@ def test_linked_unlisting_time_remains_editable(seeded_client, seeded_db, header
 def test_edit_system_offsale_time_updates_profit_and_linked_records(seeded_client, seeded_db, headers, new_time):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
-    from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
+    from app.business.orders.event_processing.consignment import platform_unlist_consignment, register_consignment
     from app.core.security import DEV_USERS
     from app.finance.cashflow.writes.create import create_cashflow
     from app.operations.reports.profit import order_profit_detail
@@ -249,7 +249,7 @@ def test_edit_system_offsale_time_updates_profit_and_linked_records(seeded_clien
 def test_edit_system_offsale_rejects_ambiguous_times(seeded_client, seeded_db, headers, case, value):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
-    from app.business.shared.operations.consignment import register_consignment
+    from app.business.orders.event_processing.consignment import register_consignment
     from app.core.database import get_db
     from app.core.security import DEV_USERS
     from app.finance.cashflow.writes.create import create_cashflow
@@ -309,7 +309,7 @@ def test_order_extra_cannot_change_system_offsale_recognition(seeded_client, see
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.mutations import update_order
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
-    from app.business.shared.operations.consignment import register_consignment
+    from app.business.orders.event_processing.consignment import register_consignment
     from app.core.errors import Validation
     from app.core.security import DEV_USERS
     from app.finance.cashflow.writes.create import create_cashflow
@@ -357,7 +357,7 @@ def test_order_extra_cannot_change_system_offsale_recognition(seeded_client, see
 def test_system_unlisting_time_cannot_be_changed_only_in_event_extra(seeded_client, seeded_db, headers):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
-    from app.business.shared.operations.consignment import register_consignment
+    from app.business.orders.event_processing.consignment import register_consignment
     from app.core.security import DEV_USERS
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
@@ -388,7 +388,7 @@ def test_order_date_shift_with_unchanged_extra_keeps_offsale_profit_in_sync(seed
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.mutations import update_order
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
-    from app.business.shared.operations.consignment import register_consignment
+    from app.business.orders.event_processing.consignment import register_consignment
     from app.core.security import DEV_USERS
     from app.finance.cashflow.writes.create import create_cashflow
     from app.operations.reports.profit import order_profit_detail
@@ -419,7 +419,7 @@ def test_system_offsale_without_active_platform_has_editable_record(seeded_clien
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
     from app.business.shared.cancellation_model import cancel_order
-    from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
+    from app.business.orders.event_processing.consignment import platform_unlist_consignment, register_consignment
     from app.core.security import DEV_USERS
     from app.domain.trade_models.cashflow import Cashflow
     from app.finance.cashflow.writes.create import create_cashflow
@@ -476,7 +476,7 @@ def test_system_offsale_without_active_platform_has_editable_record(seeded_clien
 def test_edit_platform_unlisting_keeps_system_offsale_time(seeded_client, seeded_db, headers):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
-    from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
+    from app.business.orders.event_processing.consignment import platform_unlist_consignment, register_consignment
     from app.core.security import DEV_USERS
     from app.domain.trade_models.account import Account
     from app.finance.cashflow.writes.create import create_cashflow
@@ -632,7 +632,7 @@ def test_order_detail_edit_keeps_new_time_when_platform_and_time_change_together
 
 
 def test_edit_single_listed_platform_updates_linked_unlist(seeded_client, seeded_db, headers, monkeypatch):
-    from app.business.shared.order_detail.editing import events as editing_events
+    from app.business.orders.editing import events as editing_events
     calls = []
     original = editing_events._linked_unlistings
     def counted(db, order_id):
@@ -652,7 +652,7 @@ def test_edit_single_listed_platform_updates_linked_unlist(seeded_client, seeded
 
 
 def test_batch_listing_edits_keep_unlistings_separate(seeded_client, seeded_db, headers, monkeypatch):
-    from app.business.shared.order_detail.editing import events as editing_events
+    from app.business.orders.editing import events as editing_events
     active_calls = []
     original_active = editing_events.active_listings
     def counted_active(db, order_id):
@@ -683,7 +683,7 @@ def test_batch_listing_edits_keep_unlistings_separate(seeded_client, seeded_db, 
 
 
 def test_edit_listing_with_whitespace_updates_linked_unlisting(seeded_client, seeded_db, headers):
-    from app.business.shared.operations.consignment import platform_unlist_consignment
+    from app.business.orders.event_processing.consignment import platform_unlist_consignment
     from app.business.shared.listing_state import active_listings
     account = create_account(seeded_db, game_account="edit-whitespace-platform", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -698,7 +698,7 @@ def test_edit_listing_with_whitespace_updates_linked_unlisting(seeded_client, se
 
 
 def test_listing_draft_conflict_checks_do_not_rescan_all_drafts(seeded_client, seeded_db, headers, monkeypatch):
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditItem
+    from app.business.orders.editing.schemas import ExecutionEditItem
 
     account = create_account(seeded_db, game_account="listing-draft-scan", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -772,7 +772,7 @@ def test_duplicate_drafts_for_same_listing_are_rejected_without_mutation(seeded_
 
 
 def test_batch_linked_unlisting_conflict_matches_in_linear_time(seeded_client, seeded_db, headers, monkeypatch):
-    from app.business.shared.order_detail.editing import events as editing_events
+    from app.business.orders.editing import events as editing_events
 
     account = create_account(seeded_db, game_account="linked-conflict-batch", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
@@ -816,9 +816,9 @@ def test_platform_unlist_waits_for_listing_edit(v1_engine):
     from threading import Event
     from sqlalchemy import create_engine, event
     from sqlalchemy.orm import sessionmaker
-    from app.business.shared.order_detail.editing.editor import edit_execution_detail
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
-    from app.business.shared.operations.consignment import platform_unlist_consignment
+    from app.business.orders.editing.editor import edit_execution_detail
+    from app.business.orders.editing.schemas import ExecutionEditRequest
+    from app.business.orders.event_processing.consignment import platform_unlist_consignment
     from app.core.errors import Validation
     from app.core.security import DEV_USERS
     from app.domain.base import Base
@@ -870,7 +870,7 @@ def test_platform_unlist_waits_for_listing_edit(v1_engine):
 
 
 def test_disabled_platform_can_be_unlisted_but_cannot_be_listed_again(seeded_db):
-    from app.business.shared.operations.consignment import platform_unlist_consignment
+    from app.business.orders.event_processing.consignment import platform_unlist_consignment
     from app.core.errors import Validation
     from app.domain.options import OptionSet
     account = create_account(seeded_db, game_account="disabled-platform-listing", business_mode="DISTRIBUTION", inventory_type="CONSIGNMENT", actor="pytest")

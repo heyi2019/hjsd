@@ -18,7 +18,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.installments import recovery as inst_recovery
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
-from app.business.installments import settlement as inst_settlement
+from app.business.installments.repayments import settlement as inst_settlement
 
 def test_recover_rejects_order_without_account(seeded_db):
     """未关联库存账号的订单 → 不物化快照，直接报「没有可回收的账号」。

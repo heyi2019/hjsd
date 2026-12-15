@@ -12,6 +12,7 @@ from app.core.input_validation import positive_amount
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, CashflowSourceType, Direction, OrderStatus, RebateType
 from app.domain.trade_models.deposit_rebate import RebateRecord
+from app.finance.cashflow.writes.create import create_cashflow
 from app.settings.field_definitions.pools import assert_pool_usable, require_default_pool
 from app.shared.audit import record_audit
 from app.shared.business_numbering import rebate_no as order_rebate_no
@@ -117,7 +118,6 @@ def create_rebate(
         source_id=record.rebate_no,
         user=user,
     )
-    from app.finance.cashflow.writes.create import create_cashflow
 
     flow = create_cashflow(
         session,

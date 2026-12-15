@@ -725,8 +725,8 @@ def test_reversed_rebate_event_rejects_note_edit(seeded_client, seeded_db, heade
 
 
 def test_rebate_event_validation_checks_reversal_once(seeded_db):
-    from app.business.shared.order_detail.editing.events import validate_event_edits
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.business.orders.editing.events import validate_event_edits
+    from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.core.security import CurrentUser
     from app.finance.rebate.rebate_create import create_rebate
 

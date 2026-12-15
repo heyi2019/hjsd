@@ -228,27 +228,27 @@ class TestReportsApiDateParams:
         funds = seeded_client.get("/api/reports/daily-funds", headers=finance_headers)
         assert funds.status_code == 404
 
+    @pytest.mark.parametrize(("path", "first_column"), [
+        ("/api/reports/order-profit/export.csv", "行类型"),
+        ("/api/reports/analysis/customer/export.csv", "购买频次"),
+    ])
     def test_report_export_is_csv_and_viewer_cannot_export(
-        self, seeded_client, headers, viewer_headers
+        self, seeded_client, headers, viewer_headers, path, first_column
     ):
         exported = seeded_client.get(
-            "/api/reports/order-profit/export.csv",
+            path,
             params={"from": "2026-10-01", "to": "2026-10-31"},
             headers=headers,
         )
         assert exported.status_code == 200, exported.text
         assert exported.headers["content-type"].startswith("text/csv")
         assert "attachment" in exported.headers["content-disposition"]
-        header = exported.content.decode("utf-8-sig").splitlines()[0].split(",")
-        assert header[0] == "行类型"
-        # 2026-10-29 起表头用「列表字段」的中文列名：已登记列不再出现英文键。
-        # 该用例的时间窗内无订单明细，表头由合计行字段构成，故只断言中文口径。
+        header = next(csv.reader(io.StringIO(exported.content.decode("utf-8-sig"))))
+        assert header[0] == first_column
         assert "收入" in header
         assert "income" not in header
 
-        denied = seeded_client.get(
-            "/api/reports/order-profit/export.csv", headers=viewer_headers
-        )
+        denied = seeded_client.get(path, headers=viewer_headers)
         assert denied.status_code == 403
 
     def test_scoped_business_pnl_hides_foreign_rebates(self, seeded_db):

@@ -1,0 +1,262 @@
+"""AIFINDER-01 AIFINDER-02 相似话术仅复用同游戏释义，保留当次条件并隔离评测。"""
+from unittest.mock import patch
+
+from app.workbench.ai_finder import model_client, requirements, service
+from app.workbench.ai_finder.schemas import FinderFilters
+
+
+def test_similar_phrases_keep_current_search_constraints():
+    """只学习本次提到的简称，不携带旧预算、区服、其他商品或排除条件。"""
+    rows = [dict(purpose="train", status="approved",
+                 requirement="王者荣耀 苹果微信 8847以内 要黑鹅，不要二次",
+                 expected=dict(game="王者荣耀", platform="苹果微信", price_max=8847, region="老区",
+                               keywords=["天鹅之梦"], exclude_keywords=["二次人脸"]))]
+    terms = [dict(game="王者荣耀", alias="天鹅之梦", canonical="天鹅之梦", type="skin")]
+    website = [{"data": {"list": [{"id": 1, "title": "王者荣耀"}]}},
+               {"data": {"list": [{"id": 1, "title": "安卓QQ 天鹅之梦", "price": "2200"},
+                                  {"id": 2, "title": "苹果微信 天鹅之梦", "price": "1200"},
+                                  {"id": 3, "title": "安卓QQ 天鹅之梦", "price": "8000"}]}},
+               {"data": {"list": []}}]
+    with patch.object(service.glossary, "search_entries", return_value=terms), \
+         patch.object(requirements.samples, "load", return_value=rows), \
+         patch.object(service.client, "call_api", side_effect=website), \
+         patch.object(model_client, "call_json", return_value=FinderFilters(game="王者荣耀", keywords=["黑鹅"])) as call:
+        result, items, *_ = service.search(object(), "王者 安卓QQ 2500以内 想要黑鹅", "", 20)
+    prompt = call.call_args.args[1]
+    assert "黑鹅" in prompt and all(word not in prompt for word in ("8847", "老区", "苹果微信 8847"))
+    assert result.keywords == ["天鹅之梦"] and result.exclude_keywords == []
+    assert result.platform == "安卓QQ" and result.price_max == 2500
+    assert [item.id for item in items] == [1]
+
+
+def test_similar_phrase_scope_and_conflicting_meanings():
+    """同一说法有不同解释时不猜，异游戏、停用、评测、未提及和未知游戏均不学习。"""
+    terms = [dict(game="王者荣耀", alias=name, canonical=name) for name in ("天鹅之梦", "青蛇")]
+    base = dict(purpose="train", status="approved", requirement="王者荣耀，想要黑鹅",
+                expected=dict(game="王者荣耀", keywords=["天鹅之梦"]))
+    other = dict(base, requirement="王者荣耀，带黑鹅", expected=dict(game="王者荣耀", keywords=["青蛇"]))
+
+    def identify(query, rows, entries=terms):
+        with patch.object(requirements.samples, "load", return_value=rows), \
+             patch.object(model_client, "call_json", return_value=FinderFilters(game="王者荣耀", keywords=["黑鹅"])) as call:
+            result = requirements.parse_with_ai(object(), query, entries)
+        return result.keywords, call.call_args.args[1]
+
+    query = "王者荣耀，预算4000，要黑鹅"
+    for field, value in (("purpose", "test"), ("purpose", "validation"), ("status", "pending"), ("status", "rejected")):
+        assert identify(query, [base, {**other, field: value}])[0] == ["天鹅之梦"]
+    assert identify(query, [base, other])[0] == ["黑鹅"]
+    for text in ("要黑鹅", "和平精英要黑鹅", "王者荣耀或和平精英要黑鹅", "王者荣耀只要青蛇"):
+        assert "黑鹅" not in identify(text, [base])[1]
+    assert identify(query, [base], [terms[1]])[0] == ["黑鹅"]
+    assert identify(query, [base], [*terms, dict(game="王者荣耀", alias="黑鹅", canonical="青蛇")])[0] != ["天鹅之梦"]
+
+
+def test_employee_correction_reused_until_withdrawal_without_leaking_to_evaluation(client, headers, db):
+    """员工纠正随保存和撤回生效，普通搜索可参考，辅助填写和独立评测不引用。"""
+    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.game_types import create_game_type
+    from app.workbench.ai_finder import glossary
+
+    game = create_game_type(db, name="示例游戏", actor="pytest")
+    save_entry(db, game.id, CatalogDraft(kind="item", name="月光宝盒"), "pytest")
+    entries = glossary.search_entries(db)
+    path = "/api/ai-training/finder"
+    saved = client.post(path, headers=headers, json={
+        "request_id": "finder-correction", "game_id": game.id, "feedback": "correct",
+        "input": "示例游戏 6500以内 要月盒", "output": "错误答案",
+        "correction": "示例游戏 · 6500元以内 · 月光宝盒 · 私人备注",
+    })
+    assert saved.status_code == 200, saved.text
+    query = "示例游戏，想找月盒，预算2000"
+    samples = "/api/ai-finder/samples"
+    sample = client.post(samples, headers=headers, json={
+        "requirement": query, "purpose": "test", "expected": {"game": game.name, "keywords": ["月光宝盒"]},
+    }).json()
+    with patch.object(model_client, "call_json", side_effect=lambda *a, **kw: FinderFilters(
+            game=game.name, keywords=["月盒"])) as call:
+        result = requirements.parse_with_ai(db, query, entries)
+        evaluation = client.post(f'{samples}/{sample["id"]}/evaluate', headers=headers)
+        suggestion = client.post(samples + "/suggest", headers=headers, json={"requirement": query})
+        item = saved.json()
+        withdrawn = client.post(f'{path}/{item["id"]}/review', headers=headers,
+                                json={"version": item["version"], "status": "withdrawn"})
+        after = requirements.parse_with_ai(db, query, entries)
+    assert evaluation.status_code == suggestion.status_code == withdrawn.status_code == 200
+    assert result.keywords == ["月光宝盒"] and after.keywords == ["月盒"]
+    business, *isolated = [args.args[1] for args in call.call_args_list]
+    assert "月盒" in business and all(s not in business for s in ("私人备注", "6500", "错误答案"))
+    assert all("月盒" not in prompt for prompt in isolated)
+    assert not evaluation.json()["fields"]["keywords"] and suggestion.json()["filters"]["keywords"] == ["月盒"]
+
+
+def test_current_budget_and_platform_survive_incomplete_or_conflicting_model_output():
+    """明确单一平台和价格上限优先，排除平台、多个可选平台和数量不能变成硬条件。"""
+    for guess in ({}, {"price_max": 8847, "platform": "苹果微信"}):
+        with patch.object(model_client, "call_json", return_value=FinderFilters(game="王者荣耀", **guess)):
+            filters = requirements.parse_with_ai(None, "王者荣耀 安卓QQ 3000以内")
+        assert filters.platform == "安卓QQ" and filters.price_max == 3000
+    for query in ("王者荣耀 不要安卓QQ", "王者荣耀 安卓QQ或苹果微信", "王者荣耀 皮肤数500以内"):
+        with patch.object(model_client, "call_json", return_value=FinderFilters(game="王者荣耀")):
+            filters = requirements.parse_with_ai(None, query)
+        assert filters.platform is None and filters.price_max is None
+
+
+def test_independent_constraints_do_not_truncate_amounts_or_override_preferences():
+    """识别预算单位不完整时保留模型金额，其他条件的否定和偏好不应影响硬条件。"""
+    for text, amount in (("预算3千", 3000), ("预算3k", 3000), ("预算3,500", 3500),
+                         ("预算1万5", 15000), ("不要3000以内", None), ("最好3000以内", None)):
+        with patch.object(model_client, "call_json", return_value=FinderFilters(price_max=amount)):
+            assert requirements.parse_with_ai(None, text).price_max == amount
+    with patch.object(model_client, "call_json", return_value=FinderFilters()):
+        filters = requirements.parse_with_ai(None, "王者荣耀安卓Q 3000以内，最好有天鹅，不要二次")
+    assert filters.platform == "安卓QQ" and filters.price_max == 3000
+
+
+def test_similar_training_respects_aliases_and_does_not_guess_from_unrelated_text():
+    """同游戏全名和别名可互认，不把单字英雄或未提及的排除项教给无关形容词。"""
+    terms = [dict(game="王者荣耀", alias=k, canonical=v) for k, v in (
+        ("天鹅之梦", "天鹅之梦"), ("天鹅", "天鹅之梦"), ("瑶", "瑶"))]
+    rows = [dict(purpose="train", requirement="王者荣耀3000以内要天鹅", expected={"keywords": ["天鹅之梦"]}),
+            dict(purpose="train", requirement="王者荣耀 要瑶 性价比高", expected={"keywords": ["瑶"]}),
+            dict(purpose="train", requirement="王者荣耀 想要黑鹅", expected={"exclude_keywords": ["二次人脸"]})]
+    with patch.object(requirements.samples, "load", return_value=rows), \
+         patch.object(model_client, "call_json", side_effect=lambda *a, **kw: FinderFilters(game="王者荣耀")) as call:
+        requirements.parse_with_ai(object(), "王者预算三千，想要天鹅之梦", terms)
+        requirements.parse_with_ai(object(), "王者荣耀 性价比高 要黑鹅", terms)
+    related, unrelated = [c.args[1] for c in call.call_args_list]
+    assert '"标准词": ["天鹅之梦"]' in related and '"标准词":' not in unrelated
+
+
+def test_explicit_current_face_exclusion_and_chinese_budget_survive_model_omissions():
+    """买家明确排除二次时保留该条件，不能把二次实名或不限制人脸理解为排除。"""
+    for query, high in (("王者预算三千，想要天鹅之梦", 3000), ("王者荣耀预算两千以内", 2000),
+                        ("王者荣耀预算五千五百元", 5500), ("王者荣耀预算三千五", None)):
+        with patch.object(model_client, "call_json", return_value=FinderFilters(game="王者荣耀")):
+            assert requirements.parse_with_ai(None, query).price_max == high
+    with patch.object(model_client, "call_json", return_value=FinderFilters(keywords=["二次"])):
+        result = requirements.parse_with_ai(None, "王者荣耀安卓Q，预算5000，必须有天鹅，不要二次")
+    assert result.keywords == [] and result.exclude_keywords == ["二次人脸"]
+    for query in ("不要二次实名", "二次无所谓", "不要二次或者实名不可改", "不要求无二次"):
+        with patch.object(model_client, "call_json", return_value=FinderFilters()):
+            assert requirements.parse_with_ai(None, query).exclude_keywords == []
+
+
+def test_learned_exclusions_never_switch_game_or_direction():
+    """同游戏排除说法可以复用，不能影响相反诉求或在解析到不同游戏后继续改写条件。"""
+    rows = [dict(purpose="train", requirement="王者荣耀不要刷脸", expected={"exclude_keywords": ["二次人脸"]})]
+    for game, query, expected in (("王者荣耀", "王者 排除刷脸", "二次人脸"),
+                                  ("王者荣耀", "王者 要刷脸", "刷脸"),
+                                  ("光遇", "王者 排除刷脸", "刷脸")):
+        guess = FinderFilters(game=game, exclude_keywords=["刷脸"]) if "排除" in query else FinderFilters(
+            game=game, keywords=["刷脸"])
+        with patch.object(requirements.samples, "load", return_value=rows), \
+             patch.object(model_client, "call_json", return_value=guess):
+            result = requirements.parse_with_ai(object(), query, [])
+        assert (result.exclude_keywords if "排除" in query else result.keywords) == [expected]
+
+
+def test_honor_of_kings_search_includes_approved_examples_and_current_conditions():
+    """王者搜索追加满皮规则及启用的合成示例，保留本次需求与实查的同义词。"""
+    example = "安卓微信找王者，要全英雄，但只有露娜需要满皮，最高6000"
+    rows = [dict(purpose="train", status="approved", requirement=example,
+                 expected=dict(game="王者荣耀", keywords=["全英雄", "露娜全皮"], exclude_keywords=[])),
+            dict(purpose="train", status="approved", requirement="王者荣耀，想要黑鹅",
+                 expected=dict(game="王者荣耀", keywords=["天鹅之梦"]))]
+    terms = [dict(game="王者荣耀", alias="天鹅之梦", canonical="天鹅之梦"),
+             dict(game="和平精英", alias="其他游戏词", canonical="其他游戏词")]
+    query = "王者，安卓QQ，李白满皮，想要黑鹅，预算3100"
+    with patch.object(service.glossary, "search_entries", return_value=terms), \
+         patch.object(requirements.samples, "load", return_value=rows), \
+         patch.object(service.client, "call_api", side_effect=[
+             {"data": {"list": [{"id": 1, "title": "王者荣耀"}]}}, {"data": {"list": []}}]), \
+         patch.object(model_client, "call_json", return_value=FinderFilters(
+             game="王者荣耀", keywords=["李白全皮", "黑鹅"])) as call:
+        result, *_ = service.search(object(), query, "", 20)
+    _, prompt, submitted = call.call_args.args
+    assert submitted == query and call.call_args.kwargs["max_tokens"] == 1000
+    assert "先判断满皮的范围" in prompt and "指定多个英雄" in prompt
+    assert "其他游戏词" not in prompt and "天鹅之梦" in prompt
+    assert example in prompt and '["全英雄", "露娜全皮"]' in prompt
+    assert result.keywords == ["李白全皮", "天鹅之梦"]
+    assert result.price_max == 3100 and result.platform == "安卓QQ"
+
+
+def test_honor_of_kings_guide_respects_game_scope_and_training_isolation():
+    """未知、多游戏和独立评测不带王者规则，原话命中与没有样本时均保留规则。"""
+    query = "王者荣耀，想要全英雄满皮，苹果微信，预算两万"
+    row = dict(purpose="train", status="approved", requirement=query,
+               expected=dict(game="王者荣耀", keywords=["全英雄", "全皮肤"], exclude_keywords=[]))
+
+    def identify(text, rows, enabled=True):
+        with patch.object(requirements.samples, "load", return_value=rows), \
+             patch.object(model_client, "call_json", return_value=FinderFilters()) as call:
+            requirements.parse_with_ai(object(), text, [], include_training_examples=enabled)
+        return call.call_args.args[1]
+
+    marker = "先判断满皮的范围"
+    assert marker in identify("王者荣耀，要韩信满皮", [])
+    exact = identify(query, [row])
+    assert marker in exact and "历史训练样本" in exact and exact.count(query) == 1
+    for text in ("和平精英", "王者或者和平精英", "只要李白满皮"):
+        assert marker not in identify(text, [row])
+    assert marker not in identify(query, [row], enabled=False)
+    for overrides in (dict(status="rejected"), dict(status="pending"), dict(purpose="validation"),
+                      dict(purpose="test"), dict(expected=dict(game="王者荣耀", keywords=["私有标注"]))):
+        prompt = identify("王者荣耀，只要李白满皮", [{**row, **overrides}])
+        assert marker in prompt and query not in prompt and "私有标注" not in prompt
+
+
+def test_honor_of_kings_hero_skin_scope_survives_search_and_listing_wording():
+    """多英雄全皮不追加整号条件，商品标题的满皮按英雄匹配，不能反推整号全皮。"""
+    from app.workbench.ai_finder.matching import matches, requirement_match
+
+    terms = [dict(game="王者荣耀", type="hero", alias=hero, canonical=hero) for hero in ("李白", "韩信")]
+    query = "王者，李白和韩信都要全皮"
+    with patch.object(requirements.samples, "load", return_value=[]), \
+         patch.object(model_client, "call_json", return_value=FinderFilters(
+             game="王者荣耀", keywords=["李白全皮", "韩信全皮"])):
+        result = requirements.parse_with_ai(object(), query, terms)
+    assert result.keywords == ["李白全皮", "韩信全皮"]
+    item = {"title": "李白满皮 韩信全皮肤"}
+    assert requirement_match(item, result, True, terms)[1] == ["游戏:王者荣耀", *result.keywords]
+    single = FinderFilters(keywords=["必须:李白全皮"])
+    assert matches(item, single, terms)
+    for title in ("韩信满皮", "全英雄满皮", "李白  韩信满皮", "没有李白满皮"):
+        assert not matches({"title": title}, single, terms)
+    whole = FinderFilters(keywords=["全皮肤"])
+    assert requirement_match(item, whole, True, terms)[3] == ["全皮肤"]
+    assert not matches(item, single, [dict(t, game="其他游戏") for t in terms])
+
+
+def test_finder_training_bulk_import_preserves_samples_and_audits(db):
+    """在已有三百条时追加七百条，按原话去重，逐条审计，超出总容量整批撤回。"""
+    import pytest
+    from sqlalchemy import select
+
+    from app.core.errors import Validation
+    from app.domain.foundation import AuditLog
+    from app.workbench.ai_finder import samples
+
+    def batch(start, stop):
+        return samples.SampleImport(items=[
+            samples.SampleIn(requirement=f"王者荣耀，预算{i}元", purpose="train",
+                             expected=FinderFilters(game="王者荣耀", price_max=i))
+            for i in range(start, stop)
+        ])
+
+    samples.import_samples(db, batch(1, 301), "pytest")
+    original = samples.load(db)
+    incoming = batch(301, 1001)
+    incoming.items.extend([incoming.items[0], batch(1, 2).items[0]])
+    assert samples.import_samples(db, incoming, "pytest") == {"created": 700, "skipped": 2}
+    saved = samples.load(db)
+    assert len(saved) == 1000 and saved[:300] == original
+    assert all(row["status"] == "approved" and row["purpose"] == "train" for row in saved)
+    assert samples.import_samples(db, batch(1, 1001), "pytest") == {"created": 0, "skipped": 1000}
+    assert samples.MAX_SAMPLES > 1000
+    with pytest.raises(Validation, match="样本数量已达上限"):
+        samples.import_samples(db, batch(1001, samples.MAX_SAMPLES + 2), "pytest")
+    assert samples.load(db) == saved
+    audits = list(db.scalars(select(AuditLog.entity_id).where(AuditLog.entity_type == "ai_finder_sample")))
+    assert len(audits) == 1000 and set(audits) == {row["id"] for row in saved}

@@ -44,6 +44,7 @@ export function WechatSyncHistory({ employees, initiallyOpen = false }: { initia
       {error && <Alert type="error" showIcon message={error} action={!mobile && <PermissionButton permission="wechat.read" onClick={() => void load()}>重试</PermissionButton>} />}
       {!error && <DataTable<(typeof rows)[number]>
         rows={rows} rowKey="key" loading={loading} emptyText="暂无同步任务。"
+        h5Summary={["chat", "status", "count", "task", "messages"]} h5ExpandRight
         page={1} pageSize={Math.max(1, rows.length)} total={rows.length} pagination={false}
         onPageChange={() => {}} scroll={{ x: "max-content" }}
         expandable={{

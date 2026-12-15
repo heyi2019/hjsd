@@ -13,7 +13,7 @@ from app.domain.notifications import Notification
 from app.domain.options import OptionSet
 from app.domain.users import User
 from app.business.profit_allocation.write import set_allocations
-from app.workbench.notifications.service import PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
+from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
 from app.shared.fixed_option_codes import REMINDER_CODE
 
 

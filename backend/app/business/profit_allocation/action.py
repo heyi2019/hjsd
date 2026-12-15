@@ -7,17 +7,16 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.shared.audit import record_audit
 from app.core.errors import Validation
 from app.core.money import to_money
-from app.domain.enums import AllocationRole, AuditAction
+from app.domain.enums import AllocationRole
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
 
 from .candidates import resolve_action_actor_ids
 from .action_rows import ACTION_TYPES
-from .listing import collect_allocations
+from .persistence import replace_allocations
 from .terms import validate_amount_directions
 
 
@@ -135,15 +134,6 @@ def set_action_allocations(
         if profit == 0 or abs(total_amount) > abs(profit):
             raise Validation("分润金额合计不能超过订单总利润")
 
-    # 整单重设：先清后写，避免残留旧比例
-    for old in session.scalars(
-        select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id)
-    ).all():
-        session.delete(old)
-    session.flush()
-
-    # 插入顺序必须保持 items 顺序：末位人员落库后 id 最大，读取端
-    # calculation._preserved_remainder 依赖此不变量复现余数归属。
     created = []
     for item in normalized_items:
         allocation_type = str(item["allocation_type"]).upper() if item.get("allocation_type") else None
@@ -156,23 +146,8 @@ def set_action_allocations(
             allocation_rate=company_rate_override if allocation_type == "COMPANY" and company_rate_override is not None else to_money(item.get("allocation_rate") or 0),
             allocation_amount=Decimal("0") if allocation_type == "COMPANY" and company_rate_override is not None else to_money(item.get("allocation_amount") or 0),
         )
-        session.add(row)
         created.append(row)
-    session.flush()
-    record_audit(
-        session,
-        action=AuditAction.PROFIT_ALLOCATION_SET,
-        entity_type="order",
-        entity_id=order.order_no,
-        actor=actor,
-        after={
-            "allocations": [
-                {"user_id": r.user_id, "role": r.role, "allocation_type": r.allocation_type, "rate": str(r.allocation_rate)}
-                for r in created
-            ]
-        },
-    )
-    return collect_allocations(session, order)
+    return replace_allocations(session, order, created, actor=actor)
 
 
 __all__ = ["set_action_allocations"]

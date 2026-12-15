@@ -27,7 +27,7 @@ def test_evaluation_approved_validation_reports_snapshot_and_whole_match():
     with patch.object(evaluation.samples, "load", return_value=[sample]), \
          patch.object(evaluation.glossary, "search_entries", return_value=[]), \
          patch.object(evaluation, "_evaluation_context", return_value="snapshot-a", create=True), \
-         patch.object(evaluation.service, "parse_with_ai", return_value=FinderFilters(game="王者荣耀")):
+         patch.object(evaluation.requirements, "parse_with_ai", return_value=FinderFilters(game="王者荣耀")):
         result = evaluation.evaluate_saved_sample(None, "v1", version=2)
     assert result["status"] == "success"
     assert result["purpose"] == "validation"
@@ -44,7 +44,7 @@ def test_evaluation_detects_changed_model_or_glossary_during_call():
     with patch.object(evaluation.samples, "load", return_value=[sample]), \
          patch.object(evaluation.glossary, "search_entries", return_value=[]), \
          patch.object(evaluation, "_evaluation_context", side_effect=["before", "after"], create=True), \
-         patch.object(evaluation.service, "parse_with_ai", return_value=FinderFilters(game="王者荣耀")):
+         patch.object(evaluation.requirements, "parse_with_ai", return_value=FinderFilters(game="王者荣耀")):
         result = evaluation.evaluate_saved_sample(None, "v1", version=1)
     assert result["status"] == "stale"
     assert result["success"] is False
@@ -60,13 +60,13 @@ def test_evaluation_rejects_unapproved_and_changed_snapshot_before_call():
     sample = {"id": "s1", "version": 2, "status": "pending", "purpose": "test",
               "requirement": "王者", "expected": {}}
     with patch.object(evaluation.samples, "load", return_value=[sample]), \
-         patch.object(evaluation.service, "parse_with_ai") as call:
+         patch.object(evaluation.requirements, "parse_with_ai") as call:
         with pytest.raises(Validation):
             evaluation.evaluate_saved_sample(None, "s1", version=2)
         call.assert_not_called()
     sample["status"] = "approved"
     with patch.object(evaluation.samples, "load", return_value=[sample]), \
-         patch.object(evaluation.service, "parse_with_ai") as call:
+         patch.object(evaluation.requirements, "parse_with_ai") as call:
         with pytest.raises(Conflict):
             evaluation.evaluate_saved_sample(None, "s1", version=1)
         call.assert_not_called()
@@ -79,7 +79,7 @@ def test_evaluation_rejects_result_when_sample_changed_during_request():
     updated = {**sample, "version": 2, "expected": {"game": "和平精英"}}
     with patch.object(evaluation.samples, "load", side_effect=[[sample], [updated]]), \
          patch.object(evaluation.glossary, "search_entries", return_value=[]), \
-         patch.object(evaluation.service, "parse_with_ai", return_value=FinderFilters(game="王者荣耀")):
+         patch.object(evaluation.requirements, "parse_with_ai", return_value=FinderFilters(game="王者荣耀")):
         result = evaluation.evaluate_saved_sample(None, "s1")
     assert result["success"] is False
     assert result["actual"] is None
@@ -87,7 +87,7 @@ def test_evaluation_rejects_result_when_sample_changed_during_request():
 
 
 def test_evaluation_does_not_send_near_duplicate_training_answer():
-    from app.workbench.ai_finder import evaluation, service
+    from app.workbench.ai_finder import evaluation, model_client
 
     entries = [
         {"id": "s1", "purpose": "eval", "requirement": "王者，3000内要天鹅", "expected": {"game": "王者荣耀"}},
@@ -95,7 +95,7 @@ def test_evaluation_does_not_send_near_duplicate_training_answer():
     ]
     with patch.object(evaluation.samples, "load", return_value=entries), \
          patch.object(evaluation.glossary, "search_entries", return_value=[]), \
-         patch.object(service, "_call_llm_json", return_value=FinderFilters(game="王者荣耀")) as call:
+         patch.object(model_client, "call_json", return_value=FinderFilters(game="王者荣耀")) as call:
         evaluation.evaluate_saved_sample(object(), "s1")
     assert "历史训练样本" not in call.call_args.args[1]
     assert "天鹅之梦" not in call.call_args.args[1]
@@ -112,7 +112,7 @@ def test_evaluation_compares_actual_fields_with_saved_expected():
                            keywords=["孙悟空", "天鹅"], exclude_keywords=[])
     with patch.object(evaluation.samples, "load", return_value=[sample]), \
          patch.object(evaluation.glossary, "search_entries", return_value=[]), \
-         patch.object(evaluation.service, "parse_with_ai", return_value=actual) as call:
+         patch.object(evaluation.requirements, "parse_with_ai", return_value=actual) as call:
         result = evaluation.evaluate_saved_sample(None, "s1")
 
     assert result["success"] is True
@@ -129,7 +129,7 @@ def test_evaluation_model_failure_is_not_a_field_mismatch():
     sample = {"id": "s1", "purpose": "eval", "requirement": "找王者", "expected": {"game": "王者荣耀"}}
     with patch.object(evaluation.samples, "load", return_value=[sample]), \
          patch.object(evaluation.glossary, "search_entries", return_value=[]), \
-         patch.object(evaluation.service, "parse_with_ai", return_value=None):
+         patch.object(evaluation.requirements, "parse_with_ai", return_value=None):
         result = evaluation.evaluate_saved_sample(None, "s1")
 
     assert result["success"] is False
@@ -141,7 +141,7 @@ def test_evaluation_model_failure_is_not_a_field_mismatch():
 def test_evaluation_rejects_invalid_model_budget_as_failure():
     import io
     import json
-    from app.workbench.ai_finder import evaluation, service
+    from app.workbench.ai_finder import evaluation, model_client
 
     sample = {"id": "s1", "purpose": "test", "version": 1, "status": "approved",
               "requirement": "王者三千内", "expected": {"game": "王者荣耀", "price_max": 3000}}
@@ -154,8 +154,8 @@ def test_evaluation_rejects_invalid_model_budget_as_failure():
 
     with patch.object(evaluation.samples, "load", return_value=[sample]), \
          patch.object(evaluation.glossary, "search_entries", return_value=[]), \
-         patch.object(service, "_load_llm", return_value=("test-key", "test-model", "https://api.deepseek.com")), \
-         patch.object(service._LLM_OPENER, "open", side_effect=respond):
+         patch.object(model_client, "_load_llm", return_value=("test-key", "test-model", "https://api.deepseek.com")), \
+         patch.object(model_client._LLM_OPENER, "open", side_effect=respond):
         result = evaluation.evaluate_saved_sample(None, "s1")
     assert result["status"] == "model_failed"
     assert result["actual"] is None and result["whole_match"] is None
@@ -168,7 +168,7 @@ def test_evaluation_missing_sample_never_calls_model():
     import pytest
 
     with patch.object(evaluation.samples, "load", return_value=[]), \
-         patch.object(evaluation.service, "parse_with_ai") as call:
+         patch.object(evaluation.requirements, "parse_with_ai") as call:
         with pytest.raises(NotFound):
             evaluation.evaluate_saved_sample(None, "missing")
         call.assert_not_called()
@@ -181,7 +181,7 @@ def test_training_samples_cannot_be_evaluated():
 
     sample = {"id": "s1", "purpose": "train", "requirement": "王者", "expected": {}}
     with patch.object(evaluation.samples, "load", return_value=[sample]), \
-         patch.object(evaluation.service, "parse_with_ai") as call:
+         patch.object(evaluation.requirements, "parse_with_ai") as call:
         with pytest.raises(Validation):
             evaluation.evaluate_saved_sample(None, "s1")
         call.assert_not_called()
@@ -200,7 +200,7 @@ def test_evaluation_endpoint_uses_saved_sample_without_contacting_website(client
     })
     assert created.status_code == 200, created.text
     sample_id = created.json()["id"]
-    with patch("app.workbench.ai_finder.service.parse_with_ai", return_value=FinderFilters(
+    with patch("app.workbench.ai_finder.requirements.parse_with_ai", return_value=FinderFilters(
         game="王者荣耀", price_max=3000, keywords=["孙悟空"])), \
          patch("app.workbench.ai_finder.client.call_api", side_effect=AssertionError("不得访问选号站")):
         response = client.post(f"/api/ai-finder/samples/{sample_id}/evaluate", headers=headers)
@@ -213,7 +213,7 @@ def test_approved_finder_feedback_used_for_search_but_excluded_from_evaluation(c
     """同一句话的专项纠正只给业务解析，评测与生成待核对建议均不引用答案。"""
     from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
     from app.settings.field_definitions.game_types import create_game_type
-    from app.workbench.ai_finder import glossary, service
+    from app.workbench.ai_finder import glossary, model_client, requirements
 
     game = create_game_type(db, name="示例游戏", actor="pytest")
     save_entry(db, game.id, CatalogDraft(kind="hero", name="孙悟空", aliases=["猴哥"]), "pytest")
@@ -230,8 +230,8 @@ def test_approved_finder_feedback_used_for_search_but_excluded_from_evaluation(c
         "requirement": requirement, "purpose": "test", "expected": {"game": game.name},
     })
     url = f'{samples}/{created.json()["id"]}'
-    with patch.object(service, "_call_llm_json", return_value=FinderFilters(game=game.name)) as call:
-        service.parse_with_ai(db, requirement, glossary.search_entries(db))
+    with patch.object(model_client, "call_json", return_value=FinderFilters(game=game.name)) as call:
+        requirements.parse_with_ai(db, requirement, glossary.search_entries(db))
         evaluated = client.post(url + "/evaluate", headers=headers)
         suggested = client.post(samples + "/suggest", headers=headers, json={"requirement": requirement})
     assert evaluated.status_code == suggested.status_code == 200

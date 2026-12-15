@@ -188,7 +188,7 @@ export const RECONCILIATION_STATUS_LABEL: Record<string, string> = {
   RESOLVED: "已核销",
 };
 
-/** 资金流水系统类别中文：仅覆盖后端写路径写死的固定值（events.py EVENT_FLOW_MAP、
+/** 资金流水系统类别中文：仅覆盖后端写路径写死的固定值（events_funding.py 的事件类型、
  *  deposits/rebates/cashflows 固定 category）；手工流水的类别是用户自填文本，不在表内原样显示。 */
 export const CASHFLOW_CATEGORY_LABEL: Record<string, string> = {
   BUY: "买入",

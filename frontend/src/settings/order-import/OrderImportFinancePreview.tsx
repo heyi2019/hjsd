@@ -1,12 +1,12 @@
 import { Typography } from "antd";
-import type { EditableFinance, EditKey, ImportPreview } from "../../shared/api/orderImport.api";
+import type { EditableFinance, ImportPreview } from "../../shared/api/orderImport.api";
 import { DataTable } from "../../shared/ui";
-import { OrderImportRowEditor } from "./OrderImportRowEditor";
+import { OrderImportRowEditor, type ApplyOrderEdit } from "./OrderImportRowEditor";
 
 interface Props {
   preview: ImportPreview;
   disabled: boolean;
-  onApply: (key: EditKey, patch: Record<string, string>) => void;
+  onApply: ApplyOrderEdit;
 }
 
 export function OrderImportFinancePreview({ preview, disabled, onApply }: Props) {

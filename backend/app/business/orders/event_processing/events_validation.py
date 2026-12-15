@@ -1,5 +1,6 @@
 """订单事件入参与上下文校验。"""
 from collections.abc import Mapping
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -7,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.input_validation import required_bool
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
+from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus, EventType, IN_STOCK_ORDER_TYPES, OperationType, OrderStatus, Portion, RebateType, SaleMode
 from app.domain.trade_models.account import Account
@@ -15,6 +17,8 @@ from app.domain.trade_models.order import Order
 from app.shared.operation_operators import validate_optional_operator_ids
 from app.business.shared.option_status import validate_enabled_options
 from ...shared.listing_state import active_listings, validate_unique_platforms
+
+
 def _assert_consignment_listing(
     session: Session, order: Order, *, event_type: str, operation_type: str | None,
     form_extra: Mapping[str, Any] | None,
@@ -35,22 +39,26 @@ def _assert_consignment_listing(
         raise Validation("该平台已上架，请先下架后再重新上架")
 
 
-
 def _assert_event_context(
     session: Session,
     order: Order,
     *,
     event_type: str,
+    operation_type: str | None,
+    form_extra: Mapping[str, Any] | None,
     operator_user_ids: list[int] | None,
     pool_id: int | None,
     user: CurrentUser | None,
     allow_cancelled_system_unlist: bool = False,
 ) -> bool:
-    """操作人/资金池可见性与订单状态守卫：只读校验，判定口径与原内联版本一致。
-
-    返回 can_reopen_for_buy 供后续「已完成订单重开 BUY」分支复用。
-    """
-    # 操作人校验委托共享原语（None 跳过、重复/停用拒绝），消除与资金/返点域的副本。
+    """校验下架、操作人、账户权限和订单状态，返回本次买入是否重新开启订单。"""
+    if allow_cancelled_system_unlist and not (
+        order.order_type == "DG" and order.status == "CANCELLED"
+        and event_type == "OPERATE" and operation_type == "UNLIST"
+        and (form_extra or {}).get("platform_unlist_scope") == "SYSTEM"
+    ):
+        raise Validation("仅已取消代挂订单的本系统下架可使用此入口")
+    _assert_consignment_listing(session, order, event_type=event_type, operation_type=operation_type, form_extra=form_extra)
     validate_optional_operator_ids(session, operator_user_ids)
     if pool_id is not None and user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
@@ -110,8 +118,23 @@ def _normalize_event_input(
     rebate_type: str | None,
     portion: str,
     allow_installment_delivery: bool,
+    pool_id: int | None,
+    occurred_on: date,
+    historical_import: bool,
+    historical_cashflows_supplied: bool,
+    historical_sale_at: datetime | None,
 ) -> tuple[str | None, str | None, str | None, bool, str, bool]:
-    """事件入参校验与规范化：执行顺序与异常口径与原内联版本完全一致。"""
+    """在读订单前验证事件来源、业务日期和属性。"""
+    if pool_id is not None and (isinstance(pool_id, bool) or not isinstance(pool_id, int) or not 0 < pool_id <= MAX_DATABASE_ID):
+        raise Validation("pool_id 必须为正整数", details={"field": "pool_id"})
+    if historical_cashflows_supplied and (not historical_import or event_type not in {"BUY", "SELL", "CANCEL"}):
+        raise Validation("仅历史导入的资金事件可以使用独立流水明细")
+    if historical_sale_at is not None and (
+        not historical_import or event_type != "SELL" or historical_sale_at.tzinfo is not None
+        or historical_sale_at.date() != occurred_on
+    ):
+        raise Validation("历史售卖时间无效")
+
     allow_installment_delivery = required_bool(
         allow_installment_delivery, field="allow_installment_delivery"
     )

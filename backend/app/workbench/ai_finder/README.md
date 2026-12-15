@@ -1,10 +1,14 @@
 # AI 找号后端模块
 
-本目录负责找号业务：`router.py` 提供接口，`service.py` 解析需求并编排搜索，
+`router.py` 提供找号接口，`service.py` 编排商品搜索和详情查询。
+`model_client.py` 负责模型配置、请求和重试，`requirements.py` 解析找号条件并在模型不可用时按关键词解析。
+
 `matching.py` 核验商品条件并排序，
 `catalog_suggestions.py` 生成游戏资料预览，`glossary.py` 从公共游戏知识库读取当前启用的资料并扩展同义词，`client.py` 访问选号站，`image_proxy.py`
-处理图片访问，`schemas.py` 定义接口数据；`samples.py` 管理话术样本及识别参考，
-`evaluation.py` 独立评测模型识别结果。
+处理图片访问，`schemas.py` 定义接口数据。`samples.py` 管理话术样本和原话示例。
+`training.py` 从训练集和员工反馈中提取同游戏、同方向的释义，仅在当前搜索中使用。
+`honor_of_kings_prompt.py` 为唯一识别为王者荣耀的业务搜索补充满皮范围、数量和条件标注规则，并按训练库启用状态选择最多六条固定合成示例。
+`evaluation.py` 独立评测模型识别结果，评测与 AI 辅助填写均跳过训练示例和王者专项提示。
 
 选号站地址由本模块的 `website_configuration.py` 管理；模型密钥仍由系统设置的
 `ai_configuration.py` 管理。系统设置通过共享编码保护网址配置，避免反向依赖

@@ -19,7 +19,7 @@ from app.domain.foundation import AuditLog
 from app.business.installments import _shared as inst__shared
 from app.business.installments import queries as inst_queries
 from app.business.installments import delivery as inst_delivery
-from app.business.installments.settlement import settle_early
+from app.business.installments.repayments.settlement import settle_early
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.pay import _pick_schedule as inst_pick
 from app.business.installments.repayments.waive import waive_schedule as inst_waive

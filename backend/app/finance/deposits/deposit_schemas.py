@@ -1,3 +1,4 @@
+"""押金登记、后续操作及台账的请求与响应模型。"""
 from __future__ import annotations
 
 from datetime import date, datetime

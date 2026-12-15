@@ -7,7 +7,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.business.orders.actions.stock_sale_schema import StockSaleIn
 from app.business.orders.event_processing.events import post_event as orders_post_event
-from app.business.shared.operations.sale import apply_sale_details, sale_form_context
+from app.business.orders.actions.sale_details import apply_sale_details, sale_form_context
 
 
 def execute_stock_sale(db: Session, order_id: int, payload: StockSaleIn, user: CurrentUser) -> tuple[OrderEvent, Cashflow | None]:

@@ -119,7 +119,7 @@ def shift_accounting_dates(
             rebate.collected_on = rebate.collected_on + shift
             rebate.updated_by = actor
 
-    # #18 账号 buy_date 在 BUY 时被置为 order.trade_date（events_rules._apply_account_effect），
+    # #18 账号 buy_date 在 BUY 时被置为 order.trade_date，
     # 成交日期平移后须同步，否则账号台账「买入日期」与订单成交日期脱节。
     # 只在「本单确有已过账 BUY 事件」时同步：同一账号的 SELL 单平移不应改动买入日期。
     buy = max((event for event in events if event.event_type == "BUY" and event.is_posted),

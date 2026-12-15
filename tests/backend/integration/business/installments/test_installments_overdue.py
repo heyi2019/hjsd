@@ -21,7 +21,7 @@ from app.business.installments import overdue as inst_overdue
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.installments.repayments.extend import extend_schedule as inst_extend
-from app.business.installments import settlement as inst_settlement
+from app.business.installments.repayments import settlement as inst_settlement
 
 TODAY = date(2026, 10, 12)
 PAST = date(2026, 9, 1)

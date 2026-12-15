@@ -18,7 +18,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.deposit_schemas import DepositCancel, DepositCounterpartyLink, DepositCreate, DepositLoss, DepositOut, DepositPage, DepositTotals, DepositReturn, DepositUpdate
+from app.finance.deposits.deposit_schemas import DepositCancel, DepositCounterpartyLink, DepositCreate, DepositLoss, DepositOut, DepositPage, DepositTotals, DepositReturn, DepositUpdate
 from app.finance.cashflow_schemas import CashflowOut
 from app.finance.deposits.lifecycle import (
     cancel_deposit as finance_cancel_deposit,

@@ -36,8 +36,8 @@ def test_finder_retries_are_recorded_as_one_business_operation(seeded_db, monkey
     from sqlalchemy.orm import Session
     from app.domain.wechat_ai import WechatAiUsage
     from app.shared.ai_usage import finder_usage
-    from app.workbench.ai_finder import service
-    monkeypatch.setattr(service, '_load_llm', lambda db: ('secret', 'deepseek-flash', 'https://api.deepseek.com'))
+    from app.workbench.ai_finder import model_client
+    monkeypatch.setattr(model_client, '_load_llm', lambda db: ('secret', 'deepseek-flash', 'https://api.deepseek.com'))
     class Reply:
         def __enter__(self): return self
         def __exit__(self, *_args): pass
@@ -48,9 +48,9 @@ def test_finder_retries_are_recorded_as_one_business_operation(seeded_db, monkey
         value = next(attempts)
         if isinstance(value, Exception): raise value
         return value
-    monkeypatch.setattr(service._LLM_OPENER, 'open', open_request)
+    monkeypatch.setattr(model_client._LLM_OPENER, 'open', open_request)
     with finder_usage(seeded_db, 1):
-        assert service._call_llm_json(seeded_db, 'system', 'request') == {'ok': True}
+        assert model_client.call_json(seeded_db, 'system', 'request') == {'ok': True}
     seeded_db.rollback()
     with Session(bind=seeded_db.get_bind()) as independent:
         items = independent.scalars(select(WechatAiUsage).order_by(WechatAiUsage.id)).all()

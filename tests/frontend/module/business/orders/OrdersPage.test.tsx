@@ -1342,7 +1342,8 @@ it("订单台账自定义模板只导出所选可见列并保留筛选", async (
     { key: "cost_amount", label: "成本", sort_order: 3, is_visible: false, locked: false },
   ] });
   renderLight(<OrdersPage initialTab="ledger" initialMine />, { user: "admin" });
-  await ui.click(await screen.findByRole("button", { name: "导出" }));
+  await screen.findAllByText("HS-2026-0001", {}, { timeout: 10_000 });
+  await ui.click(screen.getByRole("button", { name: "导出" }));
   fireEvent.click(await screen.findByText("自定义导出模板（CSV）"));
   const drawer = within(await screen.findByRole("dialog"));
   expect(drawer.queryByRole("checkbox", { name: "成本" })).toBeNull();

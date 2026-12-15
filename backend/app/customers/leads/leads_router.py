@@ -32,7 +32,7 @@ from app.customers.leads.leads_queries import (
     get_lead as parties_get_lead, list_leads as parties_list_leads,
     summarize_leads as parties_summarize_leads,
 )
-from ..router_output import _lead_output, _lead_outputs
+from .lead_output import _lead_output, _lead_outputs
 from .._filters import created_date_filter
 
 router = APIRouter(tags=["CUS-01 客户与合作方"])

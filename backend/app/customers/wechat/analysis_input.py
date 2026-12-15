@@ -1,6 +1,14 @@
 """微信消息的模型输入选择。"""
 import re
 
+MAX_SEGMENT_MESSAGES = 200
+MAX_SEGMENT_CHARACTERS = 50000
+
+
+def starts_new_segment(count: int, chars: int, size: int) -> bool:
+    """快照、手动分析和批量分析按相同的条数和字符数切段。"""
+    return count > 0 and (count >= MAX_SEGMENT_MESSAGES or chars + size > MAX_SEGMENT_CHARACTERS)
+
 
 def select_content(original, voice_status=None, transcript=None, image_status=None, recognition=None):
     """只有识别已完成的文本才能替换消息原文。"""

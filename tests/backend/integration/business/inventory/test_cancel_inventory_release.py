@@ -76,7 +76,7 @@ def test_dg_sale_refund_returns_inventory_and_resale_uses_latest_event(seeded_cl
 
 
 def test_dg_multiple_sale_cancellations_settle_only_after_system_offsale(seeded_client, seeded_db, headers):
-    from app.business.shared.operations.consignment import platform_unlist_consignment, register_consignment
+    from app.business.orders.event_processing.consignment import platform_unlist_consignment, register_consignment
     from app.domain.trade_models.cashflow import Cashflow
     from app.finance.cashflow.writes.create import create_cashflow
     from app.finance.rebate.rebate_create import create_rebate

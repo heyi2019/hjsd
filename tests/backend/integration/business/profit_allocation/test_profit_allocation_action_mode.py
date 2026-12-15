@@ -7,54 +7,21 @@
   - 2026 年 10 月及之后的订单：公司占固定比例，未分配部分归最后一名人员。
 - **按动作模式**（items 都带 allocation_type）：入库、售出、运营和公司四项。
 """
-
-
 from __future__ import annotations
 
-
 from datetime import date
-
-
 from decimal import Decimal
 
-
 import pytest
-
-
 from sqlalchemy import select
 
-
 from app.business.inventory.account_create import create_account
-
-
-from app.core.errors import Validation
-
-
-
-
-from app.domain.foundation import AuditLog
-
-
-
-
-from app.domain.trade_models.order import Order, OrderEvent
-
-
-
-
 from app.business.orders.creation.create import create_order
-
-
 from app.business.orders.event_processing.events import post_event
-
-
 from app.business.profit_allocation import write as policy_allocations
-
-
-
-
-
-
+from app.core.errors import Validation
+from app.domain.foundation import AuditLog
+from app.domain.trade_models.order import Order, OrderEvent
 from app.operations.reports.commission import commission_reconciliation
 
 
@@ -87,14 +54,6 @@ def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
         occurred_on=sale_date, actor="pytest", pool_id=1, operator_user_ids=[1],
     )
     return order.id
-
-
-def _latest_audit(seeded_db, entity_type: str, entity_id: str | int) -> AuditLog | None:
-    return seeded_db.scalars(
-        select(AuditLog)
-        .where(AuditLog.entity_type == entity_type, AuditLog.entity_id == str(entity_id))
-        .order_by(AuditLog.id.desc())
-    ).first()
 
 
 def test_fallback_action_actors_use_latest_posted_events_in_one_query(seeded_db):
@@ -204,6 +163,32 @@ def test_action_rows_can_omit_company_when_company_rate_is_configured(seeded_db)
 
     company = next(row for row in rows if row["allocation_type"] == "COMPANY")
     assert company["allocation_rate"] == "40.00"
+
+
+def test_action_amount_audit_keeps_each_final_split_in_order(seeded_db):
+    order_id = _order_with_profit(seeded_db)
+    order = seeded_db.get(Order, order_id)
+    for buy_amount in ("100.01", "120.50"):
+        policy_allocations.set_allocations(seeded_db, order_id, actor="pytest", items=[
+            {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_amount": buy_amount},
+            {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "100"},
+            {"allocation_type": "OPERATION", "employee_ids": [2], "role": "SERVICE", "allocation_amount": "0"},
+        ])
+
+    entries = seeded_db.scalars(select(AuditLog).where(
+        AuditLog.entity_type == "order", AuditLog.entity_id == order.order_no,
+        AuditLog.action == "PROFIT_ALLOCATION_SET",
+    ).order_by(AuditLog.id)).all()
+    # 500 元利润，公司按 40% 保存。运营收取人员 300 元中的余数，两次保存的人员比例均为零。
+    assert len(entries) == 2
+    for entry, buy, remainder in zip(entries, ("100.01", "120.50"), ("99.99", "79.50")):
+        assert entry.actor == "pytest"
+        assert entry.after_json["allocations"] == [
+            {"user_id": 1, "role": "BUYER", "allocation_type": "BUY", "rate": "0.00", "amount": buy},
+            {"user_id": 1, "role": "SALES", "allocation_type": "SELL", "rate": "0.00", "amount": "100.00"},
+            {"user_id": 2, "role": "SERVICE", "allocation_type": "OPERATION", "rate": "0.00", "amount": remainder},
+            {"user_id": None, "role": "OWNER", "allocation_type": "COMPANY", "rate": "40.00", "amount": "0.00"},
+        ]
 
 
 def test_action_amount_rows_keep_configured_company_share(seeded_db):

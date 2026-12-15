@@ -15,8 +15,8 @@ from app.domain.parties import Counterparty, Customer
 from app.business.orders.creation.create import create_order
 from app.business.orders.creation.create_schema import OrderCreate
 from app.business.orders.creation.create_inputs import order_create_form_context
+from app.business.orders.creation.initial_costs import post_initial_costs
 from app.business.orders.event_processing.events import post_event
-from app.business.orders.initial_costs import post_initial_costs
 from app.business.orders.participants import resolve_counterparty, resolve_customer_role
 
 

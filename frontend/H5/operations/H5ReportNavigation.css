@@ -24,45 +24,57 @@
   flex: 1 1 100%;
   min-width: 0;
 }
-.h5-reports .ui-h5-list-query .ui-period-shortcut {
-  min-height: var(--ui-control-height);
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-sm);
-  background: var(--h5-accent-soft, var(--color-antd-bg-container));
+/* 三个快捷期间共用一条底色，说明与筛选留在右侧。 */
+:root[data-h5-period] .h5-reports .ui-h5-list-query .ui-toolbar-presets {
+  gap: 0 !important;
+  border-radius: var(--radius-control);
+  background: var(--h5-accent-soft);
+  & .ui-period-shortcut {
+    min-width: clamp(36px, 12vw, 56px);
+    background: transparent;
+    color: var(--color-primary-text);
+    font-size: var(--fs-footnote);
+  }
+  & .ui-period-shortcut:is([aria-pressed="true"], :active) {
+    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  }
 }
 .h5-reports .ui-h5-list-query:has(> .ui-toolbar-period) > .ant-btn:last-child {
   margin-inline-start: auto;
 }
 .h5-reports .ui-h5-list-query.h5-overview-period { margin-bottom: 0; }
-.h5-reports .ui-h5-list-query > .ant-btn.h5-daily-switch,
-.h5-reports .ui-h5-list-query > .ant-btn.ant-btn-text {
-  margin-inline-start: 0;
-  padding-inline: var(--space-1);
-  min-height: var(--ui-control-height);
+/* 一项筛选独占一行时，团队名和导出入口使用整行宽度。 */
+.h5-reports .ui-h5-list-query + .ui-filter-bar > .ant-space-item:only-child:has(> :is(.ui-toolbar-select, .ui-export-button)) {
+  flex: 1 1 100%;
+  & > :is(.ui-toolbar-select, .ui-export-button) {
+    width: 100% !important;
+    min-height: var(--ui-control-height);
+  }
 }
-.h5-reports .analysis-records .h5-record__fields > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-1);
+:root[data-h5-period] .h5-reports .ui-h5-list-query {
+  & > .ant-btn:is(.h5-daily-switch, .ant-btn-text) {
+    margin-inline-start: auto;
+    padding-inline: var(--space-1);
+    min-width: var(--ui-control-height);
+    min-height: var(--ui-control-height);
+    background: transparent;
+    border-color: transparent;
+  }
+  & > .ant-btn + .ant-btn:last-child { margin-inline-start: 0; }
 }
-.h5-reports .analysis-records .h5-record__fields dd {
-  font-size: var(--fs-14);
-  font-variant-numeric: tabular-nums;
-}
-.h5-reports .analysis-records .h5-record__fields [data-field-key="name"] {
-  grid-column: 1 / -1;
-}
-.h5-reports .analysis-records .h5-record__fields [data-field-key="name"] dd {
-  font-weight: 650;
-}
-
 .h5-reports .h5-report-links { display: flex; }
 .h5-reports .h5-report-links > .ant-space-item { flex: 1; }
-.h5-reports .h5-report-links .ant-btn { width: 100%; padding-inline: var(--space-1); }
+.h5-reports .h5-report-links .ant-btn {
+  width: 100%;
+  padding-inline: var(--space-1);
+  color: var(--color-primary-text);
+  background: var(--h5-accent-soft);
+  border-color: transparent;
+  box-shadow: none;
+}
 @media (max-width: 374px) {
-  .h5-reports .ui-h5-list-query:has(.h5-daily-switch) { column-gap: var(--space-1); }
-  .h5-reports .ui-h5-list-query:has(.h5-daily-switch) > .ant-btn {
+  .h5-reports .ui-h5-list-query:has(> .ui-toolbar-period) { column-gap: var(--space-1); }
+  .h5-reports .ui-h5-list-query:has(> .ui-toolbar-period) > .ant-btn {
     padding-inline: var(--space-1);
     font-size: var(--fs-footnote);
   }

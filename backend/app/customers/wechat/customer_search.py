@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser
 from app.customers.profiles.customer_schemas import CustomerOptionOut
-from app.customers.wechat.contact_identity import is_contact_uid, is_wechat_uid
+from app.customers.wechat_contact_identity import is_contact_uid, is_wechat_uid
 from app.domain.enums import CustomerStatus
 from app.domain.parties import Customer
 from app.domain.wechat import WechatConversation, WechatConversationCustomer

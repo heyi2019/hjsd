@@ -58,6 +58,12 @@ def keyword_forms(keyword: str, entries: list[dict] | None = None) -> list[str]:
     # 游戏资料库：瑶瑶→瑶、天鹅→天鹅之梦；反向也扩展，确保标准词输入能命中简称描述。
     for form in list(forms):
         forms.extend(glossary.expand_term(form, entries or []))
+    # 只扩展完整的英雄条件，不能把“满皮”单独当作整号或其他英雄的证据。
+    if value.endswith("全皮") and any(
+        item.get("game") == "王者荣耀" and item.get("type") == "hero" and item.get("canonical") == value[:-2]
+        for item in entries or []
+    ):
+        forms.append(value[:-2] + "满皮")
     return list(dict.fromkeys(forms))
 
 

@@ -1,0 +1,118 @@
+"""找号模型的配置读取、请求重试和 JSON 响应校验。"""
+from __future__ import annotations
+
+import json
+import ssl
+import urllib.request
+from typing import Any, Callable
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.domain.options import OptionSet
+from app.settings.ai_configuration import cipher
+from app.settings.ai_model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
+from app.shared.ai_usage import finder_event
+from app.shared.openai_network import URLS, open_model
+
+LLM_MAX_ATTEMPTS = 3
+DEFAULT_MAX_TOKENS = 500
+
+
+def _build_deepseek_ssl_context() -> ssl.SSLContext:
+    """DeepSeek 前的网关会断连 Python urllib 默认 TLS 握手（实测 SSL EOF 约 60%）。
+
+    锁死 TLS 1.2 + ALPN http/1.1 模拟 curl 指纹，实测成功率 10/10（默认 3/10）。
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_default_certs()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.maximum_version = ssl.TLSVersion.TLSv1_2
+    context.set_alpn_protocols(["http/1.1"])
+    return context
+
+
+# 绕过进程继承的代理（详见 client.call_api 注释），并加固 TLS 握手避免随机 422。
+_LLM_OPENER = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}),
+    urllib.request.HTTPSHandler(context=_build_deepseek_ssl_context()),
+)
+
+
+def _load_llm(db: Session) -> tuple[str, str, str] | None:
+    """找号、样本识别和评测复用同一配置，未指定时沿用 DeepSeek。"""
+    selected = resolve(db, "finder")
+    if selected:
+        try:
+            return cipher().decrypt(selected.secret).decode(), selected.model, selected.endpoint
+        except Exception:
+            return None
+    row = db.scalar(select(OptionSet).where(OptionSet.code == AI_CONFIG_CODE))
+    if row is None or not row.description:
+        return None
+    try:
+        api_key = cipher().decrypt(row.description.encode()).decode()
+    except Exception:
+        return None
+    return api_key, row.label or "deepseek-flash", DEEPSEEK
+
+
+def call_json(
+    db: Session,
+    system_prompt: str,
+    user_prompt: str,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    validate: Callable[[dict], Any] | None = None,
+) -> Any | None:
+    """调用所选模型 返回 JSON 对象；未配置或最终失败返回 None。
+
+    DeepSeek 偶发返回空 content（实测 5 次中 2 次），故对空响应/JSON 异常做
+    短重试，最多 LLM_MAX_ATTEMPTS 次。validate 在循环内执行，格式不合格也重试。
+    """
+    llm = _load_llm(db)
+    if llm is None:
+        return None
+    api_key, model, endpoint = llm
+    limit_key = "max_completion_tokens" if endpoint == "https://api.openai.com/v1" else "max_tokens"
+    payload_body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        limit_key: max_tokens,
+        "stream": False,
+        "response_format": {"type": "json_object"},
+    }
+    for _ in range(LLM_MAX_ATTEMPTS):
+        request = urllib.request.Request(
+            endpoint + "/chat/completions",
+            data=json.dumps(payload_body).encode(),
+            method="POST",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        )
+        finder_event('start', model=model)
+        try:
+            with open_model(request, _LLM_OPENER.open, timeout=20) as response:
+                payload = json.loads(response.read(65536))
+        except Exception:
+            finder_event('unknown')
+            if request.full_url in URLS:
+                break
+            continue
+        finder_event('response', payload)
+        try:
+            if payload['choices'][0].get('finish_reason') == 'length':
+                current_limit = payload_body[limit_key]
+                payload_body[limit_key] = max(current_limit, min(current_limit * 2, 4000))
+                continue
+            content = payload["choices"][0]["message"]["content"]
+            if not content or not content.strip():
+                continue  # 上游偶发空响应，重试
+            raw = json.loads(content)
+            if not isinstance(raw, dict):
+                continue
+            return validate(raw) if validate else raw
+        except Exception:
+            continue  # 网络/格式异常，重试；耗尽后由调用方降级
+    return None

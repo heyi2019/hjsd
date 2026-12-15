@@ -15,7 +15,7 @@ from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.shared.order_detail.view import execution, execution_export
 from app.business.inventory.account_create import create_account
-from app.business.inventory.exporting import export as inventory_export
+from app.business import inventory_ledger_export as inventory_export
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentDisposition
@@ -694,7 +694,7 @@ def test_inventory_ledger_export_has_no_total_limit(seeded_client, headers, monk
     def spy(db, **kwargs):
         seen.append(kwargs.get("limit"))
         return inventory_ledger(db, **kwargs)
-    monkeypatch.setattr("app.business.inventory.router.query_inventory_ledger", spy)
+    monkeypatch.setattr("app.business.inventory_ledger_router.query_inventory_ledger", spy)
     response = seeded_client.get("/api/stocks/inventory/ledger/export.csv", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     assert seen == [None]
@@ -707,7 +707,7 @@ def test_inventory_list_and_exports_forward_the_same_filters(seeded_client, head
     def spy(db, **kwargs):
         seen.append(kwargs.copy())
         return inventory_ledger(db, **kwargs)
-    monkeypatch.setattr("app.business.inventory.router.query_inventory_ledger", spy)
+    monkeypatch.setattr("app.business.inventory_ledger_router.query_inventory_ledger", spy)
     params = {
         "business_mode": "SELF", "inventory_type": "RECOVERY", "game_type": "game_01",
         "keyword": "example", "date_from": "2026-01-01", "date_to": "2026-12-31",

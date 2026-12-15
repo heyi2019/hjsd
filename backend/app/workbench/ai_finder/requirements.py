@@ -1,0 +1,362 @@
+"""将找号原话解析为筛选条件，保留用户明确表达的要求。"""
+from __future__ import annotations
+
+import math
+import re
+from decimal import Decimal, InvalidOperation
+
+from sqlalchemy.orm import Session
+
+from app.workbench.ai_finder import glossary, honor_of_kings_prompt, matching, model_client, samples, training
+from app.workbench.ai_finder.schemas import FinderFilters
+
+FILTER_SYSTEM_PROMPT = """你是游戏账号选号助手。把用户的找号要求解析为 JSON，字段：
+- game: 游戏名字符串（保留用户原文，如"王者荣耀"）
+- platform: 平台，取值只能是 安卓QQ/安卓微信/苹果QQ/苹果微信 之一或 null
+- region: 区服名字符串或 null
+- price_min / price_max: 数字（元）或 null
+- keywords: 账号描述中期望出现的关键词数组（如 ["皮肤多","有武则天","实名不可修改"]），最多 6 项
+- exclude_keywords: 账号描述中不希望出现的关键词数组，最多 4 项
+找号语境中单独说“二次”指二次人脸验证，与实名是否可改分别理解；不要二次应排除“二次人脸”，可以二次或二次无所谓表示不限制，明确提到二次实名时按原意保留。
+只输出 JSON，不要解释。“全英雄全皮”拆为“全英雄”和“全皮肤”，全英雄不能简化为英雄。“全皮”表示“全皮肤”，不能简化为“皮肤”。保留“皮肤多”等模糊要求，不要自行添加数量门槛；用户明确说至少 500 个皮肤时写成“皮肤至少500个”。示例：输入"王者安卓QQ 3000以内 皮肤多 不要实名可改" → {"game":"王者荣耀","platform":"安卓QQ","region":null,"price_min":null,"price_max":3000,"keywords":["皮肤多"],"exclude_keywords":["实名可改"]}"""
+
+_OPTIONAL_COLLECTION = r"(?:不要求|不用|无需|不需要|不必|接近|差一点)"
+_COLLECTION_WORD = r"(?:全(?:部)?英雄|英雄全齐|英雄齐全|全皮(?:肤)?|全部皮肤)"
+
+
+def _preserve_collection_intent(result: FinderFilters, requirement: str, entries: list[dict] | None) -> None:
+    heroes = re.search(r"全(?:部)?英雄|英雄全齐|英雄齐全", requirement)
+    full = re.search(r"(?<!安)全皮(?:肤)?|全部皮肤", requirement)
+    if full:
+        before = requirement[:full.start()].rstrip()
+        if result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]:
+            # “李白和韩信都要全皮”不能额外要求整号全皮肤。
+            before = re.sub(r"(?:都\s*)?(?:需要|要求|必须|得|要)$", "", before).rstrip()
+        if matching.hero_before_full_skin(before, entries):
+            full = None
+    combined = set()
+    if heroes and full:
+        for hero in matching.FULL_HERO_TERMS:
+            for skin in matching.FULL_SKIN_TERMS:
+                combined.update((hero + skin, skin + hero))
+    for found, condition, aliases in (
+        (heroes, "全英雄", {*matching.FULL_HERO_TERMS, "英雄", "非全英雄"}),
+        (full, "全皮肤", {*matching.FULL_SKIN_TERMS, "皮肤", "非全皮", "非全皮肤"}),
+    ):
+        if not found:
+            continue
+        prefix = requirement[:found.start()].rstrip()
+        # 并列条件沿用前面的限定词，出现新的“要/不要”时独立判断。
+        prefix = re.sub(rf"{_COLLECTION_WORD}\s*(?:和|以及|、)?$", "", prefix).rstrip()
+        negative = re.search(r"(?:不要|排除|非|不是)$", prefix)
+        optional = re.search(rf"{_OPTIONAL_COLLECTION}$", prefix)
+        if condition == "全皮肤" and "皮肤多" not in requirement:
+            aliases.add("皮肤多")
+        aliases.update(combined)
+        for words in (result.keywords, result.exclude_keywords):
+            words[:] = [word for word in words if word.removeprefix("必须:").removesuffix("号") not in aliases]
+        if not optional:
+            target = result.exclude_keywords if negative else result.keywords
+            target.append(condition)
+    flexible = re.search(
+        r"皮肤(?:数量|总数|数)?\s*(?:至少|不少于|不低于)\s*(\d+)\s*个?"
+        r"\s*[，,、;；]\s*(也可以|也接受|最好)\s*(?:皮肤)?\s*(\d+)\s*个?\s*(?:以上|及以上)",
+        requirement,
+    )
+    if flexible:
+        first, mode, second = int(flexible.group(1)), flexible.group(2), int(flexible.group(3))
+        minimum, preferred = (second, first) if mode != '最好' else (first, second)
+        if preferred > minimum:
+            values = {str(first), str(second)}
+            result.keywords = [word for word in result.keywords
+                               if not (any(re.search(rf"(?<!\d){value}(?!\d)", word) for value in values)
+                                       and ("皮肤" in word or re.search(r"可接受|也可以|最好", word)))]
+            result.keywords.extend([f"皮肤至少{minimum}个", f"皮肤偏好{preferred}个"])
+            return
+    preference = re.search(
+        r"(?:最好\s*(?:有|要)?\s*皮肤\s*(\d+)\s*个?\s*(?:以上|及以上)"
+        r"|皮肤\s*最好\s*(?:有|要)?\s*(\d+)\s*个?\s*(?:以上|及以上)"
+        r"|最好\s*(?:有|要)?\s*(\d+)\s*个?皮肤\s*(?:以上|及以上))",
+        requirement,
+    )
+    if preference:
+        count = next(group for group in preference.groups() if group is not None)
+        rest = requirement[:preference.start()] + requirement[preference.end():]
+        independent_minimum = re.search(
+            rf"(?:皮肤\s*(?:至少|不少于|不低于)\s*{count}(?!\d)|(?:至少|不少于|不低于)\s*{count}(?!\d)\s*个?皮肤)", rest,
+        )
+        if not independent_minimum:
+            result.keywords = [word for word in result.keywords
+                               if not ("皮肤" in word and re.search(rf"(?<!\d){count}(?!\d)", word))]
+            result.keywords.append(f"皮肤偏好{count}个")
+            return
+    approximate = re.search(r"(?<!\d)(\d+)\s*个?皮(?:肤)?\s*(?:左右|上下)", requirement)
+    if approximate:
+        count = approximate.group(1)
+        rest = requirement[:approximate.start()] + requirement[approximate.end():]
+        if not re.search(r"(?:至少|不少于|不低于)\s*\d+\s*个?皮肤|皮肤\s*(?:至少|不少于|不低于)\s*\d+", rest):
+            result.keywords = [word for word in result.keywords
+                               if not ("皮肤" in word and re.search(rf"(?<!\d){count}(?!\d)", word))]
+            result.keywords.append(f"皮肤{count}左右")
+            return
+    explicit = re.search(
+        r"(?:皮肤(?:数量|总数|数)?\s*(?:至少|不少于|不低于)\s*(\d+)\s*个?"
+        r"|(?:至少|不少于|不低于)\s*(\d+)\s*个?皮肤)", requirement,
+    )
+    if explicit and not re.search(r"(?:不要|不需要|不想要|排除)\s*$", requirement[max(0, explicit.start() - 6):explicit.start()]):
+        count = explicit.group(1) or explicit.group(2)
+        condition = f"皮肤至少{count}个"
+        if "皮肤" in result.keywords:
+            result.keywords = [condition if word == "皮肤" else word for word in result.keywords]
+        elif not any(count in word and "皮肤" in word for word in result.keywords):
+            result.keywords.append(condition)
+        return
+    if (re.search(r"皮肤(?:要|比较|较)?(?:多|丰富)", requirement)
+            and not re.search(r"(?:不要|不需要|不想要|排除)\s*皮肤(?:要|比较|较)?(?:多|丰富)", requirement)):
+        if "皮肤" in result.keywords:
+            result.keywords = ["皮肤多" if word == "皮肤" else word for word in result.keywords]
+        elif not any(re.fullmatch(r"皮肤(?:要|比较|较)?(?:多|丰富)", word) for word in result.keywords):
+            result.keywords.append("皮肤多")
+
+
+def _preserve_required_intent(result: FinderFilters, requirement: str, entries: list[dict] | None = None) -> None:
+    """保留能够与原话直接对应的「必须」条件，避免把并列要求当成任选。"""
+    clauses = []
+    for part in re.split(r"[，,；;。]", requirement.lower()):
+        if re.fullmatch(r"\s*实名\s*(?:可|可以)\s*(?:改|修改)\s*就行\s*", part):
+            clauses.append(re.sub(r"\s*就行\s*$", "", part).strip())
+            continue
+        if '必须' not in part or re.search(r"不必(?:须)?|无需|或|任一|任选", part):
+            continue
+        clause = re.split(r"最好|优先|但", part, maxsplit=1)[0]
+        clauses.append(clause.replace('必须', '', 1))
+    for index, word in enumerate(result.keywords):
+        if word.startswith('必须:'):
+            continue
+        if any(form in clause for clause in clauses for form in matching.keyword_forms(word, entries) if len(form) >= 2):
+            result.keywords[index] = f'必须:{word}'
+
+
+def _preserve_face_intent(result: FinderFilters, requirement: str) -> None:
+    parts = re.split(r"[，,；;。]", requirement)
+    relaxed = r"\s*(?:(?:可以|能接受)\s*二次(?:人脸(?:验证)?)?|二次(?:人脸(?:验证)?)?\s*无所谓)\s*"
+    has_relaxed = any(re.fullmatch(relaxed, part) for part in parts)
+    other_face_condition = any('二次' in part and '二次实名' not in part and not re.fullmatch(relaxed, part)
+                               for part in parts)
+    if has_relaxed and not other_face_condition:
+        for field in ('keywords', 'exclude_keywords'):
+            values = getattr(result, field)
+            setattr(result, field, [word for word in values if word not in ('二次', '二次人脸', '二次人脸验证')])
+    if '二次实名' in requirement:
+        return
+    for field in ('keywords', 'exclude_keywords'):
+        values = getattr(result, field)
+        setattr(result, field, ['二次人脸' if word in ('二次', '二次人脸验证') else word for word in values])
+    if not has_relaxed and any(re.fullmatch(r"\s*(?:不要|排除|不接受)\s*二次(?:人脸(?:验证)?)?\s*", part)
+                               for part in parts):
+        result.keywords = [word for word in result.keywords if word.removeprefix("必须:") != "二次人脸"]
+        if "二次人脸" not in result.exclude_keywords:
+            result.exclude_keywords.append("二次人脸")
+
+
+def _validate_ai_filters(payload: dict) -> FinderFilters:
+    """模型输出的预算必须可用于实际筛选，否则交由调用层重试。"""
+    if any(isinstance(payload.get(key), bool) for key in ("price_min", "price_max")):
+        raise ValueError("预算不能是布尔值")
+    filters = FinderFilters.model_validate(payload)
+    amounts = (filters.price_min, filters.price_max)
+    if any(value is not None and (not math.isfinite(value) or value < 0) for value in amounts):
+        raise ValueError("预算必须是非负且有限的金额")
+    if filters.price_min is not None and filters.price_max is not None and filters.price_min > filters.price_max:
+        raise ValueError("预算下限不能超过上限")
+    return filters
+
+
+def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = None, *, include_training_examples: bool = True) -> FinderFilters | None:
+    """调用所选模型 解析要求；失败返回 None 由调用方降级。"""
+    rows = []
+    reference = training.TrainingReference()
+    if include_training_examples and db is not None:
+        rows = samples.load(db)
+        reference = training.references(db, requirement, entries or [], rows)
+    guide = ""
+    max_tokens = model_client.DEFAULT_MAX_TOKENS
+    if reference.game == honor_of_kings_prompt.GAME:
+        entries = glossary.scope_entries(entries or [], reference.game)
+        guide = honor_of_kings_prompt.guide(rows, requirement)
+        max_tokens = honor_of_kings_prompt.MAX_TOKENS
+    parts = (FILTER_SYSTEM_PROMPT, glossary.prompt_hint(entries or [], requirement), reference.prompt, guide)
+    system_prompt = "\n\n".join(part for part in parts if part)
+    result = model_client.call_json(db, system_prompt, requirement, max_tokens=max_tokens, validate=_validate_ai_filters)
+    if not isinstance(result, FinderFilters):
+        return None
+    learned = reference.apply(result)
+    if learned:
+        entries = (entries or []) + learned
+    _preserve_constraints(result, requirement)
+    preserve_intent(result, requirement, entries)
+    return result
+
+
+def preserve_intent(result: FinderFilters, requirement: str, entries: list[dict] | None) -> None:
+    """保留明确表达的关键条件，模型解析和游戏确认后的降级搜索共用。"""
+    _preserve_collection_intent(result, requirement, entries)
+    _preserve_face_intent(result, requirement)
+    _preserve_required_intent(result, requirement, entries)
+
+
+_PLATFORM = re.compile(r"(安卓|苹果)\s*(QQ|微信|Q(?![a-z]))", re.IGNORECASE)
+
+
+def _platform_name(match: re.Match) -> str:
+    return match[1] + ("微信" if match[2] == "微信" else "QQ")
+
+
+def _unqualified(match: re.Match) -> bool:
+    before = match.string[:match.start()].rstrip()
+    after = match.string[match.end():].lstrip()
+    return not (re.search(r"(?:不要|排除|不想要?|不需要|不用|不|非|除了?|或是?|或者|最好|优先|不限|可接受)$", before)
+                or re.match(r"左右|上下|浮动|可放宽|优先|最好|不限|都行|均可|也可|也行|无所谓|除外|或", after))
+
+
+def _preserve_constraints(result: FinderFilters, text: str) -> None:
+    """单一、明确的硬条件以当前原话为准，含否定、选项或模糊数量时不猜。"""
+    platforms = list(_PLATFORM.finditer(text))
+    if len(platforms) == 1 and _unqualified(platforms[0]):
+        result.platform = _platform_name(platforms[0])
+    low, high, amount = _budget(text)
+    if not amount or not _unqualified(amount):
+        return
+    before, after = text[:amount.start()].rstrip(), text[amount.end():].lstrip()
+    # 规则只能读懂部分数字写法。不能把 3千、3k、1万5 或 3,500 截断后覆盖模型。
+    if (re.search(r"(?:数量|皮肤数?量?|英雄数?|段位|等级|\d[,，.]|[-~～])$", before)
+            or re.match(r"[\d百千wWkK.%折万]|[,，]\d|[-~～]|[到至]\s*\d", after)):
+        return
+    if re.search(r"预算|价格|以内|以下|之内|放宽", before + " " + after):
+        return
+    if any(v is not None and not math.isfinite(v) for v in (low, high)):
+        return
+    if low is not None and high is not None and low > high:
+        return
+    if low is not None:
+        result.price_min = low
+        if result.price_max is not None and result.price_max < low:
+            result.price_max = None
+    if high is not None:
+        result.price_max = high
+        if result.price_min is not None and result.price_min > high:
+            result.price_min = None
+
+
+def _budget(text: str) -> tuple[float | None, float | None, re.Match | None]:
+    price_min: float | None = None
+    price_max: float | None = None
+    # 只识别带明确预算标记且写全单位的中文金额，避免把“三千五”截成“三千”。
+    chinese = re.search(r"预算\s*([一二两三四五六七八九万千百]+)(?:元|块)?(?:以内|以下|之内)?(?=$|[\s，,。；;])", text)
+    if chinese and re.fullmatch(r"(?:[一二两三四五六七八九]万)?(?:[一二两三四五六七八九]千)?(?:[一二两三四五六七八九]百)?", chinese[1]):
+        units = {"万": 10000, "千": 1000, "百": 100}
+        digits = "零一二三四五六七八九"
+        amount = sum(digits.index(digit) * units[unit] for digit, unit in re.findall(r"(.)(.)", chinese[1].replace("两", "二")))
+        return None, amount, chinese
+    price_range = re.search(
+        r"(?:预算|价格)\s*(?P<low>\d+(?:\.\d+)?)\s*(?P<low_unit>万(?:元|块)?|元|块)?"
+        r"\s*(?:到|至|[-~～])\s*(?P<high>\d+(?:\.\d+)?)\s*(?P<high_unit>万(?:元|块)?|元|块)?",
+        text,
+    )
+    if not price_range:
+        price_range = re.search(
+            r"(?<![\d.])(?P<low>\d+(?:\.\d+)?)\s*(?P<low_unit>万(?:元|块)?|元|块)?"
+            r"\s*(?:到|至|[-~～])\s*(?P<high>\d+(?:\.\d+)?)\s*(?P<high_unit>万(?:元|块)?|元|块)",
+            text,
+        )
+    if price_range:
+        low = Decimal(price_range.group("low"))
+        high = Decimal(price_range.group("high"))
+        low_unit = price_range.group("low_unit") or ""
+        high_unit = price_range.group("high_unit") or ""
+        # “1到2万”共用单位；“5000到1万”则保留前者为元。
+        if low_unit.startswith("万") or (not low_unit and high_unit.startswith("万") and low <= high):
+            low *= 10000
+        if high_unit.startswith("万"):
+            high *= 10000
+        price_min, price_max = float(low), float(high)
+    bound = None if price_range else re.search(
+        r"(?:预算|价格)\s*(?P<operator>不超过|不高于|不低于|至少)\s*"
+        r"(?P<amount>\d+(?:\.\d+)?)\s*(?P<unit>万(?:元|块)?|元|块)?",
+        text,
+    )
+    if bound:
+        value = Decimal(bound.group("amount"))
+        if (bound.group("unit") or "").startswith("万"):
+            value *= 10000
+        if bound.group("operator") in ("不低于", "至少"):
+            price_min = float(value)
+        else:
+            price_max = float(value)
+    minimum = None if price_range or bound else re.search(
+        r"(?:(?:预算|价格)\s*(?P<labelled>\d+(?:\.\d+)?)\s*(?P<labelled_unit>万(?:元|块)?|元|块)?"
+        r"|(?P<amount>\d+(?:\.\d+)?)\s*(?P<unit>万(?:元|块)?|元|块))\s*(?:以上|起)",
+        text,
+    )
+    if minimum:
+        value = Decimal(minimum.group("labelled") or minimum.group("amount"))
+        if (minimum.group("labelled_unit") or minimum.group("unit") or "").startswith("万"):
+            value *= 10000
+        price_min = float(value)
+    match = None if price_range or bound or minimum else re.search(
+        r"(?:预算\s*(?P<budget>\d+(?:\.\d+)?)\s*(?P<budget_unit>万(?:元|块)?|元|块)?\s*(?:以内|以下|之内)?"
+        r"|(?P<limit>\d+(?:\.\d+)?)\s*(?P<limit_unit>万(?:元|块)?|元|块)?\s*(?:以内|以下|之内|预算))",
+        text,
+    )
+    if match:
+        try:
+            value = Decimal(match.group("budget") or match.group("limit"))
+            if (match.group("budget_unit") or match.group("limit_unit") or "").startswith("万"):
+                value *= 10000
+            price_max = float(value)
+        except InvalidOperation:
+            price_max = None
+    return price_min, price_max, price_range or bound or minimum or match
+
+
+def parse_fallback(requirement: str) -> FinderFilters:
+    """无 AI 时尽量保留明确的游戏、预算、平台和正反向关键词。"""
+    text = requirement.strip()
+    price_min, price_max, amount = _budget(text)
+    if amount:
+        text = text[:amount.start()] + " " + text[amount.end():]
+    platform = None
+    platform_match = _PLATFORM.search(text)
+    if platform_match:
+        platform = _platform_name(platform_match)
+        text = text[:platform_match.start()] + " " + text[platform_match.end():]
+    game = None
+    for name, aliases in glossary.GAME_ALIASES.items():
+        found = next((alias for alias in aliases if alias in text), None)
+        if found:
+            game = name
+            text = text.replace(found, " ", 1)
+            break
+
+    keywords: list[str] = []
+    excluded: list[str] = []
+    negative = False
+    for part in re.split(r"[，,、；;\s]+|和|以及", text):
+        part = part.strip()
+        if not part:
+            continue
+        # “不要求全皮”没有排除含义，避免把“不要”切出后留下“求全皮”。
+        part = re.sub(rf"^{_OPTIONAL_COLLECTION}(?={_COLLECTION_WORD})", "", part)
+        if part.startswith(("不要", "排除")):
+            negative = True
+            part = part[2:]
+        elif part.startswith(("需要", "必须")):
+            negative = False
+            part = part[2:]
+        elif part.startswith("要"):
+            negative = False
+            part = part[1:]
+        if part:
+            (excluded if negative else keywords).append(part)
+    return FinderFilters(game=game, platform=platform, region=None, price_min=price_min,
+                         price_max=price_max, keywords=keywords[:6], exclude_keywords=excluded[:4])

@@ -19,7 +19,7 @@ from app.shared.fixed_option_codes import AI_FINDER_SAMPLES_CODE as CODE
 from app.shared.option_store import ensure_locked, lock_existing
 from app.workbench.ai_finder.schemas import FinderFilters
 
-MAX_SAMPLES = 500
+MAX_SAMPLES = 2000
 
 
 class SampleSuggestionIn(BaseModel):
@@ -110,6 +110,16 @@ def _duplicate_key(value: str) -> str:
     return "".join(result)
 
 
+def _approved_sample(db: Session, payload: SampleIn, actor: str, existing: dict | None = None) -> dict:
+    result = {"id": existing["id"] if existing else uuid4().hex, "requirement": payload.requirement,
+              "expected": payload.expected.model_dump(), "purpose": payload.purpose, "status": "approved",
+              "version": existing["version"] + 1 if existing else 1}
+    record_audit(db, action="OPTION_SET_UPDATE", entity_type="ai_finder_sample", entity_id=result["id"],
+                 actor=actor, before={"version": existing["version"]} if existing else None,
+                 after={"version": result["version"], "purpose": result["purpose"], "status": "approved"})
+    return result
+
+
 def save(db: Session, payload: SampleIn, actor: str, sample_id: str | None = None) -> dict:
     row = _locked(db, actor, create=sample_id is None)
     entries = list(row.options or [])
@@ -123,14 +133,9 @@ def save(db: Session, payload: SampleIn, actor: str, sample_id: str | None = Non
         raise Validation("样本数量已达上限")
     if any(item["id"] != sample_id and _duplicate_key(item["requirement"]) == _duplicate_key(payload.requirement) for item in entries):
         raise Validation("该需求已有样本（忽略空格和标点），请修改已有记录")
-    result = {"id": sample_id or uuid4().hex, "requirement": payload.requirement,
-              "expected": payload.expected.model_dump(), "purpose": payload.purpose, "status": "approved",
-              "version": existing["version"] + 1 if existing else 1}
+    result = _approved_sample(db, payload, actor, existing)
     row.options = [result if item["id"] == sample_id else item for item in entries] if existing else entries + [result]
     row.updated_by = actor
-    record_audit(db, action="OPTION_SET_UPDATE", entity_type="ai_finder_sample", entity_id=result["id"],
-                 actor=actor, before={"version": existing["version"]} if existing else None,
-                 after={"version": result["version"], "purpose": result["purpose"], "status": "approved"})
     db.flush()
     return result
 
@@ -196,13 +201,22 @@ class SampleImport(BaseModel):
 def import_samples(db: Session, payload: SampleImport, actor: str) -> dict:
     with db.begin_nested():
         row = _locked(db, actor, create=True)
-        seen = {_duplicate_key(item["requirement"]) for item in row.options or []}
-        created = 0
+        entries = list(row.options or [])
+        seen = {_duplicate_key(item["requirement"]) for item in entries}
+        pending = []
         for item in payload.items:
             key = _duplicate_key(item.requirement)
             if key in seen:
                 continue
-            save(db, item, actor)
             seen.add(key)
-            created += 1
+            pending.append(item)
+        created = len(pending)
+        if created:
+            if len(entries) + created > MAX_SAMPLES:
+                raise Validation("样本数量已达上限")
+            # 在同一行锁内逐条审计，最后只写一次完整话术列表。
+            entries.extend(_approved_sample(db, item, actor) for item in pending)
+            row.options = entries
+            row.updated_by = actor
+            db.flush()
         return {"created": created, "skipped": len(payload.items) - created}

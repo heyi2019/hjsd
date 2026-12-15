@@ -401,6 +401,7 @@ def release_test_plan(commit: str, production: dict) -> dict:
                 'backend/app/shared/', 'backend/app/finance/', 'backend/app/settings/auth/',
                 'backend/app/settings/users/', 'backend/app/business/orders/', 'backend/app/business/installments/',
                 'backend/app/business/profit_allocation/', 'backend/app/business/shared/', 'backend/app/business/inventory/',
+                'backend/app/business/inventory_ledger_router.py', 'backend/app/business/inventory_ledger_export.py',
                 'backend/app/operations/reports/', 'backend/app/operations/finance_overview.py', 'frontend/src/app/', 'frontend/src/shared/',
                 'frontend/src/settings/auth/',
                 'frontend/H5/app/', 'frontend/H5/shared/', 'tests/config/', 'tests/fixtures/',

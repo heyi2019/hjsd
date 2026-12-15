@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api, normalizeError } from "../../shared/api/client";
 import type { CacheAwareRequestConfig } from "../../shared/api/getCache";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useModalErrorScroll } from "../../shared/hooks/useModalErrorScroll";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { BUSINESS_DICTIONARY_ENTRIES } from "./businessDictionaryData";
 import { PermissionButton } from "../../shared/ui";
@@ -31,6 +32,7 @@ export function BusinessDictionaryPanel() {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [editorTab, setEditorTab] = useState<string>("基础信息");
   const write = useAsyncAction();
+  const saveErrorRef = useModalErrorScroll(write.error);
   const session = useRequestSession(open);
   const overrides = documentState?.overrides ?? {};
   const currentText = Object.fromEntries(BUSINESS_DICTIONARY_ENTRIES.map((entry) => [entry.id, effectiveText(entry, overrides)]));
@@ -67,7 +69,7 @@ export function BusinessDictionaryPanel() {
       {loadError && <Alert type="error" showIcon message={`业务字典加载失败：${loadError}`} action={<Button size="small" onClick={() => setLoadVersion((value) => value + 1)}>重试</Button>} />}
       {documentState ? <BusinessDictionaryView text={currentText} /> : !loadError ? <div role="status">正在加载业务字典…</div> : null}
       <Modal wrapClassName={mobile ? undefined : "settings-overlay"} title={<OverlayTitle icon={<BookOutlined />}>编辑业务字典说明</OverlayTitle>} open={open} onCancel={() => { if (!write.pending) setOpen(false); }} onOk={save} okText="保存" cancelText="取消" confirmLoading={write.pending} width={760} destroyOnHidden>
-        {write.error && <Alert type="error" showIcon message={write.error.message} action={<Button size="small" onClick={() => { setOpen(false); setDocumentState(null); setLoadVersion((value) => value + 1); }}>放弃修改并重新加载</Button>} />}
+        {write.error && <Alert ref={saveErrorRef} type="error" showIcon message={write.error.message} action={<Button size="small" onClick={() => { setOpen(false); setDocumentState(null); setLoadVersion((value) => value + 1); }}>放弃修改并重新加载</Button>} />}
         <Typography.Paragraph type="secondary">修改说明文字，保存后所有用户可见。</Typography.Paragraph>
         <Tabs activeKey={editorTab} onChange={setEditorTab} items={EDITOR_GROUPS.map((group) => ({ key: group, label: group, children: <div className="business-dictionary__editor">{BUSINESS_DICTIONARY_ENTRIES.filter((entry) => editorGroup(entry) === group).map((entry) => <label key={entry.id} className="business-dictionary__editor-field"><span>{entry.label}</span><Input.TextArea value={draft[entry.id] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [entry.id]: event.target.value }))} disabled={write.pending} autoSize={{ minRows: 2, maxRows: 5 }} maxLength={2000} /></label>)}</div> }))} />
       </Modal>

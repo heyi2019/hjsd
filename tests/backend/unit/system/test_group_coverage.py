@@ -384,8 +384,12 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts",
     ),
     (
-        "backend/app/business/shared/operations/consignment.py", "false", "selected",
+        "backend/app/business/orders/event_processing/consignment.py", "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts",
+    ),
+    (
+        "backend/app/customers/wechat_contact_identity.py", "false", "selected",
+        "tests/e2e/customers/wechat-association.spec.ts",
     ),
     (
         "tests/e2e/system/auth-login.spec.ts,frontend/src/settings/auth/LoginPage.tsx",
@@ -523,6 +527,12 @@ def test_changed_backend_test_runs_only_its_file_locally(monkeypatch, capsys):
     assert [path for path in selected if path.startswith("tests/backend/")] == [target]
 
 
+def test_shared_fixture_changes_use_structural_selection():
+    assert rr.is_structural_change(["tests/backend/integration/shared/deposit_test_data.py"])
+    assert rr.is_structural_change(["tests/backend/integration/business/orders/order_flow_test_data.py"])
+    assert not rr.is_structural_change(["tests/backend/integration/shared/test_openai_network_transport.py"])
+
+
 def test_changed_shared_guard_can_run_as_a_single_file(monkeypatch, capsys):
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
@@ -559,16 +569,25 @@ def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypat
     assert "tests/backend/integration/finance/shared/test_finance_api.py" not in selected
 
 
+def test_finder_changes_select_model_configuration_and_search_regressions():
+    for name in ("model_client", "requirements", "service"):
+        groups = rr.groups_for_changes([f"backend/app/workbench/ai_finder/{name}.py"])
+        selected = {Path(path).name for group in groups for path in rr.GROUPS[group]}
+        assert {"test_ai_configuration.py", "test_ai_finder_evaluation.py",
+                "test_ai_finder_glossary.py"} <= selected
+
+
 @pytest.mark.parametrize("path", [
     "backend/app/business/orders/date_shift.py",
-    "backend/app/business/orders/actions/delivery.py",
+    "backend/app/business/orders/event_processing/delivery.py",
+    "backend/app/business/orders/creation/initial_costs.py",
     "backend/app/business/orders/actions/stock_sale.py",
     "backend/app/business/orders/event_processing/events.py",
     "backend/app/business/orders/event_processing/events_validation.py",
     "backend/app/business/orders/event_processing/events_funding.py",
     "backend/app/business/orders/event_processing/events_form.py",
     "backend/app/business/orders/importing/cashflows.py",
-    "backend/app/business/shared/order_detail/editing/cashflows.py",
+    "backend/app/business/orders/editing/cashflows.py",
     "backend/app/business/shared/cancellation_model.py",
 ])
 def test_order_financial_changes_select_order_and_funds_regressions(path):
@@ -576,9 +595,9 @@ def test_order_financial_changes_select_order_and_funds_regressions(path):
 
 
 @pytest.mark.parametrize("path", [
-    "backend/app/business/shared/order_detail/editing/system_offsale_time.py",
-    "backend/app/business/shared/order_detail/editing/editor.py",
-    "backend/app/business/shared/order_detail/editing/event_writes.py",
+    "backend/app/business/orders/editing/system_offsale_time.py",
+    "backend/app/business/orders/editing/editor.py",
+    "backend/app/business/orders/editing/event_writes.py",
 ])
 def test_system_offsale_time_changes_select_order_funds_and_reporting_regressions(path):
     assert {"orders", "finance", "reporting"}.issubset(rr.groups_for_changes([path]))
@@ -588,8 +607,8 @@ def test_system_offsale_time_changes_select_order_funds_and_reporting_regression
     "backend/app/business/orders/actions/inventory_offsale.py",
     "backend/app/business/orders/mutations.py",
     "backend/app/business/shared/consignment_return_validation.py",
-    "backend/app/business/shared/order_detail/editing/events.py",
-    "backend/app/business/shared/order_detail/editing/orders.py",
+    "backend/app/business/orders/editing/events.py",
+    "backend/app/business/orders/editing/orders.py",
     "backend/app/business/shared/system_offsale_metadata.py",
 ])
 def test_system_offsale_changes_select_order_funds_and_reporting_regressions(path):
@@ -604,7 +623,7 @@ def test_funds_regressions_include_cross_domain_import_and_installment_flows():
 
 
 @pytest.mark.parametrize("path", [
-    "backend/app/finance/cashflow/writes/order_details.py",
+    "backend/app/finance/order_cashflow_edit.py",
     "backend/app/finance/deposits/writes.py",
     "backend/app/finance/rebate/rebates.py",
     "backend/app/finance/rebate/rebate_access.py",
@@ -618,7 +637,8 @@ def test_studio_summary_changes_select_finance_and_reporting_regressions():
 
 
 @pytest.mark.parametrize("path", [
-    "backend/app/business/inventory/exporting/export.py",
+    "backend/app/business/inventory_ledger_export.py",
+    "backend/app/business/inventory_ledger_router.py",
     "backend/app/business/inventory/exporting/export_rows.py",
     "backend/app/business/inventory/router_output.py",
     "backend/app/business/shared/order_detail/view/derived.py",
@@ -632,6 +652,13 @@ def test_studio_summary_changes_select_finance_and_reporting_regressions():
 ])
 def test_inventory_export_changes_select_export_regressions(path):
     assert "platform" in rr.groups_for_changes([path])
+    if path.startswith("backend/app/business/inventory_ledger_"):
+        assert "accounts" in rr.groups_for_changes([path])
+
+
+def test_recovered_sale_selects_both_order_and_installment_tests():
+    groups = rr.groups_for_changes(["backend/app/business/shared/recovered_sale.py"])
+    assert {"orders", "installments"}.issubset(groups)
 
 
 @pytest.mark.parametrize("path", [
@@ -821,9 +848,3 @@ def test_xdist_scheduler_splits_only_isolated_deploy_contracts(request, monkeypa
     assert scheduler._split_scope(other + '::test_first') == scheduler._split_scope(other + '::test_second') == other
     monkeypatch.setattr(request.config.option, 'dist', 'load')
     assert plugin.pytest_xdist_make_scheduler(request.config, None) is None
-
-
-def test_shared_fixture_changes_use_structural_selection():
-    assert rr.is_structural_change(["tests/backend/integration/shared/deposit_test_data.py"])
-    assert rr.is_structural_change(["tests/backend/integration/business/orders/order_flow_test_data.py"])
-    assert not rr.is_structural_change(["tests/backend/integration/shared/test_openai_network_transport.py"])

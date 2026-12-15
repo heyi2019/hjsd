@@ -31,11 +31,12 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
   const mobile = useH5Viewport();
   const { arrange, view: listView } = useListViewColumns("ORDER_IMPORT_HISTORY", !mobile && !templateOnly);
   const {
-    mapping, applyPreset, file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
+    mapping, applyPreset, file, mode, sections, existing, preview: checkedPreview, previousPreview, result, error, previewing, executing, downloading,
     history, historyTotal, historyPage, historyPageSize, changeHistoryPage,
     historyError, historyUnavailable, historyLoading, refreshHistory, revertingId, blocked,
     changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
-  } = useOrderImport(!templateOnly, listView?.page_size ?? 10);
+  } = useOrderImport(!templateOnly, mobile, listView?.page_size ?? 10);
+  const preview = checkedPreview ?? previousPreview;
   const columns: ColumnsType<ImportHistory> = [
     { title: "导入时间", dataIndex: "imported_at", render: (value: string) => formatDateTimeMinute(value) },
     { title: "文件", dataIndex: "file_name" },
@@ -97,7 +98,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
         <div className="ui-stack import-preview">
         {!preview && <div className="import-empty">选择订单文件并预检后，在这里核对导入明细</div>}
         {preview && <>
-          <Alert type={blocked ? "warning" : "info"} showIcon message={blocked ? (preview.choices ? "预检发现问题，可修改预览中开放的字段后重新预检" : "预检发现问题，请修正文件后重新预检") : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
+          <Alert type={blocked ? "warning" : "info"} showIcon message={previousPreview ? "当前显示上次预览，请重新预检后再导入" : blocked ? (preview.choices ? "预检发现问题，可修改预览中开放的字段后重新预检" : "预检发现问题，请修正文件后重新预检") : "预检完成，确认后执行导入"} description="预检后仍会在写入时校验业务状态；如果资料变化或明细来源不完整，整批不会写入。" />
           {preview.detail_errors.map((item, index) => <Alert key={`${item.sheet}-${item.row}-${index}`} type="error" message={`${item.sheet}${item.row ? ` 第 ${item.row} 行` : ""}：${item.message}`} />)}
           <DataTable<ImportRow> h5Summary={["position", "order_no", "stock_no", "action", "issues"]}
             size="small" rowKey={(row) => `${row.sheet}-${row.row}`} rows={preview.rows} page={1} pageSize={20} total={preview.rows.length} onPageChange={() => undefined} scroll={{ x: 700 }} columns={[

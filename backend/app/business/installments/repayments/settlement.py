@@ -1,5 +1,4 @@
-"""installments.settlement：提前结清与违约标记（BAS-03）。
-"""
+"""提前结清与违约标记（BAS-03）。"""
 
 from __future__ import annotations
 
@@ -27,9 +26,10 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
-from .repayments.pay import pay, receipt_pool_id
+from .pay import pay, receipt_pool_id
 
-from ._shared import _merge_form_extra, configured_reason, get_installment, prepare_overdue_action
+from .._shared import _merge_form_extra, configured_reason, get_installment, prepare_overdue_action
+
 
 def settle_early(
     session: Session,

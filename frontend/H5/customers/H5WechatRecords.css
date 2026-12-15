@@ -49,6 +49,66 @@
   border-color: transparent;
 }
 
+/* 搜索项随剩余宽度伸缩，筛选展开后日期范围独占一行。 */
+:root[data-h5-period] .ai-acquisition-page {
+  & .wechat-task-history .h5-record__fields {
+    gap: var(--space-1) var(--space-2);
+    & [data-field-key="task"], & [data-field-key="messages"] {
+      grid-column: 1 / -1;
+      font: var(--font-caption-2);
+      color: var(--color-text-secondary);
+    }
+    & :is(dt, dd) { display: inline; }
+    & dt { margin-inline-end: var(--space-1); }
+    & [data-field-key="chat"] dd { font: var(--font-card-title); }
+  }
+  & .wechat-sync-history__detail {
+    display: grid;
+    gap: var(--space-1);
+    width: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  & .wechat-workspace, & .wechat-directory { gap: var(--space-2); }
+  & .wechat-directory > .ant-space:has([aria-label="搜索会话"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    & > .ant-space-item:has([aria-label="搜索会话"]) { grid-column: 1 / -1; }
+    & > .ant-space-item:has([aria-label="搜索聊天内容"]) + .ant-space-item {
+      grid-column: 2 / -1;
+      & .ant-btn {
+        width: 100%;
+        color: var(--color-primary-text);
+        border-color: transparent;
+        background: var(--h5-accent-soft);
+        font-weight: 600;
+      }
+    }
+    & .ant-select { width: 100%; }
+  }
+  & .wechat-directory > .ant-space:has(.ant-picker-range) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    & :is(.ant-picker-range, .ant-select) { width: 100%; }
+    & > .ant-space-item:has(.ant-picker-range) { grid-column: 1 / -1; }
+  }
+  & .wechat-directory > .ant-space:has(.ant-typography) {
+    & .ant-btn {
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+      padding-inline: var(--space-1);
+      color: var(--color-primary-text);
+      font-size: var(--fs-14);
+    }
+    & .ant-typography { font: var(--font-caption); color: var(--color-text-secondary); }
+  }
+  & .wechat-workspace:has(.wechat-directory:not([hidden])) > .wechat-task-history {
+    padding-bottom: var(--space-2);
+    border-bottom: var(--border-w) solid var(--h5-line);
+  }
+}
+
 /* AI获客分析优先呈现会话、状态及操作，避免套用客户列表的四列布局。 */
 .ai-acquisition-page .wechat-conversation-records.ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell {
   padding: var(--space-3) var(--space-1) !important;
@@ -87,17 +147,52 @@
 }
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > :is([data-field-key="customers"], [data-field-key="intention"]) :is(dt, dd) { display: inline; line-height: 1.5; }
 .ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > :is([data-field-key="customers"], [data-field-key="intention"]) dt { margin-inline-end: var(--space-1); }
-.ai-acquisition-page .wechat-conversation-records .h5-record__toggle {
-  position: static;
-  justify-self: end;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: auto;
-  min-height: 36px;
-  font-size: var(--fs-14);
+.ai-acquisition-page .wechat-conversation-records .h5-record:has(.h5-record__toggle)
+  > .h5-record__fields:first-child > [data-field-key="name"] {
+  padding-inline-end: var(--ui-control-height);
 }
-.wechat-chat-dialog .wechat-chat-messages.ui-datatable--records .ant-table-content {
-  max-height: 360px;
-  overflow-y: auto;
+
+/* 发送人和正文是一条消息。仅首屏摘要按行显示，详情仍可展开勾选和查看时间。 */
+:root[data-h5-period] .wechat-chat-dialog {
+  & .ant-modal-content { padding-inline: var(--space-3); }
+  & .wechat-chat-dialog__customers { flex: 1 1 100%; }
+  & .wechat-chat-messages {
+    margin-block: var(--space-2);
+    & :is(.ant-table-wrapper, .ant-table) {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    & .ant-table-content { max-height: 360px; overflow-y: auto; }
+    & .ant-table-row > td.ant-table-cell { padding: var(--space-2) var(--space-1) !important; }
+    & .h5-record > .h5-record__fields:first-child {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: var(--space-1);
+      padding-inline-end: 0;
+      & dt {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      & [data-field-key="sender"] {
+        padding-inline-end: var(--ui-control-height);
+        font: var(--font-caption);
+        color: var(--color-primary-text);
+      }
+      & [data-field-key="content"] {
+        font: var(--font-body-s);
+        color: var(--color-text-primary);
+        overflow-wrap: anywhere;
+      }
+    }
+  }
+  & .wechat-analysis-card {
+    padding: var(--space-3) 0;
+    border: 0;
+    border-top: var(--border-w) solid var(--h5-line);
+    border-radius: 0;
+  }
 }

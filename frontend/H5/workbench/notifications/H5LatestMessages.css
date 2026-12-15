@@ -8,15 +8,84 @@
 }
 
 /* 展开列表仍使用消息区本身的边界。 */
-.h5-latest-messages > .ant-card {
+.notifications--expanded .h5-latest-messages > .ant-card {
+  height: auto;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  & > .ant-card-body { padding: 0 !important; }
+  & > .ant-card-body { flex: none; padding: 0 !important; }
+  & .ant-tabs-nav { margin-bottom: 0; }
+  & .ant-tabs-nav-list { flex: 1 0 auto; }
   & .ant-tabs-tab {
+    flex: 1 0 auto;
+    justify-content: center;
     margin-inline-start: 0;
+    padding: var(--space-2) var(--space-1);
+    font-size: var(--fs-14);
+  }
+}
+
+/* 消息少时随内容收起，高度上限只作用于列表，换页签时仍可直接滚动。 */
+.h5-latest-messages .notifications__scroll {
+  flex: none;
+  max-height: 21rem;
+  & .ant-list-item {
+    padding: 0;
+    border-color: var(--h5-line);
+  }
+  & > .ant-typography-secondary {
+    display: block;
+    padding-block: var(--space-4);
+    text-align: center;
+  }
+}
+
+/* 正文与说明各占一行，时间和阅读状态共享末行，避免长合约号挤压时间。 */
+.h5-latest-messages .notification__message {
+  padding-block: var(--space-3);
+  gap: var(--space-1) var(--space-2);
+  font: var(--font-body-s);
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  &:is(:hover, :active, :focus-visible) {
+    text-decoration: none;
+    background: var(--h5-accent-soft);
+    outline-offset: -2px;
+  }
+  & :is(.notification__title, .notification__details) {
+    grid-column: 1 / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  & .notification__title { grid-row: 1; }
+  & .notification__title strong { color: var(--color-primary-text); }
+  &:has(.notification__unread) .notification__title { font-weight: 600; }
+  & .notification__details { grid-row: 2; font: var(--font-caption); }
+  & .notification__details:empty { display: none; }
+  & .notification__time {
+    grid-area: 3 / 1;
+    text-align: start;
+    white-space: normal;
+    color: var(--color-text-tertiary);
+    font: var(--font-caption-2);
+  }
+  & :is(.notification__read, .notification__unread) { grid-area: 3 / 2; }
+  & .notification__read { color: var(--color-text-tertiary); }
+  & .notification__unread {
     padding-inline: var(--space-2);
+    border-radius: var(--radius-pill);
+    color: var(--color-primary-text);
+    background: var(--h5-accent-soft);
+    font-weight: 600;
+  }
+}
+
+@media (max-width: 360px) {
+  .notifications--expanded .h5-latest-messages > .ant-card .ant-tabs-tab {
+    padding-inline: 0;
+    font-size: var(--fs-footnote);
   }
 }
 

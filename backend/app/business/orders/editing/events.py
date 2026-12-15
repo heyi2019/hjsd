@@ -19,7 +19,9 @@ from app.domain.users import User
 from app.shared.order_access import get_order
 from app.business.shared.option_status import validate_enabled_options
 from app.business.shared.listing_state import active_listings, validate_unique_platforms
+from app.business.shared.order_detail.view.events import _event_occurrence
 
+from .expected import before_date_shift, check_expected
 from .schemas import ExecutionEditItem, ExecutionEditRequest
 
 
@@ -93,8 +95,6 @@ def validate_event_edits(
         if event is None or order is None or order.account_id != account.id or not event.is_posted:
             raise NotFound("执行记录不存在")
         if item.expected is not None:
-            from ..view.events import _event_occurrence
-            from .expected import before_date_shift, check_expected
             occurred_at, extra = _event_occurrence(event)
             shifted_keys = ("listed_at", "platform_unlisted_at") if event.event_type == "OPERATE" else (("historical_sale_at",) if event.event_type == "SELL" else ())
             occurred_at, extra = before_date_shift(occurred_at, shifted_days, extra, shifted_keys)

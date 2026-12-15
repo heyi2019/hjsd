@@ -34,7 +34,7 @@ from app.customers.counterparty.counterparty_queries import (
     list_counterparties as parties_list_counterparties,
 )
 from app.customers.counterparty.counterparty_detail import get_counterparty_detail as parties_get_counterparty_detail
-from ..router_output import _counterparty_output
+from .counterparty_output import _counterparty_output
 from app.shared.user_identity import actor_display_names
 from .._filters import created_date_filter
 

@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.notifications import Notification
-from app.workbench.notifications.service import DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
 from app.core.security import CurrentUser, PERM_FINANCE_READ, PERM_ORDER_CREATE, PERM_REPORT_READ
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.deposit_rebate import Deposit
@@ -19,9 +18,10 @@ from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
 from app.business.profit_allocation.ledger_status import matching_allocation_orders
+from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
 from .deposits import visible_deposits
 from .schemas import NotificationOut
-from .service import inbox_message
+from .service import DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, inbox_message
 
 
 def visibility_filter(session: Session, user: CurrentUser):

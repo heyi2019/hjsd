@@ -80,11 +80,132 @@ def test_file_name_guard_rejects_vague_source_names(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_guard_checks_test_file_placement(tmp_path):
+    from scripts.check_file_names import SOURCE_DIRS, misplaced_tests
+
+    for folder in SOURCE_DIRS:
+        (tmp_path / folder).mkdir(parents=True)
+    source = tmp_path / "frontend/src/settings/config_center/ConfigCenterPanel.tsx"
+    test = tmp_path / "tests/frontend/module/settings/ConfigCenterPanel.deep.test.tsx"
+    helper = tmp_path / "tests/backend/_order_flow_test_data.py"
+    for path in (source, test, helper):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    assert set(misplaced_tests(tmp_path)) == {test.relative_to(tmp_path), helper.relative_to(tmp_path)}
+    (test.parent / "config_center").mkdir()
+    test.rename(test.parent / "config_center" / test.name)
+    shared = tmp_path / "tests/backend/integration/shared"
+    shared.mkdir(parents=True)
+    helper.rename(shared / helper.name)
+    (tmp_path / "tests/backend/_repo.py").touch()
+    assert not misplaced_tests(tmp_path)
+
+
 def test_file_name_guard_rejects_missing_scan_roots(tmp_path):
     script = BACKEND / "scripts" / "check_file_names.py"
     result = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], capture_output=True, text=True)
     assert result.returncode != 0
     assert "backend/app" in result.stdout
+
+
+def test_import_contracts_cover_all_application_packages():
+    """分层门禁只遍历普通 Python 包，不能漏掉无包入口的业务子目录。"""
+    app = BACKEND / "app"
+    packages = {parent for source in app.rglob("*.py") for parent in source.parents
+                if parent == app or app in parent.parents}
+    assert packages
+    assert not sorted(str(p.relative_to(app)) for p in packages if not (p / "__init__.py").is_file())
+
+
+def test_import_cycle_guard_detects_absolute_relative_and_package_imports(tmp_path, monkeypatch, capsys):
+    """包入口、相对导入和绝对导入构成的环即使改为函数内导入也必须阻断。"""
+    from scripts import check_no_cycles
+
+    app = tmp_path / "app"
+    package = app / "orders"
+    package.mkdir(parents=True)
+    monkeypatch.setattr(check_no_cycles, "APP", app)
+    (app / "__init__.py").write_text("")
+    (package / "__init__.py").write_text("from . import create\n")
+    (package / "create.py").write_text("from .. import rules\n")
+    rules = app / "rules.py"
+    rules.write_text("import app.orders\n")
+    assert check_no_cycles.main() == 1
+    failure = capsys.readouterr().out
+    for path in ("orders/__init__.py", "orders/create.py", "rules.py"):
+        assert path in failure
+    rules.write_text("def deferred():\n    import app.orders\n")
+    assert check_no_cycles.main() == 1
+    rules.write_text("def deferred():\n    import datetime\n")
+    assert check_no_cycles.main() == 0
+
+
+def test_import_cycle_guard_blocks_cross_domain_feedback_without_file_cycle(tmp_path, monkeypatch, capsys):
+    """报表只读、通知写入分别在不同文件也不能形成跨业务域回路。"""
+    from scripts import check_no_cycles
+
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "__init__.py").write_text("")
+    monkeypatch.setattr(check_no_cycles, "APP", app)
+    for domain in ("business", "workbench", "operations"):
+        directory = app / domain
+        directory.mkdir()
+        (directory / "__init__.py").write_text("")
+        (directory / "facts.py").write_text("value = 1\n")
+    (app / "operations/report.py").write_text("from app.business.facts import value\n")
+    (app / "workbench/panel.py").write_text("from ..operations import facts\n")
+    assert check_no_cycles.main() == 0
+    (app / "business/save.py").write_text("def send():\n    from app.workbench.facts import value\n")
+    assert check_no_cycles.main() == 1
+    output = capsys.readouterr().out
+    for domain in ("business", "workbench", "operations"):
+        assert domain in output
+
+
+@pytest.mark.parametrize("parent", ["business", "business/orders"])
+def test_import_cycle_guard_blocks_feedback_between_features(tmp_path, monkeypatch, capsys, parent):
+    """同域功能及其内部子包即使文件不成环，跨包双向引用也应报错。"""
+    from scripts import check_no_cycles
+
+    app = tmp_path / "app"
+    root = app / parent
+    root.mkdir(parents=True)
+    monkeypatch.setattr(check_no_cycles, "APP", app)
+    for directory in {app, app / "business", root}:
+        (directory / "__init__.py").write_text("")
+    for name in ("creation", "events"):
+        feature = root / name
+        feature.mkdir()
+        (feature / "__init__.py").write_text("")
+        (feature / "rules.py").write_text("value = 1\n")
+    (root / "creation/create.py").write_text("from ..events.rules import value\n")
+    assert check_no_cycles.main() == 0
+    (root / "events/router.py").write_text("from ..creation.rules import value\n")
+    assert check_no_cycles.main() == 1
+    output = capsys.readouterr().out
+    assert f"{parent}/creation" in output and f"{parent}/events" in output
+
+
+def test_import_cycle_guard_rejects_incomplete_scans(tmp_path, monkeypatch):
+    """缺少根目录、解析失败、内部路径失效或同名模块遮挡均要拦截。"""
+    from scripts import check_no_cycles
+
+    monkeypatch.setattr(check_no_cycles, "APP", tmp_path / "app")
+    assert check_no_cycles.main() == 1
+    check_no_cycles.APP.mkdir()
+    (check_no_cycles.APP / "__init__.py").write_text("")
+    (check_no_cycles.APP / "main.py").write_text("import app\n")
+    broken = check_no_cycles.APP / "broken.py"
+    broken.write_text("from . import\n")
+    assert check_no_cycles.main() == 1
+    broken.write_text("from app.retired import something\n")
+    assert check_no_cycles.main() == 1
+    broken.write_text("import app.main\n")
+    assert check_no_cycles.main() == 0
+    broken.with_suffix("").mkdir()
+    (broken.with_suffix("") / "__init__.py").write_text("")
+    assert check_no_cycles.main() == 1
 
 
 def test_feature_catalog_columns_and_risk_are_aligned():
@@ -559,24 +680,3 @@ def test_case_library_does_not_change_timestamp_without_content_changes(tmp_path
     monkeypatch.setattr(generator, "datetime", LaterTime)
     generator._write_md([], {})
     assert path.read_text(encoding="utf-8") == first
-
-
-def test_guard_checks_test_file_placement(tmp_path):
-    from scripts.check_file_names import SOURCE_DIRS, misplaced_tests
-
-    for folder in SOURCE_DIRS:
-        (tmp_path / folder).mkdir(parents=True)
-    source = tmp_path / "frontend/src/settings/config_center/ConfigCenterPanel.tsx"
-    test = tmp_path / "tests/frontend/module/settings/ConfigCenterPanel.deep.test.tsx"
-    helper = tmp_path / "tests/backend/_order_flow_test_data.py"
-    for path in (source, test, helper):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch()
-    assert set(misplaced_tests(tmp_path)) == {test.relative_to(tmp_path), helper.relative_to(tmp_path)}
-    (test.parent / "config_center").mkdir()
-    test.rename(test.parent / "config_center" / test.name)
-    shared = tmp_path / "tests/backend/integration/shared"
-    shared.mkdir(parents=True)
-    helper.rename(shared / helper.name)
-    (tmp_path / "tests/backend/_repo.py").touch()
-    assert not misplaced_tests(tmp_path)

@@ -4,11 +4,57 @@
   & .ant-modal-header { margin-inline: var(--space-3); }
   & .business-registration-section { padding: var(--space-3); }
   & .business-registration-form > .ant-typography { margin-block-end: 0; }
+  @container (max-width: 520px) {
+    @supports (grid-template-columns: subgrid) {
+      & .business-registration-section__fields:has(.inventory-void-fields),
+      & .adaptive-form-grid.inventory-void-fields {
+        grid-template-columns: minmax(0, min(80px, 45%)) minmax(0, 1fr) !important;
+      }
+    }
+    & .adaptive-form-grid.inventory-void-fields { margin-block-end: 0; }
+  }
+  & .inventory-cancellation-note {
+    margin-block-end: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-inline-start: var(--border-w-2) solid var(--color-primary);
+    border-radius: var(--radius-xs);
+    background: var(--h5-accent-soft);
+    font: var(--font-body-s);
+  }
 }
 
+.h5-action-card .ui-editable-records .h5-record__actions .ant-btn {
+  min-height: var(--ui-control-height);
+  padding-inline: var(--space-3);
+}
+.h5-action-card .inventory-rebate-details { margin-block-start: var(--space-3); }
+
 @media (max-width: 640px) {
+  :root[data-h5-period] .inventory-account-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.25em), 1fr));
+    gap: var(--space-1) var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  .inventory-account-summary > div > span { min-width: 4em; }
+  .inventory-account-summary > div > strong { font-variant-numeric: tabular-nums; }
+  .inventory-account-summary > div > strong .ui-money { white-space: normal; overflow-wrap: anywhere; }
   .inventory-consignment-records-table:has(.ant-table-placeholder) .ant-table-thead { display: none; }
-  .inventory-consignment-records-table:has(.ant-table-placeholder) .ant-table-content > table { width: 100% !important; }
+  /* 寄售记录浏览时按内容排五列，编辑时保留表格滚动以容纳控件。 */
+  .inventory-consignment-records-table:not(:has(.ant-form-item)) .ant-table-content > table {
+    width: 100% !important;
+    table-layout: auto !important;
+    & col { width: auto !important; }
+    & .ant-table-cell { padding-inline: var(--space-1) !important; }
+    & th { white-space: nowrap; }
+    & td { font: var(--font-caption); white-space: normal; }
+  }
+  .inventory-consignment-records-table .consignment-record-actions {
+    flex-direction: column;
+    gap: var(--space-1) !important;
+    & .ant-btn { min-width: var(--ui-control-height); min-height: var(--ui-control-height); }
+  }
 }
 
 @media (orientation: portrait) {
@@ -110,6 +156,14 @@
   }
 }
 
+/* 订单摘要字段多，手机上让长名称和时间分别用足各自一列。 */
+@media (max-width: 480px) {
+  .h5-business .orders-ledger-h5-detail__summary {
+    & > div { display: block; }
+    & dt { max-width: 100%; font: var(--font-caption-2); }
+  }
+}
+
 /* 合约卡片/抽屉移动样式：类名仅由 H5Contracts 渲染，但 CSS 层补断点隔离，桌面端彻底不生效 */
 @media (max-width: 640px),
   (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
@@ -155,6 +209,11 @@
     font-size: var(--fs-subheadline);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+    & .ant-space:has(.ant-typography-warning) {
+      gap: var(--space-1) var(--space-1-half) !important;
+      & > .ant-space-item:first-child { flex-basis: 100%; }
+      & .ant-typography-warning { font: var(--font-caption-2); font-weight: 600; color: var(--warning-ink); }
+    }
   }
   .contract-h5-summary [data-field-key="remaining"] dt {
     font-size: var(--fs-caption-1);

@@ -1,4 +1,4 @@
-"""accounts.router：账号台账 API（ACC-01）。
+"""组合库存账号、订单与执行详情的台账接口（ACC-01）。
 
 账号状态与成本由订单事件驱动，本模块**不提供**改状态/改成本入口（ACC-01-03/04）。
 """
@@ -15,9 +15,7 @@ from app.core.security import (
     PERM_REPORT_EXPORT,
     CurrentUser,
 )
-from app.settings.auth.session import (
-    require_permissions,
-)
+from app.settings.auth.session import require_permissions
 from app.domain.enums import AuditAction
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
@@ -25,24 +23,20 @@ from app.business.inventory.inventory import (
     inventory_ledger as query_inventory_ledger,
     list_accounts as query_inventory_accounts,
 )
-from app.business.inventory.exporting.export import build_inventory_ledger_csv, build_inventory_visible_csv, build_inventory_workbook
+from app.business.inventory_ledger_export import (
+    build_inventory_ledger_csv, build_inventory_visible_csv, build_inventory_workbook,
+)
 from app.business.inventory.query_params import inventory_ledger_filters
-from app.shared.audit import record_audit
-
-from .schemas import (
-    InventoryLedgerOut,
-)
-
-from .router_output import (
-    _account_outputs,
-)
+from app.business.inventory.schemas import InventoryLedgerOut
+from app.business.inventory.router_output import _account_outputs
 from app.business.orders.router_outputs.list_payload import order_list_payload
+from app.shared.audit import record_audit
 
 router = APIRouter(tags=["ACC-01 账号台账"])
 
 read_access = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_all=False)
-manage = require_permissions(PERM_ORDER_CREATE)
 export_access = require_permissions(PERM_REPORT_EXPORT)
+
 
 @router.get("/stocks/export.csv")
 def export_accounts_csv(

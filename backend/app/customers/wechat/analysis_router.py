@@ -11,14 +11,15 @@ from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import CurrentUser, PERM_WECHAT_READ, PERM_WECHAT_MANAGE, PERM_WECHAT_EXPORT
 from app.customers.wechat.ai_common import _owner, _settings, analysis_context, analysis_settings
 from app.customers.wechat.ai_usage import record_usage
-from app.customers.wechat.analysis_input import annotate_senders, model_content
+from app.customers.wechat.analysis_input import annotate_senders
+from app.customers.wechat.analysis_queries import message_segments
 from app.customers.wechat.deepseek import analyze_messages
 from app.customers.wechat.deepseek_client import AnalysisError
 from app.customers.wechat.lead_rules import snapshot_lead_rules
 from app.customers.wechat.service import get_conversation
 from app.domain.enums import AuditAction
 from app.domain.wechat import WechatMessage
-from app.domain.wechat_ai import WechatAnalysis, WechatVoice, WechatImage
+from app.domain.wechat_ai import WechatAnalysis
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
 
@@ -38,17 +39,7 @@ def analyze(conversation_id: int, payload: AnalysisRequest, db: Session = Depend
     if len(set(payload.message_ids)) != len(payload.message_ids): raise Validation('消息不可重复')
     messages = db.scalars(select(WechatMessage).where(WechatMessage.conversation_id == conversation_id, WechatMessage.id.in_(payload.message_ids)).order_by(WechatMessage.sent_at, WechatMessage.id)).all()
     if len(messages) != len(payload.message_ids): raise NotFound('消息不存在')
-    voices = {v.message_id: v for v in db.execute(select(WechatVoice.message_id, WechatVoice.status, WechatVoice.transcript).where(WechatVoice.message_id.in_(payload.message_ids)))}
-    images = {v.message_id: v for v in db.execute(select(WechatImage.message_id, WechatImage.status, WechatImage.recognition_text).where(WechatImage.message_id.in_(payload.message_ids)))}
-    rows = [{'id':m.id, 'sender':m.sender, 'sent_at':m.sent_at, 'content': model_content(m, voices.get(m.id), images.get(m.id))} for m in messages]
-    batches, batch, chars = [], [], 0
-    for row in rows:
-        size = len(str(row['content']))
-        if size > 50000: raise Validation('单条消息过长，无法分析')
-        if batch and (len(batch) >= 200 or chars + size > 50000):
-            batches.append(batch); batch, chars = [], 0
-        batch.append(row); chars += size
-    if batch: batches.append(batch)
+    batches = list(message_segments(db, messages))
     try:
         key, model, provider = analysis_settings(db, _settings)
         rule_snapshot = snapshot_lead_rules(db)
@@ -63,7 +54,7 @@ def analyze(conversation_id: int, payload: AnalysisRequest, db: Session = Depend
     evidence = list(dict.fromkeys(i for x in results for i in x['evidence_ids']))
     item = WechatAnalysis(conversation_id=conversation_id, summary=summary, evidence_ids=evidence, message_ids=[m.id for m in messages], lead_data=results[0].get('lead_data') if len(results) == 1 else None, created_by=user.username, updated_by=user.username)
     db.add(item); db.flush()
-    record_audit(db, action=AuditAction.WECHAT_ANALYZE, entity_type='wechat_conversation', entity_id=conversation_id, actor=user.username, after={'analysis_id':item.id, 'message_count':len(rows)})
+    record_audit(db, action=AuditAction.WECHAT_ANALYZE, entity_type='wechat_conversation', entity_id=conversation_id, actor=user.username, after={'analysis_id':item.id, 'message_count':len(messages)})
     return {'id':item.id, 'summary':item.summary, 'evidence_ids':item.evidence_ids, 'message_ids':item.message_ids, 'manual_summary':item.manual_summary, 'lead_data':item.lead_data, 'status':item.status, 'kind':item.kind}
 
 @router.get('/wechat/conversations/{conversation_id}/analyses', response_model=list[Analysis], response_model_exclude_unset=True)

@@ -6,7 +6,8 @@ from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.users import User
-from app.workbench.notifications import query, service
+from app.shared.notification_writes import create_notifications
+from app.workbench.notifications import query
 
 
 def test_contract_inbox_honors_scope_and_read_order(seeded_db, seeded_client):
@@ -30,9 +31,10 @@ def test_contract_inbox_honors_scope_and_read_order(seeded_db, seeded_client):
     visible_order, visible = schedule(2, "visible")
     _, hidden = schedule(1, "hidden")
     def notify(schedule_id, label, created_at):
-        item = service.create_notification(seeded_db, recipient_user_id=2, notification_type="INSTALLMENT_OVERDUE",
-                                           title="合约逾期", message=label, entity_type="installment_schedule",
-                                           entity_id=str(schedule_id), actor="pytest")
+        item, = create_notifications(
+            seeded_db, notification_type="INSTALLMENT_OVERDUE", title="合约逾期",
+            entity_type="installment_schedule", deliveries=[(2, str(schedule_id), label)], actor="pytest",
+        )
         item.created_at = created_at
         seeded_db.flush()
         return item

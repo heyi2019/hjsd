@@ -25,7 +25,7 @@ export interface OrderImportPreset {
 
 const emptyMapping = { aliases: {}, defaults: {} };
 
-export function useOrderImport(loadHistory = true, defaultHistorySize = 10) {
+export function useOrderImport(loadHistory = true, mobile = false, defaultHistorySize = 10) {
   const [mapping, setMapping] = useState<OrderImportPreset["mapping"]>(emptyMapping);
   const rules = Object.keys(mapping.aliases).length || Object.keys(mapping.defaults).length
     ? JSON.stringify(mapping) : undefined;
@@ -34,6 +34,8 @@ export function useOrderImport(loadHistory = true, defaultHistorySize = 10) {
   const [sections, setSections] = useState<ImportSection[]>([]);
   const [existing, setExisting] = useState<ExistingOrderAction>("skip");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  // 编辑重检时保留已打开的行，但旧预览及编号不能再用于确认导入。
+  const [previousPreview, setPreviousPreview] = useState<ImportPreview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState("");
   const [previewing, setPreviewing] = useState(false);
@@ -71,6 +73,7 @@ export function useOrderImport(loadHistory = true, defaultHistorySize = 10) {
     request.invalidate();
     checking.current = false;
     setPreview(null);
+    setPreviousPreview(null);
     setResult(null);
     setError("");
     setPreviewing(false);
@@ -100,19 +103,26 @@ export function useOrderImport(loadHistory = true, defaultHistorySize = 10) {
     }
   }
 
-  async function check() {
+  async function runPreview(draft?: ImportEdits) {
     if (!file || busy.current || checking.current) return;
     checking.current = true;
     const token = request.start();
+    setPreviousPreview(draft ? preview ?? previousPreview : null);
     setPreview(null);
     setResult(null);
     setError("");
     setPreviewing(true);
     try {
-      const data = await orderImportApi.preview(file, existing, selected, edits.current, rules);
-      if (request.isCurrent(token)) setPreview(data);
+      const data = await orderImportApi.preview(file, existing, selected, draft ?? edits.current, rules);
+      if (!request.isCurrent(token)) return;
+      if (draft) edits.current = draft;
+      setPreviousPreview(null);
+      setPreview(data);
     } catch (cause) {
-      if (request.isCurrent(token)) setError(importError(cause).message);
+      if (!request.isCurrent(token)) return;
+      const message = importError(cause).message;
+      if (draft) return message;
+      setError(message);
     } finally {
       if (request.isCurrent(token)) {
         checking.current = false;
@@ -121,10 +131,16 @@ export function useOrderImport(loadHistory = true, defaultHistorySize = 10) {
     }
   }
 
-  function applyEdit(index: EditKey, patch: Record<string, string>) {
-    if (busy.current || checking.current || !preview) return;
-    edits.current[index] = { ...edits.current[index], ...patch };
-    void check();
+  async function check() {
+    await runPreview();
+  }
+
+  async function applyEdit(index: EditKey, patch: Record<string, string>) {
+    if (busy.current || checking.current || (!preview && !previousPreview)) return;
+    const next = { ...edits.current, [index]: { ...edits.current[index], ...patch } };
+    if (!mobile) return runPreview(next);
+    edits.current = next;
+    await check();
   }
 
   async function execute() {
@@ -196,7 +212,7 @@ export function useOrderImport(loadHistory = true, defaultHistorySize = 10) {
   }
 
   return {
-    mapping, applyPreset, file, mode, sections, existing, preview, result, error, previewing, executing, downloading,
+    mapping, applyPreset, file, mode, sections, existing, preview, previousPreview, result, error, previewing, executing, downloading,
     ...historyState, refreshHistory, revertingId, blocked,
     changeMode, changeSections, changeExisting, changeFile, download, check, applyEdit, execute, revert,
   };

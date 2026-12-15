@@ -48,8 +48,11 @@ def approved_examples(db: Session, feature: Feature, game_id: int | None, query:
 
 
 def training_hint(db: Session, feature: Feature, query: str, game_id: int | None = None) -> str:
-    """只给提示词提供已启用的示例；找号原话严格匹配，避免挪用他人的预算等筛选条件。"""
-    approved = approved_examples(db, feature, game_id, query)
+    return format_training_hint(approved_examples(db, feature, game_id, query), feature, query)
+
+
+def format_training_hint(approved: list[dict], feature: Feature, query: str) -> str:
+    """从已按状态与游戏筛选的反馈生成提示。找号只有原话一致时才发送完整答案。"""
     if not approved:
         return ""
     target = _normalize(query)

@@ -11,7 +11,7 @@ from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.deposit_schemas import DepositActionOut, DepositOut
+from app.finance.deposits.deposit_schemas import DepositActionOut, DepositOut
 from app.shared.operation_operators import list_operation_operators
 from app.shared.user_identity import actor_display_names
 

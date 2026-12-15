@@ -7,8 +7,8 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-MAX_SEGMENT_MESSAGES = 200
-MAX_SEGMENT_CHARACTERS = 50000
+from app.customers.wechat.analysis_input import MAX_SEGMENT_CHARACTERS, MAX_SEGMENT_MESSAGES, starts_new_segment
+
 SNAPSHOT_VERSION = 1
 _MAX_INTEGER = (1 << 63) - 1
 _DIGEST = re.compile(r'^[0-9a-f]{64}$')
@@ -57,7 +57,7 @@ def build_snapshot(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
 
     for row in rows:
         message_id, size, encoded = _encoded_row(row, previous_id)
-        if count and (count >= MAX_SEGMENT_MESSAGES or chars + size > MAX_SEGMENT_CHARACTERS):
+        if starts_new_segment(count, chars, size):
             flush()
         segment.update(encoded)
         count += 1

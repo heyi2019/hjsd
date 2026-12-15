@@ -10,13 +10,34 @@
   overflow: hidden;
 }
 
-.h5-customer-detail .ant-descriptions .ant-descriptions-item-label {
+.h5-customer-detail .ant-descriptions .ant-descriptions-view .ant-descriptions-item-label {
   color: var(--color-text-secondary);
   background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
 }
 .h5-customer-detail .ant-descriptions .ant-descriptions-item-content {
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
+}
+
+/* 需求详情是单列，给“创建操作人”留足宽度，长自定义标签仍可折行。 */
+.h5-customer-detail > .ant-descriptions:not(.h5-customer-detail__basic) {
+  & .ant-descriptions-item-label {
+    width: 7em;
+    overflow-wrap: anywhere;
+  }
+  & :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
+    padding: var(--space-2) !important;
+  }
+}
+
+.h5-customer-detail > .h5-customer-detail__basic + .ant-btn {
+  width: 100%;
+  margin-top: var(--space-2);
+  border-color: var(--h5-line);
+  color: var(--color-primary-text);
+  background: var(--h5-accent-soft);
+  box-shadow: none;
+  &:active { background: var(--color-antd-bg-container); }
 }
 
 .h5-customer-detail > .customer-detail__section-title {
@@ -33,28 +54,28 @@
   background: var(--color-primary);
 }
 
-.h5-customer-detail__profile-actions {
+.h5-customer-detail .h5-drilldown-page__header :is(.h5-customer-detail__profile-actions, .ant-space) {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 0;
+  gap: var(--space-1) !important;
   min-width: 0;
 }
 
-.h5-customer-detail__profile-actions .ant-space {
-  gap: 0 !important;
-}
-
-.h5-customer-detail__profile-actions .ant-btn {
+.h5-customer-detail .h5-drilldown-page__header .ant-btn {
   min-height: var(--ui-control-height);
   min-width: 40px;
   padding-inline: var(--space-1);
-  border: 0;
-  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-antd-bg-container);
   box-shadow: none;
   font-size: var(--fs-14);
+  &:active { background: var(--h5-accent-soft); }
 }
 
+.h5-customer-detail .h5-drilldown-page__header > .ant-space > .ant-space-item:only-child .ant-btn:not(:disabled),
 .h5-customer-detail__profile-actions .h5-customer-detail__edit { color: var(--color-primary-text); }
 .h5-counterparty-detail__actions .ant-space-item:first-child .ant-btn:not(:disabled) { color: var(--color-primary-text); }
 .h5-customer-detail__profile-actions .ant-btn-dangerous { color: var(--color-error); }

@@ -15,6 +15,7 @@ import { optionSetsApi } from "../../shared/api/options.api";
 import type { OptionItem } from "../../shared/api/types/common";
 import { wechatApi, type RecognitionSettings, type WechatBusinessRule, type WechatBusinessType, type WechatIntention, type WechatConversation, type WechatFollowupState, type WechatMessage } from "../../shared/api/wechat.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useModalErrorScroll } from "../../shared/hooks/useModalErrorScroll";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
@@ -109,6 +110,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
   const optionsRequest = useLatestRequest();
   const knownCustomersRequest = useLatestRequest();
   const action = useAsyncAction();
+  const chatErrorRef = useModalErrorScroll(action.error);
   const [assistantSession, setAssistantSession] = useState("");
   const replyAction = useAsyncAction();
   const openReply = () => {
@@ -276,7 +278,7 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
     </div>
     </div>
     <Modal className={`wechat-chat-dialog${chatFullscreen ? " wechat-chat-dialog--fullscreen" : ""}`} width={chatFullscreen ? "100vw" : 1100} open={Boolean(target)} title={<OverlayTitle icon={<WechatOutlined />}><div className="wechat-chat-dialog__title"><span>{target?.name}</span>{can("wechat.read") && <button type="button" className="wechat-chat-dialog__fullscreen" aria-label={chatFullscreen ? "退出全屏" : "放大到全屏"} title={chatFullscreen ? "退出全屏" : "放大到全屏"} onClick={() => setChatFullscreen((value) => !value)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={chatFullscreen ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"} /></svg></button>}</div></OverlayTitle>} onCancel={close} footer={<Space><PermissionButton permission="wechat.read" disabled={followupPending} onClick={close}>关闭</PermissionButton>{target?.can_manage && <PermissionButton permission="wechat.manage" type="primary" disabled={followupPending} loading={action.pending} onClick={() => void save()}>保存关联</PermissionButton>}</Space>} destroyOnHidden>
-      {action.error && <Alert type="error" showIcon message={action.error.message} />}
+      {action.error && <Alert ref={chatErrorRef} type="error" showIcon message={action.error.message} />}
       {replyAction.error && <Alert type="error" showIcon message={replyAction.error.message} />}
       {exportAction.error && <Alert type="error" showIcon message={exportAction.error.message} />}
       {customerError && <Alert type="error" showIcon message={customerError} />}

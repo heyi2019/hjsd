@@ -301,6 +301,30 @@ describe("StatCard：基础容器", () => {
 });
 
 describe("ErrorBanner：给可执行下一步，不只复述报错", () => {
+  it("桌面弹窗仅在新错误被遮挡时定位提示，保留手动滚动和字段校验位置", () => {
+    const dialog = (message: string, code?: string, desktop = true) => (
+      <div className="ant-modal-content">
+        <div className="ant-modal-header">{desktop && <span className="desktop-overlay-icon" />}</div>
+        <div className="ant-modal-body"><ErrorBanner error={{ message, code }} /></div>
+      </div>
+    );
+    const { container, rerender } = render(dialog("加载失败"));
+    const body = container.querySelector<HTMLElement>(".ant-modal-body")!;
+    const alert = screen.getByRole("alert");
+    vi.spyOn(body, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 540, 260));
+    vi.spyOn(alert, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 100 - body.scrollTop, 540, 40));
+    body.scrollTop = 180;
+    rerender(dialog("保存失败"));
+    expect(body.scrollTop).toBe(0);
+    body.scrollTop = 150;
+    rerender(dialog("保存失败"));
+    expect(body.scrollTop).toBe(150);
+    rerender(dialog("请检查字段", "FORM_VALIDATION"));
+    expect(body.scrollTop).toBe(150);
+    rerender(dialog("保存失败", undefined, false));
+    expect(body.scrollTop).toBe(150);
+  });
+
   it("有错误码时同时给出文案与处置提示", () => {
     render(<ErrorBanner error={{ message: "未配置唯一的默认资金账户", code: "POOL_ROUTE_MISSING" }} />);
     expect(screen.getByText("未配置唯一的默认资金账户")).toBeInTheDocument();

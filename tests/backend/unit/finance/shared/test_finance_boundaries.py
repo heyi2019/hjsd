@@ -23,7 +23,7 @@ def test_finance_router_only_exposes_the_composed_router() -> None:
 
 def test_finance_models_live_with_their_business_responsibilities() -> None:
     for module, model in (
-        ("deposit_schemas", "DepositOut"),
+        ("deposits.deposit_schemas", "DepositOut"),
         ("cashflow_schemas", "CashflowOut"),
         ("reconciliation_schemas", "ReconciliationOut"),
         ("transfers.transfer_schemas", "TransferOut"),

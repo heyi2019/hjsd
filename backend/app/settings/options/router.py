@@ -10,32 +10,26 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import AppError, Conflict, ErrorCode, PermissionDenied, Validation
+from app.core.errors import Conflict, ErrorCode, PermissionDenied, Validation
 from app.shared.business_period import PERIOD_CONFIG_CODE, schedule_payroll_period_change
-from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
+from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE, WECHAT_FOLLOWUP_STATUS_CODE
 from app.core.security import (
     PERM_OPTION_SET_MANAGE,
-    PERM_POLICY_MANAGE,
     PERM_WECHAT_READ,
     PERM_WECHAT_MANAGE,
     CurrentUser,
 )
-from app.settings.auth.session import (
-    require_permissions,
-)
+from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
-from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet
+from app.domain.options import BUSINESS_DICTIONARY_TEXT, CUSTOM_DICTIONARY_REGISTRY, OptionSet
 from app.shared.option_codes import allocate_option_code
 from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items, archived_option_values
 from app.shared.game_references import GAME_REFERENCE_ARCHIVE
-from app.settings.field_definitions.catalog_seed import accounting_attribute_options, builtin_option_set_policy
+from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
 from app.settings.options import schemas
-from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
 from app.settings.options.internal_codes import PRIVATE_CODES
-from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 from app.settings.options.output import option_set_output
-from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories
-from app.shared.reminder_config import validate_reminder_options
+from app.settings.options.validation import OPTION_CAPABILITIES, validate_options, validate_replacement
 
 router = APIRouter(tags=["option-sets"])
 
@@ -44,55 +38,11 @@ SPECIAL_OPTION_BEHAVIORS = {
     ("INTERMEDIARY_PLATFORM", "其他"): "OTHER",
     ("INTERMEDIARY_TYPE", "包赔"): "COMPENSATION",
 }
-MANAGED_OPTION_CODES = frozenset({
-    "CUSTOMER_SOURCE", "SUPPLIER_SOURCE", "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE",
-    "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM", "STUDIO_INCOME_ITEM", "COUNTERPARTY_TYPE",
-})
-OPTION_CAPABILITIES = {
-    WECHAT_FOLLOWUP_STATUS_CODE: frozenset({"disable"}),
-    "LEAD_TYPE": frozenset({"disable", "default"}),
-    "CUSTOMER_SOURCE": frozenset({"disable", "default"}),
-    "COUNTERPARTY_TYPE": frozenset({"disable", "default"}),
-    "POOL_TYPE": frozenset({"disable", "default"}),
-    "SUPPLIER_SOURCE": frozenset({"disable"}),
-    "INTERMEDIARY_PLATFORM": frozenset({"disable", "default"}),
-    "INTERMEDIARY_TYPE": frozenset({"disable", "default"}),
-    "COMPENSATION_TYPE": frozenset({"disable", "default"}),
-    "STUDIO_EXPENSE_ITEM": frozenset({"disable", "default"}),
-    "STUDIO_INCOME_ITEM": frozenset({"disable", "default"}),
-}
 
 
 def _check_wechat_followup_settings_access(code: str, user: CurrentUser) -> None:
     if code == WECHAT_FOLLOWUP_STATUS_CODE and not (user.has(PERM_WECHAT_READ) and user.has(PERM_WECHAT_MANAGE)):
         raise PermissionDenied("修改微信跟进状态需要微信查看和维护权限")
-
-
-def _validate_options(options: list[schemas.OptionItem], *, allow_duplicate_labels: bool = False) -> list[dict]:
-    incoming = [item.model_dump() for item in options]
-    values = [item["value"].strip() for item in incoming]
-    labels = [item["label"].strip() for item in incoming]
-    if any("\x00" in item["value"] or "\x00" in item["label"] for item in incoming):
-        raise Validation("字典项不能包含空字符")
-    if any(not value for value in values):
-        raise Validation("字典项编码不能为空")
-    if any(item["value"] != value for item, value in zip(incoming, values)):
-        raise Validation("字典项编码首尾不能有空白")
-    if any(not label for label in labels):
-        raise Validation("展示文案不能为空")
-    if len(set(values)) != len(values) or (not allow_duplicate_labels and len(set(labels)) != len(labels)):
-        raise Validation("字典项编码和名称不能重复")
-    return incoming
-
-
-def _validate_reminders(db: Session, user: CurrentUser, options: list[dict], previous: list[dict]) -> None:
-    validate_reminder_options(options, db)
-
-    def start_date(items: list[dict]) -> str | None:
-        return next((item["label"] for item in items if item["value"] == "profit_start_date"), None)
-
-    if start_date(options) != start_date(previous) and not user.has(PERM_POLICY_MANAGE):
-        raise PermissionDenied("修改分润起算日期需要分润规则管理权限")
 
 
 def _audit_snapshot(row: OptionSet) -> dict:
@@ -122,9 +72,7 @@ def create_option_set(
         raise Validation("业务字典说明请通过专用入口维护")
     if payload.code == COMPANY_PROFIT_CODE:
         raise Validation("请通过公司分润设置修改")
-    options = _validate_options(payload.options, allow_duplicate_labels=payload.code == REMINDER_CODE)
-    if payload.code == REMINDER_CODE:
-        _validate_reminders(db, user, options, [])
+    options = validate_options(db, user, payload.code, payload.options)
     if db.scalars(select(OptionSet).where(OptionSet.code == payload.code)).first():
         raise Validation("选项词典 code 已存在", code=ErrorCode.DUPLICATE_CODE, details={"code": payload.code})
     _, fixed = builtin_option_set_policy()
@@ -182,88 +130,25 @@ def update_option_set(
     fixed_values = code in fixed
     if fixed_values and payload.editable:
         raise Validation("系统固定词典不能改为可增删选项", details={"code": code})
-    if code == PERIOD_CONFIG_CODE:
-        if payload.editable is not None and payload.editable:
-            raise Validation("当期设置不能改为可删除选项")
-        if payload.options is not None:
-            options = payload.options
-            if len(options) != 1 or options[0].value != "start_day" or not options[0].label.isascii() or not options[0].label.isdigit() or not 1 <= int(options[0].label) <= 31:
-                raise Validation("每月起始日必须为 1 至 31 的整数")
-            old_day = int(next(item["label"] for item in row.options if item.get("value") == "start_day"))
-            if old_day != int(options[0].label):
-                schedule_payroll_period_change(db, old_day, int(options[0].label), user.username)
-    if code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE" and payload.options is not None:
-        if [item.model_dump() for item in payload.options] != accounting_attribute_options():
-            raise Validation("核算属性取值与名称由系统统一维护")
+    editable = False if fixed_values else (row.editable if payload.editable is None else payload.editable)
     before = _audit_snapshot(row)
+    if payload.options is not None:
+        previous = row.options or []
+        incoming = validate_options(db, user, code, payload.options, previous=previous)
+        removed = validate_replacement(db, code, previous, incoming, editable=editable)
+        if code == PERIOD_CONFIG_CODE:
+            old_day = int(next(item["label"] for item in previous if item.get("value") == "start_day"))
+            new_day = int(incoming[0]["label"])
+            if old_day != new_day:
+                schedule_payroll_period_change(db, old_day, new_day, user.username)
+        if removed:
+            archive_option_items(db, code, removed, actor=user.username)
+        row.options = incoming
+    row.editable = editable
     if payload.label is not None:
         row.label = payload.label
     if payload.group is not None:
         row.group = payload.group
-    if fixed_values:
-        row.editable = False
-    elif payload.editable is not None:
-        row.editable = payload.editable
-    if payload.options is not None:
-        incoming = _validate_options(payload.options, allow_duplicate_labels=code == REMINDER_CODE)
-        if code == WECHAT_FOLLOWUP_STATUS_CODE and any(item['value'] in WECHAT_FOLLOWUP_RESERVED_CODES for item in incoming):
-            raise Validation('跟进状态不能使用保留编码')
-        if code == REMINDER_CODE:
-            _validate_reminders(db, user, incoming, row.options or [])
-        capabilities = OPTION_CAPABILITIES.get(code, frozenset())
-        if "disable" not in capabilities and any("disabled" in item for item in incoming):
-            raise Validation("该字典不支持停用选项")
-        if "default" not in capabilities and any("is_default" in item for item in incoming):
-            raise Validation("该字典不支持默认选项")
-        if "default" in capabilities:
-            defaults = [item for item in incoming if item.get("is_default")]
-            if len(defaults) > 1 or any(item.get("disabled") for item in defaults):
-                raise Validation("默认选项只能有一个，且须为启用状态")
-
-        # 赋值前的旧值快照：editable 分支归档用、死枚举分支校验用，
-        # 避免先 row.options = incoming 再用它构造 current 导致校验恒真。
-        previous_options = row.options or []
-        previous = {item["value"]: item for item in previous_options}
-        if code != REMINDER_CODE and (row.editable or code in MANAGED_OPTION_CODES) and any(item["value"] not in previous for item in incoming):
-            raise Validation("字典项编码不可修改，新增选项请使用新增接口")
-        if code in MANAGED_OPTION_CODES:
-            if any(item.get("behavior") != previous[item["value"]].get("behavior") for item in incoming):
-                raise Validation("字典项业务含义不可修改")
-        if code == REMINDER_CODE:
-            pass  # 业务提醒由专用配置页整体维护，字段可按版本增减。
-        elif row.editable:
-            # 可编辑字典：允许增删选项，移除项归档留痕。
-            kept = {item["value"] for item in incoming}
-            removed = [item for item in previous_options if item.get("value") not in kept]
-            if removed and code in STUDIO_CATEGORY_DIRECTIONS:
-                used = used_studio_categories(db, code)
-                if any(item.get("value") in used for item in removed):
-                    raise Validation("科目已有流水使用，不能删除；可选择停用")
-            if removed and code == "COUNTERPARTY_TYPE":
-                used = used_counterparty_types(db)
-                if any(item.get("value") in used for item in removed):
-                    raise Validation("合作方类型已有档案使用，不能删除；可选择停用")
-            if removed and code == WECHAT_FOLLOWUP_STATUS_CODE:
-                raise Validation("跟进状态不能删除；可选择停用")
-            archive_option_items(db, code, removed, actor=user.username)
-        else:
-            # 死枚举（editable=False）：值集合受 DB CHECK / domain/enums.py 约束，
-            # 增删或改顺序会让业务语义漂移，故值序列必须逐项全等；
-            # 但**展示文案允许维护**——这正是全站表格展示同步（T25）的意义所在，
-            # 否则 47 项词典里只有 2 项纯字典能改文案，机制形同虚设（2026-10-26 裁决）。
-            current = accounting_attribute_options() if code == "FUND_FLOW_ACCOUNTING_ATTRIBUTE" else [
-                {"value": opt["value"], "label": opt["label"]} for opt in previous_options
-            ]
-            incoming_values = [opt["value"] for opt in incoming]
-            current_values = [opt["value"] for opt in current]
-            if incoming_values != current_values:
-                raise AppError(
-                    "该选项词典为后端死枚举：不能增删选项或调整顺序，只能修改展示文案",
-                    code=ErrorCode.VALIDATION_ERROR,
-                    details={"code": code},
-                )
-        # 单点赋值：两分支校验全部通过后才覆盖，不依赖赋值顺序。
-        row.options = incoming
     if "description" in payload.model_fields_set:
         row.description = payload.description
     record_audit(

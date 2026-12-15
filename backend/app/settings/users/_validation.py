@@ -1,19 +1,15 @@
-"""settings.users._validation：用户/团队写入共用的字段校验与审计快照。"""
+"""settings.users._validation：用户和团队管理的权限与字段校验。"""
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, Validation
+from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.phone import assert_valid_phone, normalize_phone
+from app.core.security import CurrentUser
 from app.domain.foundation import Pool
 from app.domain.users import Team, User
-from app.shared.user_identity import user_id_for_actor
 
-_USER_FIELDS = (
-    "username", "display_name", "role", "owner_scope", "pool_ids", "team_ids",
-    "phone", "hired_on", "note", "is_active", "deactivated_on", "handover_user_id", "handover_note",
-)
 _USER_MUTABLE_FIELDS = frozenset(
     {
         "display_name", "role", "owner_scope", "pool_ids", "team_ids", "phone", "note",
@@ -23,28 +19,9 @@ _USER_MUTABLE_FIELDS = frozenset(
 _TEAM_MUTABLE_FIELDS = frozenset({"name", "description", "is_active"})
 
 
-def _claim_username(session: Session, username: str) -> None:
-    # 新建和改名共用命名空间。历史用户名仍标识原操作人，不能分配给其他登录账号。
-    session.execute(select(func.pg_advisory_xact_lock(1212831575, 1)))
-    if username.casefold() == "system" or user_id_for_actor(session, username) is not None:
-        raise Conflict("用户名已存在")
-
-
-def _required_text(value: object, *, message: str) -> str:
-    if not isinstance(value, str):
-        raise Validation(message)
-    normalized = value.strip()
-    if not normalized:
-        raise Validation(message)
-    return normalized
-
-
-def _required_password(value: object) -> str:
-    if not isinstance(value, str) or len(value) < 8:
-        raise Validation("密码至少需要 8 位", details={"field": "password"})
-    if len(value) > 128:
-        raise Validation("密码不能超过 128 位", details={"field": "password"})
-    return value
+def _admin(actor: CurrentUser) -> None:
+    if not actor.is_admin:
+        raise PermissionDenied("仅系统管理员可管理用户")
 
 
 def _required_bool(value: object, *, message: str) -> bool:
@@ -86,15 +63,6 @@ def _validate_id_list(value: object, *, label: str) -> list[int] | None:
     if len(value) != len(set(value)):
         raise Validation(f"{label} ID 不能重复", details={"field": label})
     return value
-
-
-def _user_snapshot(user: User) -> dict[str, object]:
-    snapshot = {field: getattr(user, field) for field in _USER_FIELDS}
-    if user.hired_on is not None:
-        snapshot["hired_on"] = user.hired_on.isoformat()
-    if user.deactivated_on is not None:
-        snapshot["deactivated_on"] = user.deactivated_on.isoformat()
-    return snapshot
 
 
 def _validate_handover_target(session: Session, user_id: int, target_id: object) -> User:

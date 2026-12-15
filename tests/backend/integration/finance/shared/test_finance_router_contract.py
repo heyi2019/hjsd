@@ -17,7 +17,7 @@ from app.core.errors import NotFound
 from app.core.security import CurrentUser
 from app.finance.deposits.writes import create_deposit
 from app.finance.rebate.rebate_create import create_rebate
-from app.finance.deposit_schemas import DepositCancel, DepositLoss, DepositReturn, DepositUpdate
+from app.finance.deposits.deposit_schemas import DepositCancel, DepositLoss, DepositReturn, DepositUpdate
 from app.finance.cashflow_schemas import CashflowCreate, CashflowUpdate
 from app.finance.reconciliation_schemas import ReconciliationCreate
 from app.finance.transfers.transfer_schemas import TransferRepair

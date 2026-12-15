@@ -17,7 +17,7 @@ from app.domain.options import OptionSet
 from app.shared.ai_usage import finder_usage
 from app.settings.ai_model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
 from app.settings.auth.session import require_permissions
-from app.workbench.ai_finder import glossary, samples, service
+from app.workbench.ai_finder import glossary, requirements, samples
 from app.workbench.ai_finder.schemas import FinderFilters
 
 router = APIRouter(tags=["AI 找号"])
@@ -64,7 +64,7 @@ def evaluate_saved_sample(db: Session, sample_id: str, version: int | None = Non
     context = _evaluation_context(db, entries)
     started = monotonic()
     # 评测不向模型提供训练样本，避免历史近重复记录泄露标准答案。
-    actual = service.parse_with_ai(db, sample["requirement"], entries, include_training_examples=False)
+    actual = requirements.parse_with_ai(db, sample["requirement"], entries, include_training_examples=False)
     elapsed_ms = max(0, round((monotonic() - started) * 1000))
     latest = next((item for item in samples.load(db) if item.get("id") == sample_id), None)
     current_context = _evaluation_context(db, glossary.search_entries(db))

@@ -7,15 +7,14 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.shared.audit import record_audit
 from app.core.errors import Validation
 from app.core.money import to_money
-from app.domain.enums import AllocationRole, AuditAction
+from app.domain.enums import AllocationRole
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
 
-from .listing import collect_allocations
+from .persistence import replace_allocations
 from .terms import validate_amount_directions
 
 
@@ -122,14 +121,6 @@ def set_person_allocations(
             details={"total": str(total_rate + company_rate), "items": len(items)},
         )
 
-    for old in session.scalars(
-        select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id)
-    ).all():
-        session.delete(old)
-    session.flush()
-
-    # 插入顺序必须保持 items 顺序：末位人员落库后 id 最大，读取端
-    # calculation._preserved_remainder 依赖此不变量复现余数归属。
     created = []
     for item in items:
         row = OrderProfitAllocation(
@@ -140,38 +131,16 @@ def set_person_allocations(
             allocation_rate=to_money(item.get("allocation_rate") or 0),
             allocation_amount=to_money(item.get("allocation_amount") or 0),
         )
-        session.add(row)
         created.append(row)
     # 按人录入也保存当时的公司比例，供以后调整比例时保留原分配口径。
     # company_rate 已在函数开头确定（恒来自配置），公司行落库即用该配置值。
     company = next((row for row in created if row.user_id is None), None)
     if company is None:
         company = OrderProfitAllocation(order_id=order.id, user_id=None, role="OWNER", allocation_type=None)
-        session.add(company)
         created.append(company)
     company.allocation_rate = company_rate
     company.allocation_amount = Decimal("0")
-    session.flush()
-    record_audit(
-        session,
-        action=AuditAction.PROFIT_ALLOCATION_SET,
-        entity_type="order",
-        entity_id=order.order_no,
-        actor=actor,
-        after={
-            "allocations": [
-                {
-                    "user_id": r.user_id,
-                    "role": r.role,
-                    "allocation_type": r.allocation_type,
-                    "rate": str(r.allocation_rate),
-                    "amount": str(r.allocation_amount),
-                }
-                for r in created
-            ]
-        },
-    )
-    return collect_allocations(session, order)
+    return replace_allocations(session, order, created, actor=actor)
 
 
 __all__ = ["set_person_allocations"]

@@ -1,12 +1,20 @@
 """分期建档的纯计算与金额守卫：计划/费率/期次/金额，不含任何 session 写入。"""
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
+from typing import Any
+
 from pydantic import ValidationError as PydanticValidationError
-from app.core.input_validation import non_negative_amount
-from app.core.errors import Validation
+
+from app.business.installments._shared import _add_months
 from app.business.installments.creation.create_schema import ScheduleCreate
+from app.core.errors import Validation
+from app.core.input_validation import non_negative_amount
+from app.core.money import ZERO
+
 
 def sale_installment_plan(
     *,
@@ -48,14 +56,11 @@ def sale_installment_plan(
     }
 
 
-def _normalize_schedule(schedule: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+def _normalize_schedule(schedule: list[dict[str, Any]] | None) -> list[ScheduleCreate]:
     if not schedule:
         return []
     try:
-        return [
-            item.model_dump()
-            for item in (ScheduleCreate.model_validate(raw) for raw in schedule)
-        ]
+        return [ScheduleCreate.model_validate(raw) for raw in schedule]
     except PydanticValidationError as exc:
         raise Validation(
             "分期计划字段校验失败",
@@ -136,3 +141,79 @@ def _assert_service_fee_reconciliation(
                 "periods": periods,
             },
         )
+
+
+@dataclass(frozen=True)
+class InstallmentPlan:
+    principal: Decimal
+    down_payment: Decimal
+    service_fee: Decimal
+    periods: int
+    per_period_service_fee: Decimal
+    per_period: Decimal
+    final_period_adjustment: Decimal
+    first_due_on: date
+    custom_terms: dict[int, tuple[date, Decimal]]
+
+    def dues(self) -> Iterator[tuple[int, date, Decimal, Decimal]]:
+        """逐期返回期号、到期日、服务费率、应收金额。首付为第 0 期。"""
+        yield 0, self.first_due_on, ZERO, self.down_payment
+        for period_no in range(1, self.periods + 1):
+            if period_no in self.custom_terms:
+                due_on, fee_rate = self.custom_terms[period_no]
+            else:
+                due_on, fee_rate = _add_months(self.first_due_on, period_no - 1), ZERO
+            adjustment = self.final_period_adjustment if period_no == self.periods else ZERO
+            yield period_no, due_on, fee_rate, self.per_period + adjustment
+
+
+def build_installment_plan(
+    *,
+    principal: Any,
+    down_payment: Any,
+    service_fee: Any,
+    periods: int,
+    per_period_service_fee: Any,
+    per_period: Any,
+    first_due_on: date,
+    schedule: list[dict[str, Any]] | None,
+    adjust_final_period: bool,
+) -> InstallmentPlan:
+    if periods <= 0:
+        raise Validation("期数必须大于 0", details={"field": "periods", "value": periods})
+    custom_terms = {}
+    for item in _normalize_schedule(schedule):
+        if item.period_no > periods or item.period_no in custom_terms:
+            raise Validation("分期计划期次必须从 1 开始且不能重复", details={"period_no": item.period_no})
+        rate = non_negative_amount(item.service_fee_rate, field="service_fee_rate")
+        custom_terms[item.period_no] = (item.due_on, rate)
+
+    principal_amount = non_negative_amount(principal, field="principal")
+    down_payment_amount = non_negative_amount(down_payment, field="down_payment")
+    per_period_service_fee_amount = non_negative_amount(
+        per_period_service_fee, field="per_period_service_fee"
+    )
+    # 显式传值优先（含显式 0 = 不收服务费）；省略（None）按不收服务费处理。
+    resolved_service_fee = service_fee if service_fee is not None else Decimal("0")
+    service_fee_amount = non_negative_amount(resolved_service_fee, field="service_fee")
+    per_period_amount = non_negative_amount(per_period, field="per_period")
+    total_schedule_amount = down_payment_amount + per_period_amount * periods
+    adjustment = _assert_installment_amounts(
+        down_payment_amount=down_payment_amount,
+        principal_amount=principal_amount,
+        total_schedule_amount=total_schedule_amount,
+        service_fee_amount=service_fee_amount,
+        per_period_amount=per_period_amount,
+        adjust_final_period=adjust_final_period,
+    )
+    _assert_service_fee_reconciliation(
+        per_period_service_fee=per_period_service_fee_amount,
+        service_fee=service_fee_amount,
+        periods=periods,
+    )
+
+    return InstallmentPlan(
+        principal=principal_amount, down_payment=down_payment_amount, service_fee=service_fee_amount,
+        periods=periods, per_period_service_fee=per_period_service_fee_amount, per_period=per_period_amount,
+        final_period_adjustment=adjustment, first_due_on=first_due_on, custom_terms=custom_terms,
+    )

@@ -1,26 +1,62 @@
 :root[data-h5-period] .art-page {
   padding: 0;
   gap: var(--space-3);
-  & > .ant-tabs > .ant-tabs-nav { margin-bottom: 0; }
+  /* 主页签后直接跟功能切换，间距只由外层栈提供。 */
+  & > .ant-tabs > .ant-tabs-nav { margin-block-end: 0 !important; }
   & .ant-card-body { padding: var(--space-3) !important; }
+  & .ant-card .ui-stack { gap: var(--space-3); }
+  & .ant-card-body > p + .ui-stack:has(.art-training-pair) { margin-top: var(--space-3); }
   & .art-gallery > a, & .art-picks > div {
     background: var(--color-antd-bg-container);
     border-color: var(--h5-line);
     box-shadow: var(--h5-panel-shadow);
   }
+  & .art-gallery > a {
+    align-content: start;
+    gap: var(--space-1);
+    & small { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  }
+  & .art-picks:empty { display: none; }
   & .art-picker {
     border-color: var(--color-primary);
     color: var(--color-primary-text);
     background: var(--h5-accent-soft);
   }
+  & .art-compose .art-picker {
+    min-height: 112px;
+    font: var(--font-body-s);
+    font-weight: 600;
+    background: linear-gradient(var(--h5-accent-soft), var(--color-antd-bg-container));
+    &:active { background: var(--h5-accent-soft); }
+  }
   & small { font: var(--font-caption); color: var(--color-text-secondary); }
-  & :is(.art-mode, .ant-segmented) {
+  & > .ant-segmented {
+    width: 100%;
     max-width: 100%;
     overflow-x: auto;
+    & .ant-segmented-item { flex: 1 0 0; }
+    & .ant-segmented-item-label {
+      min-height: var(--ui-control-height);
+      line-height: var(--ui-control-height);
+      padding-inline: var(--space-1);
+    }
   }
-  & .art-mode .ant-segmented-item-label { padding-inline: var(--space-1); }
+  & > .art-mode + .ant-segmented {
+    margin-top: calc(-1 * var(--space-1));
+    padding: 0;
+    background: transparent;
+    & .ant-segmented-item-selected {
+      font-weight: 600;
+      background: var(--h5-accent-soft);
+      box-shadow: inset 0 -2px var(--color-primary);
+    }
+  }
   & .ant-space { flex-wrap: wrap; max-width: 100%; }
   & .ant-space-item { min-width: 0; max-width: 100%; }
+  & .ant-btn-sm, & summary {
+    min-height: var(--ui-control-height);
+  }
+  & summary { align-content: center; }
 }
 
 @media (max-width: 640px) {

@@ -45,35 +45,6 @@ class TeamUpdate(RequestModel):
     is_active: bool | None = None
 
 
-class PublicUserOut(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: int
-    username: str
-    employee_code: str | None = None
-    display_name: str = ""
-    role: str
-    role_name: str | None = None
-    permissions: list[str] | None = None
-    owner_scope: str = "SELF"
-    phone: str | None = None
-    pool_ids: list[int] = Field(default_factory=list)
-    team_ids: list[int] = Field(default_factory=list)
-    is_active: bool = True
-    must_change_password: bool = False
-    hired_on: str | None = None
-    deactivated_on: str | None = None
-    handover_user_id: int | None = None
-    handover_note: str | None = None
-    created_at: str | None = None
-
-
-class OkOut(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    ok: bool
-
-
 class TeamOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -82,5 +53,3 @@ class TeamOut(BaseModel):
     name: str
     description: str | None = None
     is_active: bool
-
-

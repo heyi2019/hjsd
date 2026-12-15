@@ -16,7 +16,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.business.installments.creation import create as inst_create
 from app.business.installments import delivery as inst_delivery
 from app.business.installments.repayments.pay import pay as inst_pay
-from app.business.orders.event_processing import events
+from app.business.orders.event_processing import events_rules
 from app.business.orders.mutations import _audit_value
 from app.business.shared.cancellation_model import get_cancellation_offset as _get_offset_event
 from app.business.orders.creation.create import create_order
@@ -233,13 +233,13 @@ def test_deliver_requires_settled_installment(seeded_db):
 def test_assert_sellable_rejects_missing_account(seeded_db):
     order = Order(order_type="HS", account_id=999999)
     with pytest.raises(NotFound, match="不存在"):
-        events._assert_sellable_order(seeded_db, order)
+        events_rules._assert_sellable_order(seeded_db, order)
 
 
 def test_assert_event_allowed_rejects_buy_without_account_snapshot(seeded_db):
     order = Order(order_type="HS", account_id=None, account_snapshot={})
     with pytest.raises(Validation, match="游戏账号"):
-        events._assert_event_allowed(seeded_db, order, "BUY")
+        events_rules._assert_event_allowed(seeded_db, order, "BUY")
 
 
 def test_get_offset_event_rejects_unposted(seeded_db):

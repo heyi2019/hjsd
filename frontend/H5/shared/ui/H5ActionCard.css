@@ -117,8 +117,22 @@
   background: var(--h5-sky) !important;
 }
 
-.h5-action-card.business-registration-modal .ant-modal-header .ant-modal-title {
-  font-size: var(--fs-headline);
+:root[data-h5-period] .business-registration-modal .ant-modal-header .ant-modal-title {
+  font: var(--font-card-title);
+}
+
+/* 标准双按钮底栏和业务操作卡保持相同的主次顺序。 */
+:root[data-h5-period] .business-registration-modal:not(.compact-form-modal, .h5-action-footer)
+  .ant-modal-footer:has(> .ant-btn:first-child + .ant-btn-primary:last-child) {
+  flex-direction: row;
+  align-items: center;
+  & > .ant-btn {
+    width: auto;
+    min-width: 0;
+    min-height: var(--ui-control-height);
+    margin: 0;
+  }
+  & > .ant-btn-primary { flex: 1; }
 }
 
 .h5-action-card .money-input .ant-input-number-input-wrap,

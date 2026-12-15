@@ -34,7 +34,7 @@ from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form
 from app.shared.form_field_value import field_is_required
 from app.customers.counterparty.counterparties import assert_counterparty_usable
 from app.customers.profiles.customer_merge import assert_customer_usable
-from app.finance.deposit_schemas import DepositCounterpartyInput, DepositCustomerInput
+from app.finance.deposits.deposit_schemas import DepositCounterpartyInput, DepositCustomerInput
 
 from .flows import new_deposit_flow
 from ._shared import (

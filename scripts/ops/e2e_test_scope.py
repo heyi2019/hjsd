@@ -65,7 +65,6 @@ SOURCE_PREFIXES = (
     ("frontend/H5/business/shared/", MOBILE_ORDER_LEDGER_SPECS),
     ("frontend/src/business/shared/order_detail/", (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts")),
     ("backend/app/business/orders/", ORDER_SPECS),
-    ("backend/app/business/shared/operations/", ORDER_SPECS),
     ("frontend/src/finance/", FINANCE_SPECS),
     ("backend/app/finance/", FINANCE_SPECS),
     ("frontend/src/settings/auth/", AUTH_SPECS),
@@ -75,6 +74,8 @@ SOURCE_PREFIXES = (
     ("backend/app/settings/users/", AUTH_SPECS),
 )
 SOURCE_FILES = {
+    "backend/app/customers/wechat_contact_identity.py": WECHAT_SPECS,
+    "backend/app/business/shared/recovered_sale.py": (*FINANCE_SPECS, *ORDER_SPECS),
     "frontend/src/customers/CustomersPage.tsx": WECHAT_SPECS,
     "frontend/src/workbench/WorkbenchPage.tsx": WECHAT_SPECS,
     "frontend/src/business/shared/rebate/RebateDetails.tsx": ("tests/e2e/cross/inventory-rebate-nest.spec.ts",),

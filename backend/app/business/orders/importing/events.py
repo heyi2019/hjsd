@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.orders.event_processing.events import post_event
-from app.business.shared.operations.consignment import post_consignment_operation
+from app.business.orders.event_processing.consignment import post_consignment_operation
 from app.core.errors import PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST

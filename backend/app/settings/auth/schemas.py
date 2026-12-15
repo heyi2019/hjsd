@@ -1,7 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.schemas import RequestModel
-from app.settings.users.schemas import OkOut, PublicUserOut
 
 
 class LoginRequest(RequestModel):
@@ -17,6 +16,35 @@ class PasswordChange(RequestModel):
 class UsernameChange(RequestModel):
     username: str = Field(min_length=2, max_length=64)
     current_password: str = Field(min_length=1, max_length=128)
+
+
+class PublicUserOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    username: str
+    employee_code: str | None = None
+    display_name: str = ""
+    role: str
+    role_name: str | None = None
+    permissions: list[str] | None = None
+    owner_scope: str = "SELF"
+    phone: str | None = None
+    pool_ids: list[int] = Field(default_factory=list)
+    team_ids: list[int] = Field(default_factory=list)
+    is_active: bool = True
+    must_change_password: bool = False
+    hired_on: str | None = None
+    deactivated_on: str | None = None
+    handover_user_id: int | None = None
+    handover_note: str | None = None
+    created_at: str | None = None
+
+
+class OkOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
 
 
 class LoginOut(BaseModel):

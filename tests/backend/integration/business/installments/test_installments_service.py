@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from integration.shared.installment_service_data import TODAY, FUTURE, _account, _order, _buy, _contract
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event as sql_event, select
 
 from app.core.errors import Conflict, NotFound, Validation
 from app.domain.enums import (
@@ -15,10 +16,55 @@ from app.domain.enums import (
     InstallmentContractType,
     InstallmentStatus)
 from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.orders.event_processing.events import post_event
+
+
+def test_stock_sale_checks_posted_events_once_per_step_and_keeps_custom_plan(seeded_db):
+    account = _account(seeded_db, "stock-sale-plan")
+    order = _order(seeded_db, order_type="HS", account_id=account.id)
+    _buy(seeded_db, order.id)
+    connection = seeded_db.connection()
+    reads = []
+
+    def count_posted_reads(_conn, _cursor, statement, *_args):
+        sql = statement.lower()
+        if sql.startswith("select") and "order_events.is_posted" in sql:
+            reads.append(statement)
+
+    sql_event.listen(connection, "before_cursor_execute", count_posted_reads)
+    try:
+        _, flow = post_event(
+            seeded_db, order.id, event_type="SELL", sale_mode="INSTALLMENT",
+            amount="1000", occurred_on=TODAY, actor="pytest",
+        )
+        sale_reads = len(reads)
+        contract = _contract(
+            seeded_db, order.id, contract_type="STOCK_SALE", principal="1000",
+            down_payment="100", periods=3, per_period="304", service_fee="10",
+            adjust_final_period=True, first_due_on=date(2026, 10, 31),
+            schedule=[{"period_no": 3, "due_on": date(2027, 1, 3), "service_fee_rate": "2.5"}],
+        )
+    finally:
+        sql_event.remove(connection, "before_cursor_execute", count_posted_reads)
+
+    assert flow is None
+    assert order.status == "INSTALLMENT" and account.status == "SOLD"
+    rows = seeded_db.scalars(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == contract.id
+    ).order_by(InstallmentSchedule.period_no)).all()
+    assert [(row.period_no, row.due_on, row.due_amount) for row in rows] == [
+        (0, date(2026, 10, 31), Decimal("100")),
+        (1, date(2026, 10, 31), Decimal("304")),
+        (2, date(2026, 11, 30), Decimal("304")),
+        (3, date(2027, 1, 3), Decimal("302")),
+    ]
+    assert rows[-1].service_fee_rate == Decimal("2.5")
+    assert (sale_reads, len(reads) - sale_reads) == (1, 1)
+
 
 def test_installment_sale_posts_sell_attribute_without_sale_cashflow(seeded_db):
     """分期售出先登记 SELL 属性，收入在后续分期资金明细中登记。"""
@@ -80,10 +126,10 @@ def test_installment_sale_posts_sell_attribute_without_sale_cashflow(seeded_db):
 
 # ------------------------------------------------------- 建单：合约类型与计划
 def test_create_rejects_contract_type_without_order_rules(seeded_db, monkeypatch):
-    from app.business.installments.creation import create as inst_create
+    from app.business.installments.creation.create_details import validation
 
     order = _order(seeded_db, order_type="TH")
-    monkeypatch.delitem(inst_create._CONTRACT_ALLOWED_ORDER_TYPES, InstallmentContractType.PICKUP_SALE.value)
+    monkeypatch.delitem(validation._CONTRACT_ALLOWED_ORDER_TYPES, InstallmentContractType.PICKUP_SALE.value)
     with pytest.raises(Validation, match="分期合约类型未配置适用订单"):
         _contract(seeded_db, order.id)
 

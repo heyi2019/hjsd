@@ -376,12 +376,18 @@ describe("CustomersPage：行内动作", () => {
       expect(reason).toBe("重复建档合并");
     });
 
+    async function openCustomerDetail(customerNo: string) {
+      const number = await screen.findByText(customerNo, {}, { timeout: 10_000 });
+      const row = number.closest("tr")!;
+      await ui.click(within(row).getByRole("button", { name: "详情" }));
+      return within(await screen.findByRole("dialog"));
+    }
+
     it("客户详情和编辑只读展示多个微信 UID，修改微信号不会提交 UID", async () => {
       const uids = ["wxid_first", "wxid_second"];
       vi.mocked(customersApi.detail).mockResolvedValueOnce(customerDetail({ ...customers[0], wechat_uids: uids }));
       renderLight(<CustomersPage />, { user: "admin" });
-      await ui.click((await screen.findAllByRole("button", { name: "详情" }))[0]);
-      const drawer = within(await screen.findByRole("dialog"));
+      const drawer = await openCustomerDetail("CUS-0001");
       expect(await drawer.findByText("微信 UID")).toBeVisible();
       for (const uid of uids) expect(drawer.getByText(uid)).toBeVisible();
       await ui.click(drawer.getByRole("button", { name: "编辑" }));
@@ -408,8 +414,7 @@ describe("CustomersPage：行内动作", () => {
       try {
         vi.mocked(customersApi.detail).mockResolvedValueOnce(customerDetail({ ...customers[0], wechat_uids: ["wxid_hidden"] }));
         renderLight(<CustomersPage />, { user: "operator", syncDevUser: true });
-        await ui.click((await screen.findAllByRole("button", { name: "详情" }))[0]);
-        const drawer = within(await screen.findByRole("dialog"));
+        const drawer = await openCustomerDetail("CUS-0001");
         expect(await drawer.findByText("z")).toBeVisible();
         expect(drawer.queryByText(/微信 UID|wxid_hidden/)).toBeNull();
         await ui.click(drawer.getByRole("button", { name: "编辑" }));

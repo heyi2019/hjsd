@@ -8,6 +8,7 @@ from app.core.security import PERM_FINANCE_READ, PERM_ORDER_EVENT_POST, CurrentU
 from app.settings.auth.session import require_permissions
 from app.finance.cashflow.reads.order_details import detail_summary, list_details
 from app.finance.cashflow_schemas import OrderCashflowDetailOut, OrderCashflowDetailsOut, OrderCashflowDetailUpdate
+from app.finance.order_cashflow_edit import update_detail
 from app.core.actor import actor_name as _actor
 
 router = APIRouter(tags=["资金流水"])
@@ -25,5 +26,4 @@ def order_cashflow_details(order_id: int, scope: Literal["all", "manual"], inclu
 @router.patch("/orders/{order_id}/cashflow-details/{cashflow_id}", response_model=OrderCashflowDetailOut)
 def update_order_cashflow_detail(order_id: int, cashflow_id: int, payload: OrderCashflowDetailUpdate,
                                  db: Session = Depends(get_db), user: CurrentUser = edit_order_cashflow_detail):
-    from app.finance.cashflow.writes.order_details import update_detail
     return update_detail(db, order_id, cashflow_id, payload, _actor(user), user)

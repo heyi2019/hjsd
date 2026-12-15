@@ -85,7 +85,7 @@ export function TrainingEditor(props: Props) {
       onChange={(value: TrainingFeedback) => { changed(); setFeedback(value); if (value === "adopt") setCorrection(""); }}
       options={Object.entries(feedbackNames).map(([value, label]) => ({ value, label }))} /></TrainingField>}
     <Typography.Text type="secondary">保存后，训练输入、原始结果和纠正结果可用于同类任务，并可能发送给所选模型。请移除手机号、微信号、客户身份和密码。通用样本适用于所有游戏。</Typography.Text>
-    {feature === "finder" && <Typography.Text type="secondary">仅在找号原话完全一致时参考。原话中没有完整游戏名时，请选通用或补全游戏名。</Typography.Text>}
+    {feature === "finder" && <Typography.Text type="secondary">请尽量写全游戏名。原话一致时，AI 可参考完整答案。同一游戏的相似话术只帮助理解说法，预算、平台和排除条件以本次要求为准。</Typography.Text>}
     <TrainingField mobile={mobile} label="适用游戏"><Select aria-label="样本适用游戏" placeholder="请选择适用游戏或通用" value={game}
       loading={games.loading} disabled={action.pending} onChange={(id: number) => { changed(); setSelected(id); }}
       options={[{ value: 0, label: "通用" }, ...games.data.filter(g => g.is_active || g.id === game)

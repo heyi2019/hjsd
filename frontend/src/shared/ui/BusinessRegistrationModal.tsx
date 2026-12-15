@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { BusinessActionModal, type BusinessActionModalProps } from "./BusinessActionModal";
 import { BusinessRegistrationForm, type BusinessRegistrationFormProps } from "./BusinessRegistrationForm";
 
@@ -21,7 +22,20 @@ export function BusinessRegistrationModal<Values = Record<string, unknown>>({
   children,
   ...modalProps
 }: BusinessRegistrationModalProps<Values>) {
-  const form = <BusinessRegistrationForm {...formProps}>{children}</BusinessRegistrationForm>;
+  const mobile = useH5Viewport();
+  // 默认只判断输入框是否可见，短窗下方的校验文案仍可能被页脚挡住。
+  const form = (
+    <BusinessRegistrationForm
+      scrollToFirstError={mobile ? true : {
+        block: "center",
+        scrollMode: "always",
+        boundary: (parent) => !parent.classList.contains("ant-modal-content"),
+      }}
+      {...formProps}
+    >
+      {children}
+    </BusinessRegistrationForm>
+  );
   return (
     <BusinessActionModal {...modalProps}>
       {renderContent ? renderContent(form) : form}

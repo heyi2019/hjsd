@@ -270,8 +270,8 @@ def test_concurrent_actions_cannot_change_reversed_flow(v1_engine, concurrency_s
 
 
 def test_pool_disable_and_order_cashflow_edit_do_not_deadlock(v1_engine, concurrency_schema_template):
-    from app.business.shared.order_detail.editing.editor import edit_execution_detail
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.business.orders.editing.editor import edit_execution_detail
+    from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.core.security import CurrentUser
     from app.settings.field_definitions.pools import set_pool_status
 

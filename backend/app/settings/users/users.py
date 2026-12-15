@@ -14,17 +14,15 @@ from app.core.tokens import hash_password
 from app.domain.enums import AuditAction, OrderStatus
 from app.domain.trade_models.order import Order
 from app.domain.users import CustomRole, User
+from app.settings.auth.account_output import user_snapshot
+from app.settings.auth.account_validation import claim_username, required_password, required_text
 from app.settings.users._validation import (
     _USER_MUTABLE_FIELDS,
-    _claim_username,
     _check_phone_unique,
     _check_pool_ids,
     _check_team_ids,
     _optional_phone,
     _required_bool,
-    _required_password,
-    _required_text,
-    _user_snapshot,
     _validate_handover_target,
     _validate_id_list,
 )
@@ -58,12 +56,12 @@ def create_user(
         raise Validation("无效角色")
     if not isinstance(owner_scope, str) or owner_scope not in OWNER_SCOPES:
         raise Validation("无效数据范围")
-    normalized_username = _required_text(username, message="用户名不能为空")
-    normalized_display_name = _required_text(display_name, message="显示名称不能为空")
-    password = _required_password(password)
+    normalized_username = required_text(username, message="用户名不能为空")
+    normalized_display_name = required_text(display_name, message="显示名称不能为空")
+    password = required_password(password)
     pool_ids = _validate_id_list(pool_ids, label="资金账户") or []
     team_ids = _validate_id_list(team_ids, label="团队") or []
-    _claim_username(session, normalized_username)
+    claim_username(session, normalized_username)
     phone = _optional_phone(phone)
     _check_phone_unique(session, phone)
     _check_pool_ids(session, pool_ids)
@@ -89,7 +87,7 @@ def create_user(
         entity_type="user",
         entity_id=user.id,
         actor=actor,
-        after=_user_snapshot(user),
+        after=user_snapshot(user),
     )
     return user
 
@@ -127,7 +125,7 @@ def update_user(
         raise Validation("无效数据范围")
     normalized_changes = dict(changes)
     if "display_name" in normalized_changes:
-        normalized_changes["display_name"] = _required_text(
+        normalized_changes["display_name"] = required_text(
             normalized_changes["display_name"], message="显示名称不能为空"
         )
     if "is_active" in normalized_changes:
@@ -142,7 +140,7 @@ def update_user(
     if "handover_user_id" in normalized_changes and normalized_changes["handover_user_id"] is not None:
         _validate_handover_target(session, user.id, normalized_changes["handover_user_id"])
     if "handover_note" in normalized_changes and normalized_changes["handover_note"] is not None:
-        normalized_changes["handover_note"] = _required_text(
+        normalized_changes["handover_note"] = required_text(
             normalized_changes["handover_note"], message="交接说明不能为空"
         )
     deactivating = normalized_changes.get("is_active") is False and user.is_active
@@ -164,7 +162,7 @@ def update_user(
                 "停用前必须转交或明确保留进行中订单",
                 details={"active_order_count": len(active_orders)},
             )
-    before = _user_snapshot(user)
+    before = user_snapshot(user)
     handover_target = normalized_changes.get("handover_user_id")
     if deactivating and handover_target is not None:
         for order in active_orders:
@@ -195,7 +193,7 @@ def update_user(
         entity_id=user.id,
         actor=actor,
         before=before,
-        after=_user_snapshot(user),
+        after=user_snapshot(user),
     )
     if deactivating:
         record_audit(
@@ -205,6 +203,6 @@ def update_user(
             entity_id=user.id,
             actor=actor,
             before=before,
-            after=_user_snapshot(user),
+            after=user_snapshot(user),
         )
     return user

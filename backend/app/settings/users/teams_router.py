@@ -7,7 +7,7 @@ from app.core.security import CurrentUser
 from app.domain.users import Team
 from app.settings.auth.session import get_current_user
 from app.settings.users import teams as team_writes
-from app.settings.users.presentation import _admin
+from app.settings.users._validation import _admin
 from app.settings.users.schemas import TeamCreate, TeamOut, TeamUpdate
 
 router = APIRouter(prefix="/teams", tags=["teams"])

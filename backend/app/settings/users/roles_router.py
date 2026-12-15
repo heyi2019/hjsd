@@ -12,9 +12,9 @@ from app.core.schemas import RequestModel
 from app.core.security import ALL_PERMISSIONS, PERM_USER_MANAGE, ROLE_ADMIN, ROLE_PERMISSIONS, SYSTEM_ROLE_LABELS, CurrentUser, configured_role_name
 from app.domain.users import CustomRole, User
 from app.domain.enums import AuditAction
+from app.settings.auth.schemas import OkOut
 from app.settings.auth.session import get_current_user
-from app.settings.users.presentation import _admin
-from app.settings.users.schemas import OkOut
+from app.settings.users._validation import _admin
 from app.shared.audit import record_audit
 
 router = APIRouter(prefix="/roles", tags=["roles"])

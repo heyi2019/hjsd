@@ -13,7 +13,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 from app.business.orders.event_processing.event_schema import EventCreate
 from app.business.orders.event_processing.events import post_event as orders_post_event
-from app.business.shared.operations.consignment import post_consignment_operation
+from app.business.orders.event_processing.consignment import post_consignment_operation
 
 
 def register_order_event(db: Session, order: Order, payload: EventCreate, user: CurrentUser) -> tuple[OrderEvent, Cashflow | None]:

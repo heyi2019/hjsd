@@ -28,7 +28,7 @@ from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.pending import should_defer_payment, create_pending_payment, link_pending_payment, cancel_pending_payment, should_defer_settlement, create_pending_settlement
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
 from app.business.installments.repayments.pending_cancellation import needs_pending_cancellation, create_pending_cancellation, get_pending_cancellation
-from app.business.installments import settlement as inst_settlement
+from app.business.installments.repayments import settlement as inst_settlement
 from app.core.actor import actor_name as _actor
 from app.domain.enums import AuditAction, CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow

@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.business.orders.actions.stock_sale_schema import StockSaleIn
 from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
-from app.business.shared.operations.consignment import register_consignment
+from app.business.orders.event_processing.consignment import register_consignment
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.orders.routers.inventory_offsale_router import inventory_offsale
@@ -220,8 +220,8 @@ def test_ten_plain_cancellations_only_one_succeeds(v1_engine):
 
 
 def test_ten_concurrent_order_note_edits_preserve_first_save(v1_engine):
-    from app.business.shared.order_detail.editing.editor import edit_execution_detail
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.business.orders.editing.editor import edit_execution_detail
+    from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.domain.trade_models.order import Order
     name = f"heijin_edit_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -396,8 +396,8 @@ def test_sale_and_cancel_compete_on_same_order(v1_engine):
 
 @pytest.mark.parametrize("kind", ["event", "cashflow"])
 def test_ten_users_edit_same_record_without_overwrite(v1_engine, kind):
-    from app.business.shared.order_detail.editing.editor import edit_execution_detail
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.business.orders.editing.editor import edit_execution_detail
+    from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.domain.trade_models.cashflow import Cashflow
     name = f"heijin_edit_race_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")

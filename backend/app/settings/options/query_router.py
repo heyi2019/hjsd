@@ -6,11 +6,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import CurrentUser
-from app.domain.options import OptionSet
+from app.domain.options import BUSINESS_DICTIONARY_TEXT, OptionSet
 from app.settings.auth.session import get_current_user
 from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
 from app.settings.options import schemas
-from app.settings.options.business_dictionary import BUSINESS_DICTIONARY_TEXT
 from app.settings.options.internal_codes import PRIVATE_CODES
 from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_STATUS_CODE
 from app.settings.options.output import option_set_output

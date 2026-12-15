@@ -6,10 +6,13 @@ from app.core.database import get_db
 from app.core.errors import PermissionDenied
 from app.core.security import PERM_ORDER_CREATE, PERM_REPORT_READ, CurrentUser
 from app.domain.users import User
+from app.settings.auth import credentials
+from app.settings.auth.account_output import public_user
+from app.settings.auth.schemas import OkOut, PublicUserOut
 from app.settings.auth.session import get_current_user
-from app.settings.users import credentials, users as user_writes
-from app.settings.users.presentation import _admin, _public
-from app.settings.users.schemas import OkOut, PasswordResetRequest, PublicUserOut, UserCreate, UserUpdate
+from app.settings.users import users as user_writes
+from app.settings.users._validation import _admin
+from app.settings.users.schemas import PasswordResetRequest, UserCreate, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -17,7 +20,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 @router.get("", response_model=list[PublicUserOut])
 def list_users(actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> list[PublicUserOut]:
     _admin(actor)
-    return [_public(item) for item in db.scalars(select(User).order_by(User.id)).all()]
+    return [public_user(item) for item in db.scalars(select(User).order_by(User.id)).all()]
 
 
 @router.get("/options", response_model=list[PublicUserOut])
@@ -25,7 +28,7 @@ def list_employee_options(actor: CurrentUser = Depends(get_current_user), db: Se
     """建单交付操作人选择器：允许可建单员工读取在职员工花名册。"""
     if not actor.has(PERM_ORDER_CREATE) and not actor.has(PERM_REPORT_READ):
         raise PermissionDenied("无权选择交付操作人")
-    return [_public(item) for item in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all()]
+    return [public_user(item) for item in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all()]
 
 
 @router.post("", response_model=PublicUserOut, status_code=201)
@@ -44,7 +47,7 @@ def create_user(payload: UserCreate, actor: CurrentUser = Depends(get_current_us
         note=payload.note,
         actor=actor.username,
     )
-    return _public(item)
+    return public_user(item)
 
 
 @router.patch("/{user_id}", response_model=PublicUserOut)
@@ -56,7 +59,7 @@ def update_user(user_id: int, payload: UserUpdate, actor: CurrentUser = Depends(
         changes=payload.model_dump(exclude_unset=True),
         actor=actor.username,
     )
-    return _public(item)
+    return public_user(item)
 
 
 @router.post("/{user_id}/reset-password", response_model=OkOut)

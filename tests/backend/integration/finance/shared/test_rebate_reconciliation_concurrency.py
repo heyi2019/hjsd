@@ -62,8 +62,8 @@ pytestmark = pytest.mark.db
 @pytest.mark.parametrize("edit_kind", ["order", "rebate"])
 def test_reconciliation_and_amount_edit_serialize(v1_engine, concurrency_schema_template, first_action, edit_kind):
     from app.business.orders.event_processing.events import post_event
-    from app.business.shared.order_detail.editing.editor import edit_execution_detail
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.business.orders.editing.editor import edit_execution_detail
+    from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.core.security import CurrentUser
     from app.finance.reconciliation.create import _system_balance_as_of
 

@@ -16,23 +16,20 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.users import User
-from app.workbench.notifications import service as notification_service
+from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFIT_PENDING, notify_profit_recipients
+from app.shared.notification_writes import create_notifications
+from app.workbench.notifications.service import mark_read_batch
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.profit_allocation import write as policy_allocations
 
 
-def _make_unread(seeded_db, **kwargs):
-    return notification_service.create_notification(
-        seeded_db,
-        recipient_user_id=kwargs.get("recipient_user_id", 2),
-        notification_type=kwargs.get("notification_type", "SYSTEM"),
-        title=kwargs.get("title", "测试通知"),
-        message=kwargs.get("message", "内容"),
-        entity_type=kwargs.get("entity_type", "rebate"),
-        entity_id=kwargs.get("entity_id", "RB-1"),
-        actor="pytest",
-    )
+def _make_unread(seeded_db, *, recipient_user_id=2, notification_type="SYSTEM", title="测试通知",
+                 message="内容", entity_type="rebate", entity_id="RB-1"):
+    return create_notifications(
+        seeded_db, notification_type=notification_type, title=title, entity_type=entity_type,
+        deliveries=[(recipient_user_id, entity_id, message)], actor="pytest",
+    )[0]
 
 
 # 售出与分润通知业务闭环
@@ -109,21 +106,21 @@ def test_sell_completed_notifies_seller_to_allocate(seeded_db):
     _buy(seeded_db, order)
     _sell(seeded_db, order, operator_ids=[seller_id])
 
-    rows = _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)
+    rows = _notifs(seeded_db, seller_id, PROFIT_PENDING)
     assert len(rows) == 1
     assert "分润" in rows[0].title
     assert rows[0].message == f"你经手的 {order.order_no} 已售出，分润待配置。"
     assert rows[0].entity_type == "order"
     assert rows[0].entity_id == order.order_no
-    assert not _notifs(seeded_db, seller_id, notification_service.PROFIT_ALLOCATED)
+    assert not _notifs(seeded_db, seller_id, PROFIT_ALLOCATED)
     sell_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
     post_event(seeded_db, order.id, event_type="CANCEL", amount="800", occurred_on=TODAY2,
                actor="pytest", offset_event_id=sell_event.id, reason="取消售出")
     assert rows[0].read_at is None
     other_id = _uid(seeded_db, "seeduser2")
     _sell(seeded_db, order, operator_ids=[other_id])
-    assert len([row for row in _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING) if row.read_at is None]) == 1
-    assert len([row for row in _notifs(seeded_db, other_id, notification_service.PROFIT_PENDING) if row.read_at is None]) == 1
+    assert len([row for row in _notifs(seeded_db, seller_id, PROFIT_PENDING) if row.read_at is None]) == 1
+    assert len([row for row in _notifs(seeded_db, other_id, PROFIT_PENDING) if row.read_at is None]) == 1
 
 def test_each_sale_notifies_seller_after_previous_notice_is_read(seeded_db):
     """取消售出后再次售出，保留原已读通知并生成新的提醒。"""
@@ -138,15 +135,15 @@ def test_each_sale_notifies_seller_after_previous_notice_is_read(seeded_db):
             OrderEvent.event_type == "SELL",
         )
     )
-    assert len(_notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)) == 1
-    notification = _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)[0]
-    notification_service.mark_read_batch(seeded_db, [notification.id], recipient_user_id=seller_id, actor="pytest")
+    assert len(_notifs(seeded_db, seller_id, PROFIT_PENDING)) == 1
+    notification = _notifs(seeded_db, seller_id, PROFIT_PENDING)[0]
+    mark_read_batch(seeded_db, [notification.id], recipient_user_id=seller_id, actor="pytest")
     assert notification.read_at is not None
 
     post_event(seeded_db, order.id, event_type="CANCEL", amount="800", occurred_on=TODAY2,
                actor="pytest", offset_event_id=sell_event.id, reason="取消售出")
     _sell(seeded_db, order, operator_ids=[seller_id])
-    rows = _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)
+    rows = _notifs(seeded_db, seller_id, PROFIT_PENDING)
     assert len(rows) == 2
     assert notification.read_at is not None
     assert sum(row.read_at is None for row in rows) == 1
@@ -218,7 +215,7 @@ def test_sell_without_operator_ids_falls_back_to_actor(seeded_db):
     order = _order(seeded_db, "s3")
     _buy(seeded_db, order)
     _sell(seeded_db, order, operator_ids=None, actor="seeduser3")
-    assert len(_notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)) == 1
+    assert len(_notifs(seeded_db, seller_id, PROFIT_PENDING)) == 1
 
 def test_set_allocations_after_completion_notifies_recipients(seeded_db):
     """先卖后分润：SELL 提醒售出人，保存分润后通知利润接收人。"""
@@ -230,7 +227,7 @@ def test_set_allocations_after_completion_notifies_recipients(seeded_db):
 
     with pytest.raises(Validation):
         _set_person_allocations(seeded_db, order, [])
-    assert _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)[0].read_at is None
+    assert _notifs(seeded_db, seller_id, PROFIT_PENDING)[0].read_at is None
 
     _set_person_allocations(
         seeded_db,
@@ -238,12 +235,12 @@ def test_set_allocations_after_completion_notifies_recipients(seeded_db):
         [{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "60"}],
     )
 
-    allocated = _notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)
+    allocated = _notifs(seeded_db, recipient_id, PROFIT_ALLOCATED)
     assert len(allocated) == 1
     assert allocated[0].message == f"{order.order_no} 分润已配置，查看你的分润明细。"
-    assert len(_notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)) == 1
-    assert _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)[0].read_at is None
-    assert _notifs(seeded_db, recipient_id, notification_service.PROFIT_PENDING)[0].read_at is None
+    assert len(_notifs(seeded_db, seller_id, PROFIT_PENDING)) == 1
+    assert _notifs(seeded_db, seller_id, PROFIT_PENDING)[0].read_at is None
+    assert _notifs(seeded_db, recipient_id, PROFIT_PENDING)[0].read_at is None
 
 def test_set_allocations_repeat_is_idempotent(seeded_db):
     """重复保存同一分润，接收人只收到一次「已确认」。"""
@@ -254,14 +251,14 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     items = [{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "60"}]
     _set_person_allocations(seeded_db, order, items)
     _set_person_allocations(seeded_db, order, items)
-    assert len(_notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)) == 1
-    notification = _notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)[0]
-    notification_service.mark_read_batch(seeded_db, [notification.id], recipient_user_id=recipient_id, actor="pytest")
+    assert len(_notifs(seeded_db, recipient_id, PROFIT_ALLOCATED)) == 1
+    notification = _notifs(seeded_db, recipient_id, PROFIT_ALLOCATED)[0]
+    mark_read_batch(seeded_db, [notification.id], recipient_user_id=recipient_id, actor="pytest")
     changed = [{"user_id": recipient_id, "role": "OWNER", "allocation_rate": "50"},
                {"user_id": _uid(seeded_db, "seeduser4"), "role": "OWNER", "allocation_rate": "10"},
                {"user_id": None, "role": "OWNER", "allocation_rate": "40"}]
     _set_person_allocations(seeded_db, order, changed)
-    rows = _notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)
+    rows = _notifs(seeded_db, recipient_id, PROFIT_ALLOCATED)
     assert len(rows) == 2
     assert sum(row.read_at is None for row in rows) == 1
     assert next(row for row in rows if row.read_at is None).message == f"{order.order_no} 分润已修改，查看最新分润明细。"
@@ -277,7 +274,7 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     finally:
         event.remove(connection, "before_cursor_execute", capture)
     assert not checks
-    assert len(_notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)) == 2
+    assert len(_notifs(seeded_db, recipient_id, PROFIT_ALLOCATED)) == 2
 
     sell_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
     post_event(seeded_db, order.id, event_type="CANCEL", amount="800", occurred_on=TODAY2,
@@ -285,14 +282,14 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     post_event(seeded_db, order.id, event_type="SELL", amount="1100", occurred_on=TODAY2,
                actor="seeduser1", operator_user_ids=[_uid(seeded_db, "seeduser1")])
     _set_person_allocations(seeded_db, order, changed)
-    rows = _notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)
+    rows = _notifs(seeded_db, recipient_id, PROFIT_ALLOCATED)
     assert len(rows) == 3
     assert sum(row.read_at is None for row in rows) == 2
 
     replacement_id = _uid(seeded_db, "seeduser3")
     _set_person_allocations(seeded_db, order, [{"user_id": replacement_id, "role": "OWNER", "allocation_rate": "60"}])
-    assert sum(row.read_at is None for row in _notifs(seeded_db, recipient_id, notification_service.PROFIT_ALLOCATED)) == 2
-    assert len([row for row in _notifs(seeded_db, replacement_id, notification_service.PROFIT_ALLOCATED) if row.read_at is None]) == 1
+    assert sum(row.read_at is None for row in _notifs(seeded_db, recipient_id, PROFIT_ALLOCATED)) == 2
+    assert len([row for row in _notifs(seeded_db, replacement_id, PROFIT_ALLOCATED) if row.read_at is None]) == 1
     removed = _notifs(seeded_db, recipient_id, "PROFIT_REMOVED")
     assert len(removed) == 1 and removed[0].read_at is None
     assert removed[0].message == f"{order.order_no} 分润已修改，你在此单的分润份额已取消。"
@@ -309,11 +306,10 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     _sell(seeded_db, zero_order, sold_on=date(2027, 1, 1))
     _set_person_allocations(seeded_db, zero_order, [{"user_id": replacement_id, "role": "OWNER", "allocation_rate": "0"},
                                                     {"user_id": None, "role": "OWNER", "allocation_rate": "100"}])
-    assert sum(row.read_at is None for row in _notifs(seeded_db, replacement_id, notification_service.PROFIT_ALLOCATED)) == 1
+    assert sum(row.read_at is None for row in _notifs(seeded_db, replacement_id, PROFIT_ALLOCATED)) == 1
 
 def test_profit_revision_allocates_notification_numbers_in_one_update(seeded_db):
     from sqlalchemy import event
-    from app.workbench.notifications.triggers import notify_profit_recipients
 
     recipients = [_uid(seeded_db, "seeduser2"), _uid(seeded_db, "seeduser3")]
     order = _order(seeded_db, "batch-numbers")
@@ -335,7 +331,7 @@ def test_profit_revision_allocates_notification_numbers_in_one_update(seeded_db)
         event.remove(connection, "before_cursor_execute", capture)
     assert len(updates) == 1
     for recipient in recipients:
-        rows = _notifs(seeded_db, recipient, notification_service.PROFIT_ALLOCATED)
+        rows = _notifs(seeded_db, recipient, PROFIT_ALLOCATED)
         assert len(rows) == 2
         assert all(row.created_by == "pytest" for row in rows)
 
@@ -358,18 +354,18 @@ def test_company_allocation_is_not_notified(seeded_db):
     allocated = list(
         seeded_db.scalars(
             select(Notification).where(
-                Notification.notification_type == notification_service.PROFIT_ALLOCATED
+                Notification.notification_type == PROFIT_ALLOCATED
             )
         ).all()
     )
     assert len(allocated) == 1
     assert allocated[0].recipient_user_id == recipient_id
-    assert not _notifs(seeded_db, zero_share_id, notification_service.PROFIT_ALLOCATED)
+    assert not _notifs(seeded_db, zero_share_id, PROFIT_ALLOCATED)
     loss_order = _order(seeded_db, "p3loss")
     post_event(seeded_db, loss_order.id, event_type="BUY", amount="1000", occurred_on=TODAY, actor="pytest")
     _sell(seeded_db, loss_order, operator_ids=[_uid(seeded_db, "seeduser1")])
     _set_person_allocations(seeded_db, loss_order, [{"user_id": zero_share_id, "role": "OWNER", "allocation_amount": "-100"}])
-    assert len(_notifs(seeded_db, zero_share_id, notification_service.PROFIT_ALLOCATED)) == 1
+    assert len(_notifs(seeded_db, zero_share_id, PROFIT_ALLOCATED)) == 1
 
 def test_sell_api_creates_notification_visible_in_seller_inbox(seeded_client, seeded_db):
     """端到端：SELL 端点登记后，售出人工作台未读通知能查到「分润」提醒。"""
@@ -404,7 +400,7 @@ def test_sell_api_creates_notification_visible_in_seller_inbox(seeded_client, se
         "分润" in (item.get("title", "") + item.get("message", ""))
         for item in body["items"]
     )
-    pending = _notifs(seeded_db, seller_id, notification_service.PROFIT_PENDING)[0]
+    pending = _notifs(seeded_db, seller_id, PROFIT_PENDING)[0]
     pending.message = f"订单 {order.order_no} 已售出完成，请前往配置分润。"
     _make_unread(seeded_db, recipient_user_id=seller_id, notification_type="PROFIT_ALLOCATED",
                  entity_type="order", entity_id=order.order_no,
@@ -601,7 +597,7 @@ def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_c
     order = _order(seeded_db, "pin")
     _buy(seeded_db, order)
     _sell(seeded_db, order, operator_ids=[1])
-    pending, = _notifs(seeded_db, 1, notification_service.PROFIT_PENDING)
+    pending, = _notifs(seeded_db, 1, PROFIT_PENDING)
     other = _make_unread(seeded_db, recipient_user_id=1)
 
     def latest(**params):
@@ -613,7 +609,7 @@ def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_c
     assert first["items"][0]["id"] == pending.id
     assert first["items"][0]["is_pinned"]
     assert latest(cursor=first["next_cursor"])["items"][0]["id"] == other.id
-    notification_service.mark_read_batch(seeded_db, [pending.id], recipient_user_id=1, actor="pytest")
+    mark_read_batch(seeded_db, [pending.id], recipient_user_id=1, actor="pytest")
     assert latest()["items"][0]["id"] == pending.id
     _set_person_allocations(seeded_db, order, [{"user_id": _uid(seeded_db, "seeduser2"), "role": "OWNER", "allocation_rate": "60"}])
     assert [item["id"] for item in latest(limit=10)["items"]] == [other.id]
@@ -625,7 +621,7 @@ def test_profit_start_date_filters_existing_reminders_and_restores_them_when_cle
     order = _order(seeded_db, "start-date")
     _buy(seeded_db, order)
     _sell(seeded_db, order, operator_ids=[1])
-    pending, = _notifs(seeded_db, 1, notification_service.PROFIT_PENDING)
+    pending, = _notifs(seeded_db, 1, PROFIT_PENDING)
     setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "BUSINESS_OVERVIEW_REMINDERS"))
     if not setting:
         setting = OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="业务提醒", group="SYSTEM", editable=True, options=[], created_by="pytest", updated_by="pytest")

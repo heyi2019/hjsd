@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.security import PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ
 from app.customers.profiles.customer_ops.writes import create_customer
-from app.customers.wechat.contact_identity import is_contact_uid
+from app.customers.wechat_contact_identity import is_contact_uid
 from app.customers.wechat.customer_search import customer_options, linked_private_customer_ids
 from app.customers.wechat.service import link_customers
 from app.domain.enums import AuditAction, CustomerStatus

@@ -75,7 +75,7 @@ def test_remaining_never_negative():
     """
     from datetime import datetime
 
-    from app.finance.deposit_schemas import DepositOut
+    from app.finance.deposits.deposit_schemas import DepositOut
 
     row = DepositOut(
         id=1,

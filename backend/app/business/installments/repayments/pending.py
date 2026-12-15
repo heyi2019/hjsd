@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.business.installments._shared import get_installment
 from app.business.installments.repayments.pay import _pick_schedule, pay
+from app.business.installments.repayments.settlement import settle_early
 from app.business.installments.operation_schema import EarlySettlementIn, PaymentIn
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.input_validation import positive_amount
@@ -112,7 +113,6 @@ def link_pending_payment(session: Session, installment_id: int, pending_id: int,
         return installment, schedule
     merged_extra = {**(pending.form_extra or {}), **(form_extra or {})}
     if pending.scope == "INSTSETTLE":
-        from app.business.installments.settlement import settle_early
         installment = settle_early(session, installment_id, paid_on=pending.paid_on, actor=actor, pool_id=pool_id,
             note=pending.note, form_extra=merged_extra, operator_user_ids=pending.operator_user_ids, user=user, pending_payment_id=pending.id)
     else:

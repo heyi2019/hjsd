@@ -17,6 +17,15 @@
   margin: 0;
 }
 
+.h5-action-card .order-profile-description-editor .ant-upload-wrapper .ant-upload-list.ant-upload-list-picture-card:not(:has(.ant-upload-list-item-container)) > .ant-upload-select {
+  grid-column: 1 / -1;
+  aspect-ratio: auto;
+  min-height: 104px;
+  color: var(--color-primary-text);
+  border-color: var(--color-primary);
+  background: var(--h5-accent-soft);
+}
+
 .h5-action-card .order-profile-description-editor .ant-upload-wrapper .ant-upload-list.ant-upload-list-picture-card:has(.ant-upload-list-item-container:nth-of-type(9)) > .ant-upload-select {
   display: none;
 }

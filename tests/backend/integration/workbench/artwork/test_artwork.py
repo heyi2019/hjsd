@@ -108,11 +108,11 @@ def test_generation_review_versions_and_learning(client, db, picture, headers, m
     assert client.put(path, headers=headers, json=dict(choice, artwork="unknown")).status_code == 422
     assert client.put(path, headers=headers, json=choice).status_code == 200
     assert client.put(path, headers=headers, json=choice).status_code == 409
-    from app.workbench.ai_finder import service as finder
+    from app.workbench.ai_finder import model_client
     from unittest.mock import patch
-    with patch.object(finder._LLM_OPENER, "open") as opened:
+    with patch.object(model_client._LLM_OPENER, "open") as opened:
         opened.return_value.__enter__.return_value.read.return_value = b'{"choices":[{"message":{"content":"{}"}}]}'
-        assert finder._call_llm_json(db, "JSON", "test") == {}
+        assert model_client.call_json(db, "JSON", "test") == {}
         request = opened.call_args.args[0]
         assert request.full_url == config["endpoint"] + "/chat/completions"
         assert b'max_completion_tokens' in request.data

@@ -14,7 +14,7 @@ from logging.config import fileConfig
 from pathlib import Path
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool, text
+from sqlalchemy import engine_from_config, inspect, pool, text
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -50,6 +50,28 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _check_unreleased_0017(connection) -> None:
+    """开发库可能已标记同号旧版本，避免 upgrade head 跳过缺失的校准快照。"""
+    migration = context.get_context()
+    if migration.opts.get("destination_rev") not in ("head", "heads", "0017"):
+        return
+    if migration.get_current_heads() != ("0017",):
+        return
+    schema = inspect(connection)
+    columns = {column["name"] for column in schema.get_columns("reconciliations")}
+    if (not {"adjust_balance", "calibration_flow_ids"} <= columns
+            or not schema.has_table("calibration_corrections")
+            or connection.scalar(text("""
+                SELECT EXISTS (SELECT 1 FROM reconciliations
+                               WHERE adjust_balance AND status = 'RESOLVED'
+                                 AND calibration_flow_ids IS NULL AND reconciled_on = created_at::date)
+            """))):
+        raise RuntimeError(
+            "旧版 0017 的 calibration_flow_ids 或校准更正结构不完整。"
+            "请先备份并核实开发库，按数据字典 §8 第 9 条重放 0017，禁止直接 stamp。"
+        )
+
+
 def run_migrations_online() -> None:
     """连接数据库执行迁移。"""
     connectable = engine_from_config(
@@ -82,6 +104,7 @@ def run_migrations_online() -> None:
             transactional_ddl=True,  # 由 Alembic 统一 COMMIT，避免 DDL/版本戳在连接关闭时静默回滚
         )
         with context.begin_transaction():
+            _check_unreleased_0017(connection)
             context.run_migrations()
 
 

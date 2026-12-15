@@ -43,6 +43,7 @@ REGISTRY: dict[str, str] = {
     "installment_overdue": "分期逾期判断和展示状态，business、customers、workbench 共用",
     "idempotency": "写入幂等提交键，business 与 finance 共用",
     "installment_amounts": "分期应收款口径，business/customers 共用",
+    "notification_writes": "business 分润通知和 workbench 库存、分期、押金提醒共用的批量编号与写入",
     "numbering": "通用编号序列发放，business/customers/finance/settings/workbench 共用",
     "operation_operators": "操作人归并，business/customers/finance 共用",
     "operator_display": "批量读取并展示操作人姓名，订单明细与资金流水、返点共用",

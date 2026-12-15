@@ -1,6 +1,7 @@
 /** 错误条：按错误码给可执行的下一步，而不只是复述报错。 */
 import { Alert, Button } from "antd";
 import type { NormalizedError } from "../api/client";
+import { useModalErrorScroll } from "../hooks/useModalErrorScroll";
 
 const HINTS: Record<string, string> = {
   AUTH_REQUIRED: "请先登录或选择开发用户。",
@@ -21,6 +22,7 @@ export function ErrorBanner(props: {
   onRetry?: () => void;
   retrying?: boolean;
 }) {
+  const ref = useModalErrorScroll(props.error);
   const message = props.error?.message;
   const code = props.error?.code;
   if (!message) return null;
@@ -37,6 +39,7 @@ export function ErrorBanner(props: {
   const canRetry = Boolean(props.onRetry) && !["AUTH_REQUIRED", "TOKEN_EXPIRED", "PERMISSION_DENIED"].includes(code ?? "");
   return (
     <Alert
+      ref={ref}
       className="ui-error-banner"
       type="error"
       showIcon

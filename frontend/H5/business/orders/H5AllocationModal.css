@@ -1,3 +1,23 @@
+.h5-action-card.allocation-modal .ant-alert:has(.allocation-profit-summary) {
+  margin-block-start: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  & .ant-alert-icon {
+    margin: var(--space-2) var(--space-2) 0 0;
+    font-size: var(--fs-headline);
+  }
+  & .ant-alert-message { margin-bottom: var(--space-1); }
+  & .ant-alert-description { font: var(--font-caption); }
+  & .allocation-profit-summary {
+    font: var(--font-body-s);
+    gap: var(--space-1);
+  }
+  & .allocation-profit-summary .ant-btn {
+    padding-inline: var(--space-2);
+    min-height: var(--ui-control-height);
+  }
+}
+
 .h5-action-card.allocation-modal .orders-allocation-row.is-action {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

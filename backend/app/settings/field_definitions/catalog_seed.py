@@ -9,10 +9,11 @@ import zlib
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domain.enums import AuditAction
+from app.domain.enums import AccountingAttribute, AuditAction
 from app.domain.form_scopes import RETIRED_FORM_SCOPES
 from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet
 from app.domain.trade_models.form_config import OrderFormField
+from app.settings.field_definitions.option_sequences import RETIRED_SEQUENCE_KEYS, sync_editable_option_sequences
 from app.settings.field_definitions.value_labels import CASHFLOW_VALUE_LABELS, NESTED_VALUE_LABELS, PARTY_STATUS_LABELS
 from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_STATUS_CODE
 
@@ -289,8 +290,6 @@ def builtin_option_set_policy() -> tuple[frozenset[str], frozenset[str]]:
 
 def accounting_attribute_options() -> list[dict[str, str]]:
     """核算属性展示与导出复用前端统一文案对应表；取值由领域枚举约束。"""
-    from app.domain.enums import AccountingAttribute
-
     labels = CASHFLOW_VALUE_LABELS["accounting_attribute"]
     return [{"value": code, "label": label} for code, label in labels.items() if code in AccountingAttribute.values()]
 
@@ -313,7 +312,6 @@ def _normalized_option_set(values: dict) -> dict:
             for item in (values.get("options") or [])
         ]}
     if values.get("code") == "SEQUENCE_KEY":
-        from app.settings.field_definitions.sequences import RETIRED_SEQUENCE_KEYS
         return {**values, "options": [item for item in (values.get("options") or []) if item.get("value") not in RETIRED_SEQUENCE_KEYS]}
     if values.get("code") == "FUND_FLOW_ACCOUNTING_ATTRIBUTE":
         return {**values, "editable": False, "options": accounting_attribute_options()}
@@ -370,8 +368,9 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
         item = OptionSet(**values)
         session.add(item)
         existing_options[item.code] = item
-    from app.settings.field_definitions.sequences import initialize_editable_option_sequences
-    initialize_editable_option_sequences(session)
+    session.flush()
+    _, fixed = builtin_option_set_policy()
+    sync_editable_option_sequences(session, existing_options, fixed=fixed)
     for values in data["order_form_fields"]:
         # 已下线配置不再由新库种子创建。
         if values["order_type_code"] in RETIRED_FORM_SCOPES:

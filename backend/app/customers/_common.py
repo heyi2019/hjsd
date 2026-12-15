@@ -1,4 +1,4 @@
-"""customer_center 领域共用的字段规则和客户输出转换。"""
+"""客户中心共用的字段规则和客户输出转换。"""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -9,10 +9,7 @@ from sqlalchemy import Select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
-from app.domain.parties import (
-    Counterparty,
-    Customer,
-)
+from app.domain.parties import Customer
 from app.domain.users import User
 
 CONTACT_FIELDS: tuple[str, ...] = ("contact_name", "phone", "wechat", "qq", "note")
@@ -25,9 +22,6 @@ def apply_created_range(stmt: Select[Any], column: Any, created_from: date | Non
     if created_to is not None and created_to < date.max:
         stmt = stmt.where(column < datetime.combine(created_to + timedelta(days=1), time.min))
     return stmt
-
-
-
 
 
 def _normalize_extra_values(
@@ -99,33 +93,3 @@ def to_customer_out(
         "last_interaction_at": (activity_summary or {}).get("last_interaction_at"),
     }
     return payload
-
-
-def to_counterparty_out(
-    counterparty: Counterparty,
-    *, creator_names: Mapping[str, str] | None = None,
-) -> dict[str, Any]:
-    """合作方输出：直接返回已建档的完整联系方式。"""
-    payload = {
-        "id": counterparty.id,
-        "counterparty_no": counterparty.counterparty_no,
-        "display_name": counterparty.display_name,
-        "type": counterparty.type,
-        "contact_name": counterparty.contact_name,
-        "phone": counterparty.phone,
-        "wechat": counterparty.wechat,
-        "qq": counterparty.qq,
-        "source": counterparty.source,
-        "status": counterparty.status,
-        "merged_into_id": counterparty.merged_into_id,
-        "note": counterparty.note,
-        "created_at": counterparty.created_at,
-        "created_by": counterparty.created_by,
-        "creator_display_name": (creator_names or {}).get(counterparty.created_by, counterparty.created_by),
-        "extra_values": dict(counterparty.form_extra or {}),
-    }
-    return payload
-
-
-
-

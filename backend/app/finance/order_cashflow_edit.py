@@ -1,4 +1,4 @@
-"""订单资金明细编辑与撤销。"""
+"""订单资金明细编辑。手工流水与返点共用锁定、版本核对和审计流程。"""
 from __future__ import annotations
 
 from decimal import Decimal

@@ -57,8 +57,8 @@ pytestmark = pytest.mark.db
 
 
 def test_rebate_service_and_order_date_edit_keep_latest_data(v1_engine, concurrency_schema_template):
-    from app.business.shared.order_detail.editing.editor import edit_execution_detail
-    from app.business.shared.order_detail.editing.schemas import ExecutionEditRequest
+    from app.business.orders.editing.editor import edit_execution_detail
+    from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.core.security import CurrentUser
 
     database = f"heijin_rebate_date_test_{uuid4().hex}"

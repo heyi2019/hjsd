@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import importlib
 
+from app.customers._common import to_customer_out
+from app.customers.counterparty.counterparty_output import to_counterparty_out
 from app.domain.parties import Counterparty, Customer
-from app.customers._common import to_counterparty_out, to_customer_out
 
 
 def test_customer_models_belong_to_each_business_area():

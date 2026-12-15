@@ -4,6 +4,12 @@ from sqlalchemy.orm import Session
 from app.shared.game_terms import catalog_terms
 
 PROMPT_LIMIT = 50
+GAME_ALIASES = {
+    "王者荣耀": ("王者荣耀", "王者"), "和平精英": ("和平精英",),
+    "火影忍者": ("火影忍者",), "金铲铲之战": ("金铲铲之战",),
+    "暗区突围": ("暗区突围",), "部落冲突": ("部落冲突",),
+    "第五人格": ("第五人格",), "光遇": ("光遇",),
+}
 
 
 def search_entries(db: Session) -> list[dict]:

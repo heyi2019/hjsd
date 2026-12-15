@@ -13,7 +13,7 @@ from app.domain.wechat import WechatConversation, WechatConversationCustomer
 from app.shared.order_filters import order_customer_ids
 from app.shared.user_identity import actor_names
 from app.customers._common import apply_created_range
-from app.customers.wechat.contact_identity import is_contact_uid
+from app.customers.wechat_contact_identity import is_contact_uid
 
 
 def get_customer_wechat_uids(

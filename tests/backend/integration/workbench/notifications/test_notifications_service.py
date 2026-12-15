@@ -19,6 +19,8 @@ from app.domain.notifications import Notification
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.users import User
+from app.business.profit_allocation.notifications import PROFIT_ALLOCATED
+from app.shared.notification_writes import create_notifications
 from app.workbench.notifications import query as notification_query
 from app.workbench.notifications import service as notification_service
 from app.business.orders.creation.create import create_order
@@ -27,17 +29,12 @@ from app.business.orders.event_processing.events import post_event
 pytestmark = pytest.mark.db
 
 
-def _make_unread(seeded_db, **kwargs):
-    return notification_service.create_notification(
-        seeded_db,
-        recipient_user_id=kwargs.get("recipient_user_id", 2),
-        notification_type=kwargs.get("notification_type", "SYSTEM"),
-        title=kwargs.get("title", "测试通知"),
-        message=kwargs.get("message", "内容"),
-        entity_type=kwargs.get("entity_type", "rebate"),
-        entity_id=kwargs.get("entity_id", "RB-1"),
-        actor="pytest",
-    )
+def _make_unread(seeded_db, *, recipient_user_id=2, notification_type="SYSTEM", title="测试通知",
+                 message="内容", entity_type="rebate", entity_id="RB-1"):
+    return create_notifications(
+        seeded_db, notification_type=notification_type, title=title, entity_type=entity_type,
+        deliveries=[(recipient_user_id, entity_id, message)], actor="pytest",
+    )[0]
 
 
 def test_inventory_reminder_uses_default_for_noncanonical_or_out_of_range_days(seeded_db):
@@ -61,28 +58,20 @@ def test_inventory_reminder_uses_default_for_noncanonical_or_out_of_range_days(s
 
 def test_create_notification_rejects_blank_title_or_message(seeded_db):
     with pytest.raises(Validation, match="通知标题和内容不能为空"):
-        notification_service.create_notification(
-            seeded_db, recipient_user_id=2, notification_type="X",
-            title="   ", message="m", entity_type="e", entity_id="1",
-        )
+        create_notifications(seeded_db, notification_type="X", title="   ", entity_type="e",
+                             deliveries=[(2, "1", "m")])
     with pytest.raises(Validation, match="通知标题和内容不能为空"):
-        notification_service.create_notification(
-            seeded_db, recipient_user_id=2, notification_type="X",
-            title="t", message="\n", entity_type="e", entity_id="1",
-        )
+        create_notifications(seeded_db, notification_type="X", title="t", entity_type="e",
+                             deliveries=[(2, "1", "m"), (2, "2", "\n")])
 
 
 def test_create_notification_rejects_blank_entity(seeded_db):
     with pytest.raises(Validation, match="通知来源对象不能为空"):
-        notification_service.create_notification(
-            seeded_db, recipient_user_id=2, notification_type="X",
-            title="t", message="m", entity_type="  ", entity_id="1",
-        )
+        create_notifications(seeded_db, notification_type="X", title="t", entity_type="  ",
+                             deliveries=[(2, "1", "m")])
     with pytest.raises(Validation, match="通知来源对象不能为空"):
-        notification_service.create_notification(
-            seeded_db, recipient_user_id=2, notification_type="X",
-            title="t", message="m", entity_type="e", entity_id="  ",
-        )
+        create_notifications(seeded_db, notification_type="X", title="t", entity_type="e",
+                             deliveries=[(2, "1", "m"), (2, "  ", "m")])
 
 
 def test_list_notifications_unread_only_filters(seeded_db, seeded_client):
@@ -125,7 +114,7 @@ def test_list_notifications_unread_only_filters(seeded_db, seeded_client):
 
 
 @pytest.mark.parametrize(("group", "category", "kind"), [
-    ("profit_allocated", "sale", notification_service.PROFIT_ALLOCATED),
+    ("profit_allocated", "sale", PROFIT_ALLOCATED),
     ("inventory", "inventory", notification_service.INVENTORY_AGING),
     ("overdue", "contract", notification_service.INSTALLMENT_OVERDUE),
 ])
@@ -478,7 +467,8 @@ def test_inventory_sync_and_profit_notice_do_not_deadlock(v1_engine):
                 connection = session.connection()
                 event.listen(connection, "after_cursor_execute", after)
                 event.listen(connection, "before_cursor_execute", before)
-                notification_service.create_notification(session, recipient_user_id=1, notification_type="PROFIT_PENDING", title="分润", message="待配置", entity_type="order", entity_id="concurrent")
+                create_notifications(session, notification_type="PROFIT_PENDING", title="分润",
+                                     entity_type="order", deliveries=[(1, "concurrent", "待配置")])
                 session.commit()
                 return True
 

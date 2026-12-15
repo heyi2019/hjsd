@@ -1,11 +1,6 @@
-"""notifications.triggers：业务动作 → 用户通知的编排（SYS-01-04）。
+"""售出后通知执行人配置分润，分润保存后通知获得或失去份额的人员。
 
-利润分配配置提醒两段式：
-  ① 售出完成 → 通知本次 SELL 事件执行人「去配置分润」（PROFIT_PENDING，待办提醒）；
-  ② 分润配置保存完成 → 通知利润接收人「分润已配置」（PROFIT_ALLOCATED，结果通知）。
-
-售出事件每次生成新的提醒；其他重复触发按
-recipient + type + entity 去重。本模块只做「谁该收到什么」的映射，不承载业务事实。
+每次实际售出独立提醒。重复保存相同分润不重发，修改分润按新版本通知。
 """
 from __future__ import annotations
 
@@ -13,15 +8,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.enums import OrderStatus
-from app.domain.trade_models.order import Order, OrderEvent
-from app.domain.trade_models.cashflow import OrderProfitAllocation
-from app.domain.users import User
 from app.domain.notifications import Notification
-from app.shared.user_identity import user_id_for_actor
-from app.shared.reminder_config import read_reminder_config
+from app.domain.trade_models.cashflow import OrderProfitAllocation
+from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.users import User
+from app.shared.notification_writes import create_notifications
 from app.shared.profit_allocation import order_allocation_block_reason
+from app.shared.reminder_config import read_reminder_config
+from app.shared.user_identity import user_id_for_actor
 
-from . import service as notification_service
+PROFIT_PENDING = "PROFIT_PENDING"
+PROFIT_ALLOCATED = "PROFIT_ALLOCATED"
+PROFIT_REMOVED = "PROFIT_REMOVED"
+
+PENDING_MESSAGE = "你经手的 {order_no} 已售出，分润待配置。"
+ALLOCATED_MESSAGE = "{order_no} 分润已配置，查看你的分润明细。"
 
 
 def _valid_user_ids(session: Session, candidates: set[int]) -> set[int]:
@@ -54,10 +55,10 @@ def notify_seller_to_allocate(
             candidates.add(int(actor_id))
     recipients = sorted(_valid_user_ids(session, candidates))
     if recipients:
-        notification_service.create_notifications(
-            session, recipient_user_ids=recipients, notification_type=notification_service.PROFIT_PENDING,
-            title="订单分润待配置", message=notification_service.PENDING_MESSAGE.format(order_no=order.order_no),
-            entity_type="order", entity_id=order.order_no, actor=actor,
+        message = PENDING_MESSAGE.format(order_no=order.order_no)
+        create_notifications(
+            session, notification_type=PROFIT_PENDING, title="订单分润待配置", entity_type="order",
+            deliveries=[(uid, order.order_no, message) for uid in recipients], actor=actor,
         )
     return len(recipients)
 
@@ -85,32 +86,23 @@ def notify_profit_recipients(
     if recipient_ids and not new_revision:
         existing = set(session.scalars(select(Notification.recipient_user_id).where(
             Notification.recipient_user_id.in_(recipient_ids),
-            Notification.notification_type == notification_service.PROFIT_ALLOCATED,
+            Notification.notification_type == PROFIT_ALLOCATED,
             Notification.entity_type == "order", Notification.entity_id == order.order_no,
         )))
         recipient_ids -= existing
     if recipient_ids:
-        notification_service.create_notifications(
-            session,
-            recipient_user_ids=sorted(recipient_ids),
-            notification_type=notification_service.PROFIT_ALLOCATED,
-            title="订单分润已修改" if previous_recipients is not None else "订单分润已配置",
-            message=(f"{order.order_no} 分润已修改，查看最新分润明细。" if previous_recipients is not None
-                     else notification_service.ALLOCATED_MESSAGE.format(order_no=order.order_no)),
-            entity_type="order",
-            entity_id=order.order_no,
-            actor=actor,
+        modified = previous_recipients is not None
+        message = (f"{order.order_no} 分润已修改，查看最新分润明细。" if modified
+                   else ALLOCATED_MESSAGE.format(order_no=order.order_no))
+        create_notifications(
+            session, notification_type=PROFIT_ALLOCATED, entity_type="order",
+            title="订单分润已修改" if modified else "订单分润已配置",
+            deliveries=[(uid, order.order_no, message) for uid in sorted(recipient_ids)], actor=actor,
         )
     if removed:
-        notification_service.create_notifications(
-            session, recipient_user_ids=sorted(removed), notification_type=notification_service.PROFIT_REMOVED,
-            title="订单分润已修改", message=f"{order.order_no} 分润已修改，你在此单的分润份额已取消。",
-            entity_type="order", entity_id=order.order_no, actor=actor,
+        message = f"{order.order_no} 分润已修改，你在此单的分润份额已取消。"
+        create_notifications(
+            session, notification_type=PROFIT_REMOVED, title="订单分润已修改", entity_type="order",
+            deliveries=[(uid, order.order_no, message) for uid in sorted(removed)], actor=actor,
         )
     return len(recipient_ids) + len(removed)
-
-
-__all__ = [
-    "notify_profit_recipients",
-    "notify_seller_to_allocate",
-]

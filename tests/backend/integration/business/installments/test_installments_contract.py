@@ -492,7 +492,7 @@ def test_installment_payment_is_cashflow_only(seeded_db):
 
 
 def test_settle_early_keeps_submitted_form_extra(seeded_db):
-    from app.business.installments.settlement import settle_early
+    from app.business.installments.repayments.settlement import settle_early
     order = _order(seeded_db)
     contract = _contract(seeded_db, order.id, principal="100", down_payment="0", periods=1, per_period="100")
     result = settle_early(seeded_db, contract.id, paid_on=TODAY, actor="pytest", form_extra={"settlement_reference": "结清备注"})

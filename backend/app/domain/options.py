@@ -14,6 +14,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.domain.base import Base
 from app.domain.base import AuditMixin
 
+BUSINESS_DICTIONARY_TEXT = "BUSINESS_DICTIONARY_TEXT"
 CUSTOM_DICTIONARY_REGISTRY = "CUSTOM_FIELD_DICTIONARIES"
 
 
@@ -37,4 +38,4 @@ class OptionSet(Base, AuditMixin):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-__all__ = ["CUSTOM_DICTIONARY_REGISTRY", "OptionSet"]
+__all__ = ["BUSINESS_DICTIONARY_TEXT", "CUSTOM_DICTIONARY_REGISTRY", "OptionSet"]

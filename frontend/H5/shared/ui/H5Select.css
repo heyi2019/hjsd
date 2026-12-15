@@ -1,0 +1,80 @@
+/* H5 壳层也覆盖挂在 body 下的选项弹层。保留 Select 的搜索、键盘和关闭行为。 */
+:root[data-h5-period] {
+  & .ant-select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  & .ant-select-single:not(.ant-select-sm) { min-height: var(--ui-control-height); }
+  & .ant-select .ant-select-selector { border-radius: var(--radius-control); }
+  & :is(.h5-settings-field, .settings-editor, .ai-training-samples, .list-columns__toolbar,
+    .h5-toolbar-searches, .h5-toolbar-filters, .ant-space:has([aria-label="导出模板名称"])) .ant-select {
+    width: 100%;
+  }
+  /* 工具栏按标签计算的行内宽度仅用于宽屏，手机跟随筛选格。 */
+  & .ui-h5-list-query + :is(.business-ledger-filters, .customer-list-filters, .counterparty-filter-bar)
+    > .ant-space-item > .ant-select { width: 100% !important; }
+  & .ui-filter-multi .ant-select-selection-placeholder { inset-inline: var(--space-1) 0; }
+
+  & .ant-select-multiple {
+    & .ant-select-selection-wrap,
+    & .ant-select-selection-overflow,
+    & .ant-select-selection-overflow-item { min-width: 0; }
+    & .ant-select-selection-item {
+      align-items: center;
+      height: auto;
+      min-height: var(--sz-24);
+      border-radius: var(--radius-sm);
+      font: var(--font-caption);
+      padding-inline: var(--space-1-half) 0;
+    }
+    & .ant-select-selection-item-content {
+      min-width: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      margin-inline-end: 0;
+    }
+    & .ant-select-selection-item-remove {
+      flex: none;
+      width: var(--sz-24);
+      min-height: var(--sz-24);
+      justify-content: center;
+      color: inherit;
+    }
+    &:not(.ant-select-disabled) .ant-select-selection-item {
+      background: var(--h5-accent-soft);
+      color: var(--color-primary-text);
+    }
+  }
+
+  & .ui-select-pop {
+    & .ant-select-item-option {
+      min-height: var(--ui-control-height);
+      align-items: center;
+      border-radius: var(--radius-sm);
+    }
+    & .ant-select-item-option-content {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    & .ant-select-item-option-active { --select-option-bg: var(--h5-mist); }
+    & .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+      --select-option-bg: var(--h5-accent-soft);
+      font-weight: 650;
+      & .ant-select-item-option-state { color: var(--color-primary); }
+    }
+  }
+
+  /* 原生下拉保留系统菜单及箭头，列宽由所在表单决定。 */
+  & :where(select:not([multiple])) {
+    max-width: 100%;
+    min-height: var(--ui-control-height);
+    border: var(--border-w) solid var(--color-border);
+    border-radius: var(--radius-control);
+    padding-inline: var(--space-2);
+    font: var(--font-body-s);
+    &:enabled {
+      background-color: var(--color-antd-bg-container);
+      color: var(--color-text-primary);
+    }
+  }
+}

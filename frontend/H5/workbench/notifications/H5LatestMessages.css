@@ -9,10 +9,6 @@
 /* 展开列表仍使用消息区本身的边界。 */
 .notifications--expanded .h5-latest-messages > .ant-card {
   height: auto;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
   & > .ant-card-body { flex: none; padding: 0 !important; }
 }
 

@@ -163,13 +163,10 @@
     & > .ant-space-item:has(> .ant-select) {
       flex: 1 1 45%;
       min-width: 0;
-      & > .ant-select { width: 100% !important; min-width: 0; }
     }
     /* 操作人、时序和导出共用一行，空间不足时仍可换行。 */
     & > .ant-space-item:has(> .ant-select):has(+ .ant-space-item > .ui-time-order) {
       flex-basis: 104px;
-      /* 多选框本身已为箭头预留空间，避免占位文字再次缩进。 */
-      & .ant-select-multiple .ant-select-selection-placeholder { inset-inline: var(--space-1) 0; }
     }
     & .ant-space-item:has(> .ui-toolbar-presets) { margin-inline-end: auto; }
   }
@@ -185,7 +182,7 @@
   display: grid;
   gap: var(--space-2);
   & > .ant-space-item { min-width: 0; max-width: 100%; }
-  & :is(.ant-picker-range, .ant-select, .ui-search-submit) { width: 100%; }
+  & :is(.ant-picker-range, .ui-search-submit) { width: 100%; }
 }
 .h5-toolbar-searches {
   grid-template-columns: minmax(0, 1fr) auto auto;

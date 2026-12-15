@@ -40,6 +40,8 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
       setPullDistance(0);
       return;
     }
+    const container = containerRef.current;
+    if (!container) return;
 
     const atTop = () => Math.max(window.scrollY, document.scrollingElement?.scrollTop ?? 0, document.body.scrollTop) <= 0;
     const commit = () => {
@@ -60,8 +62,6 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
     const onStart = (event: TouchEvent) => {
       if (gesture.current.refreshing) return;
       if (event.touches.length !== 1 || !atTop()) return cancel();
-      // 只响应当前列表，弹窗和后台保留的其他列表不参与手势。
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) return cancel();
       gesture.current.startX = event.touches[0].clientX;
       gesture.current.startY = event.touches[0].clientY;
       gesture.current.pulling = false;
@@ -113,15 +113,16 @@ export function usePullToRefresh({ onRefresh, threshold = 64, disabled = false }
       }
     };
 
-    document.addEventListener("touchstart", onStart, { passive: true });
-    document.addEventListener("touchmove", onMove, { passive: false });
-    document.addEventListener("touchend", onEnd);
-    document.addEventListener("touchcancel", cancel);
+    // 切页后仍在 DOM 中的列表不会拦截当前列表的滚动手势。
+    container.addEventListener("touchstart", onStart, { passive: true });
+    container.addEventListener("touchmove", onMove, { passive: false });
+    container.addEventListener("touchend", onEnd);
+    container.addEventListener("touchcancel", cancel);
     return () => {
-      document.removeEventListener("touchstart", onStart);
-      document.removeEventListener("touchmove", onMove);
-      document.removeEventListener("touchend", onEnd);
-      document.removeEventListener("touchcancel", cancel);
+      container.removeEventListener("touchstart", onStart);
+      container.removeEventListener("touchmove", onMove);
+      container.removeEventListener("touchend", onEnd);
+      container.removeEventListener("touchcancel", cancel);
       if (raf.current) cancelAnimationFrame(raf.current);
       raf.current = 0;
     };

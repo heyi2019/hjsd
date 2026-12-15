@@ -28,15 +28,6 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  /* 已在面板中的表格沿用外层边界，保留表格自身的滚动、固定列和行分隔。 */
-  & :is(.ant-card-body, .h5-order-detail, .business-action-modal__content, .ant-drawer-body,
-        .wechat-workspace, .wechat-task-history, .payroll-panel, .settings-subpanel)
-  :is(.ant-table-wrapper, .ant-table) {
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    background: transparent;
-  }
   & .ui-list-card--h5 > .ant-card-head .ui-card-heading::before {
     content: "";
     display: inline-block;
@@ -54,7 +45,6 @@
     & .ant-space:has([aria-label="导出模板名称"]) {
       display: flex;
       & > .ant-space-item:has(input) { flex: 1 1 45%; }
-      & .ant-select { width: 100%; }
     }
     & .ant-space:has(.ant-checkbox-wrapper) {
       display: grid;
@@ -88,5 +78,31 @@
     border-radius: var(--radius-pill);
     box-shadow: var(--h5-panel-shadow);
     font: var(--font-body-s);
+  }
+}
+
+/* 内嵌内容沿用外层面板边界；滚动、分隔线及各区域留白由调用方控制。 */
+:root[data-h5-period] {
+  & :is(.ant-card-body, .h5-order-detail, .business-action-modal__content, .ant-drawer-body,
+        .wechat-workspace, .wechat-task-history, .payroll-panel, .settings-subpanel, .wechat-chat-messages)
+  :is(.ant-table-wrapper, .ant-table),
+  & .account-check-panel .ant-collapse,
+  & .h5-settings .sequences-panel .ant-descriptions-view,
+  & .h5-settings .version-history :is(.version-history__version, .version-history__list),
+  & .notifications--expanded .h5-latest-messages > .ant-card,
+  & .h5-settings .ant-card .ai-training-samples > .ant-card,
+  & .adaptive-business-modal .business-registration-form .business-registration-group,
+  & .h5-action-card .business-registration-form .business-registration-section,
+  :where(&) .h5-reports :is(
+    .report-data-center section[aria-label], .daily-trend, .daily-report__details,
+    .profit-trend, .commission-layout section[aria-label="人员分润汇总"]
+  ) {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  & .h5-settings .ant-card .ai-training-samples > .ant-card {
+    border-top: var(--border-w) solid var(--h5-line);
   }
 }

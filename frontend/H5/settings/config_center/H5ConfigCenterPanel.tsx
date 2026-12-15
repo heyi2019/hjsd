@@ -1,3 +1,4 @@
+import { readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { SearchField } from "@/shared/ui/SearchInput";
 import { useState } from "react";
 import { StatusTag } from "@/shared/ui";
@@ -15,7 +16,7 @@ type GroupProps = { group: ConfigGroup; itemKey?: string };
 
 function H5GroupPage({ group, itemKey }: GroupProps) {
   const navigate = useNavigate();
-  const source = useLocation().state?.h5Parent;
+  const source = readH5Parent(useLocation().state);
   const groupPath = `${configPath}/${group.code.toLowerCase()}`;
   const item = group.items.find((entry) => entry.key === itemKey);
   if (!itemKey) {

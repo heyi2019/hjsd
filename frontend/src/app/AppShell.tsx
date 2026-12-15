@@ -1,3 +1,4 @@
+import { h5ParentState, readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { brandMark, TopbarBrand } from "@/shared/ui/TopbarBrand";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, DesktopOutlined, SunOutlined, MoonOutlined, UserOutlined } from "@ant-design/icons";
@@ -99,7 +100,7 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
     || (Number.isSafeInteger(customerDetailId) && customerDetailId > 0)
     || (active === "me" && !matchPath("/me", location.pathname))
     || Boolean(matchPath(INVENTORY_DETAIL_PATH, location.pathname) || matchPath(ORDER_LEDGER_DETAIL_PATH, location.pathname)));
-  const fromWorkbench = location.state?.h5Parent === "/workbench";
+  const fromWorkbench = readH5Parent(location.state) === "/workbench";
   const [topbarSlot, setTopbarSlot] = useState<HTMLDivElement | null>(null);
   const [userCenterOpen, setUserCenterOpen] = useState(false);
   const { displayName, username, dataOwnerKey, can } = useSession();
@@ -128,10 +129,10 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
       return;
     }
     const h5PartyDetail = mobile && /^customers\/(?:profiles|counterparties)\/\d+$/.test(key);
-    navigate(`/${key}${tab ? `/${tab}` : ""}`, h5PartyDetail ? { state: { h5Parent: location.pathname + location.search } } : undefined);
+    navigate(`/${key}${tab ? `/${tab}` : ""}`, h5PartyDetail ? { state: h5ParentState(location.pathname, location.search) } : undefined);
   }, [navigate, mobile, location.pathname, location.search]);
   const returnToWorkbench = useCallback(() => navigate(-1), [navigate]);
-  const navigateToWorkbenchPath = useCallback((path: string) => navigate(path, { state: { h5Parent: "/workbench" } }), [navigate]);
+  const navigateToWorkbenchPath = useCallback((path: string) => navigate(path, { state: h5ParentState("/workbench") }), [navigate]);
   const clearCustomerOrderFilter = useCallback(() => navigate("/customers", { replace: true }), [navigate]);
   // keep-alive：访问过的页面持续挂载，仅非激活态隐藏（display:none），避免切导航重挂载丢状态。
   const [visited, setVisited] = useState<Set<string>>(() => new Set([active]));

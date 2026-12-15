@@ -1,9 +1,8 @@
 import { Descriptions } from "antd";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { leadsApi } from "@/shared/api/customers.api";
-import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import type { Lead } from "@/shared/api/types/customers";
-import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
+import { usePartyDetail } from "@/customers/shared/usePartyDetail";
 import { configurableLabel } from "@/shared/lib/optionSets";
 import { operatorDisplayName } from "@/shared/lib/operatorDisplay";
 import { MoneyText, StatusTag } from "@/shared/ui";
@@ -12,24 +11,11 @@ import { buildFormExtraDisplay, formatExtraDisplayValue } from "@/shared/forms/c
 import type { OrderFormField } from "@/shared/api/types/forms";
 
 export function H5LeadDetail({ id, parent, actions, fieldDefs }: { id: number; parent: string; actions: (row: Lead) => ReactNode; fieldDefs: OrderFormField[] }) {
-  const request = useRecoverableQuery(true);
-  const [state, setState] = useState<{ row: Lead | null; error: NormalizedError | null; loading: boolean }>({ row: null, error: null, loading: true });
-  const load = useCallback(async () => {
-    const token = request.start();
-    setState({ row: null, error: null, loading: true });
-    try {
-      const row = await leadsApi.get(id);
-      if (request.isCurrent(token)) setState({ row, error: null, loading: false });
-    } catch (error) {
-      request.onFailure(token, error, load);
-      if (request.isCurrent(token)) setState({ row: null, error: normalizeError(error), loading: false });
-    }
-  }, [id, request]);
-  useEffect(() => { void load(); return request.invalidate; }, [load, request]);
-  const row = state.row;
+  const selection = useMemo(() => ({ id }), [id]);
+  const { detailData: row, detailLoading, detailError, loadDetail } = usePartyDetail(selection, leadsApi.get);
   return <H5DetailPage className="h5-customer-detail"
     title="需求详情" parent={parent} parentLabel="需求列表" action={row ? actions(row) : undefined}
-    loading={state.loading} error={state.error} onRetry={load} emptyText="未找到这条需求">
+    loading={detailLoading} error={detailError} onRetry={loadDetail} emptyText="未找到这条需求">
     {row &&
       <Descriptions column={1} bordered size="small">
         <Descriptions.Item label="需求编号">{row.lead_no}</Descriptions.Item>

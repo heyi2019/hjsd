@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useH5EditorFocus } from "@h5/settings/config_center/useH5EditorFocus";
+import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { PermissionButton } from "@/shared/ui";
 

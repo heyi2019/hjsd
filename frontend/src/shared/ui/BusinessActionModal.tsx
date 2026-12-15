@@ -1,3 +1,4 @@
+import { focusFirstModalField } from "./focusFirstModalField";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import "@h5/shared/ui/H5ActionCard.css";
 import { FormOutlined, InfoCircleOutlined } from "@ant-design/icons";
@@ -14,12 +15,9 @@ import {
 } from "react";
 import { ResizableModal } from "./AdaptiveFormGrid/ResizableModal";
 import { OverlayTitle } from "./OverlayTitle";
+import { hasOpenPopup, topOverlay } from "./overlayStack";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./BusinessActionModal.css";
-
-/** Esc 时若这些浮层处于展开态，应先让它们自己处理（关浮层），不关闭弹窗。 */
-const NESTED_OVERLAY_SELECTOR =
-  ".ant-select-open, .ant-picker-open, .ant-cascader-open, .ant-dropdown:not(.ant-dropdown-hidden), .ant-popover:not(.ant-popover-hidden)";
 
 /**
  * 把弹窗自身的 onCancel 下发给内部子组件（CompactActions 渲染「取消」用）。
@@ -64,26 +62,6 @@ function getBusinessModalWidth(fieldCount?: number): number {
   if (fieldCount <= 15) return 900;
   if (fieldCount < 20) return 1080;
   return 1200;
-}
-
-/** 只在焦点仍停在 rc-dialog 的起始占位元素时接管，避免打断已开始的输入。 */
-function focusRegistrationField(root: HTMLElement | null) {
-  const form = root?.querySelector<HTMLElement>(".business-registration-form");
-  if (!form || form.closest(".ant-modal")?.firstElementChild !== document.activeElement) return;
-
-  const fields = form.querySelectorAll<HTMLElement>("input, textarea, select, [contenteditable='true']");
-  for (const field of fields) {
-    if (field.tabIndex < 0 || field.matches(":disabled, input[type=hidden], input[type=button], input[type=submit]")) continue;
-    if (field.closest("[hidden], [inert], [aria-hidden=true], [aria-disabled=true]")) continue;
-    // Ant Select 的非搜索模式也通过只读 combobox 接收键盘操作。
-    if (field.matches("[readonly]:not([role=combobox])")) continue;
-    if (field.checkVisibility && !field.checkVisibility({ visibilityProperty: true })) continue;
-    field.focus({ preventScroll: true });
-    if (document.activeElement === field) {
-      field.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-      return;
-    }
-  }
 }
 
 /**
@@ -201,14 +179,11 @@ export function BusinessActionModal({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // 有浮层：交给内部组件自行处理 Esc（关浮层）
-      if (document.querySelector(NESTED_OVERLAY_SELECTOR)) return;
+      if (hasOpenPopup()) return;
       const mine = document.querySelector<HTMLElement>(`.${instanceClass}`);
       if (!mine) return; // 本弹窗还没挂到 DOM，不该由它响应
       // 不是最上层弹窗：让上层处理，避免「关掉下面那层」
-      const stacked = Array.from(document.querySelectorAll<HTMLElement>(".ant-modal-wrap"))
-        .filter((node) => getComputedStyle(node).display !== "none");
-      const topmost = stacked[stacked.length - 1];
-      if (topmost && topmost !== mine) return;
+      if (topOverlay() !== mine) return;
       // antd 的 ModalProps 将 onCancel 事件窄化为鼠标事件；这里实际来自键盘。
       // 回调只需要收到一次取消通知，不依赖事件类型。
       onCancelRef.current?.({} as ReactMouseEvent<HTMLButtonElement>);
@@ -227,7 +202,7 @@ export function BusinessActionModal({
           restoreFocus();
         }}
         afterOpenChange={restProps.afterOpenChange ?? (mobile ? undefined : (visible) => {
-          if (visible) focusRegistrationField(contentRoot.current);
+          if (visible) focusFirstModalField(contentRoot.current?.querySelector<HTMLElement>(".business-registration-form") ?? null);
         })}
         keyboard={false}
         footer={resolvedFooter}

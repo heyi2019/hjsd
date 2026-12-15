@@ -99,6 +99,9 @@
 - 手机统计摘要复用 [StatRow](../frontend/src/shared/ui/StatCard.tsx)，双列、间距和图标卡样式统一维护在 [H5StatCards.css](../frontend/H5/shared/ui/H5StatCards.css)。业务台账保留横屏布局，工作台保留插画。金额使用 [MoneyText](../frontend/src/shared/ui/MoneyText.tsx)，按需传入 `yuan` 和 `emptyText`，零值与缺失金额分开显示。
 - H5 页签与分段控件沿用 Ant Design Tabs、Segmented，由 [H5Tabs.css](../frontend/H5/shared/ui/H5Tabs.css) 统一选中颜色、字重、触控高度和窄屏布局。页面负责选项、权限与切换行为。
 - H5 单选框、复选框和开关使用 [H5ChoiceControls.css](../frontend/H5/shared/ui/H5ChoiceControls.css) 统一主题选中色、半选标记与触控范围。带文字的选项和开关热区至少高 36px，表格勾选列保留原宽度，禁用和加载状态沿用 Ant Design。
+- H5 下拉沿用共享 [Select](../frontend/src/shared/ui/Select.tsx)，由 [H5Select.css](../frontend/H5/shared/ui/H5Select.css) 统一窄屏宽度、多选标签和选中反馈。长标签可换行，删除按钮独立保留，焦点与已选项使用不同底色。
+- H5 组件共用 [视口订阅](../frontend/H5/shared/hooks/useH5Viewport.ts)、[返回来源状态](../frontend/H5/shared/ui/h5NavigationState.ts)和[页内编辑定位](../frontend/H5/shared/hooks/useH5EditorFocus.ts)。下拉刷新监听所属列表，弹层关闭前先检查子浮层和最上层弹层。
+- 记录摘要的金额、客户名称和读屏标签样式由 [H5RecordSummary.css](../frontend/H5/shared/ui/H5RecordSummary.css) 维护。内嵌面板在 [H5Panels.css](../frontend/H5/shared/ui/H5Panels.css) 统一沿用外层边界，页面按业务配置提供字段和列顺序。
 - H5 状态使用 [StatusTag](../frontend/src/shared/ui/StatusTag.tsx)，保留业务传色和字典文案。[H5StatusTag.css](../frontend/H5/shared/ui/H5StatusTag.css) 统一浅深色底、13px 半粗字、8px 圆角和 24px 最小高度。长标签允许换行，业务页只负责位置与列宽。
 - H5 弹窗与抽屉共用 [H5Overlay.css](../frontend/H5/shared/ui/H5Overlay.css) 的标题、关闭热区和内容间距。全屏弹窗与普通抽屉的关闭热区为 44×44px，抽屉正文内边距 12px。带二级顶栏的抽屉沿用返回按钮，紧凑弹窗保持居中。
 - H5 固定操作栏使用 [H5ActionBar](../frontend/H5/shared/ui/H5ActionBar.tsx)，正文底部预留 `--h5-action-bar-height`。业务弹窗继续使用 `BusinessActionModal` 的页脚，按钮布局和安全区由 [H5ActionBar.css](../frontend/H5/shared/ui/H5ActionBar.css) 统一处理，外壳和按钮栏避免重复留白。

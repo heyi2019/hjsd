@@ -47,10 +47,6 @@
 ) {
   min-width: 0;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 .h5-reports :is(.report-data-center section[aria-label] + section[aria-label], .daily-report__details) {
   border-top: var(--border-w) solid var(--h5-line);

@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useH5Viewport } from "./useH5Viewport";
 
 export function useH5EditorFocus<T extends HTMLElement>() {
   const mobile = useH5Viewport();

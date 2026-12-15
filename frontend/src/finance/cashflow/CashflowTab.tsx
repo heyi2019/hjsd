@@ -1,3 +1,4 @@
+import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { studioCategories } from "../shared/studioCategories";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -67,7 +68,7 @@ function CashflowOrderLink({ orderId, orderNo }: { orderId: number; orderNo: str
   const location = useLocation();
   const parentQuery = new URLSearchParams(location.search);
   parentQuery.set("tab", "cashflows");
-  return <Link to={`/business/ledger/${orderId}`} state={{ h5Parent: `${location.pathname}?${parentQuery}` }}>{orderNo}</Link>;
+  return <Link to={`/business/ledger/${orderId}`} state={h5ParentState(location.pathname, `?${parentQuery}`)}>{orderNo}</Link>;
 }
 
 export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources; periodState: PeriodState }) {

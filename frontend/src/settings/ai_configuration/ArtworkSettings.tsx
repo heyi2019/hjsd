@@ -2,7 +2,7 @@ import { AiModelRow } from "./AiModelRow";
 import { OpenAINetworkSettings } from "./OpenAINetworkSettings";
 import { isAxiosError } from "axios";
 import { DataTable, HelpHint, PermissionButton, Select } from "@/shared/ui";
-import { useH5EditorFocus } from "@h5/settings/config_center/useH5EditorFocus";
+import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
 import { type ReactNode, useEffect, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";

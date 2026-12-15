@@ -73,19 +73,6 @@
   --ledger-row-gap: var(--space-half);
   padding-block: var(--space-1);
 }
-.h5-business :is(.h5-card-button, .contract-h5-row__open) {
-  border-radius: var(--radius-xs);
-  &:enabled:active { background: var(--h5-accent-soft); }
-  &:focus-visible {
-    outline: var(--border-w-2) solid var(--color-primary);
-    outline-offset: var(--space-half);
-  }
-}
-.h5-business .contract-h5-row > .anticon {
-  pointer-events: none;
-  color: var(--color-text-tertiary);
-  font-size: var(--fs-caption-2);
-}
 /* 库存、订单详情复用同一套双列摘要和正文卡片。 */
 .orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .h5-drilldown-page.h5-order-detail) > .ant-tabs-nav {
   display: none;
@@ -194,7 +181,7 @@
     font-variant-numeric: tabular-nums;
     white-space: normal;
   }
-  .contract-h5-row > .anticon { position: relative; }
+  .contract-h5-row > .h5-card-button__arrow { position: relative; }
   .h5-contract-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
   .h5-contract-buttons .ant-btn { width: 100%; height: auto; min-height: var(--ui-control-height); white-space: normal; }
 }

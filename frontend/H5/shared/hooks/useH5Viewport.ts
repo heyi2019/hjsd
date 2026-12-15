@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 const MOBILE_VIEWPORT_QUERY = [
   "(max-width: 640px)",
@@ -6,15 +6,33 @@ const MOBILE_VIEWPORT_QUERY = [
   "(orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px)",
 ].join(", ");
 
+let viewport: MediaQueryList | undefined;
+const subscribers = new Set<() => void>();
+const notify = () => subscribers.forEach(listener => listener());
+const desktop = () => false;
+const subscribeDisabled = () => () => {};
+
+function getViewport() {
+  return viewport ??= window.matchMedia(MOBILE_VIEWPORT_QUERY);
+}
+
+function subscribe(listener: () => void) {
+  const media = getViewport();
+  if (!subscribers.size) media.addEventListener("change", notify);
+  subscribers.add(listener);
+  return () => {
+    subscribers.delete(listener);
+    if (!subscribers.size) {
+      media.removeEventListener("change", notify);
+      viewport = undefined;
+    }
+  };
+}
+
 export function useH5Viewport(enabled = true) {
-  const viewport = useMemo(() => enabled ? window.matchMedia(MOBILE_VIEWPORT_QUERY) : null, [enabled]);
-  const [mobile, setH5] = useState(viewport?.matches ?? false);
-  useEffect(() => {
-    if (!viewport) return;
-    const sync = () => setH5(viewport.matches);
-    viewport.addEventListener("change", sync);
-    sync();
-    return () => viewport.removeEventListener("change", sync);
-  }, [viewport]);
-  return enabled && mobile;
+  return useSyncExternalStore(
+    enabled ? subscribe : subscribeDisabled,
+    enabled ? () => getViewport().matches : desktop,
+    desktop,
+  );
 }

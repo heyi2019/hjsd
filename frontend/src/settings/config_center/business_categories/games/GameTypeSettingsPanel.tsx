@@ -1,7 +1,6 @@
 import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useListViewColumns } from "@/shared/lib/listColumns";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { GameCatalogPanel } from "./GameCatalogPanel";
 import { CfgGroup, CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
@@ -15,7 +14,7 @@ import { normalizeError, type NormalizedError } from "../../../../shared/api/cli
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../../../shared/hooks/useReferenceRefresh";
 import { useSession } from "../../../../shared/state/session";
-import { useH5EditorFocus } from "@h5/settings/config_center/useH5EditorFocus";
+import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../../../shared/ui";
 import "./GameTypeSettingsPanel.css";
 
@@ -27,7 +26,7 @@ function FocusLoadedEditor({ onReady }: { onReady: () => void }) {
 export function GameTypeSettingsPanel() {
   const [catalog, setCatalog] = useState<GameTypeOption>();
   const { can } = useSession();
-  const { editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
+  const { mobile, editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   const focusLoadedEditor = useCallback(() => {
     if (document.activeElement === editorRef.current) focusEditor();
   }, [editorRef, focusEditor]);
@@ -126,7 +125,6 @@ export function GameTypeSettingsPanel() {
     void run(() => gameTypesApi.reorder(reordered, ids));
   };
 
-  const mobile = useH5Viewport();
   const { triggerId } = useInlineEditorFocus(mobile,
     editorOpen ? (editingId === null ? "create" : `edit-${editingId}`) : null, busy || loading, editorRef);
   const { arrange } = useListViewColumns("GAME_TYPES", !mobile);

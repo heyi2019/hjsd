@@ -10,7 +10,7 @@
 
 :where(.ui-select-pop .ant-select-item-option-selected:not(.ant-select-item-option-disabled),
         .ui-select-pop .ant-select-item-option-active:not(.ant-select-item-option-disabled)) {
-  background: var(--brand-soft) !important;
+  background: var(--select-option-bg, var(--brand-soft)) !important;
   color: var(--primary-ink) !important;
 }
 

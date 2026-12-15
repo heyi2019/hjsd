@@ -36,4 +36,3 @@
 }
 
 .orders-h5-row__footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); margin-top: var(--ledger-row-gap); padding-inline-end: calc(var(--fs-caption-2) + var(--space-2)); }
-.orders-h5-row__customers { min-width: 0; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); word-break: keep-all; overflow-wrap: anywhere; }

@@ -1,9 +1,10 @@
+import { h5ParentState, readH5Parent } from "./h5NavigationState";
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 export function useH5ListParent(listPath: string): string {
   const { state, search } = useLocation();
-  return state?.h5Parent ?? listPath + search;
+  return readH5Parent(state) ?? listPath + search;
 }
 
 export function useH5ListNavigation(detailPath: string | undefined) {
@@ -28,6 +29,6 @@ export function useH5ListNavigation(detailPath: string | undefined) {
   return (pathname: string) => {
     const root = document.scrollingElement ?? document.documentElement;
     position.current = { key: location.key, documentTop: root.scrollTop, bodyTop: document.body.scrollTop };
-    navigate({ pathname, search: location.search }, { state: { h5Parent: location.pathname + location.search } });
+    navigate({ pathname, search: location.search }, { state: h5ParentState(location.pathname, location.search) });
   };
 }

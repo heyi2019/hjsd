@@ -1,0 +1,48 @@
+import { useCallback, useEffect, useState } from "react";
+import { normalizeError, type NormalizedError } from "@/shared/api/client";
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
+
+type Selection = { id: number };
+
+export function usePartyDetail<T>(selection: Selection | null, fetchDetail: (id: number) => Promise<T>) {
+  const request = useRecoverableQuery(selection !== null);
+  const [state, setState] = useState<{
+    selection: Selection;
+    data: T | null;
+    error: NormalizedError | null;
+    loading: boolean;
+  } | null>(null);
+
+  const loadDetail = useCallback(async () => {
+    if (!selection) return;
+    const token = request.start();
+    setState({ selection, data: null, error: null, loading: true });
+    try {
+      const data = await fetchDetail(selection.id);
+      if (request.isCurrent(token)) setState({ selection, data, error: null, loading: false });
+    } catch (error) {
+      request.onFailure(token, error, loadDetail);
+      if (request.isCurrent(token)) setState({ selection, data: null, error: normalizeError(error), loading: false });
+    }
+  }, [fetchDetail, request, selection]);
+
+  useEffect(() => {
+    if (!selection) return;
+    void loadDetail();
+    return request.invalidate;
+  }, [selection, loadDetail, request]);
+
+  function clearDetail() {
+    request.invalidate();
+    setState(null);
+  }
+
+  const current = state?.selection === selection ? state : null;
+  return {
+    detailData: current?.data ?? null,
+    detailError: current?.error ?? null,
+    detailLoading: Boolean(selection) && (!current || current.loading),
+    loadDetail,
+    clearDetail,
+  };
+}

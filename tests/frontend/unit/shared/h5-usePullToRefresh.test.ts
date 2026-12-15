@@ -1,11 +1,11 @@
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePullToRefresh } from "@h5/shared/hooks/usePullToRefresh";
 import { H5PullToRefresh } from "@h5/shared/ui/H5PullToRefresh";
 
 /** jsdom 无真实 TouchEvent，构造带 touches/changedTouches 的普通事件。 */
-function dispatchTouch(type: "touchstart" | "touchmove" | "touchend", clientY: number, target: EventTarget = document, clientX = 0) {
+function dispatchTouch(type: "touchstart" | "touchmove" | "touchend", clientY: number, target: EventTarget, clientX = 0) {
   const event = new Event(type, { bubbles: true, cancelable: true });
   const touch = { clientX, clientY, identifier: 1 };
   Object.defineProperty(event, "touches", {
@@ -18,10 +18,26 @@ function dispatchTouch(type: "touchstart" | "touchmove" | "touchend", clientY: n
   return event;
 }
 
-function pull(startY = 100) {
-  dispatchTouch("touchstart", startY);
-  dispatchTouch("touchmove", startY + 150); // dy=150 → 阻尼 75 ≥ 阈值 64
-  dispatchTouch("touchend", startY + 150);
+function renderRefresh(options: Parameters<typeof usePullToRefresh>[0]) {
+  let result: ReturnType<typeof usePullToRefresh>;
+  function TestList(props: Parameters<typeof usePullToRefresh>[0]) {
+    result = usePullToRefresh(props);
+    return createElement("div", { ref: result.containerRef });
+  }
+  const mounted = render(createElement(TestList, options));
+  const target = mounted.container.firstElementChild!;
+  const touch = (type: Parameters<typeof dispatchTouch>[0], y: number) => dispatchTouch(type, y, target);
+  return {
+    get result() { return result; },
+    rerender: (disabled: boolean) => mounted.rerender(createElement(TestList, { ...options, disabled })),
+    touch,
+    dispatch: (event: Event) => target.dispatchEvent(event),
+    pull(startY = 100) {
+      touch("touchstart", startY);
+      touch("touchmove", startY + 150);
+      touch("touchend", startY + 150);
+    },
+  };
 }
 
 describe("usePullToRefresh", () => {
@@ -35,23 +51,23 @@ describe("usePullToRefresh", () => {
 
   it("页面回顶下拉超过阈值时触发 onRefresh", async () => {
     const onRefresh = vi.fn().mockResolvedValue(undefined);
-    renderHook(() => usePullToRefresh({ onRefresh }));
+    const list = renderRefresh({ onRefresh });
     await act(async () => {
-      pull(0);
+      list.pull(0);
     });
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
   it("短距离下拉后松手收起提示，再次拉到阈值刷新", async () => {
     const onRefresh = vi.fn();
-    renderHook(() => usePullToRefresh({ onRefresh }));
+    const list = renderRefresh({ onRefresh });
     await act(async () => {
-      dispatchTouch("touchstart", 100);
-      dispatchTouch("touchmove", 150); // dy=50 → 阻尼 25 < 阈值
-      dispatchTouch("touchend", 150);
+      list.touch("touchstart", 100);
+      list.touch("touchmove", 150); // dy=50 → 阻尼 25 < 阈值
+      list.touch("touchend", 150);
     });
     expect(onRefresh).not.toHaveBeenCalled();
-    await act(async () => { pull(); });
+    await act(async () => { list.pull(); });
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
@@ -59,18 +75,18 @@ describe("usePullToRefresh", () => {
     const onRefresh = vi.fn();
     document.body.scrollTop = 300;
     try {
-      renderHook(() => usePullToRefresh({ onRefresh }));
+      const list = renderRefresh({ onRefresh });
       const move = new Event("touchmove", { bubbles: true, cancelable: true });
       Object.defineProperty(move, "touches", { value: [{ clientY: 250, identifier: 1 }] });
       await act(async () => {
-        dispatchTouch("touchstart", 100);
-        document.dispatchEvent(move);
-        dispatchTouch("touchend", 250);
+        list.touch("touchstart", 100);
+        list.dispatch(move);
+        list.touch("touchend", 250);
       });
       expect(move.defaultPrevented).toBe(false);
       expect(onRefresh).not.toHaveBeenCalled();
       document.body.scrollTop = 0;
-      await act(async () => { pull(); });
+      await act(async () => { list.pull(); });
       expect(onRefresh).toHaveBeenCalledTimes(1);
     } finally {
       document.body.scrollTop = 0;
@@ -79,30 +95,30 @@ describe("usePullToRefresh", () => {
 
   it("列表加载期间保留浏览手势，加载完成后下拉刷新", async () => {
     const onRefresh = vi.fn();
-    const { rerender } = renderHook((disabled) => usePullToRefresh({ onRefresh, disabled }), { initialProps: true });
+    const list = renderRefresh({ onRefresh, disabled: true });
     await act(async () => {
-      pull();
+      list.pull();
     });
     expect(onRefresh).not.toHaveBeenCalled();
-    rerender(false);
-    await act(async () => { pull(); });
+    list.rerender(false);
+    await act(async () => { list.pull(); });
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
   it("onRefresh 返回 Promise 时 refreshing 持续到结束", async () => {
     let resolve!: () => void;
     const onRefresh = vi.fn(() => new Promise<void>((r) => { resolve = r; }));
-    const { result } = renderHook(() => usePullToRefresh({ onRefresh }));
+    const list = renderRefresh({ onRefresh });
     await act(async () => {
-      pull();
+      list.pull();
     });
     expect(onRefresh).toHaveBeenCalledTimes(1);
-    expect(result.current.refreshing).toBe(true);
+    expect(list.result.refreshing).toBe(true);
 
     await act(async () => {
       resolve();
     });
-    expect(result.current.refreshing).toBe(false);
+    expect(list.result.refreshing).toBe(false);
   });
 
   it("下拉刷新当前列表，另一列表保持原位", async () => {
@@ -163,39 +179,39 @@ describe("usePullToRefresh", () => {
     const flush = () => { for (const [id, callback] of frames) { frames.delete(id); callback(0); } };
     let resolve!: () => void;
     const onRefresh = vi.fn(() => new Promise<void>((done) => { resolve = done; }));
-    const { result, rerender } = renderHook(({ disabled }) => usePullToRefresh({ onRefresh, disabled }), { initialProps: { disabled: false } });
-    act(() => { dispatchTouch("touchstart", 100); dispatchTouch("touchmove", 250); flush(); });
-    expect(result.current.pullDistance).toBe(75);
-    await act(async () => { dispatchTouch("touchend", 250); });
-    rerender({ disabled: true });
+    const list = renderRefresh({ onRefresh });
+    act(() => { list.touch("touchstart", 100); list.touch("touchmove", 250); flush(); });
+    expect(list.result.pullDistance).toBe(75);
+    await act(async () => { list.touch("touchend", 250); });
+    list.rerender(true);
     await act(async () => { resolve(); });
     act(flush);
-    expect(result.current.pullDistance).toBe(0);
-    rerender({ disabled: false });
-    act(() => { dispatchTouch("touchstart", 100); dispatchTouch("touchmove", 250); flush(); });
-    expect(result.current.pullDistance).toBe(75);
+    expect(list.result.pullDistance).toBe(0);
+    list.rerender(false);
+    act(() => { list.touch("touchstart", 100); list.touch("touchmove", 250); flush(); });
+    expect(list.result.pullDistance).toBe(75);
   });
 
   it("下拉途中切换加载状态后恢复列表刷新", async () => {
     const onRefresh = vi.fn();
-    const { result, rerender } = renderHook(({ disabled }) => usePullToRefresh({ onRefresh, disabled }), { initialProps: { disabled: false } });
-    act(() => { dispatchTouch("touchstart", 100); dispatchTouch("touchmove", 250); });
-    expect(result.current.pullDistance).toBe(75);
-    rerender({ disabled: true });
-    expect(result.current.pullDistance).toBe(0);
-    rerender({ disabled: false });
-    await act(async () => { pull(); });
+    const list = renderRefresh({ onRefresh });
+    act(() => { list.touch("touchstart", 100); list.touch("touchmove", 250); });
+    expect(list.result.pullDistance).toBe(75);
+    list.rerender(true);
+    expect(list.result.pullDistance).toBe(0);
+    list.rerender(false);
+    await act(async () => { list.pull(); });
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
   it("列表刷新结束后再次下拉更新内容", async () => {
     const onRefresh = vi.fn().mockImplementationOnce(() => { throw new Error("刷新失败"); }).mockResolvedValue("更新完成");
-    const { result } = renderHook(() => usePullToRefresh({ onRefresh }));
-    await act(async () => { pull(); });
-    expect(result.current.refreshing).toBe(false);
-    expect(result.current.pullDistance).toBe(0);
-    await act(async () => { pull(); });
+    const list = renderRefresh({ onRefresh });
+    await act(async () => { list.pull(); });
+    expect(list.result.refreshing).toBe(false);
+    expect(list.result.pullDistance).toBe(0);
+    await act(async () => { list.pull(); });
     expect(onRefresh).toHaveBeenCalledTimes(2);
-    expect(result.current.refreshing).toBe(false);
+    expect(list.result.refreshing).toBe(false);
   });
 });

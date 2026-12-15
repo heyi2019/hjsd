@@ -28,6 +28,8 @@ function installMatchMedia(initial: boolean) {
   window.matchMedia = matchMedia;
   return {
     matchMedia,
+    addEventListener: mql.addEventListener,
+    removeEventListener: mql.removeEventListener,
     fireChange(matches: boolean) {
       mql.matches = matches;
       listener?.({ matches });
@@ -73,5 +75,24 @@ describe("useH5Viewport", () => {
 
     act(() => media.fireChange(false));
     expect(result.current).toBe(false);
+  });
+
+  it("多个 H5 消费者共享一次视口订阅，最后卸载时解除监听", () => {
+    const media = installMatchMedia(false);
+    const first = renderHook(() => useH5Viewport());
+    const second = renderHook(() => useH5Viewport());
+    expect(media.matchMedia).toHaveBeenCalledTimes(1);
+    expect(media.addEventListener).toHaveBeenCalledTimes(1);
+
+    act(() => media.fireChange(true));
+    expect(first.result.current).toBe(true);
+    expect(second.result.current).toBe(true);
+    first.unmount();
+    expect(media.removeEventListener).not.toHaveBeenCalled();
+
+    act(() => media.fireChange(false));
+    expect(second.result.current).toBe(false);
+    second.unmount();
+    expect(media.removeEventListener).toHaveBeenCalledTimes(1);
   });
 });

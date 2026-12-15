@@ -1377,6 +1377,54 @@ test.describe("UI visual baseline", () => {
       }
     });
 
+    test("手机订单下拉选中态随主题切换，多选长标签可换行和单独删除", async ({ page }) => {
+      const longName = "长姓名测试员工ABCDEFGHIJKLMN";
+      await page.route("**/api/users/options*", route => route.fulfill({ json: [
+        { id: 91001, display_name: longName, status: "ACTIVE" },
+        { id: 91002, display_name: "第二位员工", status: "ACTIVE" },
+      ] }));
+      await page.goto("/#/business/ledger");
+      for (const [theme, width, height] of [["light", 320, 667], ["dark", 844, 390]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
+        await page.reload();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const panel = page.getByRole("tabpanel", { name: "订单台账" });
+        await panel.getByRole("button", { name: /^筛选/ }).tap();
+        const popup = page.locator(".ui-select-pop:visible");
+        const select = (name: string) => panel.locator(".ant-select").filter({ has: page.getByRole("combobox", { name }) });
+        await select("分润状态筛选").locator(".ant-select-selector").tap();
+        const selected = popup.getByRole("option", { selected: true });
+        await expect(selected).toHaveCSS("font-weight", "650");
+        await popup.getByRole("option").nth(1).tap();
+        await expect(popup).toHaveCount(0);
+
+        const multi = select("入库负责人筛选");
+        await multi.locator(".ant-select-selector").tap();
+        const option = popup.getByRole("option", { name: longName });
+        await option.tap();
+        await expect(option).toHaveAttribute("aria-selected", "true");
+        await expect(option).toHaveCSS("font-weight", "650");
+        await popup.getByRole("option", { name: "第二位员工" }).tap();
+        await multi.getByRole("combobox").press("Escape");
+        await expect(popup).toHaveCount(0);
+        const tags = multi.locator(".ant-select-selection-item");
+        await expect(tags).toHaveCount(2);
+        const tag = tags.filter({ hasText: longName });
+        await expect(tag.locator(".ant-select-selection-item-remove")).toHaveCSS("width", "24px");
+        await expect.poll(() => tag.evaluate(el => {
+          const text = el.querySelector(".ant-select-selection-item-content")!;
+          const box = el.closest(".ant-select-selector")!.getBoundingClientRect();
+          const rect = el.getBoundingClientRect();
+          return text.scrollWidth <= text.clientWidth + 1 && text.scrollHeight <= text.clientHeight + 1
+            && rect.left >= box.left && rect.right <= box.right && box.right <= innerWidth + 1;
+        })).toBe(true);
+        await tag.locator(".ant-select-selection-item-remove").tap();
+        await expect(tags).toHaveCount(1);
+        await expect(tags).toHaveText("第二位员工");
+      }
+    });
+
     test("手机单选、复选和开关随主题统一选中颜色，查看模式不能切换", async ({ page }) => {
       const main = page.getByRole("main");
       for (const [theme, width, height] of [["深色", 320, 667], ["浅色", 844, 390]] as const) {
@@ -1533,6 +1581,19 @@ test.describe("UI visual baseline", () => {
       await page.goto("/#/workbench");
       await expect(page.locator(".workbench-overview:visible").getByRole("button", { name: "本期", exact: true })).toHaveAttribute("aria-pressed", "true");
     }
+  });
+
+  test("电脑端业务字典打开编辑时聚焦首个文本框，按 Esc 返回编辑按钮", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/#/settings");
+    const dictionary = page.getByRole("tabpanel", { name: "业务字典" });
+    const edit = dictionary.getByRole("button", { name: "编辑", exact: true });
+    await edit.click();
+    const editor = page.getByRole("dialog", { name: "编辑业务字典说明" });
+    await expect(editor.getByRole("textbox").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    await expect(edit).toBeFocused();
   });
 
   test("电脑端审计按配置中心筛选客户建档", async ({ page }) => {

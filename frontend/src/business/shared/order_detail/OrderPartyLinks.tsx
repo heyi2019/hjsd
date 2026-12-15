@@ -1,3 +1,4 @@
+import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
 import { Fragment } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -17,7 +18,7 @@ type Props = {
 function PartyProfileLink({ party, mobile }: { party: Party & { id: number; type: "customer" | "counterparty" }; mobile: boolean }) {
   const location = useLocation();
   const path = partyDetailPath(party.type, party.id, mobile);
-  return <Link to={path} state={mobile ? { h5Parent: location.pathname + location.search } : undefined}
+  return <Link to={path} state={mobile ? h5ParentState(location.pathname, location.search) : undefined}
     onClick={(event) => event.stopPropagation()}>{party.name}</Link>;
 }
 

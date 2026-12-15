@@ -1,4 +1,3 @@
-import { RightOutlined } from "@ant-design/icons";
 import { Drawer } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { Fragment, useId, type ReactNode } from "react";
@@ -11,7 +10,7 @@ import { useSession } from "@/shared/state/session";
 import { RecordFields, fieldsOf, summaryFields } from "@h5/shared/ui/H5TableRecord";
 import { H5DrawerHeader } from "@h5/shared/ui/H5Navigation";
 import { H5DetailContent } from "@h5/shared/ui/H5DetailPage";
-import { H5CardList, type H5CardListProps } from "@h5/shared/ui/H5CardList";
+import { H5CardArrow, H5CardList, type H5CardListProps } from "@h5/shared/ui/H5CardList";
 import "./H5Contracts.css";
 
 export function H5Contracts({ rows, columns, contractActions: getContractActions, error, renderDetails, ...list }: H5CardListProps<Installment> & {
@@ -43,13 +42,13 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
     <H5CardList {...list} rows={rows} label="分期合约列表" emptyText="暂无分期合约"
       errorText={error ? "分期合约数据不可用" : undefined}>
       {(row, index) => <div className="contract-h5-row" key={row.id}>
-        <button className="contract-h5-row__open" type="button" disabled={loading}
+        <button className="h5-card-trigger contract-h5-row__open" type="button" disabled={loading}
           aria-label={summary.some(field => columnKey(field) === "inst_no") ? row.inst_no : "合约详情"}
           aria-describedby={summary.length ? `${summaryId}-${row.id}` : undefined} onClick={() => open(row.id)} />
         <span className="contract-h5-summary" id={`${summaryId}-${row.id}`}>
           {summary.length ? <RecordFields fields={summary} row={row} index={index} /> : "合约详情"}
         </span>
-        <RightOutlined aria-hidden />
+        <H5CardArrow />
       </div>}
     </H5CardList>
     <Drawer title={<H5DrawerHeader title="合约详情" titleId={titleId} parentLabel="分期与回款" onBack={close} />}

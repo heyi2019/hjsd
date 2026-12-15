@@ -1,5 +1,4 @@
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { Form } from "antd";
@@ -10,7 +9,7 @@ import { normalizeError } from "../../../../shared/api/client";
 import { useOptionSet } from "../../../../shared/lib/optionSets";
 import { buildGroupedScopeOptions, useFormScopes } from "../../shared/formScopes";
 import { distinguishFieldLabels } from "../../shared/fieldOptionLabels";
-import { useH5EditorFocus } from "@h5/settings/config_center/useH5EditorFocus";
+import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
 import {
   FIXED_LABEL_FIELD_KEYS,
   isManagedOptionField,
@@ -33,10 +32,9 @@ export function useOrderFormFieldsPanelController({
   onConfigurePools,
   onConfigureCustomerSource,
 }: OrderFormFieldsPanelProps = {}) {
-  const mobile = useH5Viewport();
   const [createOpen, setCreateOpen] = useState(false);
   const editorFormId = "order-form-field-editor";
-  const { editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
+  const { mobile, editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   // 字段类型必须来自后端词典。
   const fieldTypeOptions = useOptionSet("FIELD_TYPE") ?? [];
   // 作用域清单以后端注册表为唯一事实源。

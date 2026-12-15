@@ -9,7 +9,7 @@
   align-items: baseline;
 }
 
-.inventory-h5-row__customer { display: block; margin-top: var(--ledger-row-gap); min-width: 0; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; font-size: var(--fs-14); line-height: 1.5; color: var(--color-text-secondary); }
+.inventory-h5-row__customer { display: block; margin-top: var(--ledger-row-gap); white-space: normal; }
 
 .inventory-h5-row__ids {
   grid-area: ids;
@@ -46,12 +46,6 @@
 .inventory-h5-row__age[data-age-level="red"] { color: var(--color-error); }
 .inventory-h5-row__cost { grid-area: cost; }
 .inventory-h5-row__cost-label { color: var(--color-text-secondary); font-size: var(--fs-caption-1); }
-.inventory-h5-row__cost .ui-money {
-  font-weight: 600;
-  font-size: var(--fs-subheadline);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
   (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
   .inventory-h5-ledger > .ant-card-body { padding-block-start: var(--space-1) !important; }

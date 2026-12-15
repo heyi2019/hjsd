@@ -444,6 +444,8 @@ it("业务字典按主题分组编辑并保留跨组草稿", async () => {
   vi.mocked(api.put).mockImplementation((_path, data) => Promise.resolve({ data: { ...(data as object), revision: "v2" } }) as never);
   renderLight(<SettingsPage />, { user: "admin" });
   await ui.click(await screen.findByRole("button", { name: "编辑" }));
+  const editor = await screen.findByRole("dialog", { name: "编辑业务字典说明" });
+  await waitFor(() => expect(within(editor).getAllByRole("textbox")[0]).toHaveFocus());
   const initial = await screen.findByDisplayValue("本方承担资金、库存和利润。");
   await ui.clear(initial);
   await ui.type(initial, "自营新说明");

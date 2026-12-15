@@ -18,8 +18,13 @@
   text-align: start;
   cursor: pointer;
 }
-.h5-card-button:enabled:active { background: var(--h5-accent-soft); }
-.h5-card-button:disabled { cursor: progress; }
+.h5-card-trigger:enabled:active { background: var(--h5-accent-soft); }
+.h5-card-trigger:disabled { cursor: progress; }
+.h5-business .h5-card-trigger { border-radius: var(--radius-xs); }
+.h5-business .h5-card-trigger:focus-visible {
+  outline: var(--border-w-2) solid var(--color-primary);
+  outline-offset: var(--space-half);
+}
 .h5-card-button__arrow {
   grid-area: arrow;
   align-self: center;

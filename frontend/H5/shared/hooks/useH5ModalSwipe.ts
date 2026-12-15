@@ -1,26 +1,8 @@
+import { hasOpenPopup, isOverlayControlVisible, topOverlay } from "@/shared/ui/overlayStack";
 import { useEffect } from "react";
 import { useH5Viewport } from "./useH5Viewport";
 
 const DIRECTION_SLOP = 10;
-const OVERLAYS = ".ant-modal-wrap, .ant-drawer";
-const OPEN_POPUPS = ".ant-select-open, .ant-picker-dropdown:not(.ant-picker-dropdown-hidden), .ant-dropdown:not(.ant-dropdown-hidden), .ant-popover:not(.ant-popover-hidden)";
-
-function visible(element: Element) {
-  const style = window.getComputedStyle(element);
-  return style.display !== "none" && style.visibility !== "hidden" && !element.closest("[aria-hidden='true']");
-}
-
-function hasOpenPopup() {
-  return Array.from(document.querySelectorAll(OPEN_POPUPS)).some(visible);
-}
-
-function topOverlay() {
-  const overlays = Array.from(document.querySelectorAll<HTMLElement>(OVERLAYS))
-    .filter((element) => visible(element) && !element.classList.contains("ant-drawer-hidden"))
-    .sort((a, b) => (Number.parseInt(window.getComputedStyle(a).zIndex, 10) || 0) -
-      (Number.parseInt(window.getComputedStyle(b).zIndex, 10) || 0));
-  return overlays[overlays.length - 1];
-}
 
 function canSwipeFrom(target: Element, overlay: HTMLElement) {
   if (target.closest("input, textarea, select, button, [contenteditable='true']")) return false;
@@ -65,7 +47,7 @@ export function useH5ModalSwipe() {
       if (!touch || touch.clientX - gesture.x < 80 || Math.abs(touch.clientY - gesture.y) > (touch.clientX - gesture.x) * 0.5) return;
       if (topOverlay() !== gesture.overlay || hasOpenPopup()) return;
       const close = gesture.overlay.querySelector<HTMLButtonElement>(".ant-modal-close, .ant-drawer-close, .ant-drawer-header .h5-drilldown-page__back");
-      if (close && visible(close) && !close.disabled) close.click();
+      if (close && isOverlayControlVisible(close) && !close.disabled) close.click();
     };
     const onCancel = () => { start = null; };
     document.addEventListener("touchstart", onStart, { passive: true });

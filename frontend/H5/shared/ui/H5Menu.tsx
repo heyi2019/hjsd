@@ -1,3 +1,4 @@
+import { h5ParentState } from "./h5NavigationState";
 import {
   ApartmentOutlined, AppstoreOutlined, AuditOutlined, BarChartOutlined, BellOutlined, BookOutlined, CalculatorOutlined,
   CalendarOutlined, ControlOutlined, EditOutlined, ExportOutlined, FileTextOutlined, FormOutlined,
@@ -70,7 +71,7 @@ export function H5MenuIcon({ code }: { code: string }) {
 
 export function H5NavLink({ to, code, children }: { to: string; code: string; children: ReactNode }) {
   const { pathname } = useLocation();
-  return <Link className="h5-page-menu__link" to={to} state={{ h5Parent: pathname }}>
+  return <Link className="h5-page-menu__link" to={to} state={h5ParentState(pathname)}>
     <H5MenuIcon code={code} />
     <span className="h5-menu-label">{children}</span>
     <RightOutlined className="h5-menu-arrow" aria-hidden />

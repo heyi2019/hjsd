@@ -50,6 +50,7 @@
 ) .ui-money { font-weight: 650; }
 
 /* 仅在视觉上隐藏可从内容识别的标签，保留读屏名称。 */
+:root[data-h5-period] .wechat-chat-dialog .wechat-chat-messages .h5-record > .h5-record__fields:first-child dt,
 .h5-customers .h5-record__summary > :is(
   [data-field-key="display_name"], [data-field-key="customer_display_name"], [data-field-key="status"],
   [data-field-key="customer_no"], [data-field-key="counterparty_no"], [data-field-key="lead_no"],
@@ -62,7 +63,11 @@
 ) > dt,
 .h5-finance .payroll-panel .h5-record__summary > [data-field-key="user_name"] > dt,
 .h5-reports .daily-records .h5-record__summary > [data-field-key="date"] > dt,
-.h5-reports .order-profit-records .h5-record__summary > [data-field-key="status"] > dt {
+.h5-reports .order-profit-records .h5-record__summary > [data-field-key="status"] > dt,
+.h5-settings .master-data-records dl:first-child > div:not([data-field-key="sort_order"]) dt,
+.h5-settings .settings-summary-records dl:first-child > [data-field-key="status"]:has(.ant-tag) dt,
+.h5-settings .settings-summary-records dl:first-child > div:first-child dt,
+.ai-acquisition-page .wechat-conversation-records .h5-record > .h5-record__fields:first-child > :is([data-field-key="name"], [data-field-key="select"], [data-field-key="action"]) > dt {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -80,4 +85,51 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
+}
+
+:is(.inventory-h5-row__cost, .h5-party-row__profit) .ui-money {
+  font-size: var(--fs-subheadline);
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.inventory-h5-row__customer,
+.orders-h5-row__customers {
+  min-width: 0;
+  font-size: var(--fs-14);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.h5-finance .h5-record > .h5-record__fields:not(:first-child) dd,
+.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records, .order-import-panel, .pool-settings-records, .game-settings-records, .dictionary-section) .h5-record > .h5-record__fields:not(:first-child) dd {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+
+/* 配置列表在摘要右列展示可用、可见及启用状态。 */
+.h5-settings .order-form-fields-panel .h5-record--secondary-actions > .h5-record__fields:first-child,
+.h5-settings .list-columns-panel .h5-record--secondary-actions > .h5-record__fields:first-child,
+.h5-settings .ui-admin-table .h5-record--secondary-actions > .h5-record__fields:first-child:has(> [data-field-key="status"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+.h5-settings .order-form-fields-panel .h5-record--secondary-actions > .h5-record__fields:first-child > :not([data-field-key="is_active"]),
+.h5-settings .list-columns-panel .h5-record--secondary-actions > .h5-record__fields:first-child > :not([data-field-key="is_visible"]),
+.h5-settings .ui-admin-table .h5-record--secondary-actions > .h5-record__fields:first-child:has(> [data-field-key="status"]) > :not([data-field-key="status"]) {
+  grid-column: 1;
+}
+.h5-settings .order-form-fields-panel .h5-record--secondary-actions [data-field-key="is_active"],
+.h5-settings .list-columns-panel .h5-record--secondary-actions [data-field-key="is_visible"],
+.h5-settings .ui-admin-table .h5-record--secondary-actions > .h5-record__fields:first-child > [data-field-key="status"] {
+  grid-area: 1 / 2 / span 3 / 3;
+  align-self: center;
+  justify-self: end;
+  white-space: nowrap;
 }

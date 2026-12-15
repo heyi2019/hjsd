@@ -3,10 +3,6 @@
   & .adaptive-business-modal .business-registration-form .business-registration-group,
   & .h5-action-card .business-registration-form .business-registration-section {
     padding: 0;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    background: transparent;
   }
   & .h5-action-card .business-action-modal__content > .business-registration-form:first-child {
     margin-block-start: 0;

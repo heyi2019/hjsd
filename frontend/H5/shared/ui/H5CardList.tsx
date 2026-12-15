@@ -46,8 +46,12 @@ export function H5CardButton({ className, loading, onOpen, children }: {
   onOpen: () => void;
   children: ReactNode;
 }) {
-  return <button type="button" className={`h5-card-button ${className}`} disabled={loading} onClick={onOpen}>
+  return <button type="button" className={`h5-card-trigger h5-card-button ${className}`} disabled={loading} onClick={onOpen}>
     {children}
-    <RightOutlined className="h5-card-button__arrow" aria-hidden />
+    <H5CardArrow />
   </button>;
+}
+
+export function H5CardArrow() {
+  return <RightOutlined className="h5-card-button__arrow" aria-hidden />;
 }

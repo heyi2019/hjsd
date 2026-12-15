@@ -9,35 +9,30 @@ from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, PoolStatus, PoolType
 from app.domain.foundation import Pool
-from app.domain.options import OptionSet
+from app.shared.option_status import reject_disabled_options
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.order import OrderEvent
 from app.shared.option_codes import allocate_option_code
-from ._common import _NOT_PROVIDED, _required_name, _required_pool_type, _snapshot
+from app.shared.scope import visible_pool_ids
+from ._common import _NOT_PROVIDED, _required_name, _required_pool_type, _snapshot, apply_master_order
 # --------------------------------------------------------------------- 资金账户
 def list_pools(session: Session, *, include_disabled: bool = True, user: CurrentUser | None = None) -> list[Pool]:
     stmt = select(Pool).order_by(Pool.sort_order, Pool.id)
     if not include_disabled:
         stmt = stmt.where(Pool.status == PoolStatus.ACTIVE.value)
-    if user is not None and not user.is_admin and user.owner_scope != "ALL":
-        stmt = stmt.where(Pool.id.in_(sorted(user.pool_ids)))
+    permitted_pools = visible_pool_ids(user)
+    if permitted_pools is not None:
+        stmt = stmt.where(Pool.id.in_(permitted_pools))
     return list(session.scalars(stmt))
 def reorder_pools(session: Session, ids: list[int], expected_ids: list[int], *, actor: str) -> list[Pool]:
     session.execute(select(func.pg_advisory_xact_lock(1212831572, 2)))
     rows = list(session.scalars(select(Pool).order_by(Pool.sort_order, Pool.id).with_for_update().execution_options(populate_existing=True)))
-    current = [row.id for row in rows]
-    if current != expected_ids:
-        raise Conflict("资金账户顺序已变更，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
-    if len(ids) != len(current) or set(ids) != set(current):
-        raise Validation("资金账户排序列表不完整")
-    by_id = {row.id: row for row in rows}
-    for index, pool_id in enumerate(ids):
-        by_id[pool_id].sort_order = index
+    ordered = apply_master_order(rows, ids, expected_ids, label="资金账户")
     record_audit(session, action=AuditAction.POOL_UPDATE, entity_type="Pool", entity_id="order",
-                 actor=actor, before={"order": current}, after={"order": ids})
+                 actor=actor, before={"order": expected_ids}, after={"order": ids})
     session.flush()
-    return [by_id[pool_id] for pool_id in ids]
+    return ordered
 
 
 def _resolve_default_pool(active: list[Pool]) -> Pool | None:
@@ -81,9 +76,9 @@ def _switch_default_pool(session: Session, pool: Pool) -> None:
 
 
 def _validate_pool_type_enabled(session: Session, value: str) -> None:
-    row = session.scalar(select(OptionSet).where(OptionSet.code == "POOL_TYPE"))
-    if row and any(item.get("value") == value and item.get("disabled") for item in (row.options or [])):
-        raise Validation("资金账户类型已停用，请重新选择", details={"field": "pool_type"})
+    reject_disabled_options(
+        session, "POOL_TYPE", (value,), field="pool_type", message="资金账户类型已停用，请重新选择",
+    )
 
 
 def create_pool(

@@ -30,6 +30,7 @@ from app.domain.enums import (
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.order_profit_recognition import recognized_profit_date_expression
+from app.shared.scope import visible_pool_ids
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 
 from app.core.money import to_money_or_zero
@@ -42,7 +43,6 @@ from .._shared import (
     _month_key,
     _sum_report_field,
     _validate_date_range,
-    _visible_pool_ids,
 )
 
 def monthly_pnl_report(
@@ -104,7 +104,7 @@ def monthly_pnl_report(
     ))
     if owner_ids is not None:
         op_stmt = op_stmt.where(False)
-    pool_ids = _visible_pool_ids(user)
+    pool_ids = visible_pool_ids(user)
     if pool_ids is not None:
         op_stmt = op_stmt.where(Cashflow.pool_id.in_(pool_ids))
     if from_date is not None:

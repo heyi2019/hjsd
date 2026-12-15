@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import unicodedata
 from typing import Literal
 from uuid import uuid4
@@ -14,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.options import OptionSet
+from app.shared.ai_training import training_input_key
 from app.shared.audit import record_audit
 from app.shared.fixed_option_codes import AI_FINDER_SAMPLES_CODE as CODE
 from app.shared.option_store import ensure_locked, lock_existing
@@ -87,10 +87,6 @@ def _locked(db: Session, actor: str, *, create: bool = False) -> OptionSet:
     if row is None:
         raise NotFound("样本不存在")
     return row
-
-
-def _key(value: str) -> str:
-    return re.sub(r"\s+", "", value).casefold()
 
 
 def _duplicate_key(value: str) -> str:
@@ -176,13 +172,13 @@ def delete(db: Session, sample_id: str, version: int, actor: str) -> None:
 
 def prompt_examples(entries: list[dict], requirement: str) -> str:
     """只取原话一致的训练样本；不把不同条件的相似句当成同一需求。"""
-    target = _key(requirement)
+    target = training_input_key(requirement)
     if not target:
         return ""
     examples = []
     for item in entries:
         original = str(item.get("requirement") or "")
-        key = _key(original)
+        key = training_input_key(original)
         if item.get("purpose") != "train" or item.get("status", "legacy") not in ("approved", "legacy") or not key:
             continue
         if key == target:

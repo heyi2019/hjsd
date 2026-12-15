@@ -5,7 +5,7 @@ import re
 
 from PIL import Image, ImageDraw, ImageOps
 
-from .listing_text import catalog_key
+from app.shared.game_catalog_names import catalog_name_key
 
 
 def encode(image):
@@ -36,8 +36,8 @@ def verified_items(plan, count, values, instructions, *, skins=None):
     skins = skins or {}
     indexed_values = {}
     for label, value in values.items():
-        normalized = catalog_key(label)
-        indexed_values.setdefault(catalog_key(skins.get(normalized, label)), value)
+        normalized = catalog_name_key(label)
+        indexed_values.setdefault(catalog_name_key(skins.get(normalized, label)), value)
     unique = {}
     for item in plan.get("items", []):
         if item.get("owned") is not True or item.get("clear") is not True:
@@ -53,8 +53,8 @@ def verified_items(plan, count, values, instructions, *, skins=None):
         if not (0 <= x < right <= 1000 and 0 <= y < bottom <= 1000):
             continue
         original = name
-        name = skins.get(catalog_key(name), name)
-        key = catalog_key(name)
+        name = skins.get(catalog_name_key(name), name)
+        key = catalog_name_key(name)
         prior = unique.get(key)
         area = (right - x) * (bottom - y)
         if prior and prior["area"] >= area:

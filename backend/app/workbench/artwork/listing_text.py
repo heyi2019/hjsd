@@ -2,9 +2,7 @@
 import re
 import unicodedata
 
-
-def catalog_key(text):
-    return re.sub(r"[\s·•-]", "", unicodedata.normalize("NFKC", text)).casefold()
+from app.shared.game_catalog_names import catalog_name_key
 
 
 def listing_parts(text):
@@ -43,7 +41,7 @@ def format_listing(parts, tags=None, *, catalog=None):
             key = "其他"
         elif part.startswith("满皮") or re.search("差|缺|金标", part):
             key = "英雄"
-        elif catalog and (group := catalog.get(catalog_key(part))):
+        elif catalog and (group := catalog.get(catalog_name_key(part))):
             key = group
         elif isinstance(tag, str) and tag in labels:
             key = tag

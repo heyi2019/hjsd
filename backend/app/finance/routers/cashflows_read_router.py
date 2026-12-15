@@ -18,7 +18,7 @@ from app.domain.enums import AuditAction
 from app.domain.foundation import Pool
 from app.finance.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioSummaryOut
 from app.finance.attributes import normalize_cashflow_category
-from app.finance.pool_scope import visible_pool_ids
+from app.shared.scope import visible_pool_ids
 from app.finance.cashflow.output import _cashflow_outputs
 from app.finance.cashflow.reads.list import list_cashflows as finance_list_cashflows
 from app.finance.cashflow.reads.page import cashflow_page

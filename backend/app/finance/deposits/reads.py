@@ -10,7 +10,7 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.balances import deposit_totals_query
-from app.finance.pool_scope import visible_pool_ids
+from app.shared.scope import visible_pool_ids
 
 
 def list_deposits(

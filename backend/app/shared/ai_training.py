@@ -27,7 +27,7 @@ def _active_game(db: Session, query: str, game_id: int | None) -> int | None:
     return matches[0] if len(matches) == 1 else None
 
 
-def _normalize(text: str) -> str:
+def training_input_key(text: str) -> str:
     return re.sub(r"\s+", "", text).casefold()
 
 
@@ -55,11 +55,11 @@ def format_training_hint(approved: list[dict], feature: Feature, query: str) -> 
     """从已按状态与游戏筛选的反馈生成提示。找号只有原话一致时才发送完整答案。"""
     if not approved:
         return ""
-    target = _normalize(query)
+    target = training_input_key(query)
     grams = _bigrams(target)
     matches = []
     for item in approved:
-        original = _normalize(item["input"])
+        original = training_input_key(item["input"])
         exact = original == target
         if not exact and feature == "finder":
             continue

@@ -79,46 +79,12 @@ def ensure_sequence(
 
 
 def allocate_number(session: Session, key: str | SequenceKey) -> str:
-    """在当前事务内分配下一个业务编号并返回，例如 `HS0001`。
-
-    调用方必须处于事务中：编号递增与业务落库一起提交，失败整体回滚（允许出现号段空洞）。
-
-    并发安全（2026-10-28 压测修复）：单语句「条件相对递增 + RETURNING」取号。
-    旧的「SELECT 读值 → Python +1 → UPDATE 绝对值写」在并发建单时会让多个事务读到
-    同一个 current_value，各自发同一个号，后提交者撞 `orders.order_no` 唯一约束直接 500。
-    改为相对递增（`current_value + 1`）后由数据库自己串行化：PG 在行锁上排队，
-    后到者的 UPDATE 等前者提交后才执行，读到的是 +1 之后的值。
-    """
-    key_value = key.value if isinstance(key, SequenceKey) else key
-    config = session.execute(
-        select(DocumentSequence.prefix, DocumentSequence.padding).where(
-            DocumentSequence.sequence_key == key_value
-        )
-    ).first()
-    if config is None:
-        raise Validation(
-            f"编号序列 {key_value} 尚未初始化，请先执行基础种子",
-            code=ErrorCode.VALIDATION_ERROR,
-            details={"sequence_key": key_value},
-        )
-    prefix, padding = config
-    statement = update(DocumentSequence).where(DocumentSequence.sequence_key == key_value)
-    if key_value == SequenceKey.NOTIFICATION.value:
-        statement = statement.where(DocumentSequence.current_value < NOTIFICATION_MAX)
-    allocated = session.execute(
-        statement
-        .values(current_value=DocumentSequence.current_value + 1)
-        .returning(DocumentSequence.current_value)
-    ).scalar()
-    if allocated is None:
-        if key_value == SequenceKey.NOTIFICATION.value:
-            raise _notification_exhausted()
-        raise Validation("编号序列不存在", code=ErrorCode.VALIDATION_ERROR, details={"sequence_key": key_value})
-    return f"{prefix}{allocated:0{padding}d}"
+    """在当前事务内分配一个业务编号。"""
+    return allocate_numbers(session, key, 1)[0]
 
 
 def allocate_numbers(session: Session, key: str | SequenceKey, count: int) -> list[str]:
-    """在同一事务中一次分配连续编号；并发更新由序列行锁串行化。"""
+    """通过原子 UPDATE RETURNING 分配连续编号，随业务事务提交或回滚。"""
     if count < 0:
         raise ValueError("编号数量不能为负数")
     if count == 0:

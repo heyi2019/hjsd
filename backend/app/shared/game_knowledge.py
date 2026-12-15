@@ -1,8 +1,6 @@
 """游戏知识读取。游戏和英雄的停用传递到子项，参考图只返回私有附件编号。"""
 from collections import defaultdict
 from dataclasses import dataclass
-import re
-import unicodedata
 
 from sqlalchemy import String, cast, select
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -13,6 +11,7 @@ from app.domain.attachments import Attachment
 from app.domain.foundation import GameCatalogEntry as Entry, GameTypeOption
 from app.domain.options import OptionSet
 from app.shared.fixed_option_codes import GAME_KNOWLEDGE_CODE
+from app.shared.game_catalog_names import catalog_name_key
 
 CATALOG_IMAGE = "game_catalog"
 
@@ -59,10 +58,6 @@ def image_ids(db: Session, game_id: int | None) -> dict[int, list[int]]:
     return result
 
 
-def _skin_key(text: str) -> str:
-    return re.sub(r"[\s·•-]", "", unicodedata.normalize("NFKC", text)).casefold()
-
-
 def latest_skin_values(db: Session, game_id: int | None) -> list[ArtworkValue]:
     """按游戏、原始皮肤全名取最新版本，保留历史价值库中尚未录入游戏资料的记录。"""
     stmt = select(ArtworkValue).ext(distinct_on(ArtworkValue.game_id, ArtworkValue.name)).order_by(
@@ -77,7 +72,7 @@ def _skin_values(db: Session, game_id: int | None) -> dict[tuple[int, str], Artw
     # 全名只有分隔符差异且存在多条时，交由人工核对。
     values = defaultdict(list)
     for row in latest_skin_values(db, game_id):
-        values[row.game_id, _skin_key(row.name)].append(row)
+        values[row.game_id, catalog_name_key(row.name)].append(row)
     return {key: items[0] for key, items in values.items() if len(items) == 1}
 
 
@@ -105,7 +100,7 @@ def active_entries(db: Session, game_id: int | None = None, *, include_disabled:
             if owner is None or owner.game_id != row.game_id:
                 continue
             active = active and details.get(owner.id, {}).get("is_active", True)
-            value = values.get((row.game_id, _skin_key(f"{owner.name}·{row.name}")))
+            value = values.get((row.game_id, catalog_name_key(f"{owner.name}·{row.name}")))
         if active or include_disabled:
             result.append(KnowledgeEntry(
                 id=row.id, game_id=row.game_id, game=game, kind=row.kind, name=row.name, hero_id=row.hero_id,
@@ -148,5 +143,5 @@ def active_skin_values(db: Session, game_id: int | None) -> list[ArtworkValue]:
         owner = heroes[skin.hero_id]
         for alias in (skin.name, *skin.aliases):
             for prefix in ("", owner.name, *owner.aliases):
-                values.pop((game_id, _skin_key(prefix + alias)), None)
+                values.pop((game_id, catalog_name_key(prefix + alias)), None)
     return list(values.values())

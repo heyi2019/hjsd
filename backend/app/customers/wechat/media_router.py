@@ -31,26 +31,45 @@ def _lock_recognition(db: Session, model, message_id: int):
             raise Conflict('识别正在进行，请稍后查看结果') from exc
         raise
 
-@router.put('/wechat/messages/{message_id}/voice', response_model=MediaStatus, response_model_exclude_unset=True)
-async def save_voice(message_id: int, request: Request, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
+_MAX_MEDIA_UPLOAD_BYTES = 8 * 1024 * 1024
+
+
+def _lock_media_upload_message(
+    db: Session, message_id: int, user: CurrentUser, *, kind: str, kind_error: str,
+) -> WechatMessage:
     message = db.scalar(select(WechatMessage).where(WechatMessage.id == message_id).with_for_update())
-    if message is None: raise NotFound('消息不存在')
+    if message is None:
+        raise NotFound('消息不存在')
     _owner(get_conversation(db, message.conversation_id), user)
-    if message.kind != 'voice': raise Validation('消息不是语音')
+    if message.kind != kind:
+        raise Validation(kind_error)
+    return message
+
+
+async def _read_media_upload(request: Request, *, limit_error: str) -> bytes:
     raw_length = request.headers.get('content-length')
-    if raw_length and (not raw_length.isdigit() or int(raw_length) > 8 * 1024 * 1024): raise Validation('语音文件超过限制')
+    if raw_length and (not raw_length.isdigit() or int(raw_length) > _MAX_MEDIA_UPLOAD_BYTES):
+        raise Validation(limit_error)
     data = bytearray()
     async for chunk in request.stream():
         data.extend(chunk)
-        if len(data) > 8 * 1024 * 1024: raise Validation('语音文件超过限制')
+        if len(data) > _MAX_MEDIA_UPLOAD_BYTES:
+            raise Validation(limit_error)
+    return bytes(data)
+
+
+@router.put('/wechat/messages/{message_id}/voice', response_model=MediaStatus, response_model_exclude_unset=True)
+async def save_voice(message_id: int, request: Request, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
+    message = _lock_media_upload_message(db, message_id, user, kind='voice', kind_error='消息不是语音')
+    data = await _read_media_upload(request, limit_error='语音文件超过限制')
     if not data: raise Validation('语音文件为空')
-    try: validate_wav(bytes(data))
+    try: validate_wav(data)
     except AnalysisError as exc: raise Validation(str(exc)) from exc
     existing = db.scalar(select(WechatVoice).where(WechatVoice.message_id == message_id))
     if existing is not None:
-        if existing.audio_wav != bytes(data): raise Validation('语音已存在且内容不同')
+        if existing.audio_wav != data: raise Validation('语音已存在且内容不同')
         return {'id':existing.id, 'status':existing.status}
-    item = WechatVoice(message_id=message_id, audio_wav=bytes(data), created_by=user.username, updated_by=user.username)
+    item = WechatVoice(message_id=message_id, audio_wav=data, created_by=user.username, updated_by=user.username)
     db.add(item); db.flush()
     record_audit(db, action=AuditAction.WECHAT_VOICE_UPLOAD, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id})
     return {'id':item.id, 'status':item.status}
@@ -88,23 +107,15 @@ def transcribe(message_id: int, db: Session = Depends(get_db), user: CurrentUser
 
 @router.put('/wechat/messages/{message_id}/image', response_model=MediaStatus, response_model_exclude_unset=True)
 async def save_image(message_id: int, request: Request, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
-    message = db.scalar(select(WechatMessage).where(WechatMessage.id == message_id).with_for_update())
-    if message is None: raise NotFound('消息不存在')
-    _owner(get_conversation(db, message.conversation_id), user)
-    if message.kind != 'image': raise Validation('消息不是图片')
-    raw_length = request.headers.get('content-length')
-    if raw_length and (not raw_length.isdigit() or int(raw_length) > 8 * 1024 * 1024): raise Validation('图片超过限制')
-    data = bytearray()
-    async for chunk in request.stream():
-        data.extend(chunk)
-        if len(data) > 8 * 1024 * 1024: raise Validation('图片超过限制')
-    try: mime = image_mime(bytes(data))
+    message = _lock_media_upload_message(db, message_id, user, kind='image', kind_error='消息不是图片')
+    data = await _read_media_upload(request, limit_error='图片超过限制')
+    try: mime = image_mime(data)
     except AnalysisError as exc: raise Validation(str(exc)) from exc
     existing = db.scalar(select(WechatImage).where(WechatImage.message_id == message_id))
     if existing:
-        if existing.image_data != bytes(data): raise Validation('图片已存在且内容不同')
+        if existing.image_data != data: raise Validation('图片已存在且内容不同')
         return {'id':existing.id, 'status':existing.status}
-    item = WechatImage(message_id=message_id, image_data=bytes(data), mime=mime, created_by=user.username, updated_by=user.username)
+    item = WechatImage(message_id=message_id, image_data=data, mime=mime, created_by=user.username, updated_by=user.username)
     db.add(item); db.flush()
     record_audit(db, action=AuditAction.WECHAT_IMAGE_UPLOAD, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id})
     return {'id':item.id, 'status':item.status}

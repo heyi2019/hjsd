@@ -3,8 +3,8 @@ from collections import defaultdict
 
 from sqlalchemy.orm import Session
 
+from app.shared.game_catalog_names import catalog_name_key
 from app.shared.game_terms import catalog_terms
-from .listing_text import catalog_key
 
 
 def catalog_index(db: Session, game_id: int | None) -> tuple[dict[str, str], dict[str, str]]:
@@ -32,7 +32,7 @@ def catalog_index(db: Session, game_id: int | None) -> tuple[dict[str, str], dic
             names |= {prefix + name for prefix in (hero, *heroes[hero]) for name in (bare, row["alias"])
                       if not name.startswith(prefix)}
         for name in names:
-            key = catalog_key(name)
+            key = catalog_name_key(name)
             if key:
                 matches[key].add((kind, canonical))
 

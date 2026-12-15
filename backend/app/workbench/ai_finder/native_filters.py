@@ -20,16 +20,12 @@ class Query:
     keywords: frozenset[str] = frozenset()
 
 
-def _rows(value) -> list[dict]:
-    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
-
-
 def _directory(path: str, context: dict) -> list[dict]:
     payload = client.call_api(path, context)
     if (payload.get("success") is False or payload.get("status") not in (None, 0, "0")
             or not isinstance(payload.get("data"), list)):
         raise client.FinderUpstreamError("选号站筛选目录不可用")
-    return _rows(payload["data"])
+    return client.dict_rows(payload["data"])
 
 
 def _key(text: str) -> str:
@@ -107,10 +103,10 @@ def _attribute(keyword: str, properties: list[dict], game: str, entries: list[di
             continue
         if display not in ("RADIO", "CHECKBOX", "TABS") or not isinstance(parent.get("uniqueId"), str):
             continue
-        for group in _rows(parent.get("groups")) if display == "TABS" else [parent]:
+        for group in client.dict_rows(parent.get("groups")) if display == "TABS" else [parent]:
             if not isinstance(group.get("type"), str):
                 continue
-            for option in _rows(group.get("options")):
+            for option in client.dict_rows(group.get("options")):
                 title, value = option.get("title"), option.get("vuids")
                 if not isinstance(title, str) or not isinstance(value, str) or not value:
                     continue
@@ -174,7 +170,7 @@ def prepare(context: dict, filters: FinderFilters, entries: list[dict],
             area = _named(_directory(SERVERS, context), filters.platform)
             if area:
                 base["area_id"] = area["id"]
-                server = _named(_rows(area.get("servers")), filters.region)
+                server = _named(client.dict_rows(area.get("servers")), filters.region)
                 if server:
                     base["server_id"] = server["id"]
         except client.FinderUpstreamError:

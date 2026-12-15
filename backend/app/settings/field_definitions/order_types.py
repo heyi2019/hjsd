@@ -5,11 +5,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.core.input_validation import required_bool
 from app.shared.audit import record_audit
-from app.core.errors import Conflict, ErrorCode, NotFound, Validation
+from app.core.errors import ErrorCode, NotFound, Validation
 from app.shared.numbering import ensure_sequence
 from app.domain.enums import AuditAction, OrderType
 from app.domain.foundation import OrderTypeDef
-from ._common import _NOT_PROVIDED, _get_order_type_or_404, _non_negative_int, _normalize_code, _required_name, _snapshot
+from ._common import _NOT_PROVIDED, _get_order_type_or_404, _non_negative_int, _normalize_code, _required_name, _snapshot, apply_master_order
 # ------------------------------------------------------------------ 业务类型
 def list_order_types(session: Session, *, include_inactive: bool = True) -> list[OrderTypeDef]:
     stmt = select(OrderTypeDef).order_by(OrderTypeDef.sort_order, OrderTypeDef.id)
@@ -19,19 +19,13 @@ def list_order_types(session: Session, *, include_inactive: bool = True) -> list
 def reorder_order_types(session: Session, ids: list[int], expected_ids: list[int], *, actor: str) -> list[OrderTypeDef]:
     session.execute(select(func.pg_advisory_xact_lock(1212831575, 1)))
     rows = list(session.scalars(select(OrderTypeDef).order_by(OrderTypeDef.sort_order, OrderTypeDef.id).execution_options(populate_existing=True)))
-    current = [row.id for row in rows]
-    if current != expected_ids:
-        raise Conflict("业务类型顺序已变更，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
-    if len(ids) != len(current) or set(ids) != set(current):
-        raise Validation("业务类型排序列表不完整")
-    by_id = {row.id: row for row in rows}
-    for index, item_id in enumerate(ids):
-        by_id[item_id].sort_order = index
-        by_id[item_id].updated_by = actor
+    ordered = apply_master_order(rows, ids, expected_ids, label="业务类型")
+    for row in ordered:
+        row.updated_by = actor
     record_audit(session, action=AuditAction.ORDER_TYPE_UPDATE, entity_type="OrderTypeDef", entity_id="order",
-                 actor=actor, before={"order": current}, after={"order": ids})
+                 actor=actor, before={"order": expected_ids}, after={"order": ids})
     session.flush()
-    return [by_id[item_id] for item_id in ids]
+    return ordered
 
 
 def get_order_type_by_code(session: Session, code: str) -> OrderTypeDef | None:

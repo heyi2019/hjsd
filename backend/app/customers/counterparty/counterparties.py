@@ -22,16 +22,17 @@ from app.domain.enums import (
 )
 from app.domain.parties import Counterparty
 from app.domain.options import OptionSet
+from app.shared.option_status import reject_disabled_options
 
 from .._common import _UNSET, _normalize_extra_values
 from app.shared.form_values import _validate_required_extras, set_extra_values
 
 def _validate_option_enabled(session: Session, code: str, value: str | None, label: str) -> None:
-    if not value:
-        return
-    row = session.scalar(select(OptionSet).where(OptionSet.code == code))
-    if row and any(option.get("value") == value and option.get("disabled") for option in (row.options or [])):
-        raise Validation(f"{label}已停用，请重新选择", details={"field": "type" if code == "COUNTERPARTY_TYPE" else "source"})
+    if value:
+        reject_disabled_options(
+            session, code, (value,), field="type" if code == "COUNTERPARTY_TYPE" else "source",
+            message=f"{label}已停用，请重新选择",
+        )
 
 
 # --------------------------------------------------------------------- 合作方

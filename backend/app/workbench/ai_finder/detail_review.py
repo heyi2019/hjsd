@@ -18,10 +18,6 @@ REVIEW_SECONDS = 6
 _POOL = ThreadPoolExecutor(max_workers=REVIEW_LIMIT, thread_name_prefix="finder-detail")
 
 
-def _rows(value) -> list[dict]:
-    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
-
-
 def _number(value) -> int | None:
     return int(value) if re.fullmatch(r"[0-9]{1,8}", str(value)) else None
 
@@ -61,8 +57,8 @@ def _skin_names(entries: list[dict]) -> dict[str, set[tuple[str, str]]]:
 def _skin_owned(group: dict, owners: list[dict], hero: str, skin: str) -> bool | None:
     """同名皮肤按当前图鉴内的关系 ID 归属，缺少归属或清单不完整时不推断缺失。"""
     links = {(str(owner["id"]), str(pair["id"])) for owner in owners if owner.get("id") is not None
-             for pair in _rows(owner.get("pvs")) if pair.get("title") == hero and pair.get("id") is not None}
-    inventory = _rows(group.get("ups"))
+             for pair in client.dict_rows(owner.get("pvs")) if pair.get("title") == hero and pair.get("id") is not None}
+    inventory = client.dict_rows(group.get("ups"))
     ambiguous = False
     for item in inventory:
         title = str(item.get("title") or "")
@@ -70,7 +66,7 @@ def _skin_owned(group: dict, owners: list[dict], hero: str, skin: str) -> bool |
             return True
         if title != skin:
             continue
-        relations = {(str(r.get("spId")), str(r.get("pvId"))) for r in _rows(item.get("relations"))}
+        relations = {(str(r.get("spId")), str(r.get("pvId"))) for r in client.dict_rows(item.get("relations"))}
         if links & relations:
             return True
         if not links or not any(a == b for a, _ in links for b, _ in relations):
@@ -87,7 +83,7 @@ def _hero_owned(detail: FinderDetailOut, groups: list[dict], name: str) -> bool 
     if len(rows) != 1:
         return None
     group = rows[0]
-    heroes = _rows(group.get("ups"))
+    heroes = client.dict_rows(group.get("ups"))
     names = {row["title"] for row in heroes if isinstance(row.get("title"), str) and row["title"].strip()}
     if name in names:
         return True
@@ -107,8 +103,8 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
 
     skins = [g for g in groups if g.get("title") == "皮肤" and g.get("countType") == "ALL"]
     group = skins[0] if len(skins) == 1 else {}
-    owners = [s for s in _rows(group.get("sps")) if s.get("title") == "英雄"]
-    by_hero = [p for s in owners for p in _rows(s.get("pvs"))]
+    owners = [s for s in client.dict_rows(group.get("sps")) if s.get("title") == "英雄"]
+    by_hero = [p for s in owners for p in client.dict_rows(s.get("pvs"))]
     counts = _counts(detail)
     skin_names = _skin_names(entries)
     hero_names = {label: e["canonical"] for e in entries if e.get("type") == "hero" and e.get("canonical")

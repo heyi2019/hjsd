@@ -37,6 +37,10 @@ class FinderUpstreamError(Exception):
     """上游接口不可用或返回异常；由 service 层归一化为友好提示。"""
 
 
+def dict_rows(value: object) -> list[dict]:
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
 def _md5(value: str) -> str:
     return hashlib.md5(value.encode()).hexdigest()
 

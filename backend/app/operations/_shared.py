@@ -85,9 +85,3 @@ def _apply_order_scope(stmt: Select[Any], user: CurrentUser | None, session: Ses
         return stmt
     scope = owner_scope_filter(Order.owner_id, user, session)
     return stmt.where(scope) if scope is not None else stmt
-
-
-def _visible_pool_ids(user: CurrentUser | None) -> set[int] | None:
-    if user is None or user.is_admin or user.owner_scope == "ALL":
-        return None
-    return set(user.pool_ids)

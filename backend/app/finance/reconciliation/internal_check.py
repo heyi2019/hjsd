@@ -10,7 +10,7 @@ from app.domain.enums import CashflowSourceType, Direction
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.balances import account_totals_query
-from app.finance.pool_scope import visible_pool_ids
+from app.shared.scope import visible_pool_ids
 from app.finance.reconciliation_schemas import AccountCheck, InternalCheck
 from app.shared.business_period import business_period, period_start_day
 from app.shared.order_amounts import business_cashflow_filter

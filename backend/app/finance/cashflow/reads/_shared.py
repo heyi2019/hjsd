@@ -14,7 +14,7 @@ from app.core.errors import Validation
 from app.core.like_pattern import like_contains
 from app.core.money import to_money
 from app.core.security import PERM_PAYROLL_READ, CurrentUser
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import owner_scope_filter, visible_pool_ids
 from app.domain.enums import CashflowLedgerType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
@@ -58,8 +58,9 @@ def _apply_cashflow_filters(
         stmt = stmt.where(Cashflow.pool_id == pool_id)
     elif pool_ids is not None:
         stmt = stmt.where(Cashflow.pool_id.in_(list(pool_ids)))
-    if user is not None and not (user.is_admin or user.owner_scope == "ALL"):
-        stmt = stmt.where(Cashflow.pool_id.in_(sorted(user.pool_ids)))
+    permitted_pools = visible_pool_ids(user)
+    if permitted_pools is not None:
+        stmt = stmt.where(Cashflow.pool_id.in_(permitted_pools))
     if order_id is not None:
         stmt = stmt.where(Cashflow.order_id == order_id)
     if user is not None:

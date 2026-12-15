@@ -6,11 +6,12 @@ from decimal import Decimal
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_serializer
 from app.business.orders.participant_schema import CounterpartyIdentityInput, CustomerDraftInput, ParticipantResolution
-from app.core.money import to_money
+from app.core.money import ZERO
 from app.core.schemas import DatabaseId, PageOut, RequestModel
 from app.domain.enums import CashflowLedgerType
 from app.finance.deposits._shared import deposit_available_actions
 from app.finance.operation_schemas import DepositOperationOperatorOut
+from app.shared.deposit_amounts import outstanding_deposit_amount
 
 
 class DepositCounterpartyResolution(ParticipantResolution):
@@ -140,12 +141,7 @@ class DepositOut(BaseModel):
 
         前端原先在资金页表格与移动端卡片各写一遍这个减法，口径与夹底改由后端给。
         """
-        remaining = (
-            to_money(self.paid_amount)
-            - to_money(self.returned_amount)
-            - to_money(self.lost_amount)
-        )
-        return remaining if remaining > 0 else Decimal("0.00")
+        return max(ZERO, outstanding_deposit_amount(self.paid_amount, self.returned_amount, self.lost_amount))
 
 
 class DepositTotals(BaseModel):

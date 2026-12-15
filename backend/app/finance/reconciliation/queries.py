@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import BalanceSnapshot, Reconciliation
-from app.finance.pool_scope import visible_pool_ids
+from app.shared.scope import visible_pool_ids
 
 
 def list_reconciliations(

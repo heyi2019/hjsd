@@ -13,6 +13,7 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, DepositStatus
 from app.domain.trade_models.deposit_rebate import Deposit
+from app.shared.deposit_amounts import outstanding_deposit_amount
 from app.shared.order_access import lock_order_reference
 
 
@@ -21,13 +22,11 @@ def deposit_available_actions(
     status: str, paid_amount: Decimal, returned_amount: Decimal, lost_amount: Decimal,
 ) -> list[str]:
     """由后端统一决定押金的业务动作，写入时仍重新加锁校验。"""
-    paid = to_money(paid_amount)
-    returned = to_money(returned_amount)
-    lost = to_money(lost_amount)
+    outstanding = outstanding_deposit_amount(paid_amount, returned_amount, lost_amount)
     actions: list[str] = []
-    if status == DepositStatus.PAID.value and returned <= 0 and lost <= 0:
+    if status == DepositStatus.PAID.value and to_money(returned_amount) <= 0 and to_money(lost_amount) <= 0:
         actions.append("EDIT")
-    if status in (DepositStatus.PAID.value, DepositStatus.PARTIALLY_RETURNED.value, DepositStatus.PARTIALLY_LOST.value) and paid - returned - lost > 0:
+    if status in (DepositStatus.PAID.value, DepositStatus.PARTIALLY_RETURNED.value, DepositStatus.PARTIALLY_LOST.value) and outstanding > 0:
         actions.extend(("RETURN", "LOSS"))
     return actions
 
@@ -39,19 +38,12 @@ def _deposit_actions(deposit: Deposit) -> list[str]:
 
 
 def _outstanding(deposit: Deposit) -> Decimal:
-    """未释放余额 = 实缴 − 已退 − 已损失（退还/没收共用同一口径）。"""
-    return (
-        to_money(deposit.paid_amount)
-        - to_money(deposit.returned_amount)
-        - to_money(deposit.lost_amount)
-    )
+    return outstanding_deposit_amount(deposit.paid_amount, deposit.returned_amount, deposit.lost_amount)
 
 
 def _status_after_return(deposit: Deposit) -> str:
     """退还后的状态派生：全额释放看有无损失，否则部分退还。"""
-    if to_money(deposit.returned_amount) + to_money(deposit.lost_amount) >= to_money(
-        deposit.paid_amount
-    ):
+    if _outstanding(deposit) <= 0:
         return (
             DepositStatus.LOST.value
             if to_money(deposit.lost_amount) > 0
@@ -62,10 +54,7 @@ def _status_after_return(deposit: Deposit) -> str:
 
 def _status_after_loss(deposit: Deposit) -> str:
     """有剩余为部分损失，全部处理完成为已损失。"""
-    if (
-        to_money(deposit.returned_amount) + to_money(deposit.lost_amount)
-        >= to_money(deposit.paid_amount)
-    ):
+    if _outstanding(deposit) <= 0:
         return DepositStatus.LOST.value
     return DepositStatus.PARTIALLY_LOST.value
 

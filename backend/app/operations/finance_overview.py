@@ -14,7 +14,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
-from app.shared.scope import owner_scope_filter
+from app.shared.scope import owner_scope_filter, visible_pool_ids
 from app.shared.business_period import business_period, period_start_day
 from app.finance.balances import account_totals_query, deposit_totals_query, pool_balance_from_row
 
@@ -54,8 +54,9 @@ def finance_overview_summary(session: Session, *, user: CurrentUser) -> dict:
         Pool.id, Pool.code, Pool.name, Pool.pool_type,
         Pool.status, Pool.is_default, Pool.note,
     )
-    if not (user.is_admin or user.owner_scope == "ALL"):
-        visible_pools = visible_pools.where(Pool.id.in_(user.pool_ids))
+    permitted_pools = visible_pool_ids(user)
+    if permitted_pools is not None:
+        visible_pools = visible_pools.where(Pool.id.in_(permitted_pools))
     pools = visible_pools.cte("visible_pools")
 
     pool_ids = select(pools.c.id)

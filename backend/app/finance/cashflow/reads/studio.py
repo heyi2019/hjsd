@@ -15,6 +15,7 @@ from app.domain.trade_models.order import Order
 from app.finance.attributes import (
     MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE,
 )
+from app.shared.scope import visible_pool_ids
 from ._shared import _apply_cashflow_filters
 from .page import cashflow_page
 
@@ -121,12 +122,14 @@ def studio_summary(
 
     返回的 items 与 `list_cashflows` 同结构（含 source/form_extra），前端直接渲染。
     """
-    visible_pool_ids = None
+    selected_pool_ids = None
     if pool_ids is not None:
-        visible_pool_ids = list(pool_ids)
-        if user is not None and not (user.is_admin or user.owner_scope == "ALL"):
-            visible_pool_ids = [pool for pool in visible_pool_ids if user.can_see_pool(pool)]
-        if not visible_pool_ids:
+        selected_pool_ids = list(pool_ids)
+        permitted_pools = visible_pool_ids(user)
+        if permitted_pools is not None:
+            permitted = set(permitted_pools)
+            selected_pool_ids = [pool for pool in selected_pool_ids if pool in permitted]
+        if not selected_pool_ids:
             # 选了池但一个都无权看：给空结果，而不是放宽成全部池。
             return {
                 "items": [],
@@ -153,6 +156,6 @@ def studio_summary(
     direction, amount = _effective_studio_values()
     return cashflow_page(
         session, sort_desc=sort_desc, limit=limit, offset=offset, conditions=conditions,
-        sum_direction=direction, sum_amount=amount, pool_ids=visible_pool_ids,
+        sum_direction=direction, sum_amount=amount, pool_ids=selected_pool_ids,
         occurred_from=occurred_from, occurred_to=occurred_to, user=user,
     )

@@ -1,4 +1,4 @@
-"""shared.scope：数据范围（owner scope）口径——可见哪些负责人名下的记录。
+"""负责人和资金账户的数据可见范围。
 
 2026-11-18 架构归位：`owner_scope_ids` / `owner_scope_filter` 原在
 `app/core/security.py`，后因需要查 `User`（TEAM 成员关系）上移到
@@ -45,4 +45,17 @@ def team_member_ids(session: Session, team_id: int) -> set[int]:
     return set(session.scalars(select(User.id).where(cast(User.team_ids, JSONB).contains([team_id]))).all())
 
 
-__all__ = ["owner_scope_filter", "owner_scope_ids", "team_member_ids"]
+def visible_pool_ids(
+    user: CurrentUser | None,
+    *,
+    pool_id: int | None = None,
+) -> list[int] | None:
+    """None 表示不限制；空列表表示没有可见账户。"""
+    if pool_id is not None:
+        return [pool_id] if user is None or user.can_see_pool(pool_id) else []
+    if user is None or user.is_admin or user.owner_scope == "ALL":
+        return None
+    return sorted(user.pool_ids)
+
+
+__all__ = ["owner_scope_filter", "owner_scope_ids", "team_member_ids", "visible_pool_ids"]

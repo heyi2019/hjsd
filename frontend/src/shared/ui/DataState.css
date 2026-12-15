@@ -1,0 +1,12 @@
+.ui-data-retry {
+  display: inline-block;
+  margin-inline-start: var(--space-1, 4px);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary, #1677ff);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ui-data-retry:focus-visible { outline: var(--border-w-2) solid var(--color-primary); outline-offset: var(--space-half); }

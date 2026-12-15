@@ -7,8 +7,13 @@ export function MoneyText(props: {
   /** 收支语义：支出/负数按中国区惯例显示绿色。 */
   tone?: "auto" | "plain" | "income" | "expense";
   strong?: boolean;
+  yuan?: boolean;
+  emptyText?: string;
 }) {
-  const text = money(props.value);
+  const blank = props.value == null || String(props.value).trim() === "";
+  if (blank && props.emptyText !== undefined) return <>{props.emptyText}</>;
+  const text = money(blank ? null : props.value);
+  const yuan = props.yuan && !blank;
   const numeric = Number(String(props.value ?? 0));
   let tone: "plain" | "income" | "expense" = "plain";
   if (props.tone === "auto") {
@@ -18,9 +23,9 @@ export function MoneyText(props: {
   }
   return (
     <span
-      className={`ui-money ui-money--${tone}${props.strong ? " ui-money--strong" : ""}`}
+      className={`ui-money ui-money--${tone}${yuan ? " ui-money--yuan" : ""}${props.strong ? " ui-money--strong" : ""}`}
     >
-      {text}
+      {yuan ? `¥${text}` : text}
     </span>
   );
 }

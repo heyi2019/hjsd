@@ -6,11 +6,6 @@ import "./H5PullToRefresh.css";
 type RefreshAction = () => void | Promise<unknown>;
 const noop = () => undefined;
 
-export function H5RetryButton({ onReload }: { onReload?: RefreshAction }) {
-  if (!onReload) return null;
-  return <button type="button" className="h5-list-retry" onClick={() => onReload()}>重新加载</button>;
-}
-
 /** 指示器完全展开的高度，与 usePullToRefresh 封顶值对齐。 */
 const INDICATOR_HEIGHT = 48;
 const RELEASE_THRESHOLD = 48;

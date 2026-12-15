@@ -13,6 +13,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import { h5RecordColumns, isActionColumn } from "@h5/shared/ui/H5TableRecord";
+import { DataState } from "./DataState";
 
 const TableLoadingContext = createContext<"default" | "headers" | "preparing">("default");
 
@@ -115,12 +116,19 @@ export function DataTable<T>(props: {
     if (!controlled && props.resetKey !== undefined) setInnerPage(1);
   }, [controlled, props.resetKey]);
 
-  const loadingIndicator = (
-    <div className="ui-table-loading" role="status" aria-live="polite" aria-busy="true" aria-label="正在加载数据">
-      {mobile ? <Spin /> : <div className="ui-table-skeleton" aria-hidden="true"><span /><span /><span /></div>}
-    </div>
+  const noColumns = !mobile && !props.columns.length;
+  const initialLoading = loading && (!refreshing || noColumns);
+  const emptyContent = noColumns ? <>
+    <strong>当前没有可显示的列</strong>
+    <span>请在「设置 → 配置中心 → 字段配置 → 列表字段」勾选需要显示的列，或联系管理员。</span>
+  </> : props.emptyText ?? "暂无数据";
+  const tableState = (
+    <DataState loading={initialLoading} loadingLabel="正在加载数据"
+      className={initialLoading ? "ui-table-loading" : noColumns ? "ui-datatable ui-datatable__empty" : "ui-datatable__empty"}
+      loadingContent={mobile ? <Spin /> : <div className="ui-table-skeleton" aria-hidden="true"><span /><span /><span /></div>}
+      emptyText={<>{!mobile && <InboxOutlined aria-hidden className="ui-table-empty-icon" />}{emptyContent}</>} />
   );
-  if (loading && !refreshing && !showHeaderWhileLoading) return loadingIndicator;
+  if (noColumns || (initialLoading && !showHeaderWhileLoading)) return tableState;
   const defaultPagination = controlled
     ? {
         current: props.page,
@@ -141,15 +149,6 @@ export function DataTable<T>(props: {
         },
       };
   const pagination = props.pagination !== undefined ? props.pagination : defaultPagination;
-  if (!mobile && !props.columns.length) {
-    return loading ? loadingIndicator : (
-      <div className="ui-datatable ui-datatable__empty" role="status">
-        <InboxOutlined aria-hidden className="ui-table-empty-icon" />
-        <strong>当前没有可显示的列</strong>
-        <span>请在「设置 → 配置中心 → 字段配置 → 列表字段」勾选需要显示的列，或联系管理员。</span>
-      </div>
-    );
-  }
   const recordLayout = mobile && props.h5Summary;
   const columns = recordLayout ? props.columns : props.columns.map(column => {
     if (mobile ? !isActionColumn(column) : column.key !== "actions") return column;
@@ -188,11 +187,7 @@ export function DataTable<T>(props: {
           // max-content 撑高。调用方传 scroll 仍只对有数据的表格生效。
           scroll={tableScroll}
           pagination={pagination}
-          locale={{
-            emptyText: loading && !refreshing
-              ? loadingIndicator
-              : <div className="ui-datatable__empty">{!mobile && <InboxOutlined aria-hidden className="ui-table-empty-icon" />}{props.emptyText ?? "暂无数据"}</div>,
-          }}
+          locale={{ emptyText: tableState }}
         />
       </div>
       {refreshing ? <div className="ui-table-refresh" role="status" aria-live="polite" aria-label="正在更新数据"><Spin size="small" /><span>正在更新数据…</span></div> : null}

@@ -2,7 +2,8 @@ import { RightOutlined } from "@ant-design/icons";
 import { Pagination } from "antd";
 import type { ReactNode } from "react";
 import { H5ListSkeleton } from "./H5ListSkeleton";
-import { H5PullToRefresh, H5RetryButton } from "./H5PullToRefresh";
+import { DataState } from "@/shared/ui/DataState";
+import { H5PullToRefresh } from "./H5PullToRefresh";
 import "./H5CardList.css";
 
 export type H5CardListProps<T> = {
@@ -28,9 +29,9 @@ export function H5CardList<T>({ rows, loading, page, pageSize, total, onPageChan
     <H5PullToRefresh onRefresh={onReload} disabled={loading}>
       <section className={className ? `h5-card-list ${className}` : "h5-card-list"} aria-label={label} aria-busy={loading}>
         {!errorText && rows.map(children)}
-        {loading ? <H5ListSkeleton rows={Math.min(pageSize, 5)} /> : errorText
-          ? <div className="h5-card-list__notice">{errorText}<H5RetryButton onReload={onReload} /></div>
-          : !rows.length && emptyText != null && <div className="h5-card-list__notice">{emptyText}</div>}
+        <DataState className={loading ? undefined : "h5-card-list__notice"} loading={loading}
+          loadingLabel="正在加载" loadingContent={<H5ListSkeleton rows={Math.min(pageSize, 5)} />}
+          errorText={errorText} onRetry={onReload} emptyText={rows.length ? null : emptyText} />
       </section>
     </H5PullToRefresh>
     {!errorText && total > 0 && <Pagination size="small" className="h5-card-list__paging" current={page}

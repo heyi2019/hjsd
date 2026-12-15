@@ -1,0 +1,7 @@
+/* 移动端列表骨架屏卡片 */
+.h5-list-skeleton__card {
+  padding: var(--space-3, 12px);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-antd-bg-container, #fff);
+  margin-bottom: var(--space-2, 8px);
+}

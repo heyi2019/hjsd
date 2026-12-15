@@ -4,11 +4,13 @@
   white-space: nowrap;
   color: var(--color-text-primary);
 }
+.ui-money--yuan { white-space: normal; overflow-wrap: anywhere; }
 .ui-money--strong { font-weight: 600; }
 /* 中国区惯例：收入/正数为红，支出/负数为绿；颜色只是辅助，符号与文案同步承载语义。 */
 .ui-money--income { color: var(--color-error); }
 .ui-money--expense { color: var(--color-success); }
 .ui-money--plain { color: var(--color-text-primary); }
+.ui-money--plain.ui-money--yuan { color: inherit; }
 
 /* ── DataTable ────────────────────────────────────────────── */
 .ui-table-loading {

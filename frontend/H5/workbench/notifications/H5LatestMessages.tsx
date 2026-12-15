@@ -1,4 +1,5 @@
 import { BellFilled } from "@ant-design/icons";
+import { DataState } from "@/shared/ui/DataState";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import type { ReactNode } from "react";
 import type { NotificationItem } from "@/shared/api/types/common";
@@ -41,8 +42,9 @@ export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displa
         </span>
         {item.created_at && <time dateTime={item.created_at}>{formatDateTimeMinute(item.created_at)}</time>}
       </button>)}
-      {error ? <button type="button" onClick={onRetry}>{error} 点击重试</button>
-        : !items.length && <p>{loading ? "正在加载消息…" : "暂无最新消息"}</p>}
+      <DataState className="h5-latest-messages__notice" loading={loading && !items.length}
+        loadingContent="正在加载消息…" errorText={error} onRetry={onRetry} retryText="点击重试"
+        emptyText={items.length ? null : "暂无最新消息"} />
     </section>}
   </div>;
 }

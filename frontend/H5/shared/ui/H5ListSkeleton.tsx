@@ -1,5 +1,5 @@
 import { Skeleton } from "antd";
-import "./H5PullToRefresh.css";
+import "./H5ListSkeleton.css";
 
 /**
  * 移动端列表骨架屏：loading 时替代 Spin，给出「卡片即将加载」的视觉预期，
@@ -7,7 +7,7 @@ import "./H5PullToRefresh.css";
  */
 export function H5ListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="h5-list-skeleton" role="status" aria-label="正在加载">
+    <div className="h5-list-skeleton" aria-hidden="true">
       {Array.from({ length: rows }).map((_, index) => (
         <div className="h5-list-skeleton__card" key={index}>
           <Skeleton active title={{ width: "40%" }} paragraph={{ rows: 2 }} />

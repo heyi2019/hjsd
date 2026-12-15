@@ -1,10 +1,10 @@
 import type { Order } from "@/shared/api/types/orders";
 import { getLedgerProfit } from "@/business/orders/helpers";
-import { money } from "@/shared/lib/format";
+import { MoneyText } from "@/shared/ui/MoneyText";
 import { INSTALLMENT_STATUS_LABEL } from "@/shared/lib/labels";
 
 function amount(value: string | null | undefined) {
-  return value?.trim() ? <strong className="orders-h5-row__amount">¥{money(value)}</strong> : "—";
+  return value?.trim() ? <strong className="orders-h5-row__amount"><MoneyText value={value} yuan /></strong> : "—";
 }
 
 export function H5OrderSummary({ order, visible, statusLabel }: {

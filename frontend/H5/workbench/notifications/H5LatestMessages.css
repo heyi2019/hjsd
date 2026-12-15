@@ -183,7 +183,18 @@
 }
 
 .h5-latest-messages__row time,
-.h5-latest-messages > section > p {
+.h5-latest-messages__notice {
+  margin-block: 1em;
+  overflow-wrap: anywhere;
+  &[role="alert"] {
+    position: relative;
+    margin-block: 0;
+    color: var(--color-primary-text);
+    font: var(--font-body-s);
+  }
+  & .ui-data-retry { min-height: 44px; }
+  /* 消息预览保留整行点击重试。 */
+  & .ui-data-retry::after { content: ""; position: absolute; inset: 0; }
   color: var(--color-text-tertiary);
   font: var(--font-caption);
   font-variant-numeric: tabular-nums;

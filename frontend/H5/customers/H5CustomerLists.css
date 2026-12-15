@@ -1,17 +1,3 @@
-.h5-customers .ui-stat-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1);
-  border-bottom: var(--border-w) solid var(--h5-line);
-  padding-block: var(--space-2) var(--space-1);
-}
-.h5-customers .ui-stat-row > .ui-stat {
-  min-height: 0;
-  padding: var(--space-1);
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
 .h5-customers .ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell {
   padding: var(--space-1) var(--space-1) !important;
 }

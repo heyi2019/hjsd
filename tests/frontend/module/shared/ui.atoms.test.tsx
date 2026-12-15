@@ -52,6 +52,18 @@ describe("ConfirmButton", () => {
 });
 
 describe("MoneyText：金额只展示，不做浮点运算", () => {
+  it("带人民币符号时区分零值、负数、大额小数和缺失金额", () => {
+    const view = (value: string | null) => <MoneyText value={value} yuan emptyText="—" />;
+    const { container, rerender } = render(view("0"));
+    expect(container.textContent).toBe("¥0.00");
+    rerender(view("-9007199254740993.25"));
+    expect(container.textContent).toBe("¥-9,007,199,254,740,993.25");
+    for (const value of [null, "", "  "]) {
+      rerender(view(value));
+      expect(container.textContent).toBe("—");
+    }
+  });
+
   it("字符串金额按千分位两位小数展示", () => {
     render(<MoneyText value="1234567.891" />);
     expect(screen.getByText("1,234,567.89")).toBeInTheDocument();

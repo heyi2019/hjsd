@@ -55,31 +55,6 @@
     & > strong, & > span:last-child { grid-column: 1 / -1; }
   }
 
-  /* 资金摘要 */
-  & .ui-stat-row {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-1);
-    padding-block: var(--space-2);
-    border-bottom: var(--border-w) solid var(--h5-line);
-  }
-
-  & .ui-stat-row > .ui-stat {
-    min-width: 0;
-    min-height: 0;
-    padding: var(--space-1);
-    gap: 2px;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  & .ui-stat__value {
-    font-size: var(--fs-title-3);
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
-
   & .ui-stat__hint { display: none; }
 
   /* 资金记录的摘要和展开区域 */

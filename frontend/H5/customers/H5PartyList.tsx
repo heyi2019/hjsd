@@ -23,7 +23,7 @@ export function H5PartyList<T extends { id: number; status: string }>({
       return <H5CardButton key={row.id} className="h5-party-row" loading={list.loading} onOpen={() => onOpen(row)}>
         <strong>{name(row)}</strong>{showStatus && <StatusTag status={row.status} optionSet={statusSet} />}
         <span className="h5-party-row__number">{number(row)}</span>
-        <span className="h5-party-row__profit">{profitLabel} {amount == null ? "—" : <MoneyText value={amount} />}</span>
+        <span className="h5-party-row__profit">{profitLabel} <MoneyText value={amount} emptyText="—" /></span>
       </H5CardButton>;
     }}
   </H5CardList>;

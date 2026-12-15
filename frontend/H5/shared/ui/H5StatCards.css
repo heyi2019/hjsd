@@ -1,3 +1,50 @@
+/* 列表摘要共用双列。业务台账横屏保留各自的表格布局。 */
+:is(.h5-customers, .h5-finance, .h5-reports) .ui-stat-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+  border-bottom: var(--border-w) solid var(--h5-line);
+
+  & > .ui-stat {
+    min-width: 0;
+    min-height: 0;
+    padding: var(--space-1);
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+}
+.h5-customers .ui-stat-row { padding-block-end: var(--space-1); }
+.h5-reports .ui-stat-row { padding-block: var(--space-3); }
+:is(.h5-finance, .h5-reports) .ui-stat-row > .ui-stat { gap: 2px; }
+:is(.h5-finance, .h5-reports) .ui-stat__value {
+  font-size: var(--fs-title-3);
+  overflow-wrap: anywhere;
+}
+.h5-reports .ui-stat__value { line-height: 1.2; }
+
+@media (orientation: portrait) {
+  .h5-business .ui-list-card--h5 .ui-stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1);
+    border-bottom: var(--border-w) solid var(--color-border);
+    padding-block: var(--space-2);
+  }
+  .h5-business .ui-list-card--h5:not(.inventory-h5-ledger) .ui-stat-row { padding-block-end: var(--space-1); }
+  .h5-business .ui-list-card--h5 .ui-stat-row > .ui-stat {
+    min-width: 0;
+    min-height: 0;
+    padding: var(--space-1);
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .h5-business .ui-list-card--h5 .ui-stat-row { gap: var(--space-1); }
+  .h5-business .ui-list-card--h5 .ui-stat-row > .ui-stat { padding: var(--space-1); }
+}
+
 /* 沿用各页的指标顺序、列数和点击入口。图标只占标题行，金额独占下一行。 */
 .page-content:not(.page-content--desktop) :is(.h5-business, .h5-customers, .h5-finance, .h5-reports, .h5-workbench) .ui-stat-row:has(.desktop-metric-icon, svg[data-kind]) {
   gap: var(--space-2);

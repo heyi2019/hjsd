@@ -493,7 +493,38 @@ describe("DataTable：两种分页模式", () => {
   });
 });
 
+it("桌面列配置为空时先显示加载，再提示配置可见列", () => {
+  const table = (loading: boolean) => <DataTable columns={[]} rows={[]} loading={loading}
+    page={1} pageSize={10} total={0} onPageChange={vi.fn()} emptyText="暂无订单" />;
+  const { rerender } = render(table(true));
+  expect(screen.getByRole("status", { name: "正在加载数据" })).toBeInTheDocument();
+  expect(screen.queryByText("当前没有可显示的列")).toBeNull();
+  rerender(table(false));
+  expect(screen.getByRole("status")).toHaveTextContent("当前没有可显示的列");
+  expect(screen.queryByText("暂无订单")).toBeNull();
+});
+
 describe("手机台账卡片", () => {
+  it("加载、失败和空状态互斥，无重试入口时不显示按钮", () => {
+    const list = (loading: boolean, errorText?: string) => (
+      <H5CardList rows={[]} loading={loading} errorText={errorText} emptyText="暂无记录"
+        page={1} pageSize={2} total={0} onPageChange={vi.fn()}>
+        {() => null}
+      </H5CardList>
+    );
+    const { rerender } = render(list(true, "连接失败"));
+    expect(screen.getByRole("status", { name: "正在加载" })).toBeInTheDocument();
+    expect(screen.queryByText("连接失败")).toBeNull();
+    expect(screen.queryByText("暂无记录")).toBeNull();
+    rerender(list(false, "连接失败"));
+    expect(screen.getByRole("alert")).toHaveTextContent("连接失败");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText("暂无记录")).toBeNull();
+    rerender(list(false));
+    expect(screen.getByRole("status")).toHaveTextContent("暂无记录");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("刷新时保留旧卡片并暂停打开，加载失败仅提供重试", async () => {
     const open = vi.fn();
     const reload = vi.fn();

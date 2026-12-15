@@ -6,11 +6,11 @@ import type { ContractAction } from "@/business/installments/ContractRowActions"
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";
 import { columnKey } from "@/shared/lib/listColumns";
-import { money } from "@/shared/lib/format";
+import { MoneyText } from "@/shared/ui/MoneyText";
 import { useSession } from "@/shared/state/session";
 import { RecordFields, fieldsOf, summaryFields } from "@h5/shared/ui/H5TableRecord";
 import { H5DrawerHeader } from "@h5/shared/ui/H5Navigation";
-import { H5RetryButton } from "@h5/shared/ui/H5PullToRefresh";
+import { DataState } from "@/shared/ui/DataState";
 import { H5CardList, type H5CardListProps } from "@h5/shared/ui/H5CardList";
 import "./H5Contracts.css";
 
@@ -53,17 +53,13 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
     <Drawer title={<H5DrawerHeader title="合约详情" titleId={titleId} parentLabel="分期与回款" onBack={close} />}
       aria-labelledby={titleId} closable={false} open={selectedId !== null} onClose={close} width="100%" zIndex={950}
       rootClassName="h5-contract-drawer" destroyOnHidden>
-      {!details && <div className="h5-contract-card" role="status">
-        {loading ? "正在加载合约详情" : error ? <>
-          合约详情加载失败
-          <H5RetryButton onReload={onReload} />
-        </> : "当前列表中未找到该合约"}
-      </div>}
+      {!details && <DataState className="h5-contract-card" loading={loading} loadingContent="正在加载合约详情"
+        errorText={error ? "合约详情加载失败" : null} onRetry={onReload} emptyText="当前列表中未找到该合约" />}
       {details && <>
         <div className="h5-contract-card">
           <RecordFields fields={fields.filter(field => ["inst_no", "status"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
           {fields.some(field => columnKey(field) === "remaining") && <div className="h5-contract-remaining">
-            <span>剩余应收</span><strong>¥{money(details.remaining_receivable)}</strong>
+            <span>剩余应收</span><strong><MoneyText value={details.remaining_receivable} yuan emptyText="—" /></strong>
           </div>}
           <RecordFields fields={fields.filter(field => !["actions", "inst_no", "status", "remaining"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
         </div>

@@ -366,28 +366,26 @@
 .h5-reports .commission-records .h5-record { padding-block: 0; }
 .h5-reports .commission-detail-container {
   inset-inline-start: 0;
-  width: 100cqi;
+  width: auto;
   margin-block: 0;
-  padding: 0;
   border: 0;
-  border-radius: 0;
-  background: transparent;
   box-shadow: none;
 }
 .h5-reports .commission-detail-table .h5-record > .h5-record__fields:first-child {
-  grid-template-columns: minmax(0, .95fr) repeat(2, minmax(0, 1.2fr));
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr) minmax(85px, 1fr);
   gap: 0;
 }
 .h5-reports .commission-detail-table .h5-record > .h5-record__fields:first-child > div:first-child {
   grid-column: auto;
 }
-.h5-reports .commission-detail-table .h5-record__fields > div { gap: 0 2px; }
+.h5-reports .commission-detail-table .h5-record > .h5-record__fields:first-child > div { gap: 0 2px; }
 .h5-reports .commission-detail-table .h5-record__fields dt { white-space: nowrap; }
-.h5-reports .commission-detail-table .h5-record__fields dd { font-size: var(--fs-14); }
+.h5-reports .commission-detail-table .h5-record__fields :is(dd, [data-field-key="rate"] dt) { font: var(--font-caption) !important; }
+.h5-reports .commission-detail-table .ant-table { font: var(--font-caption); background: transparent; }
 .h5-reports .commission-detail-table .h5-record__fields .ui-money { font-size: inherit; }
 .h5-reports .commission-detail-table :is([data-field-key="user_name"], [data-field-key="profit_base"]) dt { font-size: 0; }
-.h5-reports .commission-detail-table [data-field-key="user_name"] dt::after { content: "人员"; font: var(--font-caption-2); }
-.h5-reports .commission-detail-table [data-field-key="profit_base"] dt::after { content: "金额"; font: var(--font-caption-2); }
+.h5-reports .commission-detail-table [data-field-key="user_name"] dt::after { content: "人员"; font: var(--font-caption); }
+.h5-reports .commission-detail-table [data-field-key="profit_base"] dt::after { content: "金额"; font: var(--font-caption); }
 .h5-reports .commission-records .h5-record > dl:first-child > :is(
   [data-field-key="inventory_date"], [data-field-key="outbound_date"]
 ) {

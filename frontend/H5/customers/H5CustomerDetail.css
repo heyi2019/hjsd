@@ -149,6 +149,30 @@
   min-height: 36px;
 }
 
+/* 合约和状态一行，剩余和逾期一行，箭头不占用金额列。 */
+.h5-customers .h5-customer-detail .h5-record:has([data-field-key="inst_no"]) {
+  & > .h5-record__fields:first-child {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: var(--space-1) var(--space-2);
+    padding-inline-end: 36px;
+    align-items: center;
+    & > div {
+      grid-column: auto;
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0 var(--space-1);
+      font-size: var(--fs-14);
+      font-variant-numeric: tabular-nums;
+    }
+    & > :is([data-field-key="display_status"], [data-field-key="overdue_periods"]) {
+      justify-content: flex-end;
+      & dt { display: none; }
+    }
+  }
+  & .h5-record__toggle { inset-block-start: 0; }
+}
+
 .h5-customer-detail__basic .ant-descriptions-item-label {
   font-size: var(--fs-caption-2);
   word-break: keep-all;

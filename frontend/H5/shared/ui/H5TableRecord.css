@@ -39,6 +39,23 @@
 .h5-record__fields dt { font: var(--font-caption-2); color: var(--color-text-secondary); }
 .h5-record__fields dd { margin: 0; min-width: 0; }
 .h5-record__fields .ui-money { font-variant-numeric: tabular-nums; }
+/* 独立详情行与字段展开共用底板，行内编辑器保留表单布局。 */
+.ui-datatable--records .ant-table-expanded-row > td.ant-table-cell:has(> :is(
+  .payroll-detail, .commission-detail-container, .wechat-sync-history__detail, .wechat-ai-usage-details
+)) {
+  padding: var(--space-1) !important;
+
+  & > div {
+    font: var(--font-caption);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+.ui-datatable--records .ant-table-expanded-row > td > :is(
+  .payroll-detail, .commission-detail-container, .wechat-sync-history__detail, .wechat-ai-usage-details
+),
+.h5-record-collapse .ant-collapse-content .ant-collapse-content-box,
 .h5-record > .h5-record__fields:not(:first-child) {
   background: var(--h5-accent-soft);
   border-radius: var(--radius-sm);
@@ -181,10 +198,18 @@
   background: transparent;
   cursor: pointer;
 }
-.h5-record__toggle, .h5-row-expand {
+.h5-record-collapse .ant-collapse-header .ant-collapse-expand-icon {
+  justify-content: center;
+  flex: 0 0 36px;
+  min-height: 36px;
+  padding-inline: 0 !important;
+  & .ant-collapse-arrow { display: none; }
+}
+.h5-record-collapse .ant-collapse-expand-icon, .h5-record__toggle, .h5-row-expand {
   color: color-mix(in srgb, var(--color-text-tertiary) 75%, var(--color-primary));
 }
 /* 展开箭头共用形状；按钮尺寸和展开行为由各页面控制。 */
+.h5-record-collapse .ant-collapse-expand-icon::after,
 .h5-row-expand::after,
 .h5-record__toggle::after {
   content: "";
@@ -196,10 +221,12 @@
   transform: translateY(-2px) rotate(45deg);
 }
 
+.h5-record-collapse [aria-expanded="true"] > .ant-collapse-expand-icon::after,
 .h5-row-expand[aria-expanded="true"]::after,
 .h5-record__toggle[aria-expanded="true"]::after {
   transform: translateY(2px) rotate(225deg);
 }
+.h5-record-collapse [aria-expanded="true"] > .ant-collapse-expand-icon,
 .h5-record__toggle[aria-expanded="true"], .h5-row-expand[aria-expanded="true"] {
   color: var(--color-primary);
   background: var(--h5-accent-soft);

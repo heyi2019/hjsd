@@ -57,7 +57,7 @@ export function AccountCheckPanel({ active }: { active: boolean }) {
         {!mobile && <div className="account-check__columns" aria-hidden="true">
           <span>资金账户</span><span>系统余额（元）</span><span>核对状态</span><span>流水笔数</span>
         </div>}
-        <Collapse items={data.items.map(row => ({
+        <Collapse className={mobile ? "h5-record-collapse" : undefined} items={data.items.map(row => ({
           key: String(row.pool_id),
           label: <Flex className="account-check__row" align="center" wrap gap="small">
             <strong>{row.pool_name}</strong>

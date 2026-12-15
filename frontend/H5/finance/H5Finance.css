@@ -311,6 +311,7 @@
     background: transparent !important;
     & .ant-alert-message { font: var(--font-caption); }
   }
+  & .payroll-panel > .ant-alert + .ant-alert { margin-block-start: var(--space-2); }
   & .payroll-pending-warning { padding: 10px 12px; }
   & .payroll-pending-warning .ant-alert-message { font-size: var(--fs-14); line-height: 1.5; }
   & .payroll-pending-warning .ant-alert-description { margin-top: 4px; font-size: var(--fs-caption-1); }

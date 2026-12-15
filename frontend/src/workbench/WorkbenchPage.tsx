@@ -25,6 +25,7 @@ import { useWorkbenchSummary } from "./overview/useWorkbenchSummary";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { currentReportPeriod, samePeriod } from "../shared/lib/reportPeriod";
 import { useSession } from "../shared/state/session";
+import { H5PeriodFilterBar } from "@/shared/ui/ListPanelCard";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 
 const calendarDate = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
@@ -106,7 +107,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
         {mobile && messages}
         <Card className="glass workbench-overview" extra={!mobile && picker}
           title={<h3 className="ui-card-heading">{mobile && <SignalFilled aria-hidden />}我的业务总览</h3>}>
-        {mobile && <div className="ui-filter-bar ui-filter-bar--spaced">{picker}</div>}
+        {mobile && <H5PeriodFilterBar periodControl={picker} />}
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
         <ErrorBanner error={error} onRetry={() => void loadSummary()} />
         {costAlert && <Alert type="warning" showIcon

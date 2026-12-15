@@ -2,6 +2,7 @@ import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { validOverview } from "./reportValidation";
 /** 数据中心：订单、三类成本与利润构成总览；资金明细仍归资金中心负责。 */
 import { Card, Space } from "antd";
+import { H5PeriodFilterBar } from "@/shared/ui/ListPanelCard";
 import { useCallback } from "react";
 import { ProfitWaterfall } from "./ProfitWaterfall";
 import { MetricRing } from "../../shared/ui/MetricCharts";
@@ -70,8 +71,8 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
     <section className="ui-stack">
       <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />
 
-      {range && (mobile
-        ? <div className="ui-h5-list-query h5-overview-period">{range.picker}</div>
+      {range?.picker && (mobile
+        ? <H5PeriodFilterBar periodControl={range.picker} />
         : <Space className="ui-filter-bar">{range.picker}</Space>)}
 
       <section className="ui-stack" aria-label="期间经营">

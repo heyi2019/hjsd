@@ -2,13 +2,15 @@ import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
 import { DesktopToolbar } from "./DesktopToolbar";
 import { FilterOutlined } from "@ant-design/icons";
 import { Button, Card, Space } from "antd";
-import { useId, useState, type ReactNode } from "react";
+import { cloneElement, useId, useState, type ReactElement, type ReactNode } from "react";
+import type { BusinessPeriodPickerProps } from "./BusinessPeriodPicker";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./ListPanelCard.css";
 import { HelpHint } from "./HelpHint";
 
 type ToolbarProps = {
   primaryControl?: ReactNode;
+  periodControl?: ReactElement<BusinessPeriodPickerProps> | null;
   filters?: ReactNode;
   shortcuts?: ReactNode;
   sortAction?: ReactNode;
@@ -30,19 +32,21 @@ export function ListFilterToggle({ expanded, panelId, onToggle, children }: {
   </Button>;
 }
 
-export function ListFilterBar({ primaryControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, mobile, expanded, onToggle }: ToolbarProps & {
+export function ListFilterBar({ primaryControl, periodControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, mobile, expanded, onToggle }: ToolbarProps & {
   mobile: boolean;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const filterId = useId();
-  if (!filters && !primaryControl && !exportAction && !sortAction && !shortcuts) return null;
+  if (!filters && !primaryControl && !periodControl && !exportAction && !sortAction && !shortcuts) return null;
   if (!mobile) return <DesktopToolbar id={filterId} className={filterClassName}
-    criteria={<>{primaryControl}{filters}</>} shortcuts={shortcuts}
+    criteria={<>{periodControl}{primaryControl}{filters}</>} shortcuts={shortcuts}
     tools={<>{sortAction}{exportAction}</>} />;
-  const collapsible = Boolean(filters || shortcuts || sortAction || exportAction);
+  const collapsible = Boolean(periodControl || filters || shortcuts || sortAction || exportAction);
   const className = `ui-filter-bar ui-filter-bar--spaced ${filterClassName}`;
-  const controls = <>{!collapsible && primaryControl}{shortcuts}{filters}{sortAction}{exportAction}</>;
+  const presets = periodControl && cloneElement(periodControl, { part: "presets" });
+  const range = periodControl && cloneElement(periodControl, { part: "range" });
+  const controls = <>{!collapsible && primaryControl}{range}{shortcuts}{filters}{sortAction}{exportAction}</>;
   const bar = filterLayout === "flex"
     ? <div id={filterId} className={className}>{controls}</div>
     : <Space id={filterId} wrap className={className}>{controls}</Space>;
@@ -50,7 +54,7 @@ export function ListFilterBar({ primaryControl, filters, shortcuts, sortAction, 
 
   return <>
     <div className="ui-h5-list-query">
-      {primaryControl}
+      {presets && primaryControl ? <Space wrap size="small">{presets}{primaryControl}</Space> : presets ?? primaryControl}
       <ListFilterToggle expanded={expanded} panelId={filterId} onToggle={onToggle}>
         {activeFilterCount ? `筛选 · ${activeFilterCount}` : "筛选"}
       </ListFilterToggle>
@@ -87,5 +91,12 @@ export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH
     {!detached && stats}
     {children}
     </Card>
+  </ListFilterFocusScope>;
+}
+
+export function H5PeriodFilterBar({ periodControl }: { periodControl: NonNullable<ToolbarProps["periodControl"]> }) {
+  const [expanded, setExpanded] = useState(false);
+  return <ListFilterFocusScope>
+    <ListFilterBar mobile periodControl={periodControl} expanded={expanded} onToggle={() => setExpanded(value => !value)} />
   </ListFilterFocusScope>;
 }

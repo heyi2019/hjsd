@@ -53,7 +53,7 @@ export function OrderProfit({ range }: { range: ReportRange }) {
           { label: "返点合计（其中项）", amount: data?.total.rebate ?? "-" },
           { label: "净利合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
-      />} title="订单利润明细" primaryControl={picker}
+      />} title="订单利润明细" periodControl={picker}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       exportAction={<ReportExportButton name="order-profit" params={{ ...params, sort_desc: sortDesc }} />}
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}

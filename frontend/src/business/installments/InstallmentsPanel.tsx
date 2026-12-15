@@ -258,8 +258,7 @@ function ContractTable({
 
       {mobile ? <ListPanelCard title="分期与回款" showH5Title createAction={overdueAction}
         activeFilterCount={Number(Boolean(status))} filterClassName="business-ledger-filters"
-        primaryControl={<BusinessPeriodPicker part="presets" value={dateRange} onChange={setDateRange} />}
-        filters={<><BusinessPeriodPicker part="range" label="分期日期区间" value={dateRange} onChange={setDateRange} />{sort}</>}
+        periodControl={datePicker} sortAction={sort}
         exportAction={exportAction} stats={<>{filterTag}{stats}</>}>{table}</ListPanelCard>
         : <DesktopLedger title="分期合约" className="contract-list" total={loading || listError ? undefined : pageTotal}
           metrics={stats}>

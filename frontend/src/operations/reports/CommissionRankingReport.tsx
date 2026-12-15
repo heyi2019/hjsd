@@ -89,7 +89,7 @@ function Ranking({ day, range, teamId, teamFilter, clearDay, clearTeam }: Rankin
     {data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
       ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}
   </section>;
-  return mobile ? <ListPanelCard className="commission-ranking-panel" title="分润排行榜" primaryControl={range.picker}
+  return mobile ? <ListPanelCard className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction}
     filters={<>{teamFilter}{personFilter}</>} activeFilterCount={Number(teamId != null) + Number(personId !== 0)}>
     {content}
   </ListPanelCard> : <Card className="commission-ranking-panel glass">
@@ -103,7 +103,7 @@ export function CommissionRanking(props: RankingProps) {
   const { role, ownerScope } = useSession();
   const canViewAll = role === "admin" || ownerScope === "ALL";
   if (canViewAll) return <Ranking {...props} />;
-  return <ListPanelCard desktopLayout="report" className="commission-ranking-panel" title="分润排行榜" primaryControl={range.picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}>
+  return <ListPanelCard desktopLayout="report" className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction} filters={teamFilter} activeFilterCount={Number(teamId != null)}>
     <p className="muted">全员分润排行榜仅对有全员数据权限的用户开放。</p>
   </ListPanelCard>;
 }

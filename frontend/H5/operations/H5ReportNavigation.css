@@ -1,7 +1,7 @@
 .h5-reports .ui-h5-list-query { --h5-period-layout: contents; --period-date-width: 100%; }
-.h5-reports .ui-h5-list-query.h5-overview-period { margin-bottom: 0; }
 :root[data-h5-period] .h5-reports .ui-h5-list-query {
-  & > .ant-btn:is(.h5-daily-switch, .ant-btn-text) {
+  & .ant-btn.h5-daily-switch,
+  & > .ant-btn.ant-btn-text {
     margin-inline-start: auto;
     padding-inline: var(--space-1);
     min-width: var(--ui-control-height);

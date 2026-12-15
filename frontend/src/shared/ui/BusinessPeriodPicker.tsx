@@ -7,7 +7,7 @@ import { useBusinessPeriodStartDay, type PeriodState } from "../state/businessPe
 import "./BusinessPeriodPicker.css";
 
 type Range = [Dayjs, Dayjs];
-type Props = {
+export type BusinessPeriodPickerProps = {
   label?: string;
   className?: string;
   placeholder?: [string, string];
@@ -26,7 +26,7 @@ function toPeriod(range: Range | null): ReportPeriod | null {
 }
 
 /** 联动报表沿用共享期间，独立列表只读取起始日，日期始终由各自页面保存。 */
-export function BusinessPeriodPicker(props: Props) {
+export function BusinessPeriodPicker(props: BusinessPeriodPickerProps) {
   const targets = useListFilterFocus();
   const mobile = useH5Viewport();
   const configuredDay = useBusinessPeriodStartDay();

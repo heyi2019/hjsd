@@ -48,7 +48,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
       title="月度经营损益"
       showH5Title
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
-      primaryControl={showPicker && picker}
+      periodControl={showPicker ? picker : null}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}
     >

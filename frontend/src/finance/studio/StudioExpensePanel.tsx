@@ -126,7 +126,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
             {!registerOpen && !deleteTarget && <InlineError error={write.error} />}
           </>
         }
-        primaryControl={
+        periodControl={
           <BusinessPeriodPicker label="工作室支出日期区间" state={periodState} />
         }
         sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}

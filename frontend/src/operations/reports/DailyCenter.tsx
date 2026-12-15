@@ -35,10 +35,10 @@ export function DailyCenter({ range }: { range: ReportRange }) {
     options={[{ value: 0, label: "全部团队" }, ...visibleTeams.map((team) => ({ value: team.id, label: `${team.name}${team.is_active ? "" : "（已停用）"}` }))]} />;
   const mobileRange = (source: ReportRange, target: string, label: string) => mobile ? {
     ...source,
-    picker: <>{source.picker}<PermissionButton permission="report.read" className="h5-daily-switch" type="link" onClick={() => {
+    toolbarAction: <PermissionButton permission="report.read" className="h5-daily-switch" type="link" onClick={() => {
       setRankingDay(null);
       setActiveTab(target);
-    }}>{label}</PermissionButton></>,
+    }}>{label}</PermissionButton>,
   } : source;
   const clearTeam = selectedTeam == null ? undefined : () => setTeamId(null);
   const daily = activeTab === "daily" && <DailyPnl range={mobileRange(dailyRange, "ranking", "分润排行")}

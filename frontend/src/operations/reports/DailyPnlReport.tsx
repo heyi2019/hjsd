@@ -38,7 +38,7 @@ export function DailyPnl({ range, teamId, teamFilter, onClearTeam, onSelectDay }
     { title: "核算支出", dataIndex: "recognized_expense", align: "right", render: (value: string) => <MoneyText value={value} /> },
     { title: "净利润", dataIndex: "net_profit", align: "right", render: (value: string) => <MoneyText value={value} tone="auto" /> },
   ];
-  return <ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" primaryControl={range.picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}
+  return <ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" periodControl={range.picker} primaryControl={range.toolbarAction} filters={teamFilter} activeFilterCount={Number(teamId != null)}
     notices={sameFailure ? (
       <ErrorBanner error={error} retryText="重新加载明细和趋势" onRetry={() => { reload(); trend.reload(); }}
         retrying={loading || trend.loading} />

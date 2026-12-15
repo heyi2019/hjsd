@@ -62,7 +62,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       headingLevel={3}
       showH5Title
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
-      primaryControl={showPicker && picker}
+      periodControl={showPicker ? picker : null}
       exportAction={can("report.export") && <ReportExportButton name="business-pnl" params={params} />}
     >
 

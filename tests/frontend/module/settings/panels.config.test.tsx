@@ -210,7 +210,8 @@ describe("BusinessReminderSettingsPanel", () => {
     vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
     const help = await screen.findByRole("button", { name: "分润起算日期说明" });
-    const explanation = "按订单售出日期判断；此前订单无需配置分润，留空表示不限。";
+    expect(screen.getByText("留空时，历史订单也会检查分润配置。")).toBeVisible();
+    const explanation = "按售出日期判断。起算日之前的订单无需配置分润，仍可手动分润。";
     expect(screen.queryByText(explanation)).not.toBeInTheDocument();
     fireEvent.click(help);
     expect(await screen.findByText(explanation)).toBeVisible();
@@ -362,6 +363,57 @@ describe("BusinessReminderSettingsPanel", () => {
 });
 
 describe("CompanyProfitSettingsPanel", () => {
+  it("编辑分润规则出现日期断档时先确认，返回修改保留草稿，继续保存只提交一次", async () => {
+    vi.clearAllMocks();
+    const rules = [
+      { id: 2, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" },
+      { id: 1, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null },
+    ];
+    vi.mocked(profitAllocationApi.rules).mockResolvedValue(rules);
+    vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
+    vi.mocked(profitAllocationApi.updateRule).mockResolvedValue({ ...rules[0], starts_on: "2026-10-05" });
+    renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
+    fireEvent.click(await screen.findByRole("button", { name: "编辑规则二" }));
+    const date = await screen.findByLabelText("开始日期");
+    fireEvent.change(date, { target: { value: "2026-10-05" } });
+    fireEvent.keyDown(date, { key: "Enter", code: "Enter" });
+    fireEvent.submit(date.closest("form")!);
+    expect(await screen.findByText("2026年10月1日至2026年10月4日")).toBeVisible();
+    expect(profitAllocationApi.updateRule).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "返回修改" }));
+    await waitFor(() => expect(date).toBeEnabled());
+    expect(date).toHaveValue("2026-10-05");
+    expect(profitAllocationApi.updateRule).not.toHaveBeenCalled();
+    fireEvent.submit(date.closest("form")!);
+    const confirm = await screen.findByRole("button", { name: "继续保存" });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(profitAllocationApi.updateRule).toHaveBeenCalledTimes(1));
+    expect(profitAllocationApi.updateRule).toHaveBeenCalledWith(2, expect.objectContaining({ starts_on: "2026-10-05" }),
+      expect.objectContaining({ starts_on: "2026-10-01" }));
+  });
+
+  it("新增有效期只提示中间缺少的日期，覆盖跨年和闰日", async () => {
+    vi.clearAllMocks();
+    const first = { id: 1, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2027-12-30", profit_rate: null, loss_rate: null };
+    vi.mocked(profitAllocationApi.rules).mockResolvedValue([first, { ...first, id: 2, starts_on: "2028-03-01", ends_on: null }]);
+    vi.mocked(profitAllocationApi.startDate).mockResolvedValue({ start_date: null });
+    renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
+    await screen.findByText("2027-12-30");
+    fireEvent.click(screen.getByRole("button", { name: "新增有效期" }));
+    for (const [label, value] of [["开始日期", "2028-01-02"], ["结束日期", "2028-02-28"]]) {
+      const input = screen.getByLabelText(label);
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    }
+    fireEvent.submit(screen.getByLabelText("开始日期").closest("form")!);
+    expect(await screen.findByText("2027年12月31日至2028年1月1日")).toBeVisible();
+    expect(screen.getByText("2028年2月29日")).toBeVisible();
+    expect(profitAllocationApi.createRule).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "继续保存" }));
+    await waitFor(() => expect(profitAllocationApi.createRule).toHaveBeenCalledTimes(1));
+  });
+
   it("分润规则并发修改后保留草稿并要求重新选择规则", async () => {
     vi.clearAllMocks();
     const original = { id: 2, rule_type: "profit_allocation_rule_02" as const, starts_on: "2026-10-01", ends_on: null, profit_rate: "40.00", loss_rate: "50.00" };
@@ -416,6 +468,13 @@ describe("CompanyProfitSettingsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "编辑规则二" }));
     const profit = await screen.findByRole("spinbutton", { name: "盈利时公司比例" });
     const loss = screen.getByRole("spinbutton", { name: "亏损时公司比例" });
+    expect(screen.getByText("留空则不限开始日期")).toBeVisible();
+    expect(screen.getByText("留空则长期有效")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "开始日期说明" }));
+    expect(await screen.findByText("从当天售出的订单开始适用。留空时，更早售出的订单也适用。")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "结束日期说明" }));
+    expect(await screen.findByText("当天售出的订单仍适用。留空时，之后售出的订单也适用。")).toBeVisible();
+    expect(profitAllocationApi.updateRule).not.toHaveBeenCalled();
     expect(profit).toHaveValue("40.00");
     expect(loss).toHaveValue("50.00");
     fireEvent.change(screen.getByLabelText("结束日期"), { target: { value: "2026-12-31" } });

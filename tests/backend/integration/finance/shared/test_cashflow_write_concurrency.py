@@ -90,7 +90,8 @@ def test_rule_backfill_skips_locked_order_and_sale_matches_afterwards(v1_engine,
     from decimal import Decimal
     from sqlalchemy import text
     from app.business.orders.event_processing.events import post_event
-    from app.business.profit_allocation.rules import assign_sale_rule, list_rules, save_rule
+    from app.business.profit_allocation.rule_write import save_rule
+    from app.business.profit_allocation.rules import assign_sale_rule, list_rules
     from app.domain.trade_models.order import Order
 
     database = f"heijin_profit_rule_race_test_{uuid4().hex}"

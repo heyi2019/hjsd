@@ -16,7 +16,8 @@ from . import schemas
 from .write import prepare_form_allocations, set_allocations as save_allocations
 from .view import get_allocations_view
 from .terms import convert_action_allocation
-from .rules import list_rules, save_rule
+from .rule_write import save_rule
+from .rules import list_rules
 from .start_date import read_start_date, update_start_date
 
 router = APIRouter(tags=["profit-allocation"])

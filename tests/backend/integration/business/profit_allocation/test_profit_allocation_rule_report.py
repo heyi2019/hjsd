@@ -11,51 +11,20 @@
 
 from __future__ import annotations
 
-
 from datetime import date
-
-
 from decimal import Decimal
 
-
 import pytest
-
-
 from sqlalchemy import select
 
-
 from app.business.inventory.account_create import create_account
-
-
-
-
-
-
-from app.domain.foundation import AuditLog
-
-
-
-
-from app.domain.trade_models.order import Order
-
-
-from app.domain.trade_models.cashflow import OrderProfitAllocation
-
-
 from app.business.orders.creation.create import create_order
-
-
 from app.business.orders.event_processing.events import post_event
-
-
 from app.business.profit_allocation import write as policy_allocations
-
-
 from app.business.profit_allocation.view import get_allocations_view
-
-
-
-
+from app.domain.foundation import AuditLog
+from app.domain.trade_models.cashflow import OrderProfitAllocation
+from app.domain.trade_models.order import Order
 from app.operations.reports.commission import commission_reconciliation
 
 
@@ -368,6 +337,10 @@ def test_rule_two_rescales_fixed_staff_shares(seeded_client, seeded_db, headers)
     amounts = {g["order_id"]: {r["user_id"]: r["profit_base"] for r in g["orders"]} for g in groups}
     assert amounts[gain] == {None: 300, 1: Decimal("233.33"), 2: Decimal("466.67")}
     assert amounts[loss] == {None: -600, 1: -160, 2: -240}
+    audit = _latest_audit(seeded_db, "profit_allocation_rule", rule["id"])
+    assert audit.after_json["rescaled_orders"] == 2
+    assert audit.before_json["profit_rate"] == "40.00"
+    assert audit.after_json["profit_rate"] == "30.00"
 
 
 def test_rule_two_restores_weights_after_full_company_share(seeded_client, seeded_db, headers):
@@ -389,6 +362,8 @@ def test_rule_two_restores_weights_after_full_company_share(seeded_client, seede
         response = seeded_client.put(f"{url}/{rule['id']}", headers=headers, json={**payload, "profit_rate": rate})
         assert response.status_code == 200, response.text
         seeded_db.expire_all()
+        audit = _latest_audit(seeded_db, "profit_allocation_rule", rule["id"])
+        assert audit.after_json["rescaled_orders"] == 1
         view = get_allocations_view(seeded_db, active)
         assert not view["needs_adjustment"]
         assert [Decimal(r["allocation_amount"]) for r in view["items"]] == expected

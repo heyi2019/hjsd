@@ -23,8 +23,8 @@ export function ProfitStartDateSettings() {
   return <section className="company-profit-settings__start-date">
     <ErrorBanner error={write.error ?? error} onRetry={() => { write.clearError(); void reload(); }} retrying={loading} />
     <BusinessRegistrationForm form={form} layout="inline" onFinish={save} disabled={loading || write.pending || Boolean(error) || needsReload}>
-      <span><label htmlFor="startDate">分润起算日期</label><HelpHint label="分润起算日期">按订单售出日期判断；此前订单无需配置分润，留空表示不限。</HelpHint></span>
-      <Form.Item name="startDate" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent}><DateField onBlur={(event) => {
+      <span><label htmlFor="startDate">分润起算日期</label><HelpHint label="分润起算日期">按售出日期判断。起算日之前的订单无需配置分润，仍可手动分润。</HelpHint></span>
+      <Form.Item name="startDate" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent}><DateField aria-describedby="profit-start-date-note" onBlur={(event) => {
         if (!(event.currentTarget instanceof HTMLInputElement)) return;
         const value = event.currentTarget.value.trim();
         if (!value) form.setFieldValue("startDate", undefined);
@@ -32,5 +32,6 @@ export function ProfitStartDateSettings() {
       }} /></Form.Item>
       <PermissionButton permission="policy.manage" type="primary" htmlType="submit" loading={write.pending} disabled={!data || loading || Boolean(error) || needsReload}>保存起算日期</PermissionButton>
     </BusinessRegistrationForm>
+    <div id="profit-start-date-note" className="company-profit-settings__date-note">留空时，历史订单也会检查分润配置。</div>
   </section>;
 }

@@ -12,6 +12,14 @@
   width: 100%;
 }
 
+.company-profit-settings__date-note {
+  display: flex;
+  align-items: center;
+  margin-top: var(--space-1);
+  font: var(--font-caption-2);
+  color: var(--color-text-secondary);
+}
+
 .company-profit-settings__actions {
   display: flex;
   justify-content: flex-start;
@@ -71,3 +79,12 @@
   min-width: 0;
 }
 .settings-desktop .company-profit-settings__actions { justify-content: end; }
+
+.company-profit-settings__gaps {
+  margin-block: var(--space-3);
+  padding-inline-start: var(--space-4);
+  max-height: 32dvh;
+  overflow-y: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

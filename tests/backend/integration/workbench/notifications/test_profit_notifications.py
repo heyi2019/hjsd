@@ -295,7 +295,8 @@ def test_set_allocations_repeat_is_idempotent(seeded_db):
     assert removed[0].message == f"{order.order_no} 分润已修改，你在此单的分润份额已取消。"
     _set_person_allocations(seeded_db, order, [{"user_id": replacement_id, "role": "OWNER", "allocation_rate": "60"}])
     assert len(_notifs(seeded_db, recipient_id, "PROFIT_REMOVED")) == 1
-    from app.business.profit_allocation.rules import list_rules, save_rule
+    from app.business.profit_allocation.rule_write import save_rule
+    from app.business.profit_allocation.rules import list_rules
     current_rule = next(rule for rule in list_rules(seeded_db) if rule.rule_type == "profit_allocation_rule_02")
     save_rule(seeded_db, rule_id=current_rule.id, rule_type="profit_allocation_rule_02", starts_on=date(2026, 10, 1),
               ends_on=date(2026, 12, 31), profit_rate=Decimal("40"), loss_rate=Decimal("50"), actor="pytest")

@@ -297,9 +297,13 @@ def test_future_company_rate_preserves_existing_order_allocations(seeded_client,
     later_id = _order_with_events(seeded_db, sale_date=date(2027, 1, 1))
     later = seeded_client.get(f"/api/orders/{later_id}/profit-allocations", headers=headers).json()
     assert later["company_rate"] == "25.00"
-    # 已有订单使用的比例不能原地改写；应新建有效期。
-    rejected = seeded_client.put(f"{url}/{rule['id']}", json={"rule_type": "profit_allocation_rule_02", "starts_on": "2026-10-01", "ends_on": "2026-12-31", "profit_rate": "30", "loss_rate": "50"}, headers=headers)
-    assert rejected.status_code == 422
+    # 修改本期比例时仅本期人员同比重算。
+    updated = seeded_client.put(f"{url}/{rule['id']}", json={"rule_type": "profit_allocation_rule_02", "starts_on": "2026-10-01", "ends_on": "2026-12-31", "profit_rate": "30", "loss_rate": "50"}, headers=headers)
+    assert updated.status_code == 200, updated.text
+    seeded_db.expire_all()
+    group = next(g for g in commission_reconciliation(seeded_db)["order_groups"] if g["order_id"] == order_id)
+    assert {r["user_id"]: r["profit_base"] for r in group["orders"]} == {None: 90, 1: 105, 2: 105}
+    assert seeded_client.get(f"/api/orders/{later_id}/profit-allocations", headers=headers).json()["company_rate"] == "25.00"
 
     # 亏损固定金额保留前序配置，余数分给最后一人。
     from app.business.profit_allocation.calculation import calculate_distribution

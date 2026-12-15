@@ -84,6 +84,9 @@ def _preserved_remainder(
     rates = {row.id: Decimal("0.00") for row in rows}
     amounts[company.id] = company_amount_for(profit, company_rate)
     rates[company.id] = company_rate
+    if company_rate == 100 and company.allocation_rate == 100:
+        # 规则调至全归公司时人员权重仅用于恢复，当前应付均为零。
+        return amounts, rates
     for row in earlier:
         fixed = to_money_or_zero(row.allocation_amount)
         rate = to_money_or_zero(row.allocation_rate)
@@ -145,3 +148,46 @@ def calculate_distribution(
     if preserved is None:
         return rows, allocation_bases(rows, profit), {row.id: to_money_or_zero(row.allocation_rate) for row in rows}, True
     return rows, *preserved, False
+
+
+def rescale_staff_shares(
+    rows: list[OrderProfitAllocation], profit: Decimal, old_rate: Decimal, new_rate: Decimal,
+) -> bool:
+    """规则二调整比例时按变更前的有效份额分摊新人员总额，保留人员行及余数接收顺序。"""
+    effective, amounts, rates, pending = calculate_distribution(rows, profit, old_rate)
+    staff = [row for row in effective if row.user_id is not None]
+    if pending or not staff:
+        return False
+    amount_mode = any(row.allocation_amount for row in staff)
+    weights = {row.id: abs(amounts[row.id]) if amount_mode else rates[row.id] for row in staff}
+    if old_rate == 100:
+        weights = {row.id: abs(row.allocation_amount) if amount_mode else row.allocation_rate for row in staff}
+    if not any(weights.values()):
+        weights = {row.id: rates[row.id] for row in staff}
+    if not any(weights.values()):
+        weights[max(weights)] = Decimal(1)
+    for row in rows:
+        if row.user_id is None and row.allocation_type in (None, "COMPANY"):
+            row.allocation_rate = new_rate
+            row.allocation_amount = Decimal(0)
+    if new_rate == 100:
+        for row in staff:
+            if amount_mode:
+                row.allocation_amount = weights[row.id].copy_sign(profit)
+                row.allocation_rate = Decimal(0)
+            else:
+                row.allocation_rate = weights[row.id]
+        return True
+
+    shares = _proportional(allocatable_profit_for(profit, new_rate), weights)
+    percentages = _proportional(Decimal(100) - new_rate, weights)
+    for row in staff:
+        row.allocation_amount = shares[row.id] if amount_mode else Decimal(0)
+        row.allocation_rate = Decimal(0) if amount_mode else percentages[row.id]
+    # 两位百分比不能精确表达每个人应分的分币时，保留精确金额。
+    _, actual, _, invalid = calculate_distribution(rows, profit, new_rate)
+    if invalid or any(actual[row.id] != shares[row.id] for row in staff):
+        for row in staff:
+            row.allocation_amount = shares[row.id]
+            row.allocation_rate = Decimal(0)
+    return True

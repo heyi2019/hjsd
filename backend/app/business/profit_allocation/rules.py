@@ -1,6 +1,7 @@
 """分润规则有效期、订单匹配与历史保护。"""
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from typing import Iterable
@@ -11,10 +12,15 @@ from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
 from app.domain.enums import AuditAction
+from app.domain.payroll import PayrollOrderLock
+from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
 from app.shared.audit import record_audit
+from app.shared.order_amounts import order_cashflow_profit_by_order
 from app.shared.order_sale import order_sale_date_expression, order_sale_dates
+
+from .calculation import rescale_staff_shares
 
 _RULES_LOCK = 730264812
 
@@ -71,7 +77,38 @@ def rules_for_orders(
             rule = matches[0] if matches else None
         if rule is not None:
             result[order.id] = rule
+    # 已结算订单的公司比例沿用工资快照，不修改同一期其他订单共享的 ORM 对象。
+    for oid, snapshot in session.execute(select(PayrollOrderLock.order_id, PayrollOrderLock.snapshot)
+                                         .where(PayrollOrderLock.order_id.in_(result))):
+        rule = result[oid]
+        if rule.rule_type == "profit_allocation_rule_02" and snapshot.get("company_rate") is not None:
+            rate = Decimal(snapshot["company_rate"])
+            result[oid] = ProfitAllocationRule(id=rule.id, rule_type=rule.rule_type, starts_on=rule.starts_on,
+                                               ends_on=rule.ends_on, profit_rate=rate, loss_rate=rate)
     return result
+
+
+def _rescale_orders(session: Session, ids: list[int], rule: ProfitAllocationRule,
+                    profit_rate: Decimal, loss_rate: Decimal) -> int:
+    # 与分润编辑及工资锁定共用订单锁。遇到正在写入的订单整次回滚，避免只更新部分订单。
+    locked_ids = list(session.scalars(select(Order.id).where(Order.id.in_(ids))
+                                      .order_by(Order.id).with_for_update(skip_locked=True)))
+    if len(locked_ids) != len(ids):
+        raise Conflict("订单正在更新，请稍后重试", code=ErrorCode.VERSION_CONFLICT)
+    grouped = defaultdict(list)
+    for item in session.scalars(select(OrderProfitAllocation).where(
+        OrderProfitAllocation.order_id.in_(ids),
+        ~OrderProfitAllocation.order_id.in_(select(PayrollOrderLock.order_id)),
+    ).order_by(OrderProfitAllocation.id)):
+        grouped[item.order_id].append(item)
+    profits = order_cashflow_profit_by_order(session, order_ids=grouped)
+    count = 0
+    for oid, rows in grouped.items():
+        profit = profits.get(oid, Decimal(0))
+        old, new = (rule.loss_rate, loss_rate) if profit < 0 else (rule.profit_rate, profit_rate)
+        if old != new and rescale_staff_shares(rows, profit, old, new):
+            count += 1
+    return count
 
 
 def save_rule(
@@ -105,6 +142,7 @@ def save_rule(
             other.ends_on is None or starts_on is None or starts_on <= other.ends_on
         ):
             raise Validation("分润规则有效期不可重叠")
+    rescaled = 0
     before = None
     if row is not None:
         before = {"rule_type": row.rule_type, "starts_on": row.starts_on, "ends_on": row.ends_on,
@@ -116,11 +154,14 @@ def save_rule(
         if row.ends_on is not None:
             inferred.append(sale_date <= row.ends_on)
         used = list(session.scalars(select(Order).where(or_(Order.profit_rule_id == row.id, and_(*inferred)))).all())
-        if used and (row.rule_type != rule_type or row.profit_rate != profit_rate or row.loss_rate != loss_rate):
-            raise Validation("该规则已有订单使用，请新建有效期以调整比例")
+        if used and row.rule_type != rule_type:
+            raise Validation("该规则已有订单使用，不能更改规则类型")
         used_dates = order_sale_dates(session, (order.id for order in used))
         if any((starts_on is not None and day < starts_on) or (ends_on is not None and day > ends_on) for day in used_dates.values()):
             raise Validation("调整后的有效期不能排除已使用该规则的订单")
+        if used and (row.profit_rate != profit_rate or row.loss_rate != loss_rate):
+            assert profit_rate is not None and loss_rate is not None
+            rescaled = _rescale_orders(session, list(used_dates), row, profit_rate, loss_rate)
     else:
         row = ProfitAllocationRule(created_by=actor, updated_by=actor)
         session.add(row)
@@ -151,6 +192,6 @@ def save_rule(
                  actor=actor, before={key: printable(value) for key, value in before.items()} if before else None,
                  after={"rule_type": rule_type, "starts_on": printable(starts_on), "ends_on": printable(ends_on),
                         "profit_rate": printable(profit_rate), "loss_rate": printable(loss_rate),
-                        "matched_orders": len(matched)})
+                        "matched_orders": len(matched), "rescaled_orders": rescaled})
     session.flush()
     return row

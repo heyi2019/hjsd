@@ -346,3 +346,52 @@ def test_removed_rule_three_cannot_be_created(seeded_client, seeded_db, headers)
         'ends_on': None, 'profit_rate': None, 'loss_rate': None,
     })
     assert response.status_code == 422
+
+
+def test_rule_two_rescales_fixed_staff_shares(seeded_client, seeded_db, headers):
+    """修改规则二时盈利与亏损订单按原人员金额权重增减。"""
+    gain = _order_with_profit(seeded_db, sell="2000")
+    loss = _order_with_profit(seeded_db, buy="2000", sell="1000")
+    for oid, first, last in [(gain, "200", "400"), (loss, "-200", "-300")]:
+        policy_allocations.set_allocations(seeded_db, oid, items=[
+            {"user_id": 1, "role": "OWNER", "allocation_amount": first},
+            {"user_id": 2, "role": "OWNER", "allocation_amount": last},
+        ])
+    url = "/api/profit-allocation/rules"
+    rule = next(r for r in seeded_client.get(url, headers=headers).json() if r["rule_type"].endswith("02"))
+    payload = {k: rule[k] for k in ("rule_type", "starts_on", "ends_on")}
+    response = seeded_client.put(f"{url}/{rule['id']}", headers=headers,
+                                 json={**payload, "profit_rate": "30", "loss_rate": "60"})
+    assert response.status_code == 200, response.text
+    seeded_db.expire_all()
+    groups = commission_reconciliation(seeded_db)["order_groups"]
+    amounts = {g["order_id"]: {r["user_id"]: r["profit_base"] for r in g["orders"]} for g in groups}
+    assert amounts[gain] == {None: 300, 1: Decimal("233.33"), 2: Decimal("466.67")}
+    assert amounts[loss] == {None: -600, 1: -160, 2: -240}
+
+
+def test_rule_two_restores_weights_after_full_company_share(seeded_client, seeded_db, headers):
+    """公司比例经过 100% 后恢复原权重，已结算订单沿用工资快照。"""
+    from app.finance.payroll.order_locks import lock_orders
+
+    active = _order_with_profit(seeded_db)
+    locked = _order_with_profit(seeded_db, sell="1600")
+    for oid in (active, locked):
+        policy_allocations.set_allocations(seeded_db, oid, items=[
+            {"user_id": 1, "role": "OWNER", "allocation_rate": "20"},
+            {"user_id": 2, "role": "OWNER", "allocation_rate": "40"},
+        ])
+    lock_orders(seeded_db, [locked], month=date(2026, 10, 1), actor="pytest")
+    url = "/api/profit-allocation/rules"
+    rule = next(r for r in seeded_client.get(url, headers=headers).json() if r["rule_type"].endswith("02"))
+    payload = {k: rule[k] for k in ("rule_type", "starts_on", "ends_on", "loss_rate")}
+    for rate, expected in [("100", [0, 0, 500]), ("10", [150, 300, 50])]:
+        response = seeded_client.put(f"{url}/{rule['id']}", headers=headers, json={**payload, "profit_rate": rate})
+        assert response.status_code == 200, response.text
+        seeded_db.expire_all()
+        view = get_allocations_view(seeded_db, active)
+        assert not view["needs_adjustment"]
+        assert [Decimal(r["allocation_amount"]) for r in view["items"]] == expected
+        assert get_allocations_view(seeded_db, locked)["company_rate"] == Decimal(40)
+        group = next(g for g in commission_reconciliation(seeded_db)["order_groups"] if g["order_id"] == locked)
+        assert {r["user_id"]: r["profit_base"] for r in group["orders"]} == {1: 120, 2: 240, None: 240}

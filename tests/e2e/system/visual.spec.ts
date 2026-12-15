@@ -195,17 +195,17 @@ test.describe("UI visual baseline", () => {
 
   test.describe("手机数据表面保持原有材质", () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-    test("手机库存卡片横竖屏跟随外观透明度设置", async ({ page }) => {
+    test("手机库存卡片横竖屏在不同透明度下保持实底", async ({ page }) => {
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await page.goto("/#/business/inventory");
         const panel = page.getByRole("tabpanel", { name: "库存中心", exact: true });
         const card = panel.locator(".ant-card").first();
         await expect(card).toBeVisible();
-        await page.evaluate(() => document.documentElement.style.setProperty("--glass-alpha", "0.2"));
-        const before = await card.evaluate((element) => getComputedStyle(element).backgroundColor);
-        await page.evaluate(() => document.documentElement.style.setProperty("--glass-alpha", "1"));
-        expect(await card.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(before);
+        for (const alpha of ["0.2", "1"]) {
+          await page.evaluate((value) => document.documentElement.style.setProperty("--glass-alpha", value), alpha);
+          await expect(card).toHaveCSS("background-color", "rgb(255, 255, 255)");
+        }
       }
     });
   });
@@ -635,7 +635,9 @@ test.describe("UI visual baseline", () => {
       ]) {
         await page.getByRole("tab", { name: tab, exact: true }).click();
         const panel = page.getByRole("tabpanel", { name: tab, exact: true });
-        const head = panel.locator(".ant-card-head");
+        const head = panel.locator(".ant-card-head").filter({
+          has: page.getByRole("button", { name: action, exact: true }),
+        });
         await expect(head).toBeVisible();
         await expect(head.locator(".ant-card-head-title")).toHaveText(title);
         await expect(head).toHaveCSS("border-bottom-style", "solid");
@@ -645,6 +647,8 @@ test.describe("UI visual baseline", () => {
         await expect(button).toBeEnabled();
         for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
           await page.setViewportSize(viewport);
+          // 对账记录在自动核对卡片下方，滚到第二张卡片后检查横竖屏可操作性。
+          if (tab === "对账") await head.scrollIntoViewIfNeeded();
           // WebKit 在小数像素上可能把完全可见的元素报告成 0.9998；同时验证实际触控可达。
           await expect(button).toBeInViewport({ ratio: 0.999 });
           await button.tap({ trial: true });

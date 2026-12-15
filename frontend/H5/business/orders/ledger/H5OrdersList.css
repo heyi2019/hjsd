@@ -1,6 +1,9 @@
 .orders-h5-row__main {
   grid-template-columns: minmax(0, 1fr) fit-content(45%) auto;
-  grid-template-areas: "identity status arrow" "fields fields arrow";
+  grid-template-areas: "identity status arrow" "fields secondary-status arrow";
+}
+.orders-h5-row__main:not(:has(.orders-h5-row__secondary-status)) .orders-h5-row__fields {
+  grid-column: 1 / 3;
 }
 .orders-h5-row__group > span:has(.orders-h5-row__amount) { font-size: var(--fs-caption-1); }
 .orders-h5-row__number { color: var(--color-primary); font-weight: 500; }
@@ -9,10 +12,23 @@
   font-size: var(--fs-subheadline);
   font-weight: 600;
 }
-.orders-h5-row__status { grid-area: status; min-width: 0; text-align: end; }
+.orders-h5-row__status { grid-area: status; min-width: 0; }
+.orders-h5-row__secondary-status {
+  grid-area: secondary-status;
+  align-self: start;
+  display: grid;
+  gap: var(--ledger-row-gap);
+  min-width: 0;
+}
+.orders-h5-row :is(.orders-h5-row__status, .orders-h5-row__secondary-status) .ant-tag {
+  width: 100%;
+  min-width: min(64px, 100%);
+  margin-inline-end: 0;
+}
 
 .orders-h5-row__fields {
   grid-area: fields;
+  align-self: start;
   display: grid;
   gap: var(--ledger-row-gap);
   color: var(--color-text-secondary);
@@ -24,15 +40,4 @@
 .orders-h5-row__group { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ledger-row-gap) var(--space-2); min-width: 0; }
 .orders-h5-row__group:empty { display: none; }
 .orders-h5-row__group > span { max-width: 100%; overflow-wrap: anywhere; }
-.orders-h5-row__group:has(> span[aria-label]) {
-  &:has(> .orders-h5-row__number) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    & > span[aria-label] { grid-area: 1 / 2; justify-self: start; }
-  }
-}
-.orders-h5-row :is(.orders-h5-row__status, .orders-h5-row__allocation) .ant-tag {
-  min-width: min(64px, 100%);
-}
-
-.orders-h5-row__footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); margin-top: var(--ledger-row-gap); padding-inline-end: calc(var(--fs-caption-2) + var(--space-2)); }
+.orders-h5-row__footer { margin-top: var(--ledger-row-gap); }

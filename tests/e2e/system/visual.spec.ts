@@ -851,6 +851,7 @@ test.describe("UI visual baseline", () => {
         total: 1, items: [{
           id: 1, inst_no: "HS0001-INS01", status: "ACTIVE", display_status: "OVERDUE", order: { order_no: "HS0001", order_type: "HS" },
           total_receivable: "100.00", paid_amount: "0.00", remaining_receivable: "100.00",
+          operation_operators: [{ operation_key: "CREATE", operator_user_ids: [], occurred_at: "2026-09-01T10:30:00" }],
           available_actions: ["pay"], dispositions: [], schedules: [{
             id: 1, period_no: 1, due_on: "2026-10-01", due_amount: "100.00", received_amount: "0.00",
             status: "PENDING", display_status: "OVERDUE", available_actions: ["extend"],
@@ -871,10 +872,21 @@ test.describe("UI visual baseline", () => {
       await expect(actions.getByRole("heading", { name: "合约操作" })).toBeVisible();
       await expect(drawer.getByRole("heading", { name: "违约与退款" })).toBeVisible();
       await expect(drawer.locator(".h5-contract-remaining")).toHaveCSS("border-bottom-style", "solid");
-      await expect(detail.getByText("逾期", { exact: true })).toBeVisible();
+      const scheduleStatus = detail.locator('.h5-contract-schedule [data-field-key="status"]');
+      const overdue = scheduleStatus.getByText("逾期", { exact: true });
+      await expect(overdue).toBeVisible();
+      await expect(scheduleStatus.locator("dt")).toBeHidden();
       const extension = detail.getByRole("button", { name: "展期", exact: true });
-      for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      const operationDetails = detail.getByRole("table", { name: "动作明细", exact: true });
+      await expect(operationDetails.getByRole("columnheader")).toHaveText(["动作", "操作人", "动作时间"]);
+      await expect(operationDetails.getByRole("cell", { name: "建单", exact: true })).toBeVisible();
+      await expect(operationDetails.getByRole("combobox", { name: "编辑建单操作人" })).toBeVisible();
+      for (const viewport of [{ width: 320, height: 680 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
+        await expect.poll(async () => {
+          const [badge, button] = await Promise.all([overdue.boundingBox(), extension.boundingBox()]);
+          return badge && button ? button.x - badge.x - badge.width : 0;
+        }).toBeGreaterThanOrEqual(12);
         const copyNumber = drawer.getByRole("button", { name: "复制合约编号", exact: true });
         await expect(copyNumber).toHaveCSS("width", "24px");
         await copyNumber.tap({ trial: browserName !== "chromium" });
@@ -909,6 +921,7 @@ test.describe("UI visual baseline", () => {
       await page.reload();
       const desktopContract = page.getByRole("row").filter({ hasText: "HS0001-INS01" });
       await desktopContract.getByRole("button", { name: /expand|展开/i }).click();
+      await expect(page.getByRole("table", { name: "动作明细", exact: true }).getByRole("cell", { name: "建单", exact: true })).toBeVisible();
       const desktopCopy = page.getByRole("button", { name: "复制合约编号", exact: true });
       await expect(desktopCopy).toBeVisible();
       if (browserName === "chromium") {
@@ -1156,9 +1169,9 @@ test.describe("UI visual baseline", () => {
 
     test("手机订单台账按订单状态展示两行摘要，区分零值、亏损和缺失金额", async ({ page }) => {
       const items = [
-        { id: 101, order_no: "HS0101", order_type: "HS", business_type: "RECOVERY", status: "COMPLETED", account_id: 101, account_status: "SOLD", account_game_type: "game_legacy", account_game_type_label: "王者荣耀", account_game_account: "123450101", sale_amount: "5688.00", profit_base: "-1051.28" },
+        { id: 101, order_no: "HS0101", order_type: "HS", business_type: "RECOVERY", status: "COMPLETED", account_id: 101, account_status: "SOLD", account_game_type: "game_legacy", account_game_type_label: "王者荣耀", account_game_account: "123450101", sale_amount: "5688.00", profit_base: "-1051.28", allocation_status: "allocated" },
         { id: 102, order_no: "TH0102", order_type: "TH", business_type: "PICKUP", status: "COMPLETED", account_id: null, sale_amount: "0.00", profit_base: "0.00" },
-        { id: 103, order_no: "HS0103", order_type: "HS", business_type: "RECOVERY", status: "INSTALLMENT", account_game_type: "game_test", installment_status: "PENDING", installment_display_status: "OVERDUE", installment_paid: "35.54" },
+        { id: 103, order_no: "HS0103", order_type: "HS", business_type: "RECOVERY", status: "INSTALLMENT", account_game_type: "game_test", installment_status: "PENDING", installment_display_status: "OVERDUE", installment_paid: "35.54", allocation_status: "pending" },
         { id: 104, order_no: "TH0104", order_type: "TH", business_type: "PICKUP", status: "ACTIVE", account_game_account: "12345678", inventory_entry_at: "2026-11-25T09:50:00", cost_amount: "81.17" },
         { id: 105, order_no: "DG0105", order_type: "DG", business_type: "CONSIGNMENT", status: "ACTIVE", business_operator: "代挂经办人" },
         { id: 106, order_no: "HS0106", order_type: "HS", business_type: "RECOVERY", status: "CANCELLED", business_operator: "撤单经办人" },
@@ -1173,7 +1186,7 @@ test.describe("UI visual baseline", () => {
       for (const [orderNo, identity, status, left, right] of [
         ["HS0101", "王者荣耀 · 123450101", "已完成", "售出金额 ¥5,688.00", "利润 ¥-1,051.28"],
         ["TH0102", "订单详情", "已完成", "售出金额 ¥0.00", "利润 ¥0.00"],
-        ["HS0103", "和平精英", "分期中", "35.54", "逾期"],
+        ["HS0103", "和平精英", "分期中", "售出金额", "分期已收 ¥35.54"],
         ["TH0104", "12345678", "进行中", "11-25", "81.17"],
         ["DG0105", "订单详情", "进行中", "11-19", "代挂经办人"],
         ["HS0106", "订单详情", "已取消", "11-19", "撤单经办人"],
@@ -1190,6 +1203,8 @@ test.describe("UI visual baseline", () => {
       }
       await expect(row("TH0107")).toContainText("已完成");
       await expect(row("TH0107")).not.toContainText(/28\.36|0\.00/);
+      await expect(row("HS0101").locator(".orders-h5-row__secondary-status")).toHaveText("已分润");
+      await expect(row("HS0103").locator(".orders-h5-row__secondary-status .ant-tag")).toHaveText(["逾期", "未分润"]);
       const themeColors = [];
       for (const theme of ["light", "dark"]) {
         await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
@@ -1216,6 +1231,10 @@ test.describe("UI visual baseline", () => {
       await expect(row("HS0101").getByText(longLabel)).toBeVisible();
       for (const viewport of [{ width: 320, height: 667 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
+        await expect.poll(() => ledger.evaluate((node) => {
+          const tags = Array.from(node.querySelectorAll(".orders-h5-row__main .ant-tag"), tag => tag.getBoundingClientRect());
+          return Math.max(...tags.map(tag => tag.right)) - Math.min(...tags.map(tag => tag.right));
+        })).toBeLessThanOrEqual(1);
         const summary = row("HS0101");
         await expect.poll(() => summary.evaluate((node) => {
           const identity = node.querySelector(".h5-account-card__identity")!.getBoundingClientRect();

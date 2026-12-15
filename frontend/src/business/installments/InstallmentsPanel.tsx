@@ -5,6 +5,7 @@ import { columnKey } from "../../shared/lib/listColumns";
 import { ContractMetricArt } from "./ContractMetricArt";
 import { H5Contracts } from "@h5/business/installments/H5Contracts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
 import "./InstallmentsPanel.css";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
@@ -136,13 +137,11 @@ function ContractTable({
         />
         {operationOperators.length > 0 && (
           <div className="installment-detail__operators">
-            <Typography.Text strong>动作操作人</Typography.Text>
-            <DataTable
-              h5Summary={["operation_key", "operator_user_ids", "occurred_at"]}
+            <Typography.Text strong>动作明细</Typography.Text>
+            <H5DetailTable
+              ariaLabel="动作明细"
               rows={operationOperators}
-              pagination={false}
               rowKey="operation_key"
-              size="small"
               columns={[
                 { title: "动作", dataIndex: "operation_key", key: "operation_key", render: (_value: string, operation) => operationLabel(operation) },
                 {

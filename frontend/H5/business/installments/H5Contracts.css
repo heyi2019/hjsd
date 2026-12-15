@@ -85,7 +85,11 @@
   grid-area: 2 / 1;
   & dd { white-space: nowrap; }
 }
-.h5-contract-drawer .h5-contract-schedule .h5-record__fields:first-child > [data-field-key="status"] { grid-area: 2 / 2; }
+.h5-contract-drawer .h5-contract-schedule .h5-record__fields:first-child > [data-field-key="status"] {
+  grid-area: 2 / 2;
+  justify-content: start;
+  & > dt { display: none; }
+}
 .h5-contract-drawer .h5-contract-schedule .h5-record__fields:first-child > [data-field-key="due_amount"] { grid-area: 3 / 1; }
 .h5-contract-drawer .h5-contract-schedule .h5-record__fields:first-child > [data-field-key="received_amount"] { grid-area: 3 / 2; }
 .h5-contract-drawer .h5-contract-schedule .h5-record__fields:first-child > .h5-record__actions {
@@ -109,6 +113,6 @@
   justify-content: flex-end;
 }
 
-.h5-contract-drawer .h5-contract-schedule .h5-record__fields > :is([data-field-key="status"], [data-field-key="received_amount"]) {
+.h5-contract-drawer .h5-contract-schedule .h5-record__fields > [data-field-key="received_amount"] {
   justify-content: flex-end;
 }

@@ -1,17 +1,14 @@
 import type { Order } from "@/shared/api/types/orders";
 import { getLedgerProfit } from "@/business/orders/helpers";
-import { StatusTag } from "@/shared/ui/StatusTag";
 import { MoneyText } from "@/shared/ui/MoneyText";
-import { INSTALLMENT_STATUS_LABEL } from "@/shared/lib/labels";
 
 function amount(value: string | null | undefined) {
   return value?.trim() ? <strong className="orders-h5-row__amount"><MoneyText value={value} yuan /></strong> : "—";
 }
 
-export function H5OrderSummary({ order, visible, statusLabel }: {
+export function H5OrderSummary({ order, visible }: {
   order: Order;
   visible: ReadonlySet<string>;
-  statusLabel?: string;
 }) {
   const profit = getLedgerProfit(order);
   switch (order.status) {
@@ -20,17 +17,11 @@ export function H5OrderSummary({ order, visible, statusLabel }: {
         {visible.has("sale_amount") && <span>售出金额 {amount(order.sale_amount)}</span>}
         {visible.has("profit_base") && <span>利润 {amount(profit)}</span>}
       </>;
-    case "INSTALLMENT": {
-      const status = order.installment_display_status ?? "";
-      const label = statusLabel ?? INSTALLMENT_STATUS_LABEL[status] ?? status;
+    case "INSTALLMENT":
       return <>
         {visible.has("sale_amount") && <span>售出金额 {amount(order.sale_amount)}</span>}
         <span>分期已收 {amount(order.installment_paid)}</span>
-        {status && !["ACTIVE", "SETTLED", "CLOSED"].includes(status) && (
-          <span aria-label={`合约状态：${label}`}><StatusTag status={status} label={label} /></span>
-        )}
       </>;
-    }
     case "ACTIVE":
     case "CANCELLED":
       if (order.status === "ACTIVE" && (order.order_type === "HS" || order.order_type === "TH")) {

@@ -45,6 +45,16 @@
 }
 
 .h5-finance {
+  & .finance-period-transfers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-2) !important;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+
+    & > strong, & > span:last-child { grid-column: 1 / -1; }
+  }
+
   /* 资金摘要 */
   & .ui-stat-row {
     display: grid;

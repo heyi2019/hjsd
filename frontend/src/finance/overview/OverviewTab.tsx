@@ -4,7 +4,7 @@ import { MetricBars, MetricRing } from "../../shared/ui/MetricCharts";
 /** 资金账户总览 Tab：各资金池余额与收支汇总。 */
 import { Card, Flex } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
+import { DataTable, HelpHint, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { POOL_STATUS_LABEL } from "../../shared/lib/labels";
@@ -28,19 +28,20 @@ function FundsComposition({ overview, mobile = false }: { overview: FinanceOverv
   </MetricRing>;
 }
 
-function PeriodSummary({ overview }: { overview: FinanceOverview }) {
+function PeriodSummary({ overview, mobile }: { overview: FinanceOverview; mobile: boolean }) {
   const { period, open_count, open_difference } = overview;
+  const note = `统计至 ${period.as_of} · 收支不含内部划转`;
   return <section aria-label="本期资金变化">
     <Flex vertical gap="small">
-      <h3 className="ui-card-heading">本期资金变化</h3>
-      <p className="muted">{period.start} 至 {period.end} · 统计至 {period.as_of} · 收支不含内部划转</p>
+      <h3 className="ui-card-heading">本期资金变化{mobile && <HelpHint label="本期资金变化">{note}</HelpHint>}</h3>
+      <p className="muted">{period.start} 至 {period.end}{!mobile && ` · ${note}`}</p>
       <StatRow illustrations={["wallet", "coins", "list", "chart"]} items={[
         { label: "期初余额", amount: period.opening },
         { label: "本期流入", amount: period.inflow },
         { label: "本期流出", amount: period.outflow },
         { label: "本期净流入", amount: period.net },
       ]} />
-      <Flex wrap gap="middle">
+      <Flex wrap gap="middle" className="finance-period-transfers">
         <strong>本期内部划转</strong>
         <span>转入 <MoneyText value={period.transfer_in} /> 元</span>
         <span>转出 <MoneyText value={period.transfer_out} /> 元</span>
@@ -109,7 +110,7 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
         {mobile && stats}
         {overview && <>
           {mobile && <FundsComposition overview={overview} mobile />}
-          <PeriodSummary overview={overview} />
+          <PeriodSummary overview={overview} mobile={mobile} />
         </>}
         <p className="muted">各账户收入、支出累计至今天，含内部划转。</p>
       </Flex>

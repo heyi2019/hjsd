@@ -23,6 +23,24 @@ def verify_0012_income_options(before, after, *, migration_applied):
         raise ValueError("收入科目存在未声明的变更")
 
 
+def _party_status_0017(row, old_label):
+    """只接受历史系统值或已经升级的值，保留所有附加属性和顺序。"""
+    options = row[5]
+    if row[4] or not isinstance(options, list) or not all(isinstance(item, dict) for item in options):
+        raise ValueError("档案状态字典必须为只读系统配置")
+    active = {"value": "ACTIVE", "label": "正常"}
+    disabled = {"value": "DISABLED", "label": "已拉黑"}
+    merged = {"value": "MERGED", "label": "已合并"}
+    original = [{"value": item.get("value"), "label": item.get("label")} for item in options]
+    legacy = [{"value": "ACTIVE", "label": old_label}, disabled]
+    if row[1] == "CUSTOMER_STATUS":
+        legacy.append(merged)
+    if original not in (legacy, [active, disabled, merged]):
+        raise ValueError("档案状态字典与历史系统配置不一致")
+    updated = [{**options[0], **active}, options[1], options[2] if len(options) == 3 else merged]
+    return [*row[:5], updated, row[6]]
+
+
 def verify_option_sets(before_revision, after_revision, before_rows, after_rows, alembic_cfg):
     """校验 0014 的唯一字典新增，并在 0013 及以后保护所有既有配置。"""
     def snapshot(rows):
@@ -64,7 +82,15 @@ def verify_option_sets(before_revision, after_revision, before_rows, after_rows,
     if "0014" in crossed and code not in after:
         raise ValueError("微信跟进状态字典未创建")
 
-    # 0013 及之后未声明其他字典改动；较早迁移仍按既有专用校验和数量校验处理。
+    # 档案状态在演练和部署中共用完整行校验，不能仅按显示名称比对。
+    expected = dict(before)
+    for key, old_label in (("CUSTOMER_STATUS", "启用中"), ("COUNTERPARTY_STATUS", "进行中")):
+        if "0017" in crossed and key in before:
+            expected[key] = _party_status_0017(before[key], old_label)
+        if expected.get(key) != after.get(key):
+            raise ValueError("档案状态字典发生未声明的变更")
+
+    # 0013 及之后保护所有字典，较早的迁移使用专用校验和数量校验。
     cursor = start
     strict = False
     while cursor:
@@ -75,7 +101,13 @@ def verify_option_sets(before_revision, after_revision, before_rows, after_rows,
             break
         cursor = scripts.get_revision(cursor.down_revision)
     if strict:
-        expected = dict(before)
+        if "0017" in crossed and "AUDIT_ACTION" in before and "AUDIT_ACTION" in after:
+            audit = before["AUDIT_ACTION"]
+            updated = after["AUDIT_ACTION"][5]
+            if audit[4] or audit[5] is None:
+                raise ValueError("审计动作字典必须为只读系统配置")
+            verify_audit_action_options(audit[5], updated, {}, migration_applied=False, crossed_0017=True)
+            expected["AUDIT_ACTION"] = [*audit[:5], updated, audit[6]]
         if new:
             expected[code] = after[code]
         if after != expected:

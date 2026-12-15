@@ -82,6 +82,43 @@ def test_deploy_checks_declared_wechat_dictionary_without_losing_existing_config
     assert (result.returncode == 0) is allowed, result.stdout + result.stderr
 
 
+def test_deploy_0017_protects_party_status_and_audit_options():
+    """只允许 0017 的只读状态文案、合作方合并状态及两个审计动作。"""
+    from alembic.config import Config
+    from scripts.release_form_field_impact import verify_option_sets
+
+    config = Config(str(PROJECT_ROOT / "backend" / "alembic.ini"))
+    active = {"value": "ACTIVE", "label": "正常", "extra": "保留"}
+    disabled = {"value": "DISABLED", "label": "已拉黑"}
+    merged = {"value": "MERGED", "label": "已合并"}
+    audit = [{"value": "OTHER", "label": "已有动作"}]
+    additions = [{"value": "COUNTERPARTY_MERGE", "label": "合并合作方"},
+                 {"value": "CALIBRATION_CORRECT", "label": "更正校准余额"}]
+    before = [
+        [1, "CUSTOMER_STATUS", "客户状态", "CUSTOMER", False,
+         [{**active, "label": "启用中"}, disabled, merged], None],
+        [2, "COUNTERPARTY_STATUS", "合作方状态", "CUSTOMER", False,
+         [{**active, "label": "进行中"}, disabled], None],
+        [3, "AUDIT_ACTION", "审计动作", "SYSTEM", False, audit, None],
+    ]
+    after = [[*row[:5], [active, disabled, merged], None] for row in before[:2]]
+    after.append([*before[2][:5], audit + additions, None])
+    assert verify_option_sets("0016", "0017", before, after, config) == 0
+    assert verify_option_sets("0017", "0017", after, after, config) == 0
+    with pytest.raises(ValueError):
+        verify_option_sets("0017", "0017", before, after, config)
+    for changed in (
+        after[1:],
+        [[*after[0][:4], True, *after[0][5:]], *after[1:]],
+        [[*after[0][:5], [{**active, "label": "改名"}, disabled, merged], None], *after[1:]],
+        [after[0], before[1], after[2]],
+        [*after[:2], [*after[2][:5], additions, None]],
+        [*after[:2], [*after[2][:5], audit + additions[:1], None]],
+    ):
+        with pytest.raises(ValueError):
+            verify_option_sets("0016", "0017", before, changed, config)
+
+
 def test_deploy_rechecks_dictionary_after_service_start(tmp_path):
     script, fake_bin = _release_tree(tmp_path)
     docker = fake_bin / "docker"

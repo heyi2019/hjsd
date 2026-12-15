@@ -716,11 +716,17 @@ test.describe("UI visual baseline", () => {
       const payment = drawer.getByRole("button", { name: "登记收款", exact: true });
       await expect(payment).toBeEnabled();
       const detail = drawer.locator(".installment-detail-stack");
+      const actions = drawer.locator(".h5-detail-group").filter({ hasText: "登记收款" });
+      await expect(actions.getByRole("heading", { name: "合约操作" })).toBeVisible();
+      await expect(drawer.getByRole("heading", { name: "违约与退款" })).toBeVisible();
+      await expect(drawer.locator(".h5-contract-remaining")).toHaveCSS("border-bottom-style", "solid");
       await expect(detail.getByText("逾期", { exact: true })).toBeVisible();
       const extension = detail.getByRole("button", { name: "展期", exact: true });
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await expect(drawer.getByRole("heading", { name: "合约详情" })).toBeInViewport();
+        await expect(actions).toHaveCSS("box-shadow", /.+px/);
+        await expect(detail).toHaveCSS("border-radius", await actions.evaluate(node => getComputedStyle(node).borderRadius));
         await expect(drawer.locator(".topbar__brand")).toBeInViewport();
         await expect(back).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
         await expect(back).toHaveCSS("width", "44px");

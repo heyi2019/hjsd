@@ -3,10 +3,6 @@
 }
 
 .h5-customer-detail > .ant-descriptions .ant-descriptions-view {
-  border-color: var(--h5-line);
-  border-radius: var(--radius-md);
-  background: var(--color-antd-bg-container);
-  box-shadow: var(--h5-panel-shadow);
   overflow: hidden;
 }
 
@@ -38,20 +34,6 @@
   background: var(--h5-accent-soft);
   box-shadow: none;
   &:active { background: var(--color-antd-bg-container); }
-}
-
-.h5-customer-detail > .customer-detail__section-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.h5-customer-detail > .customer-detail__section-title::before {
-  content: "";
-  flex: none;
-  width: var(--space-1);
-  height: 1em;
-  border-radius: var(--radius-pill);
-  background: var(--color-primary);
 }
 
 .h5-customer-detail .h5-drilldown-page__header :is(.h5-customer-detail__profile-actions, .ant-space) {

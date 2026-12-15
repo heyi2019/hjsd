@@ -1,0 +1,55 @@
+/* 兼容共享的详情结构，卡片直接挂在已有容器上。 */
+:root[data-h5-period] {
+  --h5-detail-divider: var(--border-w) solid var(--h5-line);
+}
+
+.h5-detail-group,
+.h5-business .h5-order-detail .order-detail,
+.h5-contract-drawer .installment-detail-stack,
+.h5-customer-detail > .ant-descriptions .ant-descriptions-view {
+  border: var(--h5-detail-divider);
+  border-radius: var(--radius-lg);
+  background: var(--color-antd-bg-container);
+  box-shadow: var(--h5-panel-shadow);
+}
+
+.h5-detail-group,
+.h5-contract-drawer .installment-detail-stack {
+  padding: var(--space-3);
+}
+
+.h5-contract-drawer :is(.h5-detail-group, .installment-detail-stack) {
+  margin-bottom: var(--space-3);
+}
+
+.h5-detail-group__title,
+.h5-customer-detail > .customer-detail__section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--font-card-title);
+}
+
+.h5-detail-group__title { margin: 0 0 var(--space-2); }
+
+.h5-customer-detail > .customer-detail__section-title::before {
+  content: "";
+  flex: none;
+  width: var(--space-1);
+  height: 1em;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+}
+
+/* 表格内标题与下方字段对齐。 */
+.h5-order-detail .order-detail__meta-group-title {
+  padding-inline: var(--space-2);
+  background: var(--h5-accent-soft);
+  color: var(--color-primary-text);
+  font: var(--font-nav-secondary);
+}
+
+.h5-detail-divider {
+  padding-bottom: var(--space-2);
+  border-bottom: var(--h5-detail-divider);
+}

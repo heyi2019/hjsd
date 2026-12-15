@@ -16,5 +16,5 @@ export function H5LedgerSummary<T>({ columns, row, exclude = [] }: {
   exclude?: readonly string[];
 }) {
   const fields = fieldsOf(columns).filter(column => !isActionColumn(column) && !exclude.includes(columnKey(column)));
-  return <RecordFields className="h5-ledger-summary" fields={fields} row={row} index={0} />;
+  return <RecordFields className="h5-detail-group h5-ledger-summary" fields={fields} row={row} index={0} />;
 }

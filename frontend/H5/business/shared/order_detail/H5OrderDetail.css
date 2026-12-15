@@ -53,12 +53,6 @@
   border-radius: 0;
   background: transparent;
 }
-.h5-order-detail .order-detail__meta-group-title {
-  padding-inline: var(--space-2);
-  background: var(--h5-accent-soft);
-  color: var(--color-primary-text);
-  font: var(--font-nav-secondary);
-}
 .h5-order-detail .order-detail__meta-table {
   width: 100%;
   margin: 0;
@@ -71,7 +65,7 @@
 .h5-order-detail .order-detail:not(.order-detail--editing) .order-detail__meta-table
 :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
   padding-inline: var(--space-2) !important;
-  border-bottom: var(--border-w) solid var(--h5-line);
+  border-bottom: var(--h5-detail-divider);
 }
 .h5-order-detail .order-detail .ant-descriptions-view > table > tbody {
   display: grid;

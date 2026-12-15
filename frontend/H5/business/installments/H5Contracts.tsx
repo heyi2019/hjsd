@@ -35,8 +35,10 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
   const details = rows.find(row => row.id === selectedId);
   const actionColumn = fields.find(field => columnKey(field) === "actions");
   const actions = details && actionColumn ? getContractActions(details).filter(action => can(action.permission)) : [];
-  const contractActions = actions.filter(action => action.group === "contract");
-  const riskActions = actions.filter(action => action.group === "risk");
+  const groups = [
+    { title: "合约操作", items: actions.filter(action => action.group === "contract") },
+    { title: "违约与退款", items: actions.filter(action => action.group === "risk") },
+  ];
   return <>
     <H5CardList {...list} rows={rows} label="分期合约列表" emptyText="暂无分期合约"
       errorText={error ? "分期合约数据不可用" : undefined}>
@@ -56,15 +58,21 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
       <H5DetailContent loading={loading} loadingLabel="正在加载合约详情" emptyText="当前列表中未找到该合约"
         error={!details && error ? { message: "合约详情加载失败" } : null} onRetry={onReload}>
         {details && <>
-          <div className="h5-contract-card">
+          <div className="h5-detail-group">
             <RecordFields fields={fields.filter(field => ["inst_no", "status"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
-            {fields.some(field => columnKey(field) === "remaining") && <div className="h5-contract-remaining">
+            {fields.some(field => columnKey(field) === "remaining") && <div className="h5-contract-remaining h5-detail-divider">
               <span>剩余应收</span><strong><MoneyText value={details.remaining_receivable} yuan emptyText="—" /></strong>
             </div>}
             <RecordFields fields={fields.filter(field => !["actions", "inst_no", "status", "remaining"].includes(columnKey(field)))} row={details} index={rows.indexOf(details)} />
           </div>
-          {contractActions.length > 0 && <div className="h5-contract-card"><h3>合约操作</h3><div className="h5-contract-buttons">{contractActions.map(action => <Fragment key={action.key}>{action.button}</Fragment>)}</div></div>}
-          {riskActions.length > 0 && <div className="h5-contract-card"><h3>违约与退款</h3><div className="h5-contract-buttons">{riskActions.map(action => <Fragment key={action.key}>{action.button}</Fragment>)}</div></div>}
+          {groups.map(({ title, items }) => items.length > 0 && (
+            <div key={title} className="h5-detail-group">
+              <h3 className="h5-detail-group__title">{title}</h3>
+              <div className="h5-contract-buttons">
+                {items.map(action => <Fragment key={action.key}>{action.button}</Fragment>)}
+              </div>
+            </div>
+          ))}
           {renderDetails(details)}
         </>}
       </H5DetailContent>

@@ -107,14 +107,7 @@
 .orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .h5-drilldown-page.h5-order-detail) > .ant-tabs-nav {
   display: none;
 }
-.h5-business :is(.h5-ledger-summary, .h5-order-detail .order-detail) {
-  background: var(--color-antd-bg-container);
-  border: var(--border-w) solid var(--h5-line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--h5-panel-shadow);
-}
 .h5-business .h5-ledger-summary {
-  padding: var(--space-3);
   & > div {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -231,15 +224,6 @@
       background: var(--color-bg);
     }
   }
-  .h5-contract-card, .h5-contract-drawer .installment-detail-stack {
-    margin-bottom: var(--space-3);
-    padding: var(--space-3);
-    border: var(--border-w) solid var(--h5-line);
-    border-radius: var(--radius-lg);
-    background: var(--color-antd-bg-container);
-    box-shadow: var(--h5-panel-shadow);
-  }
-  .h5-contract-card h3 { margin: 0 0 var(--space-2); font: var(--font-card-title); }
   .h5-contract-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
   .h5-contract-buttons .ant-btn { width: 100%; height: auto; min-height: var(--ui-control-height); white-space: normal; }
 }

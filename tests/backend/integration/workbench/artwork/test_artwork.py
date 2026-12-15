@@ -715,3 +715,31 @@ def test_visual_task_passes_only_its_reviewed_reference(client, db, headers, pic
     result, output = vision.execute(task, [vision.opened(picture)], "", None, lambda _: {"values": {}, "samples": []})
     assert "收藏展示" in prompts[0] and "仅供参考" + feature in prompts[0] and prompts[0].count("仅供参考") == 1
     assert result.get("needs_input") and output is None
+
+
+def test_skin_grid_on_real_account_screenshots():
+    """真实账号皮肤墙截图（选号网测试集）驱动 skin_grid：竖版长图应识别出成规模卡墙。"""
+    from pathlib import Path
+    from app.workbench.artwork.skin_grid import skin_grid
+
+    fixture_dir = Path(__file__).resolve().parents[5] / "tests" / "fixtures" / "artwork" / "accounts"
+    files = sorted(fixture_dir.glob("account_*/shot_*.jpg"))
+    if not files:
+        pytest.skip("真实账号截图测试集未就位（tests/fixtures/artwork/accounts）")
+
+    tall_boxes = []
+    for path in files:
+        with Image.open(path) as image:
+            width, height = image.size
+            boxes = skin_grid(image)
+        # 千分比坐标恒在 0~1000，且按上到下、左到右排序
+        assert all(0 <= x1 <= x2 <= 1000 and 0 <= y1 <= y2 <= 1000 for x1, y1, x2, y2 in boxes), path
+        assert boxes == sorted(boxes, key=lambda b: (b[1], b[0])), path
+        if height >= width * 1.5:
+            tall_boxes.append((path, len(boxes)))
+
+    # 竖版长图中必须有足够批次识别出成规模卡墙（真实基线 54/74 达标，65~84 框）。
+    # 不按百分比卡死：窄列间隔/深渐变背景的竖版是当前算法的已知边界，留作回归观察样本。
+    assert tall_boxes, "测试集缺少竖版皮肤墙长图"
+    hit = sum(1 for _, count in tall_boxes if count >= 20)
+    assert hit >= 50, f"竖版皮肤墙识别数不足：{hit}（基线 54），共 {len(tall_boxes)} 张"

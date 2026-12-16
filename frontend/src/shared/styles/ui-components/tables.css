@@ -95,7 +95,7 @@
   }
   & > .ant-descriptions:not(.ant-descriptions-bordered) {
     padding: var(--space-2) var(--space-3);
-    border: var(--border-w) solid var(--detail-line);
+    border: var(--border-w) solid var(--desktop-detail-divider, var(--detail-line));
     border-radius: var(--radius-md);
     background: var(--color-antd-bg-container);
   }
@@ -108,12 +108,41 @@
     /* antd 默认按展开按钮列再缩进一次，自带外框的子表会被挤出容器。 */
     margin: 0 !important;
   }
-  & .ui-datatable .ant-table-thead > tr > th {
+  & .ui-datatable:not(.ui-desktop-detail-table) .ant-table-thead > tr > th {
     font: var(--font-table-header);
     color: var(--color-text-secondary);
     background: var(--table-detail-fill) !important;
   }
   & .ui-datatable :is(.ui-money, td.ui-table-date) { white-space: nowrap; }
+}
+
+.ui-datatable.ui-desktop-detail-table {
+  --detail-table-divider: var(--desktop-detail-divider, var(--desk-line, var(--color-border)));
+  --detail-table-heading-fill: var(--desktop-detail-heading-fill, var(--table-detail-fill, var(--desk-fill, var(--soft))));
+  border: var(--border-w) solid var(--detail-table-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-antd-bg-container);
+
+  .ant-table-container { border-radius: inherit; }
+  .ant-table-thead > tr > th.ant-table-cell {
+    border-bottom-color: var(--detail-table-divider);
+    background: var(--detail-table-heading-fill) !important;
+    color: var(--color-text-primary);
+    font: var(--font-table-header);
+  }
+  .ant-table-thead > tr > th.ant-table-cell::before { display: none; }
+  .ant-table-tbody > tr.ant-table-row > td {
+    border-bottom-color: var(--detail-table-divider);
+  }
+  .ant-table-tbody > tr.ant-table-row:last-child > td { border-bottom: 0; }
+  td.ui-table-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+  :is(.ui-money, td.ui-table-date) { white-space: nowrap; }
+  .ui-desktop-detail-empty { color: var(--color-text-tertiary); }
+}
+
+:root[data-dark-surface="black"] :is(.ui-table-expanded-content, .ui-desktop-detail-sections, .ui-desktop-detail-table) {
+  --desktop-detail-divider: color-mix(in srgb, var(--color-text-secondary) 16%, transparent);
+  --desktop-detail-heading-fill: color-mix(in srgb, var(--color-text-secondary) 5%, var(--color-antd-bg-container));
 }
 
 @media (prefers-reduced-motion: reduce) {

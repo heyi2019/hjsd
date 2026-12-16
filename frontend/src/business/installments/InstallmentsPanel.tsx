@@ -1,5 +1,6 @@
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { DesktopToolbar } from "../../shared/ui/DesktopToolbar";
+import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { DesktopLedger } from "../shared/DesktopLedger";
 import { columnKey } from "../../shared/lib/listColumns";
 import { ContractMetricArt } from "./ContractMetricArt";
@@ -118,26 +119,30 @@ function ContractTable({
   };
   const renderDetails = (row: Installment) => {
     const operationOperators = row.operation_operators ?? [];
+    const schedules = <DataTable<Schedule>
+      className="h5-contract-schedule"
+      desktopDetail
+      h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
+      rows={row.schedules}
+      pageSize={20}
+      emptyText="暂无期次"
+      columns={scheduleColumns.filter((column) => column.key !== "actions" || can("order.update"))}
+    />;
     return (
-      <div className="installment-detail-stack">
+      <div className={mobile ? "installment-detail-stack" : "installment-detail-stack ui-desktop-detail-sections"}>
         {!mobile && row.inst_no && columns.some(column => !column.hidden && columnKey(column) === "inst_no") &&
           <Descriptions size="small" colon={false} items={[
             { key: "inst_no", label: "合约编号", children: <CopyableValue inline label="合约编号" value={row.inst_no} /> },
           ]} />}
         {Boolean(row.pending_payments?.length) && <PendingInstallmentPayments row={row} permission={controller.paymentPermission} onSaved={load} />}
         {Boolean(row.pending_cancellations?.length) && <PendingInstallmentCancellations row={row} permission={controller.paymentPermission} onSaved={load} />}
-        {!mobile && <Typography.Text strong>分期明细</Typography.Text>}
-        <DataTable<Schedule>
-          className="h5-contract-schedule"
-          h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
-          rows={row.schedules}
-          pageSize={20}
-          emptyText="暂无期次"
-          columns={scheduleColumns.filter((column) => column.key !== "actions" || can("order.update"))}
-        />
+        {mobile ? schedules : <div className="ui-desktop-detail-section">
+          <DetailSectionHeading title="分期明细" />
+          {schedules}
+        </div>}
         {operationOperators.length > 0 && (
-          <div className="installment-detail__operators">
-            <Typography.Text strong>动作明细</Typography.Text>
+          <div className={mobile ? "installment-detail__operators" : "installment-detail__operators ui-desktop-detail-section"}>
+            {mobile ? <Typography.Text strong>动作明细</Typography.Text> : <DetailSectionHeading title="动作明细" />}
             <H5DetailTable
               ariaLabel="动作明细"
               rows={operationOperators}

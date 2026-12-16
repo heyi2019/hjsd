@@ -1,5 +1,7 @@
-import { Typography } from "antd";
+import { Space, Typography } from "antd";
 import type { ReactNode } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { DetailSectionHeading } from "../../../shared/ui/DetailSectionHeading";
 import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 
@@ -132,9 +134,11 @@ export function isEditableCashflowEvent(event: AccountExecutionEvent): boolean {
   return Boolean(event.cashflows?.length && EDITABLE_CASHFLOW_EVENTS.has(event.event_type));
 }
 
-/** 编辑态才出现的板块内标题。只读态标题由 Tab 标签承载，板块内不重复。 */
-export function OrderSectionHeading({ title }: { title: ReactNode }) {
-  return <div className="order-detail__section-heading"><Typography.Text strong>{title}</Typography.Text></div>;
+export function OrderSectionHeading({ title, aside }: { title: ReactNode; aside?: ReactNode }) {
+  const mobile = useH5Viewport();
+  if (!mobile) return <DetailSectionHeading title={title} aside={aside} />;
+  const heading = <div className="order-detail__section-heading"><Typography.Text strong>{title}</Typography.Text></div>;
+  return aside ? <Space className="order-detail__section-heading" align="center">{heading}{aside}</Space> : heading;
 }
 
 

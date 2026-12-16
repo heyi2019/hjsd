@@ -29,6 +29,23 @@ type TablePaging =
   | { controlledPaging: true; page: number; pageSize: number; total: number; onPageChange: PageChange }
   | { controlledPaging?: false; page?: number; pageSize?: number; total?: number; onPageChange?: PageChange };
 
+function desktopDetailColumns<T>(columns: ColumnsType<T>): ColumnsType<T> {
+  return columns.map(column => {
+    if ("children" in column) return { ...column, children: desktopDetailColumns(column.children) };
+    const render = column.render;
+    if (isActionColumn(column) || (!render && column.dataIndex == null)) return column;
+    return {
+      ...column,
+      render: (value, row, index) => {
+        const content = render ? render(value, row, index) : value;
+        // 自定义渲染返回 null 时保留空白，避免在可编辑或按权限隐藏的单元格里补出占位。
+        const missing = content === "-" || content === "—" || (!render && (content == null || content === ""));
+        return missing ? <span className="ui-desktop-detail-empty">—</span> : content;
+      },
+    };
+  });
+}
+
 export function DataTable<T>(props: {
   columns: ColumnsType<T>;
   /** 手机上直接展示的字段，其他可见字段可逐行展开。 */
@@ -60,6 +77,8 @@ export function DataTable<T>(props: {
   onRow?: TableProps<T>["onRow"];
   className?: string;
   size?: TableProps<T>["size"];
+  /** 桌面子表使用统一表头和分隔线。布局、滚动和分页沿用调用方配置。 */
+  desktopDetail?: boolean;
 } & TablePaging) {
   const loadingMode = useContext(TableLoadingContext);
   const mobile = useH5Viewport();
@@ -153,7 +172,9 @@ export function DataTable<T>(props: {
       };
   const pagination: NonNullable<TableProps<T>["pagination"]> = props.pagination ?? defaultPagination;
   const recordLayout = mobile && props.h5Summary;
-  const columns = recordLayout ? props.columns : props.columns.map(column => {
+  const desktopDetail = !mobile && props.desktopDetail;
+  const detailColumns = desktopDetail ? desktopDetailColumns(props.columns) : props.columns;
+  const columns = recordLayout ? detailColumns : detailColumns.map(column => {
     if (mobile ? !isActionColumn(column) : column.key !== "actions") return column;
     const actionClass = mobile ? "h5-table-actions" : "ui-table-actions";
     return { ...column, className: [column.className, actionClass].filter(Boolean).join(" ") };
@@ -188,6 +209,7 @@ export function DataTable<T>(props: {
       "ui-table-wrap ui-datatable",
       recordLayout && "ui-datatable--records",
       renderDesktopDetails && "ui-datatable--desktop-details",
+      desktopDetail && "ui-desktop-detail-table",
       props.className,
     ].filter(Boolean).join(" ")}>
       <div ref={tableContent} aria-hidden={refreshing || undefined} aria-busy={loading || undefined}>

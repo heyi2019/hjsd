@@ -11,5 +11,5 @@ export function H5DetailTable<T>({ className, ...table }: H5DetailTableProps<T>)
   const mobile = useH5Viewport();
   return <DataTable {...table}
     className={["ui-detail-table", mobile && "h5-detail-table", className].filter(Boolean).join(" ")}
-    pagination={false} size="small" />;
+    desktopDetail pagination={false} size="small" />;
 }

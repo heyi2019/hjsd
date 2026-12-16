@@ -1468,6 +1468,41 @@ test.describe("UI visual baseline", () => {
       expect(mutations).toEqual([]);
     });
 
+    test("PC 配置中心窄窗中分类可滚动且内容标题留在首屏", async ({ page }) => {
+      for (const theme of ["light", "dark", "black"]) {
+        await page.setViewportSize({ width: 641, height: 760 });
+        await page.goto("/#/settings");
+        await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
+        await page.reload();
+        await page.locator(".settings-tabs > .ant-tabs-nav .ant-tabs-nav-more").click();
+        const moreMenu = page.getByRole("listbox", { name: "expanded dropdown" });
+        await expect(moreMenu).toBeVisible();
+        await expect.poll(() => moreMenu.evaluate(node => {
+          const bounds = node.getBoundingClientRect();
+          return bounds.left >= 0 && bounds.right <= innerWidth + 1;
+        })).toBe(true);
+        await moreMenu.getByRole("option", { name: "审计记录", exact: true }).click();
+        await expect(page.getByRole("tabpanel", { name: "审计记录", exact: true })).toBeVisible();
+        await page.reload();
+        await page.getByRole("tab", { name: "配置中心", exact: true }).click();
+        const groups = page.getByRole("navigation", { name: "配置中心导航" }).locator(".config-center__groups");
+        await expect.poll(() => groups.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+        const lastConfig = page.getByTestId("center-nav-audit-display");
+        await lastConfig.focus();
+        await page.keyboard.press("Enter");
+        await expect(lastConfig).toHaveAttribute("aria-pressed", "true");
+        await expect.poll(() => groups.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+        await expect(page.getByTestId("center-content").getByText("操作日志", { exact: true }).first()).toBeInViewport();
+        await page.setViewportSize({ width: 960, height: 760 });
+        await expect(groups).toHaveCSS("overflow-y", "auto");
+        await page.setViewportSize({ width: 961, height: 760 });
+        await expect(groups).toHaveCSS("overflow-y", "visible");
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await expect.poll(() => groups.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+        await expect(lastConfig).toHaveAttribute("aria-pressed", "true");
+      }
+    });
+
     test("PC 和 H5 的统计插画随深浅色调整，保留图形与卡片内容", async ({ page }, testInfo) => {
       const setTheme = async (theme: string) => {
         await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);

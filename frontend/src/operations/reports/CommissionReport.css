@@ -71,8 +71,8 @@
   max-width: 100%;
   margin: 0;
   padding: 0;
-  border-color: var(--detail-line);
-  background: var(--color-antd-bg-container);
+  border: 0;
+  background: transparent;
   box-shadow: none;
 
   /* 长人员名在列内换行，金额和费率仍按内容保留宽度。 */

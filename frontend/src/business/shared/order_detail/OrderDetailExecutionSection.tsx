@@ -142,7 +142,7 @@ export function OrderDetailExecutionSection({
       align: "right",
       render: (value: string, item) => {
         const event = item.event;
-        if (!editing || !event || !isEditableCashflowEvent(event)) return <MoneyText value={value} />;
+        if (!editing || !event || !isEditableCashflowEvent(event)) return value === "-" ? value : <MoneyText value={value} />;
         return (
           <OrderDetailMoneyInput
             label={`编辑执行金额 ${item.action}`}
@@ -156,9 +156,10 @@ export function OrderDetailExecutionSection({
       title: "备注",
       dataIndex: "note",
       key: "note",
+      className: editing ? undefined : "ui-table-note",
       render: (value: string, item) => {
         const event = item.event;
-        if (!editing) return value;
+        if (!editing) return value || "-";
         if (!event) {
           return (
             <Input
@@ -177,7 +178,7 @@ export function OrderDetailExecutionSection({
   return (
     <div className="order-detail__section order-detail__section--execution inventory-execution-list">
       <OrderSectionHeading title="操作明细" />
-      {editing ? <DataTable {...table} className="ui-detail-table inventory-execution-table" pagination={false} size="small" />
+      {editing ? <DataTable {...table} desktopDetail className="ui-detail-table inventory-execution-table" pagination={false} size="small" />
         : <H5DetailTable {...table} className="inventory-execution-table" />}
     </div>
   );

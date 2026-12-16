@@ -15,13 +15,18 @@ export function CommissionDetailsTable({ row, personName, className = "ui-table-
   const { arrange } = useListViewColumns("RPT_COMMISSION");
   const columns: ColumnsType<CommissionRow & { detail_key: string }> = [
     { title: "分润人员", key: "user_name", width: 180, render: (_value, detail) => name(detail) },
-    { title: "分润金额", dataIndex: "profit_base", width: 140, align: "right", render: (value: string | null) => row.allocation_unconfigured ? "未配置" : row.needs_adjustment ? "待调整" : <MoneyText value={value} /> },
+    { title: "分润金额", dataIndex: "profit_base", width: 140, align: "right", render: (value: string | null) => {
+      if (row.allocation_unconfigured) return "未配置";
+      if (row.needs_adjustment) return "待调整";
+      return value == null ? "-" : <MoneyText value={value} />;
+    } },
     { title: "费率", dataIndex: "rate", width: 120, align: "right", render: (value: string) => row.needs_adjustment || row.allocation_unconfigured ? "—" : `${value}%` },
   ];
   return (
     <div className={className}>
       <div className="commission-detail-table">
         <DataTable<CommissionRow & { detail_key: string }>
+          desktopDetail
           h5Summary={commissionDetailFields}
           ariaLabel="分润明细"
           columns={arrange(columns)}

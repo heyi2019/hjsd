@@ -1,4 +1,4 @@
-import { Input, Space, Typography } from "antd";
+import { Input, Typography } from "antd";
 import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo } from "react";
@@ -169,13 +169,12 @@ export function OrderDetailOperationSection({
 
   if (editing) {
     return <div className="order-detail__section order-detail__section--operation">
-      <Space className="order-detail__section-heading" align="center">
-        <OrderSectionHeading title="运营信息" />
-        <PermissionButton permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("CONSIGNMENT")}>+ 添加上架行</PermissionButton>
-        <PermissionButton permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("UNLIST")}>+ 添加下架行</PermissionButton>
-      </Space>
+      <OrderSectionHeading title="运营信息" aside={[
+        <PermissionButton key="list" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("CONSIGNMENT")}>+ 添加上架行</PermissionButton>,
+        <PermissionButton key="unlist" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("UNLIST")}>+ 添加下架行</PermissionButton>,
+      ]} />
       {orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
-      <DataTable className="ui-detail-table order-operation-table" columns={editableOperationColumns(account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow, onProfileChange, employees, platformOptions, defaultOperatorIds, activeListings)} rows={rows} pagination={false} rowKey="key" size="small" />
+      <DataTable desktopDetail className="ui-detail-table order-operation-table" columns={editableOperationColumns(account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow, onProfileChange, employees, platformOptions, defaultOperatorIds, activeListings)} rows={rows} pagination={false} rowKey="key" size="small" />
     </div>;
   }
   return <div className="order-detail__section order-detail__section--operation">

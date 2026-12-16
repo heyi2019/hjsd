@@ -49,6 +49,7 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
     <section className="ui-stack desktop-center settings-desktop">
       <Tabs
         className="ui-center-tabs settings-tabs"
+        more={{ placement: "bottomRight", trigger: ["click"] }}
         activeKey={activeTab}
         onChange={setActiveTab}
         items={items.map(({ render, ...item }) => ({

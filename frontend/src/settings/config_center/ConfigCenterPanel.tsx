@@ -37,23 +37,25 @@ export function ConfigCenterPanel() {
           <SearchField aria-label="搜索配置" placeholder="搜索配置名称或用途"
             value={query} onChange={event => setQuery(event.target.value)} />
         </div>
-        {!matches.length && <span role="status">未找到匹配的配置</span>}
-        {matches.map(group => {
-          const Icon = groupIcons.get(group.code) ?? SettingOutlined;
-          return <div key={group.code} className="config-center__group">
-            <div className="config-center__group-title"><Icon aria-hidden />{group.label}</div>
-            <div className="config-center__items">
-              {group.items.map((item) => (
-                <button key={item.key} type="button" data-testid={`center-nav-${item.key}`}
-                  className={"config-center__item" + (selected === item.key ? " config-center__item--active" : "")}
-                  aria-pressed={selected === item.key} onClick={() => navigate(item.key)}>
-                  <span>{item.navLabel ?? item.label}</span>
-                  {item.readOnly ? <StatusTag status="DISABLED" label="只读" /> : null}
-                </button>
-              ))}
-            </div>
-          </div>;
-        })}
+        <div className="config-center__groups">
+          {!matches.length && <span role="status">未找到匹配的配置</span>}
+          {matches.map(group => {
+            const Icon = groupIcons.get(group.code) ?? SettingOutlined;
+            return <div key={group.code} className="config-center__group">
+              <div className="config-center__group-title"><Icon aria-hidden />{group.label}</div>
+              <div className="config-center__items">
+                {group.items.map((item) => (
+                  <button key={item.key} type="button" data-testid={`center-nav-${item.key}`}
+                    className={"config-center__item" + (selected === item.key ? " config-center__item--active" : "")}
+                    aria-pressed={selected === item.key} onClick={() => navigate(item.key)}>
+                    <span>{item.navLabel ?? item.label}</span>
+                    {item.readOnly ? <StatusTag status="DISABLED" label="只读" /> : null}
+                  </button>
+                ))}
+              </div>
+            </div>;
+          })}
+        </div>
       </nav>
       <section className="config-center__content" data-testid="center-content">
         {Object.entries(drafts).map(([draft, key]) => items.some(item => item.key === key) && (

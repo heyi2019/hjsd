@@ -238,6 +238,27 @@ const tableColumns = [
 const tableRows: TableRow[] = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `第${i + 1}行` }));
 
 describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
+  it("桌面明细区分缺值、零金额与空操作位", () => {
+    render(<DataTable<{ id: number; amount: string; date: null }>
+      desktopDetail
+      rows={[{ id: 1, amount: "0.00", date: null }]}
+      columns={[
+        { title: "金额", dataIndex: "amount" },
+        { title: "记录", children: [
+          { title: "日期", dataIndex: "date" },
+          { title: "备注", render: () => "-" },
+        ] },
+        { title: "操作", key: "operation", render: () => null },
+      ]}
+      pagination={false}
+    />);
+    const row = screen.getByRole("cell", { name: "0.00" }).closest("tr")!;
+    expect(within(row).getAllByText("—")).toHaveLength(2);
+    expect(row.querySelectorAll(".ui-desktop-detail-empty")).toHaveLength(2);
+    expect(within(row).getByText("0.00")).not.toHaveClass("ui-desktop-detail-empty");
+    expect(row.lastElementChild).toBeEmptyDOMElement();
+  });
+
   it("手机业务明细可从右侧箭头展开和收起", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

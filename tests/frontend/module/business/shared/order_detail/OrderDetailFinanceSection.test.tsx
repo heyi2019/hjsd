@@ -180,7 +180,7 @@ it("没有手填备注时不把流水类别当作备注展示", async () => {
   const table = await screen.findByRole("table", { name: "资金明细表" });
   const row = (await within(table).findByText("123.45")).closest("tr")!;
   expect(within(row).queryByText("返点")).not.toBeInTheDocument();
-  expect(within(row).getByText("-")).toBeInTheDocument();
+  expect(within(row).getByText("—")).toHaveClass("ui-desktop-detail-empty");
   const outgoing = screen.getByText("总支出").parentElement!;
   const incoming = screen.getByText("总收入").parentElement!;
   expect(outgoing).toHaveTextContent("0.00");

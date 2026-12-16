@@ -1,5 +1,6 @@
 import { activePoolList } from "@/shared/lib/referenceOptions";
 import { Form, Space, Typography } from "antd";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { installmentsApi } from "../../shared/api/installments.api";
 import { poolsApi } from "../../shared/api/pools.api";
 import type { Installment } from "../../shared/api/types/installments";
@@ -10,6 +11,7 @@ import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { compareMoney } from "../../shared/lib/money";
 import type { Permission } from "../../shared/state/session";
 import { ConfirmButton, ErrorBanner, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { FieldConfigContext, FieldConfigStatus, useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -66,11 +68,12 @@ function PendingCancellationRow({ row, pending, permission, pools, loading, onSa
 }
 
 export function PendingInstallmentCancellations({ row, permission, onSaved }: { row: Installment; permission: Permission; onSaved: () => Promise<void> }) {
+  const mobile = useH5Viewport();
   const { items, loading, error, reload } = useReferenceList("pools", poolsApi.list);
   const pending = row.pending_cancellations ?? [];
   if (!pending.length) return null;
-  return <div>
-    <Typography.Text strong>待补退款资料</Typography.Text>
+  return <div className={mobile ? undefined : "installment-pending-section ui-desktop-detail-section"}>
+    {mobile ? <Typography.Text strong>待补退款资料</Typography.Text> : <DetailSectionHeading title="待补退款资料" />}
     <ErrorBanner error={error ? normalizeError(error) : null} onRetry={() => void reload().catch(() => undefined)} retrying={loading} />
     {pending.map((item) => <PendingCancellationRow key={`${row.id}:${item.id}`} row={row} pending={item} permission={permission}
       pools={activePoolList(items)} loading={loading} onSaved={onSaved} />)}

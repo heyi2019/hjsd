@@ -11,6 +11,7 @@ import { useReferenceList } from "../../shared/hooks/useReferenceList";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import type { Permission } from "../../shared/state/session";
 import { ConfirmButton, ErrorBanner, InlineError, MoneyText, PermissionButton, Select } from "../../shared/ui";
+import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { FieldConfigContext, FieldConfigStatus, useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
 
@@ -60,11 +61,12 @@ function PendingPaymentRow({ contractId, payment, permission, pools, loading, on
 }
 
 export function PendingInstallmentPayments({ row, permission, onSaved }: { row: Installment; permission: Permission; onSaved: () => Promise<void> }) {
+  const mobile = useH5Viewport();
   const { items, loading, error, reload } = useReferenceList("pools", poolsApi.list);
   const pending = row.pending_payments ?? [];
   if (!pending.length) return null;
-  return <div>
-    <Typography.Text strong>待关联收款账户</Typography.Text>
+  return <div className={mobile ? undefined : "installment-pending-section ui-desktop-detail-section"}>
+    {mobile ? <Typography.Text strong>待关联收款账户</Typography.Text> : <DetailSectionHeading title="待关联收款账户" />}
     <ErrorBanner error={error ? normalizeError(error) : null} onRetry={() => void reload().catch(() => undefined)} retrying={loading} />
     {pending.map((payment) => <PendingPaymentRow key={`${row.id}:${payment.id}`} contractId={row.id} payment={payment} permission={permission}
       pools={activePoolList(items)} loading={loading} onSaved={onSaved} />)}

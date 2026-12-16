@@ -12,6 +12,7 @@ import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { isMoneyString } from "../../shared/lib/money";
 import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
 import { AmountCountSummary } from "../../shared/ui/AmountCountSummary";
+import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useSession } from "../../shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -150,7 +151,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
     });
   };
   const noteColumn: ColumnsType<OrderCashflowDetail>[number] = {
-    title: "收支备注", dataIndex: "note", width: 115, render: (value: string, row) => target?.id === row.id && row.kind === "MANUAL"
+    title: "收支备注", dataIndex: "note", width: 115, className: "ui-table-note", render: (value: string, row) => target?.id === row.id && row.kind === "MANUAL"
       ? <Form.Item name="note" rules={[{ required: true, whitespace: true, message: "请输入收支备注" }]}><Input aria-label="编辑收支备注" /></Form.Item> : value || "-",
   };
   const columns: ColumnsType<OrderCashflowDetail> = [
@@ -180,7 +181,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
   const title = scope === "manual" ? "资金收支明细" : "资金明细";
   const summary = details?.summary;
   return <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
-    {showTitle ? <Typography.Text strong>{title}</Typography.Text> : null}
+    {showTitle && (mobile ? <Typography.Text strong>{title}</Typography.Text> : <DetailSectionHeading title={title} />)}
     {canRead ? <AmountCountSummary status={summaryStatus} separateCounts={mobile} items={[
       { label: "总支出", countLabel: "支出", amount: summary?.total_out, count: summary?.count_out, direction: "expense" },
       { label: "总收入", countLabel: "收入", amount: summary?.total_in, count: summary?.count_in, direction: "income" },
@@ -189,7 +190,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
     <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
     {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false} disabled={write.pending}>
       {showDetailTable ? <H5DetailTable {...table} className="cashflow-details-table" />
-        : <DataTable {...table} className="cashflow-details-table ui-editable-records" pagination={false} size="small"
+        : <DataTable {...table} desktopDetail className="cashflow-details-table ui-editable-records" pagination={false} size="small"
           h5Summary={["amount", "direction", "created_at", "operator", "note", "actions"]} />}
     </Form> : null}
   </section>;

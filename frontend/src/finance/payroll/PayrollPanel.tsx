@@ -27,6 +27,7 @@ import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { actionColumnWidth } from "../../shared/lib/actionColumnWidth";
 import { StatRow, StatusTag, DateField, BusinessRegistrationModal, BusinessRegistrationSection, ConfirmButton, DataTable, ErrorBanner, HelpHint, InlineError, MoneyInput, MoneyText, PermissionButton, Select } from "../../shared/ui";
 import { appMessage } from "../../shared/ui/appFeedback";
+import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { validatePayrollResources } from "./payrollResources";
 
@@ -39,10 +40,9 @@ const STATUS: Record<PayrollRow["status"], string> = { DRAFT: "待结算", UNPAI
 
 function PayrollDetailGroup({ title, mobile, children }: { title: string; mobile: boolean; children: ReactNode[] }) {
   if (mobile && !children.length) return null;
-  const heading = <Typography.Title level={3} className="ui-section-heading">{title}</Typography.Title>;
-  if (mobile) return <>{heading}{children}</>;
+  if (mobile) return <><Typography.Title level={3} className="ui-section-heading">{title}</Typography.Title>{children}</>;
   return <section className="payroll-detail__group">
-    <header>{heading}<span>{children.length} 笔</span></header>
+    <DetailSectionHeading title={title} aside={<span className="payroll-detail__count">{children.length} 笔</span>} />
     {children.length ? children : <div className="payroll-detail__empty">暂无记录</div>}
   </section>;
 }

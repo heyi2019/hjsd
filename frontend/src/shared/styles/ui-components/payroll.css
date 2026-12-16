@@ -47,11 +47,11 @@
   & .payroll-detail__group {
     min-width: 0;
     background: var(--color-antd-bg-container);
-    border: 1px solid var(--desk-line, var(--color-border));
+    border: var(--border-w) solid var(--desktop-detail-divider, var(--desk-line, var(--color-border)));
     border-radius: var(--radius-md);
     padding-inline: var(--space-4);
   }
-  & .payroll-detail__group > header,
+  & .payroll-detail__group > header { padding-block: var(--space-2-half); }
   & .payroll-detail__entry {
     display: flex;
     align-items: center;
@@ -59,13 +59,13 @@
     gap: var(--space-3);
     padding-block: var(--space-2-half);
   }
-  & .payroll-detail__entry { border-top: 1px solid var(--desk-line, var(--color-border)); }
+  & .payroll-detail__entry { border-top: var(--border-w) solid var(--desktop-detail-divider, var(--desk-line, var(--color-border))); }
   & .payroll-detail__entry > div { min-width: 0; flex: 1; }
   & .payroll-detail__entry > strong { max-width: 55%; text-align: end; font-weight: 600; }
   & .payroll-detail__entry .ui-money { white-space: normal; }
   & .payroll-detail__entry .ant-btn { flex: none; }
   & .payroll-detail__entry small,
-  & .payroll-detail__group > header > span,
+  & .payroll-detail__count,
   & .payroll-detail__empty,
   & .payroll-detail__locked {
     display: block;

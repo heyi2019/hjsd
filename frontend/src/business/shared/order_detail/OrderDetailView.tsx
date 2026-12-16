@@ -2,6 +2,7 @@ import { OrderProofFiles } from "./OrderProofFiles";
 import { ConfigProvider, Space } from "antd";
 import { useState } from "react";
 import { H5ActionBar } from "@h5/shared/ui/H5ActionBar";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { FormInstance } from "antd";
 import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -90,6 +91,8 @@ export function OrderDetailView({
   saving,
   h5EditFooter,
 }: OrderDetailViewProps) {
+  const mobile = useH5Viewport();
+  const detailClass = mobile ? "order-detail" : "order-detail ui-desktop-detail-sections";
   const [cashflowBusy, setCashflowBusy] = useState(false);
   const creationType = detail?.orders.find((order) => order.order_no === meta.sourceOrderNo)?.order_type;
   const profileConfig = useOrderFormConfig(editing ? creationType : undefined);
@@ -100,7 +103,7 @@ export function OrderDetailView({
     ];
     return (
       <ConfigProvider componentDisabled={saving || cashflowBusy}>
-        <div className="order-detail order-detail--editing">
+        <div className={`${detailClass} order-detail--editing`}>
           <fieldset className="order-detail__editable" disabled={saving || cashflowBusy}>
             <OrderDetailProfileSection meta={meta} detail={detail} account={editing ?? account} editing onProfileChange={onProfileChange} orderDrafts={orderDrafts} employees={employees} />
             <BusinessRegistrationForm
@@ -156,7 +159,7 @@ export function OrderDetailView({
   }
 
   return (
-    <div className="order-detail">
+    <div className={detailClass}>
       {meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
       <OrderDetailProfileSection meta={meta} detail={detail} account={account} />
       <OrderDetailDeliverySection meta={meta} detail={detail} account={account} employees={employees} operatorUsername={operatorUsername} />

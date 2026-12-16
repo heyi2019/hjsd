@@ -1,15 +1,15 @@
-import { installmentListFixture, withBackendActions } from "@fixtures/installmentsPanelSetup";
+import { installmentListFixture, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { InstallmentsPanel } from "@/business/installments/InstallmentsPanel";
 
 import { installmentsApi } from "@/shared/api/installments.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { pageResponse } from "@fixtures/api-responses";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import { pageResponse } from "@fixtures/shared/api/api-responses";
 vi.mock("@/shared/api/download", () => ({ downloadBlob: vi.fn() }));
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");

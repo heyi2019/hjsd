@@ -45,8 +45,8 @@ vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
 vi.mock("@/shared/api/transfers.api");
-import { renderApp } from "@fixtures/render";
-import { cashflowPage, orderLedgerSummary, pageResponse } from "@fixtures/api-responses";
+import { renderApp } from "@fixtures/shared/render";
+import { cashflowPage, orderLedgerSummary, pageResponse } from "@fixtures/shared/api/api-responses";
 import { AppShell } from "@/app/AppShell";
 import { HashRouter, MemoryRouter } from "react-router-dom";
 

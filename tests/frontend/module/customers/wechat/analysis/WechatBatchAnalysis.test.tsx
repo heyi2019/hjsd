@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { WechatBatchAnalysis } from "@/customers/wechat/analysis/WechatBatchAnalysis";
 import { wechatApi } from "@/shared/api/wechat.api";
 vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { batchList: vi.fn(), batchCreate: vi.fn(), batchProcess: vi.fn(), batchGet: vi.fn() } }));

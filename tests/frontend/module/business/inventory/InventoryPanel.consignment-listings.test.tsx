@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
-import { setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
+import { renderLight } from "@fixtures/shared/render";
+import { setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { OrderConsignmentModal } from "@/business/shared/operations/OrderConsignmentModal";
 
 import type { Account } from "@/shared/api/types/accounts";

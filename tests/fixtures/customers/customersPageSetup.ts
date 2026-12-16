@@ -2,8 +2,8 @@ import { beforeEach, vi } from "vitest";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { customerDetail, customerSummary, pageResponse } from "@fixtures/api-responses";
+import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
+import { customerDetail, customerSummary, pageResponse } from "@fixtures/shared/api/api-responses";
 
 export const customerRows = vi.fn<(params?: Parameters<typeof customersApi.page>[0]) => Promise<import("@/shared/api/types/customers").Customer[]>>();
 

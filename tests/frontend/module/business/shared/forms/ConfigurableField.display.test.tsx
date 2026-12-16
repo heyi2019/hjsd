@@ -6,7 +6,7 @@
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrderFormField } from "@/shared/api/types/forms";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { SectionLabelsContext, sectionLabel } from "@/shared/forms/configurable-field/context";
 import { buildFormExtraDisplay } from "@/shared/forms/configurable-field/display";
 

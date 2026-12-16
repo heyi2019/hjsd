@@ -2,7 +2,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import * as apiClient from "@/shared/api/client";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
@@ -13,8 +13,8 @@ import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
-import { studioExpenseSummary } from "@fixtures/api-responses";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { studioExpenseSummary } from "@fixtures/shared/api/api-responses";
+import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 
 let ui: ReturnType<typeof userEvent.setup>;
 

@@ -1,17 +1,17 @@
-import { ui, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/ordersPageSetup";
+import { ui, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/business/orders/ordersPageSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { CashflowModal } from "@/finance/cashflow/CashflowModal";
 import type { CashflowTarget } from "@/finance/cashflow/types";
 
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
-import { allFormFields } from "@fixtures/orderFormFieldsSeed";
+import { allFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { today } from "@/shared/lib/format";
 import type { Pool } from "@/shared/api/types/finance";
 

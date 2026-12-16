@@ -2,7 +2,7 @@
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
@@ -12,8 +12,8 @@ import { useStudioLedger } from "@/finance/studio/useStudioLedger";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
-import { studioExpenseSummary } from "@fixtures/api-responses";
-import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
+import { studioExpenseSummary } from "@fixtures/shared/api/api-responses";
+import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 
 let ui: ReturnType<typeof userEvent.setup>;
 

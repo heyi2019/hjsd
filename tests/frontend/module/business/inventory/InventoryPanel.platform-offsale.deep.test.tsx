@@ -1,8 +1,8 @@
-import { ui, inStockRow, consignmentRow, openPanel, rowOf, clickOperation } from "@fixtures/inventoryPanelDeepSetup";
-import { selectDifferentDay } from "@fixtures/selectDifferentDay";
+import { ui, inStockRow, consignmentRow, openPanel, rowOf, clickOperation } from "@fixtures/business/inventory/inventoryPanelDeepSetup";
+import { selectDifferentDay } from "@fixtures/shared/ui/selectDifferentDay";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { consignmentListings } from "@/business/shared/operations/consignment-logic";
 import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
 import * as sharedUi from "@/shared/ui";

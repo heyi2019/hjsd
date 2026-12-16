@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { Button, Form } from "antd";
 import { DeliveryInfoSection } from "@/business/shared/forms/DeliveryInfoSection";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 
 vi.mock("@/shared/lib/optionSets", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/shared/lib/optionSets")>(),

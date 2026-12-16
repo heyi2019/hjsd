@@ -7,10 +7,10 @@ import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "@/shared/api/types/forms";
-import { optionSet, optionSetList } from "@fixtures/api-responses";
+import { optionSet, optionSetList } from "@fixtures/shared/api/api-responses";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -26,7 +26,7 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { OrderFormFieldsPanel } from "@/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel";
 
 vi.mock("@/shared/api/client", async (importOriginal) => ({

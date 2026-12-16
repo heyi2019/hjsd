@@ -2,12 +2,12 @@ import { connectionRestored } from "@/shared/reload/recoveryPolicy";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { FinancePage } from "@/finance/FinancePage";
 import { PayrollPanel } from "@/finance/payroll/PayrollPanel";
 import { payrollApi, type PayrollRow } from "@/shared/api/payroll.api";
 import { employeesApi } from "@/shared/api/org.api";
-import { renderLight as renderPanel } from "@fixtures/render";
+import { renderLight as renderPanel } from "@fixtures/shared/render";
 import * as sessionState from "@/shared/state/session";
 import { appMessage } from "@/shared/ui/appFeedback";
 

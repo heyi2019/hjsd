@@ -247,7 +247,7 @@ tests 50% / import 26% / transform 14% / environment 7% / setup 2%。
 ```ts
 vi.mock("@/shared/api/client", () => ({ api: mocks }));      // 对
 vi.mock("../shared/api/client", () => ({ api: mocks }));     // 错
-import { renderLight } from "@fixtures/render";              // 对
+import { renderLight } from "@fixtures/shared/render";              // 对
 ```
 
 相对路径的危险不是「解析失败」（那会显式报错），而是**搬家后仍解析到某个存在的文件**：
@@ -318,14 +318,16 @@ mock 注册了却没命中被测模块，测试改用真实现照常通过，保
 
 ### 7.3 `fixtures/`
 
-`v1_acceptance_seed.json` 是 A01–A11 的**假数据**，不含生产客户资料或真实金额：
+业务夹具按 business、customers、finance 归属。跨域渲染和浏览器状态放在 shared，接口模拟、种子数据和控件替身分别放在 shared/api、shared/seeds 和 shared/ui。artwork 保留作图样本，acceptance 存放验收数据。
+
+`acceptance/v1_acceptance_seed.json` 是 A01–A11 的**假数据**，不含生产客户资料或真实金额：
 
 - 每个测试运行前导入独立临时数据库；不得导入开发或生产数据库。
 - `expected` 是验收断言，不是业务服务直接写入的汇总字段。
 - 测试必须通过业务 API/Service 创建订单、事件和现金流，不能直接更新余额或订单状态。
 - 完整场景与断言以 `docs/testing/测试用例库.csv` 及 `tests/` 下对应测试文件为准。
 
-`account-image-test-20261101.png` 是仅用于图片上传 / 预览 / 保存 / 详情回显验证的合成测试图片（图内已标注「测试图片 TEST」），仅限 dev / 测试环境，不得上传生产或作为真实账号资料；优先验证「添加图片 → 预览 → 保存 → 详情回显 → 再次编辑」完整链路。
+`business/inventory/images/account-image-test-20261101.png` 是仅用于图片上传 / 预览 / 保存 / 详情回显验证的合成测试图片（图内已标注「测试图片 TEST」），仅限 dev / 测试环境，不得上传生产或作为真实账号资料；优先验证「添加图片 → 预览 → 保存 → 详情回显 → 再次编辑」完整链路。
 
 ## 8. FE 手工用例 ↔ 自动化映射
 

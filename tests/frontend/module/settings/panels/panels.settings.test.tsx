@@ -7,8 +7,8 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
+import { renderLight } from "@fixtures/shared/render";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { artworkRead, saveSkin } from "@/shared/api/artwork.api";
 import { gameLearningApi } from "@/shared/api/gameLearning.api";
 import { gameCatalogApi } from "@/shared/api/gameCatalog.api";

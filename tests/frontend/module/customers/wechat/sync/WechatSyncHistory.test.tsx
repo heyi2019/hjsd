@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { WechatSyncHistory } from "@/customers/wechat/sync/WechatSyncHistory";
 import { wechatApi } from "@/shared/api/wechat.api";
 

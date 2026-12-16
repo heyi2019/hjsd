@@ -3,7 +3,7 @@ import { useState } from "react";
 import { act, cleanup, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { useCreateBusinessLookups } from "@/business/shared/order-create/create/useCreateBusinessLookups";
 import { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import { useReferenceList } from "@/shared/hooks/useReferenceList";

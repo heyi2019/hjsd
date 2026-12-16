@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { UserCenterPage } from "@/settings/auth/UserCenterPage";
 import { ACCESS_TOKEN_KEY, changePassword as changePasswordApi } from "@/shared/api/client";
 import * as client from "@/shared/api/client";

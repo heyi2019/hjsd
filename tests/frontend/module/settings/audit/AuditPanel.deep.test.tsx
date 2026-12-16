@@ -1,11 +1,11 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { AuditPanel } from "@/settings/audit/AuditPanel";
 import { auditApi } from "@/shared/api/reports.api";
 import type { AuditLogRow } from "@/shared/api/types/ops";
-import { listResponse } from "@fixtures/api-responses";
+import { listResponse } from "@fixtures/shared/api/api-responses";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");

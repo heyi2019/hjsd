@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEV_USER_KEY } from "@/shared/api/client";
-import { allFormFields } from "@fixtures/orderFormFieldsSeed";
-import { OPTION_SET_SEED } from "@fixtures/optionSetsSeed";
-import { customerDetail, customerSummary, workbenchSummary, dataCenterSummary, installmentTotals, inventoryLedgerResponse, listResponse, optionSet, optionSetList, orderLedgerSummary, pageResponse, poolBalancesResponse, profitAllocationResponse, reportResponse, commissionResponse, cashflowPage, cashflowTotals, studioExpenseSummary } from "@fixtures/api-responses";
-import { resetTestFixtureState } from "@fixtures/fixtures";
+import { allFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
+import { customerDetail, customerSummary, workbenchSummary, dataCenterSummary, installmentTotals, inventoryLedgerResponse, listResponse, optionSet, optionSetList, orderLedgerSummary, pageResponse, poolBalancesResponse, profitAllocationResponse, reportResponse, commissionResponse, cashflowPage, cashflowTotals, studioExpenseSummary } from "@fixtures/shared/api/api-responses";
+import { resetTestFixtureState } from "@fixtures/shared/fixtures";
 
 describe("测试夹具隔离", () => {
   beforeEach(() => {

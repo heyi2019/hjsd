@@ -3,7 +3,7 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { CustomerLeadPanel } from "@/customers/leads/CustomerLeadPanel";
 import { CounterpartyPanel } from "@/customers/counterparty/CounterpartyPanel";
 import { useCounterpartyList } from "@/customers/counterparty/useCounterpartyList";
@@ -14,11 +14,11 @@ import { counterpartiesApi, customersApi, leadsApi } from "@/shared/api/customer
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { Customer, Lead } from "@/shared/api/types/customers";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { optionSet, pageResponse } from "@fixtures/api-responses";
+import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
+import { optionSet, pageResponse } from "@fixtures/shared/api/api-responses";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");

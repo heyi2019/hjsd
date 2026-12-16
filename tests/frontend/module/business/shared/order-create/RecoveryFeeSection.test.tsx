@@ -4,7 +4,7 @@ import { Button, Form } from "antd";
 import { vi } from "vitest";
 import type { Pool } from "@/shared/api/types/finance";
 import type { OrderFormField } from "@/shared/api/types/forms";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { FieldConfigContext, type FieldConfigMap } from "@/shared/forms/configurable-field/context";
 import { RecoveryFeeSection } from "@/business/shared/order-create/recovery/RecoveryFeeSection";
 

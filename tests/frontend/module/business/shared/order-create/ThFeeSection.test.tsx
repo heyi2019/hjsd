@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { ThFeeSection } from "@/business/shared/order-create/th/ThFeeSection";
 import { Form } from "antd";
 import { FieldConfigContext, type FieldConfigMap } from "@/shared/forms/configurable-field/context";

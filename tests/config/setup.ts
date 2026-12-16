@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
 import { act, cleanup } from "@testing-library/react";
-import { resetTestBrowserState } from "@fixtures/browser-state";
+import { resetTestBrowserState } from "@fixtures/shared/browser-state";
 
 // jsdom 不加载浏览器默认表单样式；rc-textarea 计算自动高度时需要可解析的像素值。
 const textareaDefaults = document.createElement("style");

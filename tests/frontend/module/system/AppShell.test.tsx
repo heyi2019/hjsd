@@ -48,13 +48,13 @@ vi.mock("@/shared/api/stocks.api");
 vi.mock("@/shared/api/transfers.api");
 // 导航测试不覆盖后台库存预取；闲时动态导入可能在本文件卸载后才完成。
 vi.mock("@/shared/prefetch/businessData", () => ({ prefetchBusinessData: vi.fn() }));
-import { renderApp } from "@fixtures/render";
-import { overviewMetrics, cashflowPage, customerSummary, workbenchSummary, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse, reportResponse } from "@fixtures/api-responses";
+import { renderApp } from "@fixtures/shared/render";
+import { overviewMetrics, cashflowPage, customerSummary, workbenchSummary, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse, reportResponse } from "@fixtures/shared/api/api-responses";
 import { AppShell } from "@/app/AppShell";
 import { MemoryRouter } from "react-router-dom";
 import dayjs from "dayjs";
 import { currentReportPeriod, previousReportPeriod } from "@/shared/lib/reportPeriod";
-import { setAntdDateRange } from "@fixtures/antdRange";
+import { setAntdDateRange } from "@fixtures/shared/ui/antdRange";
 
 let ui: ReturnType<typeof userEvent.setup>;
 

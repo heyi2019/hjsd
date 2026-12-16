@@ -1,7 +1,7 @@
 /** 测试用选项词典，保留部分历史值及其业务行为。 */
 import { optionSetsApi } from "@/shared/api/options.api";
 import type { OptionItem } from "@/shared/api/types/common";
-import { customerSourceOptions, intermediaryPlatformOptions } from "@fixtures/catalogOptions";
+import { customerSourceOptions, intermediaryPlatformOptions } from "@fixtures/shared/seeds/catalogOptions";
 
 export interface SeedOptionSet {
   code: string;

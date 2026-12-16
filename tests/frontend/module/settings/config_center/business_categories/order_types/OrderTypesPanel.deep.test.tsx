@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
+import { renderLight } from "@fixtures/shared/render";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { OrderTypesPanel } from "@/settings/config_center/business_categories/order_types/OrderTypesPanel";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { api } from "@/shared/api/client";

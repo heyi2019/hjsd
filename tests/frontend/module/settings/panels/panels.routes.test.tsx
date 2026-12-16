@@ -4,8 +4,8 @@
  */
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { renderLight } from "@fixtures/shared/render";
+import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { poolsApi } from "@/shared/api/pools.api";
 import { PoolsAndRoutesPanel } from "@/settings/config_center/business_categories/fund_accounts/PoolsAndRoutesPanel";

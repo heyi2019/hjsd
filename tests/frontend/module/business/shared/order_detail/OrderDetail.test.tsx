@@ -1,4 +1,4 @@
-import { selectDifferentDay } from "@fixtures/selectDifferentDay";
+import { selectDifferentDay } from "@fixtures/shared/ui/selectDifferentDay";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,8 +17,8 @@ import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { orderCashflowDetails, optionSetList } from "@fixtures/api-responses";
-import { renderApp, renderLight } from "@fixtures/render";
+import { orderCashflowDetails, optionSetList } from "@fixtures/shared/api/api-responses";
+import { renderApp, renderLight } from "@fixtures/shared/render";
 import { Descriptions } from "antd";
 import { OrderDetailDescriptions } from "@/business/shared/order_detail/OrderDetailDescriptions";
 import { EditableProfileField } from "@/business/shared/order_detail/OrderDetailProfileInput";

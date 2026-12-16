@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { OrderProfit } from "@/operations/reports/profit/OrderProfitReport";
 import { Commission } from "@/operations/reports/commission/CommissionReport";
 import { DailyPnl } from "@/operations/reports/daily/DailyPnlReport";

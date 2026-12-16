@@ -1,4 +1,4 @@
-import { overviewMetrics } from "@fixtures/api-responses";
+import { overviewMetrics } from "@fixtures/shared/api/api-responses";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { usePoolResources } from "@/finance/overview/usePoolResources";

@@ -1,12 +1,12 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { ReportsPage } from "@/operations/ReportsPage";
 import { ReportExportButton } from "@/operations/reports/ReportExportButton";
-import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
-import { setAntdDateRange } from "@fixtures/antdRange";
-import { commissionResponse, dataCenterSummary, poolBalancesResponse, reportResponse } from "@fixtures/api-responses";
+import { resolveMock, resolveMockOnce } from "@fixtures/shared/api/mock-api";
+import { setAntdDateRange } from "@fixtures/shared/ui/antdRange";
+import { commissionResponse, dataCenterSummary, poolBalancesResponse, reportResponse } from "@fixtures/shared/api/api-responses";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { optionSetsApi } from "@/shared/api/options.api";
 
@@ -40,7 +40,7 @@ vi.mock("@/shared/api/stocks.api");;
 // MoneyText / StatusTag / StatRow / ErrorBanner 仍用真实组件。
 vi.mock("@/shared/ui", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const { LightweightDataTable } = await import("@fixtures/LightweightDataTable");
+  const { LightweightDataTable } = await import("@fixtures/shared/ui/LightweightDataTable");
   return { ...actual, DataTable: LightweightDataTable };
 });
 

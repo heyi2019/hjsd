@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { UsersPanel } from "@/settings/users/UsersPanel";
 import { RolesPanel } from "@/settings/users/RolesPanel";
 import * as optionSets from "@/shared/lib/optionSets";

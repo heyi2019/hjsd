@@ -339,7 +339,7 @@
 
 **权限门控**：`ConfirmButton` 的 `permission` 可选，需权限的操作传 `permission` 由 `PermissionGate` 门控；`ConfirmDialog` 不做权限门控，由触发页面在调用前把关，避免双重拦截。
 
-**测试约定**：测试环境用 `rc-motion` 桩（`tests/fixtures/motion-stub.tsx`），必须遵守 `visible === false && removeOnLeave` 时不渲染 children 的语义 —— 硬编码 `visible: true` 会让 antd Button 总渲染 loading 图标（`aria-label="loading"`），把可访问名污染为「loading 删除」。涉及两级确认按钮的断言优先用可访问名精确匹配 `within(dialog).getByRole("button", { name: "删除" })`；仅在同文案多处出现时退回 `within(...).getByText(...)`，不要用正则绕过可访问名不匹配。
+**测试约定**：测试环境用 `rc-motion` 桩（`tests/fixtures/shared/ui/motion-stub.tsx`），必须遵守 `visible === false && removeOnLeave` 时不渲染 children 的语义 —— 硬编码 `visible: true` 会让 antd Button 总渲染 loading 图标（`aria-label="loading"`），把可访问名污染为「loading 删除」。涉及两级确认按钮的断言优先用可访问名精确匹配 `within(dialog).getByRole("button", { name: "删除" })`；仅在同文案多处出现时退回 `within(...).getByText(...)`，不要用正则绕过可访问名不匹配。
 
 > antd Modal 禁止嵌在受控 Modal 的 children 中，确认框同级渲染。`button.autoInsertSpace=false` 已在 `main.tsx` 的全局 ConfigProvider 统一关闭，各 Modal 不再局部重复包裹（局部包裹属过时写法）。
 

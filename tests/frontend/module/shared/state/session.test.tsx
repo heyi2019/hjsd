@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import * as client from "@/shared/api/client";
 import { ACCESS_TOKEN_KEY, DEV_USER_KEY } from "@/shared/api/client";
 import { ALL_PERMISSIONS, ROLE_PERMISSIONS, useSession } from "@/shared/state/session";

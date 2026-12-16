@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { ReportsPage } from "@/operations/ReportsPage";
 import { DataCenterPanel } from "@/operations/reports/DataCenterPanel";
 import { Commission } from "@/operations/reports/commission/CommissionReport";
@@ -12,10 +12,10 @@ import { MonthlyPnl } from "@/operations/reports/profit/MonthlyPnlReport";
 import { BusinessPnl } from "@/operations/reports/profit/BusinessPnlReport";
 import { OrderProfit } from "@/operations/reports/profit/OrderProfitReport";
 import { currentReportPeriod, previousReportPeriod } from "@/shared/lib/reportPeriod";
-import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
-import { antdRangeValues, setAntdDateRange } from "@fixtures/antdRange";
+import { resolveMock, resolveMockOnce } from "@fixtures/shared/api/mock-api";
+import { antdRangeValues, setAntdDateRange } from "@fixtures/shared/ui/antdRange";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { commissionResponse, dataCenterSummary, orderLedgerSummary, poolBalancesResponse, reportResponse } from "@fixtures/api-responses";
+import { commissionResponse, dataCenterSummary, orderLedgerSummary, poolBalancesResponse, reportResponse } from "@fixtures/shared/api/api-responses";
 
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
@@ -98,7 +98,7 @@ vi.mock("@/business/shared/order_detail/OrderDetail", () => ({
 
 vi.mock("@/shared/ui", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const { LightweightDataTable } = await import("@fixtures/LightweightDataTable");
+  const { LightweightDataTable } = await import("@fixtures/shared/ui/LightweightDataTable");
   const DataTable = (props: Parameters<typeof LightweightDataTable>[0] & { emptyText?: ReactNode; loadFailed?: boolean }) => <>
     <LightweightDataTable {...props} />
     {!props.loadFailed && !props.loading && props.rows.length === 0 && <div>{props.emptyText ?? "暂无数据"}</div>}

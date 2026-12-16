@@ -1,12 +1,12 @@
-import { orderCashflowDetails } from "@fixtures/api-responses";
-import { selectDifferentDay } from "@fixtures/selectDifferentDay";
+import { orderCashflowDetails } from "@fixtures/shared/api/api-responses";
+import { selectDifferentDay } from "@fixtures/shared/ui/selectDifferentDay";
 import { Form } from "antd";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
-import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
+import { renderLight } from "@fixtures/shared/render";
+import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { OrderConsignmentModal } from "@/business/shared/operations/OrderConsignmentModal";
 import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
 import type { Account } from "@/shared/api/types/accounts";
@@ -15,7 +15,7 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
-import { OPTION_SET_SEED } from "@fixtures/optionSetsSeed";
+import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/orderCashflows.api");

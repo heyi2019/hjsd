@@ -1,11 +1,11 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { DataCenterPanel } from "@/operations/reports/DataCenterPanel";
 import { ReportsActiveContext } from "@/operations/reports/shared";
 import { reportsApi } from "@/shared/api/reports.api";
-import { dataCenterSummary } from "@fixtures/api-responses";
+import { dataCenterSummary } from "@fixtures/shared/api/api-responses";
 
 vi.mock("@/shared/api/reports.api");
 

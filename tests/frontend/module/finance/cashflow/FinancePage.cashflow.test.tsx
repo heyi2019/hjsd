@@ -1,9 +1,9 @@
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
-import { cashflowPage } from "@fixtures/api-responses";
-import { cashflows, PeriodReadyProbe, ui } from "@fixtures/financePageSetup";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
+import { cashflowPage } from "@fixtures/shared/api/api-responses";
+import { cashflows, PeriodReadyProbe, ui } from "@fixtures/finance/financePageSetup";
 import { FinancePage } from "@/finance/FinancePage";
 import { useFinanceResources } from "@/finance/controller/useFinanceResources";
 import { useCashflowResources } from "@/finance/cashflow/useCashflowResources";
@@ -11,7 +11,7 @@ import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
-import { OPTION_SET_SEED } from "@fixtures/optionSetsSeed";
+import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";
 
 vi.mock("@/shared/api/cashflows.api");

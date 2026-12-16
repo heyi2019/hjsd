@@ -1,10 +1,10 @@
-import { selectDifferentDay } from "@fixtures/selectDifferentDay";
+import { selectDifferentDay } from "@fixtures/shared/ui/selectDifferentDay";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
-import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
+import { renderLight } from "@fixtures/shared/render";
+import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { InventoryRebateModal } from "@/business/shared/rebate/RebateModal";
 import type { Account } from "@/shared/api/types/accounts";
 import { employeesApi } from "@/shared/api/org.api";
@@ -12,8 +12,8 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { rebatesApi } from "@/shared/api/rebates.api";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
-import { resolveMock } from "@fixtures/mock-api";
-import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
+import { resolveMock } from "@fixtures/shared/api/mock-api";
+import { allFormFields, seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import * as format from "@/shared/lib/format";
 
 vi.mock("@/shared/api/cashflows.api");

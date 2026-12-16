@@ -3,8 +3,8 @@ import { act, renderHook, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { Form } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
-import { resolveMockOnce } from "@fixtures/mock-api";
+import { renderLight } from "@fixtures/shared/render";
+import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -15,8 +15,8 @@ import { useStudioActions } from "@/finance/studio/useStudioActions";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
-import { studioExpenseSummary } from "@fixtures/api-responses";
-import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
+import { studioExpenseSummary } from "@fixtures/shared/api/api-responses";
+import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 
 let ui: ReturnType<typeof userEvent.setup>;
 

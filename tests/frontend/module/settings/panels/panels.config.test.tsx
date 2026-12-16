@@ -1,7 +1,7 @@
 /** 业务提醒与分润规则配置面板。 */
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { auditApi } from "@/shared/api/reports.api";
 import { reminderBackup } from "@/settings/config_center/business_rules/reminders/reminderBackup";
 import { DEFAULT_BUSINESS_REMINDER_CONFIG } from "@/settings/config_center/business_rules/reminders/businessReminderConfig";

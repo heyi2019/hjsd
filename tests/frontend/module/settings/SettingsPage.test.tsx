@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { message } from "antd";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { BUSINESS_DICTIONARY_ENTRIES } from "@/settings/business_dictionary/businessDictionaryData";
 import { api } from "@/shared/api/client";

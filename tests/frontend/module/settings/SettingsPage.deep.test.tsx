@@ -22,9 +22,9 @@ vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 import * as client from "@/shared/api/client";
-import { renderLight, renderApp } from "@fixtures/render";
+import { renderLight, renderApp } from "@fixtures/shared/render";
 import { SettingsPage } from "@/settings/SettingsPage";
-import { listResponse } from "@fixtures/api-responses";
+import { listResponse } from "@fixtures/shared/api/api-responses";
 
 let ui: ReturnType<typeof userEvent.setup>;
 

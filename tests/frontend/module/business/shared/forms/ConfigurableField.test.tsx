@@ -11,7 +11,7 @@ import { useState } from "react";
 import { Form, Input, Radio } from "antd";
 import type { OrderFormField } from "@/shared/api/types/forms";
 import { Select } from "@/shared/ui";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { splitFormExtra } from "@/business/shared/order-create/create/submit-helpers";
 import { CfgItem, CfgNestedItem, injectOptionsIfMissing } from "@/shared/forms/configurable-field/items";
 import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider, CustomFormField } from "@/shared/forms/configurable-field/custom-fields";

@@ -1,10 +1,10 @@
 import userEvent from "@testing-library/user-event";
 import { beforeEach, vi } from "vitest";
 import { within } from "@testing-library/react";
-import { resolveMock } from "@fixtures/mock-api";
-import { overviewMetrics, cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtures/api-responses";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { resolveMock } from "@fixtures/shared/api/mock-api";
+import { overviewMetrics, cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtures/shared/api/api-responses";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { counterpartiesApi } from "@/shared/api/customers.api";
 import { depositsApi } from "@/shared/api/deposits.api";

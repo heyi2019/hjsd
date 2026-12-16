@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { BusinessRegistrationModal } from "@/shared/ui/modals/BusinessRegistrationModal";
 
 // 无动画桩不触发入场完成事件，在真实弹窗渲染后模拟 rc-dialog 的初始焦点与回调。

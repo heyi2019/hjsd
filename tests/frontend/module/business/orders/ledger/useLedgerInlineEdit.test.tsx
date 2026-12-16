@@ -7,8 +7,8 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import type { Order } from "@/shared/api/types/orders";
 import { appMessage as message } from "@/shared/ui/appFeedback";
-import { renderLight } from "@fixtures/render";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
+import { renderLight } from "@fixtures/shared/render";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 
 vi.mock("@/shared/api/orders-api/orders");
 vi.mock("@/shared/api/orders-api/order-types");

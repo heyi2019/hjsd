@@ -1,8 +1,8 @@
-import { ui, inStockRow, sellDetail, consignmentRow, consignmentDetail, renderInventory, openPanel, mockH5Viewport, rowOf, clickOperation } from "@fixtures/inventoryPanelDeepSetup";
+import { ui, inStockRow, sellDetail, consignmentRow, consignmentDetail, renderInventory, openPanel, mockH5Viewport, rowOf, clickOperation } from "@fixtures/business/inventory/inventoryPanelDeepSetup";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
 import { consignmentListings } from "@/business/shared/operations/consignment-logic";
@@ -11,7 +11,7 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { stocksApi } from "@/shared/api/stocks.api";
-import { inventoryLedgerResponse } from "@fixtures/api-responses";
+import { inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
 

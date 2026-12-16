@@ -61,8 +61,8 @@ export default defineConfig({
       "@fixtures": path.join(REPO, "tests", "fixtures"),
       "@": SRC,
       "@h5": here("./H5"),
-      "rc-motion": path.join(REPO, "tests", "fixtures", "motion-stub.tsx"),
-      "rc-resize-observer": path.join(REPO, "tests", "fixtures", "resize-observer-stub.tsx"),
+      "rc-motion": path.join(REPO, "tests", "fixtures", "shared", "ui", "motion-stub.tsx"),
+      "rc-resize-observer": path.join(REPO, "tests", "fixtures", "shared", "ui", "resize-observer-stub.tsx"),
     },
   },
   test: {

@@ -1,10 +1,10 @@
-import { orderCashflowDetails } from "@fixtures/api-responses";
+import { orderCashflowDetails } from "@fixtures/shared/api/api-responses";
 import { act, screen, waitFor } from "@testing-library/react";
 import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
-import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
+import { renderLight } from "@fixtures/shared/render";
+import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import { BusinessRegistrationForm, ErrorBanner } from "@/shared/ui";

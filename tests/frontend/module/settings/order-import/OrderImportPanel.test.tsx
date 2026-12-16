@@ -3,8 +3,8 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { pageResponse } from "@fixtures/api-responses";
-import { renderLight } from "@fixtures/render";
+import { pageResponse } from "@fixtures/shared/api/api-responses";
+import { renderLight } from "@fixtures/shared/render";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { OrderImportPanel } from "@/settings/order-import/OrderImportPanel";
 import { useOrderImport } from "@/settings/order-import/useOrderImport";

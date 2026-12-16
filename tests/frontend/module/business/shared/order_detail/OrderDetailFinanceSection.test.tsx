@@ -1,11 +1,11 @@
-import { orderCashflowDetails } from "@fixtures/api-responses";
+import { orderCashflowDetails } from "@fixtures/shared/api/api-responses";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OrderDetailFinanceSection } from "@/business/shared/order_detail/OrderDetailFinanceSection";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 
 beforeEach(() => {
   vi.spyOn(orderCashflowsApi, "listDetails").mockResolvedValue(orderCashflowDetails());

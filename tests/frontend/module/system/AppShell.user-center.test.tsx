@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppShell } from "@/app/AppShell";
 import * as client from "@/shared/api/client";
-import { renderApp } from "@fixtures/render";
+import { renderApp } from "@fixtures/shared/render";
 
 afterEach(() => {
   vi.restoreAllMocks();

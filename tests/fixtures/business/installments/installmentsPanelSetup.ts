@@ -3,8 +3,8 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { installmentsApi } from "@/shared/api/installments.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { installmentTotals, pageResponse } from "@fixtures/api-responses";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import { installmentTotals, pageResponse } from "@fixtures/shared/api/api-responses";
 import type { Installment } from "@/shared/api/types/installments";
 
 export const installmentListFixture = vi.fn<(params?: import("@/shared/api/installments.api").InstallmentListParams) => Promise<Installment[]>>();

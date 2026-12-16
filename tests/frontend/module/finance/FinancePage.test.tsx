@@ -1,7 +1,7 @@
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { FinancePage } from "@/finance/FinancePage";
 import { Form } from "antd";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
@@ -12,7 +12,7 @@ import { useDepositResources } from "@/finance/deposits/useDepositResources";
 import { usePoolResources } from "@/finance/overview/usePoolResources";
 import { useReconciliationResources } from "@/finance/reconciliation/useReconciliationResources";
 import { useFinancePagination } from "@/finance/shared/useFinancePagination";
-import { resolveMockOnce } from "@fixtures/mock-api";
+import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
 
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { depositsApi } from "@/shared/api/deposits.api";
@@ -22,11 +22,11 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { reconciliationsApi } from "@/shared/api/reconciliations.api";
 import { transfersApi } from "@/shared/api/transfers.api";
 import { employeesApi } from "@/shared/api/org.api";
-import { overviewMetrics, cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtures/api-responses";
+import { overviewMetrics, cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtures/shared/api/api-responses";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";
-import { depositRows, reconciliationRows, ui, pools, balance, deposits, cashflows, pickSelect } from "@fixtures/financePageSetup";
+import { depositRows, reconciliationRows, ui, pools, balance, deposits, cashflows, pickSelect } from "@fixtures/finance/financePageSetup";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");

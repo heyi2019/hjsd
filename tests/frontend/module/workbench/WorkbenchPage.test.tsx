@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { useSession } from "@/shared/state/session";
 import * as sessionApi from "@/shared/api/client";
@@ -9,8 +9,8 @@ import { workbenchApi } from "@/shared/api/workbench.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
 import { teamsApi } from "@/shared/api/org.api";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { workbenchSummary } from "@fixtures/api-responses";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import { workbenchSummary } from "@fixtures/shared/api/api-responses";
 import { currentReportPeriod, previousReportPeriod } from "@/shared/lib/reportPeriod";
 /** 工作台页面组合、业务总览及消息交互；快捷入口功能由 QuickAccess.test.tsx 覆盖。 */
 

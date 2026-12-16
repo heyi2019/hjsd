@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OrderDetailImageGallery } from "@/business/shared/order_detail/OrderDetailImageGallery";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 
 afterEach(() => vi.restoreAllMocks());
 

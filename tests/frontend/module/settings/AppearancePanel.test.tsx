@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppearancePanel } from "@/app/AppearancePanel";
-import { renderApp } from "@fixtures/render";
+import { renderApp } from "@fixtures/shared/render";
 import { GLASS_DEFAULT, GLASS_MAX, GLASS_MIN } from "@/shared/state/glass";
 
 describe("AppearancePanel：玻璃材质透明度滑桿", () => {

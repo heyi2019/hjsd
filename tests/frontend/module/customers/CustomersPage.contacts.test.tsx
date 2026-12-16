@@ -1,8 +1,8 @@
-import { customerRows, customers } from "@fixtures/customersPageSetup";
+import { customerRows, customers } from "@fixtures/customers/customersPageSetup";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { CustomersPage } from "@/customers/CustomersPage";
 
 import { customersApi } from "@/shared/api/customers.api";

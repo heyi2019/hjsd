@@ -1,16 +1,16 @@
-import { customerRows } from "@fixtures/customersPageSetup";
+import { customerRows } from "@fixtures/customers/customersPageSetup";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { CustomersPage } from "@/customers/CustomersPage";
 
 import * as sessionApi from "@/shared/api/client";
 import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { customerDetail, pageResponse } from "@fixtures/api-responses";
+import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
+import { customerDetail, pageResponse } from "@fixtures/shared/api/api-responses";
 
 async function changeAndFlushMergeSearch(input: HTMLElement, value: string) {
   vi.useFakeTimers();

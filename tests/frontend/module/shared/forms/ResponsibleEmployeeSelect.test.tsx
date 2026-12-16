@@ -2,7 +2,7 @@ import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 
 // 会话里 role 与 username 是两个不同的值：role 是系统角色（operator），
 // username 才是 users 表里的人（xiaoxuan）。这正是生产环境的形态，

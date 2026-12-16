@@ -1,4 +1,4 @@
-import { ui, inStockRow, openPanel, rowOf, clickOperation } from "@fixtures/inventoryPanelDeepSetup";
+import { ui, inStockRow, openPanel, rowOf, clickOperation } from "@fixtures/business/inventory/inventoryPanelDeepSetup";
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";

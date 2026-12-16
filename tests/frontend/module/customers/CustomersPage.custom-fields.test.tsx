@@ -1,17 +1,17 @@
-import { customerRows, customers } from "@fixtures/customersPageSetup";
+import { customerRows, customers } from "@fixtures/customers/customersPageSetup";
 import { CustomerEditModal } from "@/customers/profiles/CustomerEditModal";
 import { CustomerCreateModal } from "@/customers/profiles/CustomerCreateModal";
 import { Form } from "antd";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { CustomersPage } from "@/customers/CustomersPage";
 
 import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { resolveMockOnce } from "@fixtures/mock-api";
-import { customerDetail, pageResponse } from "@fixtures/api-responses";
+import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
+import { customerDetail, pageResponse } from "@fixtures/shared/api/api-responses";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");

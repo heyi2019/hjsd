@@ -9,8 +9,8 @@ import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { orderCashflowDetails, optionSetList } from "@fixtures/api-responses";
-import { renderApp } from "@fixtures/render";
+import { orderCashflowDetails, optionSetList } from "@fixtures/shared/api/api-responses";
+import { renderApp } from "@fixtures/shared/render";
 
 const account = {
   id: 1,

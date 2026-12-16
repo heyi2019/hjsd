@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import * as client from "@/shared/api/client";
 import { CreateBusinessModal } from "@/business/shared/order-create/CreateBusinessModal";
 import { QuickAccess } from "@/workbench/quick-access/QuickAccess";
@@ -16,9 +16,9 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
 import { poolsApi } from "@/shared/api/pools.api";
-import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
-import { allFormFields, seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/optionSetsSeed";
+import { resolveMock, resolveMockOnce } from "@fixtures/shared/api/mock-api";
+import { allFormFields, seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 

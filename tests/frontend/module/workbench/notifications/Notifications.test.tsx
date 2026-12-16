@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { Notifications } from "@/workbench/notifications/Notifications";
 import { ProfitNotificationModal } from "@/workbench/notifications/ProfitNotificationModal";
@@ -15,8 +15,8 @@ import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { workbenchSummary } from "@fixtures/api-responses";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import { workbenchSummary } from "@fixtures/shared/api/api-responses";
 import { useSession } from "@/shared/state/session";
 
 const pendingCashflow = vi.hoisted(() => ({ promise: null as Promise<void> | null }));

@@ -646,7 +646,7 @@ def test_changed_backend_source_and_other_domain_test_keep_both_scopes(monkeypat
 @pytest.mark.parametrize("path", [
     "tests/frontend/module/finance/FinancePage.test.tsx",
     "tests/e2e/finance/other-integration.spec.ts",
-    "tests/fixtures/financePageSetup.tsx",
+    "tests/fixtures/finance/financePageSetup.tsx",
 ])
 def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypatch, capsys, path):
     selected = _list_changed_tests(monkeypatch, capsys, [path])

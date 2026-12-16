@@ -1,14 +1,14 @@
-import { ui, inStockRow, activeStockDetail, renderInventory, openPanel as openPanelBase, mockH5Viewport } from "@fixtures/inventoryPanelDeepSetup";
+import { ui, inStockRow, activeStockDetail, renderInventory, openPanel as openPanelBase, mockH5Viewport } from "@fixtures/business/inventory/inventoryPanelDeepSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { H5InventoryDetail } from "@h5/business/inventory/InventoryPanel/H5InventoryDetail";
 import { HashRouter, MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { stocksApi } from "@/shared/api/stocks.api";
-import { inventoryLedgerResponse } from "@fixtures/api-responses";
+import { inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
 

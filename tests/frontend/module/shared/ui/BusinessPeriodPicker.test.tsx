@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
 import dayjs from "dayjs";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { renderLightWithPeriod } from "@fixtures/render";
+import { renderLightWithPeriod } from "@fixtures/shared/render";
 import { currentReportPeriod, previousReportPeriod } from "@/shared/lib/reportPeriod";
 import type { PeriodState } from "@/shared/state/businessPeriod";
 

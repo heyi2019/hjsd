@@ -8,10 +8,10 @@ import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { rebatesApi } from "@/shared/api/rebates.api";
 import { stocksApi } from "@/shared/api/stocks.api";
-import { resolveMock } from "@fixtures/mock-api";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { inventoryLedgerResponse } from "@fixtures/api-responses";
+import { resolveMock } from "@fixtures/shared/api/mock-api";
+import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import { inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 
 export const accounts = [

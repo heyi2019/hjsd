@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { OrdersPage } from "@/business/OrdersPage";
 import { UnboundOrderDetail } from "@/business/orders/UnboundOrderDetail";
 
@@ -14,9 +14,9 @@ import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { employeesApi } from "@/shared/api/org.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { stocksApi } from "@/shared/api/stocks.api";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
-import { orderCashflowDetails, inventoryLedgerResponse, orderLedgerSummary, pageResponse } from "@fixtures/api-responses";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
+import { orderCashflowDetails, inventoryLedgerResponse, orderLedgerSummary, pageResponse } from "@fixtures/shared/api/api-responses";
 const installmentListFixture = vi.fn<(params?: import("@/shared/api/installments.api").InstallmentListParams) => Promise<import("@/shared/api/types/installments").Installment[]>>();
 let ui: ReturnType<typeof userEvent.setup>;
 

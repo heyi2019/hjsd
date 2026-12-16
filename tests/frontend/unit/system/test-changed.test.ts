@@ -90,7 +90,7 @@ describe.concurrent("前端变更选测", () => {
   it.each([
     "frontend/src/shared/lib/money.ts",
     "frontend/src/unregistered/Example.tsx",
-    "tests/fixtures/render.tsx",
+    "tests/fixtures/shared/render.tsx",
   ])("%s 影响范围不确定时执行所有前端测试", async (changed) => {
     expect(await selected(changed)).toContain("npm run test:full:all");
   });

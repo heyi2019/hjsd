@@ -2,13 +2,13 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { useRef } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
-import { accounts, setupInventoryWrite } from "@fixtures/inventoryWriteSetup";
+import { renderLight } from "@fixtures/shared/render";
+import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { useInventoryList } from "@/business/inventory/InventoryPanel/useInventoryList";
 import { mergeInventoryAccount } from "@/business/inventory/InventoryPanel/types";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { stocksApi } from "@/shared/api/stocks.api";
-import { orderCashflowDetails, inventoryLedgerResponse } from "@fixtures/api-responses";
+import { orderCashflowDetails, inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/orderCashflows.api");

@@ -1,7 +1,7 @@
 import { createContext, type ReactNode } from "react";
 import { screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { CreateBusinessModal } from "@/business/shared/order-create/CreateBusinessModal";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";

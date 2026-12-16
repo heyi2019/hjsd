@@ -1,7 +1,7 @@
 import { screen, waitFor, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { CreateBusinessModal } from "@/business/shared/order-create/CreateBusinessModal";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
@@ -10,9 +10,9 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { customersApi } from "@/shared/api/customers.api";
-import { resolveMock, resolveMockOnce } from "@fixtures/mock-api";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
-import { seedOptionSets } from "@fixtures/optionSetsSeed";
+import { resolveMock, resolveMockOnce } from "@fixtures/shared/api/mock-api";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
+import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 
 // 自动 mock：所有导出（含嵌套 ordersApi / orderTypesApi / ...）均为 vi.fn()
 vi.mock("@/shared/api/cashflows.api");

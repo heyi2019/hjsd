@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
-import { customReceipt, modalContent, pickSelect, reconciliationRows, ui } from "@fixtures/financePageDeepSetup";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
+import { customReceipt, modalContent, pickSelect, reconciliationRows, ui } from "@fixtures/finance/financePageDeepSetup";
 import { FinancePage } from "@/finance/FinancePage";
 import { reconciliationsApi } from "@/shared/api/reconciliations.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";

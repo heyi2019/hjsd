@@ -8,7 +8,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { TimeOrderControl } from "@/shared/ui/TimeOrderControl";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import { StatusTag } from "@/shared/ui/StatusTag";

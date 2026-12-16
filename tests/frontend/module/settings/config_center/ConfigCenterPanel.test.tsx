@@ -7,7 +7,7 @@ import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { poolsApi } from "@/shared/api/pools.api";
-import { optionSet, optionSetList } from "@fixtures/api-responses";
+import { optionSet, optionSetList } from "@fixtures/shared/api/api-responses";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -33,7 +33,7 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
   changePassword: vi.fn(),
   checkBackendHealth: vi.fn(),
 }));
-import { renderLight } from "@fixtures/render";
+import { renderLight } from "@fixtures/shared/render";
 import { ConfigCenterPanel } from "@/settings/config_center/ConfigCenterPanel";
 
 const orderTypes = [

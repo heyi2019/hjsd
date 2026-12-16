@@ -2,8 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderLight } from "@fixtures/render";
-import { seedOrderFormFields } from "@fixtures/orderFormFieldsSeed";
+import { renderLight } from "@fixtures/shared/render";
+import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { PoolsPanel } from "@/settings/config_center/business_categories/fund_accounts/PoolsPanel";
 import { poolsApi } from "@/shared/api/pools.api";
 

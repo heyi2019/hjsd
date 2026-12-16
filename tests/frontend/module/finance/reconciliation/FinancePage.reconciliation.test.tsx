@@ -4,8 +4,8 @@ import { useReconciliationActions } from "@/finance/reconciliation/useReconcilia
 import { reconciliationsApi } from "@/shared/api/reconciliations.api";
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { renderLightWithPeriod as renderLight } from "@fixtures/render";
-import { pools, reconciliationRows, ui } from "@fixtures/financePageSetup";
+import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
+import { pools, reconciliationRows, ui } from "@fixtures/finance/financePageSetup";
 import { FinancePage } from "@/finance/FinancePage";
 import { poolsApi } from "@/shared/api/pools.api";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";

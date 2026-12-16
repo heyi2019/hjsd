@@ -2960,7 +2960,7 @@ test.describe("UI visual baseline", () => {
         await search.fill("HS0001");
         const filters = query.getByRole("button", { name: /^筛选/ });
         await expect(filters).toBeInViewport({ ratio: 0.99 });
-        await expect(filters).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(filters).toHaveCSS("background-color", theme === "light" ? "rgb(234, 243, 255)" : "rgb(19, 37, 59)");
         await expect(filters.locator(".anticon-filter")).toBeVisible();
         await expect.poll(() => query.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await query.locator(".ant-input-clear-icon").tap();

@@ -5,22 +5,24 @@
   border-radius: var(--radius-control);
 
   &:not(:disabled, .ant-btn-disabled) {
-    color: var(--color-primary-text);
-    background: transparent;
-    border-color: transparent;
+    color: var(--color-primary);
+    background: var(--brand-50);
+    border-color: color-mix(in srgb, var(--color-primary) 75%, var(--color-antd-bg-container));
     box-shadow: none;
 
-    &:is([aria-expanded="true"], :hover) { background: var(--brand-soft); }
+    &:is([aria-expanded="true"], :hover) {
+      color: var(--primary-ink);
+      background: color-mix(in srgb, var(--color-primary) 12%, var(--color-antd-bg-container));
+    }
   }
 }
 
 :root[data-dark-surface="black"] .ui-filter-toggle.ant-btn:not(:disabled, .ant-btn-disabled) {
   color: var(--tech-cyan);
   background: var(--tech-control-fill);
-  box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  border-color: var(--tech-cyan);
 
   &:is([aria-expanded="true"], :hover, :focus-visible) {
     background: var(--tech-control-hover);
-    box-shadow: inset 0 0 0 var(--border-w) var(--tech-edge);
   }
 }

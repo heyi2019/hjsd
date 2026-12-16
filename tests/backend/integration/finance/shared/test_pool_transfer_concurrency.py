@@ -29,7 +29,7 @@ from app.domain.trade_models.cashflow import Cashflow
 
 from app.domain.users import User
 
-from app.finance.balances import pool_balance
+from app.finance.overview.balances import pool_balance
 
 from app.finance.transfers.transfer_create import create_transfer
 

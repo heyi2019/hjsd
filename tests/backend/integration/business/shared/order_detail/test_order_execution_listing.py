@@ -307,7 +307,7 @@ def test_edit_system_offsale_rejects_ambiguous_times(seeded_client, seeded_db, h
 @pytest.mark.parametrize("writer", ["detail", "order_update"])
 def test_order_extra_cannot_change_system_offsale_recognition(seeded_client, seeded_db, headers, field, value, writer):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
-    from app.business.orders.mutations import update_order
+    from app.business.orders.editing.mutations import update_order
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
     from app.business.orders.event_processing.consignment import register_consignment
     from app.core.errors import Validation
@@ -386,7 +386,7 @@ def test_system_unlisting_time_cannot_be_changed_only_in_event_extra(seeded_clie
 
 def test_order_date_shift_with_unchanged_extra_keeps_offsale_profit_in_sync(seeded_db):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
-    from app.business.orders.mutations import update_order
+    from app.business.orders.editing.mutations import update_order
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
     from app.business.orders.event_processing.consignment import register_consignment
     from app.core.security import DEV_USERS
@@ -418,7 +418,7 @@ def test_order_date_shift_with_unchanged_extra_keeps_offsale_profit_in_sync(seed
 def test_system_offsale_without_active_platform_has_editable_record(seeded_client, seeded_db, headers, scenario):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.routers.inventory_offsale_router import inventory_offsale
-    from app.business.shared.cancellation_model import cancel_order
+    from app.business.shared.cancellation.cancellation_model import cancel_order
     from app.business.orders.event_processing.consignment import platform_unlist_consignment, register_consignment
     from app.core.security import DEV_USERS
     from app.domain.trade_models.cashflow import Cashflow

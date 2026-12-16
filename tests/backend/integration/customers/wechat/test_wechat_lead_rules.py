@@ -6,8 +6,8 @@ import json
 import pytest
 from sqlalchemy import select
 
-from app.customers.wechat.deepseek import analyze_messages
-from app.customers.wechat.deepseek_client import AnalysisError
+from app.customers.wechat.analysis.deepseek import analyze_messages
+from app.customers.wechat.analysis.deepseek_client import AnalysisError
 from app.domain.wechat_ai import WechatBatchAnalysis
 
 pytestmark = pytest.mark.db
@@ -71,7 +71,7 @@ def test_dynamic_model_categories_are_limited_to_frozen_enabled_rules():
 
 
 def test_batch_keeps_frozen_rules_after_edit_and_retry(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.batch_router as batch_api
+    import app.customers.wechat.batch.batch_router as batch_api
     data = _custom_rules(seeded_client, headers)
     assert seeded_client.put('/api/wechat/lead-rules', json={'expected_revision': 0, 'business_types': data['business_types']}, headers=headers).status_code == 200
     imported = post_wechat_import(seeded_client, json={'account': 'wx-rule', 'conversation': 'rental', 'name': '规则会话', 'kind': 'PRIVATE', 'messages': [{'server_id': '1', 'sent_at': 123, 'sender': '客户', 'kind': 'text', 'content': '租号'}]}, headers=headers)
@@ -109,7 +109,7 @@ def test_batch_keeps_frozen_rules_after_edit_and_retry(seeded_client, seeded_db,
 
 
 def test_old_batch_without_snapshot_uses_legacy_rules(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.batch_router as batch_api
+    import app.customers.wechat.batch.batch_router as batch_api
     imported = post_wechat_import(seeded_client, json={'account': 'wx-old', 'conversation': 'legacy', 'name': '旧任务', 'kind': 'PRIVATE', 'messages': [{'server_id': '1', 'sent_at': 123, 'sender': '客户', 'kind': 'text', 'content': '买号'}]}, headers=headers)
     cid = imported.json()['id']
     created = seeded_client.post('/api/wechat/batch-analyses', json={'conversation_ids': [cid]}, headers={**headers, 'Idempotency-Key': 'old-rule-snapshot'})
@@ -135,7 +135,7 @@ def test_concurrent_rule_updates_have_one_winner(v1_engine):
     from sqlalchemy.orm import sessionmaker
     from app.core.errors import Conflict
     from app.core.security import DEV_USERS
-    from app.customers.wechat.lead_rules import LeadRuleUpdate, default_lead_rules, get_lead_rules, save_rules
+    from app.customers.wechat.analysis.lead_rules import LeadRuleUpdate, default_lead_rules, get_lead_rules, save_rules
     from app.domain.base import Base
     from app.domain.foundation import AuditLog
     from app.domain.options import OptionSet

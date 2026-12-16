@@ -22,7 +22,7 @@ from app.finance.rebate.rebate_access import list_rebates
 from app.finance.rebate.rebate_create import create_rebate
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
-from app.finance.balances import pool_balance
+from app.finance.overview.balances import pool_balance
 
 TODAY = date(2026, 10, 4)
 

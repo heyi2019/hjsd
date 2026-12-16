@@ -8,7 +8,7 @@ from app.business.installments._shared import configured_reason, get_installment
 from app.business.installments.operation_schema import CancelIn
 from app.core.errors import Conflict, NotFound, Validation
 from app.core.security import CurrentUser
-from app.business.shared.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES, pending_cancellation_blocks
+from app.business.shared.cancellation.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES, pending_cancellation_blocks
 from app.domain.enums import AuditAction
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.installment import PendingInstallmentCancellation

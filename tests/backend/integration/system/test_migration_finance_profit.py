@@ -96,7 +96,7 @@ def _legacy_calibration(connection, *, first_time="08:00", system_balance=900):
 def test_legacy_calibration_requires_replay_and_preserves_later_receipts(migration_db):
     """旧 0017 不得静默跳过补列。重放只覆盖实盘前的流水，保留原差异与快照。"""
     from datetime import date
-    from app.finance.balances import account_totals_query
+    from app.finance.overview.balances import account_totals_query
 
     engine, _, env = migration_db
     with engine.begin() as connection:
@@ -526,8 +526,8 @@ def test_upgrade_0002_finance_import_requires_current_pool_code(migration_0001_d
     from datetime import date
     from sqlalchemy import select
     from sqlalchemy.orm import Session
-    from app.business.orders.importing.cashflows import import_cashflows
-    from app.business.orders.importing.parser import ImportRow, ImportTable
+    from app.business.orders.importing.writes.cashflows import import_cashflows
+    from app.business.orders.importing.parsing.parser import ImportRow, ImportTable
     from app.core.errors import Validation
     from app.core.security import CurrentUser, ROLE_ADMIN
     from app.domain.foundation import Pool

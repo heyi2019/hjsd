@@ -146,7 +146,7 @@ def test_order_keeps_original_delivery_option_labels_after_rename(seeded_client,
 @pytest.mark.parametrize("extension", ["csv", "xlsx"])
 def test_order_custom_options_keep_names_from_when_each_order_was_created(seeded_client, headers, seeded_db, extension):
     from app.business.orders.creation.create import create_order
-    from app.business.orders.importing.parser import parse_order_import
+    from app.business.orders.importing.parsing.parser import parse_order_import
     from app.domain.lists import ListCustomColumn
 
     field = OrderFormField(order_type_code="DG", field_key="custom_quality", label="自定义质量",
@@ -192,8 +192,8 @@ def test_order_custom_options_keep_names_from_when_each_order_was_created(seeded
 
 def test_order_multi_select_preserves_existing_names_and_snapshots_new_choices(seeded_client, headers, seeded_db):
     from app.business.orders.creation.create import create_order
-    from app.business.orders.mutations import update_order
-    from app.business.orders.importing.parser import parse_order_import
+    from app.business.orders.editing.mutations import update_order
+    from app.business.orders.importing.parsing.parser import parse_order_import
     from app.domain.lists import ListCustomColumn
 
     field = OrderFormField(order_type_code="DG", field_key="custom_features", label="自定义标签",
@@ -232,7 +232,7 @@ def test_order_multi_select_preserves_existing_names_and_snapshots_new_choices(s
 @pytest.mark.parametrize("extension", ["csv", "xlsx"])
 def test_custom_option_label_equal_to_another_code_is_not_translated_twice(seeded_client, headers, seeded_db, extension):
     from app.business.orders.creation.create import create_order
-    from app.business.orders.importing.parser import parse_order_import
+    from app.business.orders.importing.parsing.parser import parse_order_import
     from app.domain.lists import ListCustomColumn
 
     seeded_db.add_all([

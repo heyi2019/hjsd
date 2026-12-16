@@ -4,7 +4,7 @@ from __future__ import annotations
 from io import BytesIO
 import pytest
 from openpyxl import Workbook
-from app.business.orders.importing.parser import parse_order_import
+from app.business.orders.importing.parsing.parser import parse_order_import
 from app.core.errors import Validation
 
 pytestmark = pytest.mark.db

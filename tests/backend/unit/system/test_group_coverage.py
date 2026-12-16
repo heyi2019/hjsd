@@ -523,10 +523,10 @@ def test_ci_scope_includes_all_commits_and_both_sides_of_renames(tmp_path):
 
 
 @pytest.mark.parametrize(("event", "full", "paths", "expected_mode"), [
-    ("push", "false", "backend/app/finance/balances.py", "changed"),
-    ("workflow_dispatch", "false", "backend/app/finance/balances.py", "changed"),
+    ("push", "false", "backend/app/finance/overview/balances.py", "changed"),
+    ("workflow_dispatch", "false", "backend/app/finance/overview/balances.py", "changed"),
     ("workflow_dispatch", "false", "", "full"),
-    ("push", "true", "backend/app/finance/balances.py", "full"),
+    ("push", "true", "backend/app/finance/overview/balances.py", "full"),
     ("push", "false", "", "full"),
     ("pull_request", "false", "", "full"),
     ("push", "false", "bad\npath", "full"),
@@ -650,7 +650,7 @@ def test_finder_changes_select_model_configuration_and_search_regressions():
 
 
 @pytest.mark.parametrize("path", [
-    "backend/app/business/orders/date_shift.py",
+    "backend/app/business/orders/editing/date_shift.py",
     "backend/app/business/orders/event_processing/delivery.py",
     "backend/app/business/orders/creation/initial_costs.py",
     "backend/app/business/orders/actions/stock_sale.py",
@@ -658,9 +658,9 @@ def test_finder_changes_select_model_configuration_and_search_regressions():
     "backend/app/business/orders/event_processing/events_validation.py",
     "backend/app/business/orders/event_processing/events_funding.py",
     "backend/app/business/orders/event_processing/events_form.py",
-    "backend/app/business/orders/importing/cashflows.py",
+    "backend/app/business/orders/importing/writes/cashflows.py",
     "backend/app/business/orders/editing/cashflows.py",
-    "backend/app/business/shared/cancellation_model.py",
+    "backend/app/business/shared/cancellation/cancellation_model.py",
 ])
 def test_order_financial_changes_select_order_and_funds_regressions(path):
     assert {"orders", "finance"}.issubset(rr.groups_for_changes([path]))
@@ -677,11 +677,11 @@ def test_system_offsale_time_changes_select_order_funds_and_reporting_regression
 
 @pytest.mark.parametrize("path", [
     "backend/app/business/orders/actions/inventory_offsale.py",
-    "backend/app/business/orders/mutations.py",
-    "backend/app/business/shared/consignment_return_validation.py",
+    "backend/app/business/orders/editing/mutations.py",
+    "backend/app/business/shared/cancellation/consignment_return_validation.py",
     "backend/app/business/orders/editing/events.py",
     "backend/app/business/orders/editing/orders.py",
-    "backend/app/business/orders/system_offsale_metadata.py",
+    "backend/app/business/orders/editing/system_offsale_metadata.py",
 ])
 def test_system_offsale_changes_select_order_funds_and_reporting_regressions(path):
     assert {"orders", "finance", "reporting"}.issubset(rr.groups_for_changes([path]))
@@ -695,7 +695,7 @@ def test_funds_regressions_include_cross_domain_import_and_installment_flows():
 
 
 @pytest.mark.parametrize("path", [
-    "backend/app/finance/order_cashflow_edit.py",
+    "backend/app/finance/order_details/order_cashflow_edit.py",
     "backend/app/finance/deposits/writes.py",
     "backend/app/finance/rebate/rebates.py",
     "backend/app/finance/rebate/rebate_access.py",
@@ -709,8 +709,8 @@ def test_studio_summary_changes_select_finance_and_reporting_regressions():
 
 
 @pytest.mark.parametrize("path", [
-    "backend/app/business/inventory_ledger_export.py",
-    "backend/app/business/inventory_ledger_router.py",
+    "backend/app/business/inventory_ledger/inventory_ledger_export.py",
+    "backend/app/business/inventory_ledger/inventory_ledger_router.py",
     "backend/app/business/inventory/exporting/export_rows.py",
     "backend/app/business/inventory/router_output.py",
     "backend/app/business/shared/order_detail/view/derived.py",
@@ -724,7 +724,7 @@ def test_studio_summary_changes_select_finance_and_reporting_regressions():
 ])
 def test_inventory_export_changes_select_export_regressions(path):
     assert "platform" in rr.groups_for_changes([path])
-    if path.startswith("backend/app/business/inventory_ledger_"):
+    if path.startswith("backend/app/business/inventory_ledger/"):
         assert "accounts" in rr.groups_for_changes([path])
 
 

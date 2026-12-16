@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.foundation import BusinessOperationOperator
 from app.domain.trade_models.cashflow import Reconciliation
-from app.finance.reconciliation_schemas import CalibrationCorrectionOut, ReconciliationOut
+from app.finance.reconciliation.reconciliation_schemas import CalibrationCorrectionOut, ReconciliationOut
 from app.shared.operation_operators import list_operation_operators
 from app.shared.user_identity import actor_display_names
 

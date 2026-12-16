@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.domain.enums import Direction
-from app.business.shared.cancellation_model import _can_cancel_after_consignment, cancellation_direction_for_offset_type
+from app.business.shared.cancellation.cancellation_model import _can_cancel_after_consignment, cancellation_direction_for_offset_type
 
 
 def test_cancel_direction_follows_the_original_cashflow_direction():

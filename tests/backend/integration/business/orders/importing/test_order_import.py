@@ -8,7 +8,7 @@ import pytest
 from integration.shared.execution_snapshot import event_original
 from openpyxl import Workbook
 from openpyxl import load_workbook
-from app.business.orders.importing.parser import parse_order_import
+from app.business.orders.importing.parsing.parser import parse_order_import
 
 
 def test_batch_import_reuses_locked_orders(seeded_db):
@@ -308,7 +308,7 @@ def test_import_preserves_sale_clock_time_for_elapsed_time(seeded_client, seeded
 
     from datetime import date
     from sqlalchemy import select
-    from app.business.orders.mutations import update_order
+    from app.business.orders.editing.mutations import update_order
     from app.domain.trade_models.order import Order
 
     order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0981"))

@@ -5,7 +5,7 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.orders.amount_summaries import order_amount_summaries
+from app.business.orders.querying.amount_summaries import order_amount_summaries
 from app.core.security import CurrentUser
 from app.domain.notifications import Notification
 from app.domain.trade_models.order import Order

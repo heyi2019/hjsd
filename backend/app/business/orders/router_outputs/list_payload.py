@@ -23,7 +23,7 @@ from app.shared.orders.installment_overdue import installment_display_status, ov
 from app.shared.options.option_snapshots import option_label_maps
 from app.shared.orders.order_extra_values import merged_order_extra_values
 from app.business.orders.router_outputs.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
-from app.business.orders.amount_summaries import order_amount_summaries
+from app.business.orders.querying.amount_summaries import order_amount_summaries
 from app.business.profit_allocation.candidates import operation_operator_ids
 from app.business.profit_allocation.ledger_status import confirmed_allocation_ids
 from app.business.profit_allocation.rules import rules_for_orders

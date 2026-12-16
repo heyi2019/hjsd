@@ -6,9 +6,9 @@ import unittest
 
 def module():
     try:
-        return importlib.import_module('app.customers.wechat.input_fingerprint')
+        return importlib.import_module('app.customers.wechat.batch.input_fingerprint')
     except ModuleNotFoundError as exc:
-        if exc.name == 'app.customers.wechat.input_fingerprint':
+        if exc.name == 'app.customers.wechat.batch.input_fingerprint':
             raise AssertionError('缺少微信分析输入指纹实现') from exc
         raise
 

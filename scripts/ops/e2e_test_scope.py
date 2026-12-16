@@ -57,6 +57,9 @@ MOBILE_ORDER_LEDGER_SPECS = (
 )
 MOBILE_ORDER_DETAIL_SPECS = (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 SOURCE_PREFIXES = (
+    ("backend/app/business/inventory_ledger/", (*ORDER_SPECS, *MOBILE_INVENTORY_SPECS)),
+    ("backend/app/business/shared/cancellation/", (*ORDER_SPECS, *FINANCE_SPECS)),
+    ("backend/app/finance/order_details/", (*ORDER_SPECS, *CASHFLOW_SPECS)),
     ("backend/app/business/installments/", FINANCE_SPECS),
     ("frontend/src/customers/wechat/", WECHAT_SPECS),
     ("backend/app/customers/wechat/", WECHAT_SPECS),
@@ -115,6 +118,7 @@ SOURCE_FILES = {
     "frontend/H5/finance/H5Cashflow.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/H5/finance/H5Cashflow.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/customers/wechat_contact_identity.py": WECHAT_SPECS,
+    "backend/app/operations/reports/finance_overview.py": CASHFLOW_SPECS,
     "backend/app/business/shared/recovered_sale.py": (*FINANCE_SPECS, *ORDER_SPECS),
     "frontend/src/customers/CustomersPage.tsx": CUSTOMER_LIST_SPECS,
     "frontend/src/customers/profiles/CustomerPanel.tsx": CUSTOMER_LIST_SPECS,

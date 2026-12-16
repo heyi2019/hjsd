@@ -11,7 +11,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, ReconciliationStatus
 from app.domain.trade_models.cashflow import CalibrationCorrection, Reconciliation
 from app.finance._common import _text
-from app.finance.reconciliation_schemas import CalibrationCorrectionOut
+from app.finance.reconciliation.reconciliation_schemas import CalibrationCorrectionOut
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.audit import record_audit
 from app.shared.user_identity import actor_display_names

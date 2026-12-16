@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.shared.recovered_sale import link_recovered_sale
-from app.business.shared.cancellation_model import apply_cancellation_account_effect
+from app.business.shared.cancellation.cancellation_model import apply_cancellation_account_effect
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.money import to_money
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition

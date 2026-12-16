@@ -489,7 +489,7 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
 
 def test_deleted_studio_expense_is_removed_from_period_net_profit(seeded_db, seeded_client, headers):
     from app.finance.cashflow.writes.studio import delete_cashflow
-    from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
+    from app.finance.cashflow.cashflow_schemas import StudioCashflowDeleteExpected
 
     flow = create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction='OUT', ledger_type='STUDIO',
         accounting_attribute='OPERATING_EXPENSE', category='RENT', amount='30', actor='pytest')

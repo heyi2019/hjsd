@@ -111,7 +111,7 @@ def test_rebate_service_and_order_date_edit_keep_latest_data(v1_engine, concurre
         admin.dispose()
 
 def test_order_date_shift_and_new_deposit_keep_matching_dates(v1_engine, concurrency_schema_template):
-    from app.business.orders.mutations import update_order
+    from app.business.orders.editing.mutations import update_order
 
     database = f"heijin_order_deposit_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -179,7 +179,7 @@ def test_order_date_shift_and_new_deposit_keep_matching_dates(v1_engine, concurr
         admin.dispose()
 
 def test_order_date_shift_and_deposit_return_do_not_deadlock(v1_engine, concurrency_schema_template):
-    from app.business.orders.mutations import update_order
+    from app.business.orders.editing.mutations import update_order
 
     database = f"heijin_order_return_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -250,7 +250,7 @@ def test_order_date_shift_and_deposit_return_do_not_deadlock(v1_engine, concurre
 
 def test_order_date_shift_keeps_concurrent_rebate_date_edit(v1_engine, concurrency_schema_template):
     from datetime import timedelta
-    from app.business.orders.mutations import update_order
+    from app.business.orders.editing.mutations import update_order
 
     database = f"heijin_order_rebate_shift_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -303,7 +303,7 @@ def test_order_date_shift_keeps_concurrent_rebate_date_edit(v1_engine, concurren
 
 def test_reconciliation_sees_one_committed_order_date_shift(v1_engine, concurrency_schema_template):
     from datetime import timedelta
-    from app.business.orders.mutations import update_order
+    from app.business.orders.editing.mutations import update_order
     from app.finance.reconciliation.create import _system_balance_as_of
 
     database = f"heijin_shift_recon_test_{uuid4().hex}"

@@ -6,9 +6,9 @@ from zipfile import ZipFile
 import pytest
 from openpyxl import Workbook
 from openpyxl import load_workbook
-from app.business.orders.importing import parser
-from app.business.orders.importing.parser import parse_order_import
-from app.business.orders.importing.template import build_order_import_template
+from app.business.orders.importing.parsing import parser
+from app.business.orders.importing.parsing.parser import parse_order_import
+from app.business.orders.importing.templates.template import build_order_import_template
 from app.core.errors import Validation
 
 def test_import_mapping_rejects_collisions_and_unsafe_defaults():

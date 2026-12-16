@@ -29,7 +29,7 @@ from app.shared.operation_operators import validate_optional_operator_ids
 from app.shared.options.option_archive import archived_option_values
 from app.finance._common import _text
 from app.finance.cashflow.writes._shared import _get_cashflow
-from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
+from app.finance.cashflow.cashflow_schemas import StudioCashflowDeleteExpected
 
 
 def _assert_editable_studio_cashflow(

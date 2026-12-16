@@ -15,14 +15,14 @@ from app.domain.foundation import Pool
 from app.settings.auth.session import require_permissions
 from app.settings.lists.file_response import XLSX_MEDIA_TYPE, file_response
 
-from .parser import MAX_FILE_BYTES
+from app.business.orders.importing.parsing.parser import MAX_FILE_BYTES
 from .execute import execute_order_import
 from .preview.editing import preview_edited_orders, read_edited_tables
 from .schemas import ImportHistoryOut, ImportPreviewOut, ImportResultOut
 from .history.batches import list_imports
 from .history.revert import revert_import
-from .template import build_order_import_template
-from .template_choices import active_template_options
+from app.business.orders.importing.templates.template import build_order_import_template
+from app.business.orders.importing.templates.template_choices import active_template_options
 
 router = APIRouter(prefix="/order-imports", tags=["订单导入"])
 _create_orders = require_permissions(PERM_ORDER_CREATE)

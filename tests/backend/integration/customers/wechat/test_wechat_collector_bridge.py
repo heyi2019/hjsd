@@ -489,7 +489,7 @@ def test_v2_image_reaches_erp_and_respects_recognition_switch(seeded_client, hea
     from cryptography.hazmat.primitives import padding
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     from desktop.customers.wechat_collector import app, image_v2
-    import app.customers.wechat.media_router as media
+    import app.customers.wechat.media.media_router as media
 
     original = b'\x89PNG\r\n\x1a\n' + b'synthetic-image-content'
     padder = padding.PKCS7(128).padder()
@@ -595,7 +595,7 @@ def test_sync_reports_confirmed_batches_when_later_upload_fails_and_can_retry(se
 
 
 def test_collector_auto_analysis_compact_round_trip_with_isolated_erp(seeded_client, headers, tmp_path, monkeypatch):
-    import app.customers.wechat.batch_router as ai
+    import app.customers.wechat.batch.batch_router as ai
     from desktop.customers.wechat_collector.analysis import run_batch_analysis
     from desktop.customers.wechat_collector.drafts import DraftStore
     monkeypatch.setattr(ai, '_settings', lambda _db: ('synthetic', 'test'))

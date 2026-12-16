@@ -16,8 +16,8 @@ from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, ORDER_TRANSITIONS, transition
-from app.business.shared.cancellation_model import apply_installment_cancellation_account_effect
-from app.business.shared.installment_cancellation import (
+from app.business.shared.cancellation.cancellation_model import apply_installment_cancellation_account_effect
+from app.business.shared.cancellation.installment_cancellation import (
     CANCELLABLE_INSTALLMENT_STATUSES, CANCELLABLE_ORDER_STATUSES, pending_cancellation_blocks,
 )
 from app.domain.enums import AuditAction

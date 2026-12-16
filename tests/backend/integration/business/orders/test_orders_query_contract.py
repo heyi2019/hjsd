@@ -22,10 +22,10 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
 from app.shared.orders.order_access import get_order
-from app.business.shared.cancellation_model import cancel_order
+from app.business.shared.cancellation.cancellation_model import cancel_order
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
-from app.business.orders.mutations import update_order
+from app.business.orders.editing.mutations import update_order
 from app.business.orders.querying.queries import list_orders
 from app.business.orders.querying.query_summaries import personal_order_customer_count
 

@@ -12,7 +12,7 @@ from app.domain.trade_models.order import Order
 from app.domain.payroll import PayrollPayment, PayrollStatement
 from app.domain.users import User
 from app.core.security import PERM_PAYROLL_READ, CurrentUser
-from app.finance.cashflow_schemas import CashflowOut
+from app.finance.cashflow.cashflow_schemas import CashflowOut
 from app.finance.cashflow.rows import flow_row
 from app.shared.operator_display import OperatorDisplay
 

@@ -12,7 +12,7 @@ from app.domain.trade_models.order import Order
 from app.shared.forms.form_field_rules import validate_compensation_required, validate_form_extra
 from app.shared.options.option_snapshots import option_label_maps
 
-from ..sale_snapshot import apply_sale_snapshot
+from app.business.orders.event_processing.sale_snapshot import apply_sale_snapshot
 
 
 def _build_event_form_context(

@@ -7,7 +7,7 @@ from app.domain.wechat import WechatConversation, WechatConversationCustomer, We
 from app.domain.options import OptionSet
 from app.shared.options.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 from app.domain.wechat_ai import WechatAnalysis, WechatVoice, WechatImage, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatAiUsage
-from app.customers.wechat.attachment_cleanup import remove_attachment_table
+from app.customers.wechat.media.attachment_cleanup import remove_attachment_table
 
 revision = "0014"
 down_revision = "0013"

@@ -36,7 +36,7 @@ from app.operations.reports.daily_pnl import daily_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
-from app.operations.finance_overview import finance_overview_summary
+from app.operations.reports.finance_overview import finance_overview_summary
 from app.operations.schemas import (
     AnalysisRow,
     FinanceOverviewOut,

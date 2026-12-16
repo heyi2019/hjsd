@@ -711,7 +711,7 @@ def test_collector_selected_conversation_reaches_erp_without_other_chats(seeded_
 def test_collector_voice_sync_to_erp_and_transcription(seeded_client, headers, monkeypatch):
     import io
     import wave
-    import app.customers.wechat.media_router as ai
+    import app.customers.wechat.media.media_router as ai
     from desktop.customers.wechat_collector.collector import Collector
     monkeypatch.setattr(ai, '_settings', lambda db: ('synthetic-key', 'test'))
     monkeypatch.setattr(ai, 'transcribe_wav', lambda key, audio: {'text':'预算五千'})

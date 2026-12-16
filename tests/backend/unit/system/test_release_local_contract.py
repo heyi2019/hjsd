@@ -910,7 +910,7 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     assert plan['base'] == base and plan['paths'] == ['backend/alembic/versions/0012.py']
     assert plan['reason'].startswith('P0 全站或关键基础设施变更：')
     for name in ('inventory_ledger_router.py', 'inventory_ledger_export.py'):
-        monkeypatch.setattr(module, 'release_diff_paths', lambda *_: [f'backend/app/business/{name}'])
+        monkeypatch.setattr(module, 'release_diff_paths', lambda *_: [f'backend/app/business/inventory_ledger/{name}'])
         assert module.release_test_plan(candidate, {'commit': base})['reason'].startswith('P0 全站或关键基础设施变更：')
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['tests/frontend/unmapped.test.ts'])
     assert module.release_test_plan(candidate, {'commit': base})['reason'] == '前端测试路径无法归类'
@@ -936,7 +936,7 @@ def test_release_presentation_requires_only_literal_changes(monkeypatch):
             blobs = iter(('# 旧注释', text))
             patch.setattr(module.subprocess, 'run', lambda *a, **kw: SimpleNamespace(stdout=next(blobs).encode()))
             assert module.release_test_plan(commit, {'commit': base})['severity'] == expected
-    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['docs/说明.md', 'backend/app/finance/balances.py'])
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['docs/说明.md', 'backend/app/finance/overview/balances.py'])
     assert module.release_test_plan(commit, {'commit': base})['severity'] == 'P0'
     for path, before, after, expected in (
         ('Title.tsx', '<h2>资金</h2>', '<h2>资金中心</h2>', 'P3'),

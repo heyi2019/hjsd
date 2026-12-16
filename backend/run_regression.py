@@ -529,11 +529,11 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.add("finance")
     # 订单日期、事件与详情资金编辑会改同一批资金凭证；资金写入也影响订单和经营报表。
     if (path in (
-            "backend/app/business/orders/mutations.py", "backend/app/business/orders/date_shift.py",
+            "backend/app/business/orders/editing/mutations.py", "backend/app/business/orders/editing/date_shift.py",
             "backend/app/business/orders/creation/initial_costs.py",
-            "backend/app/business/shared/cancellation_model.py",
-            "backend/app/business/shared/consignment_return_validation.py",
-            "backend/app/business/orders/system_offsale_metadata.py",
+            "backend/app/business/shared/cancellation/cancellation_model.py",
+            "backend/app/business/shared/cancellation/consignment_return_validation.py",
+            "backend/app/business/orders/editing/system_offsale_metadata.py",
         )
         or path.startswith("backend/app/business/orders/actions/")
         or path.startswith("backend/app/business/orders/event_processing/")
@@ -542,9 +542,9 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.add("finance")
     if path in (
         "backend/app/business/orders/actions/inventory_offsale.py",
-        "backend/app/business/orders/mutations.py",
-        "backend/app/business/shared/consignment_return_validation.py",
-        "backend/app/business/orders/system_offsale_metadata.py",
+        "backend/app/business/orders/editing/mutations.py",
+        "backend/app/business/shared/cancellation/consignment_return_validation.py",
+        "backend/app/business/orders/editing/system_offsale_metadata.py",
         "backend/app/business/orders/editing/events.py",
         "backend/app/business/orders/editing/orders.py",
         "backend/app/business/orders/editing/system_offsale_time.py",
@@ -552,15 +552,15 @@ def _groups_for_source_path(path: str) -> set[str]:
         "backend/app/business/orders/editing/event_writes.py",
     ):
         selected.add("reporting")
-    if path == "backend/app/finance/order_cashflow_edit.py" or path.startswith((
+    if path == "backend/app/finance/order_details/order_cashflow_edit.py" or path.startswith((
         "backend/app/finance/cashflow/writes/", "backend/app/finance/deposits/", "backend/app/finance/rebate/",
     )):
         selected.update(("orders", "reporting"))
     if path == "backend/app/finance/cashflow/reads/studio.py":
         selected.add("reporting")
     if path.startswith("backend/app/business/inventory/exporting/") or path in (
-        "backend/app/business/inventory_ledger_router.py",
-        "backend/app/business/inventory_ledger_export.py",
+        "backend/app/business/inventory_ledger/inventory_ledger_router.py",
+        "backend/app/business/inventory_ledger/inventory_ledger_export.py",
         "backend/app/business/inventory/router_output.py",
         "backend/app/business/shared/order_detail/view/derived.py",
         "backend/app/business/shared/order_detail/view/finance_rows.py",

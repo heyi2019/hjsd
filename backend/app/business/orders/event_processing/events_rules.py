@@ -4,7 +4,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.business.shared.cancellation_model import get_cancellation_offset
+from app.business.shared.cancellation.cancellation_model import get_cancellation_offset
 from app.core.errors import NotFound, Validation
 from app.core.input_validation import required_text
 from app.domain.enums import AccountStatus, EventType, OrderStatus, OrderType, SaleMode

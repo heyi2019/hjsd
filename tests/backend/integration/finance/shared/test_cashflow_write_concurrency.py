@@ -17,7 +17,7 @@ from app.domain.users import User
 from app.finance.deposits.writes import create_deposit
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
-from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
+from app.finance.cashflow.cashflow_schemas import StudioCashflowDeleteExpected
 from app.settings.field_definitions.seeds import seed_foundation
 from app.business.orders.creation.create import create_order
 from app.business.inventory.account_create import create_account
@@ -461,7 +461,7 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
     from sqlalchemy import text
     from app.business.orders.event_processing.events import post_event
     from app.core.security import DEV_USERS
-    from app.operations.finance_overview import finance_overview_summary
+    from app.operations.reports.finance_overview import finance_overview_summary
 
     database = f"heijin_overview_race_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -519,7 +519,7 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
 
 def test_inventory_import_and_normal_order_cannot_create_duplicate_unsold_accounts(v1_engine, concurrency_schema_template, monkeypatch):
     from importlib import import_module
-    from app.business.orders.importing.parser import parse_order_import
+    from app.business.orders.importing.parsing.parser import parse_order_import
     from app.core.security import CurrentUser
     from app.domain.trade_models.account import Account
 

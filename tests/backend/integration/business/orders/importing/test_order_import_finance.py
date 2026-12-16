@@ -6,8 +6,8 @@ from io import BytesIO
 import pytest
 from openpyxl import Workbook
 from openpyxl import load_workbook
-from app.business.orders.importing import parser
-from app.business.orders.importing.detail_records import detail_records
+from app.business.orders.importing.parsing import parser
+from app.business.orders.importing.parsing.detail_records import detail_records
 from app.core.errors import Validation
 
 
@@ -317,7 +317,7 @@ def test_historical_consignment_profit_only_sale_can_be_returned_and_offsaled(
     from app.settings.field_definitions.pools import create_pool
 
     if tamper == "interleaved_audit":
-        from app.business.orders.importing import historical_finance_write
+        from app.business.orders.importing.writes import historical_finance_write
         from app.shared.audit import record_audit
         original_create = historical_finance_write.create_cashflow
 
@@ -607,7 +607,7 @@ def test_import_each_financial_section_rejects_migrated_pool_code(seeded_client,
 
 def test_import_prefers_current_pool_code_over_migration_audit(seeded_db):
     from sqlalchemy import select
-    from app.business.orders.importing.reference_codes import resolve_pool_code
+    from app.business.orders.importing.references.reference_codes import resolve_pool_code
     from app.domain.enums import AuditAction
     from app.domain.foundation import Pool
     from app.shared.audit import record_audit
@@ -623,7 +623,7 @@ def test_import_prefers_current_pool_code_over_migration_audit(seeded_db):
 
 def test_import_does_not_recover_old_pool_code_from_creation_audit(seeded_db):
     from sqlalchemy import select
-    from app.business.orders.importing.reference_codes import resolve_pool_code
+    from app.business.orders.importing.references.reference_codes import resolve_pool_code
     from app.domain.enums import AuditAction
     from app.domain.foundation import Pool
     from app.shared.audit import record_audit
@@ -638,7 +638,7 @@ def test_import_does_not_recover_old_pool_code_from_creation_audit(seeded_db):
 def test_import_current_pool_code_still_checks_user_pool_access(seeded_db):
     from datetime import date
     from sqlalchemy import select
-    from app.business.orders.importing.cashflows import import_cashflows
+    from app.business.orders.importing.writes.cashflows import import_cashflows
     from app.core.security import CurrentUser, ROLE_OPERATOR
     from app.domain.foundation import Pool
     from app.domain.trade_models.order import Order
@@ -656,7 +656,7 @@ def test_import_current_pool_code_still_checks_user_pool_access(seeded_db):
 
 def test_import_rejects_reversal_cashflow(seeded_db):
     from datetime import date
-    from app.business.orders.importing.cashflows import import_cashflows
+    from app.business.orders.importing.writes.cashflows import import_cashflows
     from app.core.security import CurrentUser
     from app.domain.foundation import Pool
     from app.domain.trade_models.order import Order
@@ -977,7 +977,7 @@ def test_cashflow_preview_reports_invalid_financial_values(seeded_client, header
 
 def test_order_event_cashflow_allows_zero_and_large_amount_with_cent_precision():
     from decimal import Decimal
-    from app.business.orders.importing.cashflow_codes import parse_cashflow_values
+    from app.business.orders.importing.parsing.cashflow_codes import parse_cashflow_values
 
     row = {"业务类别编码": "OTHER", "核算属性": "OTHER_INCOME", "金额": "0"}
     assert parse_cashflow_values(row, "ORDER_EVENT")[2] == Decimal("0.00")
@@ -987,7 +987,7 @@ def test_order_event_cashflow_allows_zero_and_large_amount_with_cent_precision()
 
 def test_cashflow_import_reuses_reference_lookups_per_request(seeded_client, seeded_db, headers, monkeypatch):
     from sqlalchemy import select
-    from app.business.orders.importing import cashflows
+    from app.business.orders.importing.writes import cashflows
     from app.domain.foundation import Pool
 
     pool_code = seeded_db.scalar(select(Pool.code).where(Pool.is_default.is_(True)))
@@ -1028,9 +1028,9 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
     from datetime import date
     from sqlalchemy import event, select
     from app.business.orders.creation.create import create_order
-    from app.business.orders.importing.parser import ImportRow, ImportTable
-    from app.business.orders.importing import rebates
-    from app.business.orders.importing.rebates import import_rebates
+    from app.business.orders.importing.parsing.parser import ImportRow, ImportTable
+    from app.business.orders.importing.writes import rebates
+    from app.business.orders.importing.writes.rebates import import_rebates
     from app.core.security import CurrentUser
     from app.domain.foundation import Pool
     from app.domain.users import User
@@ -1087,7 +1087,7 @@ def test_rebate_import_locks_orders_in_one_batch(seeded_db, monkeypatch):
 
 def test_event_import_reuses_reference_lookups_per_request(seeded_client, seeded_db, headers, monkeypatch):
     from sqlalchemy import select
-    from app.business.orders.importing import events as event_import
+    from app.business.orders.importing.writes import events as event_import
     from app.domain.foundation import Pool
 
     pool_code = seeded_db.scalar(select(Pool.code).where(Pool.is_default.is_(True)))
@@ -1124,8 +1124,8 @@ def test_reversed_rebate_requires_one_income_and_one_reversal(seeded_db, income_
     from datetime import date
     from sqlalchemy import select
     from app.business.orders.creation.create import create_order
-    from app.business.orders.importing.parser import ImportRow, ImportTable
-    from app.business.orders.importing.rebates import import_rebates
+    from app.business.orders.importing.parsing.parser import ImportRow, ImportTable
+    from app.business.orders.importing.writes.rebates import import_rebates
     from app.core.security import CurrentUser
     from app.domain.foundation import Pool
     from app.domain.users import User

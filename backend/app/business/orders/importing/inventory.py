@@ -15,7 +15,7 @@ from app.settings.field_definitions.classification import classification_for_ord
 from app.shared.audit import record_audit
 from app.shared.numbering import STOCK_NUMBER_PATTERN, match_sequence_number
 
-from .ledger_finance import PRICE_COLUMNS, HistoricalFinance
+from app.business.orders.importing.parsing.ledger_finance import PRICE_COLUMNS, HistoricalFinance
 
 
 def imports_inventory(headers: tuple[str, ...]) -> bool:

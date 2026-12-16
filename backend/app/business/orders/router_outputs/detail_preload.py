@@ -9,7 +9,7 @@ from datetime import datetime
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
-from app.business.shared.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES, pending_cancellation_blocks
+from app.business.shared.cancellation.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES, pending_cancellation_blocks
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.domain.attachments import Attachment
 from app.domain.foundation import AuditLog, Pool

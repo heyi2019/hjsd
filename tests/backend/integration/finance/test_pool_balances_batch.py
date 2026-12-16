@@ -20,7 +20,7 @@ from app.business.orders.event_processing.events import post_event
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.balances import pool_balances
+from app.finance.overview.balances import pool_balances
 from app.finance.cashflow.writes.create import create_cashflow
 
 TODAY = date(2026, 10, 4)
@@ -376,7 +376,7 @@ def test_overview_configured_period_and_open_differences(seeded_client, seeded_d
     from app.domain.options import OptionSet
     from app.domain.trade_models.cashflow import Reconciliation
     from app.finance.transfers.transfer_create import create_transfer
-    from app.operations import finance_overview
+    from app.operations.reports import finance_overview
 
     class FixedDate(date):
         @classmethod

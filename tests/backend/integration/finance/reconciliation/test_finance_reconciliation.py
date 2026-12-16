@@ -373,7 +373,7 @@ def test_account_adjustment_rebases_balance_without_cashflow(seeded_client, seed
 
 def test_account_check_prior_adjustment_and_broken_transfer(seeded_db, seeded_client, headers):
     from app.core.tokens import build_access_token
-    from app.finance.balances import pool_balance
+    from app.finance.overview.balances import pool_balance
     from app.finance.transfers.transfer_create import create_transfer
     source, target = _pool(seeded_db, "pool_01"), _pool(seeded_db, "pool_02")
     create_reconciliation(seeded_db, pool_id=source.id, reconciled_on=date.today() - timedelta(days=40),
@@ -406,7 +406,7 @@ def test_account_check_prior_adjustment_and_broken_transfer(seeded_db, seeded_cl
 def test_calibration_absorbs_historical_corrections_but_keeps_new_receipts(seeded_client, seeded_db, headers):
     """实盘前的补录、改额与删除只改变有效校准额，原差异与首次快照不变。"""
     from app.core.time import now_second
-    from app.finance.balances import pool_balance
+    from app.finance.overview.balances import pool_balance
     from app.finance.reconciliation.create import _system_balance_as_of
 
     pool = _pool(seeded_db, "pool_01")
@@ -480,7 +480,7 @@ def test_latest_calibration_keeps_opening_and_period_adjustment_separate(seeded_
 def test_correct_calibration_preserves_cutoff_snapshot_and_audit(seeded_db, seeded_client, headers):
     """更正只改实盘基准，同日后续流水保留；重复请求和旧版本不得覆盖新金额。"""
     from app.domain.foundation import AuditLog
-    from app.finance.balances import pool_balance
+    from app.finance.overview.balances import pool_balance
 
     pool = _pool(seeded_db, "pool_01")
     today = date.today()

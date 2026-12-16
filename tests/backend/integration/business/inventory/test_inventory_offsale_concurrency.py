@@ -181,7 +181,7 @@ def test_simultaneous_offsale_has_one_result(v1_engine):
 
 
 def test_ten_plain_cancellations_only_one_succeeds(v1_engine):
-    from app.business.shared.cancellation_model import cancel_order
+    from app.business.shared.cancellation.cancellation_model import cancel_order
     name = f"heijin_cancel_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
     engine = None
@@ -349,7 +349,7 @@ def test_ten_users_sell_one_stock_only_once(v1_engine):
 
 def test_sale_and_cancel_compete_on_same_order(v1_engine):
     from app.business.orders.routers.order_events_router import stock_sale
-    from app.business.shared.cancellation_model import cancel_order
+    from app.business.shared.cancellation.cancellation_model import cancel_order
     from app.domain.trade_models.order import Order, OrderEvent
     name = f"heijin_sale_cancel_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")

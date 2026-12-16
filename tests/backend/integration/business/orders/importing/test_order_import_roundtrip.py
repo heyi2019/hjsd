@@ -7,7 +7,7 @@ from io import BytesIO
 import pytest
 from openpyxl import Workbook
 from openpyxl import load_workbook
-from app.business.orders.importing.parser import parse_order_import
+from app.business.orders.importing.parsing.parser import parse_order_import
 
 
 @pytest.mark.parametrize("has_platform", [False, True])
@@ -533,7 +533,7 @@ def test_exported_details_can_update_the_same_order_without_rewriting_readonly_f
 def test_detail_import_rechecks_readonly_values_after_preview(seeded_client, seeded_db, headers):
     from datetime import date
     from app.business.orders.creation.create import create_order
-    from app.business.orders.mutations import update_order
+    from app.business.orders.editing.mutations import update_order
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                          account_snapshot={"game_account": "并发详情回流"},

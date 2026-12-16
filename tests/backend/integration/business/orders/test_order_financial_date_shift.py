@@ -40,7 +40,7 @@ from app.domain.trade_models.installment import Installment, InstallmentDisposit
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
-from app.business.orders.mutations import update_order
+from app.business.orders.editing.mutations import update_order
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.business.inventory.account_create import create_account
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
@@ -105,7 +105,7 @@ def test_cancel_sell_flow_is_out(seeded_db):
     )
     assert cancel_flow.direction == Direction.OUT.value
     # 资金账户收支卡片：OUT 计入 expense，账与余额自洽。
-    from app.finance.balances import pool_balances
+    from app.finance.overview.balances import pool_balances
     balances = pool_balances(seeded_db, [1])
     # 主 SELL(IN 200) + BUY(OUT 100) + CANCEL(OUT 200) → expense 应含 BUY 100 + CANCEL 200
     assert balances[1]["expense"] >= Decimal("300.00")

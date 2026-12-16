@@ -62,7 +62,7 @@ def test_large_money_preserves_exact_value_in_xlsx(write_only, value):
 
 
 def test_large_money_survives_order_import_parsing():
-    from app.business.orders.importing.parser import parse_order_import
+    from app.business.orders.importing.parsing.parser import parse_order_import
 
     workbook = xlsx.new_workbook(write_only=True)
     xlsx.write_sheet(workbook, title="主订单信息", rows=[{"number": "HS0001", "amount": Decimal("9999999999999999.98")}],

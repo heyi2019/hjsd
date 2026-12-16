@@ -10,7 +10,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Iterable
 
-from app.business.shared.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES
+from app.business.shared.cancellation.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES
 from app.domain.enums import (
     InstallmentDispositionAction,
     InstallmentStatus,

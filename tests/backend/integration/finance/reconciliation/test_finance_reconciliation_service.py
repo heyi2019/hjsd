@@ -11,7 +11,7 @@ from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
-from app.finance.balances import pool_balance
+from app.finance.overview.balances import pool_balance
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
 from app.finance.deposits.writes import create_deposit

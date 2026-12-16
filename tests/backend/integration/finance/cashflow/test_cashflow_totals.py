@@ -166,7 +166,7 @@ def test_cashflow_page_uses_one_snapshot_during_correction(committed_finance_cli
     from app.finance.cashflow.writes.create import create_cashflow
     from integration.shared.historical_reversal import historical_reversal as reverse_cashflow
     from app.finance.cashflow.writes.studio import delete_cashflow
-    from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
+    from app.finance.cashflow.cashflow_schemas import StudioCashflowDeleteExpected
 
     client, engine = committed_finance_client
     with Session(engine) as setup:
@@ -331,7 +331,7 @@ def test_export_accepts_keyword_instead_of_leaking_query_object(committed_financ
 
     # 导出与列表使用相同的账户权限，不能通过指定账户绕过范围。
     from app.core.security import CurrentUser
-    from app.finance.routers.cashflows_read_router import read_access
+    from app.finance.cashflow.cashflows_read_router import read_access
 
     scoped = CurrentUser(id=1, username="admin", roles=(), permissions=frozenset(),
                          pool_ids=frozenset({2}), owner_scope="SELF")
@@ -399,7 +399,7 @@ def test_cashflow_export_displays_chinese_labels_like_list(committed_finance_cli
 
 
 def test_export_has_no_row_cap_and_respects_date_range(committed_finance_client, headers, monkeypatch):
-    from app.finance.routers import cashflows_read_router as cashflows_router
+    from app.finance.cashflow import cashflows_read_router as cashflows_router
 
     seeded_client, engine = committed_finance_client
     monkeypatch.setattr(cashflows_router, "CASHFLOW_EXPORT_BATCH_SIZE", 3)
@@ -437,7 +437,7 @@ def test_export_has_no_row_cap_and_respects_date_range(committed_finance_client,
 @pytest.mark.parametrize("change", ["insert", "move"])
 def test_export_uses_one_snapshot_when_rows_change_between_batches(committed_finance_client, headers, monkeypatch, change):
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.finance.routers import cashflows_read_router as cashflows_router
+    from app.finance.cashflow import cashflows_read_router as cashflows_router
 
     seeded_client, engine = committed_finance_client
     original_numbers = [
@@ -603,7 +603,7 @@ def test_cashflow_retry_rechecks_current_account_after_edit(seeded_client, seede
 
 
 def test_cashflow_post_write_failure_rolls_back_key_and_business_write(committed_finance_client, headers, monkeypatch):
-    from app.finance.routers import cashflows_write_router as cashflows_router
+    from app.finance.cashflow import cashflows_write_router as cashflows_router
 
     client, engine = committed_finance_client
     payload = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "IN",

@@ -27,7 +27,7 @@ from app.finance.reconciliation.create import create_reconciliation
 from app.finance.reconciliation.resolve import resolve_reconciliation
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
-from app.finance.balances import pool_balance
+from app.finance.overview.balances import pool_balance
 
 TODAY = date(2026, 10, 4)
 
@@ -68,7 +68,7 @@ def test_related_funding_requests_reject_invalid_account_ids(invalid_pool):
     from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
     from app.business.orders.actions.stock_sale_schema import StockSaleIn
     from app.business.orders.editing.schemas import ExecutionCashflowEditItem
-    from app.finance.cashflow_schemas import CashflowUpdate, OrderCashflowDetailSnapshot
+    from app.finance.cashflow.cashflow_schemas import CashflowUpdate, OrderCashflowDetailSnapshot
     from app.finance.transfers.transfer_schemas import TransferRepair
 
     cases = [
@@ -152,7 +152,8 @@ def test_finance_lists_batch_operation_operators(seeded_client, seeded_db, heade
     assert {row["id"] for row in first.json()["items"] + second.json()["items"]} == set(outputs)
     for row in first.json()["items"] + second.json()["items"]:
         assert row["operation_operators"] == outputs[row["id"]]
-    from app.finance.routers import deposits_router, reconciliation_router
+    from app.finance.deposits import deposits_router
+    from app.finance.reconciliation import reconciliation_router
     dependency = (deposits_router if kind == "deposit" else reconciliation_router).read_access.dependency
     scoped = CurrentUser(id=1, username="admin", roles=(), permissions=frozenset(),
                          pool_ids=frozenset(), owner_scope="SELF")

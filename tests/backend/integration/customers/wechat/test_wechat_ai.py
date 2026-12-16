@@ -93,9 +93,9 @@ def test_usage_summary_includes_unknown_and_separates_voice_from_tokens(seeded_c
 def test_usage_ledger_survives_business_rollback_and_records_unknown_requests(seeded_db):
     import json
     from sqlalchemy.orm import Session
-    from app.customers.wechat.ai_usage import record_usage
-    from app.customers.wechat.deepseek import analyze_messages
-    from app.customers.wechat.deepseek_client import AnalysisError
+    from app.customers.wechat.analysis.ai_usage import record_usage
+    from app.customers.wechat.analysis.deepseek import analyze_messages
+    from app.customers.wechat.analysis.deepseek_client import AnalysisError
     from app.domain.wechat_ai import WechatAiUsage
     class Reply:
         def __enter__(self): return self
@@ -120,7 +120,7 @@ def test_media_recognition_concurrent_requests_replay_completed_result(v1_engine
     from uuid import uuid4
     from sqlalchemy import text
     from sqlalchemy.orm import sessionmaker
-    import app.customers.wechat.media_router as media
+    import app.customers.wechat.media.media_router as media
     from app.core.errors import Conflict
     from app.core.security import DEV_USERS
     from app.domain.base import Base
@@ -175,7 +175,7 @@ def test_media_recognition_concurrent_requests_replay_completed_result(v1_engine
         with factory.begin() as db:
             item=db.scalar(select(model_type).where(model_type.message_id==mid))
             item.status='PENDING'
-        from app.customers.wechat.deepseek_client import AnalysisError
+        from app.customers.wechat.analysis.deepseek_client import AnalysisError
         def fail(*args): raise AnalysisError('temporary')
         monkeypatch.setattr(media, model_attr, fail)
         with factory.begin() as db:
@@ -202,8 +202,8 @@ def test_media_recognition_concurrent_requests_replay_completed_result(v1_engine
 
 
 def test_analysis_history_confirmation_and_voice(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.analysis_router as ai
-    import app.customers.wechat.media_router as media
+    import app.customers.wechat.analysis.analysis_router as ai
+    import app.customers.wechat.media.media_router as media
     monkeypatch.setattr(ai, '_settings', lambda db: ('secret', 'test'))
     monkeypatch.setattr(media, '_settings', lambda db: ('secret', 'test'))
     monkeypatch.setattr(ai, 'analyze_messages', lambda key, model, rows, **_kwargs: {'summary': rows[0]['content'], 'evidence_ids':[rows[0]['id']]})
@@ -248,8 +248,8 @@ def test_analysis_history_confirmation_and_voice(seeded_client, seeded_db, heade
 
 
 def test_long_analysis_covers_each_selected_message(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.analysis_router as ai
-    import app.customers.wechat.media_router as media
+    import app.customers.wechat.analysis.analysis_router as ai
+    import app.customers.wechat.media.media_router as media
     monkeypatch.setattr(ai, '_settings', lambda db: ('secret', 'test'))
     monkeypatch.setattr(media, '_settings', lambda db: ('secret', 'test'))
     sizes = []
@@ -272,9 +272,9 @@ def test_long_analysis_covers_each_selected_message(seeded_client, seeded_db, he
 
 
 def test_model_failure_persists_failed_analysis(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.analysis_router as ai
-    import app.customers.wechat.media_router as media
-    from app.customers.wechat.deepseek_client import AnalysisError
+    import app.customers.wechat.analysis.analysis_router as ai
+    import app.customers.wechat.media.media_router as media
+    from app.customers.wechat.analysis.deepseek_client import AnalysisError
     monkeypatch.setattr(ai, '_settings', lambda db: ('secret', 'test'))
     monkeypatch.setattr(media, '_settings', lambda db: ('secret', 'test'))
     def fail(*args, **_kwargs): raise AnalysisError('调用失败')
@@ -292,7 +292,7 @@ def test_model_failure_persists_failed_analysis(seeded_client, seeded_db, header
 
 def test_recognition_switches_and_image_processing(seeded_client, seeded_db, headers, monkeypatch):
     import base64
-    import app.customers.wechat.media_router as media
+    import app.customers.wechat.media.media_router as media
     monkeypatch.setattr(media, '_settings', lambda db: ('secret', 'deepseek-flash'))
     called=[]
     monkeypatch.setattr(media, 'transcribe_wav', lambda *args: called.append('voice'))
@@ -361,8 +361,8 @@ def test_owner_without_read_cannot_use_analysis_or_transcription_to_bypass_read_
     from app.core.security import CurrentUser
     from app.core.tokens import build_access_token
     from app.domain.users import CustomRole, User
-    import app.customers.wechat.analysis_router as analysis
-    import app.customers.wechat.media_router as media
+    import app.customers.wechat.analysis.analysis_router as analysis
+    import app.customers.wechat.media.media_router as media
     called=[]
     monkeypatch.setattr(analysis, 'analyze_messages', lambda *a: called.append('analysis'))
     monkeypatch.setattr(media, 'transcribe_wav', lambda *a: called.append('voice'))
@@ -429,8 +429,8 @@ def test_media_metadata_queries_do_not_load_binary_or_chat_body(seeded_client, s
 
 def test_analysis_uses_recognized_text_without_loading_media_binary(seeded_client, seeded_db, headers, monkeypatch):
     from sqlalchemy import event
-    import app.customers.wechat.analysis_router as single
-    import app.customers.wechat.batch_router as batch
+    import app.customers.wechat.analysis.analysis_router as single
+    import app.customers.wechat.batch.batch_router as batch
     from app.domain.wechat_ai import WechatImage, WechatVoice
     body = {'account': 'analysis-metadata', 'conversation': 'chat', 'name': '合成客户', 'kind': 'PRIVATE', 'messages': [
         {'server_id': '1', 'sent_at': 100, 'sender': '客户', 'kind': 'voice', 'content': '[语音]'},
@@ -502,7 +502,8 @@ def test_export_analysis_includes_manual_confirmation_and_enforces_permissions(s
 def test_acquisition_uses_public_terms_and_only_reviewed_suggestions(seeded_client, seeded_db, headers, monkeypatch):
     """实际分析请求只把释义与专项示例作为参考，不写进消息或证据。"""
     import json
-    from app.customers.wechat import analysis_router, deepseek
+    from app.customers.wechat.analysis import analysis_router
+    from app.customers.wechat.analysis import deepseek
     from app.settings.field_definitions.game_types import list_game_types
     from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
 

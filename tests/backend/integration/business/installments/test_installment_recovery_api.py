@@ -142,7 +142,7 @@ class TestInstallmentsApi:
         assert seeded_db.get(Account, account.id).note == "原库存备注"
         assert Decimal(rows[0]["account"]["cost_amount"]) == Decimal("200.00")
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == new_order_id)) is None
-        from app.business.shared.cancellation_model import get_cancellation_offset
+        from app.business.shared.cancellation.cancellation_model import get_cancellation_offset
         from app.core.errors import Validation
         recovery_event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == new_order_id, OrderEvent.source_type == "INSTALLMENT_RECOVERY"))
         assert recovery_event.note is None

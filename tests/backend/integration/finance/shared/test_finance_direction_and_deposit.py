@@ -32,7 +32,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit
-from app.finance.balances import pool_balance
+from app.finance.overview.balances import pool_balance
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 from sqlalchemy import select
 

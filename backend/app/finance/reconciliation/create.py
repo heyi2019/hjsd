@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.input_validation import non_negative_amount
 from app.shared.audit import record_audit
-from app.finance.balances import account_totals_query
+from app.finance.overview.balances import account_totals_query
 from app.core.errors import NotFound, Validation
 from app.core.time import now_second
 from app.core.money import to_money

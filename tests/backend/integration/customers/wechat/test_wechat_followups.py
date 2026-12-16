@@ -258,7 +258,7 @@ def test_merged_customer_history_honors_source_customer_scope(followup_context):
 
 
 def test_followup_write_rolls_back_record_and_idempotency_when_audit_fails(followup_context, monkeypatch):
-    import app.customers.wechat.followup_router as followups
+    import app.customers.wechat.contacts.followup_router as followups
     from app.domain.foundation import IdempotencyRecord
     from app.domain.wechat import WechatFollowup
     client, db, headers, cid, _a, _b, _other = followup_context
@@ -299,7 +299,7 @@ def test_followup_concurrent_idempotency_and_stale_conflict(followup_concurrent_
     from sqlalchemy import func
     from app.core.errors import Conflict
     from app.core.security import DEV_USERS
-    from app.customers.wechat.followup_router import FollowupInput, create_followup
+    from app.customers.wechat.contacts.followup_router import FollowupInput, create_followup
     from app.domain.foundation import AuditLog, IdempotencyRecord
     from app.domain.wechat import WechatConversation, WechatFollowup
 

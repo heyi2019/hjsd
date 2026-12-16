@@ -19,7 +19,7 @@ from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.cashflow.writes.studio import delete_cashflow, update_cashflow
-from app.finance.cashflow_schemas import StudioCashflowDeleteExpected
+from app.finance.cashflow.cashflow_schemas import StudioCashflowDeleteExpected
 from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.deposits.writes import create_deposit, delete_deposit, update_deposit
 from app.finance.deposits.lifecycle import lose_deposit, return_deposit

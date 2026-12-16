@@ -24,7 +24,7 @@ def test_preview_validates_entry_time_even_without_inventory_or_price_columns(se
 ])
 def test_custom_column_values_follow_the_field_type(kind, raw, expected):
     from types import SimpleNamespace
-    from app.business.orders.importing.custom_columns import read_custom_order_values
+    from app.business.orders.importing.parsing.custom_columns import read_custom_order_values
 
     definition = SimpleNamespace(field_type=kind, field_key="field", label="字段", section="BUSINESS",
                                  options=[{"value": "HIGH"}, {"value": "LOW"}])
@@ -36,7 +36,7 @@ def test_custom_column_values_follow_the_field_type(kind, raw, expected):
 
 def test_custom_column_rejects_ambiguous_options_and_lossy_numbers():
     from types import SimpleNamespace
-    from app.business.orders.importing.custom_columns import read_custom_order_values
+    from app.business.orders.importing.parsing.custom_columns import read_custom_order_values
 
     definition = SimpleNamespace(field_type="SELECT", field_key="field", label="字段", section="BUSINESS", options=[])
     column = SimpleNamespace(source_key="field", value_labels={"A": "相同", "B": "相同"})
@@ -50,7 +50,7 @@ def test_custom_column_rejects_ambiguous_options_and_lossy_numbers():
 
 
 def test_readonly_detail_json_compares_values_and_types():
-    from app.business.orders.importing.detail_reference import same_readonly_detail
+    from app.business.orders.importing.references.detail_reference import same_readonly_detail
 
     assert same_readonly_detail('{"a": 1, "b": [true]}', '{"b":[true],"a":1}')
     assert not same_readonly_detail('{"a": true}', '{"a":1}')
@@ -61,7 +61,7 @@ def test_detail_reference_respects_order_scope_and_audit_permission(seeded_db):
     import json
     from datetime import date
     from app.business.orders.creation.create import create_order
-    from app.business.orders.importing.detail_reference import detail_reference_values
+    from app.business.orders.importing.references.detail_reference import detail_reference_values
     from app.core.security import CurrentUser
 
     own = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest", owner_id=1)
@@ -78,7 +78,7 @@ def test_detail_reference_respects_order_scope_and_audit_permission(seeded_db):
 def test_detail_reference_converts_orders_in_bounded_batches(seeded_db, monkeypatch):
     from datetime import date
     from app.business.orders.creation.create import create_order
-    from app.business.orders.importing import detail_reference
+    from app.business.orders.importing.references import detail_reference
     from app.business.orders.exporting import references
     from app.core.security import CurrentUser
 
@@ -315,7 +315,7 @@ def test_historical_preview_reports_missing_price_and_missing_default_pool(seede
 
 def test_import_operator_with_separator_matches_full_name_once(seeded_db):
     from sqlalchemy import event
-    from app.business.orders.importing.operator_reference import resolve_operators
+    from app.business.orders.importing.references.operator_reference import resolve_operators
     from app.domain.users import User
 
     employee = User(username="import-employee", display_name="甲、乙", password_hash="test", role="OPERATOR")
@@ -339,7 +339,7 @@ def test_import_operator_with_separator_matches_full_name_once(seeded_db):
 
 def test_import_multiple_operators_resolves_former_names_in_bounded_queries(seeded_db):
     from sqlalchemy import event
-    from app.business.orders.importing.operator_reference import resolve_operators
+    from app.business.orders.importing.references.operator_reference import resolve_operators
     from app.domain.foundation import AuditLog
     from app.domain.users import User
 
@@ -363,7 +363,7 @@ def test_import_multiple_operators_resolves_former_names_in_bounded_queries(seed
 
 
 def test_import_operator_rejects_ambiguous_former_name(seeded_db):
-    from app.business.orders.importing.operator_reference import resolve_operators
+    from app.business.orders.importing.references.operator_reference import resolve_operators
     from app.core.errors import Validation
     from app.domain.foundation import AuditLog
     from app.domain.users import User
@@ -379,7 +379,7 @@ def test_import_operator_rejects_ambiguous_former_name(seeded_db):
 
 
 def test_import_operator_rejects_separator_only(seeded_db):
-    from app.business.orders.importing.operator_reference import resolve_operators
+    from app.business.orders.importing.references.operator_reference import resolve_operators
     from app.core.errors import Validation
 
     with pytest.raises(Validation, match="无法唯一匹配"):
@@ -387,7 +387,7 @@ def test_import_operator_rejects_separator_only(seeded_db):
 
 
 def test_import_operator_rejects_ambiguous_full_name_before_splitting(seeded_db):
-    from app.business.orders.importing.operator_reference import resolve_operators
+    from app.business.orders.importing.references.operator_reference import resolve_operators
     from app.core.errors import Validation
     from app.domain.users import User
 
@@ -404,7 +404,7 @@ def test_import_operator_rejects_ambiguous_full_name_before_splitting(seeded_db)
 
 def test_operator_lookup_does_not_load_unrelated_employees(seeded_db):
     from sqlalchemy import event
-    from app.business.orders.importing.operator_reference import resolve_operators
+    from app.business.orders.importing.references.operator_reference import resolve_operators
     from app.domain.users import User
 
     employee = User(username="import-target", display_name="目标员工", password_hash="unused", role="OPERATOR")

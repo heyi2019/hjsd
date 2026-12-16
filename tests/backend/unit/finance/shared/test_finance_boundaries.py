@@ -8,7 +8,7 @@ import pytest
 
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.deposits._shared import _status_after_loss, _status_after_return
-from app.finance.cashflow_schemas import CashflowCreate
+from app.finance.cashflow.cashflow_schemas import CashflowCreate
 from app.shared.orders.order_amounts import is_deposit_loss_flow
 
 
@@ -24,11 +24,11 @@ def test_finance_router_only_exposes_the_composed_router() -> None:
 def test_finance_models_live_with_their_business_responsibilities() -> None:
     for module, model in (
         ("deposits.deposit_schemas", "DepositOut"),
-        ("cashflow_schemas", "CashflowOut"),
-        ("reconciliation_schemas", "ReconciliationOut"),
+        ("cashflow.cashflow_schemas", "CashflowOut"),
+        ("reconciliation.reconciliation_schemas", "ReconciliationOut"),
         ("transfers.transfer_schemas", "TransferOut"),
         ("rebate.rebate_schemas", "RebateOut"),
-        ("balance_schemas", "PoolBalanceOut"),
+        ("overview.balance_schemas", "PoolBalanceOut"),
     ):
         cls = getattr(importlib.import_module(f"app.finance.{module}"), model)
         assert cls.__module__ == f"app.finance.{module}"
@@ -48,7 +48,7 @@ def test_manual_cashflow_request_accepts_minimal_payload() -> None:
 
 
 def test_pool_balance_projection_belongs_to_finance() -> None:
-    importlib.import_module("app.finance.balances")
+    importlib.import_module("app.finance.overview.balances")
     assert importlib.util.find_spec("app.business.pools") is None
 
 

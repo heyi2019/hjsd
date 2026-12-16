@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 class AnalysisInputTests(unittest.TestCase):
     def test_model_context_distinguishes_employee_counterpart_and_unknown(self):
-        from app.customers.wechat.analysis_input import annotate_senders
+        from app.customers.wechat.analysis.analysis_input import annotate_senders
         conversation = SimpleNamespace(account='wxid_self123_abcd', source_id='wxid_peer456', kind='PRIVATE')
         rows = [{'sender': value, 'id': i, 'content': '内容', 'sent_at': 100 + i} for i, value in enumerate(('wxid_self123', 'wxid_peer456', 'wxid_other', 'SYSTEM'), 1)]
         annotated = annotate_senders(rows, conversation)
@@ -20,7 +20,7 @@ class AnalysisInputTests(unittest.TestCase):
         self.assertEqual(annotate_senders(rows, unknown)[0]['sender_role'], 'UNKNOWN')
 
     def test_automatic_batch_keeps_one_model_across_segments(self):
-        from app.customers.wechat.batch_router import _accept_batch_model
+        from app.customers.wechat.batch.batch_router import _accept_batch_model
         automatic = SimpleNamespace(input_snapshot={'version': 1}, analysis_model=None)
         self.assertTrue(_accept_batch_model(automatic, 'model-a'))
         self.assertEqual(automatic.analysis_model, 'model-a')
@@ -33,9 +33,9 @@ class AnalysisInputTests(unittest.TestCase):
 
     def test_only_completed_media_text_replaces_original_message(self):
         try:
-            module = importlib.import_module('app.customers.wechat.analysis_input')
+            module = importlib.import_module('app.customers.wechat.analysis.analysis_input')
         except ModuleNotFoundError as exc:
-            if exc.name == 'app.customers.wechat.analysis_input':
+            if exc.name == 'app.customers.wechat.analysis.analysis_input':
                 raise AssertionError('缺少模型输入选择逻辑') from exc
             raise
         message = SimpleNamespace(content='原始消息')
@@ -55,8 +55,8 @@ class AnalysisInputTests(unittest.TestCase):
         self.assertEqual(module.model_content(message, empty_voice, image), '已完成图片')
 
     def test_snapshot_uses_the_same_completed_recognition_as_model_input(self):
-        from app.customers.wechat.batch_snapshot import conversation_snapshot
-        from app.customers.wechat.input_fingerprint import build_snapshot
+        from app.customers.wechat.batch.batch_snapshot import conversation_snapshot
+        from app.customers.wechat.batch.input_fingerprint import build_snapshot
 
         class FakeSession:
             def execute(self, statement):
@@ -72,8 +72,8 @@ class AnalysisInputTests(unittest.TestCase):
     def test_snapshot_reads_media_status_from_database_without_binary_content(self):
         from sqlalchemy import create_engine, event
         from sqlalchemy.orm import Session
-        from app.customers.wechat.batch_snapshot import conversation_snapshot
-        from app.customers.wechat.input_fingerprint import build_snapshot
+        from app.customers.wechat.batch.batch_snapshot import conversation_snapshot
+        from app.customers.wechat.batch.input_fingerprint import build_snapshot
         from app.domain.wechat import WechatConversation, WechatMessage
         from app.domain.wechat_ai import WechatVoice, WechatImage
 
@@ -110,7 +110,7 @@ class AnalysisInputTests(unittest.TestCase):
         from sqlalchemy import create_engine
         from sqlalchemy.orm import Session
         from app.core.errors import Conflict
-        from app.customers.wechat import batch_router as router
+        from app.customers.wechat.batch import batch_router as router
         from app.domain.options import OptionSet
         from app.domain.wechat import WechatConversation, WechatMessage
         from app.domain.wechat_ai import WechatAnalysis, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatImage, WechatVoice

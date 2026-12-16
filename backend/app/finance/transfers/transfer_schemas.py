@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, Field
 from app.core.schemas import DatabaseId, RequestModel
-from app.finance.cashflow_schemas import CashflowOut
+from app.finance.cashflow.cashflow_schemas import CashflowOut
 from app.finance.operation_schemas import DepositOperationOperatorOut
 
 

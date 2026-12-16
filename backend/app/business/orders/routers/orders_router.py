@@ -22,7 +22,7 @@ from app.business.orders.querying.query_params import order_ledger_filters, orde
 from app.business.orders.router_outputs.output_schema import OrderLedgerSummaryOut, OrderListOut, OrderOut
 from app.business.orders.router_outputs.detail_schema import OrderDetailOut
 from app.shared.orders.order_access import get_order as orders_get_order
-from app.business.shared.cancellation_model import cancel_order as orders_cancel_order
+from app.business.shared.cancellation.cancellation_model import cancel_order as orders_cancel_order
 from app.business.orders.creation.create_transaction import create_order_transaction
 from app.business.orders.querying.query_summaries import order_ledger_summary
 from app.business.orders.querying.queries import (

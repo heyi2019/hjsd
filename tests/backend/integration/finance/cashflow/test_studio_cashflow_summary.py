@@ -24,7 +24,7 @@ from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
-from app.finance.balances import pool_balance
+from app.finance.overview.balances import pool_balance
 from app.finance.cashflow.writes.create import create_cashflow
 from integration.shared.historical_reversal import historical_reversal as reverse_cashflow
 from app.operations.reports.monthly_pnl import monthly_pnl_report

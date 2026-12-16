@@ -95,7 +95,7 @@ def test_generation_review_versions_and_learning(client, db, picture, headers, m
     config = dict(mode="CLOUD", endpoint="https://api.openai.com/v1", model="test", expected_revision=0, api_key="private-test")
     response = client.put("/api/artwork-settings/configuration", json=config, headers=headers)
     assert response.status_code == 200 and "private-test" not in response.text
-    from app.customers.wechat.ai_common import analysis_settings
+    from app.customers.wechat.analysis.ai_common import analysis_settings
     from app.settings.ai_model_selection import resolve
 
     assert client.put("/api/ai-configuration", headers=headers,
@@ -118,7 +118,7 @@ def test_generation_review_versions_and_learning(client, db, picture, headers, m
         assert b'max_completion_tokens' in request.data
         assert request.get_header("Authorization") == "Bearer private-test"
     assert analysis_settings(db) == ("private-test", "test", {"endpoint": config["endpoint"]})
-    from app.customers.wechat import deepseek
+    from app.customers.wechat.analysis import deepseek
     def simulate(request, _):
         assert request.full_url == config["endpoint"] + "/chat/completions"
         assert request.get_header("Authorization") == "Bearer private-test"

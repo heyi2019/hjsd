@@ -221,7 +221,7 @@ def test_inventory_offsale_without_platform_listing_keeps_unlisted_time(seeded_d
     detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
     assert detail.status_code == 200, detail.text
     assert detail.json()["detail_view"]["lifecycle"]["removed_at"] == "2026-11-02T12:00:00"
-    from app.business.orders.mutations import update_order
+    from app.business.orders.editing.mutations import update_order
     update_order(seeded_db, order.id, actor="pytest", trade_date=date(2026, 12, 1))
     seeded_db.commit()
     shifted = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
@@ -616,7 +616,7 @@ def test_active_consignment_offsale_rejects_invalid_inventory_state(seeded_db, s
     ],
 )
 def test_fully_refunded_consignment_can_exit_inventory_without_changing_finance(seeded_db, cycles, with_listing):
-    from app.business.shared.cancellation_model import cancel_order
+    from app.business.shared.cancellation.cancellation_model import cancel_order
     from app.business.shared.listing_state import active_listings
     from app.domain.foundation import AuditLog
     from app.shared.orders.order_amounts import order_cashflow_profit
@@ -904,7 +904,7 @@ def test_cancelled_consignment_offsale_accepts_valid_returned_sale_history(
 
 @pytest.mark.parametrize("has_listing", [False, True])
 def test_system_offsale_retires_cancelled_consignment_inventory(seeded_db, has_listing):
-    from app.business.shared.cancellation_model import cancel_order
+    from app.business.shared.cancellation.cancellation_model import cancel_order
     from app.business.shared.listing_state import active_listings
     from app.finance.cashflow.writes.create import create_cashflow
     from app.operations.reports.profit import order_profit_detail

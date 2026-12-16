@@ -3,9 +3,9 @@ import io
 import json
 import wave
 import pytest
-from app.customers.wechat.deepseek import analyze_messages
-from app.customers.wechat.deepseek_client import AnalysisError
-from app.customers.wechat.deepseek_media import transcribe_wav
+from app.customers.wechat.analysis.deepseek import analyze_messages
+from app.customers.wechat.analysis.deepseek_client import AnalysisError
+from app.customers.wechat.media.deepseek_media import transcribe_wav
 
 
 class Reply:
@@ -16,7 +16,7 @@ class Reply:
 
 
 def test_usage_observer_records_response_even_when_analysis_validation_fails():
-    from app.customers.wechat.deepseek_client import observe_usage
+    from app.customers.wechat.analysis.deepseek_client import observe_usage
     events = []
     rows = [{'id': 1, 'sender': '客户', 'sent_at': 123, 'content': '预算五千'}]
     reply = {'usage': {'prompt_tokens': 10, 'completion_tokens': 4, 'total_tokens': 14, 'prompt_cache_hit_tokens': 3, 'prompt_cache_miss_tokens': 7}, 'choices': [{'finish_reason': 'stop', 'message': {'content': json.dumps({'summary': '错误', 'evidence_ids': [999]})}}]}
@@ -44,8 +44,8 @@ def wav_sample(seconds=1):
 
 
 def test_shared_usage_observer_captures_text_and_voice_requests():
-    from app.customers.wechat.deepseek_client import observe_usage
-    from app.customers.wechat.deepseek_media import transcribe_wav as transcribe
+    from app.customers.wechat.analysis.deepseek_client import observe_usage
+    from app.customers.wechat.media.deepseek_media import transcribe_wav as transcribe
     events = []
     text_reply = {'choices': [{'finish_reason': 'stop', 'message': {'content': json.dumps({'summary': '需求', 'evidence_ids': [1]})}}]}
     voice_reply = {'text': '语音内容', 'duration_ms': 1000}
@@ -120,7 +120,7 @@ def test_transcription_checks_format_and_returns_text():
 
 def test_image_request_uses_vision_capable_model_and_real_image_content():
     import base64
-    from app.customers.wechat.deepseek_media import recognize_image
+    from app.customers.wechat.media.deepseek_media import recognize_image
     png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
     requests=[]
     def opener(req, **kwargs):
@@ -135,7 +135,7 @@ def test_image_request_uses_vision_capable_model_and_real_image_content():
 
 
 def test_synthesis_rejects_evidence_not_found_in_any_segment():
-    from app.customers.wechat.deepseek import synthesize_analyses
+    from app.customers.wechat.analysis.deepseek import synthesize_analyses
     parts=[{'summary':'预算五千','evidence_ids':[1],'end_time':100},{'summary':'预算八千','evidence_ids':[2],'end_time':200}]
     response={'choices':[{'finish_reason':'stop','message':{'content':json.dumps({'summary':'预算八千','evidence_ids':[2]})}}]}
     assert synthesize_analyses('key','model',parts,open_request=lambda *a,**k:Reply(response))['evidence_ids']==[2]

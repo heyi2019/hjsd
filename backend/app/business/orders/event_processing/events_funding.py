@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.business.shared.cancellation_model import (
+from app.business.shared.cancellation.cancellation_model import (
     assert_original_funding_consistent, cancellation_direction_for_offset_type,
 )
 from app.core.errors import ErrorCode, NotFound, Validation

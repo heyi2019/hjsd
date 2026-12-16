@@ -35,7 +35,7 @@ from ..router_outputs._shared import (
     _operator_names,
     _event_output,
 )
-from app.business.shared.cancellation_model import cancellable_by_event
+from app.business.shared.cancellation.cancellation_model import cancellable_by_event
 
 router = APIRouter(tags=["ORD-01/02 订单与事件"])
 

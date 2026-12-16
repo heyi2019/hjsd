@@ -60,8 +60,8 @@ def test_batch_selection_limits_manageable_ids_without_truncating(seeded_client,
 
 
 def test_manual_and_batch_analysis_send_conversation_and_sender_roles(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.analysis_router as manual
-    import app.customers.wechat.batch_router as batch
+    import app.customers.wechat.analysis.analysis_router as manual
+    import app.customers.wechat.batch.batch_router as batch
     calls = []
     def analyze(_key, _model, rows, **_kwargs):
         calls.append(rows)
@@ -87,7 +87,7 @@ def test_manual_and_batch_analysis_send_conversation_and_sender_roles(seeded_cli
 
 
 def test_automatic_snapshot_detects_recognition_changes_and_active_task(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.batch_router as ai
+    import app.customers.wechat.batch.batch_router as ai
     from app.domain.wechat_ai import WechatVoice
 
     calls = []
@@ -127,7 +127,7 @@ def test_automatic_snapshot_detects_recognition_changes_and_active_task(seeded_c
 
 
 def test_automatic_snapshot_rechecks_earlier_segments_before_summary(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.batch_router as ai
+    import app.customers.wechat.batch.batch_router as ai
     from app.domain.wechat_ai import WechatVoice
 
     calls = []
@@ -157,7 +157,7 @@ def test_automatic_snapshot_rechecks_earlier_segments_before_summary(seeded_clie
 
 
 def test_automatic_batch_skips_only_unchanged_latest_complete_input(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.batch_router as ai
+    import app.customers.wechat.batch.batch_router as ai
     from sqlalchemy import func
     from app.domain.wechat_ai import WechatBatchAnalysis
 
@@ -198,7 +198,7 @@ def test_automatic_batch_skips_only_unchanged_latest_complete_input(seeded_clien
 
 
 def test_latest_whole_conversation_analysis_can_be_filtered_without_promoting_segments(seeded_client, headers, monkeypatch):
-    import app.customers.wechat.batch_router as ai
+    import app.customers.wechat.batch.batch_router as ai
 
     monkeypatch.setattr(ai, '_settings', lambda db: ('secret', 'test'))
     monkeypatch.setattr(ai, 'analyze_messages', lambda key, model, rows, **_kwargs: {'summary': '片段', 'evidence_ids': [rows[0]['id']]})
@@ -334,8 +334,8 @@ def test_analysis_marks_uncovered_messages_without_hiding_previous_intention(see
 
 
 def test_batch_analyses_snapshots_and_resumes_after_failure(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.batch_router as ai
-    from app.customers.wechat.deepseek_client import AnalysisError
+    import app.customers.wechat.batch.batch_router as ai
+    from app.customers.wechat.analysis.deepseek_client import AnalysisError
     monkeypatch.setattr(ai, '_settings', lambda db: ('secret','test'))
     calls=[]
     def model(key, model_name, rows, **_kwargs):
@@ -381,7 +381,7 @@ def test_batch_analyses_snapshots_and_resumes_after_failure(seeded_client, seede
 
 
 def test_batch_analyses_disabled_cannot_call_model(seeded_client, headers, monkeypatch):
-    import app.customers.wechat.batch_router as ai
+    import app.customers.wechat.batch.batch_router as ai
     called=[]
     monkeypatch.setattr(ai, 'analyze_messages', lambda *a: called.append(True))
     body={'account':'wx-batchoff','conversation':'c','name':'测试','kind':'PRIVATE','messages':[{'server_id':'1','sent_at':123,'sender':'a','kind':'text','content':'x'}]}
@@ -391,7 +391,7 @@ def test_batch_analyses_disabled_cannot_call_model(seeded_client, headers, monke
 
 
 def test_manual_batch_can_start_and_continue_when_automatic_analysis_is_off(seeded_client, headers, monkeypatch):
-    import app.customers.wechat.batch_router as ai
+    import app.customers.wechat.batch.batch_router as ai
     monkeypatch.setattr(ai, '_settings', lambda db: ('secret', 'test'))
     monkeypatch.setattr(ai, 'analyze_messages', lambda _key, _model, rows, **_kwargs: {'summary':'已分析', 'evidence_ids':[rows[0]['id']]})
     monkeypatch.setattr(ai, 'synthesize_analyses', lambda _key, _model, parts, **_kwargs: {'summary':'最终结论', 'evidence_ids':parts[0]['evidence_ids']})
@@ -432,7 +432,7 @@ def test_concurrent_create_inserts_exactly_one_task(v1_engine, automatic, unique
     from sqlalchemy.orm import sessionmaker
     from app.core.security import DEV_USERS
     from app.core.errors import Conflict
-    from app.customers.wechat.batch_router import BatchCreate, create_batch
+    from app.customers.wechat.batch.batch_router import BatchCreate, create_batch
     from app.domain.base import Base
     from app.domain.foundation import IdempotencyRecord, AuditLog
     from app.domain.options import OptionSet
@@ -507,7 +507,7 @@ def test_batch_summary_reads_segment_times_in_one_query_and_orders_by_message_ti
     seeded_client, seeded_db, headers, monkeypatch,
 ):
     from sqlalchemy import event
-    import app.customers.wechat.batch_router as batch
+    import app.customers.wechat.batch.batch_router as batch
     from app.domain.wechat import WechatConversation
 
     conversation = WechatConversation(owner_id=1, account='wx-segments', source_id='chat', name='测试', kind='GROUP')
@@ -640,7 +640,7 @@ def test_unfinished_batch_list_pages_past_recent_completed_tasks(seeded_client, 
 def test_automatic_batch_accepts_1000_synthetic_conversations_without_model_calls(seeded_client, seeded_db, headers, monkeypatch):
     import time
     from sqlalchemy import func, insert
-    import app.customers.wechat.batch_router as batch_router
+    import app.customers.wechat.batch.batch_router as batch_router
     from app.domain.wechat import WechatConversation, WechatMessage
     from app.domain.wechat_ai import WechatBatchAnalysis
     conversations = [{'owner_id': 1, 'account': 'synthetic-scale', 'source_id': f'chat-{i}',
@@ -669,7 +669,7 @@ def test_automatic_batch_accepts_1000_synthetic_conversations_without_model_call
 
 
 def test_batch_process_compact_returns_one_updated_item_and_legacy_still_works(seeded_client, headers, monkeypatch):
-    import app.customers.wechat.batch_router as ai
+    import app.customers.wechat.batch.batch_router as ai
     monkeypatch.setattr(ai, '_settings', lambda _db: ('secret', 'test'))
     monkeypatch.setattr(ai, 'analyze_messages', lambda _key, _model, rows, **_kwargs: {'summary': '片段', 'evidence_ids': [rows[0]['id']]})
     monkeypatch.setattr(ai, 'synthesize_analyses', lambda _key, _model, parts, **_kwargs: {'summary': '整体', 'evidence_ids': parts[0]['evidence_ids']})
@@ -728,7 +728,7 @@ def test_manual_confirmation_remains_visible_after_new_analysis(seeded_client, s
 
 
 def test_manual_batch_detects_changed_recognition_in_earlier_segment(seeded_client, seeded_db, headers, monkeypatch):
-    import app.customers.wechat.batch_router as ai
+    import app.customers.wechat.batch.batch_router as ai
     from app.domain.wechat_ai import WechatVoice, WechatAnalysis
 
     calls = []

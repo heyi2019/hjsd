@@ -17,7 +17,7 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.finance.transfers import transfer_create
 from app.finance.transfers import transfer_repair
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.balances import pool_balance
+from app.finance.overview.balances import pool_balance
 
 
 def _pools(seeded_db):

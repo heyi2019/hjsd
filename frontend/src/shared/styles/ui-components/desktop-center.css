@@ -1,4 +1,4 @@
-.page-content--desktop, .settings-overlay { --desk-list-heading-gap: var(--space-1-half); }
+.page-content--desktop, .settings-overlay { --desk-list-heading-gap: var(--space-2); }
 
 /* 只在桌面业务面板内提供台账与图表样式。 */
 .desktop-center, .desktop-ledger {
@@ -62,9 +62,8 @@
   border-radius: var(--space-1);
   background: var(--color-primary);
 }
-.desktop-center .ant-card-head { min-height: 58px; border-bottom: none; }
+.desktop-center .ant-card-head { border-bottom: none; }
 .desktop-center .ant-card-head-title { white-space: normal; }
-.desktop-center .ant-card-head + .ant-card-body { padding-top: 8px; }
 /* 桌面列表的标题行由内容撑高，保留右侧操作按钮的完整高度。 */
 .page-content--desktop .ant-card.ui-list-card--summary {
   --card-heading-min-height: 0;

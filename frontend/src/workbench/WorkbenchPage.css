@@ -76,8 +76,6 @@
 }
 .workbench-page:not(.h5-workbench) .workbench-summary { gap: 18px; grid-template-columns: minmax(0, 1fr); }
 .workbench-page:not(.h5-workbench) .ant-card .ant-card-head { border: none; }
-.workbench-page:not(.h5-workbench) .workbench-overview > .ant-card-head { min-height: 56px; }
-.workbench-page:not(.h5-workbench) .workbench-overview > .ant-card-body { padding-top: 4px; }
 .workbench-page:not(.h5-workbench) .ui-stat-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20%), 1fr));

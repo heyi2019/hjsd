@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import type { FinanceOverview } from "@/shared/api/types/finance";
-import { HelpHint, MoneyText, StatRow } from "@/shared/ui";
+import { MoneyText, StatRow } from "@/shared/ui";
 import { h5FinanceTotalsClass } from "../shared/H5FinanceReport";
 import { H5FundsPie } from "./H5FundsPie";
 import "./H5FundsOverview.css";
@@ -18,12 +19,12 @@ export function H5FundsCapital(props: { overview: FinanceOverview; items: { labe
   </section>;
 }
 
-export function H5FundsPeriod({ overview, items }: { overview: FinanceOverview; items: { label: string; amount: string }[] }) {
+export function H5FundsPeriod({ overview, items, help }: { overview: FinanceOverview; help: ReactNode; items: { label: string; amount: string }[] }) {
   const { period, open_count, open_difference } = overview;
   return <section aria-label="本期资金变化" className="h5-funds-period">
     <div className="h5-finance-heading">
       <h2>本期资金变化</h2>
-      <HelpHint label="本期资金变化">统计至 {period.as_of}，本期流入和流出均不含内部划转。</HelpHint>
+      {help}
       <span>{period.start} 至 {period.end}</span>
     </div>
     <StatRow className={h5FinanceTotalsClass(...items.map(item => item.amount))}

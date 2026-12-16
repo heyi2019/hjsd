@@ -47,9 +47,7 @@
   padding: var(--space-3) var(--space-5) var(--space-5);
 }
 .user-center { display: grid; max-width: 40rem; gap: var(--space-3); }
-.user-center__card { width: 100%; margin: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-soft); }
-.user-center__card .ant-card-head { min-height: var(--sz-48) !important; padding-inline: var(--space-4) !important; }
-.user-center__card .ant-card-body { padding: var(--space-4) !important; }
+.user-center__card { --card-heading-min-height: var(--sz-48); width: 100%; margin: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-soft); }
 .user-center__card .ui-error-banner {
   margin-block-end: var(--space-3);
   padding: var(--space-2) var(--space-3);

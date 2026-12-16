@@ -190,7 +190,7 @@ for (const center of CENTERS) {
       // 通过完整样式链检查紧凑卡片，防止全局 Card 内边距覆盖页面间距。
       if (["库存中心", "客户档案", "总览", "经营概况", "审计记录"].includes(label)) {
         const body = pane.locator(".ui-list-card--summary:visible > .ant-card-body").first();
-        await expect(body).toHaveCSS("padding-top", "6px");
+        await expect(body).toHaveCSS("padding-top", "8px");
         await expect(body.locator("..").locator(":scope > .ant-card-head")).toHaveCSS("min-height", "0px");
       }
       if (center.nav === "经营中心" && ["经营概况", "经营损益"].includes(label)) {

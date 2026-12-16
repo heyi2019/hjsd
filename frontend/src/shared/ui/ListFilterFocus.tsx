@@ -2,7 +2,7 @@ import type { InputRef } from "antd";
 import { createContext, createRef, useContext, useState, type ReactNode } from "react";
 
 function createTargets() {
-  return { search: createRef<InputRef>(), allPeriods: createRef<HTMLButtonElement>() };
+  return { search: createRef<InputRef>(), allPeriods: createRef<HTMLButtonElement>(), filterToggle: createRef<HTMLButtonElement>() };
 }
 
 const ListFilterFocus = createContext<ReturnType<typeof createTargets> | null>(null);

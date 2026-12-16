@@ -164,6 +164,7 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
       } as const;
       await gotoTab(labels[report]);
       const pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
+      if (report === "operating") await ui.click(within(pane).getByRole("button", { name: "筛选" }));
       await setAntdDateRange(pane, ui, "2026-10-01", "2026-10-31");
     };
 
@@ -183,9 +184,11 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     const successSpy = vi.spyOn(appMessage, "success").mockImplementation((() => undefined) as never);
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("经营损益");
-    const pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
-    await setAntdDateRange(pane, ui, "2026-10-01", "2026-10-31");
-    const monthlyPanel = screen.getByText("月度经营损益").closest("[role=tabpanel]") as HTMLElement;
+    const monthlyPanel = screen.getByRole("tabpanel", { name: "经营损益" });
+    const filters = within(monthlyPanel).getByRole("button", { name: "筛选" });
+    await ui.click(filters);
+    await setAntdDateRange(monthlyPanel, ui, "2026-10-01", "2026-10-31");
+    await ui.click(filters);
     await ui.click(within(monthlyPanel).getByRole("button", { name: "导出" }));
     await waitFor(() => expect(vi.mocked(reportsApi.exportCsv)).toHaveBeenCalledWith("monthly-pnl", { from: "2026-10-01", to: "2026-10-31", sort_desc: true }));
     expect(createUrl).toHaveBeenCalled();
@@ -224,8 +227,8 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("经营损益");
     await screen.findAllByText("订单收入"); // MonthlyPnl StatRow + 列标题一定渲染
-    // 父级提升的区间选择器无 label，按激活 Tab 面板内定位（避开导出区的日期输入）
-    const pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
+    const pane = screen.getByRole("tabpanel", { name: "经营损益" });
+    await ui.click(within(pane).getByRole("button", { name: "筛选" }));
     await setAntdDateRange(pane, ui, "2026-01-01", "2026-01-31");
     // 区间变化 → monthlyPnl 重新请求（deps 含 params.from）
     await waitFor(() =>
@@ -258,7 +261,8 @@ describe("ReportsPage：其余报表 Tab 渲染与导出成功分支", () => {
 
     await gotoTab("经营损益");
     await screen.findByText("2026-11");
-    let pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
+    const pane = screen.getByRole("tabpanel", { name: "经营损益" });
+    await ui.click(within(pane).getByRole("button", { name: "筛选" }));
     await setAntdDateRange(pane, ui, "2026-10-01", "2026-10-31");
     await waitFor(() => expect(vi.mocked(reportsApi.monthlyPnl)).toHaveBeenLastCalledWith({ from: "2026-10-01", to: "2026-10-31" }));
     await waitFor(() => expect(screen.queryByText("2026-11")).not.toBeInTheDocument());

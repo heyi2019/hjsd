@@ -48,7 +48,6 @@
     padding-block-end: var(--space-4);
     border-bottom: 1px solid var(--desk-line);
   }
-  .commission-ranking-filters,
   .commission-ranking-heading,
   .commission-ranking-legend {
     display: flex;

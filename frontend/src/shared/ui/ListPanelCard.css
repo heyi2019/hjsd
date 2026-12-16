@@ -25,3 +25,13 @@
     margin-bottom: var(--space-1);
   }
 }
+
+.ui-desktop-filter-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+.ui-desktop-filter-fields > .ui-toolbar-period { max-width: 100%; }

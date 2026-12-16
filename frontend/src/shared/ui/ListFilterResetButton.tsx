@@ -19,7 +19,10 @@ export function ListFilterResetButton({ label, desktopLabel, onReset, focusTarge
   const targets = useListFilterFocus();
   const reset = () => {
     onReset();
-    if (!mobile) (focusTarget?.current ?? targets?.search.current ?? targets?.allPeriods.current)?.focus();
+    if (!mobile) {
+      const target = focusTarget?.current ?? (focusTarget && targets?.filterToggle.current);
+      (target ?? targets?.search.current ?? targets?.allPeriods.current)?.focus();
+    }
   };
 
   if (compact) return <button type="button" className="ui-period-shortcut" disabled={disabled} onClick={reset}>{label}</button>;

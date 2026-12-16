@@ -543,7 +543,7 @@ test("真实接口按业务类型和合作意向筛选，待确认与未分析�
   await expect(pending).not.toContainText("有新消息待分析");
   await expect(pending).not.toContainText("低意向");
 
-  await page.getByRole("button", { name: "更多筛选" }).click();
+  await page.getByRole("button", { name: "筛选", exact: true }).click();
   await page.getByRole("combobox", { name: "业务类型" }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("买号", { exact: true }).click();
   await page.getByRole("combobox", { name: "合作意向" }).click();
@@ -592,7 +592,7 @@ test("聊天关键词和最近沟通日期组合筛选并用于批量选择", as
   await expect(row("沟通筛选关键词不同")).toHaveCount(0);
   await expect(row("沟通筛选无消息")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "更多筛选" }).click();
+  await page.getByRole("button", { name: "筛选", exact: true }).click();
   const from = page.getByPlaceholder("沟通开始日期");
   const to = page.getByPlaceholder("沟通结束日期");
   await from.fill("2025-01-08");
@@ -675,7 +675,7 @@ test("获客规则可保存并用于筛选，停用和改名不改写历史分�
     business_types: ["BULK_E2E"], business_type_labels: { BULK_E2E: "团购合作" }, intention: "HIGH", demand: null, follow_up: null,
   } }]);
   await page.goto("/#/workbench/acquisition");
-  await page.getByRole("button", { name: "更多筛选" }).click();
+  await page.getByRole("button", { name: "筛选", exact: true }).click();
   await page.getByRole("combobox", { name: "业务类型" }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("团购合作", { exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "规则联测交易群" });
@@ -690,7 +690,7 @@ test("获客规则可保存并用于筛选，停用和改名不改写历史分�
   expect(stopped.status(), await stopped.text()).toBe(200);
   expect((await stopped.json()).business_types).toContainEqual({ code: "BULK_E2E", label: "团购合作新名", enabled: false, keywords: ["团购", "批量"] });
   await page.goto("/#/workbench/acquisition");
-  await page.getByRole("button", { name: "更多筛选" }).click();
+  await page.getByRole("button", { name: "筛选", exact: true }).click();
   await page.getByRole("combobox", { name: "业务类型" }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("团购合作新名（已停用）", { exact: true }).click();
   await expect(row).toContainText("团购合作");

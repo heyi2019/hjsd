@@ -3,7 +3,7 @@ import { GroupedToolbar } from "@/shared/ui/DesktopToolbar";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { SearchField } from "@/shared/ui/SearchInput";
-import { ListFilterToggle } from "@/shared/ui/ListPanelCard";
+import { ListFilterToggle } from "@/shared/ui/ListFilterToggle";
 import { SearchOutlined, WechatOutlined } from "@ant-design/icons";
 import { BUSINESS_LABELS, INTENTION_LABELS, wechatConversationColumns } from "./WechatConversationColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
@@ -262,9 +262,8 @@ export function WechatPanel({ active = true, initialCustomerId }: Props) {
       </>}
       tools={<>
         <Select aria-label="合作意向" allowClear placeholder="全部意向" value={intention} options={Object.entries(INTENTION_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setIntention(value as WechatIntention | undefined); }} />
-        {can("wechat.read") && <ListFilterToggle expanded={showMoreFilters} panelId={filterPanelId} onToggle={() => setShowMoreFilters(value => !value)}>
-          {showMoreFilters ? "收起筛选" : "更多筛选"}{moreFilterCount ? `（${moreFilterCount}）` : ""}
-        </ListFilterToggle>}
+        {can("wechat.read") && <ListFilterToggle expanded={showMoreFilters} panelId={filterPanelId}
+          activeFilterCount={moreFilterCount} onToggle={() => setShowMoreFilters(value => !value)} />}
         <HelpHint label="筛选">关键词包含已完成的语音转写和图片识别文本。AI 判断仅供参考；群聊分析反映会话内容，不能直接认定每位关联客户的意向。跟进筛选默认按会话整体；选择关联客户后按该客户的跟进状态筛选。</HelpHint>
       </>}
     />

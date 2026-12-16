@@ -332,10 +332,12 @@ describe("ReportsPage：经营中心报表", () => {
     const showAll = vi.fn();
     vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [] });
     renderLight(<DailyPnl range={{ params: currentReportPeriod(), picker: null, showAll }}
-      teamId={2} teamFilter={null} onClearTeam={clearTeam} onSelectDay={vi.fn()} />, { user: "admin" });
+      teamId={2} teamFilter={<button type="button">团队</button>} teamFocus={{ current: null }}
+      onClearTeam={clearTeam} onSelectDay={vi.fn()} />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "清空团队筛选" }));
     expect(clearTeam).toHaveBeenCalledTimes(1);
     expect(showAll).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "筛选 · 1" })).toHaveFocus();
   });
 
   it("每日经营相同失败只显示一次且一键重试明细和趋势", async () => {
@@ -483,7 +485,11 @@ describe("ReportsPage：经营中心报表", () => {
     expect(await screen.findByRole("button", { name: "本期" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "上期" })).toBeInTheDocument();
     const pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
-    expect(pane.querySelectorAll(".ant-picker-input")).toHaveLength(2);
+    const filters = screen.getByRole("button", { name: "筛选" });
+    expect(filters).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByPlaceholderText("开始日期")).not.toBeInTheDocument();
+    await ui.click(filters);
+    expect(filters).toHaveAttribute("aria-expanded", "true");
     await ui.click(screen.getByRole("button", { name: "本期" }));
     expect(antdRangeValues(pane)).toEqual([currentReportPeriod(dayjs()).from, currentReportPeriod(dayjs()).to]);
   });
@@ -805,13 +811,17 @@ describe("ReportsPage：经营中心报表", () => {
     await ui.click(screen.getByRole("combobox", { name: "趋势指标" }));
     await ui.click(await screen.findByText("出库订单", { selector: ".ant-select-item-option-content" }));
     expect(screen.getByRole("img", { name: "近30日出库订单趋势" })).toBeVisible();
+    const dailyFilters = screen.getByRole("button", { name: "筛选" });
+    await ui.click(dailyFilters);
     expect(screen.getByRole("combobox", { name: "团队筛选" }).closest(".ui-filter-bar")).not.toBeNull();
     await ui.click(screen.getByRole("combobox", { name: "团队筛选" }));
     await ui.click(await screen.findByText("测试团队", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(reportsApi.dailyPnl).toHaveBeenCalledWith({ ...currentReportPeriod(), team_id: 2 }));
     await waitFor(() => expect(reportsApi.dailyPnl).toHaveBeenCalledWith({ from: trendFrom, to: today, team_id: 2 }));
+    expect(dailyFilters).toHaveAccessibleName("筛选 · 1");
     for (const label of ["入库订单", "入库资金占用", "出库订单", "出库利润", "新增客户数", "新增需求数"]) expect(await screen.findByRole("columnheader", { name: label })).toBeVisible();
     await gotoTab("分润排行榜");
+    await ui.click(screen.getByRole("button", { name: "筛选 · 1" }));
     expect(screen.getByRole("combobox", { name: "团队筛选" }).closest(".ui-filter-bar")).not.toBeNull();
     const ranking = await screen.findByRole("region", { name: "分润排行榜" });
     expect(within(ranking).getByRole("button", { name: "分润排行榜说明" })).toBeInTheDocument();
@@ -838,6 +848,7 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.getByRole("tab", { name: "分润排行榜" })).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ from: "2026-11-19", to: "2026-11-19", all_people: true, limit: 1, offset: 0 }));
     const rankingCard = screen.getByRole("region", { name: "分润排行榜" }).closest(".ant-card") as HTMLElement;
+    await ui.click(within(rankingCard).getByRole("button", { name: "筛选" }));
     expect(antdRangeValues(rankingCard)).toEqual(["2026-11-19", "2026-11-19"]);
     await ui.click(screen.getByRole("button", { name: "查看所选期间排行" }));
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), all_people: true, limit: 1, offset: 0 }));
@@ -847,6 +858,7 @@ describe("ReportsPage：经营中心报表", () => {
     const newRankingCard = screen.getByRole("region", { name: "分润排行榜" }).closest(".ant-card") as HTMLElement;
     await ui.click(within(newRankingCard).getByRole("button", { name: "全部" }));
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ all_people: true, limit: 1, offset: 0 }));
+    await ui.click(within(newRankingCard).getByRole("button", { name: "筛选" }));
     expect(antdRangeValues(newRankingCard)).toEqual(["", ""]);
     await setAntdDateRange(newRankingCard, ui, "2026-11-20", "2026-11-21");
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ from: "2026-11-20", to: "2026-11-21", all_people: true, limit: 1, offset: 0 }));
@@ -855,6 +867,7 @@ describe("ReportsPage：经营中心报表", () => {
     const lastRankingCard = screen.getByRole("region", { name: "分润排行榜" }).closest(".ant-card") as HTMLElement;
     await ui.click(within(lastRankingCard).getByRole("button", { name: "本期" }));
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), all_people: true, limit: 1, offset: 0 }));
+    await ui.click(within(lastRankingCard).getByRole("button", { name: "筛选" }));
     expect(antdRangeValues(lastRankingCard)).toEqual([currentReportPeriod().from, currentReportPeriod().to]);
     await gotoTab("每日明细");
     await ui.click(screen.getByRole("button", { name: "2026-11-19" }));
@@ -865,6 +878,7 @@ describe("ReportsPage：经营中心报表", () => {
     await gotoTab("分润排行榜");
     await waitFor(() => expect(reportsApi.commission).toHaveBeenLastCalledWith({ ...currentReportPeriod(), all_people: true, limit: 1, offset: 0 }));
     const finalRankingCard = screen.getByRole("region", { name: "分润排行榜" }).closest(".ant-card") as HTMLElement;
+    await ui.click(within(finalRankingCard).getByRole("button", { name: "筛选" }));
     expect(antdRangeValues(finalRankingCard)).toEqual([currentReportPeriod().from, currentReportPeriod().to]);
     expect(within(finalRankingCard).queryByRole("button", { name: "查看所选期间排行" })).not.toBeInTheDocument();
   });
@@ -874,7 +888,7 @@ describe("ReportsPage：经营中心报表", () => {
     renderLight(<ReportsPage onNavigate={onNavigate} />, { user: "admin" });
     await gotoTab("经营总览");
     expect(await screen.findByText("经营利润")).toBeInTheDocument();
-    expect(document.querySelectorAll(".ant-tabs-tabpane-active .ant-picker-input")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "筛选" })).toBeVisible();
     expect(screen.queryAllByRole("button", { name: /^查看(订单利润|经营损益|分润对账)$/ })).toHaveLength(0);
     await gotoTab("订单利润");
     expect(screen.getByRole("tab", { name: "订单利润" })).toHaveAttribute("aria-selected", "true");

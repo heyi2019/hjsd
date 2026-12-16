@@ -2917,21 +2917,20 @@ test.describe("UI visual baseline", () => {
       await content.fill("回收");
       for (const viewport of [{ width: 320, height: 667 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
-        const toggle = page.getByRole("button", { name: /更多筛选/ });
+        const toggle = page.getByRole("button", { name: "筛选", exact: true });
         await expect(toggle).toHaveAttribute("aria-expanded", "false");
         for (const control of [submit, toggle]) await expect(control).toHaveCSS("height", "36px");
         await toggle.tap();
-        const collapse = page.getByRole("button", { name: /收起筛选/ });
-        await expect(collapse).toHaveAttribute("aria-expanded", "true");
-        const panel = page.locator(`[id="${await collapse.getAttribute("aria-controls")}"]`);
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        const panel = page.locator(`[id="${await toggle.getAttribute("aria-controls")}"]`);
         await expect(panel).toBeVisible();
-        for (const control of [name, content, submit, collapse, panel]) {
+        for (const control of [name, content, submit, toggle, panel]) {
           await expect.poll(() => control.evaluate(el => {
             const rect = el.getBoundingClientRect();
             return rect.left >= 0 && rect.right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1;
           })).toBe(true);
         }
-        await collapse.tap();
+        await toggle.tap();
         await expect(panel).toBeHidden();
         await expect(name).toHaveValue("客户");
         await expect(content).toHaveValue("回收");
@@ -2959,7 +2958,10 @@ test.describe("UI visual baseline", () => {
         const query = page.locator(".ui-h5-list-query:visible");
         const search = query.getByRole("searchbox", { name: "搜索库存账号" });
         await search.fill("HS0001");
-        await expect(query.getByRole("button", { name: /^筛选/ })).toBeInViewport({ ratio: 0.99 });
+        const filters = query.getByRole("button", { name: /^筛选/ });
+        await expect(filters).toBeInViewport({ ratio: 0.99 });
+        await expect(filters).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(filters.locator(".anticon-filter")).toBeVisible();
         await expect.poll(() => query.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await query.locator(".ant-input-clear-icon").tap();
         await expect(search).toHaveValue("");

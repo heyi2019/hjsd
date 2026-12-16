@@ -185,7 +185,19 @@ for (const center of CENTERS) {
         name: new RegExp(`^${label.split("").join("\\s*")}$`),
       });
       await expect(pane).toBeVisible();
+      if (center.nav === "经营中心" && ["经营概况", "经营损益"].includes(label)) {
+        const filters = pane.getByRole("button", { name: "筛选", exact: true });
+        await expect(filters).toHaveAttribute("aria-expanded", "false");
+        await expect(pane.getByRole("button", { name: "本期", exact: true })).toBeVisible();
+        await filters.click();
+        await expect(pane.getByPlaceholder("开始日期")).toBeVisible();
+        await filters.click();
+        await expect(pane.getByPlaceholder("开始日期")).toBeHidden();
+      }
       if (center.nav === "经营中心" && label === "每日经营") {
+        const filters = pane.getByRole("button", { name: "筛选", exact: true });
+        await expect(filters).toHaveAttribute("aria-expanded", "false");
+        await filters.click();
         await expect(pane.getByRole("combobox", { name: "团队筛选" })).toBeVisible();
         await expect(pane.getByRole("img", { name: "近30日出库利润趋势" })).toBeVisible();
         const detailsHelp = pane.getByRole("button", { name: "每日经营明细说明" });
@@ -204,6 +216,7 @@ for (const center of CENTERS) {
         if (dailyViewport) await page.setViewportSize(dailyViewport);
         await pane.getByRole("img", { name: "近30日出库利润趋势" }).hover();
         await expect(pane.locator(".desktop-trend__tooltip")).toContainText(/\d{4}-\d{2}-\d{2}：-?\d+\.\d{2} 元/);
+        await filters.click();
         await expect(pane.locator(".ui-filter-bar").getByRole("combobox", { name: "团队筛选" })).toBeVisible();
         for (const column of ["入库订单", "入库资金占用", "出库订单", "出库利润"]) {
           await expect(pane.getByRole("columnheader", { name: column })).toBeVisible();
@@ -212,12 +225,14 @@ for (const center of CENTERS) {
         const originalEnd = await pane.locator(".ant-tabs-tabpane-active .ant-picker-input input").nth(1).inputValue();
         await pane.getByRole("button", { name: dailyDate }).click();
         const dateInputs = pane.locator(".ant-tabs-tabpane-active .ant-picker-input input");
+        await filters.click();
         await expect(dateInputs.nth(0)).toHaveValue(dailyDate);
         await expect(dateInputs.nth(1)).toHaveValue(dailyDate);
         await pane.getByRole("tab", { name: "每日明细" }).click();
         await pane.getByRole("button", { name: "上期" }).click();
         await pane.getByRole("button", { name: "本期" }).click();
         await pane.getByRole("tab", { name: "分润排行榜" }).click();
+        await filters.click();
         await expect(dateInputs.nth(0)).toHaveValue(originalStart);
         await expect(dateInputs.nth(1)).toHaveValue(originalEnd);
         await expect(pane.getByRole("combobox", { name: "团队筛选" })).toBeVisible();

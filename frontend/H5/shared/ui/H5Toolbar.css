@@ -28,7 +28,7 @@
 
 :root[data-h5-period] {
   & :is(.ant-card-extra, .ui-h5-list-query, .payroll-toolbar) .ant-btn:not(.ant-btn-link),
-  & :is(.ui-filter-toggle, .ui-search-submit).ant-btn,
+  & .ui-search-submit.ant-btn,
   & .ui-filter-bar .ui-export-button {
     min-height: var(--ui-control-height);
   }
@@ -127,7 +127,7 @@
     & .ant-input-clear-icon-hidden { display: none; }
   }
   & .ui-search-field.ant-input-affix-wrapper { border-radius: var(--radius-control); }
-  & :is(.ui-filter-toggle, .ui-search-submit).ant-btn {
+  & .ui-search-submit.ant-btn {
     gap: var(--space-1);
     padding-inline: var(--space-2);
     border-radius: var(--radius-control);
@@ -136,10 +136,6 @@
       background: var(--h5-accent-soft);
       border-color: var(--h5-line);
       box-shadow: none;
-    }
-    &[aria-expanded="true"] {
-      border-color: var(--color-primary);
-      font-weight: 600;
     }
   }
   & .ui-h5-list-query + .ui-filter-bar {
@@ -177,7 +173,7 @@
 }
 
 :root[data-h5-period][data-dark-surface="black"] {
-  & :is(.ui-filter-toggle, .ui-search-submit).ant-btn:not(:disabled, .ant-btn-disabled),
+  & .ui-search-submit.ant-btn:not(:disabled, .ant-btn-disabled),
   & .ui-filter-search .ant-input-search-button:not(:disabled, .ant-btn-disabled) {
     --accent-grad: var(--tech-control-fill);
     --on-accent: var(--tech-cyan);
@@ -185,8 +181,7 @@
     color: var(--tech-cyan);
     border-color: var(--tech-line);
   }
-  & .ui-filter-toggle.ant-btn[aria-expanded="true"]:not(:disabled, .ant-btn-disabled),
-  & :is(.ui-filter-toggle, .ui-search-submit, .ui-filter-search .ant-input-search-button).ant-btn:not(:disabled, .ant-btn-disabled):hover {
+  & :is(.ui-search-submit, .ui-filter-search .ant-input-search-button).ant-btn:not(:disabled, .ant-btn-disabled):hover {
     --accent-grad: var(--tech-control-hover);
     border-color: var(--tech-edge);
     box-shadow: 0 0 var(--space-2) var(--tech-glow);

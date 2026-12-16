@@ -10,8 +10,7 @@ import { useSession } from "../../shared/state/session";
 import { ErrorBanner, HelpHint, MoneyText, PermissionButton } from "../../shared/ui";
 import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
 import type { FilterFocusTarget } from "@/shared/ui/ListFilterResetButton";
-import { DesktopToolbar } from "../../shared/ui/DesktopToolbar";
-import { ListPanelCard } from "../../shared/ui/ListPanelCard";
+import { ListFilterBar, ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 import { validCommission } from "./reportValidation";
 import { ReportEmpty, type ReportRange, useReport } from "./shared";
@@ -32,6 +31,7 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
   const from = day ?? range.params.from;
   const to = day ?? range.params.to;
   const [personId, setPersonId] = useState(0);
+  const [desktopFiltersExpanded, setDesktopFiltersExpanded] = useState(false);
   const { data, loading, error, reload } = useReport<CommissionReport>(
     () => reportsApi.commission({ ...(from ? { from } : {}), ...(to ? { to } : {}), ...(teamId != null ? { team_id: teamId } : {}), all_people: true, limit: 1, offset: 0 }), [from, to, teamId],
     validCommission,
@@ -93,12 +93,15 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
     {data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
       ? <p className="muted">待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}
   </section>;
+  const filterCount = Number(teamId != null) + Number(personId !== 0);
   return mobile ? <ListPanelCard className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction}
-    filters={<>{teamFilter}{personFilter}</>} activeFilterCount={Number(teamId != null) + Number(personId !== 0)}>
+    filters={<>{teamFilter}{personFilter}</>} activeFilterCount={filterCount}>
     {content}
   </ListPanelCard> : <ListFilterFocusScope>
     <Card className="commission-ranking-panel glass">
-      <DesktopToolbar criteria={<>{range.picker}<div className="commission-ranking-filters">{teamFilter}{personFilter}</div></>} />
+      <ListFilterBar mobile={false} periodControl={range.picker} filters={<>{teamFilter}{personFilter}</>}
+        activeFilterCount={filterCount} collapseDesktopFilters expanded={desktopFiltersExpanded}
+        onToggle={() => setDesktopFiltersExpanded(value => !value)} />
       {content}
     </Card>
   </ListFilterFocusScope>;
@@ -109,7 +112,7 @@ export function CommissionRanking(props: RankingProps) {
   const { role, ownerScope } = useSession();
   const canViewAll = role === "admin" || ownerScope === "ALL";
   if (canViewAll) return <Ranking {...props} />;
-  return <ListPanelCard desktopLayout="report" className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction} filters={teamFilter} activeFilterCount={Number(teamId != null)}>
+  return <ListPanelCard desktopLayout="report" className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters>
     <p className="muted">全员分润排行榜仅对有全员数据权限的用户开放。</p>
   </ListPanelCard>;
 }

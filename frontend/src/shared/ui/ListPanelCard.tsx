@@ -1,7 +1,7 @@
 import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
 import { DesktopToolbar } from "./DesktopToolbar";
-import { FilterOutlined } from "@ant-design/icons";
-import { Button, Card, Space } from "antd";
+import { ListFilterToggle } from "./ListFilterToggle";
+import { Card, Space } from "antd";
 import { cloneElement, useId, useState, type ReactElement, type ReactNode } from "react";
 import type { BusinessPeriodPickerProps } from "./BusinessPeriodPicker";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -18,34 +18,29 @@ type ToolbarProps = {
   filterClassName?: string;
   filterLayout?: "space" | "flex";
   exportAction?: ReactNode;
+  collapseDesktopFilters?: boolean;
 };
 
-export function ListFilterToggle({ expanded, panelId, onToggle, children }: {
-  expanded: boolean;
-  panelId: string;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return <Button className="ui-filter-toggle" icon={<FilterOutlined aria-hidden />}
-    aria-expanded={expanded} aria-controls={expanded ? panelId : undefined} onClick={onToggle}>
-    {children}
-  </Button>;
-}
-
-export function ListFilterBar({ primaryControl, periodControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, mobile, expanded, onToggle }: ToolbarProps & {
+export function ListFilterBar({ primaryControl, periodControl, filters, shortcuts, sortAction, activeFilterCount = 0, filterClassName = "", filterLayout = "space", exportAction, collapseDesktopFilters, mobile, expanded, onToggle }: ToolbarProps & {
   mobile: boolean;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const filterId = useId();
   if (!filters && !primaryControl && !periodControl && !exportAction && !sortAction && !shortcuts) return null;
-  if (!mobile) return <DesktopToolbar id={filterId} className={filterClassName}
+  if (!mobile && (!collapseDesktopFilters || !(periodControl || filters))) return <DesktopToolbar id={filterId} className={filterClassName}
     criteria={<>{periodControl}{primaryControl}{filters}</>} shortcuts={shortcuts}
     tools={<>{sortAction}{exportAction}</>} />;
-  const collapsible = Boolean(periodControl || filters || shortcuts || sortAction || exportAction);
-  const className = `ui-filter-bar ui-filter-bar--spaced ${filterClassName}`;
   const presets = periodControl && cloneElement(periodControl, { part: "presets" });
   const range = periodControl && cloneElement(periodControl, { part: "range" });
+  const toggle = <ListFilterToggle expanded={expanded} panelId={filterId} onToggle={onToggle} activeFilterCount={activeFilterCount} />;
+  if (!mobile) return <DesktopToolbar className={filterClassName}
+    criteria={<>{presets}{primaryControl}{toggle}
+      {expanded && <div id={filterId} className="ui-desktop-filter-fields">{range}{filters}</div>}
+    </>} shortcuts={shortcuts} tools={<>{sortAction}{exportAction}</>} />;
+
+  const collapsible = Boolean(periodControl || filters || shortcuts || sortAction || exportAction);
+  const className = `ui-filter-bar ui-filter-bar--spaced ${filterClassName}`;
   const controls = <>{!collapsible && primaryControl}{range}{shortcuts}{filters}{sortAction}{exportAction}</>;
   const bar = filterLayout === "flex"
     ? <div id={filterId} className={className}>{controls}</div>
@@ -55,9 +50,7 @@ export function ListFilterBar({ primaryControl, periodControl, filters, shortcut
   return <>
     <div className="ui-h5-list-query">
       {presets && primaryControl ? <Space wrap size="small">{presets}{primaryControl}</Space> : presets ?? primaryControl}
-      <ListFilterToggle expanded={expanded} panelId={filterId} onToggle={onToggle}>
-        {activeFilterCount ? `筛选 · ${activeFilterCount}` : "筛选"}
-      </ListFilterToggle>
+      {toggle}
     </div>
     {expanded && bar}
   </>;

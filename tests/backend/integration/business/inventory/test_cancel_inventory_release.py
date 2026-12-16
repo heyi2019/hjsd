@@ -381,7 +381,7 @@ def test_cancel_sale_with_partial_refund_returns_inventory(seeded_client, seeded
         assert filtered.json()["total"] == expected_total
         assert len(filtered.json()["items"]) == expected_total
         personal_user = CurrentUser.build(id=selected.id, username=selected.username, roles=["OPERATOR"], owner_scope="ALL")
-        personal = list_orders(seeded_db, keyword=order.order_no, user=personal_user, mine=True)
+        personal = list_orders(seeded_db, keyword=order.order_no, user=personal_user, mine=True).orders
         assert len(personal) == expected_total
         assert sum(order_status_counts(seeded_db, user=personal_user, mine=True, trade_date_from=D, trade_date_to=D).values()) == expected_total
 

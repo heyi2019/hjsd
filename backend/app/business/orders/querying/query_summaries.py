@@ -1,6 +1,7 @@
 """订单台账、数据中心和工作台的聚合查询。"""
+from collections import Counter
 from datetime import date
-from app.business.profit_allocation.ledger_status import AllocationStatus
+from app.business.profit_allocation.ledger_status import AllocationStatus, matching_allocation_orders
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -113,20 +114,27 @@ def order_ledger_summary(
         sale_operator_ids=sale_operator_ids,
         business_mode=business_mode,
         game_type=game_type,
-        account_status=account_status, allocation_status=allocation_status,
+        account_status=account_status,
         user=user,
         mine=mine,
         session=session,
-    ).with_only_columns(
-        Order.order_type,
-        Order.status,
-        func.count(Order.id),
-        maintain_column_froms=True,
-    ).group_by(Order.order_type, Order.status)
+    )
+    if allocation_status is not None:
+        # 分润筛选已读取命中订单，直接按类型和状态统计，避免再把全部 ID 传回数据库。
+        matched = matching_allocation_orders(session, stmt, allocation_status)
+        groups = Counter((order.order_type, order.status) for order in matched)
+        counts = ((kind, status, count) for (kind, status), count in groups.items())
+    else:
+        counts = session.execute(stmt.with_only_columns(
+            Order.order_type,
+            Order.status,
+            func.count(Order.id),
+            maintain_column_froms=True,
+        ).group_by(Order.order_type, Order.status))
 
     type_counts: dict[str, int] = {}
     status_counts: dict[str, int] = {}
-    for business_type, status, count in session.execute(stmt).all():
+    for business_type, status, count in counts:
         count = int(count)
         type_counts[str(business_type)] = type_counts.get(str(business_type), 0) + count
         if order_type is None or business_type == order_type:

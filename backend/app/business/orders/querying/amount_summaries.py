@@ -39,12 +39,15 @@ class OrderAmountSummary:
     profit_base: Decimal
 
 
-def order_amount_summaries(db: Session, orders: list[Order]) -> tuple[dict[int, OrderAmountSummary], dict[int, list[OrderEvent]]]:
+def order_amount_summaries(
+    db: Session, orders: list[Order], *, profits: dict[int, Decimal] | None = None,
+) -> tuple[dict[int, OrderAmountSummary], dict[int, list[OrderEvent]]]:
     """按订单批量汇总，返回金额和已记账事件，避免逐单查询。"""
     ids = [order.id for order in orders]
     if not ids:
         return {}, {}
-    profits = order_cashflow_profit_by_order(db, order_ids=ids)
+    if profits is None:
+        profits = order_cashflow_profit_by_order(db, order_ids=ids)
     events_by_order: dict[int, list[OrderEvent]] = {}
     for event in db.scalars(
         select(OrderEvent)

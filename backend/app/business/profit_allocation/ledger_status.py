@@ -1,5 +1,7 @@
 """台账只将当前规则下可确认的分配记录计为已分润。"""
 from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
@@ -10,19 +12,47 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
 from app.shared.orders.profit_allocation import allocation_block_reason
 from app.domain.trade_models.order import Order
-from app.shared.orders.order_amounts import order_cashflow_profit_by_order
+from app.domain.trade_models.profit_rule import ProfitAllocationRule
+from app.shared.orders.order_amounts import ZERO, order_cashflow_profit_by_order
 from app.shared.orders.order_sale import order_sale_dates
 from app.shared.reminder_config import read_reminder_config
 from .rule_distribution import distribution_for_rule
-from .rules import rules_for_orders
+from .rules import list_rules, rules_for_orders
 from .terms import MatchedRule, company_rate_for_order
 
 AllocationStatus = Literal["pending", "allocated"]
 
 
+@dataclass
+class LedgerAllocations:
+    """一次台账读取内复用分润依据。无流水的订单也记录零利润，避免反复查询。"""
+
+    profits: dict[int, Decimal] = field(default_factory=dict)
+    rules: dict[int, MatchedRule] = field(default_factory=dict)
+    confirmed: set[int] = field(default_factory=set)
+    profit_start: date | None = None
+    sale_dates: dict[int, date] | None = None
+    available_rules: list[ProfitAllocationRule] | None = None
+
+    def load_basis(self, db: Session, orders: list[Order]) -> None:
+        missing = [order for order in orders if order.id not in self.profits]
+        if not missing:
+            return
+        ids = [order.id for order in missing]
+        profits = order_cashflow_profit_by_order(db, order_ids=ids)
+        self.profits.update((oid, profits.get(oid, ZERO)) for oid in ids)
+        if self.available_rules is None:
+            self.available_rules = list_rules(db)
+        dates = None if self.sale_dates is None else {
+            oid: self.sale_dates[oid] for oid in ids if oid in self.sale_dates
+        }
+        self.rules.update(rules_for_orders(
+            db, missing, profits=self.profits, sale_dates=dates, available_rules=self.available_rules,
+        ))
+
+
 def confirmed_allocation_ids(
-    db: Session, orders: list[Order], *, profits: dict[int, Decimal] | None = None,
-    rules: dict[int, MatchedRule] | None = None,
+    db: Session, orders: list[Order], *, basis: LedgerAllocations | None = None,
 ) -> set[int]:
     if not orders:
         return set()
@@ -33,22 +63,24 @@ def confirmed_allocation_ids(
         by_order[row.order_id].append(row)
     if not by_order:
         return set()
-    if profits is None:
-        profits = order_cashflow_profit_by_order(db, order_ids=by_order)
-    if rules is None:
-        rules = rules_for_orders(db, [order for order in orders if order.id in by_order], profits=profits)
+    if basis is None:
+        basis = LedgerAllocations()
+    basis.load_basis(db, [order for order in orders if order.id in by_order])
     confirmed = set()
     for order_id, rows in by_order.items():
-        profit = profits.get(order_id, Decimal(0))
-        rate = company_rate_for_order(profit, rule=rules.get(order_id), allocations=rows)
+        profit = basis.profits[order_id]
+        rule = basis.rules.get(order_id)
+        rate = company_rate_for_order(profit, rule=rule, allocations=rows)
         if rate is not None:
-            _, _, _, needs_adjustment = distribution_for_rule(rows, profit, rate, rules.get(order_id))
+            _, _, _, needs_adjustment = distribution_for_rule(rows, profit, rate, rule)
             if not needs_adjustment:
                 confirmed.add(order_id)
     return confirmed
 
 
-def matching_allocation_orders(session: Session, stmt: Select, status: AllocationStatus) -> list[Order]:
+def matching_allocation_orders(
+    session: Session, stmt: Select, status: AllocationStatus, *, basis: LedgerAllocations | None = None,
+) -> list[Order]:
     latest_contract_status = (
         select(Installment.status).where(Installment.order_id == Order.id)
         .order_by(Installment.id.desc()).limit(1).correlate(Order).scalar_subquery()
@@ -70,9 +102,14 @@ def matching_allocation_orders(session: Session, stmt: Select, status: Allocatio
     )
     eligible = [order for order, contract in session.execute(candidates)
                 if allocation_block_reason(order.status, contract) is None]
-    confirmed = confirmed_allocation_ids(session, eligible)
-    cutoff = read_reminder_config(session)["profit_start_date"] if status == "pending" else None
-    if cutoff:
-        sale_dates = order_sale_dates(session, (order.id for order in eligible))
-        eligible = [order for order in eligible if order.id not in sale_dates or sale_dates[order.id] >= cutoff]
-    return [order for order in eligible if (order.id in confirmed) == (status == "allocated")]
+    if basis is None:
+        basis = LedgerAllocations()
+    if status == "pending":
+        basis.profit_start = read_reminder_config(session)["profit_start_date"]
+        if basis.profit_start:
+            basis.sale_dates = order_sale_dates(session, (order.id for order in eligible))
+    basis.confirmed = confirmed_allocation_ids(session, eligible, basis=basis)
+    if basis.profit_start and basis.sale_dates:
+        eligible = [order for order in eligible
+                    if order.id not in basis.sale_dates or basis.sale_dates[order.id] >= basis.profit_start]
+    return [order for order in eligible if (order.id in basis.confirmed) == (status == "allocated")]

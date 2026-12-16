@@ -51,8 +51,9 @@ def export_orders_csv(
     mine=true 时与「我的订单」视图一致，只导出我负责/我执行的订单。"""
     if column_template is not None and mode != "visible":
         raise Validation("完整回流文件不能使用自定义导出列")
-    orders = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
-    rows = order_list_payload(db, orders)
+    page = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
+    orders = page.orders
+    rows = order_list_payload(db, orders, allocations=page.allocations)
     if mode == "full":
         value_labels = {**list_labels.get_value_labels(db, "LEDGER"), **_detail_value_labels(db)}
         names = user_name_map(db)
@@ -95,8 +96,9 @@ def export_orders_xlsx(
     完整回流包含主订单、详情、操作、资金和返点五张表；日常查看另含补充明细。
     明细以订单号关联，详情表使用分组表头。
     """
-    orders = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
-    rows = order_list_payload(db, orders)
+    page = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
+    orders = page.orders
+    rows = order_list_payload(db, orders, allocations=page.allocations)
     content, workbook_meta = build_order_workbook(db, orders, rows, _user, mode)
     record_audit(
         db,

@@ -25,8 +25,7 @@ from app.shared.orders.order_extra_values import merged_order_extra_values
 from app.business.orders.router_outputs.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
 from app.business.orders.querying.amount_summaries import order_amount_summaries
 from app.business.profit_allocation.candidates import operation_operator_ids
-from app.business.profit_allocation.ledger_status import confirmed_allocation_ids
-from app.business.profit_allocation.rules import rules_for_orders
+from app.business.profit_allocation.ledger_status import LedgerAllocations, confirmed_allocation_ids
 from app.shared.orders.profit_allocation import allocation_block_reason
 from app.business.orders.router_outputs._shared import _operator_names
 from app.business.orders.querying.outbound_time import outbound_time_expression
@@ -34,20 +33,28 @@ from app.business.shared.order_detail.timestamps import sale_timestamp
 from app.settings.field_definitions.classification import classification_for_order_type
 
 
-def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | None = None) -> list[dict]:
+def order_list_payload(
+    db: Session, orders: list[Order], *, accounts: list[Account] | None = None,
+    allocations: LedgerAllocations | None = None,
+) -> list[dict]:
     """组装工作台摘要，避免列表页为每一行再请求详情。"""
+    if not orders:
+        return []
     order_ids = [item.id for item in orders]
     outbound_times = dict(db.execute(select(Order.id, outbound_time_expression())
-        .outerjoin(Account, Account.id == Order.account_id).where(Order.id.in_(order_ids))).all()) if order_ids else {}
-    amount_summaries, events_by_order = order_amount_summaries(db, orders)
-    profits = {key: summary.profit_base for key, summary in amount_summaries.items()}
-    profit_rules = rules_for_orders(db, orders, profits=profits)
+        .outerjoin(Account, Account.id == Order.account_id).where(Order.id.in_(order_ids))).all())
+    # 已筛选时只补本页无分配记录订单的金额和规则，不重复判定分润状态。
+    basis = allocations if allocations is not None else LedgerAllocations()
+    basis.load_basis(db, orders)
+    if allocations is None:
+        basis.confirmed = confirmed_allocation_ids(db, orders, basis=basis)
+        basis.profit_start = read_reminder_config(db)["profit_start_date"]
+    amount_summaries, events_by_order = order_amount_summaries(db, orders, profits=basis.profits)
+    profit_rules = basis.rules
     consignment_ids = [item.id for item in orders if item.order_type == "DG"]
     recognition_dates = dict(db.execute(
         select(Order.id, recognized_profit_date_expression()).where(Order.id.in_(consignment_ids))
     ).all()) if consignment_ids else {}
-    confirmed = confirmed_allocation_ids(db, orders, rules=profit_rules, profits=profits)
-    profit_start = read_reminder_config(db)["profit_start_date"]
     account_ids = [item.account_id for item in orders if item.account_id is not None]
     accounts_by_id = (
         {item.id: item for item in accounts}
@@ -158,6 +165,12 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
         block_reason = allocation_block_reason(order.status, installment.status if installment else None)
         latest = events[0] if events else None
         sale_event = latest_sale_event(order.order_type, events)
+        allocation_status = None
+        if block_reason is None:
+            if order.id in basis.confirmed:
+                allocation_status = "allocated"
+            elif not basis.profit_start or not sale_event or sale_event.occurred_on >= basis.profit_start:
+                allocation_status = "pending"
         party = parties.get(order.id)
         sale_at = (
             sale_timestamp(sale_event)
@@ -245,7 +258,7 @@ def order_list_payload(db: Session, orders: list, *, accounts: list[Account] | N
             "installment_display_status": installment_display_status(
                 installment.status, is_overdue=installment.is_overdue,
             ) if installment else None,
-            "allocation_status": None if block_reason else "allocated" if order.id in confirmed else None if profit_start and sale_event and sale_event.occurred_on < profit_start else "pending",
+            "allocation_status": allocation_status,
             "profit_allocation_allowed": block_reason is None,
             "profit_allocation_block_reason": block_reason,
         })

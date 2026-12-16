@@ -370,7 +370,7 @@ def test_list_orders_filters_by_owner(seeded_db):
     )
     seeded_db.commit()
 
-    rows = list_orders(seeded_db, owner_id=1)
+    rows = list_orders(seeded_db, owner_id=1).orders
 
     ids = {row.id for row in rows}
     assert mine.id in ids
@@ -404,7 +404,7 @@ def test_list_orders_filters_by_pool(seeded_db):
         occurred_on=TODAY, actor="pytest", pool_id=profit.id,
     )
 
-    rows = list_orders(seeded_db, pool_id=invest.id)
+    rows = list_orders(seeded_db, pool_id=invest.id).orders
 
     ids = {row.id for row in rows}
     assert hit.id in ids

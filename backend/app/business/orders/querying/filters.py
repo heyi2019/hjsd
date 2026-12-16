@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import date
-from app.business.profit_allocation.ledger_status import AllocationStatus, matching_allocation_orders
 from decimal import Decimal
 
 from sqlalchemy import Numeric, case, cast, exists, func, or_, select
@@ -62,7 +61,6 @@ def order_list_statement(
     sale_operator_ids: list[int] | None = None,
     business_mode: str | None = None, game_type: str | None = None,
     account_status: str | None = None,
-    allocation_status: AllocationStatus | None = None,
     user: CurrentUser | None, mine: bool, session: Session,
 ):
     stmt = select(Order).outerjoin(Account, Account.id == Order.account_id)
@@ -148,9 +146,6 @@ def order_list_statement(
                 *([_order_price_matches(amount)] if amount is not None else []),
             )
         )
-    stmt = scope_orders(stmt, session, user=user, mine=mine,
-                        trade_date_from=trade_date_from, trade_date_to=trade_date_to)
-    if allocation_status is None:
-        return stmt
-    matched = matching_allocation_orders(session, stmt, allocation_status)
-    return stmt.where(Order.id.in_([order.id for order in matched]))
+    return scope_orders(
+        stmt, session, user=user, mine=mine, trade_date_from=trade_date_from, trade_date_to=trade_date_to,
+    )

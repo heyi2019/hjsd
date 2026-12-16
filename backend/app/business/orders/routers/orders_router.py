@@ -25,10 +25,7 @@ from app.shared.orders.order_access import get_order as orders_get_order
 from app.business.shared.cancellation.cancellation_model import cancel_order as orders_cancel_order
 from app.business.orders.creation.create_transaction import create_order_transaction
 from app.business.orders.querying.query_summaries import order_ledger_summary
-from app.business.orders.querying.queries import (
-    count_orders,
-    list_orders as orders_list_orders,
-)
+from app.business.orders.querying.queries import list_orders as orders_list_orders
 
 from app.core.actor import actor_name as _actor
 from ..router_outputs._shared import _order_output
@@ -49,11 +46,12 @@ def list_orders(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_orders,
-) -> list[OrderListOut]:
-    orders = orders_list_orders(db, **filters, limit=limit, offset=offset, user=_user)
+) -> PageOut[OrderListOut]:
+    page = orders_list_orders(db, **filters, limit=limit, offset=offset, user=_user)
+    rows = order_list_payload(db, page.orders, allocations=page.allocations)
     return PageOut(
-        items=[OrderListOut.model_validate(item) for item in order_list_payload(db, orders)],
-        total=count_orders(db, **{key: value for key, value in filters.items() if key != "sort_desc"}, user=_user),
+        items=[OrderListOut.model_validate(item) for item in rows],
+        total=page.total,
         limit=limit,
         offset=offset,
     )

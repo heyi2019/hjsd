@@ -49,11 +49,12 @@ def assign_sale_rule(session: Session, order: Order, sale_date: date) -> Matched
 def rules_for_orders(
     session: Session, orders: Iterable[Order], *, sale_dates: dict[int, date] | None = None,
     profits: dict[int, Decimal] | None = None,
+    available_rules: list[ProfitAllocationRule] | None = None,
 ) -> dict[int, MatchedRule]:
     bound = {order.id: order.profit_rule_id for order in orders}
     if not bound:
         return {}
-    rules = list_rules(session)
+    rules = list_rules(session) if available_rules is None else available_rules
     by_id = {rule.id: rule for rule in rules}
     if sale_dates is None:
         sale_dates = order_sale_dates(session, bound)

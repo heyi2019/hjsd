@@ -235,8 +235,9 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     )))
     assert personal_ids == {orders[0].id, orders[2].id, orders[4].id}
     from app.business.orders.querying.queries import list_orders
-    assert {order.id for order in list_orders(seeded_db, user=user, mine=True, **period)} == {orders[0].id}
-    assert result["personal_orders"] == len(list_orders(seeded_db, user=user, mine=True, **period))
+    page = list_orders(seeded_db, user=user, mine=True, **period)
+    assert {order.id for order in page.orders} == {orders[0].id}
+    assert result["personal_orders"] == page.total == 1
     admin = CurrentUser.build(id=2, username="admin", roles=["ADMIN"], owner_scope="ALL")
     assert workbench_order_counts(seeded_db, user=admin, **period) == (5, 3)
     seeded_db.get(User, 1).team_ids = [42]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from integration.business.orders.order_contract_test_data import _order, _scoped_user
+from integration.shared.query_counts import count_selects
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -225,6 +226,56 @@ class TestGetAndListOrders:
             assert ("已分润" if status == "allocated" else "待分润") in exported.text
             for order in (pending, adjusted, confirmed):
                 assert (order.order_no in exported.text) == (order.id in expected)
+
+    @pytest.mark.parametrize("status", ["pending", "allocated"])
+    def test_allocation_page_reuses_filtered_profit_and_count(
+        self, seeded_client, seeded_db, headers, status, monkeypatch,
+    ):
+        from app.shared.orders import order_amounts
+        from app.business.profit_allocation.write import set_allocations
+
+        day = date(2026, 11, 17)
+        orders = [_order(seeded_db, trade_date=day, owner_id=9 if i < 2 else 1) for i in range(4)]
+        for i, order in enumerate(orders):
+            for kind, amount in (("BUY", "100"), ("SELL", "160.01")):
+                post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount),
+                           occurred_on=day, actor="pytest", pool_id=1)
+            if i % 2:
+                set_allocations(seeded_db, order.id, items=[
+                    {"user_id": 1, "role": "OWNER", "allocation_rate": "20"},
+                ], actor="pytest")
+        expected = orders[1::2] if status == "allocated" else orders[::2]
+        scoped = list_orders(seeded_db, user=_scoped_user(), allocation_status=status)
+        assert scoped.total == 1 and scoped.orders == expected[:1]
+
+        # 候选集和当前页的参数可能不同，仍须保证同一订单只汇总一次利润。
+        calculated = []
+        aggregate = order_amounts.cashflow_buckets_by_order
+
+        def track_profit(db, *, order_ids, **kwargs):
+            ids = list(order_ids)
+            calculated.extend(ids)
+            return aggregate(db, order_ids=ids, **kwargs)
+
+        monkeypatch.setattr(order_amounts, "cashflow_buckets_by_order", track_profit)
+        params = {"allocation_status": status, "limit": 1}
+        for offset, order in enumerate(reversed(expected)):
+            calculated.clear()
+            with count_selects(seeded_db) as queries:
+                response = seeded_client.get("/api/orders", headers=headers, params={**params, "offset": offset})
+            assert response.status_code == 200, response.text
+            page = response.json()
+            assert page["total"] == 2
+            row, = page["items"]
+            assert (row["id"], row["allocation_status"], Decimal(row["profit_base"])) == (
+                order.id, status, Decimal("60.01"),
+            )
+            assert queries.total() > 0
+            assert queries.total() == len(queries)
+            assert order.id in calculated
+            assert len(calculated) == len(set(calculated))
+        empty = seeded_client.get("/api/orders", headers=headers, params={**params, "offset": 2}).json()
+        assert empty["total"] == 2 and empty["items"] == []
 
     def test_direct_ledger_row_matches_list_and_checks_owner(self, seeded_client, seeded_db):
         from app.settings.auth.session import get_current_user
@@ -597,15 +648,15 @@ class TestGetAndListOrders:
             occurred_on=D, actor="pytest",
         )
 
-        by_type = list_orders(seeded_db, order_type="HS")
+        by_type = list_orders(seeded_db, order_type="HS").orders
         assert [o.id for o in by_type] == [mine.id]
-        by_status = list_orders(seeded_db, status="ACTIVE")
+        by_status = list_orders(seeded_db, status="ACTIVE").orders
         assert mine.id in [o.id for o in by_status]  # 创建即 ACTIVE，登记不翻转状态
 
-        scoped = list_orders(seeded_db, user=_scoped_user())
+        scoped = list_orders(seeded_db, user=_scoped_user()).orders
         assert [o.id for o in scoped] == [mine.id]
         # 无 user 不过滤：两张单都可见
-        assert len(list_orders(seeded_db)) == 2
+        assert len(list_orders(seeded_db).orders) == 2
 
     def test_list_orders_filters_by_inventory_and_sale_operators(self, seeded_db):
         users = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all())
@@ -618,9 +669,9 @@ class TestGetAndListOrders:
         post_event(seeded_db, sale_miss.id, event_type="BUY", amount="80.00", occurred_on=D, actor="pytest")
         post_event(seeded_db, sale_miss.id, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[1].id])
 
-        assert {order.id for order in list_orders(seeded_db, inventory_operator_ids=[users[0].id])} == {inventory_hit.id}
-        assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[0].id])} == {sale_hit.id}
-        assert inventory_miss.id not in {order.id for order in list_orders(seeded_db, inventory_operator_ids=[users[0].id])}
+        assert {order.id for order in list_orders(seeded_db, inventory_operator_ids=[users[0].id]).orders} == {inventory_hit.id}
+        assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[0].id]).orders} == {sale_hit.id}
+        assert inventory_miss.id not in {order.id for order in list_orders(seeded_db, inventory_operator_ids=[users[0].id]).orders}
 
     def test_list_orders_sale_operator_prefers_sell_responsible_ids(self, seeded_db):
         """台账售卖操作人优先显示分润覆盖字段 sell_responsible_ids，无覆盖值回退售出事件操作人。"""
@@ -635,9 +686,9 @@ class TestGetAndListOrders:
         post_event(seeded_db, plain.id, event_type="SELL", amount="100.00", occurred_on=D, actor="pytest", operator_user_ids=[users[0].id])
 
         # 按售出操作人 users[1] 筛选：覆盖字段优先命中。
-        assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[1].id])} == {overridden.id}
+        assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[1].id]).orders} == {overridden.id}
         # 按售出操作人 users[0] 筛选：无覆盖订单回退事件操作人命中，覆盖订单不再命中。
-        assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[0].id])} == {plain.id}
+        assert {order.id for order in list_orders(seeded_db, sale_operator_ids=[users[0].id]).orders} == {plain.id}
 
     def test_list_orders_mine_uses_inventory_or_sale_operator(self, seeded_db):
         users = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).all())
@@ -665,7 +716,7 @@ class TestGetAndListOrders:
         operator = CurrentUser.build(
             id=users[0].id, username=users[0].username, roles=["ADMIN"], owner_scope="ALL"
         )
-        personal = list_orders(seeded_db, user=operator, mine=True)
+        personal = list_orders(seeded_db, user=operator, mine=True).orders
         personal_ids = {order.id for order in personal}
         assert {inventory_by_me.id, sold_by_me.id, both_by_me.id}.issubset(personal_ids)
         assert foreign.id not in personal_ids
@@ -700,7 +751,7 @@ class TestGetAndListOrders:
             id=me.id, username=me.username, roles=["OPERATOR"], owner_scope="ALL"
         )
         personal_ids = {
-            order.id for order in list_orders(seeded_db, user=operator, mine=True)
+            order.id for order in list_orders(seeded_db, user=operator, mine=True).orders
         }
         assert buy_by_me.id not in personal_ids
         assert assigned_as_operator.id not in personal_ids
@@ -739,7 +790,7 @@ class TestGetAndListOrders:
         hidden_order = _order(seeded_db, owner_id=users[0].id, form_extra={"business_responsible_ids": [other.id]})
         seeded_db.add(OrderCustomerRole(order_id=hidden_order.id, customer_id=hidden_order_customer.id, role="BUYER"))
         seeded_db.flush()
-        assert hidden_order.id not in {order.id for order in list_orders(seeded_db, user=scoped_user, mine=True)}
+        assert hidden_order.id not in {order.id for order in list_orders(seeded_db, user=scoped_user, mine=True).orders}
         assert personal_order_customer_count(seeded_db, user=scoped_user, trade_date_from=D, trade_date_to=D) == 1
         assert [customer.id for customer in list_customers(seeded_db, user=scoped_user, mine_orders=True, trade_date_from=D, trade_date_to=D)] == [visible.id]
 

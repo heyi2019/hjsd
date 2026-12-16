@@ -12,6 +12,7 @@ import { useOptionSetResource } from "../../../shared/lib/optionSets";
 import { ErrorBanner } from "../../../shared/ui";
 import { useSession } from "../../../shared/state/session";
 import { OrderDetailView } from "./OrderDetailView";
+import type { DesktopOrderDetailSummary } from "./DesktopOrderDetail";
 import { ImageOriginalContext } from "./imageOriginalContext";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import {
@@ -94,6 +95,7 @@ export function OrderDetail({
   saving,
   saveError,
   h5EditFooter,
+  desktopSummary,
 }: {
   row: Account;
   detail?: AccountExecutionDetail;
@@ -123,6 +125,7 @@ export function OrderDetail({
   onCancel?: () => void;
   saving?: boolean;
   h5EditFooter?: boolean;
+  desktopSummary?: DesktopOrderDetailSummary;
 }) {
   const { can } = useSession();
   const compact = useH5Viewport() && !editing;
@@ -223,6 +226,7 @@ export function OrderDetail({
       onCancel={onCancel}
       saving={saving}
       h5EditFooter={h5EditFooter}
+      desktopSummary={desktopSummary}
     />
     </ImageOriginalContext.Provider>
   );

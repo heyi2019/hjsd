@@ -9,7 +9,7 @@ import type { InventoryController } from "./useInventoryController";
 import { inventoryRowKey, type InventoryOrderRow } from "./types";
 import { InventoryToolbar } from "./InventoryToolbar";
 import { InventoryMetricArt } from "./InventoryMetricArt";
-import { InventoryDetailIdentifiers } from "./InventoryDetailIdentifiers";
+import { visibleInventoryIdentifiers } from "./InventoryDetailIdentifiers";
 import { DesktopLedger } from "../../shared/DesktopLedger";
 import "./InventoryLedger.css";
 
@@ -96,8 +96,6 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
     emptyText = <FilteredListEmpty subject="库存" shortHint={mobile} clearLabel="清空查询条件" onClear={clearQuery} />;
   }
   const renderDetail = (row: InventoryOrderRow) => (<>
-    {!mobile && inlineEditId !== row.account.id && <InventoryDetailIdentifiers columns={displayColumns}
-      stockNo={row.account.stock_no} orderNo={row.order_no} />}
     {inlineEditId === row.account.id ? <ReferenceDataErrors employeeError={detail.employeeError} poolError={detail.poolError} retryEmployees={detail.retryEmployees} retryPools={detail.retryPools} /> : null}
     <OrderDetail
       row={row.account}
@@ -127,6 +125,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       saving={savingAccount}
       saveError={detail.saveError}
       h5EditFooter={mobile}
+      desktopSummary={mobile ? undefined : { identifiers: visibleInventoryIdentifiers(displayColumns, row.account.stock_no, row.order_no) }}
     />
   </>);
   const toolbar = (

@@ -42,7 +42,7 @@
   box-sizing: border-box;
   border: var(--border-w) solid color-mix(in srgb, var(--color-text-secondary) 42%, var(--color-border));
   border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  background: var(--order-detail-meta-fill, var(--color-surface));
 }
 
 .order-detail__meta > .cashflow-details {
@@ -61,7 +61,7 @@
   vertical-align: top;
 }
 .order-detail__meta-group + .order-detail__meta-group { margin-top: var(--space-3); }
-.order-detail__meta-group-title { padding: var(--space-2) var(--space-3); color: var(--color-text-secondary); background: var(--soft); font: var(--font-caption-2); font-weight: 650; }
+.order-detail__meta-group-title { padding: var(--space-2) var(--space-3); color: var(--color-text-secondary); background: var(--order-detail-group-fill, var(--soft)); font: var(--font-caption-2); font-weight: 650; }
 .order-detail__meta-table {
   width: calc(100% - var(--space-3) * 2);
   max-width: none;
@@ -165,10 +165,12 @@
   border-color: var(--desktop-detail-divider, var(--tech-line));
 
   & .order-detail__meta {
-    background: var(--tech-panel);
+    background: var(--order-detail-meta-fill, var(--tech-panel));
     border-color: var(--desktop-detail-divider, var(--tech-line));
   }
-  & .order-detail__meta-group-title,
+  & .order-detail__meta-group-title {
+    background: var(--order-detail-group-fill, color-mix(in srgb, var(--tech-blue) 11%, var(--tech-panel)));
+  }
   & .ant-descriptions-bordered .ant-descriptions-item-label {
     background: color-mix(in srgb, var(--tech-blue) 11%, var(--tech-panel));
   }
@@ -363,7 +365,7 @@
   }
   .order-detail__meta-group-title {
     color: var(--color-text-primary);
-    background: var(--desk-fill, color-mix(in srgb, var(--color-primary) 7%, var(--color-antd-bg-container)));
+    background: var(--order-detail-group-fill, var(--desk-fill, color-mix(in srgb, var(--color-primary) 7%, var(--color-antd-bg-container))));
     font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
   }
   .ant-descriptions-bordered .ant-descriptions-item-label {

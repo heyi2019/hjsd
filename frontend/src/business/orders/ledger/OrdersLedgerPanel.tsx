@@ -6,6 +6,7 @@ import { OrdersLedgerCard } from "./OrdersLedgerCard";
 import { OrdersLedgerTable } from "./OrdersLedgerTable";
 import { H5OrdersLedger } from "@h5/business/orders/ledger/H5OrdersLedger";
 import { columnKey } from "../../../shared/lib/listColumns";
+import { StatusTag } from "../../../shared/ui/StatusTag";
 import "./OrdersLedgerPanel.css";
 
 type CardProps = ComponentProps<typeof OrdersLedgerCard>;
@@ -32,9 +33,17 @@ export function OrdersLedgerPanel({ list, editor, columns, priorityColumns, oper
     </label>
     {createAction}
   </div> : createAction;
+  const visibleColumns = new Set(columns.filter(column => !column.hidden).map(columnKey));
   const renderDetail = (order: Order) => <OrdersLedgerExpandedRow order={order} editor={editor} load={list.load}
     operatorUsername={operatorUsername} onNavigate={onNavigate} h5EditFooter={mobile && active}
-    showPartyFallback={!columns.some((column) => columnKey(column) === "customers")} />;
+    showPartyFallback={!columns.some((column) => columnKey(column) === "customers")}
+    desktopSummary={mobile ? undefined : {
+      identifiers: visibleColumns.has("order_no") && order.order_no ? [{ label: "订单号", value: order.order_no }] : [],
+      status: visibleColumns.has("status") && <span className="ledger-status">
+        <StatusTag status={order.status} optionSet="ORDER_STATUS"
+          color={order.status === "COMPLETED" ? "green" : order.status === "ACTIVE" ? "blue" : undefined} />
+      </span>,
+    }} />;
   const renderCard = (children: ReactNode) => (
     <OrdersLedgerCard mobile={mobile} list={list} employees={editor.employees} createAction={headerActions}>{children}</OrdersLedgerCard>
   );

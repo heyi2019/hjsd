@@ -2,6 +2,7 @@ import { Button, Spin } from "antd";
 import type { Order } from "../../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../businessCenter";
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
+import type { DesktopOrderDetailSummary } from "../../shared/order_detail/DesktopOrderDetail";
 import type { OrderPartyLink } from "../../shared/order_detail/OrderDetail.shared";
 import { partyDetailPath } from "@/shared/lib/partyNavigation";
 import { ReferenceDataErrors } from "../../shared/order_detail/editing/ReferenceDataErrors";
@@ -17,7 +18,7 @@ type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
   | "updateEditingAccount" | "updateEventDraft" | "updateOperationDraft" | "updateOrderDraft" | "updatePartyDraft"
 >;
 
-export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername, onNavigate, h5EditFooter, showPartyFallback }: {
+export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername, onNavigate, h5EditFooter, showPartyFallback, desktopSummary }: {
   order: Order;
   editor: LedgerDetailEditor;
   load: () => Promise<void>;
@@ -25,9 +26,10 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   h5EditFooter?: boolean;
   showPartyFallback?: boolean;
+  desktopSummary?: DesktopOrderDetailSummary;
 }) {
   const partyFallback = showPartyFallback ? <OrderPendingPartyLink order={order} onSaved={load} /> : null;
-  if (order.account_id == null) return <>{partyFallback}<UnboundOrderDetail orderId={order.id} ledgerRow={order} /></>;
+  if (order.account_id == null) return <>{partyFallback}<UnboundOrderDetail orderId={order.id} ledgerRow={order} desktopSummary={desktopSummary} /></>;
   const detail = editor.ledgerOrderDetails[order.id];
   if (!detail) return <>{partyFallback}{editor.ledgerOrderDetailLoading[order.id] ? <Spin size="small" /> : (
     <div role="alert">订单详情加载失败，请重新加载 <Button size="small" onClick={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</Button></div>
@@ -64,6 +66,7 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
       saving={editor.savingAccount}
       saveError={editor.saveError}
       h5EditFooter={h5EditFooter}
+      desktopSummary={desktopSummary}
     />
   </>);
 }

@@ -11,15 +11,21 @@ export function inventoryIdentifierValues(stockNo: string | null | undefined, or
   };
 }
 
+export function visibleInventoryIdentifiers(columns: ColumnsType<InventoryOrderRow>, stockNo?: string | null, orderNo?: string | null) {
+  const visible = new Set(columns.filter(column => !column.hidden).map(columnKey));
+  return Object.entries(inventoryIdentifierValues(stockNo, orderNo)).flatMap(([key, { label, value }]) =>
+    visible.has(key) && value && value !== "-"
+      ? [{ key, label, value }]
+      : []);
+}
+
 export function InventoryDetailIdentifiers({ columns, stockNo, orderNo }: {
   columns: ColumnsType<InventoryOrderRow>;
   stockNo?: string | null;
   orderNo?: string | null;
 }) {
-  const visible = new Set(columns.filter(column => !column.hidden).map(columnKey));
-  const items = Object.entries(inventoryIdentifierValues(stockNo, orderNo)).flatMap(([key, { label, value }]) =>
-    visible.has(key) && value && value !== "-"
-      ? [{ key, label, children: <CopyableValue inline label={label} value={value} /> }]
-      : []);
+  const items = visibleInventoryIdentifiers(columns, stockNo, orderNo).map(({ key, label, value }) => ({
+    key, label, children: <CopyableValue inline label={label} value={value} />,
+  }));
   return items.length > 0 ? <Descriptions column={2} size="small" colon={false} items={items} /> : null;
 }

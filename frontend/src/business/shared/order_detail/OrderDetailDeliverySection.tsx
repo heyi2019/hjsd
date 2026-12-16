@@ -6,6 +6,7 @@ import type { EmployeeOption } from "../../../shared/api/types/org";
 import { currentDevUser } from "../../../shared/api/client";
 import type { OrderDraft } from "./editing/editor-types";
 import { DeliverySubSection } from "./OrderDetailDeliveryFields";
+import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { OrderDetailSection, OrderSectionHeading, type OrderEventDraft, type OrderDetailMeta } from "./OrderDetail.shared";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
@@ -100,9 +101,9 @@ export function OrderDetailDeliverySection({
         />
         {mobile ? <H5DetailFields fields={creationOrder?.note
           ? [{ key: "note", label: "订单备注", value: creationOrder.note, wide: true }] : []} /> : creationOrder ? (
-          <Descriptions className="order-detail__meta-table" size="small" bordered column={1}>
+          <OrderDetailDescriptions columns={1}>
             <Descriptions.Item label="订单备注">{creationOrder.note || "-"}</Descriptions.Item>
-          </Descriptions>
+          </OrderDetailDescriptions>
         ) : null}
       </div>
     </OrderDetailSection>

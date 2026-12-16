@@ -1,0 +1,68 @@
+.ui-desktop-detail-fields {
+  container: desktop-detail-fields / inline-size;
+  min-width: 0;
+}
+
+.ui-desktop-detail-fields__grid {
+  --detail-field-columns: 1;
+  --detail-field-line: var(--desktop-detail-divider, var(--desk-line, var(--color-border)));
+  display: grid;
+  grid-template-columns: repeat(var(--detail-field-columns), minmax(0, 1fr));
+  margin: 0;
+}
+
+.ui-desktop-detail-fields__item {
+  display: grid;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  align-items: center;
+  min-width: 0;
+  min-height: calc(var(--space-4) + var(--space-5));
+  padding: var(--space-1) var(--space-half) var(--space-1) 0;
+  column-gap: var(--space-1-half);
+  box-sizing: border-box;
+  border-block-end: var(--border-w) solid var(--detail-field-line);
+  overflow-wrap: anywhere;
+}
+
+.ui-desktop-detail-fields__item[data-span="2"] {
+  grid-column: span min(2, var(--detail-field-columns));
+}
+
+.ui-desktop-detail-fields__item[data-span="full"] { grid-column: 1 / -1; }
+.ui-desktop-detail-fields__item > dt {
+  color: var(--color-text-secondary);
+  font: var(--font-body-s);
+}
+
+.ui-desktop-detail-fields__item > dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-primary);
+  font: var(--font-body-s);
+}
+
+.ui-desktop-detail-fields__item .ui-copyable-value--inline {
+  gap: var(--space-half);
+  color: inherit;
+}
+.ui-desktop-detail-fields__item .ui-desktop-detail-empty { color: var(--color-text-tertiary); }
+
+@container desktop-detail-fields (width >= 360px) {
+  .ui-desktop-detail-fields__grid { --detail-field-columns: 2; }
+}
+
+@container desktop-detail-fields (width >= 540px) {
+  .ui-desktop-detail-fields__grid { --detail-field-columns: 3; }
+}
+
+@container desktop-detail-fields (width >= 710px) {
+  .ui-desktop-detail-fields__grid { --detail-field-columns: 4; }
+}
+
+@container desktop-detail-fields (width >= 880px) {
+  .ui-desktop-detail-fields__grid { --detail-field-columns: 5; }
+}
+
+@container desktop-detail-fields (width >= 1040px) {
+  .ui-desktop-detail-fields__grid { --detail-field-columns: 6; }
+}

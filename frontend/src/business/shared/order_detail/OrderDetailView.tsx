@@ -1,4 +1,5 @@
 import { OrderProofFiles } from "./OrderProofFiles";
+import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
 import { ConfigProvider, Space } from "antd";
 import { useState } from "react";
 import { H5ActionBar } from "@h5/shared/ui/H5ActionBar";
@@ -57,6 +58,7 @@ type OrderDetailViewProps = {
   onCancel?: () => void;
   saving?: boolean;
   h5EditFooter?: boolean;
+  desktopSummary?: DesktopOrderDetailSummary;
 };
 
 /** 详情容器：只负责「板块怎么摆」，板块内部各自独立成文件（见 OrderDetail*.tsx）。
@@ -90,6 +92,7 @@ export function OrderDetailView({
   onCancel,
   saving,
   h5EditFooter,
+  desktopSummary,
 }: OrderDetailViewProps) {
   const mobile = useH5Viewport();
   const detailClass = mobile ? "order-detail" : "order-detail ui-desktop-detail-sections";
@@ -173,11 +176,18 @@ export function OrderDetailView({
       <OrderDetailExecutionSection rows={executionRows} employees={employees} operatorUsername={operatorUsername} />
     </>
   );
+  const profile = <OrderDetailProfileSection meta={meta} detail={detail} account={account} />;
+  if (!mobile && desktopSummary) return (
+    <DesktopOrderDetail summary={desktopSummary} orderNo={meta.sourceOrderNo}>
+      {profile}
+      {sections}
+    </DesktopOrderDetail>
+  );
   return (
     <div className={mobile ? "order-detail order-detail--read" : detailClass}
       key={mobile ? `${account?.id}:${cashflowOrderId ?? meta.orderId ?? meta.sourceOrderNo}` : undefined}>
       {!mobile && meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
-      <OrderDetailProfileSection meta={meta} detail={detail} account={account} />
+      {profile}
       {mobile ? <div className="h5-detail-group h5-order-sections">{sections}</div> : sections}
     </div>
   );

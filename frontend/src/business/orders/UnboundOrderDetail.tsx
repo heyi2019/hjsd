@@ -1,4 +1,6 @@
 import { OrderProofFiles } from "../shared/order_detail/OrderProofFiles";
+import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "../shared/order_detail/DesktopOrderDetail";
+import { DesktopDetailFields, type DesktopDetailField } from "../../shared/ui/DesktopDetailFields";
 import { Descriptions, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
@@ -14,10 +16,11 @@ import { useGameReferences } from "../../shared/hooks/useGameReferences";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 
 /** 未关联库存的订单仍可查询自身的业务事实。 */
-export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow }: {
+export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow, desktopSummary }: {
   orderId: number;
   initialOrder?: Order;
   ledgerRow?: Order;
+  desktopSummary?: DesktopOrderDetailSummary;
 }) {
   const [order, setOrder] = useState<Order | null>(initialOrder ?? null);
   const [error, setError] = useState<NormalizedError | null>(null);
@@ -54,28 +57,34 @@ export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow }: {
     ...buildFormExtraDisplay(orderValues, definitions).map((item) => ({ ...item, source: "order" })),
     ...buildFormExtraDisplay(accountValues, definitions).map((item) => ({ ...item, source: "account" })),
   ].filter((item) => !fields.config[item.key] || fields.config[item.key].is_custom) : [];
-  return <div className="order-detail">
-      {order.order_no && <OrderProofFiles key={order.order_no} orderNo={order.order_no} />}
-    <Typography.Text type="secondary">该订单未关联库存账号，以下为订单记录。</Typography.Text>
+  const orderFields: DesktopDetailField[] = [
+    { key: "date", label: "业务日期", value: order.trade_date },
+    { key: "account", label: "游戏账号/产品", value: snapshot?.game_account || "-" },
+    { key: "game", label: "游戏/产品类型", value: snapshot?.game_type_label || (snapshot?.game_type ? gameLabel(snapshot.game_type) : "-") },
+    { key: "channel", label: "渠道 / 区服", value: snapshot?.channel_region_label || (snapshot?.channel_region ? channelLabel(snapshot.channel_region) : "-") },
+    { key: "phone", label: "绑定手机号", value: snapshot?.bound_phone || "-" },
+    { key: "secondary", label: "有无二次", value: snapshot?.has_secondary == null ? "-" : snapshot.has_secondary ? "有" : "无" },
+    { key: "description", label: "账号描述", value: snapshot?.account_description || "-", span: "full" },
+    { key: "note", label: "订单备注", value: order.note || "-", span: "full" },
+  ];
+  const extraFields = extras.map((item) => ({
+    key: `${item.source}:${item.key}`, label: item.label, value: formatExtraDisplayValue(item.value, fields.config[item.key]?.options),
+  }));
+  const renderFields = (items: DesktopDetailField[]) => desktopSummary ? <DesktopDetailFields fields={items} /> : (
     <Descriptions size="small" column={2}>
-      <Descriptions.Item label="业务日期">{order.trade_date}</Descriptions.Item>
-      <Descriptions.Item label="游戏账号/产品">{snapshot?.game_account || "-"}</Descriptions.Item>
-      <Descriptions.Item label="游戏/产品类型">{snapshot?.game_type_label || (snapshot?.game_type ? gameLabel(snapshot.game_type) : "-")}</Descriptions.Item>
-      <Descriptions.Item label="渠道 / 区服">{snapshot?.channel_region_label || (snapshot?.channel_region ? channelLabel(snapshot.channel_region) : "-")}</Descriptions.Item>
-      <Descriptions.Item label="绑定手机号">{snapshot?.bound_phone || "-"}</Descriptions.Item>
-      <Descriptions.Item label="有无二次">{snapshot?.has_secondary == null ? "-" : snapshot.has_secondary ? "有" : "无"}</Descriptions.Item>
-      <Descriptions.Item label="账号描述" span={2}>{snapshot?.account_description || "-"}</Descriptions.Item>
-      <Descriptions.Item label="订单备注">{order.note || "-"}</Descriptions.Item>
+      {items.map(({ key, label, value }) => <Descriptions.Item key={key} label={label} span={key === "description" ? 2 : undefined}>
+        {value}
+      </Descriptions.Item>)}
     </Descriptions>
+  );
+  const content = <>
+    <Typography.Text type="secondary">该订单未关联库存账号，以下为订单记录。</Typography.Text>
+    {renderFields(orderFields)}
     {hasExtras && fields.loading ? <div role="status">正在加载字段配置…</div> : null}
     {hasExtras && fields.error ? <ErrorBanner error={{ ...fields.error, message: `字段配置加载失败：${fields.error.message}` }} onRetry={fields.retry} /> : null}
-    {extras.length ? <>
+    {extraFields.length ? <>
       <Typography.Text strong>自定义信息</Typography.Text>
-      <Descriptions size="small" column={2}>
-        {extras.map((item) => <Descriptions.Item key={`${item.source}:${item.key}`} label={item.label}>
-          {formatExtraDisplayValue(item.value, fields.config[item.key]?.options)}
-        </Descriptions.Item>)}
-      </Descriptions>
+      {renderFields(extraFields)}
     </> : null}
     <Typography.Text strong>操作明细</Typography.Text>
     <DataTable<OrderEvent> size="small" rowKey="event_no" rows={order.events ?? []} pageSize={10} total={order.events?.length ?? 0} h5Summary={["event_type", "amount", "occurred_on"]} columns={[
@@ -100,5 +109,11 @@ export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow }: {
       { title: "收到日期", dataIndex: "collected_on" },
       { title: "金额", dataIndex: "amount", align: "right", render: (value: string) => money(value) },
     ]} />
-  </div>;
+  </>;
+  return desktopSummary ? <DesktopOrderDetail summary={desktopSummary} orderNo={order.order_no}>{content}</DesktopOrderDetail> : (
+    <div className="order-detail">
+      {order.order_no && <OrderProofFiles key={order.order_no} orderNo={order.order_no} />}
+      {content}
+    </div>
+  );
 }

@@ -1,6 +1,6 @@
 import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { Descriptions } from "antd";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
@@ -22,6 +22,8 @@ import { H5OrderProfile } from "@h5/business/shared/order_detail/H5OrderProfile"
 import type { H5DetailField } from "@h5/shared/ui/H5Detail/H5DetailFields";
 import { ErrorBanner } from "../../../shared/ui";
 import { indexEmployeeNames, operatorNamesById } from "../../../shared/lib/operatorDisplay";
+import { DesktopDetailFields, type DesktopDetailField } from "@/shared/ui/DesktopDetailFields";
+import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
 
 type AccountProfileField = {
   key: AccountProfileKey;
@@ -47,6 +49,9 @@ function channelRegionValue({ account }: AccountProfileValueSource) {
 }
 
 const COPYABLE_PROFILE_KEYS = new Set<AccountProfileKey>(["gameAccount", "campAccount", "password"]);
+const DESKTOP_PROFILE_FIELDS: AccountProfileKey[] = [
+  "gameType", "gameAccount", "channelRegion", "campAccount", "secondary", "walletRealname", "password",
+];
 
 const BUSINESS_OPERATOR_LABELS: Record<string, string> = {
   HS: "回收操作人",
@@ -108,6 +113,7 @@ export function OrderDetailProfileSection({
   employees?: OrderEmployeeOption[];
 }) {
   const mobile = useH5Viewport();
+  const desktopExpanded = useContext(DesktopOrderDetailContext);
   const creationOrder = useMemo(
     () => detail?.orders.find((order) => order.order_no === meta.sourceOrderNo),
     [detail, meta.sourceOrderNo],
@@ -178,6 +184,45 @@ export function OrderDetailProfileSection({
   }));
   const secondaryGallery = <OrderDetailImageGallery images={images.secondary} field="secondary_images" altPrefix="二次图片" ownerKey={account?.id} editing={editing} onChange={(next) => onProfileChange?.({ secondary_images: next })} />;
   const walletGallery = <OrderDetailImageGallery images={images.walletRealname} field="wallet_realname_images" altPrefix="钱包实名图片" ownerKey={account?.id} editing={editing} onChange={(next) => onProfileChange?.({ wallet_realname_images: next })} />;
+  function desktopProfileLabel({ key, cfgKey, fallback }: AccountProfileField) {
+    const label = fieldLabel(creationConfig, cfgKey, fallback);
+    if (label.replace(/\s/g, "") !== fallback.replace(/\s/g, "")) return label;
+    return key === "gameType" ? "游戏类型" : key === "gameAccount" ? "游戏账号" : label;
+  }
+  if (desktopExpanded) {
+    const visible = new Map(visibleAccountProfileFields.map(field => [field.key, field]));
+    const fields: DesktopDetailField[] = DESKTOP_PROFILE_FIELDS.flatMap(key => {
+      const field = visible.get(key);
+      if (!field) return [];
+      const label = desktopProfileLabel(field);
+      const value = field.value !== "-" && COPYABLE_PROFILE_KEYS.has(key)
+        ? <CopyableValue inline maskable={key === "password"} label={label} value={field.value} /> : field.value;
+      return [{ key, label, value }];
+    });
+    if (operatorLabel) fields.push({ key: "operator", label: operatorLabel, value: businessOperator });
+    fields.push(
+      { key: "secondary_images", label: "二次验证附件", value: images.secondary.length ? secondaryGallery : "-", span: 2 },
+      { key: "wallet_realname_images", label: "钱包实名附件", value: images.walletRealname.length ? walletGallery : "-", span: 2 },
+    );
+    const note = visible.get("note");
+    if (note && note.value !== "-") fields.push({ key: note.key, label: desktopProfileLabel(note), value: note.value, span: "full" });
+    return (
+      <div className="order-detail__section order-detail__section--profile">
+        <OrderSectionHeading title={title} />
+        {status}
+        <div className="order-detail__meta">
+          <div className="order-detail__meta-group">
+            <div className="order-detail__meta-group-title">账号资料</div>
+            <DesktopDetailFields fields={fields} />
+          </div>
+          {extraFields.length > 0 && <div className="order-detail__meta-group">
+            <div className="order-detail__meta-group-title">{sectionLabels["ACCOUNT_PRODUCT"] ?? "账号 / 产品补充信息"}</div>
+            <DesktopDetailFields fields={extraFields.map(({ key, label, display }) => ({ key, label, value: display }))} />
+          </div>}
+        </div>
+      </div>
+    );
+  }
   if (mobile && !editing) {
     const fields: H5DetailField[] = [];
     const note = visibleAccountProfileFields.find((field) => field.key === "note");

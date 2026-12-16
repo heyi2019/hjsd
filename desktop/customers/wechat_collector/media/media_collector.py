@@ -1,8 +1,8 @@
 """装配采集时使用的语音、图片和附件处理。"""
-from desktop.customers.wechat_collector.attachments import image_original, recognized_image
+from desktop.customers.wechat_collector.media.attachments import image_original, recognized_image
 from desktop.customers.wechat_collector.collector import Collector, CollectorError
-from desktop.customers.wechat_collector.image_v2 import decode_image
-from desktop.customers.wechat_collector.voice import voice_decode
+from desktop.customers.wechat_collector.media.image_v2 import decode_image
+from desktop.customers.wechat_collector.media.voice import voice_decode
 
 
 def make_media_collector(client, voice_cache, recognition, ledger, *, runner):

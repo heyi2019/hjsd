@@ -40,7 +40,7 @@ class WindowsLaunchInbox:
         import msvcrt
         from tempfile import NamedTemporaryFile
         from pathlib import Path
-        from desktop.customers.wechat_collector.login_session import server_from_launch
+        from desktop.customers.wechat_collector.auth.login_session import server_from_launch
 
         trace_launch('protocol' if server_from_launch(arguments) else 'invalid' if arguments else 'standalone')
         self.directory.mkdir(parents=True, exist_ok=True)

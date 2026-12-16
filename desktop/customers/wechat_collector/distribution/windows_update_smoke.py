@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from desktop.customers.wechat_collector.update_install import WINDOWS_SWAP
+from desktop.customers.wechat_collector.updates.update_install import WINDOWS_SWAP
 
 
 def verify(installed, broken):

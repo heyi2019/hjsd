@@ -5,7 +5,7 @@ import pytest
 
 
 def controller_class():
-    name = 'desktop.customers.wechat_collector.auto_sync'
+    name = 'desktop.customers.wechat_collector.sync.auto_sync'
     assert importlib.util.find_spec(name) is not None, '尚未实现自动同步控制'
     return importlib.import_module(name).AutoSyncController
 

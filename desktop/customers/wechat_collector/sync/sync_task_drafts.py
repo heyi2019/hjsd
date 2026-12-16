@@ -3,7 +3,7 @@ from contextlib import contextmanager
 import uuid
 
 from desktop.customers.wechat_collector.collector import CollectorError
-from desktop.customers.wechat_collector.drafts import DraftStore
+from desktop.customers.wechat_collector.sync.drafts import DraftStore
 
 MAX_SYNC_ITEMS = 1000
 

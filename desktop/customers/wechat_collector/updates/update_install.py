@@ -9,7 +9,7 @@ import tempfile
 import zipfile
 
 from desktop.customers.wechat_collector.collector import CollectorError
-from desktop.customers.wechat_collector.update_package import download
+from desktop.customers.wechat_collector.updates.update_package import download
 
 MAC_SWAP = """
 cd "$1" || exit 1

@@ -11,7 +11,7 @@ DECODER_BINARY=$(cd "$(dirname "$DECODER_BINARY")" && pwd)/$(basename "$DECODER_
 [ -f "$DECODER_BINARY" ] && [ "$(basename "$DECODER_BINARY")" = decoder ] || { echo '找不到 decoder' >&2; exit 1; }
 [ -f "$WXKIT_BINARY" ] || { echo '找不到 wxkit' >&2; exit 1; }
 [ "$(basename "$WXKIT_BINARY")" = wxkit ] || { echo 'wxkit 文件名必须为 wxkit' >&2; exit 1; }
-"${PYTHON:-python3}" "$SCRIPT_DIR/check_build_dependencies.py"
+"${PYTHON:-python3}" "$SCRIPT_DIR/distribution/check_build_dependencies.py"
 OCR_DIR=$(mktemp -d "${TMPDIR:-/tmp}/wechat-title.XXXXXXXX")
 trap 'rm -rf "$OCR_DIR"' EXIT HUP INT TERM
 swiftc -O -parse-as-library -target "$(uname -m)-apple-macosx14.0" "$SCRIPT_DIR/wechat_title.swift" -o "$OCR_DIR/wechat-title"
@@ -21,7 +21,7 @@ if grep -Eq '_CGRequestScreenCaptureAccess|SCContentSharingPicker' "$OCR_DIR/imp
     exit 1
 fi
 "${PYTHON:-python3}" -m PyInstaller --noconfirm --clean --windowed --argv-emulation --name '宜游轩微信采集助手' --paths "$ROOT_DIR" --add-binary "$OCR_DIR/wechat-title:." --add-binary "$WXKIT_BINARY:." --add-binary "$DECODER_BINARY:." --add-data "$SCRIPT_DIR/SILK_SDK_LICENSE.txt:." --add-data "$SCRIPT_DIR/SILK_DECODER_LICENSE.txt:." --add-data "$SCRIPT_DIR/WXKIT_LICENSE.txt:." --add-data "$SCRIPT_DIR/licenses:licenses" --add-data "$SCRIPT_DIR/员工使用说明.md:." --distpath "$DIST_DIR" --workpath "${TMPDIR:-/tmp}/heijin-wechat-build" --specpath "${TMPDIR:-/tmp}" "$SCRIPT_DIR/app.py"
-PYTHONPATH="$ROOT_DIR${PYTHONPATH:+:$PYTHONPATH}" "${PYTHON:-python3}" -m desktop.customers.wechat_collector.macos_protocol "$DIST_DIR/宜游轩微信采集助手.app/Contents/Info.plist"
+PYTHONPATH="$ROOT_DIR${PYTHONPATH:+:$PYTHONPATH}" "${PYTHON:-python3}" -m desktop.customers.wechat_collector.auth.macos_protocol "$DIST_DIR/宜游轩微信采集助手.app/Contents/Info.plist"
 codesign --force --deep --sign - "$DIST_DIR/宜游轩微信采集助手.app"
 install -m 0644 "$SCRIPT_DIR/员工使用说明.md" "$DIST_DIR/员工使用说明.md"
 # 使用 ditto 保留应用包内的符号链接，方便交付本机测试。

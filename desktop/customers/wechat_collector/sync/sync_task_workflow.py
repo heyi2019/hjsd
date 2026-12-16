@@ -1,8 +1,8 @@
 """在持久化任务范围内同步会话，并在确认上报后继续。"""
 from datetime import datetime, timedelta, timezone
 from desktop.customers.wechat_collector.collector import CollectorError, PartialSyncError
-from desktop.customers.wechat_collector.sync_checkpoint import SyncWindow
-from desktop.customers.wechat_collector.sync_task_reporting import ensure_task, report_item
+from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncWindow
+from desktop.customers.wechat_collector.sync.sync_task_reporting import ensure_task, report_item
 
 _ERRORS = {'ATTACHMENT_INCOMPLETE': '附件未完成，请在附件失败记录中重试', 'READ_FAILED': '微信记录读取失败',
            'UPLOAD_FAILED': '消息上传失败', 'SYNC_FAILED': '同步未完成'}

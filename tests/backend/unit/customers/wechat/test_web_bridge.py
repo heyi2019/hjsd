@@ -12,7 +12,7 @@ def test_web_bridge_checks_origin_and_requires_bound_session():
     import json
     from urllib.error import HTTPError
     from urllib.request import Request, urlopen
-    from desktop.customers.wechat_collector.web_bridge import WebBridge
+    from desktop.customers.wechat_collector.bridge.web_bridge import WebBridge
 
     class Client:
         server = 'https://erp.example.com'
@@ -49,7 +49,7 @@ def test_web_bridge_checks_origin_and_requires_bound_session():
 
 
 def test_bridge_identity_rejects_a_different_erp_account(monkeypatch):
-    from desktop.customers.wechat_collector import web_bridge
+    from desktop.customers.wechat_collector.bridge import web_bridge
     revoked = []
     class Temporary:
         def __init__(self, _server): pass

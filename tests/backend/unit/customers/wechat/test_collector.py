@@ -19,9 +19,9 @@ def test_collect_selected_session_paginates_and_maps_only_that_session(tmp_path,
     assert posted[0]['conversation'] == 'selected' and posted[0]['messages'][0]['server_id'] == '15'
     assert all(a[a.index('--chat') + 1] == 'selected' for a in calls)
 
-    from desktop.customers.wechat_collector.reply_sync import sync_reply
-    from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.reply.reply_sync import sync_reply
+    from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
     drafts = SyncTaskDraftStore(tmp_path / 'tasks.json', 'employee')
     checkpoints = SyncCheckpointStore(tmp_path / 'progress.db', 'employee')
     checkpoints.select('acct', ['other'])
@@ -65,7 +65,7 @@ def test_preview_missing_shard_does_not_upload():
 
 
 def test_contact_directory_includes_unselected_contacts_without_current_session():
-    from desktop.customers.wechat_collector.session_directory import session_directory
+    from desktop.customers.wechat_collector.sync.session_directory import session_directory
     calls = []
     def runner(args):
         calls.append(args)
@@ -77,13 +77,13 @@ def test_contact_directory_includes_unselected_contacts_without_current_session(
     sessions, labels = session_directory('acct', [{'username': 'chat'}], runner, page_size=1)
     assert [s['username'] for s in sessions] == ['chat', 'other'] and sessions[1]['contact_only'] is True
     assert labels == {'chat': ['合作客户'], 'other': ['个人']}
-    from desktop.customers.wechat_collector.title_match import candidates
+    from desktop.customers.wechat_collector.reply.title_match import candidates
     rows = [dict(id=1, kind='PRIVATE', name='F | 客户'), dict(id=2, kind='PRIVATE', name='F｜客户'),
             dict(id=3, kind='GROUP', name='业务群'), dict(id=4, kind='PRIVATE', name='业务群')]
     assert candidates('F|客户', rows) == rows[:2]
     assert candidates('业务群（15）', rows) == [rows[2]]
     assert not candidates('客户', rows)
-    from desktop.customers.wechat_collector.window_dock import _foreground_wechat
+    from desktop.customers.wechat_collector.reply.window_dock import _foreground_wechat
     chat = dict(kCGWindowOwnerName='WeChat', kCGWindowLayer=0, kCGWindowName='业务群',
                 kCGWindowSharingState=1, kCGWindowBounds=dict(X=1, Y=2, Width=480, Height=360))
     main = dict(chat, kCGWindowName='Weixin', kCGWindowBounds=dict(X=0, Y=0, Width=900, Height=700))
@@ -138,7 +138,7 @@ def test_contact_directory_includes_unselected_contacts_without_current_session(
     assert not _foreground_wechat([dict(unnamed, kCGWindowOwnerName='Other')])
     assert not _foreground_wechat([dict(chat, kCGWindowSharingState=0)], {'业务群'})
     assert not _foreground_wechat([dict(chat, kCGWindowName='Photos and Videos')], {'Photos and Videos'})
-    from desktop.customers.wechat_collector.title_match import title_directory
+    from desktop.customers.wechat_collector.reply.title_match import title_directory
     pages = {'0': rows[:2], '2': rows[2:]}
     class Directory:
         def get(self, url):
@@ -153,7 +153,7 @@ def test_contact_directory_includes_unselected_contacts_without_current_session(
 def test_mac_wechat_header_joins_fragments_and_excludes_toolbar(monkeypatch):
     import json
     from unittest.mock import Mock
-    from desktop.customers.wechat_collector import title_reader
+    from desktop.customers.wechat_collector.reply import title_reader
 
     def block(text, x, y=15, width=34):
         return dict(text=text, x=x, y=y, width=width, height=16, confidence=0.92)
@@ -210,7 +210,7 @@ def test_mac_wechat_header_joins_fragments_and_excludes_toolbar(monkeypatch):
 @pytest.mark.parametrize('interruption', [b'hidden', BrokenPipeError(), b'invalid-frame'])
 def test_wechat_title_retries_only_on_visible_main(monkeypatch, interruption):
     from unittest.mock import Mock
-    from desktop.customers.wechat_collector import title_reader
+    from desktop.customers.wechat_collector.reply import title_reader
 
     launch = Mock()
     proc = launch.return_value
@@ -235,7 +235,7 @@ def test_wechat_title_retries_only_on_visible_main(monkeypatch, interruption):
 def _reply_window_for_title_test(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
-    from desktop.customers.wechat_collector import reply_window
+    from desktop.customers.wechat_collector.reply import reply_window
 
     monkeypatch.setattr(reply_window, 'sys', SimpleNamespace(platform='darwin'))
     w = object.__new__(reply_window.ReplyWindow)
@@ -262,7 +262,7 @@ def test_reply_customer_search_without_chat_is_read_only_and_requires_explicit_c
     """无会话也能按姓名或编号查询 ERP 客户，重名不默认选中，改词清空旧选择。"""
     from unittest.mock import Mock
     from urllib.parse import parse_qs, urlsplit
-    from desktop.customers.wechat_collector.reply_customer_search import CustomerSearch
+    from desktop.customers.wechat_collector.reply.reply_customer_search import CustomerSearch
 
     w = _reply_window_for_title_test(monkeypatch)
     w.client = Mock()
@@ -297,8 +297,8 @@ def test_reply_customer_search_without_chat_is_read_only_and_requires_explicit_c
 def test_reply_customer_link_confirms_unchanged_empty_binding_and_rejects_stale_chat(monkeypatch):
     """只允许给未关联会话绑定明确选择的客户，切窗、切账号或已有隐藏关联均不得写入。"""
     from unittest.mock import Mock
-    from desktop.customers.wechat_collector import reply_window
-    from desktop.customers.wechat_collector.window_dock import ChatWindow
+    from desktop.customers.wechat_collector.reply import reply_window
+    from desktop.customers.wechat_collector.reply.window_dock import ChatWindow
 
     w = _reply_window_for_title_test(monkeypatch)
     w.master = Mock()
@@ -341,7 +341,7 @@ def test_reply_customer_link_confirms_unchanged_empty_binding_and_rejects_stale_
 def test_reply_customer_uid_is_from_private_source_and_suggestions_do_not_write(monkeypatch):
     """私信 UID 取自对方标识，重名、本人、群和隐藏客户不能错绑或误建档。"""
     from unittest.mock import Mock
-    from desktop.customers.wechat_collector.title_match import contact_uid, pasted_matches
+    from desktop.customers.wechat_collector.reply.title_match import contact_uid, pasted_matches
 
     w = _reply_window_for_title_test(monkeypatch)
     w.client = Mock()
@@ -352,7 +352,7 @@ def test_reply_customer_uid_is_from_private_source_and_suggestions_do_not_write(
     w.selected = row
     other = dict(row, id=92, source_id='wxid_B567', name='wxid_A123')
     assert contact_uid(row) == 'wxid_A123'
-    from desktop.customers.wechat_collector.title_match import resolve_chat
+    from desktop.customers.wechat_collector.reply.title_match import resolve_chat
     local = dict(username=row['source_id'], display_name='新备注', is_group=False)
     cache = [(row['account'], [local])]
     assert resolve_chat('新备注', [row], cache).rows == [row]
@@ -362,7 +362,7 @@ def test_reply_customer_uid_is_from_private_source_and_suggestions_do_not_write(
     assert resolve_chat('新备注', [row], cache + [('other', [local])]).ambiguous
     group = resolve_chat('新备注', [row], [('acct', [dict(local, is_group=True)])])
     assert group.group and group.uid is None
-    from desktop.customers.wechat_collector.session_directory import contact_index
+    from desktop.customers.wechat_collector.sync.session_directory import contact_index
     def runner(args):
         if args[0] == 'accounts':
             return [{'wxid': 'wxid_self'}, {'wxid': 'wxid_unavailable'}]
@@ -403,7 +403,7 @@ def test_mac_wechat_manual_picker_returns_to_auto_without_switching_customers(mo
     """临时手选可直接退出；过期标题不能重选旧客户，草稿只跟随同一客户。"""
     from types import SimpleNamespace
     from unittest.mock import Mock
-    from desktop.customers.wechat_collector import reply_window
+    from desktop.customers.wechat_collector.reply import reply_window
 
     w = _reply_window_for_title_test(monkeypatch)
     a = dict(id=1, name='甲客户', account='demo', can_manage=True, kind='PRIVATE')
@@ -477,7 +477,8 @@ def test_mac_detached_chat_switch_ignores_stale_ocr_and_ambiguous_titles(monkeyp
     """独立聊天切换不沿用旧窗口结果，同名须确认，未同步仍显示名称。"""
     from types import SimpleNamespace
     from unittest.mock import Mock
-    from desktop.customers.wechat_collector import reply_window, window_dock
+    from desktop.customers.wechat_collector.reply import reply_window
+    from desktop.customers.wechat_collector.reply import window_dock
 
     w = _reply_window_for_title_test(monkeypatch)
     a = dict(id=1, name='甲客户', account='demo', can_manage=True, kind='PRIVATE')
@@ -539,7 +540,7 @@ def test_mac_detached_chat_switch_ignores_stale_ocr_and_ambiguous_titles(monkeyp
 
 
 def test_mac_wechat_message_match_is_exact_local_and_scoped():
-    from desktop.customers.wechat_collector import title_match
+    from desktop.customers.wechat_collector.reply import title_match
 
     rows = [dict(id=i, can_manage=i != 3, last_message_at=i) for i in range(1, 9)]
     line = '周五下午确认新订单的明细'
@@ -578,14 +579,14 @@ def test_mac_wechat_message_match_is_exact_local_and_scoped():
 
 
 def test_contact_labels_reject_malformed_results():
-    from desktop.customers.wechat_collector.session_directory import session_directory
+    from desktop.customers.wechat_collector.sync.session_directory import session_directory
     with pytest.raises(CollectorError, match='标签'):
         session_directory('acct', [{'username': 'chat'}], lambda args: [{'username': 'chat', 'labels': '合作'}])
 
 
 @pytest.mark.parametrize('legacy_cap', [None, 500])
 def test_contact_directory_reads_large_books_completely_with_bounded_calls(legacy_cap):
-    from desktop.customers.wechat_collector.session_directory import session_directory
+    from desktop.customers.wechat_collector.sync.session_directory import session_directory
     records = [{'username': f'wxid_{i}', 'kind': 'person', 'display_name': f'客户{i}', 'labels': ['业务']}
                for i in range(2501)]
     calls = []
@@ -600,7 +601,7 @@ def test_contact_directory_reads_large_books_completely_with_bounded_calls(legac
 
 
 def test_sync_task_draft_survives_restart_and_replays_identical_result(tmp_path):
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
     path = tmp_path / 'sync-drafts.json'
     store = SyncTaskDraftStore(path, 'erp-user')
     items = [{'source_id': 'chat', 'name': '合成客户', 'kind': 'PRIVATE', 'requested_since': '2026-12-01', 'requested_until': '2026-12-11T12:00:00+00:00'}]
@@ -625,8 +626,8 @@ def test_sync_task_draft_survives_restart_and_replays_identical_result(tmp_path)
 
 
 def test_sync_task_reporting_replays_after_response_lost(tmp_path):
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
-    from desktop.customers.wechat_collector.sync_task_reporting import ensure_task, report_item
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_task_reporting import ensure_task, report_item
     store = SyncTaskDraftStore(tmp_path / 'task.json', 'scope')
     items = [{'source_id': 'chat', 'name': '合成客户', 'kind': 'PRIVATE', 'requested_since': '2026-12-01', 'requested_until': '2026-12-11T12:00:00+00:00'}]
     result = {'expected_status': 'PENDING', 'status': 'COMPLETE', 'submitted_count': 2,
@@ -657,7 +658,7 @@ def test_sync_task_reporting_replays_after_response_lost(tmp_path):
 
 
 def test_sync_coverage_does_not_treat_failed_read_as_empty_history():
-    from desktop.customers.wechat_collector.sync_task_workflow import _coverage
+    from desktop.customers.wechat_collector.sync.sync_task_workflow import _coverage
     assert _coverage(None, None, 'FAILED') == '消息时间未知'
     assert _coverage(None, None, 'COMPLETE') == '本次未读取到消息'
 
@@ -665,7 +666,7 @@ def test_sync_coverage_does_not_treat_failed_read_as_empty_history():
 def test_application_preview_reports_each_session_without_sync(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from desktop.customers.wechat_collector import app
-    from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
+    from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
     store = SyncCheckpointStore(tmp_path / 'preview.db', 'scope')
     store.select('account', ['prior'])
     monkeypatch.setattr(app.SyncCheckpointStore, 'for_client', lambda _client: store)
@@ -769,7 +770,7 @@ def test_voice_extraction_keeps_chat_and_message_identity(tmp_path):
     import sqlite3
     import wave
     import io
-    from desktop.customers.wechat_collector.voice import voice_wav
+    from desktop.customers.wechat_collector.media.voice import voice_wav
     def runner(args):
         if args[:2] == ['messages', 'attachments']:
             return {'attachment': {'status': 'stored_in_database', 'database_payload': {'database': 'message/media_0.db'}}}
@@ -797,7 +798,7 @@ def test_voice_upload_uses_erp_message_id():
 
 
 def test_image_export_rejects_ambiguous_and_path_traversal():
-    from desktop.customers.wechat_collector.attachments import image_bytes
+    from desktop.customers.wechat_collector.media.attachments import image_bytes
     for attachment in [
         {'status': 'candidate', 'files': [{'role': 'original', 'relative_path': 'a.dat'}]},
         {'status': 'located', 'files': [{'role': 'original', 'relative_path': '../outside'}]},
@@ -807,14 +808,14 @@ def test_image_export_rejects_ambiguous_and_path_traversal():
 
 
 def test_image_export_explains_missing_resource_record():
-    from desktop.customers.wechat_collector.attachments import image_original
+    from desktop.customers.wechat_collector.media.attachments import image_original
     with pytest.raises(CollectorError, match='资源索引.*未获取'):
         image_original('acct', 'chat', '9', lambda args: {'attachment': {'status': 'missing', 'reason': 'resource_record', 'files': []}})
 
 
 def test_image_resource_database_reuses_local_key_once_and_retries():
     from pathlib import Path
-    from desktop.customers.wechat_collector.attachments import image_original
+    from desktop.customers.wechat_collector.media.attachments import image_original
     calls = []
     def runner(args):
         calls.append(args)
@@ -833,7 +834,7 @@ def test_image_resource_database_reuses_local_key_once_and_retries():
 
 
 def test_image_resource_database_still_unavailable_is_reported():
-    from desktop.customers.wechat_collector.attachments import image_original
+    from desktop.customers.wechat_collector.media.attachments import image_original
     calls = []
     def runner(args):
         calls.append(args)
@@ -848,7 +849,7 @@ def test_image_resource_database_still_unavailable_is_reported():
 
 def test_image_resource_database_retries_changing_snapshot_without_guessing(monkeypatch):
     from pathlib import Path
-    from desktop.customers.wechat_collector import attachments
+    from desktop.customers.wechat_collector.media import attachments
     monkeypatch.setattr(attachments.time, 'sleep', lambda _seconds: None)
     count = 0
     def runner(args):
@@ -867,7 +868,7 @@ def test_image_resource_database_retries_changing_snapshot_without_guessing(monk
 
 
 def test_media_database_failure_is_preserved_for_retry(tmp_path):
-    from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
+    from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
     ledger = AttachmentLedger(tmp_path / 'ledger.sqlite3', 'scope')
     def missing(*_args):
         raise CollectorError('图片资源数据库不可读取', code='resource_database')
@@ -880,7 +881,7 @@ def test_media_database_failure_is_preserved_for_retry(tmp_path):
 
 
 def test_attachment_failure_ledger_survives_restart_and_resolves_on_retry(tmp_path):
-    from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
+    from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
     db = tmp_path / 'ledger.sqlite3'
     ledger = AttachmentLedger(db, 'scope-a')
     message = {'server_id': 7, 'chat_username': 'chat', 'create_time': 1800000000, 'sender_username': 'person', 'msg_type': 'image', 'content': '私人聊天正文'}
@@ -901,8 +902,8 @@ def test_sync_analyzes_imported_text_even_if_image_is_missing(tmp_path, monkeypa
     from contextlib import nullcontext
     from types import SimpleNamespace
     from desktop.customers.wechat_collector import app
-    from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
-    from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
+    from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
+    from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
 
     ledger = AttachmentLedger(tmp_path / 'ledger.sqlite3', 'scope-a')
     messages = [
@@ -954,7 +955,7 @@ def test_sync_analyzes_imported_text_even_if_image_is_missing(tmp_path, monkeypa
 
 def test_auto_analysis_up_to_date_skips_process_and_clears_idempotency_draft(tmp_path):
     from desktop.customers.wechat_collector.analysis import run_batch_analysis
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     store = DraftStore(tmp_path / 'drafts.json', 'scope')
     keys = []
     class Client:
@@ -972,7 +973,7 @@ def test_auto_analysis_up_to_date_skips_process_and_clears_idempotency_draft(tmp
 
 def test_invalid_noop_response_keeps_draft_for_safe_recovery(tmp_path):
     from desktop.customers.wechat_collector.analysis import run_batch_analysis
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     store = DraftStore(tmp_path / 'drafts.json', 'scope')
     class Client:
         def get(self, path): return {'auto_enabled': True}
@@ -984,7 +985,7 @@ def test_invalid_noop_response_keeps_draft_for_safe_recovery(tmp_path):
 
 def test_manual_resume_stale_only_clears_its_draft_without_reprocessing(tmp_path):
     from desktop.customers.wechat_collector.analysis import resume_batch_analysis
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     store = DraftStore(tmp_path / 'drafts.json', 'scope')
     key = store.prepare([1]); store.mark_task([1], key, 17)
     other = store.prepare([2]); store.mark_task([2], other, 18)
@@ -998,7 +999,7 @@ def test_manual_resume_stale_only_clears_its_draft_without_reprocessing(tmp_path
 
 def test_failed_items_keep_draft_if_manual_recovery_interrupts(tmp_path):
     from desktop.customers.wechat_collector.analysis import resume_batch_analysis
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     store = DraftStore(tmp_path / 'drafts.json', 'scope')
     key = store.prepare([1, 2]); store.mark_task([1, 2], key, 17)
     class Client:
@@ -1047,7 +1048,7 @@ def test_auto_analysis_conflict_points_to_recovery_without_exposing_server_body(
     from urllib.error import HTTPError
     from desktop.customers.wechat_collector import transport
     from desktop.customers.wechat_collector.analysis import run_batch_analysis
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     body = b'{"code":"WECHAT_ANALYSIS_IN_PROGRESS","message":"secret-token","details":{"task_id":5}}'
     def fail(*args, **kwargs):
         raise HTTPError('http://127.0.0.1', 409, 'Conflict', {}, io.BytesIO(body))
@@ -1064,7 +1065,7 @@ def test_auto_analysis_conflict_points_to_recovery_without_exposing_server_body(
 
 
 def test_attachment_failure_missing_mapping_cannot_retry_directly(tmp_path):
-    from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
+    from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
     ledger = AttachmentLedger(tmp_path / 'ledger.sqlite3', 'scope')
     msg = {'server_id': 7, 'chat_username': 'chat', 'create_time': 1800000000, 'sender_username': 'p', 'msg_type': 'image', 'content': ''}
     uploaded = []
@@ -1077,8 +1078,8 @@ def test_attachment_failure_missing_mapping_cannot_retry_directly(tmp_path):
 
 
 def test_attachment_failure_records_resource_missing_category(tmp_path):
-    from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
-    from desktop.customers.wechat_collector.attachments import image_original
+    from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
+    from desktop.customers.wechat_collector.media.attachments import image_original
     ledger = AttachmentLedger(tmp_path / 'ledger.sqlite3', 'scope')
     msg = {'server_id': 7, 'chat_username': 'chat', 'create_time': 1800000000, 'sender_username': 'p', 'msg_type': 'image', 'content': ''}
     def handler(account, chat, source, target):
@@ -1105,8 +1106,8 @@ def test_file_and_video_sync_only_message_metadata():
 
 def test_retry_does_not_resolve_when_recognition_settings_unavailable(tmp_path, monkeypatch):
     from desktop.customers.wechat_collector.app import Application
-    from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
-    from desktop.customers.wechat_collector import media_collector
+    from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
+    from desktop.customers.wechat_collector.media import media_collector
     ledger = AttachmentLedger(tmp_path / 'ledger.sqlite3', 'scope')
     ledger.failed('acct', 'chat', '7', 'image', 4, 'handler_failed')
     monkeypatch.setattr(media_collector, 'image_original', lambda *args: ('image.dat', b'encrypted'))
@@ -1120,8 +1121,8 @@ def test_retry_does_not_resolve_when_recognition_settings_unavailable(tmp_path, 
 
 def test_retry_skips_completed_image_recognition(tmp_path, monkeypatch):
     from desktop.customers.wechat_collector.app import Application
-    from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
-    from desktop.customers.wechat_collector import media_collector
+    from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
+    from desktop.customers.wechat_collector.media import media_collector
     ledger = AttachmentLedger(tmp_path / 'ledger.sqlite3', 'scope')
     ledger.failed('acct', 'chat', '7', 'image', 4, 'handler_failed')
     monkeypatch.setattr(media_collector, 'image_original', lambda *args: ('image.png', b'\x89PNG\r\n\x1a\n'))
@@ -1139,7 +1140,7 @@ def test_retry_skips_completed_image_recognition(tmp_path, monkeypatch):
 @pytest.mark.parametrize('enabled', [False, True])
 def test_v2_image_is_decoded_for_erp_and_ai_only_runs_when_enabled(monkeypatch, enabled):
     from desktop.customers.wechat_collector import app
-    from desktop.customers.wechat_collector import media_collector
+    from desktop.customers.wechat_collector.media import media_collector
     calls = []
     monkeypatch.setattr(media_collector, 'image_original', lambda *args: ('image.dat', b'encrypted'))
     monkeypatch.setattr(media_collector, 'decode_image', lambda data, account: calls.append(('decode', account)) or b'\xff\xd8\xffdecoded')
@@ -1158,8 +1159,8 @@ def test_v2_image_is_decoded_for_erp_and_ai_only_runs_when_enabled(monkeypatch, 
 
 def test_retry_rejects_unknown_recognition_status(tmp_path, monkeypatch):
     from desktop.customers.wechat_collector.app import Application
-    from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
-    from desktop.customers.wechat_collector import media_collector
+    from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
+    from desktop.customers.wechat_collector.media import media_collector
     ledger = AttachmentLedger(tmp_path / 'ledger.sqlite3', 'scope')
     ledger.failed('acct', 'chat', '7', 'image', 4, 'handler_failed')
     monkeypatch.setattr(media_collector, 'image_original', lambda *args: ('image.png', b'\x89PNG\r\n\x1a\n'))
@@ -1175,7 +1176,7 @@ def test_retry_rejects_unknown_recognition_status(tmp_path, monkeypatch):
 
 
 def test_image_export_requires_supported_magic():
-    from desktop.customers.wechat_collector.attachments import image_bytes
+    from desktop.customers.wechat_collector.media.attachments import image_bytes
     def runner(args):
         if '--out' not in args:
             return {'attachment': {'status': 'located', 'files': [{'role': 'original', 'relative_path': 'msg/a.dat'}]}}
@@ -1187,7 +1188,7 @@ def test_image_export_requires_supported_magic():
 
 
 def test_candidate_file_requires_explicit_confirmation():
-    from desktop.customers.wechat_collector.attachments import attachment_bytes
+    from desktop.customers.wechat_collector.media.attachments import attachment_bytes
     def runner(args):
         if '--out' not in args:
             return {'attachment': {'status': 'candidate', 'files': [{'role': 'original', 'relative_path': 'msg/file/2026-12/test.txt'}]}}
@@ -1213,7 +1214,7 @@ def test_changed_snapshot_aborts_before_upload():
 
 def test_voice_preserves_original_bytes():
     import sqlite3
-    from desktop.customers.wechat_collector.voice import voice_media
+    from desktop.customers.wechat_collector.media.voice import voice_media
     def runner(args):
         if args[:2] == ['messages', 'attachments']:
             return {'attachment': {'status': 'stored_in_database', 'database_payload': {'database': 'message/media_0.db'}}}
@@ -1228,7 +1229,7 @@ def test_voice_preserves_original_bytes():
 
 def test_original_voice_can_be_saved_without_decoder():
     import sqlite3
-    from desktop.customers.wechat_collector.voice import voice_original
+    from desktop.customers.wechat_collector.media.voice import voice_original
     def runner(args):
         if args[:2] == ['messages', 'attachments']:
             return {'attachment': {'status': 'stored_in_database', 'database_payload': {'database': 'message/media_0.db'}}}
@@ -1238,7 +1239,7 @@ def test_original_voice_can_be_saved_without_decoder():
 
 
 def test_encrypted_original_image_can_be_retained():
-    from desktop.customers.wechat_collector.attachments import image_original
+    from desktop.customers.wechat_collector.media.attachments import image_original
     def runner(args):
         if '--out' not in args:
             return {'attachment': {'status': 'located', 'files': [{'role': 'original', 'relative_path': 'msg/abc.dat'}]}}
@@ -1251,7 +1252,7 @@ def test_encrypted_original_image_can_be_retained():
 
 def test_voice_cache_reuses_snapshot_for_multiple_messages():
     import sqlite3
-    from desktop.customers.wechat_collector.voice import VoiceCache
+    from desktop.customers.wechat_collector.media.voice import VoiceCache
     decrypts=[]
     def runner(args):
         if args[:2] == ['messages', 'attachments']:
@@ -1295,7 +1296,7 @@ def test_batch_analysis_disabled_sends_nothing():
 
 def test_automatic_stale_task_releases_draft_for_next_sync(tmp_path):
     from desktop.customers.wechat_collector.analysis import run_batch_analysis
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     store = DraftStore(tmp_path / 'drafts.json', 'scope')
     class Client:
         def __init__(self): self.creations = []
@@ -1316,7 +1317,7 @@ def test_automatic_stale_task_releases_draft_for_next_sync(tmp_path):
 
 def test_automatic_stale_with_failure_keeps_draft_for_recovery(tmp_path):
     from desktop.customers.wechat_collector.analysis import run_batch_analysis
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     store = DraftStore(tmp_path / 'drafts.json', 'scope')
     class Client:
         def get(self, _path): return {'auto_enabled': True}
@@ -1389,7 +1390,7 @@ def test_mismatched_chat_is_never_uploaded():
 
 def test_analysis_draft_survives_disconnect_and_reuses_key(tmp_path):
     from desktop.customers.wechat_collector.analysis import run_batch_analysis
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     store=DraftStore(tmp_path / 'drafts.json', 'scope')
     class Client:
         def __init__(self): self.keys=[]
@@ -1406,14 +1407,14 @@ def test_analysis_draft_survives_disconnect_and_reuses_key(tmp_path):
 
 
 def test_analysis_changed_conversation_set_uses_new_key(tmp_path):
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     store=DraftStore(tmp_path / 'drafts.json', 'scope')
     assert store.prepare([1,2]) == store.prepare([1,2])
     assert store.prepare([1,3]) != store.prepare([1,2])
 
 
 def test_resumed_completed_task_clears_only_current_account_draft(tmp_path):
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     from desktop.customers.wechat_collector.analysis import resume_batch_analysis
     p = tmp_path / 'drafts.json'
     a, b = DraftStore(p, 'a'), DraftStore(p, 'b')
@@ -1428,7 +1429,7 @@ def test_resumed_completed_task_clears_only_current_account_draft(tmp_path):
 
 @pytest.mark.parametrize('original_reached', [False, True])
 def test_resume_recovers_creation_response_loss_without_leaving_stale_key(tmp_path, original_reached):
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     from desktop.customers.wechat_collector.analysis import resume_batch_analysis, run_batch_analysis
     store=DraftStore(tmp_path / 'drafts.json', 'scope')
     key=store.prepare([1,2])
@@ -1454,7 +1455,7 @@ def test_resume_recovers_creation_response_loss_without_leaving_stale_key(tmp_pa
 def test_restore_unfinished_sync_scope_requires_review_and_restores_all_items(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from desktop.customers.wechat_collector import app
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
 
     store = SyncTaskDraftStore(tmp_path / 'draft.json', 'scope')
     items = [dict(source_id=source, name=source, kind=kind, requested_since='2026-12-01', requested_until='2026-12-08')
@@ -1498,7 +1499,7 @@ def test_restore_unfinished_sync_scope_requires_review_and_restores_all_items(tm
 def test_restore_unfinished_sync_scope_rejects_missing_or_mismatched_session(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from desktop.customers.wechat_collector import app
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
 
     store = SyncTaskDraftStore(tmp_path / 'draft.json', 'scope')
     with store.session() as draft:
@@ -1622,8 +1623,8 @@ def test_bulk_select_above_task_limit_preserves_existing_selection():
 
 @pytest.mark.parametrize('mismatch', [False, True])
 def test_sync_task_reporting_checks_compact_ack_before_clearing_draft(tmp_path, mismatch):
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
-    from desktop.customers.wechat_collector.sync_task_reporting import report_item
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_task_reporting import report_item
     store = SyncTaskDraftStore(tmp_path / 'task.json', 'scope')
     items = [{'source_id': 'chat', 'name': '合成客户', 'kind': 'PRIVATE', 'requested_since': '2026-12-01', 'requested_until': '2026-12-11T12:00:00+00:00'}]
     result = {'expected_status': 'PENDING', 'status': 'COMPLETE', 'submitted_count': 2,
@@ -1807,7 +1808,7 @@ def test_windows_silk_build_rejects_non_windows_host(tmp_path):
 
 def test_windows_package_rejects_wrong_or_invalid_binary_architecture(tmp_path):
     import struct
-    from desktop.customers.wechat_collector.check_windows_binaries import is_x64_executable
+    from desktop.customers.wechat_collector.distribution.check_windows_binaries import is_x64_executable
 
     binary = tmp_path / 'component.exe'
     def pe(machine=0x8664, magic=0x20b, characteristics=0x0002):
@@ -1828,7 +1829,7 @@ def test_windows_package_rejects_wrong_or_invalid_binary_architecture(tmp_path):
 
 
 def test_media_collector_does_not_upload_raw_attachments(monkeypatch):
-    from desktop.customers.wechat_collector import media_collector
+    from desktop.customers.wechat_collector.media import media_collector
     calls = []
     monkeypatch.setattr(media_collector, 'image_original', lambda *args: ('image.dat', b'original'))
     monkeypatch.setattr(media_collector, 'decode_image', lambda *args: b'\xff\xd8\xffdecoded')
@@ -1843,7 +1844,7 @@ def test_media_collector_does_not_upload_raw_attachments(monkeypatch):
 
 
 def test_reply_activity_only_recommends_new_authorized_synced_conversations():
-    from desktop.customers.wechat_collector.reply_activity import activity_label, recent_activity
+    from desktop.customers.wechat_collector.reply.reply_activity import activity_label, recent_activity
     row = dict(id=1, owner_id=3, account='a', source_id='wxid_1', name='同名', kind='PRIVATE',
                can_manage=True, last_message_at=100)
     other = dict(row, id=2, account='b', last_message_at=101)
@@ -1855,7 +1856,7 @@ def test_reply_activity_only_recommends_new_authorized_synced_conversations():
     assert '待关联' in activity_label(other, dict(items=[], linked=False))
     assert '已关联' in activity_label(other, dict(items=[], linked=True))
     assert 'CUS01' in activity_label(row, dict(items=[dict(customer_no='CUS01', name='客户')]))
-    from desktop.customers.wechat_collector.reply_activity import recent_label, preview_key
+    from desktop.customers.wechat_collector.reply.reply_activity import recent_label, preview_key
     linked = dict(row, customer_ids=[17])
     assert preview_key(linked) != preview_key(dict(other, customer_ids=[17]))
     assert preview_key(linked) != preview_key(dict(linked, customer_ids=[18]))

@@ -8,18 +8,18 @@ from threading import Thread
 import tkinter as tk
 
 
-from desktop.customers.wechat_collector.auto_sync import AutoSyncController
+from desktop.customers.wechat_collector.sync.auto_sync import AutoSyncController
 from desktop.customers.wechat_collector.collector import CollectorError
-from desktop.customers.wechat_collector.reply_activity import identity, recent_activity
-from desktop.customers.wechat_collector.reply_layout import build_layout
-from desktop.customers.wechat_collector.reply_sync import sync_reply
-from desktop.customers.wechat_collector.session_directory import contact_index
+from desktop.customers.wechat_collector.reply.reply_activity import identity, recent_activity
+from desktop.customers.wechat_collector.reply.reply_layout import build_layout
+from desktop.customers.wechat_collector.reply.reply_sync import sync_reply
+from desktop.customers.wechat_collector.sync.session_directory import contact_index
 from desktop.customers.wechat_collector.transport import run_wxkit
-from desktop.customers.wechat_collector.title_match import (
+from desktop.customers.wechat_collector.reply.title_match import (
     contact_uid, pasted_matches, resolve_chat, title_directory, title_key,
 )
-from desktop.customers.wechat_collector.title_reader import TitleReader
-from desktop.customers.wechat_collector.window_dock import current_chat_window, dock_geometry, wechat_bounds
+from desktop.customers.wechat_collector.reply.title_reader import TitleReader
+from desktop.customers.wechat_collector.reply.window_dock import current_chat_window, dock_geometry, wechat_bounds
 
 
 def generate_reply(client, conversation_id, latest, current):

@@ -3,10 +3,10 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 
 from desktop.customers.wechat_collector.collector import Collector, CollectorError
-from desktop.customers.wechat_collector.session_directory import is_business_session
-from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
-from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
-from desktop.customers.wechat_collector.sync_task_workflow import sync_selected
+from desktop.customers.wechat_collector.sync.session_directory import is_business_session
+from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
+from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
+from desktop.customers.wechat_collector.sync.sync_task_workflow import sync_selected
 from desktop.customers.wechat_collector.transport import run_wxkit
 
 

@@ -7,8 +7,8 @@ import sys
 from threading import Lock
 from time import monotonic
 
-from desktop.customers.wechat_collector.title_match import header_title
-from desktop.customers.wechat_collector.window_dock import screen_capture_allowed, main_window_visible
+from desktop.customers.wechat_collector.reply.title_match import header_title
+from desktop.customers.wechat_collector.reply.window_dock import screen_capture_allowed, main_window_visible
 
 
 _STOP = {
@@ -27,7 +27,7 @@ _RETRY = {
 
 class TitleReader:
     def __init__(self, *, binary=None):
-        self._binary = binary or Path(getattr(sys, '_MEIPASS', Path(__file__).parent)) / 'wechat-title'
+        self._binary = binary or Path(getattr(sys, '_MEIPASS', Path(__file__).parents[1])) / 'wechat-title'
         self._lock = Lock()
         self._process = None
         self._stopped = None

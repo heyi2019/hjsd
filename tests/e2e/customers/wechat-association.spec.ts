@@ -37,17 +37,17 @@ from sqlalchemy.engine import make_url
 from scripts.ephemeral_test_db import MARKER, ROOT, validate_owned_database
 sys.path.insert(0, str(ROOT))
 from desktop.customers.wechat_collector import app
-from desktop.customers.wechat_collector import media_collector
+from desktop.customers.wechat_collector.media import media_collector
 original_bridge = app.WebBridge
 app.WebBridge = lambda identity, dispatch: original_bridge(identity, dispatch, port=int(os.environ['VITE_E2E_WECHAT_PORT']))
-from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
+from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
 from desktop.customers.wechat_collector.collector import CollectorError
-from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
-from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
-from desktop.customers.wechat_collector.sync_task_workflow import sync_selected
+from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
+from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
+from desktop.customers.wechat_collector.sync.sync_task_workflow import sync_selected
 from desktop.customers.wechat_collector.transport import ErpClient
-from desktop.customers.wechat_collector.secure_store import SecureVault
-from desktop.customers.wechat_collector.login_session import remember_login
+from desktop.customers.wechat_collector.auth.secure_store import SecureVault
+from desktop.customers.wechat_collector.auth.login_session import remember_login
 url = make_url(os.environ['E2E_DATABASE_URL'])
 if os.environ.get('HEIJIN_EPHEMERAL_E2E') != '1' or url.host not in {'127.0.0.1', 'localhost', '::1'} or not validate_owned_database(url.database or '', 'e2e'):
     raise RuntimeError('拒绝连接非隔离测试环境')
@@ -160,9 +160,9 @@ from sqlalchemy.engine import make_url
 from scripts.ephemeral_test_db import MARKER, ROOT, validate_owned_database
 sys.path.insert(0, str(ROOT))
 from desktop.customers.wechat_collector.collector import Collector
-from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
-from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
-from desktop.customers.wechat_collector.sync_task_workflow import sync_selected
+from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
+from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
+from desktop.customers.wechat_collector.sync.sync_task_workflow import sync_selected
 from desktop.customers.wechat_collector.transport import ErpClient
 url = make_url(os.environ['E2E_DATABASE_URL'])
 if os.environ.get('HEIJIN_EPHEMERAL_E2E') != '1' or not validate_owned_database(url.database or '', 'e2e'):
@@ -725,7 +725,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from scripts.ephemeral_test_db import MARKER, ROOT, validate_owned_database
 sys.path.insert(0, str(ROOT))
-from desktop.customers.wechat_collector.browser_login import login_via_browser
+from desktop.customers.wechat_collector.auth.browser_login import login_via_browser
 from desktop.customers.wechat_collector.transport import ErpClient
 url = make_url(os.environ['E2E_DATABASE_URL'])
 if os.environ.get('HEIJIN_EPHEMERAL_E2E') != '1' or not validate_owned_database(url.database or '', 'e2e'):

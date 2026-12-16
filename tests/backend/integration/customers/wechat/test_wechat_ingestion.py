@@ -161,7 +161,7 @@ def test_selected_conversation_import_is_idempotent_and_can_link_multiple_custom
     card = created.json()['items'][0]
     assert card['transactions'] == []
     assert card['orders'] == 0 and card['name'] == '小窗建档' and 'phone' not in card
-    from desktop.customers.wechat_collector.title_match import pasted_matches, title_directory
+    from desktop.customers.wechat_collector.reply.title_match import pasted_matches, title_directory
 
     class ReplyClient:
         def get(self, path):

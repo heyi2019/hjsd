@@ -6,7 +6,7 @@ import plistlib
 import sys
 from typing import NamedTuple
 
-from desktop.customers.wechat_collector.title_match import title_key
+from desktop.customers.wechat_collector.reply.title_match import title_key
 
 
 _MAIN_TITLES = ('Weixin', 'WeChat', '微信')

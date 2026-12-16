@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from urllib.request import getproxies, proxy_bypass
 
 from desktop.customers.wechat_collector.collector import CollectorError
-from desktop.customers.wechat_collector.drafts import DraftStore
+from desktop.customers.wechat_collector.sync.drafts import DraftStore
 
 HOST = "api.openai.com"
 PATH = "/wechat/openai-network/exchange"

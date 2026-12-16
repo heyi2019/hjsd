@@ -6,7 +6,7 @@ import sys
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from desktop.customers.wechat_collector.update_package import FILES, PUBLIC_KEY, signed_payload
+from desktop.customers.wechat_collector.updates.update_package import FILES, PUBLIC_KEY, signed_payload
 
 
 def sign(directory, platform):

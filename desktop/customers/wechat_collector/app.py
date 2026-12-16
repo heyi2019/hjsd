@@ -7,27 +7,27 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from desktop.customers.wechat_collector.collector import Collector, CollectorError
-from desktop.customers.wechat_collector.reply_window import ReplyWindow
+from desktop.customers.wechat_collector.reply.reply_window import ReplyWindow
 from desktop.customers.wechat_collector.analysis import run_batch_analysis, resume_batch_analysis
-from desktop.customers.wechat_collector.drafts import DraftStore
+from desktop.customers.wechat_collector.sync.drafts import DraftStore
 from desktop.customers.wechat_collector.openai_network import OpenAINetwork, preference
 from desktop.customers.wechat_collector.transport import ErpClient, run_wxkit
-from desktop.customers.wechat_collector.secure_store import SecureVault
-from desktop.customers.wechat_collector.login_session import remember_login, restore_login, server_from_launch
-from desktop.customers.wechat_collector.browser_login import login_via_browser
-from desktop.customers.wechat_collector.voice import VoiceCache
-from desktop.customers.wechat_collector.media_collector import make_media_collector
-from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
-from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
-from desktop.customers.wechat_collector.auto_sync import AutoSyncController
-from desktop.customers.wechat_collector.session_directory import is_business_session, session_directory
-from desktop.customers.wechat_collector.sync_task_drafts import MAX_SYNC_ITEMS, SyncTaskDraftStore
-from desktop.customers.wechat_collector.sync_task_workflow import sync_selected
-from desktop.customers.wechat_collector.web_bridge import BridgeIdentity, WebBridge
-from desktop.customers.wechat_collector.web_controller import WebController
-from desktop.customers.wechat_collector.update_install import acknowledge_startup, launch_update
+from desktop.customers.wechat_collector.auth.secure_store import SecureVault
+from desktop.customers.wechat_collector.auth.login_session import remember_login, restore_login, server_from_launch
+from desktop.customers.wechat_collector.auth.browser_login import login_via_browser
+from desktop.customers.wechat_collector.media.voice import VoiceCache
+from desktop.customers.wechat_collector.media.media_collector import make_media_collector
+from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
+from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
+from desktop.customers.wechat_collector.sync.auto_sync import AutoSyncController
+from desktop.customers.wechat_collector.sync.session_directory import is_business_session, session_directory
+from desktop.customers.wechat_collector.sync.sync_task_drafts import MAX_SYNC_ITEMS, SyncTaskDraftStore
+from desktop.customers.wechat_collector.sync.sync_task_workflow import sync_selected
+from desktop.customers.wechat_collector.bridge.web_bridge import BridgeIdentity, WebBridge
+from desktop.customers.wechat_collector.bridge.web_controller import WebController
+from desktop.customers.wechat_collector.updates.update_install import acknowledge_startup, launch_update
 from desktop.customers.wechat_collector.version import COLLECTOR_VERSION
-from desktop.customers.wechat_collector.windows_protocol import register_protocol as register_windows_protocol
+from desktop.customers.wechat_collector.auth.windows_protocol import register_protocol as register_windows_protocol
 
 
 def _selected_sessions(application):
@@ -907,7 +907,7 @@ def main():
     if sys.platform == 'win32':
         import os
         from pathlib import Path
-        from desktop.customers.wechat_collector.windows_protocol import WindowsLaunchInbox
+        from desktop.customers.wechat_collector.auth.windows_protocol import WindowsLaunchInbox
         inbox = WindowsLaunchInbox(Path(os.environ['LOCALAPPDATA']) / 'YiyouxuanWechat' / 'launch')
         if not inbox.acquire(sys.argv[1:]):
             return

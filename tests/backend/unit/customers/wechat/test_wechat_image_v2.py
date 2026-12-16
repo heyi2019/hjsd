@@ -27,7 +27,7 @@ def encrypted_fixture(account='wxid_test', code='12345'):
 
 class WechatImageV2Tests(unittest.TestCase):
     def test_packaging_rejects_missing_or_wrong_media_dependency(self):
-        from desktop.customers.wechat_collector.check_build_dependencies import validate_versions
+        from desktop.customers.wechat_collector.distribution.check_build_dependencies import validate_versions
         versions = {'PyInstaller': '6.16.0', 'cryptography': '43.0.1', 'Pillow': '11.3.0', 'av': '19.0.2'}
         self.assertEqual(validate_versions(versions.get), [])
         versions['av'] = '0.0.0'
@@ -36,7 +36,7 @@ class WechatImageV2Tests(unittest.TestCase):
         self.assertEqual(validate_versions(versions.get), ['Pillow', 'av'])
 
     def test_macos_key_candidates_use_only_expected_local_filenames(self):
-        from desktop.customers.wechat_collector import image_v2
+        from desktop.customers.wechat_collector.media import image_v2
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / 'Library/Containers/com.tencent.xinWeChat/Data/Documents/app_data/net/kvcomm'
             root.mkdir(parents=True)
@@ -46,7 +46,7 @@ class WechatImageV2Tests(unittest.TestCase):
                 self.assertEqual(image_v2.local_codes(), ['12', '12345'])
 
     def test_windows_key_candidates_are_discovered_from_appdata(self):
-        from desktop.customers.wechat_collector.image_v2 import local_codes
+        from desktop.customers.wechat_collector.media.image_v2 import local_codes
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / 'Tencent/xwechat/net/kvcomm'
             root.mkdir(parents=True)
@@ -55,14 +55,14 @@ class WechatImageV2Tests(unittest.TestCase):
             self.assertEqual(local_codes(platform='win32', environ={}), [])
 
     def test_decrypts_aes_middle_and_xor_tail_with_verified_candidate(self):
-        from desktop.customers.wechat_collector.image_v2 import decrypt_v2
+        from desktop.customers.wechat_collector.media.image_v2 import decrypt_v2
         encrypted, expected = encrypted_fixture()
         self.assertEqual(decrypt_v2(encrypted, 'wxid_test', ['999', '12345']), expected)
         self.assertEqual(decrypt_v2(encrypted, 'wxid_test_suffix', ['12345']), expected)
 
     def test_wrong_key_and_malformed_lengths_fail_closed(self):
         from desktop.customers.wechat_collector.collector import CollectorError
-        from desktop.customers.wechat_collector.image_v2 import decrypt_v2
+        from desktop.customers.wechat_collector.media.image_v2 import decrypt_v2
         encrypted, _ = encrypted_fixture()
         invalid = encrypted[:6] + struct.pack('<II', 0xffffffff, 0xffffffff) + encrypted[14:]
         for data, account, codes in [(encrypted, 'other', ['12345']), (invalid, 'wxid_test', ['12345']),
@@ -72,7 +72,7 @@ class WechatImageV2Tests(unittest.TestCase):
 
     def test_missing_and_invalid_candidates_fail_without_disclosing_key(self):
         from desktop.customers.wechat_collector.collector import CollectorError
-        from desktop.customers.wechat_collector.image_v2 import decrypt_v2
+        from desktop.customers.wechat_collector.media.image_v2 import decrypt_v2
         encrypted, _ = encrypted_fixture()
         with self.assertRaises(CollectorError) as error:
             decrypt_v2(encrypted, 'wxid_test', ['invalid', '9' * 40])
@@ -80,7 +80,7 @@ class WechatImageV2Tests(unittest.TestCase):
 
     def test_wxgf_converts_content_frame_and_closes_container(self):
         from PIL import Image, ImageDraw
-        from desktop.customers.wechat_collector.image_v2 import wxgf_to_jpeg
+        from desktop.customers.wechat_collector.media.image_v2 import wxgf_to_jpeg
         blank = Image.new('RGB', (40, 40), 'white')
         content = Image.new('RGB', (40, 40), 'white')
         ImageDraw.Draw(content).rectangle((0, 0, 18, 39), fill='black')
@@ -101,7 +101,7 @@ class WechatImageV2Tests(unittest.TestCase):
 
     def test_wxgf_rejects_missing_frames_and_oversized_images(self):
         from desktop.customers.wechat_collector.collector import CollectorError
-        from desktop.customers.wechat_collector.image_v2 import wxgf_to_jpeg
+        from desktop.customers.wechat_collector.media.image_v2 import wxgf_to_jpeg
         with self.assertRaises(CollectorError):
             wxgf_to_jpeg(b'wxgf-no-frame')
         container = SimpleNamespace(decode=lambda **_kwargs: iter([SimpleNamespace(width=100000, height=100000)]), close=lambda: None)

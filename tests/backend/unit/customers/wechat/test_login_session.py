@@ -1,7 +1,7 @@
 """WECHAT-01 采集助手安全保存及恢复登录会话。"""
 import pytest
 from desktop.customers.wechat_collector.collector import CollectorError
-from desktop.customers.wechat_collector.login_session import remember_login, restore_login
+from desktop.customers.wechat_collector.auth.login_session import remember_login, restore_login
 
 
 class MemoryVault:
@@ -21,7 +21,7 @@ class Client:
 
 
 def test_windows_protocol_registration_uses_current_user_and_quotes_executable(tmp_path, monkeypatch):
-    from desktop.customers.wechat_collector.windows_protocol import register_protocol
+    from desktop.customers.wechat_collector.auth.windows_protocol import register_protocol
 
     class Registry:
         HKEY_CURRENT_USER = 'current-user'
@@ -42,7 +42,7 @@ def test_windows_protocol_registration_uses_current_user_and_quotes_executable(t
 
     import sys
     from types import SimpleNamespace
-    from desktop.customers.wechat_collector.windows_protocol import WindowsLaunchInbox
+    from desktop.customers.wechat_collector.auth.windows_protocol import WindowsLaunchInbox
 
     def locked(*args):
         raise PermissionError(13, 'busy')
@@ -100,7 +100,7 @@ def test_mismatched_identity_is_not_restored():
 
 
 def test_system_vault_roundtrips_and_clears_without_plaintext_files():
-    from desktop.customers.wechat_collector.secure_store import SecureVault
+    from desktop.customers.wechat_collector.auth.secure_store import SecureVault
     class BytesBackend:
         def __init__(self): self.value = None
         def save(self, value): self.value = value
@@ -153,7 +153,7 @@ def test_application_fills_saved_account_when_token_expired(monkeypatch):
 
 def test_macos_protocol_registration_preserves_existing_plist(tmp_path):
     import plistlib
-    from desktop.customers.wechat_collector.macos_protocol import register_protocol
+    from desktop.customers.wechat_collector.auth.macos_protocol import register_protocol
     from desktop.customers.wechat_collector.version import COLLECTOR_VERSION
     plist = tmp_path / 'Info.plist'
     plist.write_bytes(plistlib.dumps({'CFBundleIdentifier': 'com.example.collector', 'CFBundleURLTypes': [{'CFBundleURLSchemes': ['another-app']}]}))
@@ -168,8 +168,8 @@ def test_macos_protocol_registration_preserves_existing_plist(tmp_path):
 
 
 def test_web_launch_accepts_only_valid_server_origin_without_credentials():
-    from desktop.customers.wechat_collector.login_session import server_from_launch
-    from desktop.customers.wechat_collector.windows_browser_smoke import authorization_fragment_valid, mock_erp_response
+    from desktop.customers.wechat_collector.auth.login_session import server_from_launch
+    from desktop.customers.wechat_collector.distribution.windows_browser_smoke import authorization_fragment_valid, mock_erp_response
     assert authorization_fragment_valid('#/collector/authorize?port=43210&challenge=' + 'a' * 43 + '&state=' + 'b' * 43)
     assert not authorization_fragment_valid('#/collector/authorize?port=43210&challenge=short&state=short')
     assert mock_erp_response('/api/auth/me')['username'] == 'smoke-test'
@@ -259,7 +259,7 @@ def test_web_login_only_accepts_matching_local_callback_and_keeps_verifier_priva
     from urllib.error import HTTPError
     from urllib.parse import parse_qs, urlsplit
     from urllib.request import urlopen
-    from desktop.customers.wechat_collector.browser_login import login_via_browser
+    from desktop.customers.wechat_collector.auth.browser_login import login_via_browser
     seen = {}
     class FakeClient:
         server = 'https://erp.example.com'

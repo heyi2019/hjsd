@@ -9,7 +9,7 @@ from desktop.customers.wechat_collector.collector import Collector, CollectorErr
 
 
 def checkpoint_class():
-    name = 'desktop.customers.wechat_collector.sync_checkpoint'
+    name = 'desktop.customers.wechat_collector.sync.sync_checkpoint'
     assert importlib.util.find_spec(name) is not None, '尚未实现同步进度持久化'
     return importlib.import_module(name).SyncCheckpointStore
 
@@ -89,7 +89,7 @@ def test_application_persists_cutoff_after_partial_attachment_failure(tmp_path, 
     from contextlib import nullcontext
     from types import SimpleNamespace
     from desktop.customers.wechat_collector import app
-    from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
+    from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
 
     store = checkpoint_class()(tmp_path / 'sync.sqlite3', 'scope')
     ledger = AttachmentLedger(tmp_path / 'ledger.sqlite3', 'scope')

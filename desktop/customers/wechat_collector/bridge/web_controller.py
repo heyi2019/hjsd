@@ -6,7 +6,7 @@ import sqlite3
 import threading
 
 from desktop.customers.wechat_collector.collector import CollectorError
-from desktop.customers.wechat_collector.session_directory import is_business_session, is_unsupported_group, session_directory
+from desktop.customers.wechat_collector.sync.session_directory import is_business_session, is_unsupported_group, session_directory
 from desktop.customers.wechat_collector.version import COLLECTOR_VERSION
 
 

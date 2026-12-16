@@ -3,7 +3,7 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 
-from desktop.customers.wechat_collector.reply_customer_search import CustomerSearch
+from desktop.customers.wechat_collector.reply.reply_customer_search import CustomerSearch
 
 PHRASES = (
     ('了解需求', '您好，想了解哪款游戏？方便说一下您的预算和具体要求吗？'),

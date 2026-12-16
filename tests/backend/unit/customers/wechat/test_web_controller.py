@@ -5,11 +5,11 @@ from desktop.customers.wechat_collector.collector import CollectorError
 
 def test_collector_exposes_its_own_version(monkeypatch):
     from desktop.customers.wechat_collector.version import COLLECTOR_VERSION
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     assert WebController(lambda _: [], lambda *_: None).dispatch('version', {}) == {'version': COLLECTOR_VERSION}
 
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    from desktop.customers.wechat_collector import update_package as updates
+    from desktop.customers.wechat_collector.updates import update_package as updates
     key = Ed25519PrivateKey.generate()
     monkeypatch.setattr(updates, 'PUBLIC_KEY', key.public_key().public_bytes_raw())
     digest = 'a' * 64
@@ -26,7 +26,7 @@ def test_collector_exposes_its_own_version(monkeypatch):
 
 def test_recent_session_limit_uses_message_time_and_excludes_public_accounts():
     import time
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     def runner(args):
         if args[0] == 'accounts': return [{'wxid': 'acct'}]
         if args[0] == 'sessions': return [
@@ -58,14 +58,14 @@ def test_recent_session_limit_uses_message_time_and_excludes_public_accounts():
 
 @pytest.mark.parametrize('limit', [0, -1, 1001, True, '100'])
 def test_session_limit_rejects_invalid_values(limit):
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     controller = WebController(lambda _: [], lambda *_: None)
     with pytest.raises(CollectorError):
         controller.dispatch('sessions', {'account': 'acct', 'limit': limit})
 
 
 def test_sender_names_resolve_only_exact_contacts_for_discovered_account():
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     def runner(args):
         if args[0] == 'accounts': return [{'wxid': 'account-a'}]
         if args[2] == 'wxid_friend': return {'username': 'wxid_friend', 'remark': '客户备注', 'nick_name': '微信昵称'}
@@ -80,7 +80,7 @@ def test_sender_names_resolve_only_exact_contacts_for_discovered_account():
 
 
 def test_accounts_show_verified_self_nickname_and_fall_back_without_keys():
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     def runner(args):
         if args[0] == 'accounts':
             return [{'wxid': 'wxid_alpha_1234'}, {'wxid': 'wxid_beta_5678'}, {'wxid': 'wxid_gamma_abcd'}]
@@ -96,7 +96,7 @@ def test_accounts_show_verified_self_nickname_and_fall_back_without_keys():
 
 
 def test_public_accounts_are_not_offered_or_accepted_even_if_contacts_fail():
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     def runner(args):
         if args[0] == 'accounts': return [{'wxid': 'account-a'}]
         if args[0] == 'sessions': return [
@@ -128,7 +128,7 @@ def test_public_accounts_are_not_offered_or_accepted_even_if_contacts_fail():
 
 def test_web_controller_syncs_only_sessions_discovered_for_selected_account():
     import time
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     calls = []
     def runner(args):
         if args[0] == 'accounts': return [{'wxid': 'account-a'}]
@@ -154,7 +154,7 @@ def test_web_controller_syncs_only_sessions_discovered_for_selected_account():
 
 def test_web_controller_reports_incomplete_wechat_key_setup():
     import time
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     def runner(args):
         if args[0] == 'accounts': return [{'wxid': 'account-a'}]
         if args[:2] == ['keys', 'sync']: return [{'pending': True}]
@@ -171,7 +171,7 @@ def test_web_controller_reports_incomplete_wechat_key_setup():
 def test_web_controller_waits_for_attachment_confirmation_and_rejects_stale_answer():
     import threading
     import time
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     controller = WebController(lambda _args: [], lambda *_: None)
     answers = []
     worker = threading.Thread(target=lambda: answers.append(controller.confirm_attachment('chat-a', '42', 'contract.pdf')))
@@ -188,7 +188,7 @@ def test_web_controller_waits_for_attachment_confirmation_and_rejects_stale_answ
 
 def test_web_controller_auto_sync_uses_confirmed_scope_and_stops():
     import time
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     timers, calls = [], []
     class Timer:
         def __init__(self, seconds, callback): self.seconds, self.callback, self.cancelled = seconds, callback, False; timers.append(self)
@@ -218,7 +218,7 @@ def test_web_controller_auto_sync_uses_confirmed_scope_and_stops():
 
 
 def test_web_controller_restores_only_the_original_available_scope():
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     def runner(args):
         if args[0] == 'accounts': return [{'wxid': 'account-a'}]
         if args[0] == 'sessions': return [{'username': 'chat-a', 'display_name': '客户甲', 'is_group': False}]
@@ -234,7 +234,7 @@ def test_web_controller_restores_only_the_original_available_scope():
 
 def test_web_controller_retries_only_an_existing_failed_attachment():
     import time
-    from desktop.customers.wechat_collector.web_controller import WebController
+    from desktop.customers.wechat_collector.bridge.web_controller import WebController
     entry = {'account': 'account-a', 'chat': 'chat-a', 'source_id': '42', 'kind': 'image', 'status': 'FAILED', 'error_code': 'resource_missing'}
     calls = []
     controller = WebController(lambda _: [], lambda *_: None, attachments=lambda: [entry], retry_attachment=lambda item: calls.append(item))

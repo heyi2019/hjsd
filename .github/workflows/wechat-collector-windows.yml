@@ -72,19 +72,19 @@ jobs:
           $app = Join-Path $installDir '宜游轩微信采集助手.exe'
           $wxkit = Join-Path $installDir '_internal/wxkit.exe'
           $decoder = Join-Path $installDir '_internal/decoder.exe'
-          python desktop/customers/wechat_collector/check_windows_binaries.py $wxkit $decoder
+          python desktop/customers/wechat_collector/distribution/check_windows_binaries.py $wxkit $decoder
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $app)) { throw '安装后组件检查失败' }
           if (-not (Get-ChildItem -LiteralPath (Join-Path $installDir '_internal/av.libs') -Filter 'avcodec*.dll')) { throw '安装后缺少图片解码组件' }
       - name: Verify browser launch and authorization page
         shell: pwsh
         run: |
           $app = Join-Path $env:RUNNER_TEMP 'wechat-collector-smoke/宜游轩微信采集助手.exe'
-          python desktop/customers/wechat_collector/windows_browser_smoke.py $app
+          python desktop/customers/wechat_collector/distribution/windows_browser_smoke.py $app
           if ($LASTEXITCODE -ne 0) { throw '网页唤起或授权页检查失败' }
       - name: Verify Windows update and rollback
         shell: pwsh
         run: |
-          python -m desktop.customers.wechat_collector.windows_update_smoke (Join-Path $env:RUNNER_TEMP 'wechat-collector-smoke')
+          python -m desktop.customers.wechat_collector.distribution.windows_update_smoke (Join-Path $env:RUNNER_TEMP 'wechat-collector-smoke')
           if ($LASTEXITCODE -ne 0) { throw '更新或回退验证失败' }
       - name: Upload test package
         uses: actions/upload-artifact@v4

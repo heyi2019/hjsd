@@ -2,8 +2,8 @@
 from wechat_test_support import post_wechat_import
 import pytest
 from desktop.customers.wechat_collector.collector import Collector, CollectorError, PartialSyncError
-from desktop.customers.wechat_collector.attachment_ledger import AttachmentLedger
-from desktop.customers.wechat_collector import media_collector
+from desktop.customers.wechat_collector.media.attachment_ledger import AttachmentLedger
+from desktop.customers.wechat_collector.media import media_collector
 
 pytestmark = pytest.mark.db
 
@@ -144,7 +144,7 @@ def test_collector_customer_cards_suggest_uid_only_for_unlinked_manageable_priva
     detail = f'/api/customers/{customer.id}/detail'
     assert seeded_client.get(detail, headers=headers).json()['customer']['wechat_uids'] == [uid]
     # 改昵称后再打开独立窗口，仍按原私信标识回显同一客户。
-    from desktop.customers.wechat_collector.title_match import candidates, contact_uid
+    from desktop.customers.wechat_collector.reply.title_match import candidates, contact_uid
     chats[0].name = '新备注'
     seeded_db.commit()
     directory = seeded_client.get('/api/wechat/conversations', headers=auth).json()
@@ -184,8 +184,8 @@ def test_contact_link_without_messages(seeded_client, seeded_db, collector_optio
 
 
 def test_sync_task_replays_lost_response_against_erp(seeded_client, headers, tmp_path):
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
-    from desktop.customers.wechat_collector.sync_task_reporting import ensure_task, report_item
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_task_reporting import ensure_task, report_item
     store = SyncTaskDraftStore(tmp_path / 'drafts.json', 'scope')
     items = [{'source_id': 'synthetic-chat', 'name': '合成客户', 'kind': 'PRIVATE', 'requested_since': '2026-12-01', 'requested_until': '2026-12-11T12:00:00Z'}]
     result = {'expected_status': 'PENDING', 'status': 'COMPLETE', 'submitted_count': 2,
@@ -216,9 +216,9 @@ def test_sync_task_replays_lost_response_against_erp(seeded_client, headers, tmp
 
 
 def test_sync_workflow_resumes_report_then_processes_remaining_sessions(seeded_client, headers, tmp_path):
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
-    from desktop.customers.wechat_collector.sync_task_workflow import sync_selected
-    from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_task_workflow import sync_selected
+    from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
     drafts = SyncTaskDraftStore(tmp_path / 'draft.json', 'scope')
     checkpoints = SyncCheckpointStore(tmp_path / 'progress.db', 'scope')
     class Client:
@@ -257,9 +257,9 @@ def test_sync_workflow_resumes_report_then_processes_remaining_sessions(seeded_c
 
 
 def test_sync_workflow_reports_attachment_and_read_failures_separately(seeded_client, headers, tmp_path):
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
-    from desktop.customers.wechat_collector.sync_task_workflow import sync_selected
-    from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_task_workflow import sync_selected
+    from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
     class Client:
         def request(self, path, payload, method='POST', extra_headers=None):
             if path.endswith('/batches') and payload['conversation'] == 'bad-upload':
@@ -299,9 +299,9 @@ def test_sync_workflow_reports_attachment_and_read_failures_separately(seeded_cl
 
 @pytest.mark.parametrize('lose_at', [1, 2])
 def test_sync_workflow_replayed_partial_result_remains_visible(seeded_client, headers, tmp_path, lose_at):
-    from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
-    from desktop.customers.wechat_collector.sync_task_workflow import sync_selected
+    from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_task_workflow import sync_selected
     class Client:
         calls = 0
         def request(self, path, payload, method='POST', extra_headers=None):
@@ -342,8 +342,8 @@ def test_application_sync_button_records_erp_task(seeded_client, seeded_db, head
     from sqlalchemy import select
     from app.domain.wechat import WechatSyncTask, WechatSyncTaskItem
     from desktop.customers.wechat_collector import app
-    from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
     class Client:
         def get(self, path):
             response = seeded_client.get('/api' + path, headers=headers)
@@ -488,7 +488,8 @@ def test_v2_image_reaches_erp_and_respects_recognition_switch(seeded_client, hea
     import struct
     from cryptography.hazmat.primitives import padding
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from desktop.customers.wechat_collector import app, image_v2
+    from desktop.customers.wechat_collector import app
+    from desktop.customers.wechat_collector.media import image_v2
     import app.customers.wechat.media.media_router as media
 
     original = b'\x89PNG\r\n\x1a\n' + b'synthetic-image-content'
@@ -545,9 +546,9 @@ def test_v2_image_reaches_erp_and_respects_recognition_switch(seeded_client, hea
 def test_sync_reports_confirmed_batches_when_later_upload_fails_and_can_retry(seeded_client, headers, seeded_db, tmp_path, failure):
     from sqlalchemy import func, select
     from app.domain.wechat import WechatMessage
-    from desktop.customers.wechat_collector.sync_checkpoint import SyncCheckpointStore
-    from desktop.customers.wechat_collector.sync_task_drafts import SyncTaskDraftStore
-    from desktop.customers.wechat_collector.sync_task_workflow import sync_selected
+    from desktop.customers.wechat_collector.sync.sync_checkpoint import SyncCheckpointStore
+    from desktop.customers.wechat_collector.sync.sync_task_drafts import SyncTaskDraftStore
+    from desktop.customers.wechat_collector.sync.sync_task_workflow import sync_selected
 
     class Client:
         fail_second = True
@@ -597,7 +598,7 @@ def test_sync_reports_confirmed_batches_when_later_upload_fails_and_can_retry(se
 def test_collector_auto_analysis_compact_round_trip_with_isolated_erp(seeded_client, headers, tmp_path, monkeypatch):
     import app.customers.wechat.batch.batch_router as ai
     from desktop.customers.wechat_collector.analysis import run_batch_analysis
-    from desktop.customers.wechat_collector.drafts import DraftStore
+    from desktop.customers.wechat_collector.sync.drafts import DraftStore
     monkeypatch.setattr(ai, '_settings', lambda _db: ('synthetic', 'test'))
     monkeypatch.setattr(ai, 'analyze_messages', lambda _key, _model, rows, **_kwargs: {'summary': '合成片段', 'evidence_ids': [rows[0]['id']]})
     monkeypatch.setattr(ai, 'synthesize_analyses', lambda _key, _model, parts, **_kwargs: {'summary': '合成结论', 'evidence_ids': parts[0]['evidence_ids']})

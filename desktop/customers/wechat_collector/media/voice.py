@@ -14,7 +14,7 @@ from desktop.customers.wechat_collector.collector import CollectorError
 
 def decode_silk(input_path, output_path):
     name = 'decoder.exe' if os.name == 'nt' else 'decoder'
-    base = Path(getattr(sys, '_MEIPASS', Path(__file__).parent))
+    base = Path(getattr(sys, '_MEIPASS', Path(__file__).parents[1]))
     binary = base / name
     if not binary.is_file():
         raise CollectorError('缺少语音解码组件')

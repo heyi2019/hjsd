@@ -1,6 +1,6 @@
 """合并本机微信会话及联系人，供员工手动选择。"""
 from desktop.customers.wechat_collector.collector import CollectorError
-from desktop.customers.wechat_collector.title_match import title_key
+from desktop.customers.wechat_collector.reply.title_match import title_key
 
 SYSTEM_SESSIONS = {
     'brandsessionholder', 'brandservicesessionholder', '@placeholder_foldgroup',

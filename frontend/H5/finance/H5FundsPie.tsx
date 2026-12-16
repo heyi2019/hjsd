@@ -16,8 +16,9 @@ export function H5FundsPie({ total, items }: { total: string; items: { label: st
   });
   return <div className="h5-funds-pie" role="img" aria-label={`资金构成，${slices.map(s => s.label + " " + s.share.toFixed(1) + "%").join("，")}`}>
     <svg className="h5-funds-pie__disc" viewBox="0 0 100 100" aria-hidden>
+      <circle className="h5-funds-pie__track" cx="50" cy="50" r="39" fill="none" strokeWidth="18" />
       {slices.map(({ label, share, color, start }) => share > 0 && (
-        <circle key={label} cx="50" cy="50" r="25" pathLength="100" fill="none" stroke={color}
+        <circle key={label} className="h5-funds-pie__slice" cx="50" cy="50" r="25" pathLength="100" fill="none" stroke={color}
           strokeWidth="50" strokeDasharray={`${share} 100`} strokeDashoffset={-start} transform="rotate(-90 50 50)" />
       ))}
     </svg>

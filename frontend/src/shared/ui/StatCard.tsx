@@ -57,6 +57,7 @@ export function StatRow(props: {
     amount?: string | number | null;
     /** count=计数（整数原样显示）；money=金额（千分位两位小数）。默认按 amount 推断。 */
     kind?: "count" | "money";
+    yuan?: boolean;
     hint?: string;
     hintPersistent?: boolean;
     onClick?: () => void;
@@ -82,6 +83,7 @@ export function StatRow(props: {
         ) : (
           <MoneyText
             value={item.amount}
+            yuan={item.yuan}
             tone={item.tone === "warn" ? "plain" : (item.tone ?? "plain")}
           />
         );

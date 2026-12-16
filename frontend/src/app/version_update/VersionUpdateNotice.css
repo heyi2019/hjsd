@@ -76,3 +76,39 @@
   color: var(--color-primary);
   font-weight: 600;
 }
+
+:root[data-theme="dark"][data-dark-surface="black"] {
+  & .version-update-notice {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+
+  & :is(.version-update-notice, .release-prompt__heading) .anticon { color: var(--tech-cyan); }
+
+  & .release-prompt {
+    & .ant-modal-content {
+      background: var(--tech-panel-light), var(--tech-panel) !important;
+      border-color: var(--tech-line);
+    }
+    & .ant-modal-header {
+      --h5-overlay-heading-fill: transparent;
+      background: transparent;
+    }
+
+    & .release-prompt__meta :is(strong, .ant-segmented-item-selected:not(.ant-segmented-item-disabled)) {
+      color: var(--tech-cyan);
+    }
+    & .release-prompt__meta :is(strong, .ant-segmented-item-selected:not(.ant-segmented-item-disabled), .ant-segmented-thumb) {
+      background: var(--h5-selected-fill, var(--tech-control-fill));
+      box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+    }
+    & .release-prompt__content li::marker { color: var(--tech-blue); }
+    & .release-prompt__actions { border-color: var(--tech-line); }
+    & .release-prompt__actions .ant-btn-primary:not(:disabled, .ant-btn-disabled, .ant-btn-loading) {
+      --accent-grad: var(--tech-control-fill);
+      --on-accent: var(--tech-cyan);
+      border-color: var(--tech-edge);
+      &:is(:hover, :active, :focus-visible) { --accent-grad: var(--tech-control-hover); }
+    }
+  }
+}

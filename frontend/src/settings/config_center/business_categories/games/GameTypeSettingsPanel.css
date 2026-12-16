@@ -44,9 +44,62 @@
   padding-inline: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
-  background: var(--desk-fill);
+  background: var(--desk-fill, var(--color-antd-bg-container));
   color: var(--color-primary-text);
   font: var(--font-body-s);
 }
 .game-catalog__upload:has(:enabled):hover { border-color: var(--color-primary); }
 .game-catalog__upload:has(:disabled) { color: var(--color-text-tertiary); }
+
+:root[data-theme="dark"][data-dark-surface="black"] .game-catalog__body {
+  & :is(.game-record-editor, .game-catalog__editor) {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+
+  & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn { color: var(--tech-cyan); }
+  & .ant-tabs-ink-bar {
+    background: var(--tech-cyan);
+    box-shadow: 0 0 var(--space-1) var(--tech-glow);
+  }
+
+  & .ui-datatable { border-color: var(--tech-line); }
+  & .ui-datatable .ant-table-thead > tr > th {
+    background: color-mix(in srgb, var(--tech-blue) 12%, var(--tech-panel)) !important;
+    border-bottom-color: var(--tech-line);
+  }
+}
+
+:root[data-dark-surface="black"] .ant-drawer-body:has(> div > .game-catalog__body) .ant-btn-primary:not(
+  :disabled, .ant-btn-disabled, .ant-btn-dangerous, .ant-btn-loading
+) {
+  --accent-grad: var(--tech-control-fill);
+  --on-accent: var(--tech-cyan);
+  border-color: var(--tech-edge);
+  &:is(:hover, :active, :focus-visible) { --accent-grad: var(--tech-control-hover); }
+}
+
+:root[data-dark-surface="black"]:not([data-h5-period]) :is(.game-catalog__body, .game-catalog__detail) {
+  &.game-catalog__detail > .ui-stack {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+  & .ant-tabs-tab-btn:focus-visible {
+    outline: var(--border-w-2) solid var(--tech-cyan);
+    outline-offset: var(--space-1);
+  }
+  & .ui-datatable .ant-btn-default.ant-btn-sm:not(:disabled, .ant-btn-disabled, .ant-btn-dangerous):is(:hover, :focus-visible) {
+    color: var(--tech-cyan);
+    background: var(--tech-control-fill);
+    border-color: var(--tech-edge);
+  }
+
+}
+
+:root[data-dark-surface="black"] .game-catalog__upload:has(> input:enabled) {
+  --file-picker-focus-color: var(--tech-cyan);
+  color: var(--tech-cyan);
+  background: var(--tech-control-fill);
+  border-color: var(--tech-line);
+  &:is(:hover, :focus-within) { border-color: var(--tech-edge); }
+}

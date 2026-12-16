@@ -87,3 +87,27 @@
     & .ui-stat__value { grid-column: 1 / -1; min-height: 36px; align-content: center; }
   }
 }
+
+:root[data-h5-period][data-theme="dark"] .h5-workbench .workbench-overview .h5-overview-art {
+  filter: brightness(.84) saturate(.86) drop-shadow(0 2px 4px color-mix(in srgb, var(--stat-accent) 18%, transparent));
+}
+
+:root[data-h5-period][data-dark-surface="black"] .h5-workbench .workbench-overview.ant-card {
+  background: var(--tech-panel-light, none), var(--tech-panel);
+  border-color: var(--tech-line);
+  box-shadow: none;
+
+  & > .ant-card-head { border-color: var(--tech-line); }
+  & .ui-card-heading .anticon { color: var(--tech-cyan); }
+
+  & .ui-stat-row--overview > .ui-stat:has(.h5-overview-art) {
+    --stat-accent: var(--tech-blue);
+    &:has([data-tint="teal"]) { --stat-accent: var(--tech-cyan); }
+
+    background:
+      linear-gradient(90deg, color-mix(in srgb, var(--stat-accent) 76%, transparent), transparent) 0 0 / 70% var(--border-w) no-repeat,
+      radial-gradient(ellipse at 93% 99%, color-mix(in srgb, var(--stat-accent) 23%, transparent), transparent 74%),
+      var(--tech-panel);
+    border-color: color-mix(in srgb, var(--stat-accent) 36%, transparent);
+  }
+}

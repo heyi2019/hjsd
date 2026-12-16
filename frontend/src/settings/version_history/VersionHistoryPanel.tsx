@@ -50,7 +50,7 @@ export function VersionHistoryPanel() {
 
   return (
     <div className="ui-stack version-history">
-      <Card className="glass" title={<h2 className="ui-card-heading">当前版本</h2>}>
+      <Card className="glass settings-record-card" title={<h2 className="ui-card-heading">当前版本</h2>}>
         <section className="version-history__current" aria-label="当前版本">
           <div className="version-history__version">
             <DesktopOutlined aria-hidden className="version-device" />
@@ -58,7 +58,7 @@ export function VersionHistoryPanel() {
             <strong>{displayVersion(projectVersion)}</strong>
             <small>电脑端版本</small>
           </div>
-          <div className="version-history__version">
+          <div className="version-history__version version-history__version--h5">
             <MobileOutlined aria-hidden className="version-device" />
             <span>H5 手机端</span>
             <strong>{displayVersion(h5Version)}</strong>
@@ -66,7 +66,7 @@ export function VersionHistoryPanel() {
           </div>
         </section>
       </Card>
-      <Card className="glass" title={<h2 className="ui-card-heading">发布记录</h2>}>
+      <Card className="glass settings-record-card" title={<h2 className="ui-card-heading">发布记录</h2>}>
         {awaitingConfirmation && <Typography.Text type="secondary">当前版本的发布记录尚未确认</Typography.Text>}
         {records.length ? <H5DisclosureGroup mobile={mobile} className="version-history__list"
           ghost desktopOpenKey={records[0].version}

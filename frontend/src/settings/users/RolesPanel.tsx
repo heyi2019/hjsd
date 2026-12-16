@@ -77,11 +77,14 @@ export function RolesPanel() {
     setOpen(false);
     await reload();
   });
-  return <Card className={open ? "glass roles-split" : "glass"} title={<h3 className="ui-card-heading">已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></h3>} extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)} id={triggerId("create")} onClick={() => begin()}>新增</PermissionButton>} loading={loading && !data}>
+  return <Card className={`glass roles-panel settings-record-card${open ? " roles-split" : ""}`}
+    title={<h3 className="ui-card-heading">已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></h3>}
+    extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)} id={triggerId("create")} onClick={() => begin()}>新增</PermissionButton>}
+    loading={loading && !data}>
     <ErrorBanner error={error} onRetry={() => void reload()} />
     <DataTable<ManagedRole> loadFailed={Boolean(error)} className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" pagination={false} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} h5Summary={["name", "permissions", "status"]} columns={[
       { title: "名称", key: "name", render: (_: unknown, role: ManagedRole) => roleName(role) },
-      { title: "权限", key: "permissions", render: (_: unknown, role: ManagedRole) => `${role.permissions.length} 项` },
+      { title: "权限", key: "permissions", render: (_: unknown, role: ManagedRole) => <span className="roles-permission-count">{role.permissions.length} 项</span> },
       { title: "使用人数", key: "users", render: (_: unknown, role: ManagedRole) => role.user_count ?? 0 },
       { title: "状态", key: "status", render: (_: unknown, role: ManagedRole) => <StatusTag status={role.is_active === false ? "DISABLED" : "ACTIVE"} label={role.is_active === false ? "停用" : "启用"} /> },
       { title: "操作", key: "actions", width: mobile ? undefined : actionColumnWidth(data ?? [], role => role.code === "ADMIN" ? [44] : [44, 44, 44]),

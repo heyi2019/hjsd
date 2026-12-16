@@ -81,6 +81,28 @@
   }
 }
 
+/* 业务标题和主操作使用局部高光，列表正文保留冷黑实底。 */
+:root[data-h5-period][data-dark-surface="black"] .ui-list-card--h5 {
+  & > .ant-card-head {
+    background-image: radial-gradient(ellipse 74% 180% at 0% 0%,
+      color-mix(in srgb, var(--tech-glow) 68%, transparent), transparent) !important;
+  }
+  & > .ant-card-head .ui-card-heading::before {
+    background: linear-gradient(var(--tech-cyan), var(--tech-blue));
+    box-shadow: 0 0 var(--space-2) var(--tech-edge);
+  }
+  & > .ant-card-head .ant-btn-primary:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled) {
+    --accent-grad: var(--tech-control-fill);
+    --on-accent: var(--tech-cyan);
+    border-color: var(--tech-edge);
+    box-shadow: 0 0 var(--space-3) var(--tech-glow);
+    &:is(:hover, :active) {
+      --accent-grad: var(--tech-control-hover);
+      border-color: var(--tech-cyan);
+    }
+  }
+}
+
 /* 内嵌内容沿用外层面板边界；滚动、分隔线及各区域留白由调用方控制。 */
 :root[data-h5-period] {
   & :is(.ant-card-body, .h5-order-detail, .business-action-modal__content, .ant-drawer-body,

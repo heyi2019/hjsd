@@ -2,13 +2,13 @@
 :root[data-h5-period] .main[data-workbench-hero] {
   --lake-height: 136px;
   --lake-width: min(100%, 408px);
-  --lake-surface: color-mix(in srgb, var(--chart-2) 8%, var(--color-antd-bg-container));
-  --lake-shade: color-mix(in srgb, var(--h5-sky) 12%, transparent);
+  --lake-surface: var(--day-scene-surface);
   --lake-area: right env(safe-area-inset-top) / var(--lake-width) var(--lake-height) no-repeat;
   --lake-header:
-    linear-gradient(to bottom, var(--lake-shade) 72%, var(--lake-surface) 99%) var(--lake-area),
-    linear-gradient(to right, var(--lake-surface), color-mix(in srgb, var(--lake-surface) 50%, transparent) 45%, transparent 60%) var(--lake-area),
-    var(--day-scene-image) var(--lake-area);
+    var(--day-scene-text-veil) var(--lake-area),
+    var(--day-scene-bottom) var(--lake-area),
+    var(--day-scene-image) var(--lake-area),
+    var(--day-scene-glow) left top / 100% var(--lake-height) no-repeat;
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--lake-header), linear-gradient(var(--lake-surface) 280px, var(--paper) 610px);
@@ -26,9 +26,13 @@
   }
 }
 
-:root[data-h5-period][data-theme="dark"] .main[data-workbench-hero] {
-  --lake-shade: var(--day-scene-shade);
-  --lake-surface: var(--h5-sky);
+:root[data-h5-period][data-dark-surface="black"] .main[data-workbench-hero] {
+  background:
+    var(--lake-header),
+    linear-gradient(var(--lake-surface) var(--lake-height), transparent 188px, var(--paper) 500px),
+    var(--tech-grid, none),
+    radial-gradient(ellipse 75% 220px at 64% 170px, var(--tech-glow), transparent),
+    var(--paper);
 }
 
 .h5-workbench.workbench-page,
@@ -139,8 +143,99 @@
   height: 28px;
 }
 
+:root[data-theme="dark"] .h5-workbench .h5-shortcut-icon {
+  --h5-shortcut-highlight: color-mix(in srgb, var(--h5-shortcut-light) 78%, white);
+  --h5-shortcut-outline-opacity: .64;
+  --h5-shortcut-shadow: #060b16;
+  --h5-shortcut-shadow-opacity: .48;
+
+  &:is([data-kind="sell"], [data-kind="TH"]) {
+    --h5-shortcut-light: #8dbdfb;
+    --h5-shortcut-mid: #467fce;
+    --h5-shortcut-deep: #254f94;
+  }
+  &:is([data-kind="HS"], [data-kind="DG"]) {
+    --h5-shortcut-light: #82dbcf;
+    --h5-shortcut-mid: #348f83;
+    --h5-shortcut-deep: #1d605d;
+  }
+  &[data-kind="finder"] {
+    --h5-shortcut-light: #a9a6fb;
+    --h5-shortcut-mid: #6764c8;
+    --h5-shortcut-deep: #3d398d;
+  }
+  &:is([data-kind="acquisition"], [data-kind="artwork"], [data-kind="describe"]) {
+    --h5-shortcut-light: #b6a4f6;
+    --h5-shortcut-mid: #7757c5;
+    --h5-shortcut-deep: #4c3791;
+  }
+}
+
 .h5-workbench .workbench-summary {
   grid-template-columns: minmax(0, 1fr);
+}
+
+:root[data-dark-surface="black"] .h5-workbench {
+  & .ui-page-header__desc {
+    color: color-mix(in srgb, var(--tech-cyan) 68%, var(--color-text-secondary));
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .ui-page-header .workbench-layout-button {
+    color: var(--tech-cyan);
+
+    & .anticon {
+      background: radial-gradient(at top, var(--tech-glow), transparent), var(--tech-panel);
+      border-color: var(--tech-edge);
+      box-shadow: 0 0 var(--space-3) var(--tech-glow);
+    }
+  }
+
+  & .workbench-entry-group .ui-entry-card {
+    --shortcut-light: var(--tech-blue);
+    background:
+      linear-gradient(90deg, transparent, color-mix(in srgb, var(--shortcut-light) 84%, transparent) 28%, transparent)
+        top left / 76% var(--border-w) no-repeat,
+      radial-gradient(ellipse 74% 110% at 9% 0%, color-mix(in srgb, var(--shortcut-light) 21%, transparent), transparent),
+      linear-gradient(120deg, var(--tech-panel), var(--brand-surface-1));
+    border-color: var(--tech-line);
+    box-shadow: none;
+  }
+
+  & .workbench-entry-group .ui-entry-card:has(.h5-shortcut-icon:is([data-kind="HS"], [data-kind="DG"])) {
+    --shortcut-light: var(--tech-cyan);
+  }
+
+  & .workbench-entry-group--tools .ui-entry-card {
+    --shortcut-light: color-mix(in srgb, var(--tech-blue) 54%, var(--tech-cyan));
+  }
+
+  & .h5-shortcut-icon[data-kind] {
+    --h5-shortcut-light: color-mix(in srgb, var(--shortcut-light) 42%, white);
+    --h5-shortcut-mid: var(--shortcut-light);
+    --h5-shortcut-deep: color-mix(in srgb, var(--shortcut-light) 38%, var(--tech-panel));
+    --h5-shortcut-shadow: var(--shortcut-light);
+    --h5-shortcut-outline-opacity: .76;
+    --h5-shortcut-shadow-opacity: .43;
+  }
+
+  & .workbench-entry-group .ui-entry-card:not(.ui-entry-card--disabled):is(:active, :focus-visible) {
+    border-color: color-mix(in srgb, var(--shortcut-light) 68%, var(--tech-line));
+    box-shadow: inset 0 var(--border-w) var(--tech-edge), 0 0 var(--space-2) var(--tech-glow);
+    &::after { color: var(--shortcut-light); }
+  }
+
+  & .workbench-entry-group .ui-entry-card::after {
+    color: color-mix(in srgb, var(--shortcut-light) 72%, var(--color-text-tertiary));
+  }
+
+  & .h5-latest-messages {
+    background: var(--tech-panel-light, none), var(--tech-panel);
+    border-color: var(--tech-line);
+    box-shadow: none;
+  }
+
+  & .h5-latest-messages > header h3 .anticon { color: var(--tech-cyan); }
 }
 
 /* 快捷入口分组对齐到同一列，不随可选项多少左右跳动。 */

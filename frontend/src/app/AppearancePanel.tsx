@@ -12,6 +12,7 @@ import {
   useGlass,
 } from "../shared/state/glass";
 import { useTheme } from "../shared/state/theme";
+import { themeOptions } from "./themeOptions";
 
 export function AppearancePanel() {
   const mobile = useH5Viewport();
@@ -21,16 +22,18 @@ export function AppearancePanel() {
   return (
     <div className="ui-stack">
       <h2 className="ui-card-heading">外观</h2>
-      <Card className="glass" title={<h3 className="ui-card-heading">界面主题</h3>}>
-        <div role="radiogroup" aria-label="界面主题">
+      <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">界面主题</h3>}>
+        <div className="theme-options-frame" role="radiogroup" aria-label="界面主题">
           <Radio.Group className="theme-options" value={mode} onChange={(event) => setMode(event.target.value)}>
-            <Radio value="light">{!mobile && <span aria-hidden className="theme-preview theme-preview--light" />}浅色</Radio>
-            <Radio value="system">{!mobile && <span aria-hidden className="theme-preview theme-preview--system" />}跟随系统</Radio>
-            <Radio value="dark">{!mobile && <span aria-hidden className="theme-preview theme-preview--dark" />}深色</Radio>
+            {themeOptions.map(({ value, label }) => (
+              <Radio key={value} value={value}>
+                {!mobile && <span aria-hidden className={`theme-preview theme-preview--${value}`} />}{label}
+              </Radio>
+            ))}
           </Radio.Group>
         </div>
       </Card>
-      <Card className="glass" title={<h3 className="ui-card-heading">玻璃材质透明度</h3>}>
+      <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">玻璃材质透明度</h3>}>
         <div className="ui-stack">
           <Slider
             min={GLASS_MIN}

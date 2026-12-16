@@ -177,3 +177,30 @@
     & .ui-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 }
+
+:root[data-dark-surface="black"] .customers-desktop {
+  & .ant-card > .ant-card-head {
+    --dark-heading-fill: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+  & :is(.profile-identity, .party-name) > span[aria-hidden] {
+    background: radial-gradient(circle at 78% 16%, var(--tech-glow), transparent 70%),
+      color-mix(in srgb, var(--avatar, var(--tech-blue)) 15%, var(--tech-panel));
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  }
+}
+
+:root[data-dark-surface="black"] .customer-detail-drawer {
+  --detail-fill: color-mix(in srgb, var(--tech-blue) 12%, var(--tech-panel));
+  --detail-line: var(--tech-line);
+
+  & .ant-drawer-header {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+  & .customer-detail__section-title::before {
+    background: linear-gradient(var(--tech-cyan), var(--tech-blue));
+    box-shadow: 0 0 var(--space-2) var(--tech-glow);
+  }
+  & .ui-stat--plain { background: var(--tech-panel-light), var(--tech-panel); }
+}

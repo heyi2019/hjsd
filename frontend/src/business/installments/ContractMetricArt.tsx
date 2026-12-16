@@ -4,15 +4,15 @@ const colors = { total: "#6dbaff", due: "#ffad17", paid: "#12d885", late: "#ff62
 export function ContractMetricArt({ kind }: { kind: keyof typeof colors }) {
   const id = useId().replace(/:/g, "");
   const color = colors[kind];
-  return <svg data-kind={kind} viewBox="0 0 100 94" aria-hidden="true">
+  return <svg className="ledger-metric-art" data-kind={kind} viewBox="0 0 100 94" aria-hidden="true">
     <defs>
       <linearGradient id={id} x2=".75" y2="1">
-        <stop stopColor="white" /><stop offset=".38" stopColor={color} stopOpacity=".6" />
-        <stop offset=".8" stopColor={color} /><stop offset="1" stopColor="white" />
+        <stop stopColor="var(--ledger-art-glint, white)" /><stop offset=".38" stopColor={color} stopOpacity=".6" />
+        <stop offset=".8" stopColor={color} /><stop offset="1" stopColor="var(--ledger-art-lowlight, white)" />
       </linearGradient>
     </defs>
-    <ellipse cx="51" cy="82" rx="36" ry="5" fill={color} opacity=".4" filter="blur(4px)" />
-    <g fill={`url(#${id})`} stroke="white" strokeWidth="1.5" strokeLinejoin="round">
+    <ellipse cx="51" cy="82" rx="36" ry="5" fill={color} opacity="var(--ledger-art-shadow-opacity, .4)" filter="blur(4px)" />
+    <g fill={`url(#${id})`} stroke="var(--ledger-art-glint, white)" strokeWidth="1.5" strokeLinejoin="round">
       {kind === "total" && <g transform="translate(16 6) skewX(-12) rotate(5)">
         <rect x="20" y="10" width="52" height="65" rx="8" /><rect x="10" width="52" height="65" rx="8" />
         <path d="M21 16h29M21 26h21M21 51q15-28 10-4t9-2l10-3" strokeWidth="3" fill="none" strokeLinecap="round" />

@@ -30,3 +30,10 @@
     display: none;
   }
 }
+
+:root[data-h5-period][data-dark-surface="black"] .ai-finder__card .h5-detail-trigger {
+  color: var(--tech-cyan);
+
+  &::after { color: var(--tech-blue); }
+  &[aria-expanded="true"]::after { color: var(--tech-cyan); }
+}

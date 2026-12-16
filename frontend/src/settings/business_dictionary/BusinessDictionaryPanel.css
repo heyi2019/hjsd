@@ -185,3 +185,32 @@
   text-align: end;
   overflow-wrap: anywhere;
 }
+
+:root[data-theme="dark"][data-dark-surface="black"] {
+  & .business-dictionary {
+    & .dictionary-layout nav {
+      border-color: var(--tech-line);
+      background: var(--tech-panel-light), var(--tech-panel);
+      & button:is(:hover, :focus-visible) {
+        color: var(--tech-cyan);
+        background: var(--tech-control-fill);
+      }
+    }
+
+    & .ant-descriptions-view .ant-descriptions-row > .ant-descriptions-item-label {
+      color: var(--tech-cyan);
+      background: var(--tech-control-fill);
+    }
+    & :is(.ant-descriptions-view, .ant-descriptions-row, .ant-descriptions-item-label,
+      .business-dictionary__action-table, .business-dictionary__group-label,
+      .business-dictionary__group, .business-dictionary__action-line--category-start) {
+      border-color: var(--tech-line);
+    }
+    & .business-dictionary__group-label > .ant-typography { color: var(--tech-cyan); }
+  }
+
+  & .ant-modal-content:has(.business-dictionary__editor) > .ant-modal-body {
+    & .ant-tabs-tab-active .ant-tabs-tab-btn { color: var(--tech-cyan); }
+    & .ant-tabs-ink-bar { background: var(--tech-cyan); }
+  }
+}

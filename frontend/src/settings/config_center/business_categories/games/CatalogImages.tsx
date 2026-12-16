@@ -73,12 +73,12 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
     {mobile ? <strong>{heading}</strong> : <h2 className="ui-card-heading">{heading}</h2>}
     <small>支持多张 JPG、PNG、WebP 静态图片，单张不超过 20 MB。同一资料的重复图片只保留一份。</small>
     <Space wrap>
-      {mobile ? picker : <label className="game-catalog__upload ui-file-picker">
+      <label className="game-catalog__upload ui-file-picker">
         <PictureOutlined aria-hidden />选择参考图{picker}
-      </label>}
-      {!mobile && <span className="game-catalog__files" role="status">
+      </label>
+      <span className="game-catalog__files" role="status">
         {files.length > 1 ? `已选 ${files.length} 张图片` : files[0]?.name ?? "未选择图片"}
-      </span>}
+      </span>
       <PermissionButton permission="order-type.manage" type="primary" loading={action.pending}
         disabled={!files.length} onClick={() => void write()}>上传参考图</PermissionButton>
       <PermissionButton permission="order-type.manage" disabled={action.pending} onClick={back}>返回资料库</PermissionButton>

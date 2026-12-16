@@ -42,6 +42,16 @@
 }
 .desktop-trend__tooltip { pointer-events: none; fill: #1f3658; }
 .desktop-trend__tooltip text { fill: white; }
+:root[data-theme="dark"] .desktop-trend__grid:not([stroke-dasharray]) {
+  stroke: var(--color-text-tertiary);
+}
+:root[data-theme="dark"] .desktop-trend__tooltip {
+  fill: color-mix(in srgb, var(--chart-1) 17%, var(--color-antd-bg-elevated));
+}
+:root[data-theme="dark"] .desktop-trend__tooltip rect { stroke: var(--color-border); }
+:root[data-theme="dark"] .desktop-trend__tooltip text { fill: var(--color-text-primary); }
+:root[data-dark-surface="black"] .desktop-trend svg { color: var(--tech-cyan); }
+:root[data-dark-surface="black"] .desktop-trend__line { filter: drop-shadow(0 0 var(--space-1) var(--tech-glow)); }
 .desktop-trend__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .desktop-trend__heading h3 { margin: 0; }
 .desktop-trend__unit { margin-left: auto; color: var(--color-text-secondary); font: var(--font-caption); }

@@ -37,3 +37,20 @@
 @container (max-width: 190px) {
   .desktop-center .metric-art { right: 3%; width: 42px; }
 }
+
+:root[data-theme="dark"] .metric-art {
+  --metric-art-highlight: color-mix(in srgb, currentColor 58%, var(--color-text-primary));
+  --metric-art-reflection: color-mix(in srgb, currentColor 48%, var(--color-antd-bg-container));
+  --metric-art-detail: color-mix(in srgb, currentColor 26%, var(--color-text-primary));
+}
+
+:root[data-dark-surface="black"] .desktop-center .ui-stat-row .ui-stat:has(.metric-art) {
+  background:
+    linear-gradient(to left, var(--accent), transparent) top right / 44% var(--border-w) no-repeat,
+    radial-gradient(ellipse at 100% 8%, color-mix(in srgb, var(--accent) 23%, transparent), transparent 77%),
+    var(--tech-panel) !important;
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--tech-panel));
+
+  &::before { content: none; }
+  & .metric-art { filter: drop-shadow(0 0 var(--space-2) color-mix(in srgb, currentColor 44%, transparent)); }
+}

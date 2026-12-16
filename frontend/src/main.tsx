@@ -40,13 +40,13 @@ try {
 }
 
 function ThemedApp() {
-  const { resolvedMode } = useTheme();
+  const { mode, resolvedMode } = useTheme();
   useH5ModalSwipe();
   useH5ModalViewport();
   return (
     <ConfigProvider
       locale={zhCN}
-      theme={buildTheme(resolvedMode)}
+      theme={buildTheme(mode === "black" ? mode : resolvedMode)}
       // 全局关闭 antd 两字中文按钮自动插空格：「取消/确认/保存」等会被渲染成「取 消/确 认/保 存」。
       // 覆盖所有 Button/Popconfirm/Drawer（含 Portal 到 body 的浮层，React context 沿组件树传递）。
       // 此前靠 BusinessActionModal 等局部 ConfigProvider 各包一层兜底，遗漏了 ConfirmButton；

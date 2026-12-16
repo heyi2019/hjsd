@@ -33,7 +33,7 @@ export function OpenAINetworkSettings() {
     });
   }
 
-  return <div className="ui-stack">
+  return <div className="ui-stack ai-network-settings">
     <Space wrap>
       <strong>OpenAI 网络</strong>
       <PermissionButton permission="artwork.configure" loading={pending} onClick={() => sync(false)}>

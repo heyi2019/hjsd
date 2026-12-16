@@ -72,7 +72,7 @@
     padding-bottom: var(--space-1);
     background:
       url("./ProfitGrowth.svg") right var(--space-2) top var(--space-2) / min(43%, 162px) auto no-repeat,
-      radial-gradient(ellipse at 90% 0%, color-mix(in srgb, var(--chart-2) 17%, transparent), transparent 62%),
+      radial-gradient(ellipse at 90% 0%, var(--overview-hero-glow, color-mix(in srgb, var(--chart-2) 17%, transparent)), transparent 62%),
       var(--color-antd-bg-container);
   }
   & .h5-data-center__net {
@@ -185,5 +185,19 @@
     & .ui-entry-card { padding-inline: 0 var(--space-1); }
     & .ui-entry-card__title > .anticon { display: none; }
     & [aria-label="库存与押金"] .ui-stat__label::after { width: var(--sz-24); }
+  }
+}
+
+:root[data-h5-period][data-dark-surface="black"] .h5-reports .h5-data-center {
+  --overview-hero-glow: var(--tech-glow);
+
+  & > section {
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line), var(--h5-panel-shadow);
+  }
+  & > section:not([aria-label="期间经营"]) {
+    background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--tech-glow) 56%, transparent), transparent 65%), var(--tech-panel);
+  }
+  & .ui-entry-card:not(.ui-entry-card--disabled) {
+    &::after, & .ui-entry-card__title > .anticon { color: var(--tech-cyan); }
   }
 }

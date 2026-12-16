@@ -11,3 +11,11 @@
   td.ant-table-cell { white-space: normal; }
   .ant-table-row > td.ant-table-cell:first-child { white-space: nowrap; }
 }
+
+:root[data-h5-period][data-dark-surface="black"] .h5-detail-table.ui-detail-table {
+  & .ant-table-thead > tr > th.ant-table-cell {
+    --dark-heading-fill: color-mix(in srgb, var(--tech-blue) 12%, var(--tech-panel));
+    color: var(--color-text-primary);
+  }
+  & .ant-table-cell { border-bottom-color: var(--tech-line); }
+}

@@ -56,3 +56,12 @@
   & > :not([aria-label="品质"], .ant-input-number) { grid-column: 1 / -1; }
   & > .ant-input-number { width: 100%; }
 }
+
+:root[data-h5-period][data-dark-surface="black"] .game-catalog__body .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) {
+  background: var(--h5-selected-fill);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+:root[data-h5-period][data-dark-surface="black"] .ant-drawer-body:has(> div > .game-catalog__body) > div:not([hidden]) > .ui-stack > strong {
+  color: var(--tech-cyan);
+}

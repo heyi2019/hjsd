@@ -21,6 +21,13 @@
 .workbench-layout-button:hover:not(:disabled) { border-color: var(--color-primary); }
 .workbench-layout-save { background: var(--color-primary); color: white; }
 
+:root[data-dark-surface="black"] .ant-drawer-footer .workbench-layout-save:enabled {
+  background: var(--tech-control-fill);
+  border-color: var(--tech-edge);
+  color: var(--tech-cyan);
+  &:is(:hover, :focus-visible) { background: var(--tech-control-hover); }
+}
+
 .desktop-layout-editor .ant-drawer-content-wrapper,
 .desktop-layout-editor .ant-drawer-content {
   background: var(--color-antd-bg-container);

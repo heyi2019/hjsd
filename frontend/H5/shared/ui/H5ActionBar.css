@@ -52,6 +52,27 @@
   border-top: var(--border-w) solid var(--color-border);
 }
 
+:root[data-h5-period][data-dark-surface="black"] {
+  & :is(.h5-action-bar, .adaptive-business-modal .ant-modal-footer, .ant-drawer .ant-drawer-footer) {
+    background: linear-gradient(var(--tech-panel), var(--brand-surface-1));
+    border-color: var(--tech-line);
+    box-shadow: 0 calc(-1 * var(--space-1)) var(--space-3) color-mix(in srgb, var(--tech-glow) 50%, transparent);
+  }
+
+  & :is(.h5-action-bar, .adaptive-business-modal .ant-modal-footer, .ant-drawer .ant-drawer-footer)
+    .ant-btn-primary:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled),
+  & .h5-action-card .business-registration-form .ant-btn-primary[type="submit"]:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled) {
+    --accent-grad: var(--tech-control-fill);
+    --on-accent: var(--tech-cyan);
+    border-color: var(--tech-edge);
+
+    &:is(:hover, :active, :focus-visible) {
+      --accent-grad: var(--tech-control-hover);
+      border-color: var(--tech-cyan);
+    }
+  }
+}
+
 .h5-action-footer .ant-modal-content:not(:has(.ant-modal-body form)) .ant-modal-footer:has(button[form][type="submit"]) {
   display: none;
 }

@@ -154,3 +154,37 @@
   font-size: var(--fs-14);
   word-break: break-word;
 }
+
+.h5-customer-detail__basic .customer-detail__number .ui-copyable-value--inline {
+  min-inline-size: max-content;
+  white-space: nowrap;
+  word-break: normal;
+}
+
+:root[data-h5-period][data-dark-surface="black"] .h5-customer-detail {
+  & .ant-descriptions .ant-descriptions-view {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+  & .ant-descriptions .ant-descriptions-view .ant-descriptions-item-label {
+    background: color-mix(in srgb, var(--tech-blue) 12%, var(--tech-panel));
+  }
+  & .h5-customer-detail__overview > .ui-stat--plain {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+  & > .h5-customer-detail__basic + .ant-btn:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled),
+  & .h5-drilldown-page__header > .ant-space > .ant-space-item:only-child .ant-btn:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled),
+  & .h5-customer-detail__profile-actions .h5-customer-detail__edit:not(:disabled, .ant-btn-disabled),
+  & .h5-counterparty-detail__actions .ant-space-item:first-child .ant-btn:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled) {
+    --accent-grad: var(--tech-control-fill);
+    --on-accent: var(--tech-cyan);
+    background: var(--accent-grad);
+    border-color: var(--tech-line);
+    color: var(--tech-cyan);
+    &:is(:focus-visible, :active) {
+      --accent-grad: var(--tech-control-hover);
+      border-color: var(--tech-edge);
+    }
+  }
+}

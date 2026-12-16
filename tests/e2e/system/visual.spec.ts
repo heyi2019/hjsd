@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { dayPeriods, defaultDaySchedule } from "../../../frontend/src/shared/lib/daySchedule";
 
 /** 模拟软键盘只改变可视区域。输入框必须留在可滚动正文内，提交按钮必须完整可见。 */
 async function checkKeyboardArea(page: Page, field: Locator, submit: Locator, height: number, offsetTop: number) {
@@ -115,10 +117,1119 @@ async function dragMouseSteps(
  * 纯截图基线与样式测量已按 E2E 功能化口径移除。
  */
 test.describe("UI visual baseline", () => {
+  test.describe("双端深色插画", () => {
+    test.use({ serviceWorkers: "block" });
+
+    test("三种主题共用五时段和替换图的渐隐样式", async ({ page }, testInfo) => {
+      await page.clock.setFixedTime(new Date(2026, 11, 16, 14));
+      const schedule = { ...defaultDaySchedule, afternoon: { ...defaultDaySchedule.afternoon, image: "a".repeat(64) } };
+      await page.route("**/api/workbench/day-schedule", route => route.fulfill({ json: { schedule } }));
+      const replacement = resolve(__dirname, "../../../frontend/src/shared/styles/landscape/LakeMorning.webp");
+      await page.route("**/api/workbench/day-schedule/images/afternoon/*", route => route.fulfill({
+        body: readFileSync(replacement), contentType: "image/webp",
+      }));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/#/business/inventory");
+      const background = (node: Element, pseudo?: string) => getComputedStyle(node, pseudo).backgroundImage;
+      const topbar = page.locator(".topbar.view-head");
+      for (const mode of ["light", "dark", "black"]) {
+        await page.goto("/#/business/inventory");
+        await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), mode);
+        await page.reload();
+        await expect(topbar).toHaveCSS("background-image", /^radial-gradient\(/);
+        await expect.poll(() => topbar.evaluate(background, "::after")).toContain("blob:");
+        await topbar.screenshot({ path: testInfo.outputPath(`scene-${mode}.png`), animations: "disabled" });
+        await page.goto("/#/workbench");
+        await expect.poll(() => page.locator("[data-workbench-hero]").evaluate(background)).toContain("blob:");
+        await page.goto("/#/me");
+        await expect(page.getByRole("region", { name: "我的", exact: true })).toBeVisible();
+        await expect.poll(() => page.locator(".main:has(.h5-profile--home)").evaluate(background, "::before")).toContain("blob:");
+        await expect(topbar).toHaveCSS("box-shadow", "none");
+        await page.screenshot({ path: testInfo.outputPath(`my-page-${mode}.png`), animations: "disabled" });
+        await page.goto("/#/settings/config-center/preferences/workbench-schedule");
+        const preview = page.locator(".workbench-schedule-preview");
+        for (const { id, label } of dayPeriods) {
+          await page.getByRole("button", { name: `预览${label}`, exact: true }).click();
+          await expect(preview).toHaveAttribute("data-lake", id);
+          await expect.poll(() => preview.evaluate(background)).toMatch(id === "afternoon" ? /linear-gradient.*blob:/ : /linear-gradient.*\.webp/);
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 960 });
+      await page.goto("/#/funds");
+      await expect(topbar).toHaveCSS("background-image", /^radial-gradient\(/);
+      await expect.poll(() => topbar.evaluate(background, "::after")).toContain("blob:");
+    });
+
+    test("PC 和 H5 可切换科技黑主题，刷新保留选项", async ({ page }, testInfo) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.clock.setFixedTime(new Date(2026, 11, 16, 14));
+      await page.route("**/api/reports/daily-pnl?*", route => route.fulfill({ json: {
+        items: [680, 950, 430, -185, 820, 460, 1220, 980, 610, 1380, 1080, 1640].map((profit, index) => ({
+          date: `2026-12-${String(index + 5).padStart(2, "0")}`,
+          order_count: 3, recognized_order_count: 3, inbound_order_count: 3,
+          inbound_occupied: "900.00", outbound_order_count: 3, outbound_profit: profit.toFixed(2),
+          recognized_income: (1800 + profit).toFixed(2), recognized_expense: "1800.00", net_profit: profit.toFixed(2),
+        })),
+      } }));
+      const root = page.locator("html");
+      const body = page.locator("body");
+      for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 960 }]) {
+        await page.setViewportSize(viewport);
+        const desktop = viewport.width === 1440;
+        const showAppearance = async () => {
+          if (desktop) await page.getByRole("tab", { name: "外观", exact: true }).click();
+        };
+        const openAppearance = async () => {
+          await page.goto(desktop ? "/#/settings" : "/#/settings/appearance");
+          await showAppearance();
+        };
+        await openAppearance();
+        const settings = page.getByRole("radiogroup", { name: "界面主题" });
+        const black = settings.getByRole("radio", { name: "科技黑", exact: true });
+        await black.click();
+        await expect(black).toBeChecked();
+        await expect(root).toHaveAttribute("data-theme", "dark");
+        await expect(root).toHaveAttribute("data-dark-surface", "black");
+        await expect(body).toHaveCSS("background-color", "rgb(0, 0, 0)");
+        await expect(body).toHaveCSS("background-image", "none");
+        await page.reload();
+        await showAppearance();
+        await expect(black).toBeChecked();
+        await expect(settings.locator(".ant-radio-wrapper-checked")).toHaveCSS("color", "rgb(89, 229, 255)");
+        await expect(page.locator(".settings-record-card > .ant-card-head").filter({ hasText: "界面主题" }))
+          .toHaveCSS("background-image", /radial-gradient\(/);
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-appearance-${viewport.width}.png`), animations: "disabled" });
+        if (desktop) {
+          const quickSwitch = page.getByRole("radiogroup", { name: "主题切换" });
+          await expect(quickSwitch.getByRole("radio", { name: "科技黑", exact: true })).toHaveAttribute("aria-checked", "true");
+          await page.getByRole("tab", { name: "配置中心", exact: true }).click();
+          await expect(page.getByRole("navigation", { name: "配置中心导航", exact: true })
+            .getByTestId("center-nav-order-types")).toHaveCSS("color", "rgb(89, 229, 255)");
+          await expect(page.getByTestId("center-content").locator(".order-type-count")).toBeVisible();
+        } else {
+          await page.goto("/#/settings");
+          await page.getByRole("navigation", { name: "设置项目", exact: true }).getByRole("link", { name: "配置中心", exact: true }).click();
+          const groups = page.getByRole("navigation", { name: "配置分组", exact: true });
+          await expect(groups).toHaveCSS("background-image", /^radial-gradient/);
+          await expect(groups.getByRole("link", { name: "字段配置", exact: true })).toHaveCSS("color", "rgb(238, 246, 255)");
+        }
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-settings-${viewport.width}.png`), animations: "disabled" });
+        await page.goto("/#/workbench");
+        await expect(page.getByText("我的业务总览", { exact: true })).toBeVisible();
+        await expect(page.getByRole("region", { name: "我的业务总览" })).toHaveAttribute("aria-busy", "false");
+        await expect(page.locator(".sidebar .nav-item--active")).toHaveCSS("color", "rgb(89, 229, 255)");
+        if (desktop) {
+          const taskArt = page.locator(".workbench-tasks .task-inventory .task-art");
+          await expect(taskArt).toBeVisible();
+          expect(Math.round((await taskArt.boundingBox())!.width)).toBeLessThanOrEqual(112);
+        } else {
+          await expect(page.locator("[data-workbench-hero] .topbar")).toHaveCSS("box-shadow", "none");
+          await expect(page.locator(".workbench-entry-group .ui-entry-card").first()).toHaveCSS("box-shadow", "none");
+          await expect(page.locator(".h5-latest-messages")).toHaveCSS("box-shadow", "none");
+          await expect.poll(() => page.locator(".sidebar .nav-item--active").evaluate(node =>
+            getComputedStyle(node, "::after").backgroundColor)).toBe("rgb(89, 229, 255)");
+        }
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-workbench-${viewport.width}.png`), animations: "disabled" });
+        await page.goto("/#/funds");
+        const funds = page.getByRole("tabpanel", { name: "总览", exact: true });
+        await expect(funds.locator(".metric-art").first()).toBeVisible();
+        await expect(funds.getByRole("button", { name: "划转", exact: true })).toHaveCSS("color", "rgb(89, 229, 255)");
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-funds-${viewport.width}.png`), animations: "disabled" });
+        await page.goto("/#/business/inventory");
+        for (const [key, label] of [["inventory", "库存中心"], ["ledger", "订单台账"], ["collections", "分期与回款"]]) {
+          const tab = page.getByRole("tab", { name: label, exact: true });
+          if (key !== "inventory") await tab.click();
+          await expect(tab).toHaveAttribute("aria-selected", "true");
+          const panel = page.getByRole("tabpanel", { name: label, exact: true });
+          await expect(panel.locator(".ui-stat").first()).toBeVisible();
+          await page.screenshot({ path: testInfo.outputPath(`tech-black-${key}-${viewport.width}.png`), animations: "disabled" });
+        }
+        if (!desktop) {
+          await page.goto("/#/business/inventory");
+          const inventory = page.getByRole("tabpanel", { name: "库存中心", exact: true });
+          await expect(inventory.locator(".ant-input-search-button")).toHaveCSS("color", "rgb(89, 229, 255)");
+          const brandHeader = page.locator(".topbar.view-head");
+          await expect(brandHeader.locator(".topbar__brand")).toBeVisible();
+          await expect(brandHeader).toHaveCSS("background-image", /^radial-gradient\(/);
+          await expect.poll(() => brandHeader.evaluate(node => {
+            const width = Number.parseFloat(getComputedStyle(node, "::after").width);
+            return width / node.getBoundingClientRect().width;
+          })).toBeGreaterThan(.7);
+          await brandHeader.screenshot({ path: testInfo.outputPath("tech-black-inventory-topbar.png"), animations: "disabled" });
+        }
+        await page.goto("/#/operations");
+        const scene = page.locator(desktop ? ".topbar.view-head" : ".topbar:has(.topbar__page)");
+        await expect(scene).toBeVisible();
+        await expect.poll(() => scene.evaluate(node => getComputedStyle(node, "::after").backgroundImage)).toContain("url(");
+        await expect.poll(() => scene.evaluate(node => getComputedStyle(node, "::after").maskImage)).toContain("linear-gradient");
+        if (!desktop) await expect(scene).toHaveCSS("box-shadow", "none");
+        await scene.screenshot({ path: testInfo.outputPath(`tech-black-topbar-${viewport.width}.png`), animations: "disabled" });
+        await page.getByRole("tab", { name: "每日经营", exact: true }).click();
+        await expect(page.getByRole("img", { name: "近30日出库利润趋势", exact: true })).toBeVisible();
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-report-${viewport.width}.png`), animations: "disabled" });
+        await openAppearance();
+        await settings.getByRole("radio", { name: "深色", exact: true }).click();
+        await expect(root).toHaveAttribute("data-theme", "dark");
+        await expect(root).not.toHaveAttribute("data-dark-surface", "black");
+        await expect(body).toHaveCSS("background-color", "rgb(11, 20, 32)");
+        await settings.getByRole("radio", { name: "浅色", exact: true }).click();
+        await expect(root).toHaveAttribute("data-theme", "light");
+      }
+    });
+
+    test("科技黑下两端的建单、资金划转和工作台抽屉", async ({ page }, testInfo) => {
+      await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto("/#/workbench");
+        await page.getByRole("button", { name: /自营·回收/ }).click();
+        const order = page.getByRole("dialog", { name: "新建回收订单", exact: true });
+        await expect(order.locator("#game_account")).toBeVisible();
+        await expect(order.locator(".ant-modal-header")).toHaveCSS("background-image", /gradient\(/);
+        await expect(order.getByRole("button", { name: "创建订单", exact: true })).toHaveCSS("color", "rgb(89, 229, 255)");
+        await waitStableGeometry(order);
+        await order.screenshot({ path: testInfo.outputPath(`tech-black-register-${width}.png`), animations: "disabled" });
+        await order.locator(".ant-modal-close").click();
+        await expect(order).toBeHidden();
+
+        await page.getByRole("button", { name: "自定义工作台", exact: true }).click();
+        const drawer = page.getByRole("dialog", { name: "自定义工作台", exact: true });
+        await expect(drawer.locator(".ant-drawer-header")).toHaveCSS("background-image", /gradient\(/);
+        await expect(drawer.getByRole("button", { name: "保存布局", exact: true })).toHaveCSS("color", "rgb(89, 229, 255)");
+        await waitStableGeometry(drawer);
+        await drawer.screenshot({ path: testInfo.outputPath(`tech-black-layout-drawer-${width}.png`), animations: "disabled" });
+        await drawer.locator(".ant-drawer-close").click();
+        await expect(drawer).toBeHidden();
+
+        await page.goto("/#/funds");
+        await page.getByRole("button", { name: "划转", exact: true }).click();
+        const transfer = page.getByRole("dialog", { name: width === 390 ? "划转" : "资金账户划转", exact: true });
+        const confirm = transfer.getByRole("button", { name: "确认划转", exact: true });
+        await expect(confirm).toBeEnabled();
+        await expect(confirm).toHaveCSS("color", "rgb(89, 229, 255)");
+        await waitStableGeometry(transfer);
+        await transfer.screenshot({ path: testInfo.outputPath(`tech-black-transfer-${width}.png`), animations: "disabled" });
+        await confirm.click();
+        await expect(transfer.locator(".ant-form-item-explain-error").first()).toBeVisible();
+        await transfer.locator(".ant-modal-close").click();
+        await expect(transfer).toBeHidden();
+      }
+    });
+
+    test("科技黑下两端的 AI 作图和描述共用主题样式", async ({ page }, testInfo) => {
+      await page.addInitScript(() => {
+        if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const listing = {
+        kind: "DESCRIBE", id: 51, created_by: "测试员工", created_at: "2026-12-16T09:00:00",
+        status: "SUCCEEDED", preview_id: null, description_preview: "安卓 QQ · 王者荣耀账号 · 典藏皮肤示例",
+        step: "", revision: 1, recovery: "", error: "",
+      };
+      await page.route(/\/api\/artwork\/runtime(?:\?|$)/, route => route.fulfill({ json: {
+        provider: "测试模型", mode: "CLOUD", status: "READY", game_id: 1, game: "王者荣耀",
+      } }));
+      await page.route(/\/api\/artwork\/jobs(?:\?|$)/, route => route.fulfill({ json: { items: [listing], total: 1 } }));
+      await page.route("**/api/artwork/jobs/51", route => route.fulfill({ json: {
+        ...listing, inputs: [], versions: [51], instructions: listing.description_preview,
+        result: { description: listing.description_preview },
+      } }));
+
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+        await page.goto("/#/workbench");
+        await page.getByRole("button", { name: "AI作图", exact: true }).click();
+        const art = page.locator(".art-page");
+        const picker = art.locator(".art-compose .art-picker:visible");
+        await expect(picker).toHaveCSS("background-image", /radial-gradient\(/);
+        await expect(art.locator(".ant-card-head:visible")).toHaveCSS("background-image", /radial-gradient\(/);
+        await expect(art.getByRole("button", { name: "AI 一键作图" })).toBeDisabled();
+        await picker.locator("input").focus();
+        await expect(picker).toHaveCSS("outline-color", "rgb(89, 229, 255)");
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-ai-artwork-${width}.png`), animations: "disabled" });
+
+        await art.getByRole("tab", { name: "AI描述", exact: true }).click();
+        await art.getByText("文字输入", { exact: true }).click();
+        const input = art.getByRole("textbox", { name: "账号原文" });
+        await input.fill(listing.description_preview);
+        await expect(input).toHaveValue(listing.description_preview);
+        await expect(art.getByText("文字输入", { exact: true })).toHaveCSS("color", "rgb(89, 229, 255)");
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-ai-describe-${width}.png`), animations: "disabled" });
+
+        await art.getByText("作品库", { exact: true }).click();
+        const work = art.getByRole("link").filter({ hasText: listing.description_preview });
+        await expect(work).toHaveCSS("background-image", /radial-gradient\(/);
+        await work.click();
+        await expect(art.getByRole("textbox", { name: "账号描述" })).toHaveValue(listing.description_preview);
+        await expect(art.locator(".art-detail")).toHaveCSS("background-image", /radial-gradient\(/);
+      }
+
+      for (const theme of ["dark", "light"]) {
+        await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);
+        await page.goto("/#/workbench/artwork");
+        await page.reload();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const picker = page.locator(".art-page .art-compose .art-picker:visible");
+        await expect(picker).toBeVisible();
+        await expect(picker).not.toHaveCSS("background-image", /radial-gradient\(/);
+      }
+    });
+
+    test("科技黑下两端的 AI 找号和获客会话", async ({ page }, testInfo) => {
+      await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.route("**/api/ai-finder/search", route => route.fulfill({ json: {
+        filters: { game: "王者荣耀", platform: "安卓QQ", region: null, price_min: null, price_max: 3000, keywords: ["皮肤多"], exclude_keywords: [] },
+        items: [{ id: 1, title: "示例账号", price: "1200.00", sub_title: "安卓 QQ · 皮肤资料已核实", image: null,
+          source_url: "https://example.invalid/1", match_score: 100, matched_conditions: ["安卓QQ", "预算"], missed_conditions: [] }],
+        scanned: 1, matched: 1, ai_parsed: true, notice: null,
+      } }));
+      await page.route(/\/api\/wechat\/conversations(?:\?|$)/, route => route.fulfill({ json: {
+        items: [{ id: 601, name: "演示会话", kind: "PRIVATE", account: "fixture", owner_id: 1, can_manage: false, customer_ids: [] }],
+        limit: 20, offset: 0, total: 1,
+      } }));
+      await page.route(/\/api\/wechat\/conversations\/601\/messages(?:\?|$)/, route => route.fulfill({ json: {
+        items: [{ id: 602, sent_at: 1797400800, sender: "演示客户", kind: "text", content: "测试会话内容" }],
+        limit: 100, offset: 0, total: 1,
+      } }));
+
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+        await page.goto("/#/workbench");
+        await page.getByRole("button", { name: "AI 找号", exact: true }).click();
+        const finder = page.getByRole("dialog", { name: "AI 找号" });
+        const find = finder.getByRole("button", { name: "开始找号" });
+        await expect(find).toBeDisabled();
+        await finder.getByRole("button", { name: "王者荣耀 安卓QQ 3000以内 皮肤多" }).click();
+        await expect(find).toHaveCSS("color", "rgb(89, 229, 255)");
+        await find.click();
+        await expect(finder.getByText("示例账号", { exact: true })).toBeVisible();
+        await expect(finder.locator(".ai-finder__card")).toHaveCSS("background-image", /radial-gradient\(/);
+        await waitStableGeometry(finder);
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-ai-finder-${width}.png`), animations: "disabled" });
+        await finder.locator(".ant-modal-close").click();
+        await expect(finder).toBeHidden();
+
+        await page.getByRole("button", { name: "AI获客分析", exact: true }).click();
+        const acquisition = page.getByRole("region", { name: "AI获客分析" });
+        await expect(acquisition.getByRole("tab", { name: "会话管理" })).toHaveCSS("color", "rgb(89, 229, 255)");
+        await expect(acquisition.locator(".wechat-workspace")).toHaveCSS("background-image", /radial-gradient\(/);
+        const conversation = acquisition.getByRole("row").filter({ hasText: "演示会话" });
+        await expect(conversation).toBeVisible();
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-ai-acquisition-${width}.png`), animations: "disabled" });
+        await conversation.getByRole("button", { name: "查看聊天" }).click();
+        const chat = page.getByRole("dialog", { name: /演示会话/ });
+        await expect(chat.getByText("测试会话内容", { exact: true })).toBeVisible();
+        if (width === 390) {
+          const message = chat.getByRole("row").filter({ hasText: "测试会话内容" });
+          await message.getByRole("button", { name: "更多字段" }).click();
+          await expect(message.locator(".h5-record > .h5-record__fields:not(:first-child)")).toHaveCSS("background-image", /radial-gradient\(/);
+        }
+        await chat.locator(".ant-modal-close").click();
+        await acquisition.getByRole("tab", { name: "任务记录" }).click();
+        await expect(acquisition.locator('.wechat-task-history[aria-label="同步历史"]')).toHaveCSS("background-image", /radial-gradient\(/);
+      }
+    });
+
+    test("科技黑下两端工作台的消息列表与详情", async ({ page }, testInfo) => {
+      await page.addInitScript(() => {
+        if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const createdAt = "2026-12-16T06:30:00Z";
+      const readAt = "2026-12-16T06:35:00Z";
+      const reminder = {
+        id: 91, title: "库存提醒", message: "订单 HS0039 · 王者荣耀 · 成本 1200.10 · 已超过 7 天",
+        notification_type: "INVENTORY_AGING", entity_type: "account", entity_id: "9",
+        is_pinned: true, created_at: createdAt, read_at: null,
+      };
+      const profit = {
+        id: 93, title: "订单分润通知", message: "订单 HS0041 已配置分润",
+        notification_type: "PROFIT_ALLOCATED", entity_type: "order", entity_id: "41",
+        creator_display_name: "测试员工", created_at: createdAt, read_at: readAt,
+      };
+      let read = false;
+      await page.route("**/api/notifications/inbox?*", route => {
+        const category = new URL(route.request().url()).searchParams.get("category");
+        const items = category === "inventory" ? [{ ...reminder, read_at: read ? readAt : null }]
+          : category === "sale" ? [profit] : category === "latest" && !read ? [reminder] : [];
+        return route.fulfill({ json: { items, next_cursor: null } });
+      });
+      await page.route("**/api/notifications/sync-reminders", route => route.fulfill({ json: { created: 0, resolved: 0 } }));
+      await page.route("**/api/notifications/read", route => {
+        expect(route.request().postDataJSON()).toEqual({ ids: [91], category: "inventory" });
+        read = true;
+        return route.fulfill({ json: { read_ids: [91], read_at: readAt, next_read_id: null } });
+      });
+      await page.route("**/api/notifications/profit-details?*", route => route.fulfill({ json: [{
+        notification_id: 93, order_no: "HS0041", sale_amount: "300.00", cost_amount: "100.00", allocatable_profit: "150.00",
+      }] }));
+      await page.route("**/api/reports/commission?*notification_id=93*", route => route.fulfill({ json: {
+        total: { order_count: 1, profit_base: "150.00" }, people: [], order_groups: [{
+          order_id: 41, order_no: "HS0041", profit_base: "150.00", personnel_profit_base: "60.00",
+          inventory_date: "2026-12-10", outbound_date: "2026-12-16",
+          orders: [{ order_id: 41, order_no: "HS0041", user_id: 1, user_name: "测试员工", profit_base: "60.00", rate: "40" }],
+        }],
+      } }));
+
+      for (const width of [390, 1440]) {
+        read = false;
+        const mobile = width === 390;
+        await page.setViewportSize({ width, height: mobile ? 844 : 960 });
+        await page.goto("/#/workbench");
+        const inbox = page.getByRole("region", { name: "我的消息", exact: true });
+        if (mobile) {
+          const preview = inbox.getByRole("region", { name: "最新消息", exact: true });
+          await expect(preview.getByText("HS0039", { exact: true })).toHaveCSS("color", "rgb(89, 229, 255)");
+          await expect(preview.getByText("置顶", { exact: true })).toHaveCSS("background-image", /linear-gradient\(/);
+          await inbox.screenshot({ path: testInfo.outputPath("tech-black-message-preview-390.png"), animations: "disabled" });
+          await inbox.getByRole("button", { name: "查看全部消息" }).click();
+        }
+        const inventory = inbox.getByRole("tab", { name: "库存消息", exact: true });
+        await inventory.click();
+        await expect(inventory).toHaveCSS("color", "rgb(89, 229, 255)");
+        const row = inbox.getByRole("button", { name: /HS0039/ });
+        const unread = row.getByText("未读", { exact: true });
+        await expect(unread).toHaveCSS("background-image", /linear-gradient\(/);
+        await expect(unread).toHaveCSS("color", "rgb(89, 229, 255)");
+        await inbox.screenshot({ path: testInfo.outputPath(`tech-black-message-inbox-${width}.png`), animations: "disabled" });
+        const readResponse = page.waitForResponse(response => response.url().endsWith("/api/notifications/read"));
+        await row.click();
+        const detail = page.getByRole("dialog", { name: "库存提醒", exact: true });
+        await expect(detail.getByText("提醒生成时的记录，当前状态可能已变化")).toBeVisible();
+        expect((await readResponse).ok()).toBe(true);
+        await detail.locator(".ant-modal-close").click();
+        await expect(row.getByText("已读", { exact: true })).toBeVisible();
+
+        await inbox.getByRole("tab", { name: "售出消息", exact: true }).click();
+        await inbox.getByRole("button", { name: /HS0041/ }).click();
+        const commission = page.getByRole("dialog", { name: "订单分润通知详情", exact: true });
+        await expect(commission.locator(".commission-detail-table").getByText("测试员工", { exact: true })).toBeVisible();
+        await expect(commission.getByRole("button", { name: "查看订单详情" })).toHaveCSS("color", "rgb(89, 229, 255)");
+        await waitStableGeometry(commission);
+        if (mobile) {
+          for (const value of ["HS0041", "150.00", "300.00", "100.00"]) {
+            const cell = commission.locator(".ant-descriptions").getByText(value, { exact: true });
+            await expect.poll(() => cell.evaluate(element => {
+              const range = document.createRange();
+              range.selectNodeContents(element);
+              return range.getClientRects().length;
+            })).toBe(1);
+          }
+        }
+        await commission.screenshot({ path: testInfo.outputPath(`tech-black-message-commission-${width}.png`), animations: "disabled" });
+      }
+
+      for (const theme of ["light", "dark"]) {
+        read = false;
+        await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);
+        await page.reload();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const unread = page.getByRole("region", { name: "我的消息", exact: true }).getByText("未读", { exact: true });
+        await expect(unread).toBeVisible();
+        await expect(unread).not.toHaveCSS("background-image", /linear-gradient\(/);
+      }
+    });
+
+    test("科技黑下两端的游戏资料库分类和详情", async ({ page }, testInfo) => {
+      await page.addInitScript(() => {
+        if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const game = { id: 901, value: "G901", name: "王者荣耀", sort_order: 1, is_active: true, is_default: true, channel_regions: [] };
+      const entry = { game_id: game.id, revision: 1, aliases: [], hero_id: null, is_active: true };
+      const longHero = "用于验证窄屏换行的示例英雄名称";
+      const heroes = ["李白", "王昭君", "韩信", "安琪拉", "诸葛亮", "赵云", "花木兰", "大乔", "孙悟空", "貂蝉", "瑶", "小乔", longHero];
+      await page.route(/\/api\/game-types(?:\?|$)/, route => route.fulfill({ json: [game] }));
+      await page.route(`**/api/game-types/${game.id}/catalog`, route => route.fulfill({ json: [
+        ...heroes.map((name, index) => ({ ...entry, id: index + 1, name, kind: "hero" })),
+        { ...entry, id: 21, kind: "skin", name: "月下剑影", hero_id: 1, rarity: "限定", value_grade: "S" },
+        { ...entry, id: 31, kind: "item", name: "皮肤体验卡", aliases: ["体验卡"] },
+        { ...entry, id: 41, kind: "term", name: "全皮肤", aliases: ["全皮", "满皮"] },
+      ] }));
+
+      const openCatalog = async (mobile: boolean) => {
+        await page.goto(mobile ? "/#/settings/config-center/master/game-types" : "/#/settings");
+        if (!mobile) {
+          await page.getByRole("tab", { name: "配置中心", exact: true }).click();
+          await page.getByRole("navigation", { name: "配置中心导航", exact: true }).getByTestId("center-nav-game-types").click();
+        }
+        const gameRow = page.getByRole("row").filter({ hasText: game.name, has: page.getByRole("button", { name: `${game.name}资料库`, exact: true }) });
+        await expect(gameRow).toBeVisible();
+        await gameRow.getByRole("button", { name: `${game.name}资料库`, exact: true }).click();
+        return page.getByRole("dialog", { name: `${game.name}资料库`, exact: true });
+      };
+
+      for (const width of [390, 1440]) {
+        const mobile = width === 390;
+        await page.setViewportSize({ width, height: mobile ? 844 : 960 });
+        const catalog = await openCatalog(mobile);
+        const body = catalog.locator(".game-catalog__body");
+        const hero = body.getByRole("tab", { name: /^英雄\s*\(/ });
+        await expect(hero).toHaveCSS("color", "rgb(89, 229, 255)");
+        const firstHero = body.getByRole("cell", { name: "李白", exact: true });
+        await expect(firstHero).toBeVisible();
+        const header = body.locator(".ant-table-thead th").first();
+        await expect(header).toHaveCSS("background-color", /color\(srgb/);
+        if (mobile) {
+          const shortWidth = await firstHero.evaluate(node => node.getBoundingClientRect().width);
+          await body.locator(".ant-pagination-next").click();
+          const longCell = body.getByRole("cell", { name: longHero, exact: true });
+          await expect(longCell).toBeVisible();
+          const longWidth = await longCell.evaluate(node => node.getBoundingClientRect().width);
+          expect(longWidth).toBeGreaterThan(shortWidth);
+          expect(longWidth).toBeLessThanOrEqual(110);
+          await body.locator(".ant-pagination-prev").click();
+          await expect(firstHero).toBeVisible();
+          await expect.poll(() => firstHero.evaluate(node => node.getBoundingClientRect().width)).toBe(shortWidth);
+        }
+        for (const [tab, name] of [[/^道具\s*\(/, "皮肤体验卡"], [/^行业术语\s*\(/, "全皮肤"], [/^皮肤\s*\(/, "月下剑影"]] as const) {
+          const category = body.getByRole("tab", { name: tab });
+          await category.click();
+          await expect(category).toHaveCSS("color", "rgb(89, 229, 255)");
+          await expect(body.getByRole("cell", { name, exact: true })).toBeVisible();
+        }
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-catalog-list-${width}.png`), animations: "disabled" });
+        const skin = body.getByRole("row").filter({ hasText: "月下剑影" });
+        await skin.getByRole("button", { name: /^编\s*辑$/ }).click();
+        await expect(body.getByRole("textbox", { name: "标准名称" })).toHaveValue("月下剑影");
+        await expect(body.locator(mobile ? ".game-catalog__editor" : ".game-record-editor")).toHaveCSS("background-image", /radial-gradient\(/);
+        await body.getByRole("button", { name: "取消编辑", exact: true }).click();
+        if (mobile) {
+          await skin.getByRole("button", { name: "李白·月下剑影更多操作", exact: true }).click();
+          await page.getByRole("menuitem", { name: "参考图 (0)", exact: true }).click();
+        } else {
+          await skin.getByRole("button", { name: "李白·月下剑影参考图", exact: true }).click();
+        }
+        const referenceTitle = catalog.getByText("李白·月下剑影 · 参考图（0）", { exact: true });
+        await expect(referenceTitle).toBeVisible();
+        if (mobile) await expect(referenceTitle).toHaveCSS("color", "rgb(89, 229, 255)");
+        else await expect(catalog.locator(".game-catalog__detail > .ui-stack")).toHaveCSS("background-image", /radial-gradient\(/);
+        const picker = catalog.locator(".game-catalog__upload");
+        await expect(picker).toHaveText("选择参考图");
+        await catalog.getByLabel("选择参考图", { exact: true }).focus();
+        await expect(picker).toHaveCSS("outline-color", "rgb(89, 229, 255)");
+        await expect(catalog.getByRole("button", { name: "上传参考图" })).toBeDisabled();
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-catalog-detail-${width}.png`), animations: "disabled" });
+        await catalog.getByRole("button", { name: "返回资料库" }).click();
+        await expect(skin).toBeVisible();
+        await catalog.locator(".ant-drawer-close").click();
+        await expect(catalog).toBeHidden();
+      }
+
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);
+        await page.reload();
+        const catalog = await openCatalog(false);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(catalog.getByRole("tab", { name: /^英雄\s*\(/ })).not.toHaveCSS("color", "rgb(89, 229, 255)");
+      }
+    });
+
+    test("科技黑下两端的审计筛选和记录详情", async ({ page }, testInfo) => {
+      await page.addInitScript(() => {
+        if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const actor = { actor: "demo", actor_display_name: "演示管理员" };
+      const records = [{
+        ...actor, id: 1, action: "POOL_DISABLE", entity_type: "Pool", entity_id: "17",
+        occurred_at: "2026-12-16T10:00:00", before: { status: "DISABLED" }, after: { status: "ACTIVE" }, reason: "核对后恢复账户",
+      }, {
+        ...actor, id: 2, action: "ORDER_DELETE", entity_type: "order", entity_id: "HS0039",
+        occurred_at: "2026-12-16T09:30:00", reason: "重复登记",
+      }];
+      await page.route("**/api/audit-logs?*", route => {
+        const action = new URL(route.request().url()).searchParams.get("action");
+        const items = action ? records.filter(row => row.action === action) : records;
+        return route.fulfill({ json: { items, total: items.length } });
+      });
+      await page.route("**/api/audit-logs/actions", route => route.fulfill({ json: { items: records.map(row => row.action) } }));
+      await page.route("**/api/audit-logs/entity-types", route => route.fulfill({ json: { items: ["Pool", "order"] } }));
+      await page.route("**/api/audit-logs/actors", route => route.fulfill({ json: {
+        items: [{ username: actor.actor, display_name: actor.actor_display_name }],
+      } }));
+
+      const openAudit = async (mobile: boolean) => {
+        await page.goto(mobile ? "/#/settings/audit" : "/#/settings");
+        if (!mobile) await page.getByRole("tab", { name: "审计记录", exact: true }).click();
+        return page.locator(".audit-panel");
+      };
+
+      for (const width of [390, 1440]) {
+        const mobile = width === 390;
+        await page.setViewportSize({ width, height: mobile ? 844 : 960 });
+        const panel = await openAudit(mobile);
+        const enabled = panel.locator('.audit-action[data-action="POOL_DISABLE"]');
+        const deleted = panel.locator('.audit-action[data-action="ORDER_DELETE"]');
+        await expect(enabled).toHaveText("启用资金账户");
+        await expect(enabled).toHaveCSS("background-image", /linear-gradient\(/);
+        await expect(deleted).toHaveText("删除订单");
+        await expect(deleted).toHaveCSS("color", "rgb(248, 113, 113)");
+        const row = panel.getByRole("row").filter({ hasText: "启用资金账户" });
+        if (mobile) {
+          const more = row.getByRole("button", { name: "更多字段" });
+          await expect(more).toHaveAttribute("aria-expanded", "false");
+          await more.click();
+          await expect(row.locator(".h5-record > .h5-record__fields:not(:first-child)")).toHaveCSS("background-image", /radial-gradient\(/);
+        } else {
+          await expect(panel.locator(".ant-card-head")).toHaveCSS("background-image", /radial-gradient\(/);
+          await expect(panel.locator(".ant-table-thead th").first()).toHaveCSS("background-color", /color\(srgb/);
+        }
+        await expect(row.getByText("核对后恢复账户", { exact: true })).toBeVisible();
+        await expect(row.getByRole("link", { name: "去处理" })).toHaveAttribute("href", "/#/funds");
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-audit-records-${width}.png`), animations: "disabled" });
+
+        if (mobile) {
+          await row.getByRole("button", { name: "收起字段" }).click();
+          await panel.getByRole("button", { name: "筛选", exact: true }).click();
+          await expect(panel.locator(".audit-filter-bar")).toHaveCSS("background-image", /radial-gradient\(/);
+        }
+        const select = panel.locator(".audit-action-select .ant-select-selector");
+        await select.click();
+        const action = mobile ? "POOL_DISABLE" : "ORDER_DELETE";
+        const label = mobile ? "启用或停用资金账户" : "删除订单";
+        const filtered = page.waitForResponse(response => new URL(response.url()).searchParams.get("action") === action);
+        await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText(label, { exact: true }).click();
+        expect((await filtered).ok()).toBe(true);
+        await expect(mobile ? deleted : enabled).toBeHidden();
+        await expect(mobile ? enabled : deleted).toBeVisible();
+        await expect(select).toHaveCSS("background-image", /linear-gradient\(/);
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-audit-filters-${width}.png`), animations: "disabled" });
+      }
+
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);
+        await page.reload();
+        const panel = await openAudit(false);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const action = panel.locator('.audit-action[data-action="POOL_DISABLE"]');
+        await expect(action).toBeVisible();
+        await expect(action).not.toHaveCSS("background-image", /linear-gradient\(/);
+      }
+    });
+
+    test("科技黑下两端的角色列表和权限编辑", async ({ page }, testInfo) => {
+      await page.addInitScript(() => {
+        if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const roles = [
+        { code: "ADMIN", name: "ADMIN", permissions: ["user.manage"], system: true, is_active: true, user_count: 1 },
+        { code: "CUSTOM_EDIT", name: "财务复核员", permissions: ["customer.read", "finance.read"], system: false, is_active: true, user_count: 2 },
+        { code: "CUSTOM_DISABLED", name: "旧业务角色", permissions: ["order.create"], system: false, is_active: false, user_count: 0 },
+      ];
+      const writes: string[] = [];
+      await page.route(/\/api\/roles(?:\/|\?|$)/, route => {
+        const method = route.request().method();
+        if (method === "GET") return route.fulfill({ json: roles });
+        writes.push(method);
+        return route.abort();
+      });
+
+      const openRoles = async (mobile: boolean) => {
+        await page.goto(mobile ? "/#/settings/roles" : "/#/settings");
+        if (!mobile) await page.getByRole("tab", { name: "角色与权限", exact: true }).click();
+        return page.locator(".roles-panel");
+      };
+
+      for (const width of [390, 1440]) {
+        const mobile = width === 390;
+        await page.setViewportSize({ width, height: mobile ? 844 : 960 });
+        const panel = await openRoles(mobile);
+        const active = panel.getByRole("row").filter({ hasText: "财务复核员" });
+        const inactive = panel.getByRole("row").filter({ hasText: "旧业务角色" });
+        const count = active.locator(".roles-permission-count");
+        await expect(count).toHaveText("2 项");
+        await expect(count).toHaveCSS("color", "rgb(89, 229, 255)");
+        await expect(active.getByText("启用", { exact: true })).toBeVisible();
+        await expect(inactive.getByText("停用", { exact: true })).toBeVisible();
+        if (mobile) {
+          await active.getByRole("button", { name: "更多字段" }).click();
+          const details = active.locator(".h5-record > .h5-record__fields:not(:first-child)");
+          await expect(details).toHaveCSS("background-image", /radial-gradient\(/);
+          await expect(details.locator('[data-field-key="users"] dd')).toHaveText("2");
+        } else {
+          await expect(panel.locator(".ant-card-head")).toHaveCSS("background-image", /radial-gradient\(/);
+          await expect(panel.locator(".ant-table-thead th").first()).toHaveCSS("background-color", /color\(srgb/);
+        }
+        await expect(active.getByRole("button", { name: /^删\s*除$/ })).toBeDisabled();
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-roles-list-${width}.png`), animations: "disabled" });
+
+        const edit = active.getByRole("button", { name: /^编\s*辑$/ });
+        await edit.click();
+        const editor = panel.getByRole("region", { name: "编辑角色", exact: true });
+        const name = editor.getByRole("textbox", { name: /角色名称$/ });
+        await expect(name).toHaveValue("财务复核员");
+        if (!mobile) await expect(name).toBeFocused();
+        const finance = editor.getByRole("group", { name: "资金中心", exact: true });
+        await expect(finance).toHaveCSS("background-image", /radial-gradient\(/);
+        await expect(finance.getByRole("checkbox", { name: "查看资金", exact: true })).toBeChecked();
+        await expect(finance.getByText("查看资金", { exact: true })).toHaveCSS("color", "rgb(89, 229, 255)");
+        const reports = editor.getByRole("group", { name: "经营中心", exact: true });
+        const reportRead = reports.getByRole("checkbox", { name: "查看报表", exact: true });
+        await expect(reportRead).not.toBeChecked();
+        await reports.getByText("查看报表", { exact: true }).click();
+        await expect(reportRead).toBeChecked();
+        await expect(reports.getByText("查看报表", { exact: true })).toHaveCSS("color", "rgb(89, 229, 255)");
+        if (!mobile) await expect(reports.locator(".roles-permission-group__count")).toHaveText("1/2");
+        await finance.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-roles-edit-${width}.png`), animations: "disabled" });
+        const cancel = editor.getByRole("button", { name: /^取\s*消$/ });
+        if (mobile) await cancel.click();
+        else {
+          await cancel.focus();
+          await cancel.press("Enter");
+        }
+        await expect(editor).toBeHidden();
+        if (!mobile) await expect(edit).toBeFocused();
+        await edit.click();
+        await expect(reportRead).not.toBeChecked();
+        await cancel.click();
+      }
+      expect(writes).toEqual([]);
+
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);
+        await page.reload();
+        const panel = await openRoles(false);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const count = panel.locator(".roles-permission-count").filter({ hasText: /^2 项$/ });
+        await expect(count).toBeVisible();
+        await expect(count).not.toHaveCSS("background-image", /linear-gradient\(/);
+      }
+    });
+
+    test("科技黑下两端的人员与团队", async ({ page }, testInfo) => {
+      await page.addInitScript(() => {
+        if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const resources = {
+        "/api/users": [{ id: 81, username: "demo_operator", employee_code: "YG0012", display_name: "周小宁", is_active: true,
+          role: "CUSTOM_REVIEW", owner_scope: "TEAM", team_ids: [71], pool_ids: [91], must_change_password: false, phone: null }],
+        "/api/teams": [
+          { id: 71, code: "T01", name: "运营团队", description: "负责日常运营", is_active: true },
+          { id: 72, code: "T02", name: "备用团队", description: "历史留档", is_active: false },
+        ],
+        "/api/pools": [{ id: 91, name: "运营账户", status: "ACTIVE" }],
+        "/api/roles": [{ code: "CUSTOM_REVIEW", name: "财务复核员", permissions: ["finance.read"], system: false, is_active: true, user_count: 1 }],
+      };
+      const writes: string[] = [];
+      await page.route(/\/api\/(?:users|teams|pools|roles)(?:\/|\?|$)/, route => {
+        const request = route.request();
+        const pathname = new URL(request.url()).pathname;
+        if (request.method() !== "GET") {
+          writes.push(`${request.method()} ${pathname}`);
+          return route.abort();
+        }
+        const rows = resources[pathname as keyof typeof resources];
+        return rows ? route.fulfill({ json: rows }) : route.fallback();
+      });
+
+      const panel = page.locator(".organization-panel:visible");
+      const openPeople = async (mobile: boolean) => {
+        await page.goto(mobile ? "/#/settings/organization/users" : "/#/settings");
+        if (!mobile) await page.getByRole("tab", { name: "人员与团队", exact: true }).click();
+      };
+      const checkHeading = async () => {
+        await expect(panel.locator(".ant-card-head")).toHaveCSS("background-image", /radial-gradient\(/);
+        await expect(panel.getByRole("button", { name: /^新\s*增$/ })).toHaveCSS("color", "rgb(89, 229, 255)");
+      };
+      const expandDetails = async (row: ReturnType<typeof page.getByRole>) => {
+        const expand = row.getByRole("button", { name: "更多字段" });
+        await expect(expand).toHaveAttribute("aria-expanded", "false");
+        await expand.click();
+        const collapse = row.getByRole("button", { name: "收起字段" });
+        await expect(collapse).toHaveAttribute("aria-expanded", "true");
+        await expect(collapse).toHaveCSS("background-image", /linear-gradient\(/);
+        const details = row.locator(".h5-record > .h5-record__fields:not(:first-child)");
+        await expect(details).toHaveCSS("background-image", /radial-gradient\(/);
+        return details;
+      };
+
+      for (const width of [390, 1440]) {
+        const mobile = width === 390;
+        await page.setViewportSize({ width, height: mobile ? 844 : 960 });
+        await openPeople(mobile);
+        await expect(page.locator("html")).toHaveAttribute("data-dark-surface", "black");
+        await checkHeading();
+        const person = panel.getByRole("row").filter({ hasText: "周小宁" });
+        if (mobile) {
+          const details = await expandDetails(person);
+          await expect(details.locator('[data-field-key="team_ids"] dd')).toHaveText("运营团队");
+        } else {
+          await expect(panel.locator(".ant-table-thead th").first()).toHaveCSS("background-color", /color\(srgb/);
+          await expect(person.getByRole("cell", { name: "运营团队", exact: true })).toBeVisible();
+        }
+        await expect(person.getByText("启用", { exact: true })).toBeVisible();
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-org-users-${width}.png`), animations: "disabled" });
+
+        await person.getByRole("button", { name: /^编\s*辑$/ }).click();
+        const dialog = page.getByRole("dialog", { name: "编辑用户：周小宁", exact: true });
+        await expect(dialog.getByRole("textbox", { name: /姓名(?:\s*[:：])?$/ })).toHaveValue("周小宁");
+        const team = dialog.locator(".ant-select-selection-item").filter({ hasText: "运营团队" });
+        await expect(team).toBeVisible();
+        await expect(team).toHaveCSS("background-image", /linear-gradient\(/);
+        await waitStableGeometry(dialog);
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-org-edit-${width}.png`), animations: "disabled" });
+        await dialog.getByRole("button", { name: /^取\s*消$/ }).click();
+        await expect(dialog).toBeHidden();
+
+        if (mobile) {
+          await page.getByRole("button", { name: "返回人员与团队" }).click();
+          await page.getByRole("link", { name: "团队管理" }).click();
+        } else {
+          const tab = page.getByRole("tab", { name: "团队", exact: true });
+          await tab.click();
+          await expect(tab).toHaveAttribute("aria-selected", "true");
+          await expect(tab).toHaveCSS("color", "rgb(89, 229, 255)");
+        }
+        await checkHeading();
+        const active = panel.getByRole("row").filter({ hasText: "运营团队" });
+        const inactive = panel.getByRole("row").filter({ hasText: "备用团队" });
+        await expect(active.getByText("启用", { exact: true })).toBeVisible();
+        await expect(inactive.getByText("停用", { exact: true })).toBeVisible();
+        if (mobile) {
+          const details = await expandDetails(active);
+          await expect(details.locator('[data-field-key="code"] dd')).toHaveText("T01");
+          await expect(details.locator('[data-field-key="description"] dd')).toHaveText("负责日常运营");
+        }
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-org-teams-${width}.png`), animations: "disabled" });
+        await panel.getByRole("button", { name: /^新\s*增$/ }).click();
+        const editor = panel.locator(".organization-create-editor");
+        const name = editor.getByRole("textbox", { name: "团队名称", exact: true });
+        await name.fill("待取消的团队");
+        await editor.getByRole("button", { name: /^取\s*消$/ }).click();
+        await expect(editor).toBeHidden();
+        await expect(panel.getByText("待取消的团队", { exact: true })).toHaveCount(0);
+      }
+      expect(writes).toEqual([]);
+
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);
+        for (const width of [390, 1440]) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.reload();
+          await openPeople(width === 390);
+          await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+          await expect(panel.getByText("周小宁", { exact: true })).toBeVisible();
+          await expect(panel.locator(".ant-card-head")).not.toHaveCSS("background-image", /radial-gradient\(/);
+        }
+      }
+    });
+
+    test("科技黑下两端的订单导入预检与历史记录", async ({ page }, testInfo) => {
+      await page.addInitScript(() => {
+        if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const batch = { id: 81, file_name: "样例导入.csv", actor: "admin", actor_display_name: "示例管理员",
+        imported_at: "2026-12-16T10:30:00+08:00", created: 1, updated: 0, skipped: 0, inventories_created: 1,
+        status: "imported", reversible: true, reason: null };
+      const mutations: string[] = [];
+      await page.route(/\/api\/order-imports(?:\/|\?|$)/, route => {
+        const request = route.request();
+        const { pathname, searchParams } = new URL(request.url());
+        if (request.method() === "GET" && pathname.endsWith("/history")) {
+          return route.fulfill({ json: { items: [batch], total: 1, limit: Number(searchParams.get("limit")), offset: Number(searchParams.get("offset")) } });
+        }
+        if (request.method() === "POST" && pathname.endsWith("/preview")) {
+          const edited = request.postDataBuffer()?.toString("utf8").includes('"回收价":"100"');
+          return route.fulfill({ json: {
+            choices: { 业务类型: ["回收", "代挂"] },
+            numbering_token: edited ? "preview-numbering-token" : null,
+            rows: [{ sheet: "主订单信息", row: 2, edit_index: 0,
+              values: { 业务类型: "回收", 回收价: edited ? "100" : "", "游戏账号/产品": "示例账号", 订单备注: "演示" },
+              order_no: edited ? "HS0001" : "", action: edited ? "create" : "error",
+              errors: edited ? [] : ["请填写回收价"], warnings: [] }],
+            available_sections: {}, selected_sections: [], detail_errors: [],
+          } });
+        }
+        if (request.method() === "GET") return route.fallback();
+        mutations.push(`${request.method()} ${pathname}`);
+        return route.abort();
+      });
+
+      const openImport = async (mobile: boolean) => {
+        await page.goto(mobile ? "/#/settings/order-import" : "/#/settings");
+        if (!mobile) await page.getByRole("tab", { name: "订单导入", exact: true }).click();
+      };
+      const panel = page.locator(".order-import-panel");
+      const pickerButton = panel.locator(".order-import-file__button");
+      const caption = panel.locator(".ant-card-head").first();
+
+      for (const width of [390, 1440]) {
+        const mobile = width === 390;
+        await page.setViewportSize({ width, height: mobile ? 844 : 960 });
+        await openImport(mobile);
+        await expect(page.locator("html")).toHaveAttribute("data-dark-surface", "black");
+        await expect(caption).toHaveCSS("background-image", /radial-gradient\(/);
+        await expect(pickerButton).toHaveCSS("background-image", /linear-gradient\(/);
+        const history = panel.getByRole("row").filter({ hasText: "样例导入.csv" });
+        if (mobile) {
+          await history.getByRole("button", { name: "更多字段" }).click();
+          await expect(history.getByRole("button", { name: "收起字段" })).toHaveCSS("background-image", /linear-gradient\(/);
+          const details = history.locator(".h5-record > .h5-record__fields:not(:first-child)");
+          await expect(details).toHaveCSS("background-image", /radial-gradient\(/);
+          await expect(details.locator('[data-field-key="result"] dd')).toHaveText("新建 1 · 更新 0 · 跳过 0");
+        } else {
+          await expect(panel.locator(".ant-table-thead th").first()).toHaveCSS("background-color", /color\(srgb/);
+          await expect(history.getByRole("cell", { name: "示例管理员" })).toBeVisible();
+        }
+
+        await panel.getByLabel("选择订单文件", { exact: true }).setInputFiles({
+          name: "待补价订单.csv", mimeType: "text/csv", buffer: Buffer.from("业务类型,回收价\n回收,"),
+        });
+        await expect(panel.getByText("待补价订单.csv", { exact: true })).toBeVisible();
+        await panel.getByRole("button", { name: "预检文件", exact: true }).click();
+        await expect(panel.getByText("请填写回收价", { exact: true })).toBeVisible();
+        const execute = panel.getByRole("button", { name: "确认导入", exact: true });
+        await expect(execute).toBeDisabled();
+        await panel.getByRole("button", { name: /^编\s*辑$/ }).click();
+        const editor = page.getByRole("dialog", { name: /编辑订单.*第 2 行/ });
+        const save = editor.getByRole("button", { name: "保存并重新预检", exact: true });
+        await expect(save).toBeDisabled();
+        await editor.getByRole("textbox", { name: "回收价", exact: true }).fill("100");
+        await expect(save).toBeEnabled();
+        await expect(save).toHaveCSS("color", "rgb(89, 229, 255)");
+        await waitStableGeometry(editor);
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-import-editor-${width}.png`), animations: "disabled" });
+        await save.click();
+        await expect(editor).toBeHidden();
+        await expect(panel.getByText("预检完成，确认后执行导入", { exact: true })).toBeVisible();
+        await expect(execute).toBeEnabled();
+        await expect(execute).toHaveCSS("color", "rgb(89, 229, 255)");
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-import-panel-${width}.png`), animations: "disabled" });
+
+        if (mobile) {
+          await page.goto("/#/settings/config-center/preferences/import-template");
+          await panel.getByText("导入模板设置", { exact: true }).click();
+        } else {
+          await page.getByRole("tab", { name: "配置中心", exact: true }).click();
+          await page.getByTestId("center-nav-import-template").click();
+        }
+        await expect(panel.getByLabel("业务类型来源列", { exact: true })).toBeVisible();
+      }
+      expect(mutations).toEqual([]);
+
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);
+        for (const width of [390, 1440]) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.reload();
+          await openImport(width === 390);
+          await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+          await expect(panel.getByRole("row").filter({ hasText: "样例导入.csv" })).toBeVisible();
+          await expect(pickerButton).not.toHaveCSS("background-image", /linear-gradient\(/);
+        }
+      }
+    });
+
+    test("科技黑下两端的版本记录和发布详情", async ({ page }, testInfo) => {
+      await page.addInitScript(() => {
+        if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const panel = page.locator(".version-history");
+      const current = panel.getByRole("region", { name: "当前版本", exact: true });
+      const erpVersion = current.locator(".version-history__version").filter({ hasText: "ERP 系统" }).locator("strong");
+      const h5Version = current.locator(".version-history__version--h5 strong");
+      const firstRelease = panel.locator(".version-history__list [aria-expanded]").first();
+      const openHistory = async (width: number) => {
+        await page.setViewportSize({ width, height: width <= 640 ? 844 : 960 });
+        await page.goto(width <= 640 ? "/#/settings/version-history" : "/#/settings");
+        if (width > 640) await page.getByRole("tab", { name: "版本记录", exact: true }).click();
+      };
+
+      for (const width of [360, 390, 720, 1440]) {
+        const mobile = width <= 640;
+        await openHistory(width);
+        await expect(page.locator("html")).toHaveAttribute("data-dark-surface", "black");
+        const headings = panel.locator(".ant-card-head");
+        await expect(headings).toHaveCount(2);
+        for (const heading of await headings.all()) {
+          await expect(heading).toHaveCSS("background-image", /radial-gradient\(/);
+        }
+        await expect(erpVersion).toHaveText(/^V\d+\.\d+\.\d+$/);
+        await expect(h5Version).toHaveText(/^V\d+\.\d+\.\d+$/);
+        await expect(erpVersion).toHaveCSS("color", "rgb(85, 157, 255)");
+        await expect(h5Version).toHaveCSS("color", "rgb(89, 229, 255)");
+        await expect.poll(() => current.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length)).toBe(2);
+        await expect(firstRelease.locator("time")).toHaveAttribute("datetime", /T\d{2}:\d{2}:\d{2}\+08:00$/);
+        await expect(firstRelease).toHaveAttribute("aria-expanded", mobile ? "false" : "true");
+        if (mobile) {
+          await firstRelease.click();
+        } else {
+          await firstRelease.press("Enter");
+          await expect(firstRelease).toHaveAttribute("aria-expanded", "false");
+          await firstRelease.press("Enter");
+        }
+        await expect(firstRelease).toHaveAttribute("aria-expanded", "true");
+        await expect(firstRelease).toHaveCSS("background-image", /linear-gradient\(/);
+        const details = panel.locator(".version-history__list .ant-collapse-item-active .ant-collapse-content-box").first();
+        await expect(details.getByRole("listitem").first()).toBeVisible();
+        await expect(details).toHaveCSS("background-image", /radial-gradient\(/);
+        if (width === 390 || width === 1440) {
+          await expect(details.getByRole("listitem").first()).toBeInViewport();
+          await page.screenshot({ path: testInfo.outputPath(`tech-black-version-history-${width}.png`) });
+        }
+        if (mobile) {
+          await firstRelease.click();
+          await expect(firstRelease).toHaveAttribute("aria-expanded", "false");
+          await page.getByRole("button", { name: "返回设置", exact: true }).click();
+          await expect(page).toHaveURL(/#\/settings$/);
+        }
+      }
+
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);
+        for (const width of [390, 1440]) {
+          await page.reload();
+          await openHistory(width);
+          await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+          await expect(h5Version).toBeVisible();
+          await expect(h5Version).not.toHaveCSS("color", "rgb(89, 229, 255)");
+        }
+      }
+    });
+
+    test("两端设置共用科技黑样式，切换字典、AI 与配置项", async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const responses: Record<string, object> = {
+        "/api/business-dictionary": { overrides: { "business_mode.self": "浏览器验收保留原说明" }, revision: "visual-read" },
+        "/api/ai-configuration": { provider: "deepseek", model: "deepseek-flash", has_api_key: true },
+        "/api/artwork-settings/model-selection": {
+          revision: "visual-read", default_model: "测试视觉模型",
+          choices: [{ value: "deepseek:deepseek-flash", label: "DeepSeek Flash", features: ["acquisition", "finder"] }],
+          values: { acquisition: "", artwork: "", description: "", finder: "" },
+        },
+        "/api/artwork-settings/configuration": { models: [], providers: {}, default_id: null },
+        "/api/artwork-settings/devices": [],
+        "/api/ai-search-configuration": { website_url: "https://example.com/" },
+        "/api/wechat/recognition-settings": { voice_enabled: true, image_enabled: false },
+      };
+      const mutations: string[] = [];
+      await page.route(/\/api\/(?:business-dictionary|ai-configuration|artwork-settings|ai-search-configuration|wechat\/recognition-settings)(?:\/|\?|$)/, route => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname;
+        if (request.method() !== "GET") {
+          mutations.push(path);
+          return route.abort();
+        }
+        return responses[path] ? route.fulfill({ json: responses[path] }) : route.fallback();
+      });
+
+      for (const width of [390, 1440]) {
+        const mobile = width === 390;
+        await page.setViewportSize({ width, height: mobile ? 844 : 960 });
+        const openSetting = async (path: string, title: string) => {
+          await page.goto(mobile ? `/#/settings/${path}` : "/#/settings");
+          if (!mobile) await page.getByRole("tab", { name: title, exact: true }).click();
+        };
+
+        await test.step(`${width}px 业务字典`, async () => {
+          await openSetting("business-dictionary", "业务字典");
+          const dictionary = page.locator(".business-dictionary");
+          await expect(dictionary.getByText("浏览器验收保留原说明", { exact: true })).toBeVisible();
+          await expect(dictionary.locator(".ant-descriptions-item-label").first()).toHaveCSS("background-image", /linear-gradient\(/);
+          const edit = dictionary.getByRole("button", { name: /^编\s*辑$/ });
+          await edit.click();
+          const dialog = page.getByRole("dialog", { name: "编辑业务字典说明", exact: true });
+          const initial = dialog.getByRole("textbox", { name: "业务模式 · 自营", exact: true });
+          await expect(initial).toHaveValue("浏览器验收保留原说明");
+          const rebate = dialog.getByRole("tab", { name: "返点规则", exact: true });
+          await rebate.click();
+          await expect(rebate).toHaveCSS("color", "rgb(89, 229, 255)");
+          await dialog.getByRole("textbox", { name: "返点规则 · 买号返点", exact: true }).fill("仅用于取消操作验收");
+          await dialog.getByRole("button", { name: /^取\s*消$/ }).click();
+          await expect(dialog).toBeHidden();
+          await expect(dictionary.getByText("仅用于取消操作验收", { exact: true })).toHaveCount(0);
+        });
+
+        await test.step(`${width}px AI 配置`, async () => {
+          await openSetting("ai-configuration", "AI 配置");
+          const ai = page.locator(".ai-settings-tabs");
+          const acquisition = ai.getByRole("combobox", { name: "AI获客分析", exact: true });
+          await expect(acquisition).toBeDisabled();
+          await expect(ai.locator(".ai-feature").first()).toHaveCSS("background-image", /radial-gradient\(/);
+          await ai.getByRole("button", { name: "编辑功能模型", exact: true }).click();
+          await expect(acquisition).toBeEnabled();
+          await ai.getByRole("button", { name: /^取\s*消$/ }).click();
+          await expect(acquisition).toBeDisabled();
+          await ai.getByRole("tab", { name: "AI 找号", exact: true }).click();
+          await expect(ai.getByRole("textbox", { name: /选号网址/ })).toHaveValue("https://example.com/");
+          const capture = ai.getByRole("tab", { name: "AI 获客", exact: true });
+          await capture.click();
+          await expect(ai.getByRole("switch", { name: "语音转写", exact: true })).toBeChecked();
+          await ai.getByRole("tab", { name: "专项训练", exact: true }).click();
+          await expect(ai.getByRole("heading", { name: "找号专项样本", exact: true })).toBeVisible();
+          await ai.getByRole("tab", { name: "AI 用量", exact: true }).click();
+          await expect(ai.getByRole("region", { name: "AI 用量与费用", exact: true })).toBeVisible();
+        });
+
+        await test.step(`${width}px 配置中心`, async () => {
+          await openSetting("config-center/field/form-fields", "配置中心");
+          if (!mobile) await page.getByTestId("center-nav-form-fields").click();
+          const surface = page.locator(mobile ? ".settings-subpanel.order-form-fields__container" : ".order-form-fields__toolbar");
+          await expect(surface).toHaveCSS("background-image", /radial-gradient\(/);
+          if (mobile) {
+            const row = page.getByRole("row").filter({ hasText: "游戏类型" }).first();
+            await row.getByRole("button", { name: "更多字段", exact: true }).click();
+            await expect(row.getByRole("button", { name: "收起字段", exact: true })).toHaveCSS("background-image", /linear-gradient\(/);
+            await expect(row.locator(".h5-record > .h5-record__fields:not(:first-child)")).toHaveCSS("background-image", /radial-gradient\(/);
+            await page.goto("/#/settings/config-center/master/customer-profile");
+          } else {
+            await page.getByTestId("center-nav-customer-profile").click();
+          }
+          const tab = page.locator(".dictionary-tabs").getByRole("tab", { name: "需求类型", exact: true });
+          await tab.click();
+          await expect(tab).toHaveAttribute("aria-selected", "true");
+          await expect(tab).toHaveCSS("color", "rgb(89, 229, 255)");
+        });
+      }
+      expect(mutations).toEqual([]);
+    });
+
+    test("PC 和 H5 的统计插画随深浅色调整，保留图形与卡片内容", async ({ page }, testInfo) => {
+      const setTheme = async (theme: string) => {
+        await page.evaluate(value => localStorage.setItem("heijin-theme-mode", value), theme);
+        await page.reload();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      };
+      for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 960 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto("/#/funds");
+        const funds = page.getByRole("tabpanel", { name: "总览", exact: true });
+        const metric = funds.locator(".metric-art").first();
+        await setTheme("light");
+        await expect(metric).toBeVisible();
+        const highlight = metric.locator("stop").first();
+        await expect(highlight).toHaveCSS("stop-color", "rgb(255, 255, 255)");
+        await setTheme("dark");
+        await expect(metric).toBeVisible();
+        await expect(highlight).not.toHaveCSS("stop-color", "rgb(255, 255, 255)");
+        await expect(highlight).not.toHaveCSS("stop-color", "rgb(0, 0, 0)");
+        await page.goto("/#/business/inventory");
+        const stock = page.locator('.ledger-metric-art[data-kind="stock"]').first();
+        const source = stock.locator('stop[stop-color*="--ledger-art-glint"]').first();
+        await expect(stock).toBeVisible();
+        const darkHighlight = await source.evaluate(node => getComputedStyle(node).stopColor);
+        await stock.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat-row ')][1]")
+          .screenshot({ path: testInfo.outputPath(`dark-stats-${viewport.width}.png`) });
+        await setTheme("light");
+        await expect(source).not.toHaveCSS("stop-color", darkHighlight);
+      }
+    });
+  });
+
   test.describe("版本更新提示", () => {
     // Service Worker 的 fetch 不经过 Playwright 页面路由；此处用真实页面和受控发布响应验证提示。
     test.use({ serviceWorkers: "block" });
     test("电脑和手机发现新版本后刷新，完整阅读入口不代替本人确认", async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
       await page.route("**/api/health", (route) => route.fulfill({ json: { status: "ok", app_version: "99.0.0" } }));
       await page.route("**/release-info/99.0.0.json", (route) => route.fulfill({
         json: { version: "99.0.0", published_at: "2026-12-10T18:00:00+08:00" },
@@ -141,12 +1252,15 @@ test.describe("UI visual baseline", () => {
         await page.reload();
         const notice = page.getByRole("dialog", { name: "发现新版本" });
         await expect(notice).toContainText("V99.0.0");
+        await expect(notice.locator(".ant-modal-content")).toHaveCSS("background-image", /radial-gradient\(/);
+        await expect(notice.getByRole("button", { name: "立即刷新" })).toHaveCSS("color", "rgb(89, 229, 255)");
         const health = (route: import("@playwright/test").Route) => route.fulfill({ json: { status: "ok", app_version: version } });
         await page.route("**/api/health", health);
         await notice.getByRole("button", { name: "立即刷新" }).click();
         const updated = page.getByRole("dialog", { name: "宜游轩 ERP 已更新" });
         await updated.getByText(/^H5 V[0-9.]+$/).click();
         await expect(updated.getByText("H5 本次更新")).toBeVisible();
+        await expect(updated.locator(".ant-segmented-item-selected")).toHaveCSS("color", "rgb(89, 229, 255)");
         await updated.getByText("V" + version, { exact: true }).click();
         await expect(updated.getByText("本次更新", { exact: true })).toBeVisible();
         await updated.getByText("查看完整更新记录").click();
@@ -154,7 +1268,9 @@ test.describe("UI visual baseline", () => {
         await expect(updated).toBeVisible();
         const platform = viewport.width === 390 ? "h5" : "pc";
         expect(confirmed.has(platform)).toBe(false);
-        await updated.getByRole("button", { name: "我知道了" }).click();
+        const acknowledge = updated.getByRole("button", { name: "我知道了" });
+        await expect(acknowledge).toHaveCSS("color", "rgb(89, 229, 255)");
+        await acknowledge.click();
         await expect(updated).toBeHidden();
         expect(confirmed.has(platform)).toBe(true);
         await page.unroute("**/api/health", health);
@@ -330,10 +1446,11 @@ test.describe("UI visual baseline", () => {
     test("手机深浅色切换页签与库存分段，选中状态一致且横竖屏不裁切", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/#/business/inventory");
-      for (const theme of ["light", "dark"]) {
+      for (const theme of ["light", "dark", "black"]) {
         await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
         await page.reload();
-        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme === "black" ? "dark" : theme);
+        if (theme === "black") await expect(page.locator("html")).toHaveAttribute("data-dark-surface", "black");
         const inventory = page.getByRole("tab", { name: "库存中心", exact: true });
         const orders = page.getByRole("tab", { name: "订单台账", exact: true });
         await orders.tap();
@@ -1030,7 +2147,7 @@ test.describe("UI visual baseline", () => {
       }
     });
 
-    test("手机横竖屏可直接查看分期合约并操作期次", async ({ page, browserName }) => {
+    test("手机横竖屏可直接查看分期合约并操作期次", async ({ page, browserName }, testInfo) => {
       if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       await page.route(/\/api\/installments\?/, (route) => route.fulfill({ json: {
         total: 1, items: [{
@@ -1152,12 +2269,14 @@ test.describe("UI visual baseline", () => {
       await extension.tap();
       await expect(page.getByRole("dialog", { name: /展期/ })).toBeVisible();
       await page.setViewportSize({ width: 1440, height: 900 });
+      await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "black"));
       await page.reload();
       const desktopContract = page.getByRole("row").filter({ hasText: "HS0001-INS01" });
       await desktopContract.getByRole("button", { name: /expand|展开/i }).click();
       await expect(page.getByRole("table", { name: "动作明细", exact: true }).getByRole("cell", { name: "建单", exact: true })).toBeVisible();
       const desktopCopy = page.getByRole("button", { name: "复制合约编号", exact: true });
       await expect(desktopCopy).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("tech-black-contract-detail-pc.png"), animations: "disabled" });
       if (browserName === "chromium") {
         await page.evaluate(() => navigator.clipboard.writeText(""));
         await desktopCopy.click();
@@ -1176,6 +2295,12 @@ test.describe("UI visual baseline", () => {
       await expect(drawerSurface).toHaveCSS("background-image", darkGradient);
       await expect(actions).toHaveCSS("font-weight", "700");
       await expect(actions).toHaveCSS("background-color", await summary.evaluate(node => getComputedStyle(node).backgroundColor));
+      await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "black"));
+      await page.reload();
+      await expect(drawer.getByRole("heading", { name: "合约详情" })).toBeVisible();
+      await expect(actions).toHaveCSS("color", "rgb(89, 229, 255)");
+      await expect(summary).toHaveCSS("background-image", /^linear-gradient/);
+      await page.screenshot({ path: testInfo.outputPath("tech-black-contract-detail.png"), animations: "disabled" });
     });
 
     test("手机从游戏列表编辑时直接看到所选游戏的编辑区", async ({ page }) => {
@@ -2005,7 +3130,8 @@ test.describe("UI visual baseline", () => {
     }
   });
 
-  test("手机和电脑可在客户、合作方和需求详情复制编号", async ({ page, request, browserName }) => {
+  test("手机和电脑可在客户、合作方和需求详情复制编号", async ({ page, request, browserName }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
     const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
     const headers = { "X-Dev-User": "admin" };
     const suffix = String(Date.now());
@@ -2036,6 +3162,10 @@ test.describe("UI visual baseline", () => {
           await search.press("Enter");
           const copy = page.getByRole("button", { name: "复制" + record.label, exact: true });
           await expect(copy).toHaveCount(0);
+          if (record.label === "客户编号") {
+            await expect(page.getByText(record.code, { exact: true }).first()).toBeVisible();
+            await page.screenshot({ path: testInfo.outputPath(`tech-black-customers-${width}.png`), animations: "disabled" });
+          }
           if (width === 390) {
             await page.getByRole("button").filter({ hasText: record.code }).click();
           } else if (record.label === "需求编号") {
@@ -2044,6 +3174,24 @@ test.describe("UI visual baseline", () => {
             await page.getByRole("link", { name: record.code, exact: true }).click();
           }
           await expect(copy).toHaveCSS("width", "24px");
+          if (record.label === "客户编号") {
+            if (width === 390) {
+              for (const phoneWidth of [320, 390]) {
+                await page.setViewportSize({ width: phoneWidth, height: 844 });
+                await expect.poll(() => copy.evaluate(button => {
+                  const range = document.createRange();
+                  range.selectNodeContents(button.previousElementSibling!);
+                  const [line, ...extraLines] = Array.from(range.getClientRects());
+                  const cell = button.closest("td")!.getBoundingClientRect();
+                  const table = button.closest("table")!.getBoundingClientRect();
+                  const icon = button.getBoundingClientRect();
+                  return Boolean(line && !extraLines.length && line.right <= icon.left + 1 &&
+                    icon.right <= cell.right + 1 && table.right <= innerWidth + 1);
+                })).toBe(true);
+              }
+            }
+            await page.screenshot({ path: testInfo.outputPath(`tech-black-customer-detail-${width}.png`), animations: "disabled" });
+          }
           if (browserName === "chromium") {
             await page.evaluate(() => navigator.clipboard.writeText(""));
             await copy.click();

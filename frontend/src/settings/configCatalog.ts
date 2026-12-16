@@ -313,7 +313,7 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "appearance",
     label: "外观",
-    summary: "浅色/深色主题，仅本地偏好，不入库",
+    summary: "选择界面主题和玻璃材质透明度，保存在当前浏览器",
     group: "OPS",
     entityTypes: [],
   },

@@ -61,16 +61,16 @@
     min-width: 0;
     min-height: 78px;
     padding: var(--space-2);
-    background: linear-gradient(120deg, transparent 10%, color-mix(in srgb, var(--stat-accent) 10%, transparent)),
-      color-mix(in srgb, var(--stat-accent) 4%, var(--color-antd-bg-container));
+    background: linear-gradient(120deg, transparent 10%, color-mix(in srgb, var(--stat-accent) var(--stat-wash, 10%), transparent)),
+      color-mix(in srgb, var(--stat-accent) var(--stat-base-tint, 4%), var(--color-antd-bg-container));
     border: 1px solid color-mix(in srgb, var(--stat-accent) 16%, transparent);
     border-radius: var(--radius-md);
     box-shadow: 0 2px 6px color-mix(in srgb, var(--stat-accent) 6%, transparent);
     container-type: inline-size;
   }
-  & > .ui-stat:has([data-tint="teal"], [data-tint="green"], [data-kind="completed"], [data-kind="paid"], [data-kind="cost"]) { --stat-accent: #00987c; }
-  & > .ui-stat:has([data-tint="purple"]) { --stat-accent: #8056df; }
-  & > .ui-stat:has([data-tint="orange"], [data-kind="aging"], [data-kind="due"], [data-kind="active"], .anticon-dollar) { --stat-accent: #d87712; }
+  & > .ui-stat:has([data-tint="teal"], [data-tint="green"], [data-kind="completed"], [data-kind="paid"], [data-kind="cost"]) { --stat-accent: var(--stat-art-teal, #00987c); }
+  & > .ui-stat:has([data-tint="purple"]) { --stat-accent: var(--stat-art-purple, #8056df); }
+  & > .ui-stat:has([data-tint="orange"], [data-kind="aging"], [data-kind="due"], [data-kind="active"], .anticon-dollar) { --stat-accent: var(--stat-art-amber, #d87712); }
   & > .ui-stat:is(.ui-stat--warn, :has([data-kind="late"], [data-kind="overdue"])) { --stat-accent: var(--color-error); }
 
   & .ui-stat > :is(svg[data-kind], .desktop-metric-icon) {
@@ -101,6 +101,30 @@
   }
   & .ui-stat__value .ui-money { font: inherit; white-space: normal; }
   & .ui-stat--interactive:active { border-color: var(--stat-accent); }
+}
+
+:root[data-h5-period][data-theme="dark"] .page-content:not(.page-content--desktop) .ui-stat-row {
+  --stat-art-teal: var(--chart-3);
+  --stat-art-purple: #b4a3fa;
+  --stat-art-amber: #f4bb71;
+  --stat-wash: 8%;
+  --stat-base-tint: 2%;
+}
+
+:root[data-h5-period][data-dark-surface="black"] .page-content:not(.page-content--desktop)
+  :is(.h5-business, .h5-customers, .h5-finance, .h5-reports) .ui-stat-row:has(.desktop-metric-icon, svg[data-kind]) > .ui-stat {
+  background:
+    linear-gradient(270deg, transparent, color-mix(in srgb, var(--stat-accent) 84%, transparent) 30%, transparent)
+      top right / 58% var(--border-w) no-repeat,
+    radial-gradient(ellipse 86% 115% at 100% 0%, color-mix(in srgb, var(--stat-accent) 28%, transparent), transparent 76%),
+    var(--tech-panel);
+  border-color: var(--tech-line);
+  box-shadow: var(--e0);
+
+  & > :is(svg[data-kind], .desktop-metric-icon) {
+    filter: drop-shadow(0 0 var(--space-1) color-mix(in srgb, var(--stat-accent) 46%, transparent));
+  }
+  &.ui-stat--interactive:is(:active, :focus-visible) { border-color: var(--stat-accent); }
 }
 
 /* 无插画的简表指标保持紧凑，不改变原页的列数和金额语义色。 */

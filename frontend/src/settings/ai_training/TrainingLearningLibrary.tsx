@@ -49,7 +49,7 @@ export function TrainingLearningLibrary({ feature }: { feature: "artwork" | "des
   const { data, error, loading, reload } = useSettingsResource(load);
   const correcting = usePageCorrection(current, pageSize, loading || error ? undefined : data?.total, setPage);
   const changeStatus = (value: string) => { setStatus(value); setPage(1); };
-  return <Card className="glass" title={<h3 className="ui-card-heading">{title}</h3>}
+  return <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">{title}</h3>}
     extra={<Space wrap>
       <PermissionButton permission="artwork.use" disabled={loading} onClick={reload}>刷新</PermissionButton>
       <Link to={images ? "/workbench/artwork/samples" : "/workbench/artwork/describe/samples"}>管理学习库</Link>

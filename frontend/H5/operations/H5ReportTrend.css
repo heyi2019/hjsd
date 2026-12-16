@@ -67,3 +67,7 @@
     & .h5-report-trend__hint { display: none; }
   }
 }
+:root[data-dark-surface="black"] .h5-report-trend {
+  --trend-color: var(--tech-cyan);
+  & .h5-report-trend__line { filter: drop-shadow(0 0 var(--space-1) var(--tech-glow)); }
+}

@@ -86,6 +86,8 @@
     var(--paper);
 }
 
+:root[data-dark-surface="black"] body { background: var(--paper); }
+
 :root[data-theme="dark"] input,
 :root[data-theme="dark"] select,
 :root[data-theme="dark"] textarea {
@@ -203,7 +205,7 @@
 
 :root[data-theme="dark"] .ant-card-head,
 :root[data-theme="dark"] .ant-table-thead > tr > th {
-  background: var(--soft) !important;
+  background: var(--dark-heading-fill, var(--soft)) !important;
 }
 
 :root[data-theme="dark"] .ant-input,

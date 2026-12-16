@@ -20,8 +20,8 @@ const BRAND = {
     '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif',
 } as const;
 
-export function buildTheme(mode: ResolvedThemeMode): ThemeConfig {
-  if (mode === "dark") {
+export function buildTheme(mode: ResolvedThemeMode | "black"): ThemeConfig {
+  if (mode === "dark" || mode === "black") {
     return {
       algorithm: antdTheme.darkAlgorithm,
       components: COMPONENTS,
@@ -39,6 +39,22 @@ export function buildTheme(mode: ResolvedThemeMode): ThemeConfig {
         colorTextDescription: "rgba(219,234,250,0.85)",
         colorTextSecondary: "rgba(219,234,250,0.85)",
         colorLink: "#6aaeff",
+        ...(mode === "black" && {
+          colorPrimary: "#559dff",
+          colorInfo: "#559dff",
+          colorLink: "#559dff",
+          colorBorder: "rgba(109,169,235,0.24)",
+          colorBgBase: "#000000",
+          colorBgLayout: "#000000",
+          colorBgContainer: "#0a1019",
+          colorBgElevated: "#17202b",
+          colorTextBase: "#eef6ff",
+          colorTextPlaceholder: "rgba(212,229,247,0.64)",
+          colorTextTertiary: "rgba(212,229,247,0.64)",
+          colorTextQuaternary: "rgba(212,229,247,0.64)",
+          colorTextDescription: "#b9cadd",
+          colorTextSecondary: "#b9cadd",
+        }),
       },
     };
   }

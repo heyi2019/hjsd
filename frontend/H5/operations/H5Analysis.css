@@ -59,7 +59,7 @@
     }
     & > [data-field-key="profit"] .ui-money { font-size: var(--fs-headline); }
   }
-  &.analysis-records--channel, &.analysis-records--efficiency { --analysis-ink: var(--chart-3); }
+  &.analysis-records--channel, &.analysis-records--efficiency { --analysis-ink: var(--stat-art-teal, var(--chart-3)); }
   &.analysis-records--risk { --analysis-ink: var(--chart-amber); }
 
   /* 资金占用和周转天数分列，长金额不占用另一列的空间。 */

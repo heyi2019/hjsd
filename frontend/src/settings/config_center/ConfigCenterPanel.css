@@ -64,6 +64,7 @@
   font-weight: 600;
   box-shadow: 0 3px 7px color-mix(in srgb, var(--desk-blue) 20%, transparent);
 }
+
 @media (max-width: 1199px) {
   .config-center__group { grid-template-columns: 116px minmax(0,1fr); padding-inline: 6px; }
   .config-center__item { padding-inline: 10px; }
@@ -154,3 +155,38 @@
   font: var(--font-caption);
 }
 .settings-desktop .reminder-config-tools > section { margin-top: var(--space-3); }
+
+:root[data-theme="dark"][data-dark-surface="black"] .settings-desktop .config-center {
+  & .config-center__nav { background: var(--tech-panel-light), var(--tech-panel); }
+  & .config-center__item:focus-visible { outline-color: var(--tech-cyan); }
+  & .config-center__item:not([aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--tech-blue) 9%, var(--tech-panel));
+    &:hover { color: var(--tech-cyan); }
+  }
+  & .config-center__group:has(.config-center__item--active) {
+    background: color-mix(in srgb, var(--tech-blue) 8%, var(--tech-panel));
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+    & .config-center__group-title .anticon { color: var(--tech-cyan); }
+  }
+  & .config-center__item--active {
+    background: var(--tech-control-fill);
+    color: var(--tech-cyan);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-edge), 0 0 var(--space-2) var(--tech-glow);
+  }
+  & :is(.order-form-fields__toolbar, .list-columns__toolbar:not(.list-view-editor .list-columns__toolbar:last-child),
+        .reminder-config-tools, .company-profit-settings__start-date, .company-profit-settings__form) {
+    background: var(--tech-panel-light), var(--tech-panel);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  }
+  & .config-center__content {
+    & .dictionary-tabs > .ant-tabs-nav {
+      & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn { color: var(--tech-cyan); }
+      & .ant-tabs-ink-bar { background: var(--tech-cyan); }
+    }
+    & .ant-segmented :is(.ant-segmented-item-selected:not(.ant-segmented-item-disabled), .ant-segmented-thumb) {
+      color: var(--tech-cyan);
+      background: var(--tech-control-fill);
+      box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+    }
+  }
+}

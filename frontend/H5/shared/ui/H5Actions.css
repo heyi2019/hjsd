@@ -21,3 +21,16 @@
 .h5-actions-menu .ant-dropdown-menu-item {
   min-height: var(--ui-control-height);
 }
+
+:root[data-h5-period][data-dark-surface="black"] .h5-detail-flow
+  .h5-drilldown-page__actions .h5-actions-trigger.ant-btn:not(:disabled, .ant-btn-disabled) {
+  background: var(--tech-control-fill) !important;
+  border-color: var(--tech-edge);
+  color: var(--tech-cyan) !important;
+  box-shadow: 0 0 var(--space-2) var(--tech-glow);
+
+  &:is(:hover, :active, :focus-visible, [aria-expanded="true"]) {
+    background: var(--tech-control-hover) !important;
+    border-color: var(--tech-cyan);
+  }
+}

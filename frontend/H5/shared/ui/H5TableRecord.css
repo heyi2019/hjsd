@@ -52,6 +52,10 @@
 .h5-record__fields dd { margin: 0; min-width: 0; }
 .h5-record__fields .ui-money { font-variant-numeric: tabular-nums; }
 /* 独立详情行与字段展开共用底板，行内编辑器保留表单布局。 */
+:root[data-h5-period][data-dark-surface="black"] {
+  --h5-record-detail-fill: var(--tech-panel-light), var(--tech-panel);
+  --h5-record-detail-edge: inset 0 0 0 var(--border-w) var(--tech-line);
+}
 .ui-datatable--records .ant-table-expanded-row > td.ant-table-cell:has(> :is(
   .wechat-sync-history__detail, .wechat-ai-usage-details
 )) {
@@ -77,7 +81,8 @@
 ),
 .h5-record-collapse.ant-collapse .ant-collapse-content .ant-collapse-content-box,
 .h5-record > .h5-record__fields:not(:first-child) {
-  background: var(--h5-accent-soft);
+  background: var(--h5-record-detail-fill, var(--h5-accent-soft));
+  box-shadow: var(--h5-record-detail-edge, none);
   border-radius: var(--radius-sm);
   padding: var(--space-2);
 }

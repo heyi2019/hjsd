@@ -152,7 +152,7 @@ export function UsersPanel() {
       { label: "启用人员", kind: "count", amount: rows.filter(user => user.is_active).length },
       { label: "团队数量", kind: "count", amount: teams.length },
     ]} />}
-    <Card className="glass" title={<h3 className="ui-card-heading">已配置人员</h3>} extra={createButton}>
+    <Card className="glass organization-panel settings-record-card" title={<h3 className="ui-card-heading">已配置人员</h3>} extra={createButton}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
     <DataTable<User> loadFailed={Boolean(loadError)}
       h5Summary={["display_name", "username", "role"]}

@@ -4,7 +4,7 @@
   --h5-overlay-close: 44px;
 
   & :is(.ant-drawer-header, .ant-modal-header) {
-    background: var(--h5-accent-soft) !important;
+    background: var(--h5-overlay-heading-fill, var(--h5-accent-soft)) !important;
     border-color: var(--h5-line);
   }
   & :is(.ant-drawer-header, .ant-modal-header) :is(.ant-drawer-title, .ant-modal-title) {
@@ -72,7 +72,7 @@
     &.h5-action-card .ant-modal-header {
       min-height: 52px;
       padding-inline: var(--space-4) calc(var(--h5-overlay-close) + var(--space-2));
-      background: var(--h5-sky) !important;
+      background: var(--h5-overlay-heading-fill, var(--h5-sky)) !important;
     }
     &.h5-action-card .ant-modal-body {
       margin: 0;
@@ -113,5 +113,27 @@
       padding-bottom: max(var(--h5-overlay-gap), env(safe-area-inset-bottom));
       background: transparent;
     }
+  }
+}
+
+:root[data-h5-period][data-dark-surface="black"] {
+  & :is(.adaptive-business-modal .ant-modal-header, .ant-drawer:not(:has(.topbar__page)) .ant-drawer-header) {
+    --h5-overlay-heading-fill: linear-gradient(105deg,
+      color-mix(in srgb, var(--tech-blue) 17%, var(--tech-panel)), var(--tech-panel) 78%);
+    box-shadow: inset 0 calc(-1 * var(--border-w)) var(--tech-line);
+  }
+
+  & :is(.adaptive-business-modal .ant-modal-content, .ant-drawer:not(:has(.topbar__page)) .ant-drawer-content) {
+    border-color: var(--tech-line);
+  }
+
+  & :is(.adaptive-business-modal .ant-modal-close, .ant-drawer:not(:has(.topbar__page)) .ant-drawer-close):not(:disabled) {
+    color: var(--tech-cyan);
+    &:is(:hover, :active, :focus-visible) { background: var(--tech-control-fill); }
+  }
+
+  & .adaptive-business-modal.h5-action-card:not(.compact-form-modal) .ant-modal-body {
+    background: radial-gradient(ellipse 100% 12rem at 0% 0%,
+      color-mix(in srgb, var(--tech-glow) 54%, transparent), transparent), var(--paper);
   }
 }

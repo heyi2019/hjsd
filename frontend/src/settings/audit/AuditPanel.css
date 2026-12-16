@@ -34,3 +34,34 @@
 .audit-records .ant-table :is(td, th).audit-nowrap {
   white-space: nowrap;
 }
+
+:root[data-dark-surface="black"] .audit-panel {
+  & > .ant-card-head {
+    --dark-heading-fill: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+
+  & .audit-records .ant-table-thead > tr > th {
+    background: color-mix(in srgb, var(--tech-blue) 12%, var(--tech-panel)) !important;
+    border-bottom-color: var(--tech-line);
+  }
+
+  & .audit-filter-select:not(.ant-select-disabled):has(.ant-select-selection-item) {
+    & .ant-select-selector { background-image: var(--tech-control-fill) !important; }
+    & .ant-select-selection-item { color: var(--tech-cyan); }
+  }
+
+  & .audit-action {
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-xs);
+    color: var(--tech-cyan);
+    background: var(--tech-control-fill);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  }
+  & .audit-action[data-action*="DELETE"] {
+    color: var(--color-error);
+    background: color-mix(in srgb, var(--color-error) 10%, var(--tech-panel));
+    box-shadow: inset 0 0 0 var(--border-w) color-mix(in srgb, var(--color-error) 25%, transparent);
+  }
+  & .audit-records a { color: var(--tech-cyan); }
+}

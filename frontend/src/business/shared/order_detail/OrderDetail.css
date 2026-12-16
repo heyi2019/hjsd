@@ -161,6 +161,22 @@
 .order-detail__section { display: grid; gap: var(--space-3); margin-top: 0; }
 .order-detail__section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--sz-24); padding-inline-start: var(--space-3); border-inline-start: var(--border-w-3) solid var(--color-primary); }
 .order-detail__section-heading .ant-typography { color: var(--color-text-primary); font-weight: 700; }
+
+:root[data-dark-surface="black"]:not([data-h5-period]) .order-detail {
+  background: var(--tech-panel-light), var(--tech-panel);
+  border-color: var(--tech-line);
+
+  & .order-detail__section-heading { border-inline-start-color: var(--tech-cyan); }
+  & .order-detail__meta {
+    background: var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+  & .order-detail__meta-group-title,
+  & .ant-descriptions-bordered .ant-descriptions-item-label {
+    background: color-mix(in srgb, var(--tech-blue) 11%, var(--tech-panel));
+  }
+}
+
 .inventory-execution-list { display: grid; gap: var(--space-3); margin-top: 0; }
 .inventory-execution-table { overflow-x: hidden; overflow-y: hidden; }
 .inventory-execution-table .ant-table-tbody > tr > td { white-space: normal; overflow-wrap: anywhere; }

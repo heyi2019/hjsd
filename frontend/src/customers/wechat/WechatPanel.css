@@ -255,3 +255,13 @@
   overflow-wrap: anywhere;
   font: var(--font-body-s);
 }
+
+:root[data-dark-surface="black"] .wechat-chat-dialog {
+  & .wechat-analysis-card__source,
+  &:has(.desktop-overlay-icon) .wechat-chat-dialog__toolbar {
+    background: color-mix(in srgb, var(--tech-blue) 8%, var(--tech-panel));
+  }
+
+  & .wechat-analysis-card__source { border-inline-start-color: var(--tech-cyan); }
+  & .wechat-chat-dialog__fullscreen:is(:hover, :focus-visible) { color: var(--tech-cyan); }
+}

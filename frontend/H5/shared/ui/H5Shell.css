@@ -59,27 +59,61 @@
   --h5-line: var(--color-border);
 }
 
+:root[data-h5-period][data-dark-surface="black"]:not(:has(.login-shell)) {
+  --h5-sky: var(--paper);
+  --h5-brand-ink: var(--color-text-primary);
+  --h5-line: var(--tech-line);
+  --h5-page-background: radial-gradient(ellipse 92% 220px at 16% 0%, var(--tech-glow), transparent), var(--paper);
+
+  & .topbar:not(:has(.topbar__page:not(:empty))) .app-brand__mark {
+    background: linear-gradient(145deg, var(--accent-deep), var(--tech-panel));
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-edge), 0 0 var(--space-3) var(--tech-glow);
+  }
+  & .sidebar.glass {
+    background: linear-gradient(var(--glass-tint), var(--tech-panel));
+    box-shadow: 0 calc(-1 * var(--space-1)) var(--space-4) color-mix(in srgb, var(--tech-glow) 68%, transparent);
+  }
+  & .sidebar .nav-item--active {
+    color: var(--tech-cyan);
+    &::before {
+      background: radial-gradient(ellipse 50% 68% at 50% 54%, var(--tech-glow), transparent);
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 var(--space-half);
+      height: var(--border-w-2);
+      width: var(--space-4);
+      margin-inline: auto;
+      border-radius: var(--radius-pill);
+      background: var(--tech-cyan);
+      box-shadow: 0 0 var(--space-2) var(--tech-edge);
+      pointer-events: none;
+    }
+  }
+}
+
 :root[data-h5-period] .app-shell {
   background: var(--h5-page-background);
 }
 :root[data-h5-period] .page-content { padding-top: var(--space-2); }
 :root[data-h5-period] .topbar.view-head {
-  background: var(--h5-sky);
+  background: var(--day-scene-glow), var(--day-scene-surface);
   border-bottom: 0;
   box-shadow: none;
 }
 :root[data-h5-period] .topbar::after {
   inset: auto 0 0 auto;
-  width: min(68%, 224px);
+  width: min(82%, 360px);
   height: 44px;
   border-radius: 0;
-  background: linear-gradient(var(--day-scene-shade) 83%, var(--h5-sky)),
-    var(--day-scene-image) right 54% / cover no-repeat;
-  mask-image: linear-gradient(to right, transparent, black 53%);
+  background: var(--day-scene-bottom), var(--day-scene-image) right 54% / cover no-repeat;
+  mask-image: var(--day-scene-right-mask);
   pointer-events: none;
 }
-/* 二级页只绘制一层通栏山水，标题与右侧商标都透出同一张时段图。 */
-:root[data-h5-period] .topbar:has(.topbar__page) {
+/* 只有当前页签提供标题时才切换到通栏山水和右侧商标。 */
+:root[data-h5-period] .topbar__page:empty { display: none; }
+:root[data-h5-period] .topbar:has(.topbar__page:not(:empty)) {
   display: grid;
   grid-template-columns: fit-content(48%) minmax(0, 1fr) max-content;
   column-gap: var(--space-2);
@@ -90,8 +124,8 @@
     width: auto;
     height: auto;
     background-position: center, right 73%;
-    mask-image: linear-gradient(to right, transparent 8%, rgb(0 0 0 / 10%) 30%,
-      rgb(0 0 0 / 86%) 53%, black 63%, rgb(0 0 0 / 48%) 82%, rgb(0 0 0 / 35%));
+    mask-image: linear-gradient(to right, transparent 19%, rgb(0 0 0 / 9%) 35%, black 59% 66%,
+      rgb(0 0 0 / 40%) 79%, rgb(0 0 0 / 28%));
   }
   & .topbar__page {
     grid-area: 1 / 1;
@@ -132,10 +166,6 @@
   & :is(.topbar__page, .ui-page-header__title, .topbar__title, .topbar__brand) {
     background: transparent;
   }
-}
-
-:root[data-h5-period][data-theme="dark"] .topbar:has(.topbar__page)::after {
-  mask-image: linear-gradient(to right, transparent 10%, rgb(0 0 0 / 16%) 30%, black 57%, rgb(0 0 0 / 66%));
 }
 
 :root[data-h5-period] .topbar__brand .app-brand__mark {

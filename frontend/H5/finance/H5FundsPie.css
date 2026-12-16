@@ -13,6 +13,22 @@
   aspect-ratio: 1;
   border-radius: 50%;
 }
+.h5-funds-pie__track { display: none; }
+:root[data-theme="dark"] .h5-funds-pie__track {
+  display: initial;
+  stroke: color-mix(in srgb, var(--color-text-secondary) 18%, var(--color-antd-bg-container));
+}
+:root[data-theme="dark"] .h5-funds-pie__slice {
+  r: 39px;
+  stroke-width: 18px;
+}
+:root[data-dark-surface="black"] .h5-funds-pie {
+  --chart-1: var(--tech-blue);
+  --chart-3: var(--tech-cyan);
+
+  & .h5-funds-pie__disc { filter: drop-shadow(0 0 var(--space-2) var(--tech-glow)); }
+  & .h5-funds-pie__track { stroke: color-mix(in srgb, var(--tech-blue) 17%, var(--tech-panel)); }
+}
 .h5-funds-pie__legend {
   display: grid;
   gap: var(--space-2);

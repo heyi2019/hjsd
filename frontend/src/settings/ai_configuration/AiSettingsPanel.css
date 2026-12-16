@@ -1,0 +1,35 @@
+:root[data-theme="dark"][data-dark-surface="black"] .ai-settings-tabs {
+  & .ant-tabs-nav {
+    & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn { color: var(--tech-cyan); }
+    & .ant-tabs-ink-bar { background: var(--tech-cyan); }
+  }
+
+  & .ant-tabs-card > .ant-tabs-nav .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) {
+    background: var(--tech-control-fill);
+    border-color: var(--tech-line);
+  }
+
+  & .ai-feature {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+    & > strong { color: var(--tech-cyan); }
+  }
+
+  & .ai-feature-grid[data-editing="false"] .ant-select-disabled .ant-select-selection-item {
+    color: var(--color-text-secondary);
+  }
+
+  & :is(.ai-model-row, .ai-configuration-panel__form, .ai-model-editor,
+    .ai-model-usage__summary, .ui-datatable--desktop-details .wechat-ai-usage-details,
+    .wechat-ai-usage-totals .ant-space-item,
+    .wechat-lead-rules__head, .ai-training-metrics, .ai-finder-samples__editor,
+    .training-image, .training-text-pair > div) {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+
+  & :is(.ai-model-row > strong, .ai-network-settings > .ant-space strong,
+    .ai-acquisition-setting .ant-typography > strong) {
+    color: var(--tech-cyan);
+  }
+}

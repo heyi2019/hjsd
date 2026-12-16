@@ -153,7 +153,8 @@ describe("ConfigCenterPanel", () => {
     await select("首页工作台");
     expect(screen.getByText("自定义工作台")).toBeVisible();
     await select("导入模板");
-    expect(screen.getByLabelText("业务模式来源列")).toBeVisible();
+    expect(screen.getByLabelText("业务类型来源列")).toBeVisible();
+    expect(screen.queryByLabelText("业务模式来源列")).not.toBeInTheDocument();
     expect(screen.queryByText("下载导入模板")).toBeNull();
     await select("界面文案");
     expect(screen.getByLabelText("消息标题")).toHaveValue("待办");

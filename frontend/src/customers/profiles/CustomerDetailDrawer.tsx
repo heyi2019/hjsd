@@ -72,7 +72,9 @@ export function CustomerDetailDrawer({
               {wechatAction}
             </div>}
             <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={columns} bordered size="small">
-              <Descriptions.Item label="客户编号"><CopyableValue inline label="客户编号" value={customer.customer_no} /></Descriptions.Item>
+              <Descriptions.Item label="客户编号" className="customer-detail__number">
+                <CopyableValue inline label="客户编号" value={customer.customer_no} />
+              </Descriptions.Item>
               <Descriptions.Item label="名字">{desktop ? <strong>{customer.display_name}</strong> : customer.display_name}</Descriptions.Item>
               {partyContactDescriptions(customer, showWechatUids && (
                 <Descriptions.Item key="wechat-uids" label="微信 UID">

@@ -68,7 +68,7 @@ export function AiModelSelection({ version }: { version: number }) {
       await reload();
     });
   }
-  return <Card className="glass" title="功能模型" loading={loading && !data}
+  return <Card className="glass settings-record-card" title="功能模型" loading={loading && !data}
     extra={draft ? <Space>
       <PermissionButton permission="artwork.configure" disabled={write.pending}
         onClick={() => { setDraft(undefined); write.clearError(); }}>取消</PermissionButton>
@@ -76,7 +76,7 @@ export function AiModelSelection({ version }: { version: number }) {
         disabled={!canSave} loading={write.pending} onClick={save}>保存</PermissionButton>
     </Space> : <PermissionButton permission="artwork.configure" id={triggerId("features")} aria-label="编辑功能模型"
       disabled={!data || loading || !!error || write.pending} onClick={() => setDraft({})}>编辑</PermissionButton>}>
-    <div className="ui-stack ai-feature-grid" ref={editor}>
+    <div className="ui-stack ai-feature-grid" data-editing={Boolean(draft)} ref={editor}>
       <ErrorBanner error={error} onRetry={() => void reload()} />
       <ErrorBanner error={write.error} />
       {data && features.map(feature => {

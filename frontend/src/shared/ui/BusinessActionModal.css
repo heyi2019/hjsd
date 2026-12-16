@@ -41,3 +41,18 @@
     margin-inline-end: auto;
   }
 }
+
+:root[data-dark-surface="black"]:not([data-h5-period]) .desktop-form-dialog {
+  --focus-glow: 0 0 0 var(--border-w) var(--tech-edge), 0 0 var(--space-2) var(--tech-glow);
+
+  & :is(.business-registration-section, .business-registration-form > .business-registration-group) {
+    background: linear-gradient(145deg, color-mix(in srgb, var(--tech-blue) 8%, var(--tech-panel)), var(--tech-panel) 65%);
+    border-color: var(--tech-line);
+  }
+
+  & .business-registration-section__title::before,
+  & .business-registration-form > .business-registration-group > .business-registration-group__header .business-registration-group__title::before {
+    background: linear-gradient(var(--tech-cyan), var(--tech-blue));
+    box-shadow: 0 0 var(--space-2) var(--tech-glow);
+  }
+}

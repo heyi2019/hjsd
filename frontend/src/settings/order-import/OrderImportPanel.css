@@ -39,3 +39,30 @@
   border-radius: var(--radius-md);
 }
 .settings-desktop .order-import-mapping-row > * { min-width: 0; }
+
+:root[data-theme="dark"][data-dark-surface="black"] {
+  & .order-import-panel {
+    & .order-import-file { border-color: var(--tech-line); }
+    & .order-import-file:has(> input[type="file"]:enabled) {
+      --file-picker-focus-color: var(--tech-cyan);
+      &:is(:hover, :focus-within) { border-color: var(--tech-edge); }
+
+      & .order-import-file__button {
+        color: var(--tech-cyan);
+        background: var(--tech-control-fill);
+        border-color: var(--tech-edge);
+      }
+      &:is(:hover, :focus-within) .order-import-file__button { background: var(--tech-control-hover); }
+    }
+
+    & .ant-radio-wrapper-checked:not(.ant-radio-wrapper-disabled),
+    & details[open] > .h5-detail-trigger { color: var(--tech-cyan); }
+  }
+
+  & .settings-desktop .order-import-panel {
+    & :is(.import-setup, .import-preview, .import-empty, .order-import-file, .order-import-mapping) {
+      background: var(--tech-panel-light), var(--tech-panel);
+      border-color: var(--tech-line);
+    }
+  }
+}

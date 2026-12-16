@@ -378,3 +378,26 @@
     & > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
   }
 }
+
+:root[data-h5-period][data-dark-surface="black"] .h5-finance {
+  & .finance-cashflow .h5-record > .ant-descriptions,
+  & .payroll-panel.ui-list-card--h5 > .ant-card-body > .payroll-totals,
+  & .payroll-detail {
+    background: var(--tech-panel-light), var(--tech-panel);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  }
+
+  & .finance-cashflow .h5-record > .ant-descriptions {
+    grid-column: 1 / -1;
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
+  }
+
+  & .h5-record__actions .ant-btn:not(
+    .ant-btn-link, [type="submit"], .ant-btn-dangerous, [data-confirm-danger="true"],
+    :disabled, .ant-btn-disabled, .ant-btn-loading
+  ) {
+    --row-action-color: var(--tech-blue);
+    --row-action-text: var(--tech-cyan);
+  }
+}

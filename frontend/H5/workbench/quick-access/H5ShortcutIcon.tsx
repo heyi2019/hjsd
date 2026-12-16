@@ -76,7 +76,11 @@ function Glyph({ id, edge, highlight }: { id: Shortcut; edge: string; highlight:
 
 export function H5ShortcutIcon({ id }: { id: Shortcut }) {
   const uid = useId().replace(/:/g, "");
-  const [light, mid, deep] = colors[id];
+  const [lightColor, midColor, deepColor] = colors[id];
+  const light = `var(--h5-shortcut-light, ${lightColor})`;
+  const mid = `var(--h5-shortcut-mid, ${midColor})`;
+  const deep = `var(--h5-shortcut-deep, ${deepColor})`;
+  const highlight = "var(--h5-shortcut-highlight, white)";
   return <svg className="h5-shortcut-icon" data-kind={id} viewBox="0 0 64 64" overflow="visible"
     aria-hidden="true" focusable="false" pointerEvents="none">
     <defs>
@@ -89,13 +93,14 @@ export function H5ShortcutIcon({ id }: { id: Shortcut }) {
         <stop offset=".75" stopColor={mid} /><stop offset="1" stopColor={light} />
       </linearGradient>
       <linearGradient id={`${uid}-highlight`} x2=".84" y2=".6">
-        <stop stopColor="white" /><stop offset="1" stopColor={light} stopOpacity=".52" />
+        <stop stopColor={highlight} /><stop offset="1" stopColor={light} stopOpacity=".52" />
       </linearGradient>
       <filter id={`${uid}-shadow`} x="-50%" y="-50%" width="200%" height="220%" colorInterpolationFilters="sRGB">
-        <feDropShadow dx="0" dy="7" stdDeviation="6" floodColor={deep} floodOpacity=".34" />
+        <feDropShadow dx="0" dy="7" stdDeviation="6"
+          floodColor={`var(--h5-shortcut-shadow, ${deepColor})`} floodOpacity="var(--h5-shortcut-shadow-opacity, .34)" />
       </filter>
     </defs>
-    <g fill={`url(#${uid}-face)`} stroke="white" strokeOpacity=".8" strokeWidth="1.4"
+    <g fill={`url(#${uid}-face)`} stroke={highlight} strokeOpacity="var(--h5-shortcut-outline-opacity, .8)" strokeWidth="1.4"
       strokeLinecap="round" strokeLinejoin="round" filter={`url(#${uid}-shadow)`}>
       <Glyph id={id} edge={`url(#${uid}-edge)`} highlight={`url(#${uid}-highlight)`} />
     </g>

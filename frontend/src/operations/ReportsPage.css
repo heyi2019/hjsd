@@ -59,3 +59,29 @@
 .report-subtabs > .ant-tabs-nav .ant-tabs-tab-active {
   background: color-mix(in srgb, var(--color-primary) 10%, transparent);
 }
+
+:root[data-dark-surface="black"] .operations-desktop {
+  & .report-subtabs > .ant-tabs-nav .ant-tabs-nav-list {
+    background: var(--tech-panel);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+    & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) {
+      background: var(--tech-control-fill);
+      box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+    }
+  }
+  & :is(.ui-center-tabs, .report-subtabs) .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn {
+    color: var(--tech-cyan);
+  }
+  & .desktop-report-bar { background: var(--tech-panel-light), var(--tech-panel); }
+  & .ant-card-head { --dark-heading-fill: color-mix(in srgb, var(--tech-blue) 12%, var(--tech-panel)); }
+  & .ui-toolbar-presets .ui-period-shortcut[aria-pressed="true"] {
+    color: var(--tech-cyan);
+    background: var(--tech-control-fill);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  }
+}
+
+:root[data-dark-surface="black"] :is(.operations-desktop, .h5-reports) :is(.desktop-trend__plot, .h5-report-trend__plot) {
+  background: radial-gradient(ellipse 72% 60% at 52% 45%, color-mix(in srgb, var(--tech-glow) 42%, transparent), transparent);
+  & .daily-trend__cursor { stroke: var(--tech-cyan); }
+}

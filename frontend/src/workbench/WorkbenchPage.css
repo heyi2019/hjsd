@@ -187,3 +187,58 @@
 @container (max-width: 665px) {
   .workbench-page:not(.h5-workbench) .ui-stat-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+:root[data-dark-surface="black"] .workbench-page:not(.h5-workbench) {
+  --panel-line: var(--tech-line);
+
+  & :is(.ant-card.glass, .workbench-dock) {
+    border-color: var(--tech-line);
+    box-shadow: inset 0 var(--border-w) var(--tech-edge), var(--e1);
+  }
+
+  & .workbench-dock {
+    background:
+      radial-gradient(ellipse at 56% 0%, color-mix(in srgb, var(--tech-blue) 10%, transparent), transparent 72%),
+      var(--tech-panel);
+  }
+
+  & .ant-card.glass > .ant-card-head {
+    background: linear-gradient(100deg, color-mix(in srgb, var(--tech-blue) 10%, var(--tech-panel)), var(--tech-panel) 72%) !important;
+    border-block-end: var(--border-w) solid var(--tech-line);
+  }
+
+  & .ui-stat-row--overview > .ui-stat {
+    --workbench-stat-accent: var(--tech-blue);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--workbench-stat-accent) 8%, var(--tech-panel)), var(--tech-panel) 75%);
+  }
+
+  & .ui-stat-row--overview > [data-testid="workbench-personal-orders"] {
+    background:
+      linear-gradient(90deg, var(--tech-blue), transparent) 0 0 / 65% var(--border-w) no-repeat,
+      radial-gradient(ellipse at 95% 115%, color-mix(in srgb, var(--tech-blue) 28%, transparent), transparent 68%),
+      linear-gradient(145deg, color-mix(in srgb, var(--tech-blue) 20%, var(--tech-panel)), var(--tech-panel));
+    border-color: color-mix(in srgb, var(--tech-blue) 42%, transparent);
+    box-shadow: 0 4px 16px var(--tech-glow);
+  }
+
+  & .ui-stat-row--overview > [data-testid="workbench-personal-earnings"] { --workbench-stat-accent: var(--tech-cyan); }
+  & .ui-stat-row--overview > [data-testid="workbench-personal-earnings"] .metric-icon { color: var(--tech-cyan); }
+  & .ui-stat-row--overview > .ui-stat--interactive:is(:hover, :focus-visible) { border-color: var(--workbench-stat-accent); }
+
+  & .task-inventory { gap: var(--space-4); }
+
+  & .task-inventory .task-art {
+    width: min(30%, 112px);
+    flex: none;
+  }
+
+  & .task-art > g { filter: brightness(.75) saturate(.78); }
+  & .task-art > ellipse { opacity: .08; }
+  & .task-art > circle {
+    fill: color-mix(in srgb, var(--color-warning) 8%, var(--tech-panel));
+    stroke: color-mix(in srgb, var(--color-warning) 72%, var(--tech-panel));
+    stroke-width: 5;
+  }
+  & .task-art > path { stroke: var(--warning-ink); }
+  & .workbench-tasks strong[data-alert="true"] { color: var(--warning-ink); }
+}

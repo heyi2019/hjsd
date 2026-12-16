@@ -2,7 +2,7 @@
  * ERP 设计令牌（权威源）
  * 设计令牌是颜色、间距、圆角、阴影与动效的唯一事实源。
  * - 颜色、间距、圆角、阴影、动效一律引用此处令牌，页面/组件不得新增孤立字面量。
- * - 浅色为默认主题；深色仅通过 [data-theme="dark"] 切换，组件不硬编码第二套颜色。
+ * - 浅色为默认主题，科技黑继承深色的语义色并调整表面层级。
  */
 
 /* iOS 27 透明度滑桿的驱动变量：注册为 <number> 使其可被过渡/继承，且非法值回落 initial-value。
@@ -59,6 +59,21 @@
      正常值统一 88%（原各处以 74/82/86/92 散落，此处收敛为一致值）。 */
   --glass-tint: color-mix(in srgb, var(--glass) 88%, transparent);
   --glass-hi-tint: color-mix(in srgb, var(--glass-hi) 90%, transparent);
+
+  /* 科技黑材质，外观面板在任意主题均可预览。 */
+  --tech-blue: #559dff;
+  --tech-cyan: #59e5ff;
+  --tech-panel: #0a1019;
+  --tech-line: rgb(109 169 235 / 24%);
+  --tech-edge: rgb(97 218 255 / 54%);
+  --tech-glow: rgb(53 161 255 / 28%);
+  --tech-grid-line: rgb(115 218 255 / 12%);
+  --tech-grid:
+    linear-gradient(to right, var(--tech-grid-line) 1px, transparent 1px) left top / 24px 24px,
+    linear-gradient(to bottom, var(--tech-grid-line) 1px, transparent 1px) left top / 24px 24px;
+  --tech-panel-light: radial-gradient(ellipse at 100% 0%, var(--tech-glow), transparent 70%);
+  --tech-control-fill: linear-gradient(135deg, color-mix(in srgb, var(--tech-blue) 30%, var(--tech-panel)), var(--tech-panel));
+  --tech-control-hover: linear-gradient(135deg, color-mix(in srgb, var(--tech-blue) 44%, var(--tech-panel)), var(--tech-panel));
 
   /* 阴影 / 抬升：统一沿用 --e1/--e2/--e3/--shadow 语义名。 */
   --e0: 0 1px 2px rgba(91, 33, 182, 0.12);
@@ -483,6 +498,33 @@
   --chart-3: #4fd6c4;
   --chart-4: #30d158;
   --chart-5: #fbbf24;
+}
+
+/* 黑色画布、冷黑卡片与浮层分层。亮蓝用于交互，青色用于轮廓高光。 */
+:root[data-theme="dark"]:where([data-dark-surface="black"]) {
+  --paper: #000;
+  --color-bg: var(--paper);
+  --color-primary: var(--tech-blue);
+  --color-info: var(--tech-blue);
+  --color-border: var(--tech-line);
+  --color-antd-bg-container: var(--tech-panel);
+  --color-antd-bg-elevated: #17202b;
+  --color-surface: color-mix(in srgb, var(--tech-panel) 86%, transparent);
+  --glass-rgb: 10 16 25;
+  --glass-a: .86;
+  --glass-border-rgb: 139 191 249;
+  --glass-border-a: .24;
+  --glass-hi: rgb(136 208 255 / 12%);
+  --label: #eef6ff;
+  --color-text-primary: var(--label);
+  --color-text-secondary: #b9cadd;
+  --color-text-tertiary: rgb(212 229 247 / 64%);
+  --color-antd-text-placeholder: var(--color-text-tertiary);
+  --brand-50: #0d1520;
+  --brand-200: #20354d;
+  --brand-surface-1: #070d16;
+  --brand-border: var(--tech-edge);
+  --brand-soft: color-mix(in srgb, var(--tech-blue) 16%, transparent);
 }
 
 /* 无障碍：降低透明度（对应 macOS「降低透明度」，此前全站零适配）。

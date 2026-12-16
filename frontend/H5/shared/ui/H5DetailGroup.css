@@ -92,3 +92,25 @@
   padding-bottom: var(--space-2);
   border-bottom: var(--h5-detail-divider);
 }
+
+:root[data-h5-period][data-dark-surface="black"] {
+  & .h5-detail-flow > .h5-detail-fields.h5-detail-group {
+    background:
+      linear-gradient(to left, var(--tech-edge), transparent) top right / 36% var(--border-w) no-repeat,
+      var(--tech-panel-light), var(--tech-panel);
+  }
+
+  & :is(.h5-business .h5-order-detail .order-detail, .h5-contract-drawer .installment-detail-stack) {
+    background: radial-gradient(ellipse 65% 120px at 0 0,
+      color-mix(in srgb, var(--tech-glow) 55%, transparent), transparent), var(--tech-panel);
+  }
+
+  & .h5-order-detail .order-detail__section-heading {
+    border-inline-start-color: var(--tech-cyan);
+  }
+
+  & .h5-order-detail .order-detail__meta-group-title {
+    background: color-mix(in srgb, var(--tech-blue) 12%, var(--tech-panel));
+    color: var(--color-text-primary);
+  }
+}

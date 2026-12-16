@@ -59,7 +59,14 @@ describe("AppearancePanel：默认浅色主题", () => {
     fireEvent.click(screen.getByRole("radio", { name: "深色" }));
     expect(localStorage.getItem("heijin-theme-mode")).toBe("dark");
 
+    const black = screen.getByRole("radio", { name: "科技黑" });
+    fireEvent.click(black);
+    expect(black).toBeChecked();
+    expect(document.documentElement.dataset.darkSurface).toBe("black");
+    expect(localStorage.getItem("heijin-theme-mode")).toBe("black");
+
     fireEvent.click(screen.getByRole("radio", { name: "浅色" }));
+    expect(document.documentElement.dataset.darkSurface).toBeUndefined();
     expect(localStorage.getItem("heijin-theme-mode")).toBe("light");
   });
 });

@@ -3,7 +3,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  color: var(--color-primary);
+  color: var(--desktop-overlay-icon-color, var(--color-primary));
   font-size: var(--fs-title-2);
   pointer-events: none;
 }
@@ -28,7 +28,8 @@
     margin: 0;
     padding: var(--space-4) var(--space-5);
     border-bottom: 1px solid var(--color-border);
-    background: linear-gradient(105deg, color-mix(in srgb, var(--color-primary) 13%, var(--glass)), var(--glass)) !important;
+    background: var(--desktop-overlay-heading-fill,
+      linear-gradient(105deg, color-mix(in srgb, var(--color-primary) 13%, var(--glass)), var(--glass))) !important;
   }
   & > .ant-modal-header {
     padding-inline-end: calc(3 * var(--space-5));
@@ -65,6 +66,27 @@
     border-radius: var(--radius-sm);
     font-size: var(--fs-subheadline);
     white-space: normal;
+  }
+}
+
+:root[data-dark-surface="black"]:not([data-h5-period])
+  :is(.ant-modal-content, .ant-drawer-content):has(> :is(.ant-modal-header, .ant-drawer-header) .desktop-overlay-icon) {
+  --desktop-overlay-icon-color: var(--tech-cyan);
+  --desktop-overlay-heading-fill: var(--tech-panel-light), var(--tech-panel);
+
+  & > :is(.ant-modal-footer, .ant-drawer-footer) {
+    background: color-mix(in srgb, var(--tech-blue) 5%, var(--tech-panel));
+  }
+
+  & > :is(.ant-modal-footer, .ant-drawer-footer) .ant-btn-primary:not(.ant-btn-dangerous, .ant-btn-disabled, :disabled),
+  & .business-registration-form .ant-btn-primary[type="submit"]:not(.ant-btn-dangerous, .ant-btn-disabled, :disabled) {
+    --accent-grad: var(--tech-control-fill);
+    --on-accent: var(--tech-cyan);
+    border-color: var(--tech-edge);
+    &:is(:hover, :focus-visible) {
+      --accent-grad: var(--tech-control-hover);
+      border-color: var(--tech-cyan);
+    }
   }
 }
 

@@ -123,6 +123,70 @@
   /* Apple 侧栏选中态：圆角染色胶囊 + 轻投影浮起，替代生硬的左描边条。 */
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-primary) 72%, transparent), var(--shadow-soft);
 }
+
+/* 桌面科技黑将冷光与网格收在外壳上沿，滚动内容区沿用黑底。 */
+:root[data-dark-surface="black"]:not([data-h5-period]) {
+  & .app-shell .topbar.view-head {
+    background-color: var(--brand-surface-1);
+    border-bottom-color: transparent;
+    box-shadow: none;
+  }
+  & .app-shell > .sidebar {
+    background: radial-gradient(ellipse 110% 235px at 13% 0%, var(--tech-glow), transparent), var(--brand-surface-1);
+    box-shadow: none;
+  }
+  & .sidebar .app-brand__mark {
+    background: linear-gradient(145deg, var(--tech-cyan), var(--tech-blue));
+    color: var(--paper);
+    box-shadow: 0 0 var(--space-4) var(--tech-edge);
+  }
+  & .topbar .profile-avatar {
+    background: var(--tech-panel-light), var(--tech-panel);
+    color: var(--tech-cyan);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-edge);
+  }
+  & .main {
+    position: relative;
+    isolation: isolate;
+    background: radial-gradient(ellipse at 72% 0%, var(--tech-glow), transparent 69%) center top / 100% 240px no-repeat;
+  }
+  & .main::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 240px;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--tech-grid);
+    mask-image: radial-gradient(ellipse at 72% 0%, #000 12%, transparent 72%);
+  }
+  & .nav-item--active {
+    color: var(--tech-cyan);
+    background: linear-gradient(96deg, color-mix(in srgb, var(--tech-cyan) 18%, var(--brand-surface-1)),
+      color-mix(in srgb, var(--tech-blue) 10%, var(--brand-surface-1)));
+    box-shadow: inset var(--border-w-2) 0 var(--tech-cyan), inset 0 0 0 var(--border-w) var(--tech-edge),
+      0 0 var(--space-3) var(--tech-glow);
+  }
+  & .theme-switch-options button.is-active {
+    color: var(--tech-cyan);
+    background-color: var(--brand-soft);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-edge), 0 0 var(--space-2) var(--tech-glow);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-dark-surface="black"]:not([data-h5-period]) {
+    & .app-shell .topbar.view-head { border-bottom-color: var(--glass-border); }
+    & .main::before { content: none; }
+  }
+}
+
+@media (min-width: 641px) and (max-width: 960px) {
+  :root[data-dark-surface="black"]:not([data-h5-period]) .sidebar .nav-item--active {
+    box-shadow: inset 0 -3px var(--tech-cyan) !important;
+  }
+}
+
 .nav-item__icon { display: inline-flex; font-size: var(--fs-subheadline); line-height: 1; }
 .nav-item__label { font: inherit; }
 .sidebar-foot {

@@ -16,6 +16,7 @@ function Artwork({ kind, id }: { kind: Shape; id: string }) {
   const pearl = `url(#${id}-pearl)`;
   const glass = `url(#${id}-glass)`;
   const edge = `url(#${id}-edge)`;
+  const detail = "var(--metric-art-detail, white)";
   const plus = <g transform="translate(73 66)">
     <circle r="17" fill={edge} strokeWidth="2" />
     <path d="M-8 0H8M0-8V8" strokeWidth="3.5" />
@@ -41,7 +42,7 @@ function Artwork({ kind, id }: { kind: Shape; id: string }) {
           <path d="M9 36V28Q9 17 20 17H68Q79 17 79 28V36Z" fill={edge} />
           {[26, 60].map(x => <rect key={x} x={x} y="9" width="6" height="17" rx="3" fill={pearl} />)}
           {[22, 39, 56, 22, 39].map((x,i) =>
-            <rect key={i} x={x} y={i < 3 ? 43 : 57} width="10" height="8" rx="2" fill="white" stroke="none" />)}
+            <rect key={i} x={x} y={i < 3 ? 43 : 57} width="10" height="8" rx="2" fill={detail} stroke="none" />)}
         </g>
         {plus}
       </>;
@@ -52,7 +53,7 @@ function Artwork({ kind, id }: { kind: Shape; id: string }) {
         <rect x="8" y="25" width="73" height="53" rx="11" fill={glass} />
         <path d="M11 34Q12 28 20 28H70" fill="none" opacity=".6" />
         <rect x="54" y="41" width="35" height="23" rx="10" fill={edge} />
-        <circle cx="65" cy="52.5" r="4" fill="white" />
+        <circle cx="65" cy="52.5" r="4" fill={detail} />
       </g>;
     case "coins":
       return <g transform="rotate(-12 48 47)">
@@ -67,7 +68,7 @@ function Artwork({ kind, id }: { kind: Shape; id: string }) {
         <path d="M10 28L48 10L86 28L48 47Z" fill={pearl} />
         <path d="M10 28L48 47V86L10 66Z" fill={edge} />
         <path d="M48 47L86 28V66L48 86Z" fill={glass} />
-        <path d="M27 20L65 39V54L71 51V36L33 17Z" fill="white" fillOpacity=".6" />
+        <path d="M27 20L65 39V54L71 51V36L33 17Z" fill={detail} fillOpacity=".6" />
       </>;
     case "pie":
       return <>
@@ -87,19 +88,19 @@ function Artwork({ kind, id }: { kind: Shape; id: string }) {
 export function MetricArt({ illustration: [kind, tint] }: { illustration: MetricIllustration }) {
   const id = useId();
   return <svg aria-hidden focusable="false" className="desktop-metric-icon metric-art" data-kind={kind} data-tint={tint}
-    viewBox="0 0 96 96" stroke="white" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">
+    viewBox="0 0 96 96" stroke="var(--metric-art-detail, white)" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">
     <defs>
       <linearGradient id={`${id}-glass`} x1=".25" y1="0" x2=".68" y2="1">
-        <stop stopColor="white" /><stop offset=".32" stopColor="currentColor" stopOpacity=".72" />
-        <stop offset=".54" stopColor="currentColor" /><stop offset="1" stopColor="white" />
+        <stop stopColor="var(--metric-art-highlight, white)" /><stop offset=".32" stopColor="currentColor" stopOpacity=".72" />
+        <stop offset=".54" stopColor="currentColor" /><stop offset="1" stopColor="var(--metric-art-reflection, white)" />
       </linearGradient>
       <linearGradient id={`${id}-edge`} x1=".18" y1="0" x2=".8" y2="1">
-        <stop stopColor="white" /><stop offset=".38" stopColor="currentColor" />
-        <stop offset=".66" stopColor="currentColor" /><stop offset="1" stopColor="white" />
+        <stop stopColor="var(--metric-art-highlight, white)" /><stop offset=".38" stopColor="currentColor" />
+        <stop offset=".66" stopColor="currentColor" /><stop offset="1" stopColor="var(--metric-art-reflection, white)" />
       </linearGradient>
       <radialGradient id={`${id}-pearl`} cx=".28" cy=".16" r=".94">
-        <stop stopColor="white" /><stop offset=".64" stopColor="currentColor" />
-        <stop offset="1" stopColor="white" />
+        <stop stopColor="var(--metric-art-highlight, white)" /><stop offset=".64" stopColor="currentColor" />
+        <stop offset="1" stopColor="var(--metric-art-reflection, white)" />
       </radialGradient>
     </defs>
     <Artwork kind={kind} id={id} />

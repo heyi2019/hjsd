@@ -9,6 +9,7 @@ import { PANEL_REGISTRY } from "@/settings/panels/panelRegistry";
 import { filterConfigGroups, useConfigGroups } from "@/settings/config_center/useConfigGroups";
 import { H5Menu, H5NavLink } from "@h5/shared/ui/H5Menu";
 import "@/settings/config_center/ConfigCenterPanel.css";
+import "./H5ConfigCenterPanel.css";
 
 const configPath = "/settings/config-center";
 type ConfigGroup = ReturnType<typeof useConfigGroups>[number];

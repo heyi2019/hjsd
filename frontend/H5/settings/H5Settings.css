@@ -1,5 +1,32 @@
 @import "./config_center/H5GameCatalog.css";
 
+:root[data-h5-period][data-dark-surface="black"] .h5-settings {
+  & .h5-page-menu {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+  & .h5-page-menu__link {
+    color: var(--color-text-primary);
+    & .h5-menu-icon {
+      background: color-mix(in srgb, var(--tile) 17%, var(--tech-panel));
+      color: color-mix(in srgb, var(--tile) 70%, var(--color-text-primary));
+      box-shadow: inset 0 0 0 var(--border-w) color-mix(in srgb, var(--tile) 42%, transparent);
+    }
+    &:is(:active, :focus-visible) {
+      background: var(--tech-control-fill);
+      color: var(--tech-cyan);
+      & > .h5-menu-arrow { color: var(--tech-cyan); }
+    }
+  }
+  & .theme-options .ant-radio-wrapper {
+    min-height: var(--ui-control-height);
+    margin-inline-end: 0;
+    padding-inline: var(--space-2);
+    border: var(--border-w) solid var(--tech-line);
+    border-radius: var(--radius-sm);
+  }
+}
+
 /* 字典已有外卡和逐节标题，业务动作下的各组沿正文边线展开。 */
 .h5-settings .business-dictionary__descriptions--vertical {
   & :is(.ant-descriptions-view, .business-dictionary__action-table) {
@@ -215,6 +242,16 @@
   gap: var(--space-1);
 }
 
+:root[data-h5-period][data-dark-surface="black"] .settings-compact-dialog {
+  & .ant-modal-header { background: var(--tech-panel-light), var(--tech-panel); }
+  & .ant-modal-close:not(:disabled) { color: var(--tech-cyan); }
+  & .ant-modal-footer .ant-btn-primary:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled, .ant-btn-loading) {
+    --accent-grad: var(--tech-control-fill);
+    --on-accent: var(--tech-cyan);
+    border-color: var(--tech-edge);
+  }
+}
+
 /* 账户编码、时间和含待核对提示的费用需要足够宽度。 */
 .h5-settings .import-preview .h5-record > dl:not(:first-child) > :is([data-field-key="pool_code"], [data-field-key="date"]) {
   grid-column: 1 / -1;
@@ -273,6 +310,12 @@
 
 .h5-settings .audit-filter-field .audit-filter-input {
   min-width: 0;
+}
+
+:root[data-h5-period][data-dark-surface="black"] .h5-settings .audit-filter-bar {
+  background: var(--tech-panel-light), var(--tech-panel);
+  box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  border-radius: var(--radius-sm);
 }
 
 .h5-settings :is(.master-data-records, .settings-summary-records) .ant-table-tbody > tr > td.ant-table-cell {
@@ -454,6 +497,10 @@ h5-settings .audit-records .h5-record > .h5-record__fields:not(:first-child) > [
     border-inline-start: var(--border-w) solid var(--h5-line);
   }
 }
+:root[data-h5-period][data-dark-surface="black"] .version-history__list {
+  --h5-disclosure-open-fill: transparent;
+  --h5-disclosure-open-edge: none;
+}
 .h5-settings :is(.version-history__details, .reminder-config-tools .h5-detail-panel > ul) {
   display: grid;
   gap: var(--space-1);
@@ -461,11 +508,11 @@ h5-settings .audit-records .h5-record > .h5-record__fields:not(:first-child) > [
   padding-inline-start: var(--space-4);
 }
 
-/* 外观沿用返回栏标题。三种主题保留原单选控件和键盘焦点。 */
+/* 外观沿用返回栏标题，主题选项双列保留单选控件和键盘焦点。 */
 .h5-settings > .ui-stack:has(.theme-options) > h2.ui-card-heading { display: none; }
 .h5-settings .theme-options {
   display: grid;
-  grid-template-columns: 3fr 4fr 3fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-1);
 }
 /* 透明度滑条首末两项刻度各占半个标签宽度。 */

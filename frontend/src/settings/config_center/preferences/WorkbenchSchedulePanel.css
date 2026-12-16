@@ -46,8 +46,8 @@
   aspect-ratio: 3;
   width: 100%;
   background:
-    linear-gradient(90deg, var(--color-antd-bg-container), color-mix(in srgb, var(--color-antd-bg-container) 76%, transparent) 40%, transparent 78%),
-    linear-gradient(var(--day-scene-shade), var(--day-scene-shade)),
+    var(--day-scene-text-veil),
+    var(--day-scene-bottom),
     var(--day-scene-image) center / cover;
   font: var(--font-caption);
   font-variant-numeric: tabular-nums;
@@ -92,7 +92,7 @@
   width: 28px;
   height: 26px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(var(--day-scene-shade), var(--day-scene-shade)),
+  background: var(--day-scene-bottom),
     var(--day-scene-image) 86% center / cover;
 }
 @container (max-width: 300px) {

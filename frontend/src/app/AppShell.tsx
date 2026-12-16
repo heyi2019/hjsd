@@ -1,7 +1,7 @@
 import { h5ParentState, readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { brandMark, TopbarBrand } from "@/shared/ui/TopbarBrand";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
-import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, DesktopOutlined, SunOutlined, MoonOutlined, UserOutlined } from "@ant-design/icons";
+import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, UserOutlined } from "@ant-design/icons";
 import { Modal, Space } from "antd";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -30,6 +30,7 @@ import { useAppRoute } from "./useAppRoute";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useDayPeriod } from "../shared/hooks/useDayPeriod";
 import { VersionUpdateNotice } from "./version_update/VersionUpdateNotice";
+import { themeOptions } from "./themeOptions";
 
 const AiAcquisitionPage = lazyPage(() => import("../customers/wechat/AiAcquisitionPage").then(module => ({ default: module.AiAcquisitionPage })));
 const ArtworkPage = lazyPage(() => import("../workbench/artwork/ArtworkPage").then(module => ({ default: module.ArtworkPage })));
@@ -102,6 +103,7 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
     || Boolean(matchPath(INVENTORY_DETAIL_PATH, location.pathname) || matchPath(ORDER_LEDGER_DETAIL_PATH, location.pathname)));
   const fromWorkbench = readH5Parent(location.state) === "/workbench";
   const [topbarSlot, setTopbarSlot] = useState<HTMLDivElement | null>(null);
+  const hasTopbarSlot = hideH5Nav || (mobile && active === "funds");
   const [userCenterOpen, setUserCenterOpen] = useState(false);
   const { displayName, username, dataOwnerKey, can } = useSession();
   const { mode, setMode } = useTheme();
@@ -205,7 +207,7 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
       </aside>
       <div className="main" data-workbench-hero={mobile && active === "workbench" && !toolTitle ? true : undefined}>
         <header className="topbar view-head">
-          {hideH5Nav && <div className="topbar__page" ref={setTopbarSlot} />}
+          {hasTopbarSlot && <div className="topbar__page" ref={setTopbarSlot} />}
           <div className="topbar__title">
             <TopbarBrand />
             {!mobile && <h1 className="topbar__page-title">{toolTitle || item?.label || "工作台"}</h1>}
@@ -213,33 +215,19 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
           <Space size="small" className="topbar-actions">
             <div className="theme-switch" role="radiogroup" aria-label="主题切换">
               <div className="theme-switch-options">
-                <button
-                  type="button"
-                  className={mode === "system" ? "is-active" : ""}
-                  role="radio"
-                  aria-checked={mode === "system"}
-                  onClick={() => setMode("system")}
-                >
-                  {!mobile && <DesktopOutlined aria-hidden />}<span className="theme-label">系统</span>
-                </button>
-                <button
-                  type="button"
-                  className={mode === "light" ? "is-active" : ""}
-                  role="radio"
-                  aria-checked={mode === "light"}
-                  onClick={() => setMode("light")}
-                >
-                  {!mobile && <SunOutlined aria-hidden />}<span className="theme-label">浅色</span>
-                </button>
-                <button
-                  type="button"
-                  className={mode === "dark" ? "is-active" : ""}
-                  role="radio"
-                  aria-checked={mode === "dark"}
-                  onClick={() => setMode("dark")}
-                >
-                  {!mobile && <MoonOutlined aria-hidden />}<span className="theme-label">深色</span>
-                </button>
+                {themeOptions.map(({ value, label, shortLabel, Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={mode === value ? "is-active" : ""}
+                    role="radio"
+                    aria-checked={mode === value}
+                    title={label}
+                    onClick={() => setMode(value)}
+                  >
+                    {!mobile && <Icon aria-hidden />}<span className="theme-label">{shortLabel}</span>
+                  </button>
+                ))}
               </div>
             </div>
             {!mobile && active === "workbench" && !toolTitle &&
@@ -282,7 +270,7 @@ function SignedInShell({ mobile }: { mobile: boolean }) {
               const isActive = key === active;
               const PageComponent = key === "workbench" ? WorkbenchPage : PAGES[key];
               if (!PageComponent) return null;
-              const topbar = isActive && hideH5Nav ? topbarSlot : null;
+              const topbar = isActive && hasTopbarSlot ? topbarSlot : null;
               const page = isActive && toolTitle ? (
                 <div ref={pageRef} className="page-slot page-enter">
                   {acquisitionRoute ? <AiAcquisitionPage /> : <ArtworkPage />}

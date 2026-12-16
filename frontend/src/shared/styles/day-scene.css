@@ -5,12 +5,35 @@
 :root[data-day-period="afternoon"], [data-lake="afternoon"] { --day-scene-image: url("./landscape/LakeAfternoon.webp"); }
 :root[data-day-period="evening"], [data-lake="evening"] { --day-scene-image: url("./landscape/LakeEvening.webp"); }
 
-:root[data-day-period] { --day-scene-shade: transparent; }
-:root[data-day-period][data-theme="dark"] {
-  --day-scene-shade: color-mix(in srgb, var(--paper) 52%, transparent);
+:root {
+  --day-scene-surface: var(--brand-surface-1);
+  --day-scene-ambient: color-mix(in srgb, var(--color-primary) 14%, var(--day-scene-surface));
+  --day-scene-shade: transparent;
+  --day-scene-glow: radial-gradient(ellipse at 8% 15%, var(--day-scene-ambient), transparent 76%);
+  --day-scene-bottom: linear-gradient(to bottom, var(--day-scene-shade) 26%, var(--day-scene-surface));
+  --day-scene-edges: linear-gradient(to bottom, var(--day-scene-surface), transparent 28% 59%, var(--day-scene-surface));
+  --day-scene-text-veil: linear-gradient(to right, var(--day-scene-ambient) 5%,
+    color-mix(in srgb, var(--day-scene-surface) 82%, transparent) 36%, transparent 76%);
+  --day-scene-right-mask: linear-gradient(to right, transparent, rgb(0 0 0 / 35%) 26%, black 66%);
+  --day-scene-center-mask: linear-gradient(to right, transparent, rgb(0 0 0 / 42%) 17%,
+    black 39% 65%, rgb(0 0 0 / 42%) 84%, transparent);
+}
+
+:root[data-theme="dark"] {
+  --day-scene-ambient: color-mix(in srgb, var(--color-primary) 19%, var(--day-scene-surface));
+  --day-scene-shade: color-mix(in srgb, var(--paper) 44%, transparent);
+}
+
+:root[data-dark-surface="black"] {
+  --day-scene-ambient: color-mix(in srgb, var(--tech-blue) 22%, var(--day-scene-surface));
+  --day-scene-shade: rgb(5 24 51 / 57%);
+  --day-scene-glow: radial-gradient(ellipse at 10% 0%, var(--tech-glow), transparent 64%);
 }
 
 /* 桌面顶栏中段保留景色，两端淡出，避让标题和右侧主题、账户操作。 */
+:root[data-day-period]:not([data-h5-period]) .app-shell .topbar.view-head {
+  background: var(--day-scene-glow), var(--day-scene-surface);
+}
 :root[data-day-period]:not([data-h5-period]) .topbar-actions { order: 1; }
 :root[data-day-period]:not([data-h5-period]) .topbar.view-head::after {
   position: static;
@@ -18,10 +41,12 @@
   align-self: stretch;
   margin: calc(-1 * var(--space-4)) auto calc(-1 * var(--space-3));
   width: auto;
-  max-width: 312px;
+  max-width: min(42vw, 520px);
   height: auto;
   border-radius: 0;
-  background: linear-gradient(var(--day-scene-shade), var(--day-scene-shade)),
-    var(--day-scene-image) center 53% / cover no-repeat;
-  mask-image: linear-gradient(to right, transparent, black 36% 78%, transparent);
+  background:
+    var(--day-scene-edges),
+    linear-gradient(var(--day-scene-shade), var(--day-scene-shade)),
+    var(--day-scene-image) center 65% / cover no-repeat;
+  mask-image: var(--day-scene-center-mask);
 }

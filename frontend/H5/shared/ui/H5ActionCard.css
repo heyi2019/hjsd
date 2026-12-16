@@ -29,6 +29,15 @@
   box-shadow: var(--h5-panel-shadow);
 }
 
+:root[data-h5-period][data-dark-surface="black"] .h5-action-card {
+  & .business-action-modal__content {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+  }
+  & .business-registration-section__title { color: var(--tech-cyan); }
+  & .business-registration-section__header { border-color: var(--tech-line); }
+}
+
 /* 极窄窗口优先留出日期和金额的输入宽度。 */
 @container (max-width: 260px) {
   .h5-action-card .business-action-modal__content {

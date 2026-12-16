@@ -13,6 +13,7 @@ import { OptionDictionarySection } from "../config_center/shared/OptionDictionar
 import { AiConfigurationPanel } from "./AiConfigurationPanel";
 import { AiSearchConfigurationPanel } from "../ai_search_configuration/AiSearchConfigurationPanel";
 import "../ai_acquisition/WechatAcquisitionSettings.css";
+import "./AiSettingsPanel.css";
 
 function AiAccess() {
   const { can } = useSession();
@@ -21,7 +22,7 @@ function AiAccess() {
   const refresh = () => setVersion(value => value + 1);
   return <div className="ui-stack">
     {can("artwork.configure") && <AiModelSelection version={version} />}
-    <Card className="glass" title="模型管理">
+    <Card className="glass settings-record-card" title="模型管理">
       <div className="ui-stack">
         <AiConfigurationPanel onSaved={model => { setDeepseekModel(model); refresh(); }} />
         {can("artwork.configure") && <ArtworkSettings deepseekModel={deepseekModel} onChanged={refresh} />}
@@ -32,10 +33,10 @@ function AiAccess() {
 
 export function AiSettingsPanel() {
   const { can, dataOwnerKey } = useSession();
-  return <Tabs destroyOnHidden items={[
+  return <Tabs className="ai-settings-tabs" destroyOnHidden items={[
     { key: "access", label: "AI 接入", children: <AiAccess key={dataOwnerKey} /> },
     { key: "acquisition", label: "AI 获客", children: <div className="ui-stack">
-      <Card className="glass" title={<h3 className="ui-card-heading">AI 获客</h3>}>
+      <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">AI 获客</h3>}>
         <div className="ui-stack ai-acquisition-settings">
           <WechatCollectorSessionSettings />
           <WechatRecognitionSettings />
@@ -48,8 +49,8 @@ export function AiSettingsPanel() {
     { key: "search", label: "AI 找号", children: <AiSearchConfigurationPanel /> },
     { key: "training", label: "专项训练", children: <TrainingTabs /> },
     { key: "usage", label: "AI 用量", children: <div className="ui-stack" key={dataOwnerKey}>
-      <Card className="glass"><WechatAiUsagePanel /></Card>
-      {can("artwork.usage.read") && <Card className="glass" title="AI 作图与描述用量"><ArtworkUsage /></Card>}
+      <Card className="glass settings-record-card"><WechatAiUsagePanel /></Card>
+      {can("artwork.usage.read") && <Card className="glass settings-record-card" title="AI 作图与描述用量"><ArtworkUsage /></Card>}
     </div> },
   ]} />;
 }

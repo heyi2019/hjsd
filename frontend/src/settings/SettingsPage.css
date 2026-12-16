@@ -74,7 +74,7 @@
   min-width: 0;
   position: relative;
 }
-.settings-desktop :is(.ai-feature,.version-history__version):nth-child(2) { --feature: var(--desk-mint); }
+.settings-desktop :is(.ai-feature:nth-child(2), .version-history__version--h5) { --feature: var(--desk-mint); }
 .settings-desktop .ai-feature:nth-child(3) { --feature: var(--desk-accent); }
 .settings-desktop .ai-feature:nth-child(4) { --feature: var(--desk-amber); }
 /* 模型名称含供应商与版本，保留完整值，长名称按卡片可用宽度换行。 */
@@ -109,7 +109,11 @@
   .settings-desktop .import-layout, .settings-desktop .dictionary-layout { grid-template-columns: minmax(0,1fr); }
   .settings-desktop .dictionary-layout nav { position: static; display: flex; flex-wrap: wrap; }
 }
-.settings-desktop .theme-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; }
+.settings-desktop .theme-options-frame { container: appearance-options / inline-size; }
+.settings-desktop .theme-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-4); }
+@container appearance-options (width >= 640px) {
+  .settings-desktop .theme-options { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
 .settings-desktop .theme-options .ant-radio-wrapper {
   display: flex;
   flex-direction: column-reverse;
@@ -142,9 +146,9 @@
   --base: #eaf1fc;
   --line: #c6d8f1;
   background:
-    linear-gradient(#2878ed 0 0) 3% 23% / 16% 10%,
+    linear-gradient(var(--preview-active, #2878ed) 0 0) 3% 23% / 16% 10%,
     repeating-linear-gradient(var(--line) 0 4px,transparent 4px 15px) 4% 70% / 14% 46%,
-    linear-gradient(90deg,#91bdff 30%,transparent 30% 35%,#9ddfd5 35% 65%,transparent 65% 70%,#ffd7a2 70%) 87% 25% / 72% 23%,
+    linear-gradient(90deg,var(--preview-blue, #91bdff) 30%,transparent 30% 35%,var(--preview-teal, #9ddfd5) 35% 65%,transparent 65% 70%,#ffd7a2 70%) 87% 25% / 72% 23%,
     repeating-linear-gradient(var(--line) 0 3px,transparent 3px 14px) 80% 84% / 62% 32%,
     linear-gradient(var(--surface) 0 0) 87% 89% / 72% 43%,
     linear-gradient(var(--surface) 0 0) 0 0 / 21% 100%,
@@ -154,6 +158,14 @@
 .settings-desktop .theme-preview::after { --surface: #2c394e; --base: #152138; --line: #546787; }
 .settings-desktop .theme-preview--light::after { display: none; }
 .settings-desktop .theme-preview--system::after { clip-path: inset(0 0 0 50%); }
+.settings-desktop .theme-preview--black::after {
+  --surface: var(--tech-panel);
+  --base: #000;
+  --line: var(--tech-edge);
+  --preview-active: var(--tech-cyan);
+  --preview-blue: var(--tech-blue);
+  --preview-teal: var(--tech-cyan);
+}
 .settings-desktop .glass-sample {
   display: grid;
   place-items: center;
@@ -164,6 +176,43 @@
     radial-gradient(circle at 65% 10%,#8b96fa 0 80px,transparent 81px),linear-gradient(112deg,#8bd4ff,#cdc6ff);
 }
 .settings-desktop .glass-sample .glass { padding: 28px 10%; border: 1px solid #ffffff8a; border-radius: 14px; font-weight: 600; }
+
+:root[data-dark-surface="black"] :is(.settings-desktop, .h5-settings) .theme-options .ant-radio-wrapper-checked:not(.ant-radio-wrapper-disabled) {
+  color: var(--tech-cyan);
+  background: var(--tech-control-fill);
+  outline: var(--border-w) solid var(--tech-edge);
+  box-shadow: 0 0 var(--space-2) var(--tech-glow);
+}
+:root[data-dark-surface="black"] .settings-desktop .glass-sample {
+  background: var(--tech-grid), var(--tech-panel-light), var(--tech-panel);
+  & .glass { border-color: var(--tech-edge); }
+}
+
+:root[data-theme="dark"][data-dark-surface="black"] {
+  & :is(.settings-record-card > .ant-card-head, .config-center__content .ant-card-head) {
+    background: var(--tech-panel-light), var(--tech-panel) !important;
+    border-color: var(--tech-line);
+  }
+
+  & :is(.settings-record-card, .config-center__content) {
+    & .ui-datatable .ant-table-thead > tr > th {
+      background: color-mix(in srgb, var(--tech-blue) 12%, var(--tech-panel)) !important;
+      border-bottom-color: var(--tech-line);
+    }
+
+    & .ant-btn-primary:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled, .ant-btn-loading) {
+      --accent-grad: var(--tech-control-fill);
+      --on-accent: var(--tech-cyan);
+      border-color: var(--tech-edge);
+      &:is(:hover, :active, :focus-visible) { --accent-grad: var(--tech-control-hover); }
+    }
+  }
+
+  & .organization-settings > .ant-card-body > .ant-tabs > .ant-tabs-nav {
+    & .ant-tabs-tab-active .ant-tabs-tab-btn { color: var(--tech-cyan); }
+    & .ant-tabs-ink-bar { background: var(--tech-cyan); }
+  }
+}
 
 /* 弹窗与抽屉挂载在页面容器之外，仅桌面设置浮层使用。 */
 .settings-overlay .ant-modal-content .ant-modal-title,

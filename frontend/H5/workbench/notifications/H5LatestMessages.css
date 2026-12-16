@@ -180,3 +180,32 @@
   font-variant-numeric: tabular-nums;
 }
 .h5-latest-messages__row time { line-height: 1.3; }
+
+:root[data-h5-period][data-dark-surface="black"] .h5-latest-messages {
+  & > header .h5-detail-trigger,
+  & > header .h5-detail-trigger::after,
+  & .h5-latest-messages__order {
+    color: var(--tech-cyan);
+  }
+
+  & > :is(header, section) > button:focus-visible { outline-color: var(--tech-cyan); }
+
+  & :is(.h5-latest-messages__row, .notification__message):is(:hover, :active, :focus-visible) {
+    background: color-mix(in srgb, var(--tech-blue) 12%, transparent);
+  }
+
+  & .h5-latest-messages__pin {
+    color: var(--tech-cyan);
+    background: var(--tech-control-fill);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  }
+
+  & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) {
+    background: var(--h5-selected-fill);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  }
+}
+
+:root[data-h5-period][data-dark-surface="black"] .notifications-detail .ant-descriptions-bordered .ant-descriptions-row > :is(th, td) {
+  padding-inline: var(--space-1-half);
+}

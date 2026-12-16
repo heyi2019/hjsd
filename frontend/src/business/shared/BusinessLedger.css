@@ -75,6 +75,50 @@
   box-shadow: 0 5px 16px #1769e522;
 }
 .ledger-metrics .ui-stat:has(:is([data-kind="stock"], [data-kind="total"])) .ui-stat__label { color: white; }
+:root[data-theme="dark"] .desktop-ledger .ledger-metrics .ui-stat:has(:is([data-kind="stock"], [data-kind="total"])) {
+  background-image: radial-gradient(ellipse at 94% 68%, #2b65a3 0%, transparent 72%),
+    linear-gradient(120deg, #142c48, #19395b);
+  border-color: color-mix(in srgb, var(--color-primary) 26%, transparent);
+  box-shadow: var(--e1);
+}
+
+/* 两端的台账插画复用按业务含义区分的深色反光和阴影。 */
+:root[data-theme="dark"] .ledger-metric-art {
+  --ledger-art-accent: var(--chart-2);
+  --ledger-art-glint: color-mix(in srgb, var(--ledger-art-accent) 62%, var(--color-text-primary));
+  --ledger-art-lowlight: color-mix(in srgb, var(--ledger-art-accent) 46%, var(--color-antd-bg-container));
+  --ledger-art-shadow-opacity: .24;
+
+  &[data-kind="cancelled"] { --ledger-art-accent: #8b9fbd; }
+  &:is([data-kind="cost"], [data-kind="completed"], [data-kind="paid"]) { --ledger-art-accent: var(--color-success); }
+  &:is([data-kind="aging"], [data-kind="active"], [data-kind="due"]) { --ledger-art-accent: #f4b867; }
+  &:is([data-kind="overdue"], [data-kind="late"]) { --ledger-art-accent: var(--color-error); }
+}
+
+:root[data-dark-surface="black"] .desktop-ledger .ledger-metrics .ui-stat:has(.ledger-metric-art) {
+  background:
+    linear-gradient(90deg, var(--ledger-metric-edge, var(--tech-edge)), transparent)
+      left top / 46% var(--border-w) no-repeat,
+    radial-gradient(ellipse at 94% 30%, var(--ledger-tint, var(--tech-glow)), transparent 72%),
+    var(--tech-panel);
+  border-color: var(--tech-line);
+  box-shadow: var(--e1);
+}
+:root[data-dark-surface="black"] .desktop-ledger .ledger-metrics .ui-stat:has(:is([data-kind="stock"], [data-kind="total"])) {
+  --ledger-tint: var(--tech-glow);
+  --ledger-ink: var(--tech-cyan);
+  --ledger-metric-edge: var(--tech-cyan);
+  border-color: var(--tech-edge);
+}
+:root[data-dark-surface="black"] .desktop-ledger .ledger-metrics .ui-stat--interactive:is(:hover, :focus-visible) {
+  border-color: var(--tech-edge);
+  box-shadow: 0 0 var(--space-3) var(--tech-glow);
+}
+:root[data-dark-surface="black"] .ledger-metric-art:where([data-kind="stock"], [data-kind="total"]) {
+  --ledger-art-accent: var(--tech-cyan);
+  filter: drop-shadow(0 0 var(--space-2) var(--tech-glow));
+}
+
 .desktop-ledger .ledger-metrics .ui-stat--interactive:hover {
   box-shadow: 0 6px 18px #246bb41a;
   border-color: var(--color-primary);
@@ -170,6 +214,42 @@
   border-bottom-color: var(--desk-line);
   padding-block: var(--desk-compact-cell-padding-y) !important;
 }
+
+:root[data-dark-surface="black"] .page-content--desktop .orders-page > .ui-center-tabs > .ant-tabs-nav {
+  & .ant-tabs-tab-active .ant-tabs-tab-btn { color: var(--tech-cyan); }
+  & .ant-tabs-ink-bar {
+    --accent-grad: linear-gradient(90deg, var(--tech-blue), var(--tech-cyan));
+    box-shadow: 0 var(--border-w) var(--space-2) var(--tech-edge);
+  }
+}
+:root[data-dark-surface="black"] .desktop-ledger {
+  & .ledger-list.ant-card > .ant-card-head {
+    background: var(--tech-panel-light), var(--tech-panel) !important;
+  }
+  & .ledger-list-title .ui-card-heading::before {
+    background: linear-gradient(var(--tech-cyan), var(--tech-blue));
+    box-shadow: 0 0 var(--space-2) var(--tech-edge);
+  }
+  & .ledger-list > .ant-card-head .ant-btn-primary:not(.ant-btn-dangerous, .ant-btn-loading):enabled {
+    --accent-grad: var(--tech-control-fill);
+    --on-accent: var(--tech-cyan);
+    border-color: var(--tech-edge);
+    box-shadow: 0 0 var(--space-2) var(--tech-glow);
+  }
+  & .ledger-list > .ant-card-head .ant-btn-primary:not(.ant-btn-dangerous, .ant-btn-loading):enabled:is(:hover, :focus-visible) {
+    --accent-grad: var(--tech-control-hover);
+    border-color: var(--tech-cyan);
+  }
+  & .ledger-categories .ant-segmented:not(.ant-segmented-disabled) .ant-segmented-item-selected:not(.ant-segmented-item-disabled) {
+    color: var(--tech-cyan);
+    background: color-mix(in srgb, var(--tech-blue) 16%, var(--tech-panel));
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  }
+  & .inventory-table .ant-table-thead > tr > th:not(.ant-table-expanded-row *) {
+    background: color-mix(in srgb, var(--tech-blue) 11%, var(--tech-panel)) !important;
+  }
+}
+
 @container (max-width: 967px) {
   .desktop-ledger .ledger-metrics { gap: 10px; }
 }

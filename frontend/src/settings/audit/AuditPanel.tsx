@@ -269,7 +269,7 @@ export function AuditPanel() {
       <ErrorBanner error={error} onRetry={invalidDateRange ? undefined : () => void load()} retrying={loading} />
       <ErrorBanner error={actorOptionsError} onRetry={() => setActorOptionsAttempt((value) => value + 1)} />
       <ErrorBanner error={entityIdsError} onRetry={() => setEntityIdsAttempt((value) => value + 1)} />
-      <ListPanelCard title={display.get("audit_title") || "审计记录"} filterLayout="flex" filterClassName="audit-filter-bar" primaryControl={!mobile && dateFilter}
+      <ListPanelCard title={display.get("audit_title") || "审计记录"} className="audit-panel" filterLayout="flex" filterClassName="audit-filter-bar" primaryControl={!mobile && dateFilter}
         activeFilterCount={[configItem, entityType, entityId, action, actor, fromDate, toDate].filter(Boolean).length}
         filters={<>
           <Select

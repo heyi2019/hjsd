@@ -54,7 +54,7 @@ export function MetricRing({ title, total, caption, items, money = false, childr
     <div className="visual-ring">
       <div className="visual-ring__dial">
         <svg viewBox="0 0 120 120" aria-hidden>
-          <circle cx="60" cy="60" r="50" fill="none" stroke="var(--desk-fill)" strokeWidth="14" />
+          <circle cx="60" cy="60" r="50" fill="none" stroke="var(--visual-chart-track, var(--desk-fill))" strokeWidth="14" />
           {segments.map(({ label, description, share, start, color }) => share > 0 && (
             <circle key={label} cx="60" cy="60" r="50" fill="none" strokeWidth="14"
               stroke={color} pathLength="100" transform="rotate(-90 60 60)"

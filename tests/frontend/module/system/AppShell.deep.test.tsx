@@ -125,7 +125,7 @@ async function renderShell(options: { user?: string; initialPath?: string } = {}
   });
 }
 
-describe("AppShell：主题三态切换", () => {
+describe("AppShell：主题切换", () => {
   it("点系统/浅色/深色分别写入 localStorage 且对应按钮激活", async () => {
     await renderShell({ user: "admin" });
     const sys = () => screen.getByRole("radio", { name: /系统/ });
@@ -158,6 +158,24 @@ describe("AppShell：主题三态切换", () => {
     expect(screen.getByRole("radio", { name: "浅色" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "深色" })).toHaveAttribute("aria-checked", "false");
     expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("顶栏科技黑与深色互斥，切回深色时清除科技黑色板", async () => {
+    localStorage.setItem("heijin-theme-mode", "black");
+    await renderShell({ user: "admin" });
+    const group = within(screen.getByRole("radiogroup", { name: "主题切换" }));
+    const black = group.getByRole("radio", { name: "科技黑" });
+    const dark = group.getByRole("radio", { name: "深色" });
+
+    expect(black).toHaveAttribute("aria-checked", "true");
+    expect(dark).toHaveAttribute("aria-checked", "false");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.dataset.darkSurface).toBe("black");
+
+    await ui.click(dark);
+    expect(black).toHaveAttribute("aria-checked", "false");
+    expect(document.documentElement.dataset.darkSurface).toBeUndefined();
+    expect(localStorage.getItem("heijin-theme-mode")).toBe("dark");
   });
 });
 

@@ -172,6 +172,13 @@
   background: linear-gradient(145deg,#ffffffc9,transparent 55%,#ffffff69),var(--accent);
   box-shadow: 0 5px 12px color-mix(in srgb,var(--accent) 20%,transparent),inset 0 0 8px #ffffff8c;
 }
+:root[data-theme="dark"] .desktop-center .desktop-metric-icon.anticon {
+  color: color-mix(in srgb, var(--accent) 22%, var(--color-text-primary));
+  border-color: color-mix(in srgb, var(--accent) 44%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 38%, var(--color-antd-bg-container)),
+    color-mix(in srgb, var(--accent) 13%, var(--color-antd-bg-container)));
+  box-shadow: var(--e1), inset 0 1px 0 color-mix(in srgb, var(--accent) 24%, transparent);
+}
 .desktop-center .ui-stat:has(.desktop-metric-icon) .ui-stat__label { font: 600 var(--fs-subheadline)/1.5 var(--font-sans); color: var(--color-text-primary); }
 .desktop-center .ui-stat:has(.desktop-metric-icon) .ui-stat__value {
   font: 600 var(--fs-title-1)/1.2 var(--font-sans);
@@ -197,7 +204,7 @@
   .finance-desktop .visual-bar .ui-money { text-align: right; }
 }
 .visual-bar > span:first-child { overflow-wrap: anywhere; }
-.visual-bar__track { height: 12px; background: var(--desk-fill); border-radius: 5px; }
+.visual-bar__track { height: 12px; background: var(--visual-chart-track, var(--desk-fill)); border-radius: 5px; }
 .visual-bar__track svg { display: block; width: 100%; height: 100%; border-radius: inherit; }
 
 .desktop-center .desk-count { margin-inline-start: 12px; color: var(--color-text-secondary); font-size: var(--fs-footnote); font-weight: 400; }
@@ -300,11 +307,55 @@
 }
 
 :root[data-theme="dark"] .desktop-center .visual-panel {
-  --desk-blue: var(--color-primary);
-  --desk-mint: var(--color-success);
-  --desk-amber: var(--color-warning);
-  --desk-accent: color-mix(in srgb, var(--color-primary) 58%, var(--color-text-primary));
+  --desk-blue: var(--chart-1);
+  --desk-mint: var(--chart-3);
+  --desk-amber: var(--chart-5);
+  --desk-accent: var(--chart-4);
   --desk-line: var(--color-border);
+  --visual-chart-track: color-mix(in srgb, var(--color-text-secondary) 18%, var(--color-antd-bg-container));
+}
+
+/* 科技黑用冷黑承托数据，蓝青反光集中在卡边和图形。 */
+:root[data-dark-surface="black"] :is(.desktop-center, .desktop-ledger) {
+  --desk-line: var(--tech-line);
+  --desk-blue: var(--tech-blue);
+  --desk-shadow: inset 0 var(--border-w) var(--tech-line), var(--e1);
+}
+:root[data-dark-surface="black"] .desktop-center .ui-center-tabs > .ant-tabs-nav .ant-tabs-ink-bar {
+  --accent-grad: linear-gradient(90deg, var(--tech-blue), var(--tech-cyan));
+  box-shadow: 0 var(--border-w) var(--space-2) var(--tech-edge);
+}
+:root[data-dark-surface="black"] .desktop-center .ant-card > .ant-card-head .ant-btn-primary:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled) {
+  --accent-grad: var(--tech-control-fill);
+  --on-accent: var(--tech-cyan);
+  border-color: var(--tech-edge);
+  &:is(:hover, :focus-visible) { --accent-grad: var(--tech-control-hover); }
+}
+:root[data-dark-surface="black"] .desktop-center :is(.ui-card-heading, .visual-panel h3, .ui-section-heading)::before {
+  background: linear-gradient(var(--tech-cyan), var(--tech-blue));
+  box-shadow: 0 0 var(--space-2) var(--tech-edge);
+}
+:root[data-dark-surface="black"] .desktop-center .ui-stat:has(.desktop-metric-icon) {
+  background:
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 67%),
+    var(--tech-panel) !important;
+  box-shadow: inset 0 var(--border-w) var(--tech-edge), var(--e1);
+}
+:root[data-dark-surface="black"] .desktop-center .desktop-metric-icon.anticon {
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  box-shadow: 0 0 var(--space-3) color-mix(in srgb, var(--accent) 24%, transparent),
+    inset 0 var(--border-w) var(--tech-edge);
+}
+:root[data-dark-surface="black"] .desktop-center .visual-panel {
+  --desk-blue: var(--tech-blue);
+  --desk-mint: var(--tech-cyan);
+  --desk-line: var(--tech-line);
+  --visual-chart-track: color-mix(in srgb, var(--tech-blue) 17%, var(--tech-panel));
+  background: var(--tech-panel-light), var(--tech-panel);
+  box-shadow: var(--desk-shadow);
+}
+:root[data-dark-surface="black"] .desktop-center :is(.visual-ring__dial > svg, .visual-bar__track svg) {
+  filter: drop-shadow(0 0 var(--space-1) var(--tech-glow));
 }
 .desktop-center .visual-panel :is(.visual-bar, .visual-ring__legend > div, .report-columns__labels > div):is(:hover, :focus-visible) {
   background: var(--desk-fill);

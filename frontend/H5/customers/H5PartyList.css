@@ -37,4 +37,17 @@
   grid-area: 1 / 3 / 3 / 4;
   justify-self: end;
 }
+
+:root[data-h5-period][data-dark-surface="black"] .h5-party-row {
+  & .h5-party-row__number:not(:empty) {
+    color: var(--tech-cyan);
+    background: var(--tech-control-fill);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  }
+  &:enabled:is(:active, :focus-visible) {
+    background: var(--tech-panel-light), var(--tech-panel);
+    & .h5-card-button__arrow { color: var(--tech-cyan); }
+  }
+  &:focus-visible { outline: var(--border-w-2) solid var(--tech-edge); }
+}
 .h5-customers:has(.h5-customer-detail) .ui-center-tabs > .ant-tabs-nav { display: none; }

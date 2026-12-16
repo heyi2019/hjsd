@@ -18,4 +18,16 @@ describe("antdTheme.buildTheme：暗色/亮色令牌切换", () => {
     expect((theme.token as { colorLink: string }).colorLink).toBe("#6aaeff");
     expect((theme.token as { colorPrimary: string }).colorPrimary).toBe("#6aaeff");
   });
+
+  it("科技黑模式区分页面、卡片和浮层的背景色", () => {
+    const theme = buildTheme("black");
+    expect(theme.algorithm).toBe(antdTheme.darkAlgorithm);
+    expect(theme.token).toMatchObject({
+      colorBgLayout: "#000000",
+      colorBgContainer: "#0a1019",
+      colorBgElevated: "#17202b",
+      colorBorder: "rgba(109,169,235,0.24)",
+      colorPrimary: "#559dff",
+    });
+  });
 });

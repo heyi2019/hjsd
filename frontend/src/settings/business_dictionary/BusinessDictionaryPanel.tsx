@@ -3,7 +3,7 @@ import { OverlayTitle } from "@/shared/ui/OverlayTitle";
 import { BookOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Button, Card, Input, Modal, Tabs, Typography } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api, normalizeError } from "../../shared/api/client";
 import type { CacheAwareRequestConfig } from "../../shared/api/getCache";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
@@ -50,6 +50,14 @@ export function BusinessDictionaryPanel() {
     return () => { current = false; };
   }, [loadVersion]);
 
+  const openEditor = (event: MouseEvent<HTMLElement>) => {
+    if (!mobile) event.currentTarget.focus({ preventScroll: true });
+    setDraft(currentText);
+    setEditorTab("基础信息");
+    write.clearError();
+    setOpen(true);
+  };
+
   const save = () => void write.run(async () => {
     if (!documentState) return;
     const token = session.current();
@@ -67,10 +75,11 @@ export function BusinessDictionaryPanel() {
   });
 
   return (
-    <Card className="glass business-dictionary" title={<h2 className="ui-card-heading">业务分类口径</h2>} extra={<PermissionButton permission="option-set.manage" disabled={!documentState} onClick={() => { setDraft(currentText); setEditorTab("基础信息"); write.clearError(); setOpen(true); }}>编辑</PermissionButton>}>
+    <Card className="glass business-dictionary settings-record-card" title={<h2 className="ui-card-heading">业务分类口径</h2>}
+      extra={<PermissionButton permission="option-set.manage" disabled={!documentState} onClick={openEditor}>编辑</PermissionButton>}>
       {loadError && <Alert type="error" showIcon message={`业务字典加载失败：${loadError}`} action={<Button size="small" onClick={() => setLoadVersion((value) => value + 1)}>重试</Button>} />}
       {documentState ? <BusinessDictionaryView text={currentText} /> : !loadError ? <div role="status">正在加载业务字典…</div> : null}
-      <Modal wrapClassName={mobile ? undefined : "settings-overlay"} title={<OverlayTitle icon={<BookOutlined />}>编辑业务字典说明</OverlayTitle>} open={open} onCancel={() => { if (!write.pending) setOpen(false); }} onOk={save} okText="保存" cancelText="取消" confirmLoading={write.pending} width={760} destroyOnHidden
+      <Modal rootClassName="settings-compact-dialog" wrapClassName={mobile ? undefined : "settings-overlay"} title={<OverlayTitle icon={<BookOutlined />}>编辑业务字典说明</OverlayTitle>} open={open} onCancel={() => { if (!write.pending) setOpen(false); }} onOk={save} okText="保存" cancelText="取消" confirmLoading={write.pending} width={760} destroyOnHidden
         afterOpenChange={visible => { if (visible && !mobile) focusFirstModalField(editorRef.current); }}>
         {write.error && <Alert ref={saveErrorRef} type="error" showIcon message={write.error.message} action={<Button size="small" onClick={() => { setOpen(false); setDocumentState(null); setLoadVersion((value) => value + 1); }}>放弃修改并重新加载</Button>} />}
         <Typography.Paragraph type="secondary">修改说明文字，保存后所有用户可见。</Typography.Paragraph>

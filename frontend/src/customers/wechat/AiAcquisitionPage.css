@@ -64,3 +64,32 @@
   .wechat-selection.ant-space { border: 0; padding: 0; }
   .page-content--desktop .wechat-workspace:has(.wechat-selection) > .wechat-task-history { max-width: 390px; }
 }
+
+:root[data-dark-surface="black"] .ai-acquisition-page {
+  & :is(.wechat-workspace, .wechat-task-history:not(.wechat-workspace *), .wc-heading, .wc-account, .wc-picker, .wc-settings) {
+    background: var(--tech-panel-light), var(--tech-panel);
+    border-color: var(--tech-line);
+    box-shadow: none;
+  }
+
+  & .wechat-workspace-tabs {
+    & .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn { color: var(--tech-cyan); }
+    & .ant-tabs-ink-bar {
+      background: var(--tech-cyan);
+      box-shadow: 0 0 var(--space-2) var(--tech-glow);
+    }
+  }
+
+  & :is(.wechat-directory-title > span, .wechat-insight summary, .wc-fold, .wc-tabs > button[aria-pressed="true"]) {
+    color: var(--tech-cyan);
+  }
+
+  & :is(.wechat-filters, .wechat-insight details[open], .wechat-sync-history__detail) {
+    background: color-mix(in srgb, var(--tech-blue) 8%, var(--tech-panel));
+  }
+
+  & .ui-datatable:not(.ui-datatable--records) .ant-table-thead > tr > th {
+    background: color-mix(in srgb, var(--tech-blue) 12%, var(--tech-panel)) !important;
+    border-color: var(--tech-line);
+  }
+}

@@ -1,0 +1,24 @@
+.h5-transfer-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--color-antd-bg-container));
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  overflow-wrap: anywhere;
+
+  & > .anticon { color: var(--color-primary); font-size: var(--fs-headline); }
+  & > div { display: grid; gap: var(--space-half); align-self: start; }
+  & strong { color: var(--color-text-primary); font: 600 var(--fs-subheadline)/1.4 var(--font-sans); }
+  & > div > span:last-child { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); align-items: baseline; }
+  & .ui-money {
+    display: inline-block;
+    max-width: 100%;
+    white-space: normal;
+    color: var(--color-text-primary);
+    font: 600 var(--fs-footnote)/1.4 var(--font-sans);
+  }
+}

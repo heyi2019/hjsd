@@ -8,6 +8,7 @@ import { renderLightWithPeriod as renderLight } from "@fixtures/render";
 import { pools, reconciliationRows, ui } from "@fixtures/financePageSetup";
 import { FinancePage } from "@/finance/FinancePage";
 import { poolsApi } from "@/shared/api/pools.api";
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -29,6 +30,74 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金对账", () => {
+  function useMobileViewport() {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+  }
+
+  it("手机对账显示更正后的有效余额和差异，展开动作明细才能更正", async () => {
+    useMobileViewport();
+    vi.mocked(reconciliationRows).mockResolvedValue([{
+      id: 71, pool_id: 1, account_label: "原账户", reconciled_on: "2026-12-02", status: "RESOLVED",
+      adjust_balance: true, system_balance: "1000.00", statement_balance: "980.00", difference: "-20.00",
+      effective_balance: "990.00", effective_difference: "-10.00", reason: "首次实盘",
+      corrections: [{ id: 81, statement_balance: "990.00", operator: "财务", created_at: "2026-12-03", reason: "复核" }],
+      operation_operators: [
+        { operation_key: "CREATE", operator_user_ids: [1], occurred_at: "2026-12-02T12:10:00" },
+        { operation_key: "CALIBRATE", operator_user_ids: [2], occurred_at: "2026-12-02T16:30:00" },
+      ],
+    }]);
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    const record = (await screen.findByText("原账户")).closest(".h5-record") as HTMLElement;
+    const row = within(record);
+    expect(record).toHaveTextContent("经营主池（原账户）");
+    expect(record).toHaveTextContent("已校准");
+    expect(record).toHaveTextContent("差异¥-10.00");
+    expect(row.queryByRole("button", { name: "更正余额" })).toBeNull();
+    await ui.click(row.getByRole("button", { name: "展开详情" }));
+    expect(record).toHaveTextContent("账面余额990.00");
+    expect(row.getByText(/更正记录/)).toBeVisible();
+    const history = row.getByRole("table", { name: "动作明细" });
+    expect(history).toHaveTextContent("创建");
+    expect(history).toHaveTextContent("2026-12-02 16:30");
+    expect(history).toHaveTextContent("财务");
+    expect(row.queryByRole("button", { name: /核销|转为校准/ })).toBeNull();
+    await ui.click(row.getByRole("button", { name: "更正余额" }));
+    expect(await screen.findByRole("dialog", { name: "更正校准余额" })).toBeVisible();
+  });
+
+  it("手机对账按后台配置隐藏金额、操作人和写入入口，保留零差额的划转异常", async () => {
+    useMobileViewport();
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{
+      code: "RECONCILIATIONS", label: "资金对账",
+      columns: ["difference", "operation_operators", "operator", "actions"].map((key, sort_order) =>
+        ({ key, label: key, sort_order, is_visible: false, locked: false })),
+    }]);
+    vi.mocked(reconciliationRows).mockResolvedValue([{
+      id: 1, pool_id: 1, account_label: "历史账户", reconciled_on: "2026-12-03", status: "OPEN",
+      system_balance: "800.00", statement_balance: "719.80", difference: "-80.20", operator: "登记人甲",
+      operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1], occurred_at: "2026-12-03" }],
+    }]);
+    vi.mocked(reconciliationsApi.internalCheck).mockResolvedValue({
+      start: "2026-11-21", end: "2026-12-20", as_of: "2026-12-15", items: [{
+        pool_id: 1, pool_name: "经营主池", opening: "801", inflow: "0", outflow: "0", transfer_in: "0",
+        transfer_out: "1", adjustment: "0", calculated_balance: "800", system_balance: "800",
+        difference: "0", flow_count: 1, matched: false, invalid_transfer_flows: ["ZC00123"],
+      }],
+    });
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    const record = (await screen.findByText("历史账户")).closest(".h5-record") as HTMLElement;
+    await ui.click(within(record).getByRole("button", { name: "展开详情" }));
+    expect(record).not.toHaveTextContent(/80\.20|登记人甲|动作明细/);
+    expect(within(record).queryByRole("button", { name: /转为校准|核销/ })).toBeNull();
+    expect(screen.getByText("2026-11-21 至 2026-12-15")).toBeVisible();
+    expect(screen.getByText("¥800.00")).toBeVisible();
+    await ui.click(screen.getByText("需核查"));
+    expect(await screen.findByText(/划转配对异常：ZC00123/)).toBeVisible();
+  });
+
   it.each(["对账", "核销"])("%s提交后离开资金中心，旧操作完成时不再刷新页面", async (action) => {
     const load = vi.fn().mockResolvedValue(undefined);
     if (action === "对账") vi.mocked(reconciliationsApi.create).mockResolvedValueOnce({ auto_matched: true } as never);

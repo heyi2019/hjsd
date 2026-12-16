@@ -318,17 +318,19 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "backend/app/business/installments/repayments/cancel.py", "false", "selected",
         "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts",
     ),
-    (
-        "frontend/H5/business/inventory/InventoryPanel/MobileInventoryLedger.css", "false", "selected",
-        "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts",
-    ),
+    *((path, "false", "selected", "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts") for path in (
+        "frontend/H5/business/inventory/InventoryPanel/H5InventoryLedger.css",
+        "frontend/H5/business/inventory/InventoryPanel/H5InventoryListRow.tsx",
+    )),
     (
         "frontend/src/business/inventory/InventoryPanel/InventoryLedger.tsx", "false", "selected",
         "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts",
     ),
     *((path, "false", "selected", "tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts") for path in (
-        "frontend/H5/business/orders/ledger/MobileOrdersList.tsx",
-        "frontend/H5/business/shared/MobileOrderActions.tsx",
+        "frontend/H5/business/orders/ledger/H5OrdersList.tsx",
+        "frontend/H5/business/orders/ledger/H5OrdersList.css",
+        "frontend/H5/business/shared/H5AccountCard.tsx",
+        "frontend/H5/business/H5Business.css",
     )),
     (
         "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx", "false", "selected",
@@ -352,6 +354,8 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/business/installments/InstallmentsPanel.tsx",
         "frontend/src/business/installments/InstallmentsPanel.css",
         "frontend/src/business/installments/contractColumns.tsx",
+        "frontend/H5/business/installments/H5Contracts.tsx",
+        "frontend/H5/business/installments/H5Contracts.css",
     )),
     *((path, "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts") for path in (
         "frontend/src/operations/ReportsPage.tsx",
@@ -413,11 +417,23 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     *((path, "false", "selected",
        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,"
        "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts") for path in (
+        "frontend/src/finance/overview/OverviewTab.tsx",
+        "frontend/src/finance/overview/TransferModal.tsx",
+        "frontend/H5/finance/H5FundsOverview.tsx",
+        "frontend/H5/finance/H5FundsOverview.css",
+        "frontend/H5/finance/H5FundsPie.tsx",
+        "frontend/H5/finance/H5FundsPie.css",
+        "frontend/H5/finance/H5TransferPreview.tsx",
+        "frontend/H5/finance/H5TransferPreview.css",
         "frontend/src/finance/studio/StudioExpensePanel.tsx",
         "frontend/src/finance/payroll/PayrollPanel.tsx",
         "frontend/H5/finance/H5Payroll.tsx", "frontend/H5/finance/H5Payroll.css",
         "frontend/src/finance/deposits/DepositSection.tsx",
         "frontend/H5/finance/H5Deposits.tsx", "frontend/H5/finance/H5Deposits.css",
+        "frontend/src/finance/reconciliation/ReconciliationTab.tsx",
+        "frontend/src/finance/reconciliation/AccountCheckPanel.tsx",
+        "frontend/H5/finance/H5Reconciliation.tsx",
+        "frontend/H5/finance/H5Reconciliation.css",
     )),
     (
         "frontend/src/business/shared/operations/offsale-modal.tsx", "false", "selected",
@@ -427,13 +443,29 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "backend/app/business/orders/event_processing/consignment.py", "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts",
     ),
+    *((path, "false", "selected",
+       "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
+       "tests/e2e/system/navigation-leaves.spec.ts") for path in (
+        "frontend/src/customers/CustomersPage.tsx",
+        "frontend/src/customers/profiles/CustomerPanel.tsx",
+        "frontend/src/customers/profiles/CustomerDetailDrawer.tsx",
+        "frontend/src/customers/counterparty/CounterpartyDetailDrawer.tsx",
+        "frontend/src/customers/shared/PartyExtraFields.tsx",
+        "frontend/src/customers/counterparty/CounterpartyPanel.tsx",
+        "frontend/src/customers/leads/CustomerLeadPanel.tsx",
+        "frontend/H5/customers/H5CustomerLists.css",
+        "frontend/H5/customers/H5CustomerDetail.css",
+        "frontend/H5/customers/H5PartyList.tsx",
+        "frontend/H5/customers/H5PartyList.css",
+        "frontend/H5/customers/H5LeadDetail.tsx",
+    )),
     (
         "backend/app/customers/wechat_contact_identity.py", "false", "selected",
         "tests/e2e/customers/wechat-association.spec.ts",
     ),
     (
         "tests/e2e/system/auth-login.spec.ts,frontend/src/settings/auth/LoginPage.tsx",
-        "false", "selected", "tests/e2e/system/auth-login.spec.ts,tests/e2e/system/role-switch.spec.ts",
+        "false", "selected", "tests/e2e/system/auth-login.spec.ts,tests/e2e/system/role-switch.spec.ts,tests/e2e/system/visual.spec.ts",
     ),
     (
         "backend/app/settings/auth/service.py", "false", "selected",

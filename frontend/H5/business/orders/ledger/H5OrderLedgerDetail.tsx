@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import type { Order } from "@/shared/api/types/orders";
+import { inventoryIdentifierValues } from "@/business/inventory/InventoryPanel/InventoryDetailIdentifiers";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { H5DetailContent, H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
@@ -87,7 +88,8 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
         setAttempt((value) => value + 1);
       }}>
       {valid && order && <>
-        {summaryColumns.length > 0 && <H5LedgerSummary columns={summaryColumns} row={order} />}
+        <H5LedgerSummary columns={summaryColumns} row={order}
+          copyValues={inventoryIdentifierValues(order.stock_no, order.order_no)} />
         <H5DetailContent loadingLabel="正在加载订单详情" loading={!canShowDetail && loadingDetail}
           error={!canShowDetail && !loadingDetail ? { message: "订单执行详情加载失败" } : null}
           onRetry={() => { void editor.loadLedgerDetail(order, true); }}>

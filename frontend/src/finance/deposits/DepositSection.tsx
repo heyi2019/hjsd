@@ -1,5 +1,5 @@
-import { H5FinanceList, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/H5FinanceReport";
-import { H5DepositHistory, h5DepositLayout } from "@h5/finance/H5Deposits";
+import { H5FinanceList, h5FinanceRecordLayout, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/H5FinanceReport";
+import { H5DepositHistory } from "@h5/finance/H5Deposits";
 import { PlusOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
@@ -116,7 +116,7 @@ export function DepositSection({ ctrl }: { ctrl: Pick<FinancePageController, "de
   const table = <DataTable<Deposit>
     loadFailed={Boolean(depositsError)}
     className="finance-deposit-records"
-    {...(mobile ? h5DepositLayout(columns) : { columns })}
+    {...(mobile ? h5FinanceRecordLayout(columns, ["ledger_type", "status", "paid_amount", "remaining", "counterparty", "customer"]) : { columns })}
     rows={depositsUnavailable ? [] : deposits}
     controlledPaging page={page} pageSize={pageSize} total={depositsUnavailable ? 0 : total}
     pagination={mobile ? h5FinancePagination(page, pageSize, total) : undefined}

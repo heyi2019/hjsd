@@ -99,7 +99,18 @@
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
-  & .ui-stat__value .ui-money { font: inherit; white-space: normal; }
+  & .ui-stat__value .ui-money {
+    font: inherit;
+    font-size: clamp(var(--fs-subheadline), 12cqi, var(--fs-title-3));
+    white-space: normal;
+    text-wrap: balance;
+  }
+  @container (max-width: 123px) {
+    & .ui-stat__value:has(.ui-money) {
+      margin-inline-end: var(--space-negative-1);
+      letter-spacing: -0.045em;
+    }
+  }
   & .ui-stat--interactive:active { border-color: var(--stat-accent); }
 }
 

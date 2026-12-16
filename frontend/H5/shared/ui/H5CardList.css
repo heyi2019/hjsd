@@ -5,30 +5,168 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
+
+/* 标题和金额共用左栏，状态与箭头各自占列。隐藏状态时左栏自动填满。 */
+.h5-card-button, .h5-card-row {
+  grid-template-columns: minmax(0, 1fr) fit-content(42%) var(--space-3);
+  &:not(:has(.h5-card-button__status, .h5-card-button__secondary)) {
+    grid-template-columns: minmax(0, 1fr) var(--space-3);
+  }
+}
 .h5-card-button {
   display: grid;
+  grid-template-rows: auto auto;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
   width: 100%;
   min-width: 0;
-  gap: var(--space-half) var(--space-1);
-  align-items: center;
-  padding: 0;
+  min-height: var(--sz-48);
+  padding: var(--space-2) 0;
   border: 0;
+  border-bottom: var(--border-w) solid var(--h5-line);
   background: transparent;
   color: var(--color-text-primary);
+  font: var(--font-body-s);
+  overflow-wrap: anywhere;
+  white-space: normal;
   text-align: start;
   cursor: pointer;
 }
-.h5-card-trigger:enabled:active { background: var(--h5-accent-soft); }
-.h5-card-trigger:disabled { cursor: progress; }
-.h5-business .h5-card-trigger { border-radius: var(--radius-xs); }
-.h5-business .h5-card-trigger:focus-visible {
-  outline: var(--border-w-2) solid var(--color-primary);
-  outline-offset: var(--space-half);
+
+/* 客户链接作为独立行参与高度计算，点击区域与主按钮分离。 */
+.h5-card-row {
+  padding-block: var(--space-2);
+  border-bottom: var(--border-w) solid var(--h5-line);
+  & > .h5-card-button { padding: 0; border: 0; }
+  & > :not(.h5-card-button) { margin-block-start: var(--space-half); }
+}
+@supports (grid-template-rows: subgrid) {
+  .h5-card-row:has(> .h5-card-button + *) {
+    display: grid;
+    grid-template-rows: auto auto auto;
+    gap: var(--space-half) var(--space-2);
+    & > .h5-card-button {
+      grid-area: 1 / 1 / -1 / -1;
+      grid-template-columns: subgrid;
+      grid-template-rows: subgrid;
+      gap: inherit;
+    }
+    & > :not(.h5-card-button) {
+      position: relative;
+      grid-area: 3 / 1;
+      margin-block-start: 0;
+      pointer-events: none;
+      & a { pointer-events: auto; }
+    }
+  }
+}
+
+.h5-card-button__heading {
+  grid-area: 1 / 1;
+  min-width: 0;
+  font: 600 var(--fs-subheadline)/1.45 var(--font-sans);
+}
+.h5-card-button__fields {
+  grid-area: 2 / 1;
+  min-width: 0;
+  align-self: start;
+  font-variant-numeric: tabular-nums;
+}
+.h5-card-button:not(:has(.h5-card-button__heading)) .h5-card-button__fields { grid-row: 1 / -1; align-self: center; }
+.h5-card-button__status, .h5-card-button__secondary {
+  grid-area: 1 / 2 / -1 / 3;
+  display: grid;
+  font-size: var(--fs-footnote);
+  min-width: var(--h5-card-status-width, 4.25em);
+  align-self: center;
+  & .ui-status-tag {
+    width: 100%;
+    vertical-align: top;
+  }
+}
+.h5-card-button:has(.h5-card-button__status):has(.h5-card-button__secondary) {
+  & .h5-card-button__status { grid-row: 1; }
+  & .h5-card-button__secondary { grid-row: 2 / -1; align-self: start; }
 }
 .h5-card-button__arrow {
-  grid-area: arrow;
-  align-self: center;
+  grid-area: 1 / -2 / -1 / -1;
+  place-self: center end;
   pointer-events: none;
   color: var(--color-text-tertiary);
   font-size: var(--fs-caption-2);
+}
+.h5-card-button--linked {
+  position: relative;
+  & > .h5-card-trigger {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  & .h5-card-button__summary { display: contents; pointer-events: none; }
+  & .h5-card-button__summary a { position: relative; z-index: 2; pointer-events: auto; }
+}
+button.h5-card-button:enabled:active, .h5-card-button--linked:has(> .h5-card-trigger:enabled:active) { background: var(--h5-accent-soft); }
+.h5-card-trigger:disabled { cursor: progress; }
+.h5-card-trigger:focus-visible {
+  outline: var(--border-w-2) solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.h5-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-half) var(--space-2);
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font: 400 var(--fs-14)/1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  & > * { max-width: 100%; }
+}
+.h5-card-number {
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-2xs);
+  color: var(--color-primary-text);
+  background: var(--h5-accent-soft);
+  font: 500 var(--fs-14)/1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.h5-card-amount {
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  & .ui-money {
+    color: var(--color-text-primary);
+    font-size: var(--fs-subheadline);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+/* 双编号和成本在同一摘要中时，缩短内边距，优先整组换行。 */
+.h5-card-meta--compact {
+  column-gap: var(--space-1);
+  & .h5-card-number {
+    padding-inline: var(--space-half);
+    font-size: var(--fs-footnote);
+    letter-spacing: -0.02em;
+  }
+  & .h5-card-amount { font-size: var(--fs-caption-1); }
+  & .h5-card-amount .ui-money { font-size: var(--fs-14); }
+}
+:root[data-h5-period][data-dark-surface="black"] .h5-card-list {
+  & .h5-card-number {
+    color: var(--tech-cyan);
+    background: var(--tech-control-fill);
+    box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
+  }
+  & button.h5-card-button:enabled:is(:active, :focus-visible),
+  & .h5-card-button--linked:has(> .h5-card-trigger:enabled:is(:active, :focus-visible)) { background: var(--tech-control-fill); }
+  & .h5-card-trigger:focus-visible { outline-color: var(--tech-edge); }
 }

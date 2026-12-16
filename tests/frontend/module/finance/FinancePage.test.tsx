@@ -48,16 +48,20 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金总览", () => {
+  function mobileOverview() {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+  }
+
   it("总览提供二级标题供读屏用户定位", async () => {
     renderLight(<FinancePage />, { user: "admin" });
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     expect(within(panel).getByRole("heading", { level: 2, name: "总览" })).toBeInTheDocument();
   });
   it("手机资金账户直接展示余额、押金和收支，无需展开", async () => {
-    const media = window.matchMedia("(max-width: 640px)");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      ...media, media: query, matches: query.includes("(max-width: 640px)"),
-    }));
+    mobileOverview();
     renderLight(<FinancePage />, { user: "admin" });
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     const name = await within(panel).findByText("经营主池");
@@ -69,6 +73,63 @@ describe("FinancePage：资金总览", () => {
     expect([...record.querySelectorAll("[data-field-key]")].map((field) => field.getAttribute("data-field-key")))
       .toEqual(["pool_code", "status", "available", "deposit_held", "income", "expense"]);
     expect(within(record).queryByRole("button", { name: "更多字段" })).toBeNull();
+  });
+  it("手机总览按扣重后的库存占用展示构成，跨月业务期与累计待核销差异分开", async () => {
+    mobileOverview();
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({
+      ...overviewMetrics("400.00"), available: "7600.00", deposit_held: "1200.00", installment_occupied: "800.00",
+      deposit_overlap: "250.00", in_transit_cost: "650.00", total_funds: "10000.00",
+      period: { ...overviewMetrics().period, opening: "7510.00", inflow: "120.00", outflow: "30.00",
+        net: "90.00", transfer_in: "45.00", transfer_out: "45.00" },
+      open_count: 2, open_difference: "16.00",
+      items: [{ ...balance, pool_id: 1, pool_name: "经营主池", pool_code: "POOL-A", pool_type: "OPERATING",
+        is_default: true, note: null, status: "ACTIVE", available: "7600.00", deposit_held: "1200.00" }],
+    });
+    renderLight(<FinancePage />, { user: "admin" });
+    const ring = await screen.findByRole("img", { name: /资金构成，.*库存占用 4.0%/ });
+    const capital = ring.closest(".h5-funds-capital") as HTMLElement;
+    expect(capital).toHaveTextContent("¥10,000.00");
+    expect(capital).toHaveTextContent("¥650.00");
+    expect(capital).toHaveTextContent("¥250.00");
+    expect(within(capital).getByText("库存占用").closest(".ui-stat")).toHaveTextContent("¥400.00");
+    const period = screen.getByRole("region", { name: "本期资金变化" });
+    expect(period).toHaveTextContent("2026-11-21 至 2026-12-20");
+    expect(screen.getByText(/截至 2026-12-15/)).toBeVisible();
+    expect(period).toHaveTextContent("本期净流入¥90.00");
+    expect(period).toHaveTextContent(/转入\s*¥45.00/);
+    expect(period).toHaveTextContent(/转出\s*¥45.00/);
+    expect(period).toHaveTextContent(/累计待核销.*2 笔.*¥16.00/);
+  });
+  it("手机总览负余额不绘制占比，保留实际金额且只读用户不可划转", async () => {
+    mobileOverview();
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({
+      ...overviewMetrics("150.00"), available: "-80.00", deposit_held: "0.00", in_transit_cost: "150.00",
+      total_funds: "70.00", items: [],
+    });
+    renderLight(<FinancePage />, { user: "viewer" });
+    expect(await screen.findByText("¥-80.00")).toBeVisible();
+    expect(screen.queryByRole("img", { name: /^资金构成/ })).toBeNull();
+    expect(screen.getByText(/仅展示金额/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "划转" })).toBeNull();
+  });
+
+  it("手机划转预览使用所选账户的可用余额并遵循隐藏列", async () => {
+    mobileOverview();
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{
+      code: "FUND_POOLS", label: "资金账户",
+      columns: [{ key: "available", label: "可用余额", locked: false, is_visible: false, sort_order: 0 }],
+    }]);
+    renderLight(<FinancePage />, { user: "admin" });
+    const row = (await screen.findByText("经营主池")).closest(".h5-record") as HTMLElement;
+    expect(row.querySelector('[data-field-key="available"]')).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "划转" }));
+    const dialog = await screen.findByRole("dialog");
+    await pickSelect(dialog, 0, /经营主池/);
+    await pickSelect(dialog, 1, /押金池/);
+    const preview = within(dialog).getByRole("region", { name: "划转预览" });
+    expect(preview).toHaveTextContent(/转出.*经营主池.*转入.*押金池/);
+    expect(preview).not.toHaveTextContent("当前可用");
+    expect(preview.querySelector(".ui-money")).toBeNull();
   });
   it("资金总览不分页并完整显示超过十个资金账户", async () => {
     const items = Array.from({ length: 12 }, (_, index) => ({
@@ -270,14 +331,17 @@ describe("FinancePage：资金总览", () => {
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     const row = (await screen.findByText("历史对账账户")).closest("tr") as HTMLElement;
     for (const name of ["账户自动核对", "资金对账"]) {
-      expect(screen.getByRole("heading", { level: 2, name }).closest(".ui-list-card--h5 > .ant-card-head")).toBeVisible();
+      expect(screen.getByRole("heading", { level: 2, name })).toBeVisible();
     }
-    await ui.click(within(row).getByRole("button", { name: "更多字段" }));
-    expect(within(row).queryByText("操作")).not.toBeInTheDocument();
-    const collapse = within(row).getByRole("button", { name: "收起字段" });
+    expect(within(row).getByText("¥0.00")).toBeVisible();
+    await ui.click(within(row).getByRole("button", { name: "展开详情" }));
+    expect(within(row).getByText("系统余额")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /新增对账|转为校准|更正余额|核销/ })).not.toBeInTheDocument();
+    const collapse = within(row).getByRole("button", { name: "收起详情" });
     expect(collapse).toHaveAttribute("aria-expanded", "true");
     await ui.click(collapse);
-    expect(within(row).getByRole("button", { name: "更多字段" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(row).getByRole("button", { name: "展开详情" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(row).queryByText("系统余额")).toBeNull();
   });
 
   it.each(["押金", "工作室运营"])("手机只读员工展开和收起%s记录的详细字段", async (tab) => {

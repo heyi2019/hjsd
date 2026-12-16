@@ -116,7 +116,7 @@
   & .adaptive-business-modal .business-registration-form .business-registration-group,
   & .h5-action-card .business-registration-form .business-registration-section,
   :where(&) .h5-reports :is(
-    .report-data-center section[aria-label], .daily-trend, .daily-report__details,
+    .daily-trend, .daily-report__details,
     .profit-trend, .commission-layout section[aria-label="人员分润汇总"]
   ) {
     border: 0;

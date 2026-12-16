@@ -13,7 +13,7 @@ import { CustomerStatusFilter } from "../shared/CustomerStatusFilter";
 import "./CustomerPanel.css";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import type { Customer } from "../../shared/api/types/customers";
-import { DataTable, ErrorBanner, ExportButton, PermissionButton, PermissionGate, StatRow } from "../../shared/ui";
+import { DataTable, ErrorBanner, ExportButton, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import { CustomerCreateModal } from "./CustomerCreateModal";
 import { CustomerDetailDrawer } from "./CustomerDetailDrawer";
 import { CustomerEditModal } from "./CustomerEditModal";
@@ -76,7 +76,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         filterClassName="customer-list-filters"
         activeFilterCount={activeFilterCount}
         createAction={
-          <PermissionButton icon={mobile ? undefined : <PlusOutlined aria-hidden />} permission="customer.create" type="primary" disabled={Boolean(error) || rows === null} onClick={() => { clearActionError(); setCreateOpen(true); }}>
+          <PermissionButton icon={<PlusOutlined aria-hidden />} permission="customer.create" type="primary" disabled={Boolean(error) || rows === null} onClick={() => { clearActionError(); setCreateOpen(true); }}>
             {mobile ? "新建" : "新建客户"}
           </PermissionButton>
         }
@@ -135,7 +135,8 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         }
       >
         {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "客户详情"} number={(row) => h5Columns.has("customer_no") ? row.customer_no : ""}
-          statusSet="CUSTOMER_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
+          status={h5Columns.has("status") ? row => <StatusTag status={row.status} optionSet="CUSTOMER_STATUS" /> : undefined}
+          profit={(row) => row.cumulative_profit} profitLabel="累计利润"
           loading={tableLoading} emptyText={emptyText}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
           onReload={() => load()}

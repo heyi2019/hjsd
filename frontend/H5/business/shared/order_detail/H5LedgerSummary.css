@@ -1,0 +1,70 @@
+/* 只有配置后的首行仍是编号组合时，才给编号多分配空间。其余字段维持等宽双列。 */
+.h5-detail-fields.h5-ledger-summary {
+  --ledger-inset: var(--space-3);
+  --ledger-split: calc(50% + var(--space-1-half));
+  padding-inline: var(--ledger-inset);
+  align-items: center;
+  & > div { gap: var(--space-1); }
+  & .ui-copyable-value {
+    color: var(--color-primary-text);
+    font-weight: 600;
+  }
+  & .ui-copyable-value__button { color: inherit; }
+  & [data-field-key="inst_no"] {
+    & .ant-space { max-width: 100%; gap: var(--space-half) var(--space-1) !important; }
+    & .ant-space-item { min-width: 0; }
+  }
+  &:has(> [data-field-key="inst_no"]:first-child) {
+    --ledger-split: clamp(50% + var(--space-1-half), 13.5em, 65%);
+  }
+  &:has(> [data-field-key="stock_no"]:first-child + [data-field-key="order_no"],
+        > [data-field-key="inst_no"]:first-child + [data-field-key="status"]) {
+    padding-block-start: 0;
+    &::before {
+      content: "";
+      grid-area: 1 / 1 / 2 / -1;
+      align-self: stretch;
+      margin-inline: calc(-1 * var(--ledger-inset));
+      background: var(--h5-accent-soft);
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      border-bottom: var(--h5-detail-divider);
+    }
+    & > :is(:first-child, :first-child + div) {
+      display: grid;
+      grid-area: 1 / 1 / 2 / -1;
+      align-items: center;
+      padding-block: var(--space-2);
+      width: var(--ledger-split);
+    }
+    & > :first-child + div {
+      justify-self: end;
+      width: calc(100% - var(--ledger-split));
+    }
+  }
+  /* 订单金额也可能是字符串。窄列优先整组换行，包括配置后落在普通行的编号。 */
+  & > :is([data-field-key="inventory_entry_at"], [data-field-key="sale_at"],
+          [data-field-key="cost_amount"], [data-field-key="sale_amount"], :has(.ui-money, .ui-copyable-value)) {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  & > :is([data-field-key="inventory_entry_at"], [data-field-key="sale_at"]) dd {
+    flex: 1 1 10ch;
+  }
+  /* 到期日与日期不可拆开，按配置后的实际列位置分配宽度。 */
+  &:has(> [data-field-key="next_due_on"]) {
+    grid-template-columns: repeat(2, 1fr);
+    & > [data-field-key="next_due_on"] {
+      min-width: max-content;
+      white-space: nowrap;
+    }
+  }
+  & :is([data-field-key="cost_amount"], [data-field-key="sale_amount"]) dd,
+  & .ui-money { font-weight: 600; }
+  @media (max-width: 360px) {
+    --ledger-inset: var(--space-2);
+    --ledger-split: calc(50% + var(--space-3));
+    & dt { font: var(--font-caption-2); }
+    & .ui-copyable-value { gap: 0; }
+  }
+}

@@ -70,19 +70,28 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
   const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2}>
     {(row.status !== "OPEN" || !row.customer_id || !row.request_type || !row.target) && <PermissionButton permission="customer.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" ? "补资料" : "编辑"}</PermissionButton>}
-    {row.status === "OPEN" && <><PermissionButton permission="customer.create" size="small" onClick={() => { write.clearError(); if (!row.customer_id) convertCustomerSearch.open(); setConvertTarget(row); }}>{row.pending_conversion ? "补关联" : "转单"}</PermissionButton><PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton></>}
+    {row.status === "OPEN" && <>
+      <PermissionButton permission="customer.create" size="small" type={mobile ? "primary" : "default"}
+        onClick={() => { write.clearError(); if (!row.customer_id) convertCustomerSearch.open(); setConvertTarget(row); }}>
+        {row.pending_conversion ? "补关联" : "转单"}
+      </PermissionButton>
+      <PermissionButton permission="customer.update" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton>
+    </>}
   </Space>;
+  // 转单中的关联进度优先，普通需求沿用业务字典。OPEN 在资金域有不同含义。
+  const leadStatus = (row: Lead) => {
+    const pending = row.pending_conversion && (row.customer_id ? "待关联订单" : "待关联客户");
+    const label = pending || (row.status === "OPEN" ? openStatusLabel || "待跟进" : undefined);
+    const color = pending ? "orange" : row.status === "OPEN" ? "blue" : row.status === "CONVERTED" ? "green" : undefined;
+    return <StatusTag status={row.status} optionSet="LEAD_STATUS" label={label} color={mobile ? color : undefined} />;
+  };
   const columns: ColumnsType<Lead> = [
     { title: "需求编号", dataIndex: "lead_no" },
     { title: "客户", dataIndex: "customer_display_name", render: (v: string, row) => v || row.customer_id || "待关联客户" },
     { title: "需求类型", dataIndex: "request_type", render: (v: string | null) => configurableLabel("LEAD_TYPE", v, REQUEST_TYPE_LABEL) },
     { title: "预算", dataIndex: "budget", align: "right", render: (v: string | null) => v ? <MoneyText value={v} /> : "-" },
     { title: "目标", dataIndex: "target", className: "customer-lead-target" },
-    { title: "状态", dataIndex: "status", render: (v: string, row) => (
-      <>
-        <StatusTag status={v} optionSet="LEAD_STATUS" label={row.pending_conversion ? (row.customer_id ? "待关联订单" : "待关联客户") : v === "OPEN" && !openStatusLabel ? "待跟进" : undefined} />
-      </>
-    ) },
+    { title: "状态", dataIndex: "status", render: (_, row) => leadStatus(row) },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
     { title: "操作", key: "actions", render: (_v, row) => leadActions(row) },
   ];
@@ -130,7 +139,7 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       filterClassName="customer-list-filters"
       activeFilterCount={Number(Boolean(createdPeriod))}
       createAction={
-        <PermissionButton icon={mobile ? undefined : <PlusOutlined aria-hidden />} permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</PermissionButton>
+        <PermissionButton icon={<PlusOutlined aria-hidden />} permission="customer.create" type="primary" loading={customerSearch.loading} disabled={Boolean(error)} onClick={() => void openCreate()}>{mobile ? "新建" : "新增需求"}</PermissionButton>
       }
       notices={
         <>
@@ -154,8 +163,9 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
         <StatRow illustrations={[["list", "blue"], ["clock", "orange"]]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
-      {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => h5Columns.has("customer_display_name") ? row.customer_display_name || String(row.customer_id) : "需求详情"} number={(row) => h5Columns.has("lead_no") ? row.lead_no : ""}
-        statusSet="LEAD_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.order_profit} profitLabel="订单利润" loading={loading}
+      {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => h5Columns.has("customer_display_name") && row.customer_display_name ? row.customer_display_name : "需求详情"}
+        number={(row) => h5Columns.has("lead_no") ? row.lead_no : ""}
+        status={h5Columns.has("status") ? leadStatus : undefined} profit={(row) => row.order_profit} profitLabel="订单利润" loading={loading}
         emptyText={emptyText} page={page} pageSize={pageSize} total={error ? 0 : total}
         onPageChange={(next, size) => { setPage(next); setPageSize(size); }} onReload={() => load()} onOpen={(row) => openH5(`/customers/leads/${row.id}`)} /> : (
       <DataTable<Lead>
@@ -180,8 +190,8 @@ function CustomerLeadPanelContent({ active = true, createdPeriod, onClearCreated
       />
       )}
     </ListPanelCard></div>
-    {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent} fieldDefs={Object.values(config).filter((field) => field.is_custom)}
-      actions={leadActions} />}
+    {h5Id && <H5LeadDetail key={`${h5Id}:${detailRevision}`} id={h5Id} parent={parent}
+      status={leadStatus} actions={leadActions} />}
     {createOpen ? <BusinessRegistrationModal
       h5Card
       desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <FileAddOutlined aria-hidden />, addCancel: true }}

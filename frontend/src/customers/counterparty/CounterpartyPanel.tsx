@@ -160,7 +160,7 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         filterClassName="counterparty-filter-bar"
         activeFilterCount={activeFilterCount}
         createAction={
-          <PermissionButton icon={mobile ? undefined : <PlusOutlined aria-hidden />} permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
+          <PermissionButton icon={<PlusOutlined aria-hidden />} permission="counterparty.manage" type="primary" disabled={Boolean(error) || rows === null || !counterpartyTypeOptions} onClick={() => { setOpen(true); }}>
             {mobile ? "新建" : "新建合作方"}
           </PermissionButton>
         }
@@ -190,7 +190,8 @@ function CounterpartyPanelContent({ active = true, focusId, createdPeriod, onCle
         }
       >
         {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "合作方详情"} number={(row) => h5Columns.has("counterparty_no") ? row.counterparty_no : ""}
-          statusSet="COUNTERPARTY_STATUS" showStatus={h5Columns.has("status")} profit={(row) => row.cumulative_profit} profitLabel="累计利润"
+          status={h5Columns.has("status") ? row => <StatusTag status={row.status} optionSet="COUNTERPARTY_STATUS" /> : undefined}
+          profit={(row) => row.cumulative_profit} profitLabel="累计利润"
           loading={loading || (rows === null && !error)} emptyText={emptyText}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
           onReload={() => load()}

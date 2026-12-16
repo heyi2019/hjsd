@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { MemoryRouter, useInRouterContext, useMatch } from "react-router-dom";
 import { CustomerLeadPanel } from "./leads/CustomerLeadPanel";
 import "./CustomersPage.css";
+import "@h5/shared/ui/H5ReportLayout.css";
 import "@h5/customers/H5CustomerLists.css";
 import "@h5/customers/H5CustomerForms.css";
 import { CustomerPanel } from "./profiles/CustomerPanel";
@@ -60,10 +61,11 @@ function CustomersPageContent({
     else if (counterpartyDetail) setActiveTab("counterparties");
     else if (customerDetail) setActiveTab("customers");
   }, [mobile, leadDetail?.pathname, counterpartyDetail?.pathname, customerDetail?.pathname]);
+  const showingList = !customerDetail && !counterpartyDetail && !leadDetail;
   const waitingForPeriod = active && !periodState.ready && !periodState.error;
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
-    <section className={mobile ? "ui-stack h5-customers" : "ui-stack desktop-center customers-desktop"}>
+    <section className={mobile ? `ui-stack h5-customers${showingList ? " h5-report-layout" : ""}` : "ui-stack desktop-center customers-desktop"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       <Tabs
         className="ui-center-tabs"

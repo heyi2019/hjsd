@@ -1,6 +1,7 @@
 import { RightOutlined } from "@ant-design/icons";
 import { H5Pagination } from "./H5Pagination";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { MoneyText } from "@/shared/ui/MoneyText";
 import { H5ListSkeleton } from "./H5ListSkeleton";
 import { DataState } from "@/shared/ui/DataState";
 import { H5PullToRefresh } from "./H5PullToRefresh";
@@ -39,19 +40,42 @@ export function H5CardList<T>({ rows, loading, page, pageSize, total, onPageChan
   </>;
 }
 
-/** 链接和行操作放在主按钮外，点击时不会同时打开详情。 */
-export function H5CardButton({ className, loading, onOpen, children }: {
+/** 单状态按记录居中，主次状态分别对齐标题和摘要。 */
+export function H5CardButton({ className, loading, onOpen, heading, status, secondaryStatus, linkedLabel, children }: {
   className: string;
   loading: boolean;
   onOpen: () => void;
+  heading?: ReactNode;
+  status?: ReactNode;
+  secondaryStatus?: ReactNode;
+  /** 摘要中有独立链接时，主按钮与摘要并列，避免在按钮内嵌套链接。 */
+  linkedLabel?: string;
   children: ReactNode;
 }) {
+  const summaryId = useId();
+  const Block = linkedLabel ? "div" : "span";
+  const summary = <>
+    {heading && <Block className="h5-card-button__heading">{heading}</Block>}
+    {status && <Block className="h5-card-button__status">{status}</Block>}
+    <Block className="h5-card-button__fields">{children}</Block>
+    {secondaryStatus && <Block className="h5-card-button__secondary">{secondaryStatus}</Block>}
+    <RightOutlined className="h5-card-button__arrow" aria-hidden />
+  </>;
+  if (linkedLabel) return <div className={`h5-card-button h5-card-button--linked ${className}`}>
+    <button type="button" className="h5-card-trigger" disabled={loading} onClick={onOpen}
+      aria-label={linkedLabel} aria-describedby={summaryId} />
+    <div className="h5-card-button__summary" id={summaryId}>{summary}</div>
+  </div>;
   return <button type="button" className={`h5-card-trigger h5-card-button ${className}`} disabled={loading} onClick={onOpen}>
-    {children}
-    <H5CardArrow />
+    {summary}
   </button>;
 }
 
-export function H5CardArrow() {
-  return <RightOutlined className="h5-card-button__arrow" aria-hidden />;
+/** 标签与金额作为一个换行单元，缺值保留占位，零值保留币种和小数。 */
+export function H5CardAmount({ label, value, className = "" }: {
+  label: string;
+  value: string | null | undefined;
+  className?: string;
+}) {
+  return <span className={`h5-card-amount ${className}`}><span>{label}</span> <MoneyText value={value} yuan emptyText="—" /></span>;
 }

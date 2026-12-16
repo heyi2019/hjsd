@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { fieldsOf, isActionColumn, RecordFields } from "@h5/shared/ui/H5TableRecord";
 import { columnKey } from "@/shared/lib/listColumns";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
+import "./H5LedgerSummary.css";
 
 export function renderLedgerActions<T>(columns: ColumnsType<T>, row: T | undefined): ReactNode {
   if (!row) return null;
@@ -22,8 +23,9 @@ export function H5LedgerSummary<T>({ columns, row, exclude = [], copyValues }: {
     .map(column => {
       const copy = copyValues?.[columnKey(column)];
       const value = copy?.value;
-      if (!copy || !value) return column;
-      return { ...column, render: () => <CopyableValue label={copy.label} value={value} /> };
+      if (!copy || !value?.trim() || value === "-" || value === "—") return column;
+      return { ...column, render: () => <CopyableValue inline label={copy.label} value={value} /> };
     });
+  if (!fields.length) return null;
   return <RecordFields className="h5-detail-group h5-detail-fields h5-ledger-summary" fields={fields} row={row} index={0} />;
 }

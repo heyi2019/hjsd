@@ -137,6 +137,57 @@ describe("客户中心工具栏搜索", () => {
     await ui.click(screen.getByRole("button", { name: "清空需求筛选条件" }));
     expect(await screen.findByText("LD-1")).toBeVisible();
   });
+  it("手机需求区分待关联客户、待关联订单和已配置的待跟进状态，利润为零与未核算分别展示", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [optionSet({
+      code: "LEAD_STATUS", options: [{ value: "OPEN", label: "跟进中" }],
+    })] });
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([
+      { ...leads[0], customer_id: null, customer_display_name: "", pending_conversion: true, order_profit: null },
+      { ...leads[0], id: 2, lead_no: "LD-2", pending_conversion: true },
+      { ...leads[0], id: 3, lead_no: "LD-3", order_profit: "0.00" },
+    ]));
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const unlinked = await screen.findByRole("button", { name: /LD-1/ });
+    expect(unlinked).not.toHaveTextContent(/null|undefined/);
+    expect(unlinked).toHaveTextContent("待关联客户");
+    expect(unlinked).toHaveTextContent(/订单利润\s*—/);
+    expect(screen.getByRole("button", { name: /LD-2/ })).toHaveTextContent("待关联订单");
+    const open = await screen.findByRole("button", { name: /跟进中.*LD-3|LD-3.*跟进中/ });
+    expect(open).toHaveTextContent(/订单利润\s*¥0\.00/);
+  });
+
+  it("手机需求状态字典缺失时列表和详情都显示待跟进", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [] });
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    const row = await screen.findByRole("button", { name: /LD-1/ });
+    expect(row).toHaveTextContent("待跟进");
+    await ui.click(row);
+    const detail = (await screen.findByText("找一个号")).closest("section")!;
+    expect(within(detail).getByText("待跟进")).toBeVisible();
+  });
+
+  it("手机直接查看需求详情就按配置显示扩展选项和历史值，保留零预算", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
+    vi.mocked(leadsApi.get).mockResolvedValue({ ...leads[0], budget: "0.00", extra_values: { server: "WX", history: "旧值" } });
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{
+      id: 1, order_type_code: "LEAD", field_key: "server", label: "所在区服", field_type: "SELECT",
+      options: [{ label: "微信区", value: "WX" }], required: false, is_active: true, sort_order: 10, locked: false, is_custom: true, note: null,
+    }] as never);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: /LD-1/ }));
+    const detail = within(await screen.findByRole("region", { name: "需求详情" }));
+    expect(await detail.findByText("微信区")).toBeVisible();
+    expect(detail.getByText("所在区服")).toBeVisible();
+    expect(detail.getByText("history（已删除）")).toBeVisible();
+    expect(detail.getByText("旧值")).toBeVisible();
+    expect(detail.getByText("¥0.00")).toBeVisible();
+  });
+
   it("手机需求详情按状态和权限显示操作", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));

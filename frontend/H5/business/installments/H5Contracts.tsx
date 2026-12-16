@@ -9,12 +9,13 @@ import type { Installment } from "@/shared/api/types/installments";
 import { columnKey } from "@/shared/lib/listColumns";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import { useSession } from "@/shared/state/session";
+import { H5LedgerSummary } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import { RecordFields, fieldsOf, summaryFields } from "@h5/shared/ui/H5TableRecord";
 import { H5DrawerHeader } from "@h5/shared/ui/H5Navigation";
 import { H5DetailContent } from "@h5/shared/ui/H5DetailPage";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
-import { H5CardArrow, H5CardList, type H5CardListProps } from "@h5/shared/ui/H5CardList";
+import { H5CardButton, H5CardList, type H5CardListProps } from "@h5/shared/ui/H5CardList";
 import { H5ActionMenu } from "@h5/shared/ui/H5Actions";
 import "./H5Contracts.css";
 
@@ -24,7 +25,6 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
 }) {
   const { loading, onReload } = list;
   const { can } = useSession();
-  const summaryId = useId();
   const titleId = useId();
   const location = useLocation();
   const navigate = useNavigate();
@@ -36,9 +36,14 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
   const close = () => navigate(-1);
   const fields = fieldsOf(columns);
   const summary = summaryFields(fields, ["inst_no", "status", "party", "remaining"]);
-  const showAmounts = summary.some(field => columnKey(field) === "remaining");
+  const identity = summaryFields(summary, ["inst_no", "party"]);
+  const showNumber = identity.some(field => columnKey(field) === "inst_no");
+  const statuses = summaryFields(summary, ["status"]);
+  const amounts = summaryFields(summary, ["remaining"]).map(field => ({
+    ...field, render: (_value: unknown, row: Installment) => <MoneyText value={row.remaining_receivable} yuan emptyText="—" />,
+  }));
   const overdueAmount: ColumnType<Installment> = {
-    key: "overdue_remaining", title: "逾期未收", render: (_value, row) => <MoneyText value={row.next_payment?.remaining_amount} yuan />,
+    key: "overdue_remaining", title: "逾期未收", render: (_value, row) => <MoneyText value={row.next_payment?.remaining_amount} yuan emptyText="—" />,
   };
   const details = rows.find(row => row.id === selectedId);
   const detailFields: ColumnType<Installment>[] = summary.map(field => {
@@ -51,10 +56,10 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
     }
   });
   const next = details?.next_payment;
-  if (next && showAmounts) {
+  if (next && amounts.length) {
     detailFields.push(
       { key: "next_due_on", title: next.is_overdue ? "逾期到期日" : "到期日", render: () => next.due_on },
-      { key: "next_remaining", title: next.is_overdue ? "逾期未收" : "本期未收", render: () => <MoneyText value={next.remaining_amount} yuan /> },
+      { key: "next_remaining", title: next.is_overdue ? "逾期未收" : "本期未收", render: () => <MoneyText value={next.remaining_amount} yuan emptyText="—" /> },
     );
   }
   const otherFields = fields.filter(field => columnKey(field) !== "actions" && !summary.includes(field)).map(field => {
@@ -72,16 +77,13 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
   return <>
     <H5CardList {...list} rows={rows} label="分期合约列表" emptyText="暂无分期合约"
       errorText={error ? "分期合约数据不可用" : undefined}>
-      {(row, index) => <div className="contract-h5-row" key={row.id}>
-        <button className="h5-card-trigger contract-h5-row__open" type="button" disabled={loading}
-          aria-label={summary.some(field => columnKey(field) === "inst_no") ? row.inst_no : "合约详情"}
-          aria-describedby={summary.length ? `${summaryId}-${row.id}` : undefined} onClick={() => open(row.id)} />
-        <span className="contract-h5-summary" id={`${summaryId}-${row.id}`}>
-          {summary.length ? <RecordFields fields={showAmounts && row.next_payment?.is_overdue ? [...summary, overdueAmount] : summary}
-            row={row} index={index} /> : "合约详情"}
-        </span>
-        <H5CardArrow />
-      </div>}
+      {(row, index) => <H5CardButton className="contract-h5-row" key={row.id} loading={loading} onOpen={() => open(row.id)}
+        linkedLabel={showNumber && row.inst_no ? row.inst_no : "合约详情"}
+        heading={identity.length > 0 && <RecordFields fields={identity} row={row} index={index} />}
+        status={statuses.length > 0 && <RecordFields fields={statuses} row={row} index={index} />}>
+        {amounts.length > 0 ? <RecordFields className="h5-card-meta" row={row} index={index}
+          fields={row.next_payment?.is_overdue ? [...amounts, overdueAmount] : amounts} /> : !identity.length && "合约详情"}
+      </H5CardButton>}
     </H5CardList>
     <Drawer title={<H5DrawerHeader title="合约详情" titleId={titleId} parentLabel="分期与回款" onBack={close} />}
       aria-labelledby={titleId} closable={false} open={selectedId !== null} onClose={close} width="100%" zIndex={950}
@@ -92,7 +94,7 @@ export function H5Contracts({ rows, columns, contractActions: getContractActions
           {actions.length > 0 && <div className="h5-drilldown-page__header h5-drilldown-page__actions">
             <H5ActionMenu actions={actions} />
           </div>}
-          {detailFields.length > 0 && <RecordFields className="h5-detail-group h5-detail-fields" fields={detailFields} row={details} index={0} />}
+          <H5LedgerSummary columns={detailFields} row={details} />
           {otherFields.length > 0 && <H5Disclosure className="h5-detail-group" summary="金额与合约资料">
             <RecordFields className="h5-detail-fields" fields={otherFields} row={details} index={0} />
           </H5Disclosure>}

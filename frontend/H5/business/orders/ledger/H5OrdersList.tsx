@@ -35,27 +35,26 @@ export function H5OrdersList({ columns, error, onOpen, ...list }: Props) {
       const contractLabel = showContractStatus
         ? contractStatuses?.find((option) => option.value === contractStatus)?.label ?? INSTALLMENT_STATUS_LABEL[contractStatus] ?? contractStatus
         : undefined;
-      const footer = parties ? <div className="orders-h5-row__footer orders-h5-row__customers">
+      const footer = parties ? <div className="orders-h5-row__customers">
         <OrderPartyLinks customers={order.customers} counterparties={order.counterparties} mobile />
       </div> : null;
-      return <H5AccountCard key={order.id} className="orders-h5-row" game={game} account={account}
-        fallback="订单详情" loading={list.loading} onOpen={() => onOpen(order)} footer={footer}>
-        {visible.has("status") && <span className="orders-h5-row__status"><StatusTag status={order.status} optionSet="ORDER_STATUS" /></span>}
-        <span className="orders-h5-row__fields">
-          <span className="orders-h5-row__group">
-            {visible.has("order_no") && <span className="orders-h5-row__number">{order.order_no}</span>}
-            <H5OrderSummary order={order} visible={visible} />
-            {visible.has("customers") && order.order_type === "TH" && (order.supplier_linked === false ? <span>供货方待关联</span> : !order.counterparties?.length && order.supplier_name ? <span>{order.supplier_name}</span> : null)}
-          </span>
-        </span>
-        {(contractLabel || allocation) && <span className="orders-h5-row__secondary-status">
-          {contractStatus && contractLabel && <span aria-label={`合约状态：${contractLabel}`}>
-            <StatusTag status={contractStatus} label={contractLabel} />
-          </span>}
-          {allocation && <span aria-label={`分润状态：${ALLOCATION_STATUS_LABEL[allocation]}`}>
-            <StatusTag status={allocation} label={ALLOCATION_STATUS_LABEL[allocation]} color={allocation === "allocated" ? "green" : "red"} />
-          </span>}
+      const secondaryStatus = (contractLabel || allocation) && <span className="orders-h5-row__secondary-status">
+        {contractStatus && contractLabel && <span aria-label={`合约状态：${contractLabel}`}>
+          <StatusTag status={contractStatus} label={contractLabel} />
         </span>}
+        {allocation && <span aria-label={`分润状态：${ALLOCATION_STATUS_LABEL[allocation]}`}>
+          <StatusTag status={allocation} label={ALLOCATION_STATUS_LABEL[allocation]} color={allocation === "allocated" ? "green" : "red"} />
+        </span>}
+      </span>;
+      return <H5AccountCard key={order.id} className="orders-h5-row" game={game} account={account}
+        fallback="订单详情" loading={list.loading} onOpen={() => onOpen(order)} footer={footer}
+        status={visible.has("status") && <StatusTag status={order.status} optionSet="ORDER_STATUS" />}
+        secondaryStatus={secondaryStatus}>
+        <span className="h5-card-meta">
+          {visible.has("order_no") && <span className="h5-card-number">{order.order_no}</span>}
+          <H5OrderSummary order={order} visible={visible} />
+          {visible.has("customers") && order.order_type === "TH" && (order.supplier_linked === false ? <span>供货方待关联</span> : !order.counterparties?.length && order.supplier_name ? <span>{order.supplier_name}</span> : null)}
+        </span>
       </H5AccountCard>;
     }}
   </H5CardList>;

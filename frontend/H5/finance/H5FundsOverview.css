@@ -1,0 +1,125 @@
+:root[data-h5-period] .page-content .h5-report-layout .funds-overview.ui-list-card--h5 {
+  & > .ant-card-head:has(button) {
+    min-height: 50px;
+    margin: 0;
+    padding-inline: var(--report-pad);
+    border-block-end: var(--report-line);
+    background-color: var(--color-antd-bg-container) !important;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+  & > .ant-card-head:has(button) + .ant-card-body > .h5-funds-capital {
+    box-shadow: 0 var(--space-1) var(--space-2) color-mix(in srgb, var(--color-primary) 5%, transparent);
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+  & > .ant-card-body > .h5-funds-period { padding-block-start: 0; }
+
+  & .h5-funds-period .h5-finance-heading {
+    flex-wrap: wrap;
+    gap: 0 var(--space-1);
+    padding-block: var(--space-2);
+    & > span { font: var(--font-caption-2); }
+  }
+  & :is(.h5-funds-pie, .h5-funds-period) .ui-stat-row {
+    display: grid;
+    gap: var(--space-2) 0;
+    padding-block: var(--space-2);
+    border-bottom: var(--report-line);
+    & > .ui-stat {
+      container-type: inline-size;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: var(--space-half) var(--space-1);
+      align-items: center;
+      justify-items: start;
+      padding: 0;
+      background: transparent;
+      &:nth-child(even) {
+        padding-inline-start: var(--space-3);
+        border-inline-start: var(--report-line);
+        border-radius: 0;
+      }
+    }
+    @container (width < 300px) {
+      & > .ui-stat:nth-child(even) { padding-inline-start: var(--space-2); }
+    }
+    & .ui-stat__label {
+      grid-area: 1 / 1;
+      font: var(--font-caption);
+      white-space: nowrap;
+      @container (width < 145px) { font: var(--font-caption-2); }
+    }
+    & .ui-stat__value {
+      grid-column: 1 / -1;
+      font: 650 clamp(var(--fs-footnote), var(--finance-total-size, 12.5cqi), var(--fs-title-3))/1.2 var(--font-sans);
+      & .ui-money { font: inherit; white-space: normal; }
+    }
+    &.h5-finance-totals--stacked {
+      grid-template-columns: minmax(0, 1fr);
+      & > .ui-stat { border: 0; padding: 0; }
+    }
+  }
+}
+
+.h5-funds-inline, .h5-funds-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  padding-block-start: var(--space-2);
+  font: var(--font-caption-2);
+  color: var(--color-text-secondary);
+  & > span {
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1);
+  }
+  & .ui-money { color: var(--color-text-primary); font-size: var(--fs-footnote); white-space: normal; overflow-wrap: anywhere; }
+}
+.h5-funds-open {
+  column-gap: var(--space-1);
+  &[data-pending] { color: var(--warning-ink); }
+  & > strong { margin-inline-end: var(--space-1); }
+}
+
+.h5-finance .h5-overview-list .h5-record > .h5-record__summary:first-child {
+  /* 按共享摘要中的可见字段依次排两列，状态独占右侧。 */
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-auto-columns: max-content;
+  grid-template-rows: repeat(3, auto);
+  gap: var(--space-1);
+  & > div { gap: var(--space-half) var(--space-1); }
+  & > div dt { font: var(--font-caption-2) !important; }
+  & > div dd { font-size: var(--fs-14); }
+  & > div[data-field-key="pool_code"] {
+    grid-area: 1 / 1 / 2 / 3;
+    & dd { font: 650 var(--fs-callout)/1.4 var(--font-sans); }
+  }
+  & > [data-field-key="status"] {
+    grid-area: 1 / 3 / -1 / 4;
+    align-self: center;
+    justify-content: flex-end;
+  }
+  & > [data-field-key="available"] {
+    & dd:has(.muted) { display: contents; }
+    & .muted {
+      flex-basis: 100%;
+      font: var(--font-caption-2);
+      & .ui-money { font-weight: 500; }
+    }
+  }
+  @container (width < 310px) {
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+    & > div dd, & > div .ui-money { font-size: var(--fs-footnote); }
+  }
+  @container (width < 280px) {
+    & > div dd, & > div .ui-money { font-size: var(--fs-caption-1); }
+  }
+  /* 超长金额单列排，状态仍按整条记录居中。 */
+  &:has(.h5-account-long) {
+    grid-template-rows: repeat(5, auto);
+    & > :not([data-field-key="status"]) { grid-area: auto / 1 / auto / 3; }
+  }
+}

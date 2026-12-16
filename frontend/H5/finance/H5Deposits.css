@@ -1,13 +1,5 @@
 .h5-finance .h5-deposit-list {
-  --status-width: 4em;
-  & .h5-finance-heading {
-    flex-wrap: wrap;
-    padding-block: var(--space-2);
-    & > .ant-btn { margin-inline-start: auto; padding-inline: var(--space-3); }
-  }
   & .h5-record > .h5-record__summary:first-child {
-    & > [data-field-key="ledger_type"] { flex: 1 1 auto; }
-    & > [data-field-key="status"] { flex: 0 0 auto; min-width: 0; margin-inline-start: auto; }
     & > [data-field-key="paid_amount"] .ui-money { font-weight: 600; }
     & > [data-field-key="remaining"] .ui-money { color: var(--color-primary-text); }
     & > :is([data-field-key="counterparty"], [data-field-key="customer"]) {
@@ -20,31 +12,9 @@
     & > [data-field-key="customer"] { flex: 1 1 max-content; flex-wrap: nowrap; }
   }
   & .h5-record > .h5-detail-panel.h5-record__fields {
-    grid-column: 1 / -1;
-    gap: var(--space-1) var(--space-2);
-    margin: var(--space-half) 0;
-    & > div:not(.h5-record__actions) { flex-wrap: wrap; }
-    & > div > dd { flex: 0 1 auto; }
     @container (width < 300px) {
       grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
       column-gap: var(--space-1);
     }
-  }
-  & .h5-record .h5-detail-panel > [data-field-key="operation_operators"] {
-    display: block;
-    grid-column: 1 / -1;
-    order: 1;
-    & > dt { margin-block: var(--space-1); color: var(--color-text-primary); font-weight: 600 !important; }
-  }
-  & .h5-deposit-history {
-    --h5-detail-table-min-width: 100%;
-    & .ant-table-content > table { table-layout: auto !important; }
-    /* 覆盖嵌套表格的默认左右留白，常规金额与操作人可在 320px 同屏查看。 */
-    & .ant-table-thead > tr > th.ant-table-cell,
-    & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
-      padding: var(--space-1-half) var(--space-2) !important;
-    }
-    & small { display: block; font: var(--font-caption-2); color: var(--color-text-secondary); white-space: nowrap; }
-    & .ui-money { font-weight: 600; white-space: nowrap; }
   }
 }

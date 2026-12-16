@@ -89,12 +89,6 @@
   }
 }
 
-:is(.inventory-h5-row__cost, .h5-party-row__profit) .ui-money {
-  font-size: var(--fs-subheadline);
-  font-weight: 600;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 .inventory-h5-row__customer,
 .orders-h5-row__customers {
   min-width: 0;

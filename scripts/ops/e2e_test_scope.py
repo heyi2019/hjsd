@@ -46,6 +46,7 @@ WECHAT_SPECS = ("tests/e2e/customers/wechat-association.spec.ts",)
 VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
 LOGIN_SPECS = (*AUTH_SPECS, VISUAL_SPEC)
 NAVIGATION_SPEC = "tests/e2e/system/navigation-leaves.spec.ts"
+CUSTOMER_LIST_SPECS = (*WECHAT_SPECS, VISUAL_SPEC, NAVIGATION_SPEC)
 CASHFLOW_SPECS = (*FINANCE_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 REPORT_SPECS = (VISUAL_SPEC, NAVIGATION_SPEC)
 # 两张明细报表还被订单、资金写入流程用来核对结果。
@@ -82,7 +83,18 @@ SOURCE_PREFIXES = (
     ("backend/app/settings/users/", AUTH_SPECS),
 )
 SOURCE_FILES = {
+    "frontend/H5/business/H5Business.css": MOBILE_ORDER_LEDGER_SPECS,
+    "frontend/H5/business/installments/H5Contracts.css": (VISUAL_SPEC,),
+    "frontend/H5/business/installments/H5Contracts.tsx": (VISUAL_SPEC,),
     "frontend/src/finance/cashflow/CashflowTab.tsx": CASHFLOW_SPECS,
+    "frontend/src/finance/overview/OverviewTab.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/src/finance/overview/TransferModal.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5FundsOverview.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5FundsOverview.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5FundsPie.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5FundsPie.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5TransferPreview.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5TransferPreview.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/src/finance/studio/StudioExpensePanel.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/src/finance/payroll/PayrollPanel.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/H5/finance/H5Payroll.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
@@ -90,13 +102,28 @@ SOURCE_FILES = {
     "frontend/src/finance/deposits/DepositSection.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/H5/finance/H5Deposits.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/H5/finance/H5Deposits.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/src/finance/reconciliation/ReconciliationTab.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/src/finance/reconciliation/AccountCheckPanel.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5Reconciliation.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5Reconciliation.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/H5/finance/H5FinanceReport.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/H5/finance/H5FinanceReport.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/H5/finance/H5Cashflow.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/H5/finance/H5Cashflow.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/customers/wechat_contact_identity.py": WECHAT_SPECS,
     "backend/app/business/shared/recovered_sale.py": (*FINANCE_SPECS, *ORDER_SPECS),
-    "frontend/src/customers/CustomersPage.tsx": WECHAT_SPECS,
+    "frontend/src/customers/CustomersPage.tsx": CUSTOMER_LIST_SPECS,
+    "frontend/src/customers/profiles/CustomerPanel.tsx": CUSTOMER_LIST_SPECS,
+    "frontend/src/customers/profiles/CustomerDetailDrawer.tsx": CUSTOMER_LIST_SPECS,
+    "frontend/src/customers/counterparty/CounterpartyDetailDrawer.tsx": CUSTOMER_LIST_SPECS,
+    "frontend/src/customers/shared/PartyExtraFields.tsx": CUSTOMER_LIST_SPECS,
+    "frontend/src/customers/counterparty/CounterpartyPanel.tsx": CUSTOMER_LIST_SPECS,
+    "frontend/src/customers/leads/CustomerLeadPanel.tsx": CUSTOMER_LIST_SPECS,
+    "frontend/H5/customers/H5CustomerLists.css": CUSTOMER_LIST_SPECS,
+    "frontend/H5/customers/H5CustomerDetail.css": CUSTOMER_LIST_SPECS,
+    "frontend/H5/customers/H5PartyList.tsx": CUSTOMER_LIST_SPECS,
+    "frontend/H5/customers/H5PartyList.css": CUSTOMER_LIST_SPECS,
+    "frontend/H5/customers/H5LeadDetail.tsx": CUSTOMER_LIST_SPECS,
     "frontend/src/workbench/WorkbenchPage.tsx": WECHAT_SPECS,
     "frontend/src/business/shared/rebate/RebateDetails.tsx": ("tests/e2e/cross/inventory-rebate-nest.spec.ts",),
     "frontend/src/finance/cashflow/CashflowDetails.tsx": (
@@ -111,7 +138,6 @@ SOURCE_FILES = {
     "frontend/src/business/installments/contractColumns.tsx": (VISUAL_SPEC,),
     "frontend/src/business/inventory/InventoryPanel/InventoryLedger.tsx": MOBILE_INVENTORY_SPECS,
     "frontend/src/customers/profiles/CustomerCreateModal.tsx": (VISUAL_SPEC,),
-    "frontend/src/customers/profiles/CustomerPanel.tsx": (VISUAL_SPEC,),
     "frontend/src/operations/reports/OrderProfitReport.tsx": (
         *REPORT_DETAIL_SPECS, "tests/e2e/cross/business-write.spec.ts", "tests/e2e/finance/other-integration.spec.ts",
     ),

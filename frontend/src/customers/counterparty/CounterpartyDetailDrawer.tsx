@@ -17,7 +17,7 @@ import { PartyDetailDrawer } from "../shared/PartyDetailDrawer";
 import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
-import { DataTable, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
+import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { PARTY_ROLE_LABEL } from "@/business/shared/order_detail/OrderDetail.shared";
 import "@h5/customers/H5CustomerDetail.css";
@@ -46,7 +46,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   const content = detailData ? (
           <>
           {desktop && <h3 className="customer-detail__section-title">基本信息</h3>}
-          <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
+          <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} layout={inline ? "vertical" : "horizontal"} column={inline ? 2 : mobile ? 1 : 2} bordered size="small">
             <Descriptions.Item label="合作方编号"><CopyableValue inline label="合作方编号" value={detailData.counterparty_no} /></Descriptions.Item>
             <Descriptions.Item label="名称">{desktop ? <strong>{detailData.display_name}</strong> : detailData.display_name}</Descriptions.Item>
             <Descriptions.Item label="类型">{configurableLabel("COUNTERPARTY_TYPE", detailData.type)}</Descriptions.Item>
@@ -63,7 +63,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
               className={`counterparty-detail-stats${inline ? " h5-customer-detail__overview" : ""}`}
               items={[
                 { label: "订单数", kind: "count", amount: detailData.overview.order_count, testId: "counterparty-detail-order-count" },
-                { label: "累计利润", amount: detailData.overview.cumulative_profit, kind: "money", testId: "counterparty-detail-profit" },
+                { label: "累计利润", amount: detailData.overview.cumulative_profit, kind: "money", yuan: inline, testId: "counterparty-detail-profit" },
               ]}
             />
           ) : null}
@@ -78,7 +78,9 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
               ...(inline ? [{ title: "角色", dataIndex: "roles", render: (roles: string[]) => roles.map((role) => PARTY_ROLE_LABEL[role] ?? role).join("、") || "—" }] : []),
               { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
               { title: "日期", dataIndex: "trade_date" },
-              { title: "利润", dataIndex: "profit", align: "right", render: (_value, row) => inline && row.profit_recognized !== true ? "—" : money(row.profit) },
+              { title: "利润", dataIndex: "profit", align: "right", render: (_value, row) => inline
+                ? <MoneyText value={row.profit_recognized === true ? row.profit : null} yuan emptyText="—" />
+                : money(row.profit) },
             ]}
             rows={detailData.orders ?? []}
             pagination={false}

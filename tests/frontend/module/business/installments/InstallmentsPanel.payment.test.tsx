@@ -347,7 +347,8 @@ describe("InstallmentsPanel：动作与减免", () => {
     const row = await screen.findByRole("button", { name: "HS0001-INS01" });
     expect(row).toHaveAccessibleDescription(/剩余.*1,234,567\.89/);
     await ui.click(row);
-    expect(await screen.findByText("¥1,234,567.89")).toBeVisible();
+    const drawer = await screen.findByRole("dialog", { name: "合约详情" });
+    expect(within(drawer).getByText("¥1,234,567.89")).toBeVisible();
   });
 
   describe("InstallmentsPanel：登记收款 / 换绑交付", () => {

@@ -227,7 +227,7 @@ test.describe("手机库存详情", () => {
 test.describe("手机订单台账", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-  test("订单和库存的资金明细在手机横竖屏展示摘要和流水表格", async ({ page, request, browserName }) => {
+  test("订单和库存的资金明细在手机横竖屏展示摘要和流水表格", async ({ page, request, browserName }, testInfo) => {
     const gameAccount = `cashflow-mobile-${Date.now()}`;
     const created = await request.post(`${base}/orders`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: {
       order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-10-17",
@@ -295,6 +295,15 @@ test.describe("手机订单台账", () => {
         };
         for (const viewport of [{ width: 320, height: 680 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
           await page.setViewportSize(viewport);
+          for (const label of ["库存编号", "订单号"]) {
+            const copy = summary.getByRole("button", { name: `复制${label}`, exact: true });
+            await expect(copy).toHaveCSS("width", "24px");
+            await expect.poll(() => copy.evaluate(button => {
+              const text = button.previousElementSibling!.getBoundingClientRect();
+              const gap = button.getBoundingClientRect().left - text.right;
+              return text.height <= 24 && gap >= 0 && gap <= 4;
+            }), { message: `${viewport.width}px 下${label}完整显示，复制按钮紧跟编号` }).toBe(true);
+          }
           await expect.poll(async () => {
             const [button, card] = await Promise.all([actions.boundingBox(), summary.boundingBox()]);
             return button && card ? Math.round(card.y - button.y - button.height) : null;
@@ -331,6 +340,15 @@ test.describe("手机订单台账", () => {
         }
         expect.soft(await page.evaluate(() => window.scrollX === 0 &&
           document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "black"));
+        await page.reload();
+        await expect(actions).toHaveCSS("color", "rgb(89, 229, 255)");
+        await expect(summary).toHaveCSS("background-image", /^linear-gradient/);
+        await expect(detail.getByText("正在加载字段配置…", { exact: true })).toHaveCount(0);
+        await page.screenshot({ path: testInfo.outputPath(`tech-black-${entry === "订单台账" ? "order" : "stock"}-detail.png`), animations: "disabled" });
+        await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "light"));
+        await page.reload();
       });
     }
     if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -340,6 +358,7 @@ test.describe("手机订单台账", () => {
     const panel = page.getByRole("tabpanel", { name: "资金明细" });
     await panel.getByRole("button", { name: /^筛选/ }).tap();
     await panel.getByRole("button", { name: "全部", exact: true }).tap();
+    await panel.getByRole("button", { name: /^筛选/ }).tap();
     const search = panel.getByRole("searchbox", { name: "流水搜索" });
     await search.fill(flow.flow_no);
     await search.press("Enter");
@@ -350,7 +369,7 @@ test.describe("手机订单台账", () => {
       await expect(record).toBeVisible();
       await expect(panel.getByRole("button", { name: "复制流水号", exact: true })).toHaveCount(0);
       await record.getByRole("button", { name: /expand|展开/i }).click();
-    await panel.getByRole("button", { name: /^筛选/ }).tap();
+      await expect(panel.getByText(flow.flow_no, { exact: true }).last()).toBeVisible();
       for (const [label, value] of [["流水号", flow.flow_no], ["关联订单号", order.order_no]]) {
         const copy = panel.getByRole("button", { name: "复制" + label, exact: true });
         await expect(copy).toHaveCSS("width", "24px");
@@ -360,7 +379,6 @@ test.describe("手机订单台账", () => {
           await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(value);
         }
       }
-      await expect(panel.getByText(flow.flow_no, { exact: true }).last()).toBeVisible();
       await record.getByRole("button", { expanded: true }).click();
     }
   });
@@ -1115,7 +1133,8 @@ test.describe("手机提号分期链路", () => {
     await expect(finance).toHaveCount(3);
     for (const amount of ["50.00", "100.00", "150.00"]) await expect(finance.getByText(amount, { exact: true })).toBeVisible();
     await page.goto("/#/operations");
-    await page.getByRole("button", { name: "查看订单利润" }).tap();
+    await page.getByRole("tab", { name: "业务分析", exact: true }).tap();
+    await page.getByRole("tab", { name: "订单利润", exact: true }).tap();
     const report = page.locator(".order-profit-records .h5-record").filter({ hasText: order.order_no });
     await expect(report).toContainText("100.00");
     await report.getByRole("button", { name: "更多字段" }).tap();

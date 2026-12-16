@@ -1,4 +1,6 @@
-import { H5FundsPie } from "@h5/finance/H5FundsPie";
+import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/H5FundsOverview";
+import { H5FinanceList } from "@h5/finance/H5FinanceReport";
+import { SwapOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { MetricBars, MetricRing } from "../../shared/ui/MetricCharts";
 /** 资金账户总览 Tab：各资金池余额与收支汇总。 */
@@ -20,28 +22,30 @@ function FundsComposition({ overview, mobile = false }: { overview: FinanceOverv
     { label: "押金占用", value: deposit_held },
     { label: "分期资金占用", value: overview.installment_occupied },
   ];
+  if (mobile) return <H5FundsCapital overview={overview} items={items} />;
   const note = Number(deposit_overlap) > 0 && <p className="muted">
     在途成本 {money(in_transit_cost)} 元，库存占用已剔除重复计入的押金 {money(deposit_overlap)} 元。
   </p>;
-  if (mobile) return <H5FundsPie total={total_funds} items={items} />;
   return <MetricRing title="资金构成" total={total_funds} caption="资金总额（元）" money items={items}>
     {note}
   </MetricRing>;
 }
 
-function PeriodSummary({ overview, mobile }: { overview: FinanceOverview; mobile: boolean }) {
+function PeriodSummary({ overview, mobile = false }: { overview: FinanceOverview; mobile?: boolean }) {
   const { period, open_count, open_difference } = overview;
+  const items = [
+    { label: "期初余额", amount: period.opening },
+    { label: "本期流入", amount: period.inflow },
+    { label: "本期流出", amount: period.outflow },
+    { label: "本期净流入", amount: period.net },
+  ];
+  if (mobile) return <H5FundsPeriod overview={overview} items={items} />;
   const note = `统计至 ${period.as_of} · 收支不含内部划转`;
   return <section aria-label="本期资金变化">
     <Flex vertical gap="small">
-      <h3 className="ui-card-heading">本期资金变化{mobile && <HelpHint label="本期资金变化">{note}</HelpHint>}</h3>
-      <p className="muted">{period.start} 至 {period.end}{!mobile && ` · ${note}`}</p>
-      <StatRow illustrations={["wallet", "coins", "list", "chart"]} items={[
-        { label: "期初余额", amount: period.opening },
-        { label: "本期流入", amount: period.inflow },
-        { label: "本期流出", amount: period.outflow },
-        { label: "本期净流入", amount: period.net },
-      ]} />
+      <h3 className="ui-card-heading">本期资金变化</h3>
+      <p className="muted">{period.start} 至 {period.end} · {note}</p>
+      <StatRow illustrations={["wallet", "coins", "list", "chart"]} items={items} />
       <Flex wrap gap="middle" className="finance-period-transfers">
         <strong>本期内部划转</strong>
         <span>转入 <MoneyText value={period.transfer_in} /> 元</span>
@@ -56,7 +60,12 @@ function PeriodSummary({ overview, mobile }: { overview: FinanceOverview; mobile
 export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
   const { pools, balances, overview, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
   const unavailable = fundsError ? "不可用" : null;
+  const mobile = useH5Viewport();
   const { arrange: arrangeFundPoolColumns } = useListViewColumns("FUND_POOLS");
+  function accountAmount(value?: string, strong = false) {
+    const amount = <MoneyText value={value} strong={strong} yuan={mobile} />;
+    return mobile && money(value).length >= 12 ? <span className="h5-account-long">{amount}</span> : amount;
+  }
   const poolColumns: ColumnsType<Pool> = [
     {
       title: "资金账户",
@@ -67,16 +76,15 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
       onCell: () => ({ className: "ui-col-wrap" }),
     },
     { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} label={POOL_STATUS_LABEL[v]} optionSet="POOL_STATUS" /> },
-    { title: "收入", key: "income", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.income} /> },
-    { title: "支出", key: "expense", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.expense} /> },
-    { title: "押金", key: "deposit_held", align: "right", render: (_v, row) => <MoneyText value={balances[row.id]?.deposit_held} /> },
+    { title: "收入", key: "income", align: "right", render: (_v, row) => accountAmount(balances[row.id]?.income) },
+    { title: "支出", key: "expense", align: "right", render: (_v, row) => accountAmount(balances[row.id]?.expense) },
+    { title: "押金", key: "deposit_held", align: "right", render: (_v, row) => accountAmount(balances[row.id]?.deposit_held) },
     { title: "可用余额", key: "available", align: "right", render: (_v, row) => <>
-      <MoneyText value={balances[row.id]?.available} strong />
+      {accountAmount(balances[row.id]?.available, true)}
       {balances[row.id]?.adjustment && !/^-?0+(?:\.0+)?$/.test(balances[row.id].adjustment!) &&
-        <div className="muted">含累计校准 <MoneyText value={balances[row.id].adjustment} /></div>}
+        <div className="muted">含累计校准 <MoneyText value={balances[row.id].adjustment} yuan={mobile} /></div>}
     </> },
   ];
-  const mobile = useH5Viewport();
   const stats = (
       <StatRow className="finance-capital" illustrations={[["wallet", "blue"], ["coins", "teal"], ["shield", "orange"], ["box", "purple"], ["clock", "green"]]}
         items={[
@@ -92,36 +100,44 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
         ]}
       />
   );
+  const table = <DataTable<Pool> loadFailed={Boolean(fundsError)}
+    className="finance-overview-records"
+    h5Summary={["pool_code", "status", "available", "deposit_held", "income", "expense"]}
+    columns={arrangeFundPoolColumns(poolColumns)}
+    rows={fundsReady ? pools : []}
+    pagination={false}
+    emptyText={fundsError ? "资金数据不可用，请点击重新加载" : "尚未配置资金账户"}
+    loading={fundsLoading}
+  />;
   return <>
     {!mobile && <div className="finance-capital-panel">{stats}</div>}
     {!mobile && fundsReady && overview && !fundsError && <div className="desktop-visuals">
       <FundsComposition overview={overview} />
       <MetricBars title="各账户可用余额" items={(overview.items ?? []).map(item => ({ label: item.pool_name, value: item.available }))} />
     </div>}
-    <ListPanelCard title="总览" showH5Title
+    <ListPanelCard title="总览" className="funds-overview" showH5Title
       createAction={
-        <PermissionButton permission="finance.transfer" type="primary" disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
+        <PermissionButton permission="finance.transfer" type="primary" icon={mobile ? <SwapOutlined aria-hidden /> : undefined} disabled={!fundsReady || fundsLoading || Boolean(fundsError)} onClick={openTransfer}>
           划转
         </PermissionButton>
       }
     >
-      <Flex vertical gap="small">
-        {mobile && stats}
-        {overview && <>
-          {mobile && <FundsComposition overview={overview} mobile />}
-          <PeriodSummary overview={overview} mobile={mobile} />
-        </>}
-        <p className="muted">各账户收入、支出累计至今天，含内部划转。</p>
-      </Flex>
-      <DataTable<Pool> loadFailed={Boolean(fundsError)}
-        className="finance-overview-records"
-        h5Summary={["pool_code", "status", "available", "deposit_held", "income", "expense"]}
-        columns={arrangeFundPoolColumns(poolColumns)}
-        rows={fundsReady ? pools : []}
-        pagination={false}
-        emptyText={fundsError ? "资金数据不可用，请点击重新加载" : "尚未配置资金账户"}
-        loading={fundsLoading}
-      />
+      {mobile ? <>
+        {fundsReady && !fundsError && overview ? <>
+          <FundsComposition overview={overview} mobile />
+          <PeriodSummary overview={overview} mobile />
+        </> : <H5FundsCapital failed={Boolean(fundsError)} />}
+        <H5FinanceList className="h5-overview-list" title="资金账户" count={fundsReady ? pools.length : null} unit="个"
+          extra={<HelpHint label="资金账户">各账户收入、支出累计至今天，含内部划转。</HelpHint>}>
+          {table}
+        </H5FinanceList>
+      </> : <>
+        <Flex vertical gap="small">
+          {overview && <PeriodSummary overview={overview} />}
+          <p className="muted">各账户收入、支出累计至今天，含内部划转。</p>
+        </Flex>
+        {table}
+      </>}
     </ListPanelCard>
   </>;
 }

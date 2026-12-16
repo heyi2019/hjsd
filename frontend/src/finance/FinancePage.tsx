@@ -38,11 +38,10 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
   }, [initialFundsTab]);
   const ctrl = useFinancePageController(active, periodState, active && activeTab === "cashflows", initialCashflowKeyword);
   const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
-  const reportLayout = cashflowTab || activeTab === "payroll" || activeTab === "deposits";
   const waitingForPeriod = active && !periodState.ready && !periodState.error && cashflowTab;
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
-    <section className={mobile ? `ui-stack h5-finance${reportLayout ? " h5-report-layout" : ""}` : "ui-stack desktop-center finance-desktop"}>
+    <section className={mobile ? "ui-stack h5-finance h5-report-layout" : "ui-stack desktop-center finance-desktop"}>
       <ErrorBanner error={ctrl.fundsError} onRetry={() => void ctrl.reloadFunds()} retrying={ctrl.fundsLoading} />
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       <Tabs

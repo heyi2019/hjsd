@@ -1,6 +1,6 @@
 :root[data-h5-period] .topbar .h5-finance-title { padding-inline-start: var(--space-px14); }
 
-:root[data-h5-period] .page-content .h5-finance :is(.finance-cashflow, .studio-expense-shell, .payroll-panel, .deposit-panel).ui-list-card--h5 {
+:root[data-h5-period] .page-content .h5-finance :is(.finance-cashflow, .studio-expense-shell, .payroll-panel, .deposit-panel, .reconciliation-panel, .account-check-panel, .funds-overview).ui-list-card--h5 {
   & > .ant-card-body > .ui-stat-row .ui-stat__value {
     font-size: clamp(var(--fs-footnote), var(--finance-total-size, 14.5cqi), var(--fs-title-2));
     line-height: 1.2;
@@ -33,7 +33,7 @@
       & .ui-stat__value { font-size: clamp(var(--fs-footnote), 6cqi, var(--fs-headline)); }
     }
   }
-  & > .ant-card-body > .h5-finance-list { padding-block: 0 var(--space-2); }
+  & > .ant-card-body > :is(.h5-finance-list, .h5-account-check) { padding-block: 0 var(--space-2); }
 }
 
 .h5-finance-heading {
@@ -77,7 +77,7 @@
   & .h5-record > .h5-record__summary:first-child { padding: 0; }
 }
 
-.h5-finance :is(.h5-payroll-list, .h5-deposit-list) {
+.h5-finance :is(.h5-payroll-list, .h5-deposit-list, .h5-reconciliation-list) {
   /* 两列等宽，较长的金额和标签一起换到整行。 */
   & .h5-record > .h5-record__summary:first-child, & .payroll-breakdown {
     display: flex;
@@ -92,16 +92,54 @@
   & .h5-record > .h5-record__summary:first-child {
     align-items: center;
     row-gap: var(--space-half);
-    & > :is([data-field-key="user_name"], [data-field-key="ledger_type"], [data-field-key="status"]) { flex-basis: calc(50% - var(--space-1)); }
-    & > :is([data-field-key="user_name"], [data-field-key="ledger_type"]) dd { font: 600 var(--fs-callout)/1.45 var(--font-sans); }
+    & > :is([data-field-key="user_name"], [data-field-key="ledger_type"], [data-field-key="pool"], [data-field-key="status"]) { flex-basis: calc(50% - var(--space-1)); }
+    & > :is([data-field-key="user_name"], [data-field-key="ledger_type"], [data-field-key="pool"]) dd { font: 600 var(--fs-callout)/1.45 var(--font-sans); }
     & > [data-field-key="status"] {
       justify-content: flex-end;
       /* 统一状态宽度，额外给常规标签的内边距留出空间。 */
       & .ui-status-tag { margin-inline-end: var(--space-1); width: calc(var(--status-width, 5em) + var(--space-4)); }
     }
-    & > :is([data-field-key="payable"], [data-field-key="paid_amount"], [data-field-key="remaining"]) {
+    & > :is([data-field-key="payable"], [data-field-key="paid_amount"], [data-field-key="remaining"], [data-field-key="difference"]) {
       & dt { font: var(--font-caption); }
       & .ui-money { font-size: var(--fs-subheadline); }
     }
+  }
+}
+
+/* 押金与对账采用同一行布局，动作表与操作按钮只在展开后出现。 */
+.h5-finance :is(.h5-deposit-list, .h5-reconciliation-list) {
+  --status-width: 4em;
+  & .h5-finance-heading {
+    flex-wrap: wrap;
+    padding-block: var(--space-2);
+    & > .ant-btn { margin-inline-start: auto; padding-inline: var(--space-3); }
+  }
+  & .h5-record > .h5-record__summary:first-child {
+    & > :is([data-field-key="ledger_type"], [data-field-key="pool"]) { flex: 1 1 50%; min-width: 0; }
+    & > [data-field-key="status"] { flex: 0 0 auto; min-width: 0; margin-inline-start: auto; align-self: flex-start; }
+  }
+  & .h5-record > .h5-detail-panel.h5-record__fields {
+    grid-column: 1 / -1;
+    gap: var(--space-1) var(--space-2);
+    margin: var(--space-half) 0;
+    & > div:not(.h5-record__actions) { flex-wrap: wrap; }
+    & > div > dd { flex: 0 1 auto; }
+  }
+  & .h5-record .h5-detail-panel > [data-field-key="operation_operators"] {
+    display: block;
+    grid-column: 1 / -1;
+    order: 1;
+    & > dt { margin-block: var(--space-1); color: var(--color-text-primary); font-weight: 600 !important; }
+  }
+  & :is(.h5-deposit-history, .h5-reconciliation-history) {
+    --h5-detail-table-min-width: 100%;
+    & .ant-table-content > table { table-layout: auto !important; }
+    /* 覆盖嵌套表格的默认左右留白，常规金额与操作人可在 320px 同屏查看。 */
+    & .ant-table-thead > tr > th.ant-table-cell,
+    & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+      padding: var(--space-1-half) var(--space-2) !important;
+    }
+    & small { display: block; font: var(--font-caption-2); color: var(--color-text-secondary); white-space: nowrap; }
+    & .ui-money { font-weight: 600; white-space: nowrap; }
   }
 }

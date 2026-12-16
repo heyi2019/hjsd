@@ -1,189 +1,187 @@
-.h5-customer-detail > .ant-descriptions {
-  margin-top: var(--space-2);
-}
-
-.h5-customer-detail > .ant-descriptions .ant-descriptions-view {
-  overflow: hidden;
-}
-
-.h5-customer-detail .ant-descriptions .ant-descriptions-view .ant-descriptions-item-label {
-  color: var(--color-text-secondary);
-  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
-}
-.h5-customer-detail .ant-descriptions .ant-descriptions-item-content {
-  color: var(--color-text-primary);
-  overflow-wrap: anywhere;
-}
-
-/* 需求详情是单列，给“创建操作人”留足宽度，长自定义标签仍可折行。 */
-.h5-customer-detail > .ant-descriptions:not(.h5-customer-detail__basic) {
-  & .ant-descriptions-item-label {
-    width: 7em;
-    overflow-wrap: anywhere;
-  }
-  & :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
-    padding: var(--space-2) !important;
-  }
-}
-
-.h5-customer-detail > .h5-customer-detail__basic + .ant-btn {
-  width: 100%;
-  margin-top: var(--space-2);
-  border-color: var(--h5-line);
-  color: var(--color-primary-text);
-  background: var(--h5-accent-soft);
-  box-shadow: none;
-  &:active { background: var(--color-antd-bg-container); }
-}
-
-.h5-customer-detail .h5-drilldown-page__header :is(.h5-customer-detail__profile-actions, .ant-space) {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--space-1) !important;
-  min-width: 0;
-}
-
-.h5-customer-detail .h5-drilldown-page__header .ant-btn {
-  min-height: var(--ui-control-height);
-  min-width: 40px;
-  padding-inline: var(--space-1);
-  border-color: transparent;
-  border-radius: var(--radius-sm);
-  background: var(--color-antd-bg-container);
-  box-shadow: none;
-  font-size: var(--fs-14);
-  &:active { background: var(--h5-accent-soft); }
-}
-
-.h5-customer-detail .h5-drilldown-page__header > .ant-space > .ant-space-item:only-child .ant-btn:not(:disabled),
-.h5-customer-detail__profile-actions .h5-customer-detail__edit { color: var(--color-primary-text); }
-.h5-counterparty-detail__actions .ant-space-item:first-child .ant-btn:not(:disabled) { color: var(--color-primary-text); }
-.h5-customer-detail__profile-actions .ant-btn-dangerous { color: var(--color-error); }
-
-.h5-customers .h5-customer-detail__overview > .ui-stat {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-1);
-  border-radius: var(--radius-sm);
-  background: var(--color-antd-bg-container);
-  border: var(--border-w) solid var(--h5-line);
-  padding: var(--space-2);
-  min-width: 0;
-}
-
-.h5-customers .h5-customer-detail__overview .ui-stat__label { font: var(--font-caption-2); }
-.h5-customers .h5-customer-detail__overview .ui-stat__value {
-  font-size: var(--fs-14);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.h5-customers .h5-customer-detail__overview .ui-money { font: inherit; white-space: normal; }
-
-.h5-customer-detail__basic .ant-descriptions-view table {
-  table-layout: auto;
-}
-
-.h5-customer-detail__basic .ant-descriptions-item-label,
-.h5-customer-detail__basic .ant-descriptions-item-content {
-  padding: var(--space-2) var(--space-1) !important;
-}
-
-.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child {
-  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr) auto;
-  gap: var(--space-1) var(--space-2);
-}
-
-.h5-customers .h5-customer-detail__orders .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child {
-  padding-inline-end: 32px;
-}
-
-.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > div {
-  grid-column: auto;
-  grid-row: auto;
-}
-
-.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="status"] {
-  grid-area: 1 / 3 / 3 / 4;
-  align-self: center;
-  justify-content: flex-end;
-}
-
-.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="order_no"] {
-  grid-area: 1 / 1;
-  color: var(--color-primary-text);
-}
-.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="roles"] { grid-area: 1 / 2; }
-.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="profit"] { grid-area: 2 / 1; }
-.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__fields:first-child > [data-field-key="trade_date"] { grid-area: 2 / 2; }
-
-.h5-customers .h5-customer-detail__orders .h5-record__toggle {
-  inset: 0 0 auto auto;
-  min-height: 36px;
-}
-
-/* 合约和状态一行，剩余和逾期一行，箭头不占用金额列。 */
-.h5-customers .h5-customer-detail .h5-record:has([data-field-key="inst_no"]) {
-  & > .h5-record__fields:first-child {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-    gap: var(--space-1) var(--space-2);
-    padding-inline-end: 36px;
-    align-items: center;
-    & > div {
-      grid-column: auto;
-      font-variant-numeric: tabular-nums;
+/* 客户与合作方是两列资料，需求保留单列。表格表面和分组标题由 H5DetailGroup 统一。 */
+:root[data-h5-period] .h5-customer-detail {
+  --detail-inset: clamp(var(--space-3), 4vw, var(--space-4));
+  & > .ant-descriptions { margin-block-start: var(--space-2); }
+  & > .ant-descriptions .ant-descriptions-view {
+    overflow: hidden;
+    & table { table-layout: fixed; }
+    & .ant-descriptions-row { border-block-end: 0 !important; }
+    & .ant-descriptions-row > :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
+      padding-inline: var(--detail-inset) !important;
+      border: 0;
+      text-align: start;
+      background: transparent;
+      overflow-wrap: anywhere;
     }
+    & .ant-descriptions-item-label {
+      font: var(--font-caption);
+      color: var(--color-text-tertiary);
+    }
+    & .ant-descriptions-item-content {
+      color: var(--color-text-primary);
+      font: 400 var(--fs-14)/1.5 var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      & .ant-typography { font: inherit; }
+    }
+    & .ant-descriptions-row:has(.ui-copyable-value) {
+      background: var(--h5-accent-soft);
+      & .ant-descriptions-item-content { font: 600 var(--fs-callout)/1.5 var(--font-sans); }
+      & .ui-copyable-value { color: var(--color-primary-text); }
+    }
+  }
+  & > .h5-customer-detail__basic .ant-descriptions-view {
+    & .ant-descriptions-item-label {
+      padding-block: var(--space-2) 0 !important;
+      vertical-align: top;
+    }
+    & .ant-descriptions-row:not(:first-child):has(> .ant-descriptions-item-label) {
+      border-top: var(--h5-detail-divider);
+    }
+    & .ant-descriptions-row:has(+ .ant-descriptions-row .ui-copyable-value) {
+      background: var(--h5-accent-soft);
+    }
+    & .ant-descriptions-item-content {
+      padding-block: var(--space-half) var(--space-2) !important;
+      vertical-align: top;
+    }
+  }
+  & > .ant-descriptions:not(.h5-customer-detail__basic) .ant-descriptions-view {
+    & .ant-descriptions-row > :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
+      padding-block: var(--space-2-half) !important;
+    }
+    & .ant-descriptions-item-label {
+      width: calc(5em + 2 * var(--detail-inset));
+      vertical-align: top;
+    }
+    & .ant-descriptions-row + .ant-descriptions-row { border-top: var(--h5-detail-divider); }
+    & .ant-descriptions-row > .ant-descriptions-item-content { padding-inline-start: var(--space-1) !important; }
+  }
+
+  & .h5-drilldown-page__actions:not(:has(button)) { display: none; }
+  & .h5-drilldown-page__header :is(.h5-customer-detail__profile-actions, .ant-space) {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-2) !important;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  & .h5-drilldown-page__header .ant-btn, & > .h5-customer-detail__basic + .ant-btn {
+    min-height: var(--ui-control-height);
+    min-width: var(--sz-52);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-control);
+    font-size: var(--fs-14);
+    box-shadow: none;
+    &:not(:disabled, .ant-btn-disabled) {
+      color: var(--color-primary-text);
+      background: var(--color-antd-bg-container);
+      border-color: var(--h5-line);
+      &:is(.ant-btn-primary, .h5-customer-detail__edit, .h5-counterparty-detail__actions .ant-space-item:first-child .ant-btn) {
+        color: var(--on-accent);
+        background: var(--accent-grad);
+        border-color: transparent;
+      }
+      &:is([data-confirm-danger], .ant-btn-dangerous) {
+        color: var(--color-error);
+        border-color: color-mix(in srgb, var(--color-error) 25%, transparent);
+        background: color-mix(in srgb, var(--color-error) 6%, var(--color-antd-bg-container));
+      }
+      &:active { opacity: .7; }
+    }
+  }
+  & > .h5-customer-detail__basic + .ant-btn { width: 100%; margin-block-start: var(--space-2); }
+  & > .customer-detail__section-title { margin-block: var(--space-4) var(--space-2); }
+}
+
+/* 同一张卡里展示两列指标，金额与标签相邻，长金额可整组折行。 */
+:root[data-h5-period] .h5-customers .h5-customer-detail .ui-stat-row.h5-customer-detail__overview {
+  gap: 0;
+  border: var(--h5-detail-divider);
+  border-radius: var(--radius-lg);
+  padding: var(--space-1) var(--detail-inset);
+  background: var(--color-antd-bg-container);
+  box-shadow: var(--h5-panel-shadow);
+  & > .ui-stat {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 0 var(--space-1);
+    padding: var(--space-2) 0;
+    border-radius: 0;
+    background: transparent;
+    &:nth-child(even) { padding-inline-start: var(--space-2); }
+    &:nth-child(n+3) { border-top: var(--h5-detail-divider); }
+  }
+  & .ui-stat__label { font: var(--font-caption); color: var(--color-text-secondary); }
+  & .ui-stat__value { font: 600 var(--fs-14)/1.5 var(--font-sans); font-variant-numeric: tabular-nums; }
+}
+.h5-customers .h5-customer-detail .ui-money {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.h5-customers .h5-customer-detail .ui-datatable--records {
+  & .ant-table-tbody > tr > td.ant-table-cell {
+    padding: var(--space-2) var(--space-3) !important;
+  }
+  & .h5-record__summary > div > dd {
+    min-width: 0;
+    max-width: 100%;
+    margin-inline-start: 0;
+    text-align: start;
+  }
+}
+
+.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__summary {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
+  grid-template-areas: "number roles status" "profit date status";
+  gap: var(--space-1) var(--space-2);
+  & > [data-field-key="order_no"] { grid-area: number; color: var(--color-primary-text); }
+  & > [data-field-key="roles"] { grid-area: roles; }
+  & > [data-field-key="profit"] { grid-area: profit; }
+  & > [data-field-key="trade_date"] { grid-area: date; }
+  & > [data-field-key="status"] {
+    grid-area: status;
+    align-self: center;
+    justify-content: flex-end;
+  }
+}
+
+/* 合约与状态一行，剩余和逾期一行，展开由共享表格控制。 */
+.h5-customers .h5-customer-detail .h5-record:has([data-field-key="inst_no"]) {
+  & > .h5-record__summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline-end: calc(var(--ui-control-height) + var(--space-2));
+    gap: var(--space-1) var(--space-2);
+    align-items: center;
+    & > div { grid-column: auto; font-variant-numeric: tabular-nums; }
     & > :is([data-field-key="display_status"], [data-field-key="overdue_periods"]) {
       justify-content: flex-end;
       & dt { display: none; }
     }
+    &:has([data-field-key="overdue_periods"] dd:empty) {
+      & > [data-field-key="overdue_periods"] { display: none; }
+      & > [data-field-key="display_status"] { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+    }
   }
-  & .h5-record__toggle { inset-block-start: 0; }
-}
-
-.h5-customer-detail__basic .ant-descriptions-item-label {
-  font-size: var(--fs-caption-2);
-  word-break: keep-all;
-  overflow-wrap: break-word;
-}
-
-.h5-customer-detail__basic .ant-descriptions-item-content {
-  font-size: var(--fs-14);
-  word-break: break-word;
-}
-
-.h5-customer-detail__basic .customer-detail__number .ui-copyable-value--inline {
-  min-inline-size: max-content;
-  white-space: nowrap;
-  word-break: normal;
+  & > .h5-record__toggle { inset-block-start: var(--space-1-half); }
 }
 
 :root[data-h5-period][data-dark-surface="black"] .h5-customer-detail {
-  & .ant-descriptions .ant-descriptions-view {
+  & .ant-descriptions .ant-descriptions-view, & .ui-stat-row.h5-customer-detail__overview {
     background: var(--tech-panel-light), var(--tech-panel);
     border-color: var(--tech-line);
   }
-  & .ant-descriptions .ant-descriptions-view .ant-descriptions-item-label {
-    background: color-mix(in srgb, var(--tech-blue) 12%, var(--tech-panel));
-  }
-  & .h5-customer-detail__overview > .ui-stat--plain {
-    background: var(--tech-panel-light), var(--tech-panel);
-    border-color: var(--tech-line);
-  }
-  & > .h5-customer-detail__basic + .ant-btn:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled),
-  & .h5-drilldown-page__header > .ant-space > .ant-space-item:only-child .ant-btn:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled),
-  & .h5-customer-detail__profile-actions .h5-customer-detail__edit:not(:disabled, .ant-btn-disabled),
-  & .h5-counterparty-detail__actions .ant-space-item:first-child .ant-btn:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled) {
-    --accent-grad: var(--tech-control-fill);
-    --on-accent: var(--tech-cyan);
-    background: var(--accent-grad);
+  & :is(.h5-drilldown-page__header .ant-btn, .h5-customer-detail__basic + .ant-btn):not([data-confirm-danger], .ant-btn-dangerous, :disabled, .ant-btn-disabled) {
+    background: var(--tech-control-fill);
     border-color: var(--tech-line);
     color: var(--tech-cyan);
     &:is(:focus-visible, :active) {
-      --accent-grad: var(--tech-control-hover);
+      background: var(--tech-control-hover);
       border-color: var(--tech-edge);
     }
   }

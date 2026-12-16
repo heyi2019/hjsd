@@ -1,0 +1,110 @@
+.h5-finance .h5-reconciliation-list {
+  /* 差异留在第二行。窄屏允许日期多占 8px，长金额仍可使用整行。 */
+  & .h5-record > .h5-record__summary:first-child {
+    & > [data-field-key="difference"] { min-width: calc(50% - var(--space-3)); }
+    &:not(:has(> [data-field-key="pool"])) > [data-field-key="status"],
+    &:not(:has(> [data-field-key="status"])) > [data-field-key="pool"] { flex-basis: 100%; }
+  }
+  & .h5-record > .h5-record__summary:first-child > [data-field-key="reconciled_on"] {
+    flex-grow: 0;
+    & dt { font: var(--font-caption); }
+    & dd { white-space: nowrap; }
+  }
+  & .h5-reconciliation-history {
+    font-variant-numeric: tabular-nums;
+    @container (width < 300px) {
+      & .h5-action-time { width: calc(6.1em + var(--space-4)); }
+    }
+  }
+  /* 长余额整项换行，避免小数位被截到下一行。 */
+  & .h5-record > .h5-detail-panel.h5-record__fields:not(:has(.calibration-history)) {
+    display: flex;
+    flex-wrap: wrap;
+    & > div {
+      flex: 1 0 max-content;
+      min-width: calc(50% - var(--space-1));
+      max-width: 100%;
+    }
+    & > :is([data-field-key="operation_operators"], .h5-record__actions) { flex-basis: 100%; }
+  }
+  /* 更正记录占满展开区，金额仍紧跟余额标签。 */
+  & .h5-record__fields:has(.calibration-history) {
+    & > :is([data-field-key="system_balance"], [data-field-key="statement_balance"]) { grid-column: 1 / -1; }
+    & > [data-field-key="statement_balance"] {
+      flex-wrap: wrap;
+      & > dd { display: contents; }
+      & .calibration-history { flex: 0 0 100%; min-width: 0; }
+      & .calibration-history p { margin: var(--space-1) 0 0; }
+    }
+  }
+}
+
+.h5-finance .h5-account-check {
+  & .h5-finance-heading {
+    gap: var(--space-1);
+    border: 0;
+    & > .ant-btn-link:last-child { margin-inline-start: auto; padding-inline: var(--space-1) 0; }
+  }
+  & .h5-check-period {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-1);
+    padding-block-end: var(--space-2);
+    border-bottom: var(--report-line);
+    font: var(--font-caption);
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  & .ant-collapse-item + .ant-collapse-item { border-top: var(--report-line); }
+  & .h5-record-collapse.ant-collapse > .ant-collapse-item > .ant-collapse-header { padding-inline: 0; }
+  & .h5-check-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-half) var(--space-2);
+    align-items: center;
+    overflow-wrap: anywhere;
+    & strong { font: 600 var(--fs-callout)/1.45 var(--font-sans); }
+    & .ui-status-tag { place-self: start end; width: calc(4em + var(--space-4)); margin: 0; }
+  }
+  & .h5-check-amounts {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-half) var(--space-2);
+    & > span {
+      display: flex;
+      max-width: 100%;
+      min-width: calc(4em + var(--space-4));
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0 var(--space-1);
+      color: var(--color-text-secondary);
+      font: var(--font-caption);
+      font-variant-numeric: tabular-nums;
+    }
+    & .ui-money, & b { color: var(--color-text-primary); font-size: var(--fs-subheadline); font-weight: 600; white-space: normal; }
+  }
+  & .ant-collapse-content .ant-collapse-content-box { margin-inline: 0; }
+  & .h5-check-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    font: var(--font-caption);
+    margin: 0;
+    & > div {
+      display: flex;
+      flex: 1 0 max-content;
+      min-width: calc(50% - var(--space-1));
+      max-width: 100%;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 var(--space-1);
+    }
+    & dt { color: var(--color-text-secondary); }
+    & dd { min-width: 0; margin: 0; font-variant-numeric: tabular-nums; }
+    & .ui-money { white-space: normal; }
+  }
+  & .account-check__warning { margin: var(--space-2) 0 0; color: var(--warning-ink); }
+}

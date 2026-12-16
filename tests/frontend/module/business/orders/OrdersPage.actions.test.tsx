@@ -203,7 +203,7 @@ describe("OrdersPage：操作与筛选分支", () => {
       columns={[{ dataIndex: "order_no" }, { dataIndex: "sale_amount" }]} loading={false} error={false} page={1} pageSize={10} total={1}
       onPageChange={() => {}} onOpen={() => {}} />);
     const row = await screen.findByRole("button", { name: /售出金额/ });
-    const group = row.querySelector(".orders-h5-row__group:has(span)");
+    const group = row.querySelector(".h5-card-meta");
     expect(group).toHaveTextContent(`${order3.order_no}售出金额`);
     expect(row).not.toHaveTextContent("还款中");
     expect(row).not.toHaveTextContent("已结清");

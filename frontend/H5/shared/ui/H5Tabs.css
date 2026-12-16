@@ -25,7 +25,9 @@
         border-radius: var(--radius-sm);
       }
     }
-    & .ant-tabs-nav-list { flex: 1 0 auto; }
+    /* 在 Ant Design 注入样式前保持单行，隐藏的溢出菜单不占第二行。 */
+    & .ant-tabs-nav-list { display: flex; flex: 1 0 auto; }
+    & .ant-tabs-nav-operations-hidden { position: absolute; visibility: hidden; }
     & .ant-tabs-nav-more { padding-block: var(--space-2); }
     & .ant-tabs-tab {
       flex: 1 0 auto;

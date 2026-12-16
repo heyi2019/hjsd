@@ -459,7 +459,8 @@ test.describe("UI visual baseline", () => {
       await page.route(/\/api\/reconciliations\/page(?:\?|$)/, route => route.fulfill({ json: {
         total: 1, limit: 10, offset: 0,
         items: [{ id: 1, pool_id: 1, reconciled_on: "2026-12-04", system_balance: "100.00",
-          statement_balance: "80.00", difference: "-20.00", status: "OPEN" }],
+          statement_balance: "80.00", difference: "-20.00", status: "OPEN",
+          operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1], occurred_at: "2026-12-04T09:30:00" }] }],
       } }));
 
       for (const width of [390, 1440]) {
@@ -484,7 +485,8 @@ test.describe("UI visual baseline", () => {
             await expect(panel.locator(".payroll-period")).toHaveText(/\d{4}-\d{2}-\d{2} 至 \d{4}-\d{2}-\d{2}/);
             if (mobile) await expect(panel.locator(".payroll-totals")).toHaveCSS("background-image", /radial-gradient\(/);
           } else {
-            const records = mobile && file === "deposits" ? panel.locator(".h5-record") : panel.getByRole("row");
+            const records = mobile && (file === "deposits" || file === "reconciliation")
+              ? panel.locator(".h5-record") : panel.getByRole("row");
             const row = records.filter({ hasText: {
               cashflow: mobile ? businessFlow.order_no : businessFlow.flow_no,
               studio: "房租", deposits: "CP0006", reconciliation: "2026-12-04",
@@ -492,8 +494,7 @@ test.describe("UI visual baseline", () => {
             await expect(row).toBeVisible();
             if (file === "reconciliation") await expect(row.getByText("未核销", { exact: true })).toBeVisible();
             if (mobile) {
-              const ledger = file === "cashflow" || file === "studio" || file === "deposits";
-              const toggle = row.getByRole("button", { name: ledger ? "展开详情" : "更多字段", exact: true });
+              const toggle = row.getByRole("button", { name: "展开详情", exact: true });
               if (file === "deposits") {
                 await expect(panel.locator(".ui-stat-row .ui-stat__value")).toHaveText(["¥350.00", "¥350.00", "¥0.00", "¥0.00"]);
                 await expect(panel.locator(".h5-finance-heading")).toContainText(/1\s*笔/);
@@ -533,12 +534,17 @@ test.describe("UI visual baseline", () => {
                 }), { message: "工作室收支金额紧跟科目" }).toBe(true);
               }
               await toggle.click();
-              const details = row.locator(ledger ? ".h5-detail-panel" : ".h5-record > .h5-record__fields:not(:first-child)");
+              const details = row.locator(".h5-detail-panel");
               await expect(details).toHaveCSS("background-image", /radial-gradient\(/);
-              if (file === "deposits") {
+              if (file === "deposits" || file === "reconciliation") {
                 const history = details.getByRole("table", { name: "动作明细", exact: true });
                 await expect(history).toBeVisible();
-                await expect(history.getByRole("row").filter({ hasText: "占用" })).toContainText("350.00");
+                if (file === "deposits") {
+                  await expect(history.getByRole("row").filter({ hasText: "占用" })).toContainText("350.00");
+                } else {
+                  await expect(history.getByRole("row").filter({ hasText: "创建" })).toContainText("2026-12-04");
+                  await expect(details.getByRole("button", { name: /核\s*销/ })).toBeEnabled();
+                }
               }
               if (file === "studio" || file === "deposits") {
                 for (const name of file === "studio" ? ["编辑", "删除"] : ["编辑", "释放", "登记损失"]) {
@@ -551,10 +557,11 @@ test.describe("UI visual baseline", () => {
             }
           }
           await page.screenshot({ path: testInfo.outputPath(`tech-black-funds-${file}-${width}.png`), animations: "disabled" });
-          if (mobile && file === "deposits") {
+          if (mobile && (file === "deposits" || file === "reconciliation")) {
             await panel.getByRole("button", { name: "收起详情", exact: true }).click();
             await expect(panel.getByRole("table", { name: "动作明细", exact: true })).toBeHidden();
-            await expect(panel.getByRole("button", { name: "登记损失", exact: true })).toBeHidden();
+            const action = file === "deposits" ? "登记损失" : "转为校准";
+            await expect(panel.getByRole("button", { name: action, exact: true })).toBeHidden();
           }
         }
       }
@@ -1868,7 +1875,7 @@ test.describe("UI visual baseline", () => {
       await expect(drawer).toBeHidden();
     });
 
-    test("客户建档的底部长按钮在手机横竖屏均可直接提交校验", async ({ page }) => {
+    test("客户建档的底部长按钮在手机横竖屏均可直接提交校验", async ({ page, browserName }) => {
       await page.goto("/#/customers");
       await page.getByRole("tabpanel", { name: "客户档案" }).getByRole("button", { name: "新建", exact: true }).tap();
       const modal = page.getByRole("dialog", { name: "新建客户" });
@@ -1887,17 +1894,20 @@ test.describe("UI visual baseline", () => {
         await modal.locator(".ant-modal-body").evaluate((node) => { node.scrollTop = node.scrollHeight; });
         expect((await submit.boundingBox())!.y).toBeCloseTo(before.y, 0);
       }
-      const session = await page.context().newCDPSession(page);
-      const insets = { left: 44, right: 32, bottom: 21 };
-      await session.send("Emulation.setSafeAreaInsetsOverride", { insets });
+      // CDP 仅支持 Chromium。WebKit 的模拟视口无刘海，仍核对操作栏最小留白。
+      const insets = browserName === "chromium" ? { left: 44, right: 32, bottom: 21 } : null;
+      if (insets) {
+        const session = await page.context().newCDPSession(page);
+        await session.send("Emulation.setSafeAreaInsetsOverride", { insets });
+      }
       const close = modal.locator(".ant-modal-close");
       await expect(close).toHaveCSS("width", "44px");
       await expect(close).toHaveCSS("height", "44px");
-      await expect.poll(() => close.evaluate(node => innerWidth - node.getBoundingClientRect().right)).toBeGreaterThanOrEqual(insets.right);
+      await expect.poll(() => close.evaluate(node => innerWidth - node.getBoundingClientRect().right)).toBeGreaterThanOrEqual(insets?.right ?? 0);
       await expect.poll(() => submit.evaluate(node => {
         const rect = node.getBoundingClientRect();
         return { left: Math.round(rect.left), right: Math.round(innerWidth - rect.right), bottom: Math.round(innerHeight - rect.bottom) };
-      }), { message: "横屏提交按钮只避让一次左右和底部安全区" }).toEqual(insets);
+      }), { message: "横屏提交按钮只避让一次左右和底部安全区" }).toEqual(insets ?? { left: 8, right: 8, bottom: 4 });
       await submit.tap();
       await expect(modal.locator(".ant-form-item-has-error").first()).toBeVisible();
       await modal.locator(".ant-modal-close").tap();
@@ -2239,35 +2249,105 @@ test.describe("UI visual baseline", () => {
     });
 
     test("手机对账状态与纵排操作之间保留间距", async ({ page }) => {
+      const pool = { pool_id: 1, pool_name: "运营账户" };
+      const dates = { start: "2026-12-01", end: "2026-12-31", as_of: "2026-12-04" };
+      const amounts = { opening: "120.00", inflow: "0.00", outflow: "0.00",
+        transfer_in: "0.00", transfer_out: "20.00", adjustment: "0.00" };
+      await page.route(/\/api\/finance\/overview(?:\?|$)/, route => route.fulfill({ json: {
+        available: "100.00", deposit_held: "0.00", in_transit_cost: "0.00", total_funds: "100.00",
+        installment_occupied: "0.00", inventory_occupied: "0.00", deposit_overlap: "0.00",
+        open_count: 1, open_difference: "20.00", period: { ...dates, ...amounts, net: "0.00" },
+        items: [{ ...pool, pool_code: "ZJ01", pool_type: "BANK", status: "ACTIVE", is_default: true, note: null,
+          income: "120.00", expense: "20.00", transfer_in: "0.00", transfer_out: "20.00",
+          cash_balance: "100.00", available: "100.00", deposit_held: "0.00" }],
+      } }));
+      // 即使账内差额为零，存在异常划转仍要提示核查。
+      await page.route(/\/api\/reconciliations\/internal-check(?:\?|$)/, route => route.fulfill({ json: {
+        ...dates,
+        items: [{ ...pool, ...amounts, calculated_balance: "100.00", system_balance: "100.00", difference: "0.00",
+          flow_count: 1, matched: false, invalid_transfer_flows: ["ZC00041"] }],
+      } }));
       await page.route(/\/api\/reconciliations\/page(?:\?|$)/, (route) => route.fulfill({ json: {
-        total: 2, limit: 10, offset: 0, items: [
-          { id: 1, pool_id: 1, reconciled_on: "2026-12-04", system_balance: "100.00", statement_balance: "80.00", difference: "-20.00", status: "OPEN" },
+        total: 4, limit: 10, offset: 0, items: [
+          { id: 1, pool_id: 1, reconciled_on: "2026-12-04", system_balance: "100.00", statement_balance: "80.00",
+            difference: "-20.00", status: "OPEN", account_label: "原账户", operator: "小林",
+            operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1], occurred_at: "2026-12-04T09:30:00" }] },
           { id: 2, pool_id: 1, reconciled_on: "2026-12-03", system_balance: "80.00", statement_balance: "90.00", difference: "10.00", status: "RESOLVED" },
+          { id: 3, pool_id: 1, reconciled_on: "2026-12-02", system_balance: "80.00", statement_balance: "80.00",
+            difference: "0.00", status: "RESOLVED", auto_matched: true },
+          { id: 4, pool_id: 1, reconciled_on: "2026-12-01", system_balance: "80.00", statement_balance: "90.00",
+            difference: "10.00", status: "RESOLVED", adjust_balance: true, effective_balance: "85.00", effective_difference: "5.00",
+            corrections: [{ id: 11, statement_balance: "85.00", operator: "小林", created_at: "2026-12-02T12:30:00", reason: "复核后更正" }] },
         ],
       } }));
       await page.goto("/#/funds");
       await page.getByRole("tab", { name: "对账", exact: true }).click();
       const panel = page.getByRole("tabpanel", { name: "对账", exact: true });
-      const open = panel.getByRole("row").filter({ hasText: "2026-12-04" });
-      const closed = panel.getByRole("row").filter({ hasText: "2026-12-03" });
-      const status = open.getByText("未核销", { exact: true });
-      const calibrate = open.getByRole("button", { name: "转为校准" });
-      const resolve = open.getByRole("button", { name: /核\s*销/ });
-      for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      const check = panel.locator(".account-check-panel");
+      const account = check.locator(".h5-record-collapse .ant-collapse-header").filter({ hasText: pool.pool_name });
+      await expect(account).toContainText("需核查");
+      await account.tap();
+      await expect(check.getByText(/ZC00041/)).toBeVisible();
+      await account.tap();
+      await expect(check.getByText(/ZC00041/)).toBeHidden();
+      const list = panel.locator(".h5-reconciliation-list");
+      await expect(list.locator(".h5-finance-heading")).toContainText(/4\s*笔/);
+      const records = list.locator(".h5-record");
+      const open = records.filter({ hasText: "2026-12-04" });
+      const summary = records.locator(".h5-record__summary");
+      await expect(summary.locator('[data-field-key="status"] dd')).toHaveText(["未核销", "已核销", "已对平", "已校准"]);
+      await expect(summary.locator('[data-field-key="difference"] dd')).toHaveText(["¥-20.00", "¥10.00", "¥0.00", "¥5.00"]);
+      await expect(open.locator('[data-field-key="pool"] dd')).toContainText(/运营账户.*原账户/);
+      const actions = list.getByRole("button", { name: /^(转为校准|核\s*销|更正余额)$/ });
+      for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
-        await expect(calibrate).toBeVisible();
-        await expect.poll(async () => {
-          const [tag, first, second] = await Promise.all([status.boundingBox(), calibrate.boundingBox(), resolve.boundingBox()]);
-          return tag && first && second ? Math.min(first.y - tag.y - tag.height, second.y - first.y - first.height) : 0;
-        }).toBeGreaterThanOrEqual(3.5);
-        await expect(closed.getByText("已核销", { exact: true })).toBeVisible();
-        await expect(closed.getByRole("button", { name: "转为校准" })).toHaveCount(0);
-        const toggle = open.getByRole("button", { name: "更多字段" });
+        await expect(actions).toHaveCount(0);
+        await expect.poll(() => records.evaluateAll(rows => {
+          const tags = rows.map(row => row.querySelector(".ui-status-tag")!.getBoundingClientRect());
+          return tags.length === 4 && rows.every((row, i) => {
+            const arrow = row.querySelector(".h5-record__toggle")!.getBoundingClientRect();
+            const amount = row.querySelector('[data-field-key="difference"]')!;
+            const text = document.createRange();
+            text.selectNodeContents(amount.querySelector("dt")!);
+            const label = text.getBoundingClientRect();
+            text.selectNodeContents(amount.querySelector("dd")!);
+            const value = text.getBoundingClientRect();
+            return Math.abs(tags[i].right - tags[0].right) <= 1 && Math.abs(arrow.left - tags[i].right - 8) <= 1
+              && label.top >= tags[i].bottom - 1
+              && value.top < label.bottom && label.top < value.bottom && Math.abs(value.left - label.right - 4) <= 1;
+          });
+        }), { message: "对账状态对齐并避开展开按钮，差异金额紧跟标签" }).toBe(true);
+        const toggle = open.getByRole("button", { name: "展开详情" });
         await expect(toggle).toHaveAttribute("aria-expanded", "false");
         await toggle.tap();
-        await expect(open.getByText("账面余额", { exact: true })).toBeVisible();
-        await open.getByRole("button", { name: "收起字段" }).tap();
+        const details = open.locator(".h5-detail-panel");
+        await expect(details.locator('[data-field-key="system_balance"]')).toContainText("100.00");
+        await expect(details.locator('[data-field-key="statement_balance"]')).toContainText("80.00");
+        await expect(details.locator('[data-field-key="operator"]')).toContainText("小林");
+        await expect(details.getByRole("table", { name: "动作明细" })).toContainText("创建");
+        await expect(actions).toHaveCount(2);
+        for (const name of ["转为校准", /^核\s*销$/]) {
+          const action = details.getByRole("button", { name });
+          await expect(action).toBeEnabled();
+          await action.tap({ trial: true });
+        }
+        await open.getByRole("button", { name: "收起详情" }).tap();
+        await expect(actions).toHaveCount(0);
       }
+      for (const status of ["已核销", "已对平"]) {
+        const closed = records.filter({ hasText: status });
+        await closed.getByRole("button", { name: "展开详情" }).tap();
+        await expect(closed.getByText("账面余额", { exact: true })).toBeVisible();
+        await expect(actions).toHaveCount(0);
+        await closed.getByRole("button", { name: "收起详情" }).tap();
+      }
+      const calibrated = records.filter({ hasText: "已校准" });
+      await calibrated.getByRole("button", { name: "展开详情" }).tap();
+      await expect(actions).toHaveCount(1);
+      await expect(calibrated.getByRole("button", { name: "更正余额" })).toBeEnabled();
+      await expect(calibrated.locator('[data-field-key="statement_balance"] .ui-money').first()).toContainText("85.00");
+      await calibrated.getByText(/更正记录/).tap();
+      await expect(calibrated.getByText(/复核后更正/)).toBeVisible();
     });
 
     test("手机资金和经营记录的金额与日期紧跟标签", async ({ page }) => {
@@ -2448,32 +2528,33 @@ test.describe("UI visual baseline", () => {
         const panel = page.getByRole("tabpanel", { name: tab, exact: true });
         const studio = tab === "工作室运营";
         const deposits = tab === "押金";
-        const head = panel.locator(studio ? ".ui-h5-list-query" : deposits ? ".h5-finance-heading" : ".ant-card-head").filter({
+        const financeList = deposits || tab === "对账";
+        const head = panel.locator(studio ? ".ui-h5-list-query" : financeList ? ".h5-finance-heading" : ".ant-card-head").filter({
           has: page.getByRole("button", { name: action, exact: true }),
         });
         await expect(head).toBeVisible();
-        if (deposits) {
+        if (financeList) {
           await expect(head.getByRole("heading", { name: title, exact: true })).toBeVisible();
-          await expectStatsAbove(panel, ".h5-finance-heading");
+          if (deposits) await expectStatsAbove(panel, ".h5-finance-heading");
         } else if (!studio) {
           await expect(head.locator(".ant-card-head-title")).toHaveText(title);
           await expect(head).toHaveCSS("border-bottom-style", "solid");
           await expect(head).toHaveCSS("border-bottom-width", "1px");
         }
         await expect(panel.getByRole("button", { name: action, exact: true })).toHaveCount(1);
-        const button = (studio || deposits ? head : head.locator(".ant-card-extra")).getByRole("button", { name: action, exact: true });
+        const button = (studio || financeList ? head : head.locator(".ant-card-extra")).getByRole("button", { name: action, exact: true });
         await expect(button).toBeEnabled();
         for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
           await page.setViewportSize(viewport);
           // 对账记录在自动核对卡片下方，横屏押金明细在统计卡下方。
           if (tab === "对账" || (deposits && viewport.height === 390)) await head.scrollIntoViewIfNeeded();
-          if (deposits) {
+          if (financeList) {
             const heading = head.getByRole("heading", { name: title, exact: true });
             await expect.poll(async () => {
               const [label, create] = await Promise.all([heading.boundingBox(), button.boundingBox()]);
               return label && create && label.x + label.width <= create.x
                 && label.y < create.y + create.height && create.y < label.y + label.height;
-            }, { message: `${viewport.width}px 押金明细与新增占用同排且不重叠` }).toBe(true);
+            }, { message: `${viewport.width}px ${title}与${action}同排且不重叠` }).toBe(true);
           }
           if (studio) {
             const filter = head.getByRole("button", { name: /^筛选/ });
@@ -2557,7 +2638,7 @@ test.describe("UI visual baseline", () => {
       await expect(operationDetails.getByRole("columnheader")).toHaveText(["动作", "操作人", "动作时间"]);
       await expect(operationDetails.getByRole("cell", { name: "建单", exact: true })).toBeVisible();
       await expect(operationDetails.getByRole("combobox", { name: "编辑建单操作人" })).toBeVisible();
-      for (const viewport of [{ width: 320, height: 680 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      for (const viewport of [{ width: 320, height: 680 }, { width: 375, height: 812 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await expect.poll(async () => {
           const [badge, button] = await Promise.all([overdue.boundingBox(), extension.boundingBox()]);
@@ -2581,6 +2662,26 @@ test.describe("UI visual baseline", () => {
         })).toBe(true);
         const copyNumber = drawer.getByRole("button", { name: "复制合约编号", exact: true });
         await expect(copyNumber).toHaveCSS("width", "24px");
+        await expect.poll(() => copyNumber.evaluate(button =>
+          button.previousElementSibling!.getBoundingClientRect().height,
+        ), { message: "合约号完整显示在一行" }).toBeLessThanOrEqual(24);
+        for (const date of [summary.locator('[data-field-key="next_due_on"]'), detail.locator('.h5-contract-schedule [data-field-key="due_on"]')]) {
+          await expect.poll(() => date.evaluate(field => {
+            const label = field.querySelector("dt")!.getBoundingClientRect();
+            const value = field.querySelector("dd")!.getBoundingClientRect();
+            const next = field.nextElementSibling!.getBoundingClientRect();
+            return label.height <= 24 && value.height <= 24 && label.bottom > value.top && value.bottom > label.top
+              && value.left >= label.right && value.left - label.right <= 6 && value.right < next.left;
+          }), { message: "到期日和日期紧跟在同一行，不挤到相邻字段" }).toBe(true);
+        }
+        const received = detail.locator('.h5-contract-schedule [data-field-key="received_amount"]');
+        await expect.poll(async () => {
+          const [badge, label, amount, action] = await Promise.all([
+            overdue.boundingBox(), received.locator("dt").boundingBox(), received.locator("dd").boundingBox(), extension.boundingBox(),
+          ]);
+          return badge && label && amount && action && Math.abs(badge.x - label.x) <= 1
+            && action.x - amount.x - amount.width >= 12;
+        }, { message: "已收金额与状态左侧对齐，并与操作按钮保持距离" }).toBe(true);
         await copyNumber.tap({ trial: browserName !== "chromium" });
         if (browserName === "chromium") await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("HS0001-INS01");
         await expect(drawer.getByRole("heading", { name: "合约详情" })).toBeInViewport();
@@ -2788,9 +2889,9 @@ test.describe("UI visual baseline", () => {
         ["/#/business/inventory", "库存中心", ".inventory-h5-list, .ui-datatable", null, "导出"],
         [null, "订单台账", ".orders-h5-list", null, "导出"],
         [null, "分期与回款", '[aria-label="分期合约列表"]', "标记逾期", "导出分期与回款数据"],
-        ["/#/customers", "客户档案", ".h5-party-list", "新建", "导出客户数据"],
+        ["/#/customers", "客户档案", ".h5-party-panel .h5-card-list", "新建", "导出客户数据"],
         [null, "合作方", null, "新建", null],
-        [null, "客户需求池", ".h5-party-list", "新建", null],
+        [null, "客户需求池", ".h5-party-panel .h5-card-list", "新建", null],
       ] as const) {
         if (entry) await page.goto(entry);
         await page.getByRole("tab", { name: tab, exact: true }).click();
@@ -2914,8 +3015,8 @@ test.describe("UI visual baseline", () => {
       ]) {
         const summary = row(orderNo);
         await expect(summary.locator(".h5-account-card__identity")).toHaveText(identity);
-        await expect(summary.locator(".orders-h5-row__status")).toHaveText(status);
-        const fields = summary.locator(".orders-h5-row__fields");
+        await expect(summary.locator(".h5-card-button__status")).toHaveText(status);
+        const fields = summary.locator(".h5-card-button__fields");
         await expect(fields.getByText(orderNo, { exact: true })).toBeVisible();
         const texts = await fields.innerText();
         expect(texts.startsWith(orderNo)).toBe(true);
@@ -2956,13 +3057,25 @@ test.describe("UI visual baseline", () => {
           const tags = Array.from(node.querySelectorAll(".orders-h5-row__main .ant-tag"), tag => tag.getBoundingClientRect());
           return Math.max(...tags.map(tag => tag.right)) - Math.min(...tags.map(tag => tag.right));
         })).toBeLessThanOrEqual(1);
+        await expect.poll(() => ledger.locator(".orders-h5-row__main").evaluateAll(rows => {
+          const singles = rows.filter(row => row.querySelectorAll(".ui-status-tag").length === 1);
+          return singles.length > 0 && singles.every(row => {
+            const box = row.getBoundingClientRect();
+            const tag = row.querySelector(".ui-status-tag")!.getBoundingClientRect();
+            const arrow = row.querySelector(".h5-card-button__arrow")!.getBoundingClientRect();
+            const fields = row.querySelector(".h5-card-button__fields")!.getBoundingClientRect();
+            const center = (r: DOMRect) => r.top + r.height / 2;
+            return Math.abs(center(tag) - center(box)) <= 1 && Math.abs(center(tag) - center(arrow)) <= 1
+              && fields.right <= tag.left && tag.right <= arrow.left;
+          });
+        }), { message: "订单只有一个状态时，在整行内居中并避开金额" }).toBe(true);
         const summary = row("HS0101");
         await expect.poll(() => summary.evaluate((node) => {
           const identity = node.querySelector(".h5-account-card__identity")!.getBoundingClientRect();
-          const tag = node.querySelector(".orders-h5-row__status .ant-tag")!;
+          const tag = node.querySelector(".h5-card-button__status .ant-tag")!;
           const status = tag.getBoundingClientRect();
-          const fields = node.querySelector(".orders-h5-row__fields")!.getBoundingClientRect();
-          const values = node.querySelectorAll<HTMLElement>(".orders-h5-row__fields > span");
+          const fields = node.querySelector(".h5-card-button__fields")!.getBoundingClientRect();
+          const values = node.querySelectorAll<HTMLElement>(".h5-card-button__fields > span");
           return Math.max(identity.top, status.top) < Math.min(identity.bottom, status.bottom)
             && tag.scrollWidth <= tag.clientWidth + 1 && (innerWidth > 320 || status.height > 24)
             && Math.max(identity.bottom, status.bottom) <= fields.top + 1
@@ -3523,6 +3636,15 @@ test.describe("UI visual baseline", () => {
             await page.getByRole("link", { name: record.code, exact: true }).click();
           }
           await expect(copy).toHaveCSS("width", "24px");
+          if (width === 390) {
+            await expect(page.getByRole("tab", { name: record.tab })).toBeHidden();
+            const actions = page.locator(".h5-customer-detail .h5-drilldown-page__actions button:visible");
+            await expect.poll(() => actions.evaluateAll(buttons => {
+              const boxes = buttons.map(button => button.getBoundingClientRect());
+              return boxes.length >= 2 && boxes.every((box, i) =>
+                box.height >= 36 && box.width >= 52 && (!i || box.left - boxes[i - 1].right >= 8));
+            }), { message: record.label + " 顶部操作有足够的触控间距" }).toBe(true);
+          }
           if (record.label === "客户编号") {
             if (width === 390) {
               for (const phoneWidth of [320, 390]) {
@@ -3831,5 +3953,262 @@ test.describe("UI visual baseline", () => {
     await expect(nav.getByRole("button", { name: "工作台", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("button", { name: "业务", exact: true })).toBeVisible();
     await expect(nav.getByRole("button", { name: "客户", exact: true })).toBeVisible();
+  });
+});
+
+test.describe("资金总览触屏布局", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+
+  test("手机资金总览按业务期显示资金构成和账户金额，划转前核对双方余额", async ({ page }) => {
+    const items = [{
+      pool_id: 1, pool_code: "ZJ01", pool_name: "微信经营户", pool_type: "WECHAT", status: "ACTIVE", is_default: true, note: null,
+      income: "830.00", expense: "320.00", adjustment: "-10.00", transfer_in: "0.00", transfer_out: "45.00",
+      cash_balance: "500.00", available: "500.00", deposit_held: "75.00",
+    }, {
+      pool_id: 2, pool_code: "ZJ02", pool_name: "支付宝备用户", pool_type: "ALIPAY", status: "ACTIVE", is_default: false, note: null,
+      income: "315.00", expense: "215.00", adjustment: "0.00", transfer_in: "45.00", transfer_out: "0.00",
+      cash_balance: "100.00", available: "100.00", deposit_held: "50.00",
+    }];
+    await page.route(/\/api\/finance\/overview(?:\?|$)/, route => route.fulfill({ json: {
+      items, available: "600.00", deposit_held: "125.00", total_funds: "1000.00", installment_occupied: "75.00",
+      in_transit_cost: "250.00", deposit_overlap: "50.00", inventory_occupied: "200.00", open_count: 2, open_difference: "18.50",
+      period: {
+        start: "2026-11-21", end: "2026-12-20", as_of: "2026-12-16", opening: "500.00",
+        inflow: "210.00", outflow: "100.00", net: "110.00", adjustment: "-10.00", transfer_in: "45.00", transfer_out: "45.00",
+      },
+    } }));
+    await page.goto("/#/funds");
+    const panel = page.getByRole("tabpanel", { name: "总览", exact: true });
+    const capital = panel.locator(".h5-funds-capital");
+    const period = panel.getByRole("region", { name: "本期资金变化" });
+    const accounts = panel.locator(".finance-overview-records .h5-record__summary");
+    for (const [width, height] of [[320, 680], [390, 844], [430, 932], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await expect(capital).toContainText(/资金总额\s*¥1,000\.00/);
+      await expect(capital).toContainText("2026-12-16");
+      await expect(capital.locator(".h5-funds-pie__disc")).toBeVisible();
+      for (const [label, amount, share] of [
+        ["可用余额", "600.00", "60.0%"], ["押金占用", "125.00", "12.5%"],
+        ["库存占用", "200.00", "20.0%"], ["分期资金占用", "75.00", "7.5%"],
+      ]) {
+        const legend = capital.locator(".ui-stat").filter({ hasText: label });
+        await expect(legend.locator(".ui-money")).toHaveText("¥" + amount);
+        await expect(legend.locator(".h5-funds-pie__share")).toHaveText(share);
+      }
+      await expect.poll(() => capital.locator(".h5-funds-pie__share").evaluateAll(shares =>
+        shares.length === 4 && shares.every(share => {
+          const box = share.getBoundingClientRect();
+          const cell = share.closest(".ui-stat")!.getBoundingClientRect();
+          return box.height <= parseFloat(getComputedStyle(share).lineHeight) + 1 && box.right <= cell.right + 1;
+        })), { message: width + "px 下占比在本格内完整显示一行" }).toBe(true);
+      await expect(period).toContainText("2026-11-21 至 2026-12-20");
+      await expect(period).toContainText(/转入\s*¥45\.00/);
+      await expect(period).toContainText(/转出\s*¥45\.00/);
+      await expect(period).toContainText(/校准\s*¥[-−]10\.00/);
+      await expect(accounts).toHaveCount(items.length);
+      for (const item of items) {
+        const row = accounts.filter({ hasText: item.pool_name });
+        await expect(row.locator('[data-field-key="status"] dd')).toHaveText("启用");
+        for (const key of ["available", "deposit_held", "income", "expense"] as const) {
+          await expect(row.locator('[data-field-key="' + key + '"] .ui-money').first()).toContainText(item[key]);
+        }
+      }
+      await expect.poll(() => accounts.evaluateAll(rows => rows.length > 0 && rows.every(row => {
+        const box = row.getBoundingClientRect();
+        const badge = row.querySelector('[data-field-key="status"] dd')!.getBoundingClientRect();
+        return badge.height > 0 && Math.abs((box.top + box.bottom - badge.top - badge.bottom) / 2) <= 1
+          && Array.from(row.querySelectorAll(".ui-money")).every(node => {
+            const value = node.getBoundingClientRect();
+            return value.width > 0 && value.left >= box.left - 1 && value.right <= box.right + 1
+              && node.scrollWidth <= node.clientWidth + 1;
+          });
+      })), { message: width + "px 下账户状态整行居中，金额完整显示" }).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await panel.getByRole("button", { name: "划转", exact: true }).tap();
+    const dialog = page.getByRole("dialog", { name: "划转", exact: true });
+    await expect(dialog.getByRole("button", { name: "确认划转" })).toBeVisible();
+    await waitStableGeometry(dialog);
+    const preview = dialog.locator(".h5-transfer-preview");
+    await expect(preview).toHaveCount(0);
+    for (const [index, label] of ["转出资金账户", "转入资金账户"].entries()) {
+      await dialog.locator(".ant-select-selector").filter({ has: page.getByRole("combobox", { name: label }) }).tap();
+      const option = page.getByRole("option", { name: items[index].pool_name, exact: true });
+      await option.tap();
+      await expect(option).toBeHidden();
+    }
+    await expect(preview).toBeVisible();
+    await expect(preview.locator(":scope > div")).toHaveText([
+      /转出\s*微信经营户\s*当前可用\s*¥500\.00/, /转入\s*支付宝备用户\s*当前可用\s*¥100\.00/,
+    ]);
+  });
+});
+
+test.describe("客户列表触屏布局", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+
+  test("手机客户三页状态与箭头分别对齐，利润金额紧跟标签并区分待关联客户和订单", async ({ page }) => {
+    const parties = [
+      { id: 1, display_name: "清川", status: "ACTIVE", cumulative_profit: "0.00" },
+      { id: 2, display_name: "南山星河游戏服务工作室运营负责人", status: "DISABLED", cumulative_profit: "-186.00" },
+    ];
+    const leads = [
+      ...parties.map(p => ({ id: p.id, lead_no: "XQ010" + p.id, customer_id: p.id, customer_display_name: p.display_name,
+        status: "CONVERTED", converted_order_id: p.id + 10, order_profit: p.cumulative_profit })),
+      { id: 3, lead_no: "XQ0103", customer_id: null, customer_display_name: "", status: "OPEN", pending_conversion: true },
+      { id: 4, lead_no: "XQ0104", customer_id: 1, customer_display_name: "清川", status: "OPEN", pending_conversion: true },
+    ];
+    const counts = { total_count: 2, month_count: 2, today_count: 1 };
+    await page.route(/\/api\/customers(?:\?|$)/, route => route.fulfill({ json: {
+      items: parties.map(p => ({ ...p, customer_no: "KH010" + p.id })), total: 2,
+    } }));
+    await page.route(/\/api\/customers\/summary(?:\?|$)/, route => route.fulfill({ json: counts }));
+    await page.route(/\/api\/counterparties\/page(?:\?|$)/, route => route.fulfill({ json: {
+      items: parties.map(p => ({ ...p, counterparty_no: "CP010" + p.id, type: "PEER" })), total: 2, ...counts,
+    } }));
+    await page.route(/\/api\/leads\/page(?:\?|$)/, route => route.fulfill({ json: { items: leads, total: leads.length } }));
+    await page.route(/\/api\/leads\/summary(?:\?|$)/, route => route.fulfill({ json: { total_count: leads.length, open_count: 2 } }));
+    await page.goto("/#/customers");
+    for (const name of ["客户档案", "合作方", "客户需求池"]) {
+      await page.getByRole("tab", { name, exact: true }).tap();
+      const panel = page.getByRole("tabpanel", { name, exact: true });
+      const rows = panel.locator("button.h5-party-row");
+      await expect(rows).toHaveCount(name === "客户需求池" ? leads.length : parties.length);
+      await expect(rows.locator(".h5-party-row__profit .ui-money")).toHaveText(["¥0.00", /¥[-−]186\.00/]);
+      if (name === "客户需求池") {
+        await expect(rows.filter({ hasText: "XQ0103" }).locator(".ui-status-tag")).toHaveText("待关联客户");
+        await expect(rows.filter({ hasText: "XQ0104" }).locator(".ui-status-tag")).toHaveText("待关联订单");
+        await expect(rows.filter({ hasText: "XQ0103" })).not.toContainText("null");
+      }
+      for (const [width, height] of [[320, 680], [390, 844], [844, 390]]) {
+        await page.setViewportSize({ width, height });
+        await expect(panel.getByRole("button", { name: /^筛选/ })).toHaveAttribute("aria-expanded", "false");
+        await expect(panel.locator(".ui-toolbar-period")).toBeHidden();
+        await expect.poll(() => rows.evaluateAll(nodes => {
+          const rect = (row: Element, selector: string) => row.querySelector(selector)!.getBoundingClientRect();
+          const aligned = (selector: string) => nodes.every(row => Math.abs(rect(row, selector).right - rect(nodes[0], selector).right) <= 1);
+          return nodes.length >= 2 && aligned(".ui-status-tag") && aligned(".h5-card-button__arrow") && nodes.every(row => {
+            const arrow = rect(row, ".h5-card-button__arrow");
+            const tag = rect(row, ".ui-status-tag"), box = row.getBoundingClientRect();
+            const center = (r: DOMRect) => r.top + r.height / 2;
+            if (Math.abs(center(tag) - center(box)) > 1 || Math.abs(center(tag) - center(arrow)) > 1) return false;
+            if (row.scrollWidth > row.clientWidth + 1 || arrow.right > innerWidth || tag.right > arrow.left) return false;
+            const money = row.querySelector(".h5-party-row__profit .ui-money");
+            if (!money) return true;
+            const label = document.createRange();
+            label.selectNodeContents(money.closest(".h5-party-row__profit")!);
+            label.setEndBefore(money);
+            const value = money.getBoundingClientRect(), text = label.getBoundingClientRect();
+            return value.width > 0 && value.bottom <= box.bottom && value.top < text.bottom && text.top < value.bottom
+              && value.left >= text.right - 1 && value.left <= text.right + 8 && value.right <= tag.left;
+          });
+        }), { message: name + " " + width + "px 下状态和箭头对齐，利润金额紧跟标签" }).toBe(true);
+      }
+    }
+  });
+
+  test("手机客户详情的分期状态避开展开按钮，展开后保留已收金额", async ({ page }) => {
+    await page.route(/\/api\/customers\/1\/detail$/, route => route.fulfill({ json: {
+      customer: { id: 1, customer_no: "KH0001", display_name: "清川", status: "ACTIVE" },
+      overview: { installment_paid_total: "130.00", installment_remaining_total: "80.00" },
+      business: [],
+      installments: [
+        { id: 1, inst_no: "FQ0001", order_no: "HS0001", display_status: "SETTLED", paid_amount: "100.00", remaining_amount: "0.00", overdue_periods: 0 },
+        { id: 2, inst_no: "FQ0002", order_no: "HS0002", display_status: "OVERDUE", paid_amount: "30.00", remaining_amount: "80.00", overdue_periods: 1 },
+      ],
+    } }));
+    await page.goto("/#/customers/profiles/1");
+    const records = page.getByRole("region", { name: "客户详情" }).locator(".h5-record");
+    await expect(records).toHaveCount(2);
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => records.evaluateAll(rows => rows.every((row, index) => {
+        const box = row.querySelector(".h5-record__summary")!.getBoundingClientRect();
+        const tag = row.querySelector(".ui-status-tag")!.getBoundingClientRect();
+        const toggle = row.querySelector("button[aria-expanded]")!.getBoundingClientRect();
+        return tag.right + 8 <= toggle.left && (index !== 0 || Math.abs(tag.top + tag.height / 2 - box.top - box.height / 2) <= 1);
+      }))).toBe(true);
+    }
+    const overdue = records.filter({ hasText: "FQ0002" });
+    const toggle = overdue.getByRole("button");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.tap();
+    await expect(overdue.getByText("¥30.00", { exact: true })).toBeVisible();
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(overdue).toContainText("逾期 1 期");
+  });
+});
+
+test.describe("业务列表触屏布局", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+
+  async function checkSingleStatus(page: Page, rows: Locator) {
+    for (const [width, height] of [[320, 667], [390, 844], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => rows.evaluateAll(nodes => nodes.length > 0 && nodes.every(row => {
+        const center = (r: DOMRect) => r.top + r.height / 2;
+        const box = row.getBoundingClientRect();
+        const tag = row.querySelector(".ui-status-tag")?.getBoundingClientRect();
+        const arrow = row.querySelector(".h5-card-button__arrow")!.getBoundingClientRect();
+        return tag && tag.height >= 24 && Math.abs(center(tag) - center(box)) <= 1
+          && Math.abs(center(tag) - center(arrow)) <= 1 && tag.right + 8 <= arrow.left
+          && row.scrollWidth <= row.clientWidth + 1 && arrow.right <= innerWidth
+          && Array.from(row.querySelectorAll(".ui-money, a")).every(value => value.getBoundingClientRect().right <= tag.left);
+      })), { message: width + "px 下状态按整条记录居中，金额、链接和箭头互不遮挡" }).toBe(true);
+    }
+  }
+
+  test("手机库存保留历史游戏名称，库龄居中且成本和客户链接各自可读", async ({ page }) => {
+    const items = ["0.00", "112348665.20"].map((cost_amount, index) => ({
+      account: { id: index + 1, game_type: "old_game", game_account: "317179978" + index, status: "WAITING",
+        stock_no: "KU_0000" + (index + 1), inventory_age_days: index * 8, inventory_age_level: index ? "OVERDUE" : "NORMAL", cost_amount },
+      order: { id: index + 1, order_no: "HS000" + (index + 1), order_type: "HS", status: "ACTIVE",
+        account_game_type: "old_game", account_game_type_label: "历史游戏名称", customers: [{ id: 7, role: "SELLER", name: "清川" }] },
+    }));
+    await page.route(/\/api\/stocks\/inventory\/ledger\?/, route => route.fulfill({ json: {
+      items, total: 2, facet_total: 2, type_counts: { RECOVERY: 2 }, game_types: ["old_game"],
+      stats: { account_count: 2, in_transit_cost: "112348665.20", over_7d_count: 1, over_30d_count: 0 },
+    } }));
+    await page.goto("/#/business/inventory");
+    const rows = page.locator(".inventory-h5-row");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText("历史游戏名称");
+    await expect(rows.locator(".ui-status-tag")).toHaveText(["在手 0 天", "在手 8 天"]);
+    await expect(rows.last().locator(".ui-status-tag")).toHaveClass(/ant-tag-red/);
+    await expect(rows.locator(".ui-money")).toHaveText(["¥0.00", "¥112,348,665.20"]);
+    const total = page.locator(".inventory-h5-ledger .ui-stat__value .ui-money");
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => total.evaluate(node => {
+        const amount = document.createRange();
+        amount.selectNodeContents(node);
+        return new Set(Array.from(amount.getClientRects(), rect => Math.round(rect.bottom))).size;
+      }), { message: width + "px 下在途成本保留完整小数" }).toBe(1);
+    }
+    await checkSingleStatus(page, rows);
+    await rows.first().getByRole("link", { name: "清川" }).tap();
+    await expect(page).toHaveURL(/#\/customers\//);
+  });
+
+  test("手机分期单状态与箭头对齐，区分剩余零值、缺失及逾期未收", async ({ page }) => {
+    const items = ["0.00", null, "112348665.20"].map((remaining_receivable, index) => ({
+      id: index + 1, inst_no: "HS000" + (index + 1) + "-INS01", remaining_receivable,
+      display_status: ["SETTLED", "ACTIVE", "OVERDUE"][index], available_actions: [],
+      order: { party_customers: [{ id: 7, name: "王者荣耀安卓微信区客户" }] },
+      next_payment: index === 2 ? { is_overdue: true, due_on: "2026-11-10", remaining_amount: "270.00" } : null,
+    }));
+    await page.route(/\/api\/installments\?/, route => route.fulfill({ json: { items, total: items.length } }));
+    await page.goto("/#/business/collections");
+    const rows = page.locator(".contract-h5-row");
+    await expect(rows).toHaveCount(3);
+    await checkSingleStatus(page, rows);
+    await expect(rows.locator('[data-field-key="remaining"] dd')).toHaveText(["¥0.00", "—", "¥112,348,665.20"]);
+    await expect(rows.locator('[data-field-key="overdue_remaining"] dd')).toHaveText("¥270.00");
+    await rows.last().getByRole("link").tap();
+    await expect(page).toHaveURL(/#\/customers\//);
+    await expect(page.getByRole("dialog", { name: "合约详情" })).toHaveCount(0);
   });
 });

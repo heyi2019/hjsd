@@ -46,21 +46,6 @@
   }
 }
 
-.h5-account-card {
-  width: 100%;
-  border-bottom: var(--border-w) solid var(--h5-line);
-}
-.h5-account-card > .h5-card-button {
-  min-height: var(--sz-48);
-  font: var(--font-body-s);
-}
-.h5-account-card__identity {
-  grid-area: identity;
-  min-width: 0;
-  font-weight: 600;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 .h5-account-card__identity > span {
   color: var(--color-text-secondary);
   font-size: var(--fs-14);
@@ -68,87 +53,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 三个台账共用间距和点击反馈，长账号、客户和金额按内容增高。 */
-.h5-business :is(.h5-account-card, .contract-h5-row) {
-  --ledger-row-gap: var(--space-half);
-  padding-block: var(--space-1);
-}
 /* 打开业务详情时收起台账页签。 */
 .orders-page > .ant-tabs:has(> .ant-tabs-content-holder .ant-tabs-tabpane-active .h5-drilldown-page.h5-order-detail) > .ant-tabs-nav {
   display: none;
-}
-
-/* 合约卡片/抽屉移动样式：类名仅由 H5Contracts 渲染，但 CSS 层补断点隔离，桌面端彻底不生效 */
-@media (max-width: 640px),
-  (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
-  (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
-  .contract-h5-row {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    width: 100%;
-    min-height: var(--sz-48);
-    padding-inline: 0;
-    border: 0;
-    border-bottom: var(--border-w) solid var(--h5-line);
-    background: transparent;
-    color: var(--color-text-primary);
-    text-align: start;
-    font: var(--font-body-s);
-    cursor: pointer;
-  }
-  .contract-h5-row__open {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-  }
-  .contract-h5-summary { position: relative; min-width: 0; flex: 1; pointer-events: none; }
-  .contract-h5-summary a { pointer-events: auto; }
-  .contract-h5-summary dl { align-items: baseline; gap: var(--ledger-row-gap) var(--space-1); }
-  .contract-h5-summary :is([data-field-key="status"], [data-field-key="remaining"]) { grid-column: 2; text-align: end; }
-  .contract-h5-summary [data-field-key="party"] { grid-column: 1; }
-  .contract-h5-summary dt { position: absolute; clip-path: inset(50%); }
-  .contract-h5-summary [data-field-key="remaining"] dt { position: static; clip-path: none; display: inline; margin-inline-end: var(--space-1); }
-  .contract-h5-summary [data-field-key="remaining"] dd { display: inline; }
-  .contract-h5-summary dd { font-size: var(--fs-caption-2); overflow-wrap: anywhere; }
-  .contract-h5-summary :is([data-field-key="party"], [data-field-key="remaining"]) dd { font-size: var(--fs-14); }
-  .contract-h5-summary [data-field-key="inst_no"] dd {
-    color: var(--color-primary);
-    font-size: var(--fs-subheadline);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    & .ant-space:has(.ant-typography-warning) {
-      gap: var(--space-1) var(--space-1-half) !important;
-      & > .ant-space-item:first-child { flex-basis: 100%; }
-      & .ant-typography-warning { font: var(--font-caption-2); font-weight: 600; color: var(--warning-ink); }
-    }
-  }
-  .contract-h5-summary [data-field-key="remaining"] dt {
-    font-size: var(--fs-caption-1);
-    color: var(--color-text-secondary);
-  }
-  .contract-h5-summary [data-field-key="remaining"] .ui-money {
-    font-size: var(--fs-subheadline);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    white-space: normal;
-  }
-  .contract-h5-summary [data-field-key="overdue_remaining"] {
-    grid-column: 1 / -1;
-    text-align: end;
-    color: var(--ledger-red);
-
-    & :is(dt, dd) { display: inline; color: inherit; }
-    & dt { position: static; clip-path: none; margin-inline-end: var(--space-1); }
-    & .ui-money { color: inherit; }
-  }
-  .contract-h5-row > .h5-card-button__arrow { position: relative; }
 }
 
 .h5-business .inventory-type-filter {

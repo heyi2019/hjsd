@@ -15,11 +15,10 @@ import type { Customer, CustomerBusiness, CustomerInstallment } from "../../shar
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { usePartyDetail } from "../shared/usePartyDetail";
 import { PartyDetailDrawer } from "../shared/PartyDetailDrawer";
-import { money } from "../../shared/lib/format";
 import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { useSession } from "../../shared/state/session";
-import { DataTable, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
+import { DataTable, MoneyText, PermissionButton, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { CustomerWechatUids } from "./CustomerWechatUids";
 import "@h5/customers/H5CustomerDetail.css";
@@ -71,7 +70,7 @@ export function CustomerDetailDrawer({
               <h3 className="customer-detail__section-title">基本信息</h3>
               {wechatAction}
             </div>}
-            <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} column={columns} bordered size="small">
+            <Descriptions className={inline ? "h5-customer-detail__basic" : undefined} layout={inline ? "vertical" : "horizontal"} column={columns} bordered size="small">
               <Descriptions.Item label="客户编号" className="customer-detail__number">
                 <CopyableValue inline label="客户编号" value={customer.customer_no} />
               </Descriptions.Item>
@@ -99,10 +98,10 @@ export function CustomerDetailDrawer({
                     { label: "关联订单", amount: detailData.overview.order_count, kind: "count" },
                     { label: "进行中订单", amount: detailData.overview.active_order_count, kind: "count" },
                     { label: "已完成订单", amount: detailData.overview.completed_order_count, kind: "count" },
-                    { label: "累计利润", amount: detailData.overview.cumulative_profit, kind: "money" },
-                    { label: "分期已收", amount: detailData.overview.installment_paid_total, kind: "money" },
-                    { label: "分期应收", amount: detailData.overview.installment_receivable_total, kind: "money" },
-                    { label: "剩余应收", amount: detailData.overview.installment_remaining_total, kind: "money", tone: "warn" },
+                    { label: "累计利润", amount: detailData.overview.cumulative_profit, kind: "money", yuan: inline },
+                    { label: "分期已收", amount: detailData.overview.installment_paid_total, kind: "money", yuan: inline },
+                    { label: "分期应收", amount: detailData.overview.installment_receivable_total, kind: "money", yuan: inline },
+                    { label: "剩余应收", amount: detailData.overview.installment_remaining_total, kind: "money", yuan: inline, tone: "warn" },
                     { label: "逾期期数", amount: detailData.overview.overdue_period_count, kind: "count", tone: detailData.overview.overdue_period_count > 0 ? "warn" : "plain" },
                   ]}
                 />
@@ -123,7 +122,7 @@ export function CustomerDetailDrawer({
                           .join("、") || "-",
                     },
                     { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
-                    ...(inline ? [{ title: "利润", dataIndex: "profit", render: (value: string | null | undefined) => value == null ? "—" : money(value) }] : []),
+                    ...(inline ? [{ title: "利润", dataIndex: "profit", render: (value: string | null | undefined) => <MoneyText value={value} yuan emptyText="—" /> }] : []),
                     { title: "日期", dataIndex: "trade_date" },
                   ]}
                   rows={detailData.business}
@@ -137,9 +136,9 @@ export function CustomerDetailDrawer({
                     { title: "合约", dataIndex: "inst_no" },
                     { title: "订单", dataIndex: "order_no" },
                     { title: "状态", dataIndex: "display_status", render: (status: string) => <StatusTag status={status} optionSet="INSTALLMENT_STATUS" /> },
-                    { title: "已收", align: "right", render: (_value, row) => `¥${money(row.paid_amount)}` },
-                    { title: "剩余", dataIndex: "remaining_amount", align: "right", render: (_value, row) => `¥${money(row.remaining_amount)}` },
-                    { title: "逾期", dataIndex: "overdue_periods", render: (_value, row) => row.overdue_periods > 0 ? `逾期 ${row.overdue_periods} 期` : "-" },
+                    { title: "已收", align: "right", render: (_value, row) => <MoneyText value={row.paid_amount} yuan emptyText="—" /> },
+                    { title: "剩余", dataIndex: "remaining_amount", align: "right", render: (_value, row) => <MoneyText value={row.remaining_amount} yuan emptyText="—" /> },
+                    { title: "逾期", dataIndex: "overdue_periods", render: (_value, row) => row.overdue_periods > 0 ? `逾期 ${row.overdue_periods} 期` : !inline && "-" },
                   ]}
                   rows={detailData.installments}
                   pagination={false}

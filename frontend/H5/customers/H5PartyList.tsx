@@ -1,30 +1,32 @@
-import { H5CardButton, H5CardList, type H5CardListProps } from "@h5/shared/ui/H5CardList";
+import { H5CardAmount, H5CardButton, H5CardList, type H5CardListProps } from "@h5/shared/ui/H5CardList";
 import type { ReactNode } from "react";
-import { MoneyText, StatusTag } from "@/shared/ui";
 import "./H5PartyList.css";
 
 type Props<T> = H5CardListProps<T> & {
   name: (row: T) => ReactNode;
   number: (row: T) => ReactNode;
-  statusSet: string;
-  showStatus?: boolean;
+  status?: (row: T) => ReactNode;
   profit: (row: T) => string | null | undefined;
   profitLabel: string;
   emptyText: ReactNode;
   onOpen: (row: T) => void;
 };
 
-export function H5PartyList<T extends { id: number; status: string }>({
-  name, number, statusSet, showStatus = true, profit, profitLabel, onOpen, ...list
+export function H5PartyList<T extends { id: number }>({
+  name, number, status, profit, profitLabel, onOpen, ...list
 }: Props<T>) {
-  return <H5CardList {...list} className="h5-party-list">
-    {row => {
-      const amount = profit(row);
-      return <H5CardButton key={row.id} className="h5-party-row" loading={list.loading} onOpen={() => onOpen(row)}>
-        <strong>{name(row)}</strong>{showStatus && <StatusTag status={row.status} optionSet={statusSet} />}
-        <span className="h5-party-row__number">{number(row)}</span>
-        <span className="h5-party-row__profit">{profitLabel} <MoneyText value={amount} emptyText="—" /></span>
-      </H5CardButton>;
-    }}
-  </H5CardList>;
+  return <section className="h5-party-panel">
+    <H5CardList {...list}>
+      {row => {
+        const code = number(row);
+        return <H5CardButton key={row.id} className="h5-party-row" loading={list.loading} onOpen={() => onOpen(row)}
+          heading={<strong>{name(row)}</strong>} status={status?.(row)}>
+          <span className="h5-card-meta">
+            {code && <span className="h5-card-number">{code}</span>}
+            <H5CardAmount className="h5-party-row__profit" label={profitLabel} value={profit(row)} />
+          </span>
+        </H5CardButton>;
+      }}
+    </H5CardList>
+  </section>;
 }

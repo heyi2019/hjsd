@@ -19,6 +19,17 @@ function checkEvidenceSize(payload: object, ...profiles: unknown[]) {
   }
 }
 
+export interface OrderLedgerSummary {
+  total_count: number;
+  in_progress_count: number;
+  completed_count: number;
+  cancelled_count: number;
+  type_total: number;
+  status_counts: Record<string, number>;
+  type_counts: Record<string, number>;
+  game_types: string[];
+}
+
 export interface OrderListParams {
   order_type?: string;
   status?: string;
@@ -80,18 +91,9 @@ export const ordersApi = {
     keyword?: string;
     inventory_operator_ids?: number[];
     sale_operator_ids?: number[];
-  }) => api.get<{
-    total_count: number;
-    in_progress_count: number;
-    completed_count: number;
-    cancelled_count: number;
-    type_total: number;
-    status_counts: Record<string, number>;
-    type_counts: Record<string, number>;
-    game_types: string[];
-  }>("/orders/ledger-summary", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
-  listPage: (params?: OrderListParams) =>
-    api.get<PageResponse<Order>>("/orders", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
+  }) => api.get<OrderLedgerSummary>("/orders/ledger-summary", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
+  listPage: (params?: OrderListParams & { include_summary?: boolean }) =>
+    api.get<PageResponse<Order> & { summary?: OrderLedgerSummary }>("/orders", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
   ledgerRow: (orderId: number) =>
     api.get<Order>(`/orders/${orderId}/ledger-row`).then((r) => r.data),
   /** 导出按当前筛选取全部匹配订单，不受页面大小影响。 */

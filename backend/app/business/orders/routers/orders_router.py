@@ -19,7 +19,7 @@ from app.settings.auth.session import (
 )
 from app.business.orders.creation.create_schema import OrderCancelIn, OrderCreate
 from app.business.orders.querying.query_params import order_ledger_filters, order_list_filters
-from app.business.orders.router_outputs.output_schema import OrderLedgerSummaryOut, OrderListOut, OrderOut
+from app.business.orders.router_outputs.output_schema import OrderLedgerPageOut, OrderLedgerSummaryOut, OrderListOut, OrderOut
 from app.business.orders.router_outputs.detail_schema import OrderDetailOut
 from app.shared.orders.order_access import get_order as orders_get_order
 from app.business.shared.cancellation.cancellation_model import cancel_order as orders_cancel_order
@@ -39,22 +39,27 @@ read_orders = require_permissions(PERM_ORDER_CREATE, PERM_FINANCE_READ, require_
 create_orders = require_permissions(PERM_ORDER_CREATE)
 update_orders = require_permissions(PERM_ORDER_UPDATE)
 
-@router.get("/orders", response_model=PageOut[OrderListOut])
+@router.get("/orders")
 def list_orders(
     filters: dict = Depends(order_list_filters),
+    include_summary: bool = Query(default=False),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     _user: CurrentUser = read_orders,
-) -> PageOut[OrderListOut]:
+) -> OrderLedgerPageOut | PageOut[OrderListOut]:
+    if include_summary:
+        filters = {**filters, "include_summary": True}
     page = orders_list_orders(db, **filters, limit=limit, offset=offset, user=_user)
     rows = order_list_payload(db, page.orders, allocations=page.allocations)
-    return PageOut(
-        items=[OrderListOut.model_validate(item) for item in rows],
-        total=page.total,
-        limit=limit,
-        offset=offset,
-    )
+    items = [OrderListOut.model_validate(item) for item in rows]
+    if page.summary is not None:
+        return OrderLedgerPageOut(
+            items=items, total=page.total, limit=limit, offset=offset, summary=OrderLedgerSummaryOut(**page.summary),
+        )
+    return PageOut[OrderListOut](items=items, total=page.total, limit=limit, offset=offset)
+
+
 @router.get("/orders/ledger-summary", response_model=OrderLedgerSummaryOut)
 def order_ledger_summary_endpoint(
     filters: dict = Depends(order_ledger_filters),

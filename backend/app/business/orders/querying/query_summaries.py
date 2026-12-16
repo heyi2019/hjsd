@@ -3,7 +3,7 @@ from collections import Counter
 from datetime import date
 from app.business.profit_allocation.ledger_status import AllocationStatus, matching_allocation_orders
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
@@ -119,9 +119,16 @@ def order_ledger_summary(
         mine=mine,
         session=session,
     )
-    if allocation_status is not None:
-        # 分润筛选已读取命中订单，直接按类型和状态统计，避免再把全部 ID 传回数据库。
-        matched = matching_allocation_orders(session, stmt, allocation_status)
+    matched = matching_allocation_orders(session, stmt, allocation_status) if allocation_status else None
+    return summarize_ledger(session, stmt, matched=matched, order_type=order_type, user=user, mine=mine)
+
+
+def summarize_ledger(
+    session: Session, stmt: Select, *, matched: list[Order] | None, order_type: str | None,
+    user: CurrentUser | None, mine: bool,
+) -> dict[str, object]:
+    """类型统计覆盖所有类型，状态统计仅限所选类型。空的分润命中集也直接统计。"""
+    if matched is not None:
         groups = Counter((order.order_type, order.status) for order in matched)
         counts = ((kind, status, count) for (kind, status), count in groups.items())
     else:

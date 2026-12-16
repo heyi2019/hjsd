@@ -53,6 +53,20 @@ def _order_price_matches(amount: Decimal):
     return or_(buy_match, sale_amount == amount)
 
 
+def order_status_values(status: str | None) -> tuple[str, ...]:
+    if status == "IN_PROGRESS":
+        return OrderStatus.ACTIVE.value, OrderStatus.INSTALLMENT.value
+    return (status,) if status else ()
+
+
+def restrict_ledger_rows(stmt, order_type: str | None, status: str | None):
+    if order_type:
+        stmt = stmt.where(Order.order_type == order_type)
+    if statuses := order_status_values(status):
+        stmt = stmt.where(Order.status.in_(statuses))
+    return stmt
+
+
 def order_list_statement(
     *, order_type: str | None, status: str | None,
     trade_date_from: date | None, trade_date_to: date | None,
@@ -64,12 +78,7 @@ def order_list_statement(
     user: CurrentUser | None, mine: bool, session: Session,
 ):
     stmt = select(Order).outerjoin(Account, Account.id == Order.account_id)
-    if order_type:
-        stmt = stmt.where(Order.order_type == order_type)
-    if status == "IN_PROGRESS":
-        stmt = stmt.where(Order.status.in_((OrderStatus.ACTIVE.value, OrderStatus.INSTALLMENT.value)))
-    elif status:
-        stmt = stmt.where(Order.status == status)
+    stmt = restrict_ledger_rows(stmt, order_type, status)
     if business_mode:
         mode_by_order_type = case(
             {code: classification["business_mode"] for code, classification in BUSINESS_CLASSIFICATION.items()},

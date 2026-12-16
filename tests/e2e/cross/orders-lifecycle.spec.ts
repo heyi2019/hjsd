@@ -163,6 +163,8 @@ test("订单台账下架弹窗使用后端当前上架记录", async ({ page, re
   await expect(page.getByRole("dialog", { name: "下架" }).getByText("千寻")).toBeVisible();
 });
 
+const csvCell = (value: string) => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+
 test("库存页面可选择导出可见列或完整明细", async ({ page, request }) => {
   const base = apiBase();
   const gameAccount = `e2e-export-${Date.now()}`;
@@ -175,7 +177,6 @@ test("库存页面可选择导出可见列或完整明细", async ({ page, reque
   const order = await created.json();
   const scopes = await (await request.get(`${base}/list-columns`, { headers: ADMIN })).json();
   const columns = scopes.find((scope: { code: string }) => scope.code === "INVENTORY").columns as Array<{ key: string; label: string; is_visible: boolean }>;
-  const csvCell = (value: string) => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
   const expectedHeader = columns.filter((column) => column.is_visible && column.key !== "actions").map((column) => csvCell(column.label)).join(",");
 
   await page.goto("/");
@@ -252,6 +253,40 @@ test("分润比例即时换算并按最新利润保存", { tag: "@core" }, async
   expect((await saved).status()).toBe(200);
   const final = await (await request.get(`${base}/orders/${order.id}/profit-allocations`, { headers: ADMIN })).json();
   expect(Number(final.totals_by_type.BUY.allocation_amount)).toBe(500 * buyRate / 100);
+});
+
+test("订单台账在桌面和手机筛选分润时一次返回列表与统计", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/business/ledger");
+  const panel = page.getByRole("tabpanel", { name: "订单台账" });
+  const total = panel.locator(".ui-stat").filter({ hasText: "订单总量" }).locator(".ui-stat__value");
+  await expect(total).toHaveText(/^\d+$/);
+  const requests: URL[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (["/api/orders", "/api/orders/ledger-summary"].includes(url.pathname) && url.searchParams.has("allocation_status")) {
+      requests.push(url);
+    }
+  });
+  for (const [status, label] of [["allocated", "已分润"], ["pending", "未分润"]] as const) {
+    if (status === "pending") {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await panel.getByRole("button", { name: /^筛选/ }).click();
+    }
+    const select = panel.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "分润状态筛选" }) });
+    await select.locator(".ant-select-selector").click();
+    const response = page.waitForResponse(res => {
+      const url = new URL(res.url());
+      return url.pathname === "/api/orders" && url.searchParams.get("allocation_status") === status;
+    });
+    await page.locator(".ui-select-pop:visible").getByRole("option", { name: label, exact: true }).click();
+    const body = await (await response).json();
+    expect(body.summary.total_count).toBe(body.total);
+    await expect(total).toHaveText(String(body.total));
+    const calls = requests.filter(url => url.searchParams.get("allocation_status") === status);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].searchParams.get("include_summary")).toBe("true");
+  }
 });
 
 test("经营中心切换我的收益和全员分润，导出遵循时序", async ({ page }) => {

@@ -94,9 +94,10 @@ function setupLedgerApi(source: unknown[] = orders) {
     const rows = filterRows(params);
     const offset = params?.offset ?? 0;
     const limit = params?.limit ?? 10;
-    return pageResponse(rows.slice(offset, offset + limit), { total: rows.length, limit, offset }) as never;
+    const page = pageResponse(rows.slice(offset, offset + limit), { total: rows.length, limit, offset });
+    return (params?.include_summary ? { ...page, summary: summaryFor(params) } : page) as never;
   });
-  vi.mocked(ordersApi.ledgerSummary).mockImplementation(async (params) => {
+  function summaryFor(params?: Parameters<typeof ordersApi.listPage>[0]) {
     const rows = filterRows(params);
     const facets = filterRows({ ...params, order_type: undefined });
     const countBy = (key: string, source = rows) => source.reduce<Record<string, number>>((counts, row) => {
@@ -114,7 +115,8 @@ function setupLedgerApi(source: unknown[] = orders) {
       type_counts: countBy("order_type", facets),
       game_types: [...new Set(rows.map((row) => (row as Record<string, unknown>).account_game_type).filter((value): value is string => typeof value === "string"))],
     } as never;
-  });
+  }
+  vi.mocked(ordersApi.ledgerSummary).mockImplementation(async (params) => summaryFor(params));
 }
 
 beforeEach(() => {
@@ -332,7 +334,38 @@ describe("OrdersPage：四类订单台账", () => {
     await ui.click(screen.getByRole("combobox", { name: "分润状态筛选" }));
     await ui.click(screen.getByRole("option", { name: "未分润" }));
     await waitFor(() => expect(screen.queryByText("HS-2026-0001")).not.toBeInTheDocument());
-    expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending" }));
+    expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending", include_summary: true }));
+    expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it("分润筛选和写后刷新合并统计，翻页排序只取列表，旧响应不能覆盖新统计", async () => {
+    let ledger!: ReturnType<typeof useLedgerList>;
+    function Probe() {
+      ledger = useLedgerList({ active: true, initialMine: false });
+      return null;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await waitFor(() => expect(ledger.ledgerSummary).not.toBeNull());
+    vi.mocked(ordersApi.ledgerSummary).mockClear();
+    let resolveOld!: (page: never) => void;
+    vi.mocked(ordersApi.listPage).mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }));
+    act(() => ledger.setAllocationStatus("pending"));
+    const page = { ...pageResponse([], { total: 150 }), summary: orderLedgerSummary({ total_count: 150 }) };
+    vi.mocked(ordersApi.listPage).mockImplementation(async params => params?.include_summary ? page : pageResponse([], { total: 150 }));
+    act(() => ledger.setAllocationStatus("allocated"));
+    await waitFor(() => expect(ledger.ledgerSummary?.total_count).toBe(150));
+    await act(async () => resolveOld({ ...page, summary: orderLedgerSummary({ total_count: 3 }) } as never));
+    expect(ledger.ledgerSummary?.total_count).toBe(150);
+    for (const change of [() => ledger.setPage(2), () => ledger.setLedgerSortDesc(!ledger.ledgerSortDesc)]) {
+      vi.mocked(ordersApi.listPage).mockClear();
+      await act(async () => change());
+      expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(ordersApi.listPage).mock.calls[0][0]?.include_summary).toBeFalsy();
+      expect(ledger.ledgerSummary?.total_count).toBe(150);
+    }
+    await act(async () => ledger.load());
+    expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "allocated", include_summary: true }));
+    expect(ordersApi.ledgerSummary).not.toHaveBeenCalled();
   });
 
   it("筛选失败后清除旧订单，避免在新条件下操作旧结果", async () => {

@@ -258,7 +258,12 @@ class TestGetAndListOrders:
             return aggregate(db, order_ids=ids, **kwargs)
 
         monkeypatch.setattr(order_amounts, "cashflow_buckets_by_order", track_profit)
-        params = {"allocation_status": status, "limit": 1}
+        params = {"allocation_status": status, "limit": 1, "include_summary": True}
+        summary = seeded_client.get("/api/orders/ledger-summary", headers=headers,
+                                    params={"allocation_status": status}).json()
+        first_page = seeded_client.get("/api/orders", headers=headers,
+                                       params={"allocation_status": status, "limit": 1}).json()
+        assert "summary" not in first_page
         for offset, order in enumerate(reversed(expected)):
             calculated.clear()
             with count_selects(seeded_db) as queries:
@@ -266,6 +271,9 @@ class TestGetAndListOrders:
             assert response.status_code == 200, response.text
             page = response.json()
             assert page["total"] == 2
+            assert page["summary"] == summary
+            if offset == 0:
+                assert page == {**first_page, "summary": summary}
             row, = page["items"]
             assert (row["id"], row["allocation_status"], Decimal(row["profit_base"])) == (
                 order.id, status, Decimal("60.01"),
@@ -276,6 +284,28 @@ class TestGetAndListOrders:
             assert len(calculated) == len(set(calculated))
         empty = seeded_client.get("/api/orders", headers=headers, params={**params, "offset": 2}).json()
         assert empty["total"] == 2 and empty["items"] == []
+        assert empty["summary"] == summary
+
+    def test_ledger_page_summary_keeps_type_and_status_facets(self, seeded_client, seeded_db, headers):
+        """分润卡片保留其他类型数量，列表状态和权限范围不得改变统计口径。"""
+        for kind, owner in (("HS", 9), ("TH", 9), ("HS", 1)):
+            order = _order(seeded_db, order_type=kind, owner_id=owner)
+            order.status = "COMPLETED"
+        seeded_db.flush()
+        filters = {"allocation_status": "pending", "order_type": "HS", "status": "IN_PROGRESS"}
+        plain = seeded_client.get("/api/orders", headers=headers, params=filters).json()
+        assert "summary" not in plain
+        combined = seeded_client.get("/api/orders", headers=headers, params={**filters, "include_summary": True}).json()
+        summary = combined.pop("summary")
+        assert combined == plain and combined["total"] == 0
+        assert summary == seeded_client.get("/api/orders/ledger-summary", headers=headers, params=filters).json()
+        assert summary["type_counts"] == {"HS": 2, "TH": 1}
+        assert summary["status_counts"] == {"COMPLETED": 2}
+        scoped = list_orders(seeded_db, user=_scoped_user(), include_summary=True,
+                             order_type="HS", allocation_status="pending", status="COMPLETED")
+        assert scoped.total == 1 and scoped.orders[0].owner_id == 9
+        assert scoped.summary["type_counts"] == {"HS": 1, "TH": 1}
+        assert scoped.summary["total_count"] == 1
 
     def test_direct_ledger_row_matches_list_and_checks_owner(self, seeded_client, seeded_db):
         from app.settings.auth.session import get_current_user
@@ -451,6 +481,11 @@ class TestGetAndListOrders:
         assert (body["in_progress_count"], body["completed_count"], body["cancelled_count"]) == (2, 1, 0)
         assert body["type_counts"] == {"HS": 3, "TH": 1}
         assert body["type_total"] == 4
+        page = seeded_client.get("/api/orders", headers=headers, params={
+            "include_summary": True, "order_type": "HS", "status": "IN_PROGRESS", "limit": 1,
+        }).json()
+        assert page["summary"] == body
+        assert page["total"] == 2 and len(page["items"]) == 1
 
     def test_keyword_matches_buy_and_sale_prices(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)

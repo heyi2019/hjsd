@@ -3,7 +3,6 @@ import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "../../../shared/reload/useActiveReload";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
-import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { AllocationStatus, Order } from "../../../shared/api/types/orders";
 import { normalizeError } from "../../../shared/api/client";
 import { ACCOUNT_STATUS_LABEL } from "../../../shared/lib/labels";
@@ -99,17 +98,22 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
 
   const { ledgerExporting, exportLedger, exportLedgerXlsx } = useLedgerExport(queryFilters, ledgerSortDesc);
 
-  const loadList = useCallback(async () => {
+  const initialQueryKey = JSON.stringify([initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId]);
+  const [initializedQueryKey, setInitializedQueryKey] = useState<string | null>(null);
+  const { ledgerSummary, gameTypes, summaryLoading, summaryError, loadSummary, loadPage } = useLedgerSummary(
+    summaryFilters, active && initializedQueryKey === initialQueryKey, searchRevision,
+  );
+  const loadList = useCallback(async (refresh = false) => {
     if (!mounted.current) return;
     const requestId = requestSequence.start();
     setLoading(true);
     try {
-      const result = await ordersApi.listPage({
+      const result = await loadPage({
         ...queryFilters,
         sort_desc: ledgerSortDesc,
         limit: pageSize,
         offset: (page - 1) * pageSize,
-      });
+      }, refresh);
       if (!mounted.current || !requestSequence.isCurrent(requestId)) return;
       assertPageResponse(result);
       const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
@@ -133,10 +137,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     } finally {
       if (mounted.current && requestSequence.isCurrent(requestId)) setLoading(false);
     }
-  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted]);
+  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted, loadPage]);
 
-  const initialQueryKey = JSON.stringify([initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId]);
-  const [initializedQueryKey, setInitializedQueryKey] = useState<string | null>(null);
   useEffect(() => {
     if (active) {
       setMineOrders(initialMine);
@@ -182,9 +184,6 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     };
   }, [active, initializedQueryKey, initialQueryKey, loadList, queryFilters, requestSequence, searchRevision]);
 
-  const { ledgerSummary, gameTypes, summaryLoading, summaryError, loadSummary } = useLedgerSummary(
-    summaryFilters, active && initializedQueryKey === initialQueryKey, searchRevision,
-  );
   const gameTypeOptions = useMemo(
     () => [{ value: "all", label: "全部游戏类型" }, ...gameTypes.map((value) => ({ value, label: gameLabel(value) }))],
     [gameTypes, gameLabel],
@@ -192,8 +191,9 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
 
   // 写操作或手动重试同时刷新列表和统计；普通翻页只读取列表。
   const load = useCallback(async () => {
-    await Promise.all([loadList(), loadSummary()]);
-  }, [loadList, loadSummary]);
+    if (queryFilters.allocation_status) await loadList(true);
+    else await Promise.all([loadSummary(), loadList()]);
+  }, [queryFilters, loadList, loadSummary]);
   const reloadCurrent = useActiveReload(load, active && initializedQueryKey === initialQueryKey);
 
   return {

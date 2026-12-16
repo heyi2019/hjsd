@@ -5,6 +5,8 @@ from decimal import Decimal
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.schemas import PageOut
+
 
 class OrderBaseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -99,3 +101,7 @@ class OrderLedgerSummaryOut(BaseModel):
     status_counts: dict[str, int] = Field(default_factory=dict)
     type_counts: dict[str, int] = Field(default_factory=dict)
     game_types: list[str] = Field(default_factory=list)
+
+
+class OrderLedgerPageOut(PageOut[OrderListOut]):
+    summary: OrderLedgerSummaryOut

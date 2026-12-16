@@ -90,7 +90,12 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
     summary: "配置 AI 接入、模型、专项训练与用量",
     group: "OPS",
     permission: "option-set.manage",
-    entityTypes: ["ai_configuration", "ai_search_configuration", "ai_training_sample"],
+    entityTypes: [
+      "ai_configuration", "ai_search_configuration", "ai_training_sample", "ai_finder_sample",
+      "ai_model_selection", "openai_network", "artwork_config", "artwork_device",
+      "wechat_collector_settings", "wechat_recognition_settings", "wechat_batch_settings", "wechat_lead_rules",
+    ],
+    optionSetCodes: ["WECHAT_FOLLOWUP_STATUS"],
   },
   {
     key: "order-types",

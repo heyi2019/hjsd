@@ -1,3 +1,5 @@
+import { Popover, Typography } from "antd";
+import { auditActorName, auditActorOption, auditConfigName, auditObjectName, auditObjectSearchCodes, auditReason, isActiveAuditAction, isActiveAuditEntityType, isSelectableAuditEntityType } from "./auditLabels";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
@@ -16,17 +18,21 @@ import { configurableLabel, useOptionSet, useOptionSetWithHistory } from "../../
 import { useListViewColumns } from "../../shared/lib/listColumns";
 import { CONFIG_CENTER_GROUP_ORDER, CONFIG_ENTITY_TYPE_LABEL, CONFIG_GROUP_LABEL, configItemLabel, POOL_AUDIT_ENTITY_TYPES, SETTINGS_ITEMS } from "../configCatalog";
 
+// 旧对象仍用于历史行归类，筛选菜单和查询只使用在用的配置关联。
+const AUDIT_CONFIG_ITEMS = SETTINGS_ITEMS.map((item) => ({
+  ...item, entityTypes: item.entityTypes.filter(isActiveAuditEntityType),
+})).filter((item) => item.entityTypes.length || item.optionSetCodes?.length || item.optionFieldScopes?.length);
+
 const CONFIG_ITEM_OPTIONS = [
   ...[...CONFIG_CENTER_GROUP_ORDER, "ORG", "OPS", "GOV"].map((group) => ({
     label: CONFIG_GROUP_LABEL[group as keyof typeof CONFIG_GROUP_LABEL],
-    options: SETTINGS_ITEMS.filter((item) => item.group === group && (item.entityTypes.length || item.optionSetCodes?.length || item.optionFieldScopes?.length))
-      .map((item) => ({ value: item.key, label: item.label })),
+    options: AUDIT_CONFIG_ITEMS.filter((item) => item.group === group)
+      .map((item) => ({ value: item.key, label: auditConfigName(item.label) })),
   })).filter((group) => group.options.length),
   { label: "其他", options: [{ value: "__all_option_sets__", label: CONFIG_ENTITY_TYPE_LABEL.option_set }] },
 ];
 
-const ENTITY_TYPE_VALUES = Object.keys({ ...ENTITY_TYPE_LABEL, ...CONFIG_ENTITY_TYPE_LABEL })
-  .filter((value) => value !== "Seed" && value !== "Pool");
+const ENTITY_TYPE_VALUES = Object.keys({ ...ENTITY_TYPE_LABEL, ...CONFIG_ENTITY_TYPE_LABEL });
 const STATUS_ACTION_FILTER_LABEL: Record<string, string> = {
   POOL_DISABLE: "启用或停用资金账户",
   GAME_TYPE_DISABLE: "启用或停用游戏类型",
@@ -146,7 +152,7 @@ export function AuditPanel() {
     }
     setLoading(true);
     try {
-      const selectedConfig = SETTINGS_ITEMS.find((item) => item.key === configItem);
+      const selectedConfig = AUDIT_CONFIG_ITEMS.find((item) => item.key === configItem);
       const result = await auditApi.list({
         entity_type: configItem === "__all_option_sets__" ? "option_set" : entityType === "pool" ? undefined : entityType || undefined,
         entity_types: selectedConfig?.entityTypes.join(",") || (entityType === "pool" ? POOL_AUDIT_ENTITY_TYPES.join(",") : undefined),
@@ -201,9 +207,14 @@ export function AuditPanel() {
     setEntityIdsLoading(true);
     const timer = window.setTimeout(async () => {
       try {
-        const values = await auditApi.entityIds(entityType, entityKeyword);
-        if (!Array.isArray(values)) throw new Error("对象编号列表数据不完整");
-        if (active) setEntityIds(values);
+        const prefix = entityTypeLabel(entityType) + " #";
+        const query = entityKeyword.startsWith(prefix) ? entityKeyword.slice(prefix.length) : entityKeyword;
+        const codes = auditObjectSearchCodes(entityType, query);
+        const [values, ...matches] = await Promise.all([query, ...codes].map(
+          (keyword) => auditApi.entityIds(entityType, keyword),
+        ));
+        if (![values, ...matches].every(Array.isArray)) throw new Error("对象编号列表数据不完整");
+        if (active) setEntityIds([...new Set([...values, ...matches.flat().filter((id) => codes.includes(id))])]);
       } catch (cause) { if (active) setEntityIdsError(normalizeError(cause)); }
       finally { if (active) setEntityIdsLoading(false); }
     }, entityKeyword ? 200 : 0);
@@ -218,23 +229,33 @@ export function AuditPanel() {
   const entityNumberPlaceholder = entityType === "order" ? "输入订单号"
     : entityType === "customer" ? "输入客户编号"
     : entityType === "cashflow" ? "输入流水号"
-    : entityType === "wechat_collector_authorization" ? "输入用户 ID"
-    : entityType === "wechat_conversation" ? "输入会话 ID"
+    : entityType === "wechat_collector_authorization" ? "输入用户编号"
+    : entityType === "wechat_conversation" ? "输入会话编号"
     : entityType ? `输入${entityTypeLabel(entityType)}编号` : "请先选择对象类型";
-  const knownEntityTypes = new Set(ENTITY_TYPE_VALUES);
-  const entityTypeOptions = [
-    ...ENTITY_TYPE_VALUES,
-    ...Array.from(new Set(observedEntityTypes))
-      .filter((value) => value && value !== "Seed" && value !== "Pool" && !knownEntityTypes.has(value))
-  ].map((value) => ({ value, label: entityTypeLabel(value) }));
+  const entityTypeOptions = Array.from(new Set([...ENTITY_TYPE_VALUES, ...observedEntityTypes]))
+    .filter(isSelectableAuditEntityType)
+    .map((value) => ({ value, label: entityTypeLabel(value) }));
   const { arrange: arrangeColumns } = useListViewColumns("AUDIT_LOG");
   const columns: ColumnsType<AuditLogRow> = [
     { title: "时间", dataIndex: "occurred_at", width: 120, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
-    { title: "操作人", key: "actor", dataIndex: "actor_display_name", width: 84, render: operatorDisplayName },
-    { title: "配置项", key: "config_item", width: 120, render: (_v, row) => configItemLabel(row.entity_type, row.entity_id, row.before, row.after) },
+    { title: "操作人", key: "actor", dataIndex: "actor_display_name", width: 84, render: (name) => auditActorName(operatorDisplayName(name)) },
+    { title: "配置项", key: "config_item", width: 120, render: (_v, row) => auditConfigName(configItemLabel(row.entity_type, row.entity_id, row.before, row.after)) },
     { title: "动作", dataIndex: "action", width: 180, className: "audit-nowrap", ellipsis: true, render: (_value, row) => <span className="audit-action" data-action={row.action}>{withCode("audit_action_code", auditActionLabel(row), row.action)}</span> },
     { title: "对象类型", dataIndex: "entity_type", width: 180, className: "audit-nowrap", ellipsis: true, render: (v: string | null | undefined) => v ? withCode("audit_entity_code", entityTypeLabel(v), v) : "-" },
-    { title: "对象编号", dataIndex: "entity_id", width: 128, ellipsis: true },
+    { title: "对象编号", dataIndex: "entity_id", width: 180,
+      render: (_, row) => {
+        const type = row.entity_type ?? "";
+        const id = row.entity_id ?? "";
+        const name = auditObjectName(type, id, entityTypeLabel(type) || "对象", row.after);
+        if (!id || name === id || name.endsWith(` #${id}`)) return name;
+        return <Popover trigger="click" title="完整对象编号" content={
+          <Typography.Text className="audit-object-number" copyable={{ text: id, tooltips: ["复制编号", "已复制"] }}>{id}</Typography.Text>
+        }>
+          <button type="button" className="audit-object-link" aria-label={`查看完整编号 ${name}`}
+            onClick={(event) => event.stopPropagation()}>{name}</button>
+        </Popover>;
+      },
+    },
     {
       title: "原因",
       dataIndex: "reason",
@@ -243,7 +264,7 @@ export function AuditPanel() {
       render: (v: string | null, row) => {
         const count = (row.after as { count?: unknown } | null)?.count;
         return display.get("audit_auto_count") === "1" && row.action === "REMINDER_AUTO_READ" && typeof count === "number"
-          ? `自动已读 ${count} 条 · ${v || "-"}` : v || "-";
+          ? `自动已读 ${count} 条 · ${auditReason(v)}` : auditReason(v);
       },
     },
     {
@@ -304,7 +325,7 @@ export function AuditPanel() {
           <Select allowClear showSearch filterOption={false} aria-label="对象编号" className="audit-filter-select audit-entity-id-select"
             placeholder={entityNumberPlaceholder} disabled={!entityType} loading={entityIdsLoading} value={entityId || undefined}
             onSearch={setEntityKeyword} onChange={(value) => { setEntityId(value ?? ""); setEntityKeyword(""); }}
-            options={entityIds.map((value) => ({ value, label: value }))} notFoundContent={entityIdsLoading ? "加载中" : "没有匹配的编号"} />
+            options={entityIds.map((value) => ({ value, label: auditObjectName(entityType, value, entityTypeLabel(entityType)) }))} notFoundContent={entityIdsLoading ? "加载中" : "没有匹配的编号"} />
           <Select
             allowClear
             showSearch
@@ -314,12 +335,13 @@ export function AuditPanel() {
             className="audit-filter-select audit-action-select"
             value={action || undefined}
             onChange={(value) => setAction(value ?? "")}
-            options={(actionOptions.length > 0 ? actionOptions : Object.keys(AUDIT_ACTION_LABEL))
+            options={actionOptions
+              .filter(isActiveAuditAction)
               .map((value) => ({ value, label: actionFilterLabel(value) }))}
           />
           <Select allowClear showSearch optionFilterProp="label" aria-label="操作人" placeholder="操作人"
             className="audit-filter-select audit-actor-select" value={actor || undefined} onChange={(value) => setActor(value ?? "")}
-            options={actorOptions.map(({ username, display_name }) => ({ value: username, label: display_name === username ? username : `${display_name} · ${username}` }))} />
+            options={actorOptions.map(({ username, display_name }) => ({ value: username, label: auditActorOption(username, display_name) }))} />
           {mobile && dateFilter}
         </>}>
         <DataTable<AuditLogRow> loadFailed={Boolean(error)} className="settings-summary-records audit-records" h5Summary={["action", "occurred_at", "actor"]} scroll={{ x: 1100 }}

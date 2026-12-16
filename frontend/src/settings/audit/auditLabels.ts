@@ -1,0 +1,140 @@
+// 仅限制动作筛选。历史行仍用完整字典，不能因数据库存在旧记录而重新开放选项。
+const INACTIVE_AUDIT_ACTIONS = new Set([
+  "PAYROLL_ADJUSTMENT", "PAYROLL_ADJUSTMENT_DELETE", "PAYROLL_PAYMENT_VOID",
+  "WECHAT_ATTACHMENT_UPLOAD",
+  "ACCOUNT_DELETE", "ORDER_DELETE", "EVENT_CREATE",
+  "DEPOSIT_DELETE", "DEPOSIT_CANCEL",
+  "REBATE_DELETE", "REBATE_SETTLE", "REBATE_REVERSE", "REBATE_VOID",
+  "CASHFLOW_REVERSE", "FIELD_DEFINITION_CHANGE", "EXCEPTION_APPROVE",
+  "ROUTE_UPDATE", "DEV_NOTE_NORMALIZE", "DEV_LABEL_NORMALIZE", "IMPORT_CORRECTION",
+]);
+
+export function isActiveAuditAction(action: string) {
+  return !INACTIVE_AUDIT_ACTIONS.has(action);
+}
+
+// 固定词典和历史记录合并后统一过滤，记录本身仍使用原类型对应的中文名。
+const INACTIVE_AUDIT_ENTITY_TYPES = new Set([
+  "ai_finder_glossary", "migration", "rebate",
+  "payroll_adjustment", "OrderTypePool", "dictionary_migration", "company_profit_settings",
+]);
+
+export function isActiveAuditEntityType(value: string) {
+  return Boolean(value) && value !== "Seed" && !INACTIVE_AUDIT_ENTITY_TYPES.has(value);
+}
+
+export function isSelectableAuditEntityType(value: string) {
+  // 系统初始化不提供筛选，资金账户用 pool 同时查询两种大小写。
+  return value !== "Pool" && isActiveAuditEntityType(value);
+}
+
+const AUDIT_OBJECT_NAMES = new Map([
+  ["openai_network:OPENAI_NETWORK", "开放人工智能平台网络配置"],
+  ["wechat_collector_settings:WECHAT_COLLECTOR_SESSION", "微信助手登录设置"],
+  ["wechat_recognition_settings:WECHAT_RECOGNITION_SETTINGS", "微信识别设置"],
+  ["wechat_batch_settings:WECHAT_BATCH_ANALYSIS_SETTINGS", "微信自动分析设置"],
+  ["wechat_lead_rules:WECHAT_LEAD_RULES", "微信获客规则"],
+  ["option_set:WECHAT_FOLLOWUP_STATUS", "微信跟进状态"],
+  ["Seed:M0", "初始数据"],
+  ["ai_finder_glossary:AI_FINDER_GLOSSARY", "找号词库"],
+  ["ai_configuration:AI_DEEPSEEK_CONFIGURATION", "深度求索配置"],
+  ["ai_model_selection:AI_MODEL_SELECTION", "模型选择"],
+  ["ai_search_configuration:AI_SEARCH_WEBSITE", "找号网站"],
+  ["dictionary_migration:CONSIGNMENT_CODE_MIGRATION_V1", "寄售编码迁移第一版"],
+  ["dictionary_migration:DICTIONARY_CODE_MIGRATION_V1", "字典编码迁移第一版"],
+  ["role:AUDITOR", "审核人"],
+  ["wechat_sync_task_list:list", "列表"],
+  ["profit_allocation_rule:start_date", "分润起算日期"],
+  ["list_export:CASHFLOW", "资金流水"],
+  ["list_export:CUSTOMER", "客户列表"],
+  ["list_export:INVENTORY", "库存台账"],
+  ["list_export:LEDGER", "订单台账"],
+  ["list_column_config:AUDIT_LOG", "审计记录"],
+  ["list_column_config:COUNTERPARTY", "合作方"],
+  ["list_column_config:CUSTOMER", "客户"],
+  ["list_column_config:DEPOSITS", "押金"],
+  ["list_column_config:INSTALLMENT", "分期合约"],
+  ["list_column_config:INVENTORY", "库存台账"],
+  ["list_column_config:LEAD", "需求"],
+  ["list_column_config:LEDGER", "订单台账"],
+  ["list_column_config:REBATE_DETAIL", "返点明细"],
+  ["list_column_config:RECONCILIATIONS", "对账"],
+  ["option_set:BUSINESS_OVERVIEW_REMINDERS", "业务提醒"],
+  ["option_set:CUSTOMER_SOURCE", "客户来源"],
+  ["option_set:CUSTOM_FIELD_DICTIONARIES", "自定义字段词典"],
+  ["option_set:INTERMEDIARY_TYPE", "中介类型"],
+  ["option_set:LEAD_TYPE", "需求类型"],
+  ["option_set:POOL_TYPE", "资金账户类型"],
+  ["option_set:STUDIO_EXPENSE_ITEM", "工作室支出科目"],
+  ["option_set:SUPPLIER_SOURCE", "供应商来源"],
+  ["order_form_field:DG.business_proof_images", "代挂业务凭证"],
+  ["order_form_field:HS.business_proof_images", "回收业务凭证"],
+  ["order_form_field:TH.business_proof_images", "提号业务凭证"],
+]);
+
+const SYSTEM_ACTORS = new Map([
+  ["system", "系统"],
+  ["local-sync", "本地同步"],
+  ["migration", "数据迁移"],
+  ["artwork-executor", "作图执行器"],
+  ["cloud", "云端"],
+  ["codex", "编程助手"],
+  ["codex-local", "本地编程助手"],
+  ["codex_catalog_import", "编程助手资料导入"],
+  ["dev-data-cleanup", "开发数据清理"],
+  ["dev-data-maintenance", "开发数据维护"],
+  ["dev-h5-fixture", "移动端测试数据"],
+  ["dev-maintenance", "开发维护"],
+  ["dev-name-normalization", "名称规范化"],
+  ["local-dictionary-migration", "本地字典迁移"],
+]);
+
+export function auditActorName(name: string) {
+  return SYSTEM_ACTORS.get(name) ?? name;
+}
+
+export function auditActorOption(username: string, name: string) {
+  return SYSTEM_ACTORS.get(name) ?? (name === username || username === "admin" ? name : `${name} · ${username}`);
+}
+
+const TRAINING_NAMES = new Map([
+  ["AI_TRAINING_FINDER", "找号训练样本"],
+  ["AI_TRAINING_ACQUISITION", "获客训练样本"],
+  ["AI_TRAINING_ARTWORK", "作图训练样本"],
+  ["AI_TRAINING_DESCRIPTION", "描述训练样本"],
+]);
+
+export function auditObjectName(type: string, id: string, label: string, snapshot?: unknown) {
+  if (!id) return "-";
+  const fixed = AUDIT_OBJECT_NAMES.get(`${type}:${id}`);
+  if (fixed) return fixed;
+  if (/^[1-9]\d*$/.test(id)) return `${label} #${id}`;
+  const custom = type === "option_set" && id.startsWith("CUSTOM_");
+  const uuid = custom ? id.slice(7) : id;
+  if (!/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(uuid)) return id;
+  const code = (snapshot as { code?: string } | null)?.code;
+  const name = custom ? "自定义词典" : type === "ai_training_sample" ? TRAINING_NAMES.get(code ?? "") : undefined;
+  return `${name ?? label} · ${uuid.slice(0, 8)}`;
+}
+
+// 中文名称只用于匹配。候选编号必须由服务端按当前用户的可见记录返回。
+export function auditObjectSearchCodes(type: string, keyword: string) {
+  const prefix = type + ":";
+  const query = keyword.trim();
+  if (!query) return [];
+  return Array.from(AUDIT_OBJECT_NAMES)
+    .filter(([key, label]) => key.startsWith(prefix) && label.includes(query))
+    .map(([key]) => key.slice(prefix.length));
+}
+
+export function auditConfigName(label: string) {
+  return label.replace(/^AI\s*/, "人工智能");
+}
+
+export function auditReason(value: string | null) {
+  const route = /^(DG|HS|TH)\/(GROSS|PROFIT|PRINCIPAL)\/\* -> (HJ_PROFIT|HJ_INVEST)$/.exec(value ?? "");
+  if (!route) return value || "-";
+  const business = route[1] === "DG" ? "代挂" : route[1] === "HS" ? "回收" : "提号";
+  const amount = route[2] === "GROSS" ? "总额" : route[2] === "PROFIT" ? "利润" : "本金";
+  return `${business} · ${amount} · 全部 → ${route[3] === "HJ_PROFIT" ? "利润账户" : "投资账户"}`;
+}

@@ -101,6 +101,23 @@ export const OWNER_SCOPE_LABEL: Record<string, string> = {
 };
 
 export const ENTITY_TYPE_LABEL: Record<string, string> = {
+  GameCatalogEntry: "游戏资料条目",
+  ai_configuration: "人工智能配置",
+  ai_finder_glossary: "找号词库",
+  game_catalog: "游戏资料",
+  migration: "数据迁移",
+  rebate: "返点",
+  ai_finder_sample: "找号训练样本",
+  ai_model_selection: "模型选择",
+  ai_search_configuration: "智能找号配置",
+  ai_training_sample: "智能训练样本",
+  artwork: "作图记录",
+  artwork_config: "作图配置",
+  artwork_device: "作图设备",
+  artwork_job: "作图任务",
+  artwork_skin_value: "皮肤估值",
+  openai_network: "开放人工智能平台网络配置",
+  wechat_attachment: "微信附件",
   notification_recipient: "提醒接收人",
   role: "角色",
   payroll_project: "工资项目",
@@ -223,6 +240,19 @@ export const STUDIO_INCOME_ITEM_SET = "STUDIO_INCOME_ITEM";
 /** 审计动作中文名：与 backend/app/domain/enums.py AuditAction 对齐（随枚举增补）。
  *  后端 option_sets 的 AUDIT_ACTION 为只读死字典，未覆盖的新动作由本表兜底翻译。 */
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
+  ARTWORK_CLAIM: "领取作图任务",
+  ARTWORK_CONFIG: "更新作图配置",
+  ARTWORK_DEVICE_ACTIVE: "更新作图设备状态",
+  ARTWORK_PAIR: "配对作图设备",
+  ARTWORK_RECONCILE: "核对作图任务",
+  ARTWORK_RESULT: "回传作图结果",
+  ARTWORK_REVIEW: "审核作图结果",
+  ARTWORK_REVOKE: "撤销作图授权",
+  ARTWORK_TEST: "测试作图",
+  ARTWORK_VALUE: "更新皮肤估值",
+  ARTWORK_WRITE: "写入作图记录",
+  GAME_CATALOG_LEARN: "学习游戏资料",
+  GAME_CATALOG_SAVE: "保存游戏资料",
   PAYROLL_PROJECT_CREATE: "新建工资项目",
   PAYROLL_PROJECT_UPDATE: "修改工资项目",
   PAYROLL_ITEM_CREATE: "登记奖金扣款",

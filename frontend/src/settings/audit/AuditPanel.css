@@ -65,3 +65,22 @@
   }
   & .audit-records a { color: var(--tech-cyan); }
 }
+
+.audit-object-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--color-primary);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.audit-object-number {
+  display: inline-block;
+  max-width: min(75vw, 32ch);
+  overflow-wrap: anywhere;
+}

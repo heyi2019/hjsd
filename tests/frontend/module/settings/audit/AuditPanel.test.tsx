@@ -45,10 +45,10 @@ async function selectOrderType() {
   await ui.click(await screen.findByText("订单", { selector: ".ant-select-item-option-content" }));
 }
 
-async function selectEntityId(value: string) {
+async function selectEntityId(value: string, label = value) {
   const input = screen.getByRole("combobox", { name: "对象编号" });
   await ui.type(input, value);
-  await ui.click(await screen.findByText(value, { selector: ".ant-select-item-option-content" }));
+  await ui.click(await screen.findByText(label, { selector: ".ant-select-item-option-content" }));
 }
 
 describe("AuditPanel：审计记录", () => {
@@ -85,6 +85,13 @@ describe("AuditPanel：审计记录", () => {
     expect(input).toHaveValue("");
     expect(screen.getByText("输入客户编号")).toBeVisible();
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "customer", entity_id: undefined })));
+    vi.mocked(auditApi.entityIds).mockImplementation(async (_, keyword) => ["list"].filter(id => id.includes(keyword)));
+    await ui.click(document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement);
+    await ui.click(await screen.findByText("微信同步任务列表", { selector: ".ant-select-item-option-content" }));
+    await selectEntityId("列表");
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      entity_type: "wechat_sync_task_list", entity_id: "list",
+    })));
   });
   it("切换对象类型后旧编号请求不能覆盖新选项", async () => {
     let finishOrder!: (values: string[]) => void;
@@ -258,15 +265,16 @@ describe("AuditPanel：审计记录", () => {
     // 动作与对象类型均按中文标签渲染（AUDIT_ACTION_LABEL / ENTITY_TYPE_LABEL）
     expect(screen.getAllByText("新建订单").length).toBeGreaterThan(0);
     expect(screen.getByText("订单")).toBeInTheDocument();
-    for (const [code, label] of [
+    for (const [code, label, displayId = code] of [
       ["BUSINESS_PERIOD", "当期设置"],
-      ["BUSINESS_OVERVIEW_REMINDERS", "业务提醒"],
-      ["CUSTOMER_SOURCE", "客户建档"],
-      ["POOL_TYPE", "资金账户"],
+      ["BUSINESS_OVERVIEW_REMINDERS", "业务提醒", "业务提醒"],
+      ["CUSTOMER_SOURCE", "客户建档", "客户来源"],
+      ["POOL_TYPE", "资金账户", "资金账户类型"],
       ["BUSINESS_DICTIONARY_TEXT", "业务字典"],
       ["UNKNOWN_DICTIONARY", "选项词典"],
     ]) {
-      const row = screen.getByText(code).closest("tr");
+      if (displayId !== code) expect(screen.queryByText(code)).toBeNull();
+      const row = screen.getAllByText(displayId)[0].closest("tr");
       expect(row).not.toBeNull();
       expect(within(row as HTMLElement).getAllByText(label).length).toBeGreaterThan(0);
     }
@@ -374,6 +382,13 @@ describe("AuditPanel：审计记录", () => {
     await ui.click(await screen.findByText("资金账户", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(vi.mocked(auditApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ entity_types: "Pool,pool", option_set_codes: "POOL_TYPE" })));
 
+    await ui.click(configSelect);
+    await ui.click(await screen.findByText("人工智能配置", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      entity_types: expect.stringContaining("ai_model_selection"),
+      option_set_codes: "WECHAT_FOLLOWUP_STATUS",
+    })));
+
     const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
     await ui.click(entitySelect);
     await ui.click(await screen.findByText("订单", { selector: ".ant-select-item-option-content" }));
@@ -436,6 +451,13 @@ describe("AuditPanel：审计记录", () => {
     expect(screen.queryByText("资金账户 · OrderTypePool", { selector: ".ant-select-item-option-content" })).toBeNull();
     expect(screen.getByText("选项词典", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
     expect(screen.queryByText("业务提醒 · 选项词典", { selector: ".ant-select-item-option-content" })).toBeNull();
+    const option = { selector: ".ant-select-item-option-content" };
+    expect(screen.queryByText("公司分润设置", option)).toBeNull();
+    await ui.click(screen.getByText("分润规则", option));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      entity_types: "profit_allocation_rule",
+    })));
+    await ui.click(configSelect);
     await ui.click(screen.getByText("选项词典", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(vi.mocked(auditApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "option_set" })));
   });
@@ -452,7 +474,7 @@ describe("AuditPanel：审计记录", () => {
     await selectOrderType();
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "order" })));
     vi.mocked(auditApi.list).mockRejectedValueOnce(new Error("filter down"));
-    await selectEntityId("1");
+    await selectEntityId("1", "订单 #1");
     expect(await screen.findByText(/filter down/)).toBeInTheDocument();
     expect(screen.queryByText("审计经办人")).toBeNull();
     expect(screen.queryByText("审计记录加载失败，请重新加载")).not.toBeInTheDocument();
@@ -460,12 +482,27 @@ describe("AuditPanel：审计记录", () => {
     expect(await screen.findByText("审计经办人")).toBeInTheDocument();
   });
 
+  it("业务编号保持原值，数字编号带对象名，训练样本点开才显示完整编号", async () => {
+    const id = "0123456789abcdef0123456789abcdef";
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([
+      { ...rows[0], entity_id: "HS0066" },
+      { ...rows[0], id: 2, entity_type: "deposit", entity_id: "8" },
+      { ...rows[0], id: 3, entity_type: "ai_training_sample", entity_id: id, after: { code: "AI_TRAINING_ACQUISITION" } },
+    ]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    expect(await screen.findByText("HS0066")).toBeInTheDocument();
+    expect(screen.getByText("押金 #8")).toBeInTheDocument();
+    expect(screen.queryByText(id)).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "查看完整编号 获客训练样本 · 01234567" }));
+    expect(await screen.findByText(id)).toBeInTheDocument();
+  });
+
   it("按对象编号筛选重新加载", async () => {
     renderLight(<AuditPanel />, { user: "admin" });
     await screen.findByText("审计经办人");
     await selectOrderType();
     const before = vi.mocked(auditApi.list).mock.calls.length;
-    await selectEntityId("10");
+    await selectEntityId("10", "订单 #10");
     await waitFor(() => expect(vi.mocked(auditApi.list).mock.calls.length).toBeGreaterThan(before));
   });
 
@@ -476,16 +513,18 @@ describe("AuditPanel：审计记录", () => {
     const actionSelect = document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement;
     await ui.click(actionSelect);
     expect(await screen.findByText("新建资金账户", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    for (const label of ["删除返点", "返点结算", "冲销返点", "取消返点", "取消押金", "冲销流水"]) {
+      expect(screen.queryByText(label, { selector: ".ant-select-item-option-content" })).toBeNull();
+    }
   });
 
-  it("历史和未知审计动作可在筛选中选择", async () => {
+  it("已停用动作从筛选移除，保留其他扩展动作", async () => {
     vi.mocked(auditApi.actions).mockResolvedValue(["ORDER_CREATE", "ROUTE_UPDATE", "legacy_custom_action"]);
     renderLight(<AuditPanel />, { user: "admin" });
     const actionSelect = document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement;
     await ui.click(actionSelect);
-    await ui.click(await screen.findByText("更新资金路由", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ action: "ROUTE_UPDATE" })));
-    await ui.click(actionSelect);
+    expect(await screen.findByText("新建订单", { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    expect(screen.queryByText("更新资金路由", { selector: ".ant-select-item-option-content" })).toBeNull();
     await ui.click(await screen.findByText("legacy_custom_action", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ action: "legacy_custom_action" })));
   });
@@ -494,7 +533,7 @@ describe("AuditPanel：审计记录", () => {
     ["ACCOUNT_DELETE", "删除账号"],
     ["ORDER_DELETE", "删除订单"],
     ["ORDER_CANCEL", "取消订单"],
-  ])("%s 在记录和筛选中使用一致的明确名称", async (action, label) => {
+  ])("%s 保留记录名称，仅在用动作提供筛选", async (action, label) => {
     vi.mocked(auditApi.actions).mockResolvedValue([action]);
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], action, entity_id: "动作记录" }]));
     renderLight(<AuditPanel />, { user: "admin" });
@@ -502,7 +541,13 @@ describe("AuditPanel：审计记录", () => {
     expect(within(row).getByText(label)).toBeInTheDocument();
     const actionSelect = document.querySelector(".audit-action-select .ant-select-selector") as HTMLElement;
     await ui.click(actionSelect);
-    expect(await screen.findByText(label, { selector: ".ant-select-item-option-content" })).toBeInTheDocument();
+    const option = { selector: ".ant-select-item-option-content" };
+    if (action === "ORDER_CANCEL") {
+      expect(await screen.findByText(label, option)).toBeInTheDocument();
+    } else {
+      expect(screen.queryByText(label, option)).toBeNull();
+      expect(screen.queryByText("新建订单", option)).toBeNull();
+    }
   });
 
   it("FE-150：选择对象类型后只查询对应审计记录", async () => {
@@ -533,10 +578,21 @@ describe("AuditPanel：审计记录", () => {
   });
 
   it("对象类型可筛选审计记录中出现的未知历史类型", async () => {
-    vi.mocked(auditApi.entityTypes).mockResolvedValue(["legacy_stock", "Pool", "pool"]);
+    vi.mocked(auditApi.entityTypes).mockResolvedValue([
+      "legacy_stock", "Pool", "pool", "ai_finder_glossary", "game_catalog", "migration", "rebate",
+      "payroll_adjustment", "OrderTypePool", "dictionary_migration", "company_profit_settings",
+    ]);
     renderLight(<AuditPanel />, { user: "admin" });
     const entitySelect = document.querySelector(".audit-entity-type-select .ant-select-selector") as HTMLElement;
     await ui.click(entitySelect);
+    const option = { selector: ".ant-select-item-option-content" };
+    await screen.findByText("legacy_stock", option);
+    for (const name of ["找号词库", "数据迁移", "返点", "工资调整", "业务类型资金路由", "字典迁移", "公司分润设置"]) {
+      expect(screen.queryByText(name, option)).toBeNull();
+    }
+    for (const name of ["游戏资料", "游戏资料条目", "返点记录", "分润规则"]) {
+      expect(screen.getByText(name, option)).toBeInTheDocument();
+    }
     await ui.click(await screen.findByText("legacy_stock", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: "legacy_stock" })));
     await ui.click(entitySelect);
@@ -645,7 +701,7 @@ describe("AuditPanel：审计记录", () => {
       .toHaveAttribute("href", "/#/business/ledger?keyword=HS0011");
 
     // 后端资金账户审计实际写 "Pool"（大写类名），「处理」列同样要能跳资金中心。
-    const poolRow = screen.getByText("3").closest("tr") as HTMLElement;
+    const poolRow = screen.getByText("资金账户 #3").closest("tr") as HTMLElement;
     expect(within(poolRow).getByRole("link", { name: "去处理" }))
       .toHaveAttribute("href", "/#/funds");
 

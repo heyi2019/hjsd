@@ -157,8 +157,6 @@
 .order-detail--editing .inventory-execution-list, .order-detail--editing .order-finance-list { margin-top: var(--space-4); }
 .inventory-edit-operator { min-width: var(--col-w-190); }
 .order-detail__section { display: grid; gap: var(--detail-section-gap, var(--space-3)); margin-top: 0; }
-.order-detail__section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--sz-24); padding-inline-start: var(--space-3); border-inline-start: var(--border-w-3) solid var(--color-primary); }
-.order-detail__section-heading .ant-typography { color: var(--color-text-primary); font-weight: 700; }
 
 :root[data-dark-surface="black"]:not([data-h5-period]) .order-detail {
   background: var(--tech-panel-light), var(--tech-panel);

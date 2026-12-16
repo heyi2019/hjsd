@@ -3,13 +3,14 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useMemo } from "react";
 import type { ColumnsType } from "antd/es/table";
 import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
-import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
+import type { AccountExecutionEvent, AccountExecutionOrder } from "../../../shared/api/types/account-execution";
 import type { OrderDraft } from "./editing/editor-types";
-import { DataTable, DateField, MoneyText, Select } from "../../../shared/ui";
+import { DateField, MoneyText, Select } from "../../../shared/ui";
 import { OrderDetailMoneyInput } from "./OrderDetailMoneyInput";
 import {
   OrderDetailSection,
   OPERATION_CATEGORY_LABEL,
+  canEditCashflowAmount,
   isEditableCashflowEvent,
   resolveExecutionPlatform,
   type OrderEmployeeOption,
@@ -30,6 +31,7 @@ const CATEGORY_RANK: Record<OrderExecutionCategory, number> = {
 /** 操作明细（账号入库 / 账号运营 / 账号出库），含操作人列。 */
 export function OrderDetailExecutionSection({
   rows,
+  order,
   editing,
   eventDrafts,
   onEventEdit,
@@ -40,6 +42,7 @@ export function OrderDetailExecutionSection({
   operatorUsername = currentDevUser(),
 }: {
   rows: OrderExecutionRow[];
+  order?: AccountExecutionOrder;
   editing?: boolean;
   eventDrafts?: Record<number, OrderEventDraft>;
   onEventEdit?: (event: AccountExecutionEvent, changes: { amount?: string; note?: string | null; occurred_at?: string; form_extra?: Record<string, unknown>; operator_user_ids?: number[] }) => void;
@@ -92,6 +95,7 @@ export function OrderDetailExecutionSection({
         };
         return (
           <DateField
+            allowClear={!(order && event && isEditableCashflowEvent(event))}
             showTime={{ format: "HH:mm" }}
             format="YYYY-MM-DD HH:mm"
             minuteStep={1}
@@ -123,14 +127,15 @@ export function OrderDetailExecutionSection({
             />{draftIds === undefined && !storedIds.length && defaultOperatorIds.length > 0 && <Button type="link" size="small" onClick={() => onOrderExtraChange?.(item.orderId, "business_responsible_ids", defaultOperatorIds)}>关联当前操作人</Button>}</Space>
           );
         }
-        const storedIds = eventDrafts?.[event.id]?.operator_user_ids ?? event.operator_user_ids ?? [];
-        const operatorIds = storedIds.length ? storedIds : defaultOperatorIds;
+        const draftIds = eventDrafts?.[event.id]?.operator_user_ids;
+        const operatorIds = draftIds ?? (event.operator_user_ids?.length ? event.operator_user_ids : defaultOperatorIds);
+        const linked = order && isEditableCashflowEvent(event);
         return (
           <MultipleOperatorSelect
             value={operatorIds}
             options={employeeOptions}
-            placeholder={value}
-            onChange={(ids) => onEventEdit?.(event, { operator_user_ids: ids.length ? ids : operatorIds })}
+            placeholder={linked && draftIds ? "选择操作人" : value}
+            onChange={(ids) => onEventEdit?.(event, { operator_user_ids: linked || ids.length ? ids : operatorIds })}
           />
         );
       },
@@ -142,10 +147,11 @@ export function OrderDetailExecutionSection({
       align: "right",
       render: (value: string, item) => {
         const event = item.event;
-        if (!editing || !event || !isEditableCashflowEvent(event)) return value === "-" ? value : <MoneyText value={value} />;
+        if (!editing || !event || !canEditCashflowAmount(event, order)) return value === "-" ? value : <MoneyText value={value} />;
         return (
           <OrderDetailMoneyInput
             label={`编辑执行金额 ${item.action}`}
+            positive={Boolean(order)}
             value={eventDrafts?.[event.id]?.amount ?? value}
             onChange={(nextValue) => onEventEdit?.(event, { amount: nextValue })}
           />
@@ -172,13 +178,11 @@ export function OrderDetailExecutionSection({
         return <Input aria-label={`编辑执行备注 ${item.action}`} value={eventDrafts?.[event.id]?.note ?? event.note ?? ""} onChange={(inputEvent) => onEventEdit?.(event, { note: inputEvent.target.value })} />;
       },
     },
-  ], [defaultOperatorIds, editing, eventDrafts, employeeOptions, onEventEdit, onOrderEdit, onOrderExtraChange, orderDrafts, platformLabels]);
+  ], [defaultOperatorIds, editing, eventDrafts, employeeOptions, onEventEdit, onOrderEdit, onOrderExtraChange, order, orderDrafts, platformLabels]);
 
-  const table = { ariaLabel: "操作明细", columns, rows: sortedRows, rowKey: "key" };
   return (
-    <OrderDetailSection className="order-detail__section--execution inventory-execution-list" title="操作明细" editing={editing}>
-      {editing ? <DataTable {...table} desktopDetail className="ui-detail-table inventory-execution-table" pagination={false} size="small" />
-        : <H5DetailTable {...table} compact className="inventory-execution-table" />}
+    <OrderDetailSection className="order-detail__section--execution inventory-execution-list" title="操作明细">
+      <H5DetailTable compact ariaLabel="操作明细" className="inventory-execution-table" columns={columns} rows={sortedRows} rowKey="key" />
     </OrderDetailSection>
   );
 }

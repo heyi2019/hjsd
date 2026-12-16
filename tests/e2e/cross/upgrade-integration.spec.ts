@@ -30,6 +30,11 @@ test.describe("手机库存详情", () => {
       await page.getByRole("menuitem", { name: "编辑", exact: true }).tap();
     }
     await edit();
+    const editor = page.locator(".order-detail--editing");
+    const sections = editor.locator("details.h5-order-disclosure");
+    await expect(page.getByRole("heading", { name: "编辑库存" })).toBeVisible();
+    await expect(sections.locator("summary")).toHaveText(["游戏账号信息", "交付信息", "运营信息", "资金明细", "参与方信息", "操作明细"]);
+    await expect(editor.locator("details.h5-order-disclosure[open]")).toHaveCount(6);
     const account = page.getByRole("textbox", { name: /编辑游戏账号/ });
     const owner = page.getByRole("textbox", { name: "编辑手机号绑定人" });
     const upload = page.getByLabel("上传钱包实名图片", { exact: true });
@@ -47,6 +52,12 @@ test.describe("手机库存详情", () => {
         const [typeBox, accountBox] = await Promise.all([gameTypeCell.boundingBox(), accountCell.boundingBox()]);
         return typeBox && accountBox && Math.abs(typeBox.y - accountBox.y) < 2;
       }, { message: "编辑时竖屏每行一组字段，横屏每行两组字段" }).toBe(viewport.width > viewport.height);
+      const fieldSize = await account.evaluate(input => getComputedStyle(input).fontSize);
+      await expect(gameTypeCell.locator(".ant-select-selection-item")).toHaveCSS("font-size", fieldSize);
+      await expect(editor.locator(".ant-descriptions-item-label").first()).toHaveCSS("font-size", fieldSize);
+      await expect(owner).toHaveCSS("font-size", fieldSize);
+      await expect(editor.locator(".order-detail__party-label").first()).toHaveCSS("font-size", fieldSize);
+      await expect(editor.locator(".order-detail__image-upload").first()).toHaveCSS("font-size", fieldSize);
       const operator = page.locator(".order-detail__delivery-responsible");
       const controls = [account, owner, operator, page.locator("label").filter({ has: upload }), save, cancel];
       for (const control of controls) {
@@ -67,8 +78,15 @@ test.describe("手机库存详情", () => {
       }
     }
     await owner.fill("取消的草稿");
+    const delivery = sections.locator("summary").filter({ hasText: "交付信息" });
+    await delivery.tap();
+    await expect(owner).toBeHidden();
+    await delivery.tap();
+    await expect(owner).toHaveValue("取消的草稿");
+    await delivery.tap();
     await cancel.tap();
     await edit();
+    await expect(editor.locator("details.h5-order-disclosure[open]")).toHaveCount(6);
     await expect(owner).toHaveValue("");
     await page.setViewportSize({ width: 390, height: 844 });
     await owner.fill("库存编辑人员");
@@ -77,6 +95,8 @@ test.describe("手机库存详情", () => {
       buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPIa/oPAANRAfDljC8uAAAAAElFTkSuQmCC", "base64"),
     });
     await expect(page.getByRole("img", { name: "钱包实名图片 1" })).toBeVisible();
+    await delivery.tap();
+    await expect(owner).toBeHidden();
     await save.tap();
     await expect(save).toHaveCount(0);
     await page.reload();
@@ -390,6 +410,11 @@ test.describe("手机订单台账", () => {
     } });
     expect(created.status(), await created.text()).toBe(201);
     const order = await created.json();
+    const bought = await request.post(`${base}/orders/${order.id}/events`, {
+      headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+      data: { event_type: "BUY", amount: "100.00", occurred_on: "2026-10-17", operator_user_ids: [1] },
+    });
+    expect(bought.status(), await bought.text()).toBe(201);
     await page.goto("/#/business/ledger");
     await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
     await page.getByLabel("订单列表").getByRole("button", { name: new RegExp(order.order_no) }).tap();
@@ -415,7 +440,60 @@ test.describe("手机订单台账", () => {
       ]);
       return field && header && footer && field.y >= header.y + header.height && field.y + field.height <= footer.y;
     }, { message: "从操作菜单进入编辑，即可在顶栏和保存条之间看到完整的游戏账号输入框", timeout: 3000 }).toBe(true);
-    await editor.getByRole("textbox", { name: "编辑手机号绑定人" }).fill("台账编辑人员");
+    const owner = editor.getByRole("textbox", { name: "编辑手机号绑定人" });
+    await owner.fill("台账编辑人员");
+    const fieldSize = await account.evaluate(input => getComputedStyle(input).fontSize);
+    for (const name of ["运营信息", "资金明细表", "操作明细"]) {
+      const table = editor.getByRole("table", { name, exact: true });
+      await expect(table).toBeVisible();
+      await expect(table.getByRole("cell").first()).toHaveCSS("font-size", fieldSize);
+      await expect.poll(() => table.evaluate(node => {
+        const box = node.closest<HTMLElement>(".ant-table-content")!;
+        box.scrollLeft = box.scrollWidth;
+        const right = box.scrollLeft;
+        box.scrollLeft = 0;
+        return right > 0 && Math.abs(right + box.clientWidth - box.scrollWidth) <= 1;
+      }), { message: `${name} 可滑至末列` }).toBe(true);
+    }
+    const amount = editor.getByLabel(/编辑执行金额/).first();
+    const finance = editor.getByRole("table", { name: "资金明细表" });
+    const flowAmount = finance.getByLabel(/^编辑金额 /);
+    await expect(finance.getByRole("columnheader")).toHaveText(["收支", "金额", "创建时间", "操作人", "收支备注"]);
+    await expect(flowAmount).toHaveValue("100.00");
+    for (const money of [flowAmount, amount]) {
+      const box = money.locator("..");
+      const unitSize = await box.locator(".ant-input-suffix").evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+      expect(unitSize).toBeLessThan(parseFloat(fieldSize));
+      expect((await box.boundingBox())!.width).toBeLessThan(100);
+    }
+    await flowAmount.fill("1234567890123456.78");
+    await expect(amount).toHaveValue("1234567890123456.78");
+    for (const money of [flowAmount, amount]) {
+      expect(await money.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    }
+    await flowAmount.fill("112.50");
+    await expect(amount).toHaveValue("112.50");
+    await amount.fill("123.45");
+    await expect(flowAmount).toHaveValue("123.45");
+    const flowTime = finance.getByLabel(/^编辑创建时间 /);
+    const actionTime = editor.getByLabel(/编辑执行时间 回收入库/);
+    await flowTime.fill("2026-10-17 11:15");
+    await flowTime.press("Enter");
+    await expect(actionTime).toHaveValue("2026-10-17 11:15");
+    await actionTime.fill("2026-10-17 12:30");
+    await actionTime.press("Enter");
+    await expect(flowTime).toHaveValue("2026-10-17 12:30");
+    await expect(amount).toHaveCSS("font-size", fieldSize);
+    await expect(editor.getByLabel(/编辑执行时间/).first()).toHaveCSS("font-size", fieldSize);
+    await amount.fill("");
+    await editor.locator("summary").filter({ hasText: "运营信息" }).tap();
+    await editor.locator("summary").filter({ hasText: "操作明细" }).tap();
+    await expect(amount).toBeHidden();
+    await save.tap();
+    await expect(editor.getByRole("table", { name: "操作明细" }).getByText("请输入金额", { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(editor.locator(".order-detail__section--operation details")).toHaveJSProperty("open", false);
+    await expect(owner).toHaveValue("台账编辑人员");
+    await amount.fill("123.45");
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);
       await expect(page.getByRole("navigation", { name: "主导航" })).toBeHidden();
@@ -433,9 +511,15 @@ test.describe("手机订单台账", () => {
         }).toBe(true);
       }
     }
+    const saved = page.waitForRequest(r => r.method() === "PATCH" && r.url().endsWith(`/orders/${order.id}/execution-edit`));
     await save.tap();
+    expect((await saved).postDataJSON()).toMatchObject({ events: [{ amount: "123.45", expected_amount: "100.00", occurred_at: "2026-10-17T12:30:00" }], cashflows: [] });
     await expect(editor).toHaveCount(0);
     await expect(detail.getByText("台账编辑人员", { exact: true })).toBeVisible();
+    for (const name of ["资金明细表", "操作明细"]) {
+      await expect(detail.getByRole("table", { name, exact: true })).toContainText("123.45");
+      await expect(detail.getByRole("table", { name, exact: true })).toContainText("2026-10-17 12:30");
+    }
     await page.reload();
     const accountCell = detail.locator('.order-detail__section--profile [data-field-key="gameAccount"]');
     await expect(accountCell.getByText(gameAccount, { exact: true })).toBeVisible();

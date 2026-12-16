@@ -2,12 +2,14 @@ import { OrderProofFiles } from "./OrderProofFiles";
 import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
 import { ConfigProvider, Space } from "antd";
 import { useState } from "react";
+import { useH5OrderEditScroll } from "@h5/business/shared/order_detail/useH5OrderEditScroll";
+import type { NormalizedError } from "../../../shared/api/client";
 import { H5ActionBar } from "@h5/shared/ui/H5ActionBar";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { FormInstance } from "antd";
 import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
-import { BusinessRegistrationForm, PermissionButton } from "../../../shared/ui";
+import { BusinessRegistrationForm, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigScope, FieldConfigStatus, useOrderFormConfig } from "../../../shared/forms/configurable-field/context";
 import { OrderDetailDeliverySection } from "./OrderDetailDeliverySection";
@@ -28,6 +30,7 @@ import type { OrderDraft } from "./editing/editor-types";
 import type { PartyAddition } from "./editing/editor-types";
 import "./OrderDetail.css";
 import "@h5/business/shared/order_detail/H5OrderDetail.css";
+import "@h5/business/shared/order_detail/H5OrderEdit.css";
 
 type OrderDetailViewProps = {
   meta: OrderDetailMeta;
@@ -57,6 +60,7 @@ type OrderDetailViewProps = {
   onSave?: () => void;
   onCancel?: () => void;
   saving?: boolean;
+  saveError?: NormalizedError | null;
   h5EditFooter?: boolean;
   desktopSummary?: DesktopOrderDetailSummary;
 };
@@ -91,6 +95,7 @@ export function OrderDetailView({
   onSave,
   onCancel,
   saving,
+  saveError,
   h5EditFooter,
   desktopSummary,
 }: OrderDetailViewProps) {
@@ -99,59 +104,75 @@ export function OrderDetailView({
   const [cashflowBusy, setCashflowBusy] = useState(false);
   const creationType = detail?.orders.find((order) => order.order_no === meta.sourceOrderNo)?.order_type;
   const profileConfig = useOrderFormConfig(editing ? creationType : undefined);
+  const editRef = useH5OrderEditScroll(Boolean(mobile && editing && h5EditFooter), mobile && !saving ? saveError : null);
+  const orderKey = mobile ? `${editing?.id ?? account?.id}:${cashflowOrderId ?? meta.orderId ?? meta.sourceOrderNo}` : undefined;
+  const managed = Boolean(mobile && h5EditFooter);
   if (editing) {
+    const editOrder = managed ? detail?.orders.find(order => order.order_id === cashflowOrderId) : undefined;
     const actions = [
       <PermissionButton key="save" permission="order.update" type="primary" loading={saving} disabled={saving || cashflowBusy} onClick={() => onSave?.()}>保存修改</PermissionButton>,
       <PermissionButton key="cancel" permission="order.update" disabled={saving || cashflowBusy} onClick={() => onCancel?.()}>取消</PermissionButton>,
     ];
+    const sections = (
+      <>
+        <BusinessRegistrationForm
+          layout="horizontal"
+          labelAlign="left"
+          labelCol={{ flex: "108px" }}
+          wrapperCol={{ flex: "auto" }} scope="INVEDIT" form={extraForm}>
+          <FieldConfigStatus scope="PROFILE" ready={profileConfig.ready} error={profileConfig.error} retry={profileConfig.retry} />
+          <FieldConfigScope scope="INVEDIT" active={Boolean(editing)}>
+            <OrderDetailDeliverySection meta={meta} detail={detail} account={editing} employees={employees} editing orderDrafts={orderDrafts} onOrderExtraChange={onOrderExtraChange} onOrderEdit={onOrderEdit} onProfileChange={onProfileChange} eventDrafts={eventDrafts} onEventEdit={onEventEdit} operatorUsername={operatorUsername} />
+            <OrderDetailOperationSection meta={meta} editing account={editing} orderType={detail?.orders.find((order) => order.order_id === meta.orderId)?.order_type ?? detail?.orders[0]?.order_type} eventDrafts={eventDrafts} operationDrafts={operationDrafts} onEventEdit={onEventEdit} onOperationEdit={onOperationEdit} onAddOperationRow={onAddOperationRow} onRemoveOperationRow={onRemoveOperationRow} onProfileChange={onProfileChange} employees={employees} operationEvents={operationEvents} activeListings={(detail?.orders ?? []).flatMap(activeConsignmentListings)} operatorUsername={operatorUsername} />
+            <CustomFieldSections testIdSuffix="inventory-edit" className="ui-wrap-form-labels" />
+          </FieldConfigScope>
+        </BusinessRegistrationForm>
+        <OrderDetailFinanceSection
+          orderId={cashflowOrderId}
+          managed={managed}
+          order={editOrder}
+          eventDrafts={eventDrafts}
+          onEventEdit={onEventEdit}
+          onOrderEdit={onOrderEdit}
+          onCashflowChanged={onCashflowChanged}
+          refreshKey={detail}
+          onCashflowBusyChange={setCashflowBusy}
+          orderExtras={meta.orderExtras}
+          orderDraft={meta.orderId ? orderDrafts?.[meta.orderId] : undefined}
+          onOrderExtraChange={meta.orderId == null ? undefined : (key, value) => onOrderExtraChange?.(meta.orderId!, key, value)}
+          employees={employees}
+          editing
+        />
+        <OrderDetailPartySection
+          meta={meta}
+          detail={detail}
+          editing
+          partyDrafts={meta.orderId != null ? partyDrafts?.[meta.orderId] : undefined}
+          onPartyEdit={onPartyEdit}
+          orderDraft={meta.orderId ? orderDrafts?.[meta.orderId] : undefined}
+          onOrderExtraChange={meta.orderId == null ? undefined : (key, value) => onOrderExtraChange?.(meta.orderId!, key, value)}
+        />
+        <OrderDetailExecutionSection
+          rows={executionRows}
+          order={editOrder}
+          editing
+          eventDrafts={eventDrafts}
+          onEventEdit={onEventEdit}
+          orderDrafts={orderDrafts}
+          onOrderEdit={onOrderEdit}
+          onOrderExtraChange={onOrderExtraChange}
+          employees={employees}
+          operatorUsername={operatorUsername}
+        />
+      </>
+    );
     return (
       <ConfigProvider componentDisabled={saving || cashflowBusy}>
-        <div className={`${detailClass} order-detail--editing`}>
+        <div key={orderKey} ref={editRef} className={`${detailClass} order-detail--editing`}>
+          {mobile && <ErrorBanner error={saveError} />}
           <fieldset className="order-detail__editable" disabled={saving || cashflowBusy}>
-            <OrderDetailProfileSection meta={meta} detail={detail} account={editing ?? account} editing onProfileChange={onProfileChange} orderDrafts={orderDrafts} employees={employees} />
-            <BusinessRegistrationForm
-              layout="horizontal"
-              labelAlign="left"
-              labelCol={{ flex: "108px" }}
-              wrapperCol={{ flex: "auto" }} scope="INVEDIT" form={extraForm}>
-              <FieldConfigStatus scope="PROFILE" ready={profileConfig.ready} error={profileConfig.error} retry={profileConfig.retry} />
-              <FieldConfigScope scope="INVEDIT" active={Boolean(editing)}>
-                <OrderDetailDeliverySection meta={meta} detail={detail} account={editing ?? account} employees={employees} editing orderDrafts={orderDrafts} onOrderExtraChange={onOrderExtraChange} onOrderEdit={onOrderEdit} onProfileChange={onProfileChange} eventDrafts={eventDrafts} onEventEdit={onEventEdit} operatorUsername={operatorUsername} />
-                <OrderDetailOperationSection meta={meta} editing account={editing ?? account} orderType={detail?.orders.find((order) => order.order_id === meta.orderId)?.order_type ?? detail?.orders[0]?.order_type} eventDrafts={eventDrafts} operationDrafts={operationDrafts} onEventEdit={onEventEdit} onOperationEdit={onOperationEdit} onAddOperationRow={onAddOperationRow} onRemoveOperationRow={onRemoveOperationRow} onProfileChange={onProfileChange} employees={employees} operationEvents={operationEvents} activeListings={(detail?.orders ?? []).flatMap(activeConsignmentListings)} operatorUsername={operatorUsername} />
-                <CustomFieldSections testIdSuffix="inventory-edit" className="ui-wrap-form-labels" />
-              </FieldConfigScope>
-            </BusinessRegistrationForm>
-            <OrderDetailFinanceSection
-              orderId={cashflowOrderId}
-              onCashflowChanged={onCashflowChanged}
-              refreshKey={detail}
-              onCashflowBusyChange={setCashflowBusy}
-              orderExtras={meta.orderExtras}
-              orderDraft={meta.orderId ? orderDrafts?.[meta.orderId] : undefined}
-              onOrderExtraChange={meta.orderId == null ? undefined : (key, value) => onOrderExtraChange?.(meta.orderId!, key, value)}
-              employees={employees}
-              editing
-            />
-            <OrderDetailPartySection
-              meta={meta}
-              detail={detail}
-              editing
-              partyDrafts={meta.orderId != null ? partyDrafts?.[meta.orderId] : undefined}
-              onPartyEdit={onPartyEdit}
-              orderDraft={meta.orderId ? orderDrafts?.[meta.orderId] : undefined}
-              onOrderExtraChange={meta.orderId == null ? undefined : (key, value) => onOrderExtraChange?.(meta.orderId!, key, value)}
-            />
-            <OrderDetailExecutionSection
-              rows={executionRows}
-              editing
-              eventDrafts={eventDrafts}
-              onEventEdit={onEventEdit}
-              orderDrafts={orderDrafts}
-              onOrderEdit={onOrderEdit}
-              onOrderExtraChange={onOrderExtraChange}
-              employees={employees}
-              operatorUsername={operatorUsername}
-            />
+            <OrderDetailProfileSection meta={meta} detail={detail} account={editing} editing onProfileChange={onProfileChange} orderDrafts={orderDrafts} employees={employees} />
+            {mobile ? <div className="h5-detail-group h5-order-sections">{sections}</div> : sections}
           </fieldset>
           {h5EditFooter
             ? <H5ActionBar className="order-detail__h5-footer">{actions}</H5ActionBar>
@@ -167,6 +188,7 @@ export function OrderDetailView({
       <OrderDetailOperationSection meta={meta} account={account} operationEvents={operationEvents} operatorUsername={operatorUsername} />
       <OrderDetailFinanceSection
         orderId={cashflowOrderId}
+        managed={managed}
         onCashflowChanged={onCashflowChanged}
         refreshKey={detail}
         orderExtras={meta.orderExtras}
@@ -185,7 +207,7 @@ export function OrderDetailView({
   );
   return (
     <div className={mobile ? "order-detail order-detail--read" : detailClass}
-      key={mobile ? `${account?.id}:${cashflowOrderId ?? meta.orderId ?? meta.sourceOrderNo}` : undefined}>
+      key={orderKey}>
       {!mobile && meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
       {profile}
       {mobile ? <div className="h5-detail-group h5-order-sections">{sections}</div> : sections}

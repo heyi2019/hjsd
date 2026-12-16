@@ -7,7 +7,7 @@ import { currentDevUser } from "../../../shared/api/client";
 import type { OrderDraft } from "./editing/editor-types";
 import { DeliverySubSection } from "./OrderDetailDeliveryFields";
 import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
-import { OrderDetailSection, OrderSectionHeading, type OrderEventDraft, type OrderDetailMeta } from "./OrderDetail.shared";
+import { OrderDetailSection, type OrderEventDraft, type OrderDetailMeta } from "./OrderDetail.shared";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
 
@@ -57,52 +57,38 @@ export function OrderDetailDeliverySection({
   const sellEvent = useMemo(() => findCurrentSaleEvent(sellOrder), [sellOrder]);
   const saleScope = sellOrder ? SALE_SCOPES[sellOrder.order_type] ?? sellOrder.order_type : undefined;
 
-  if (editing) {
-    return (
-      <div className="order-detail__section order-detail__section--delivery">
-        <OrderSectionHeading title="交付信息" />
-        <div className="order-detail__meta">
-          <DeliverySubSection title="买号交付" direction="BUY" hasSale={Boolean(sellOrder)} orderType={creationOrder?.order_type} order={creationOrder} account={account} employees={employees} editing draft={creationOrder ? orderDrafts?.[creationOrder.order_id] : undefined} onProfileChange={onProfileChange} onExtraChange={(key, value) => creationOrder && onOrderExtraChange?.(creationOrder.order_id, key, value)} operatorUsername={operatorUsername} />
-          {sellOrder ? <DeliverySubSection title="卖号交付" direction="SELL" hasSale orderType={saleScope} order={sellOrder} account={account} employees={employees} editing draft={orderDrafts?.[sellOrder.order_id]} saleEvent={sellEvent} saleEventDraft={sellEvent ? eventDrafts?.[sellEvent.id] : undefined} onSaleEventExtraChange={(key, value) => {
-            if (!sellEvent) return;
-            const extra = eventDrafts?.[sellEvent.id]?.form_extra ?? sellEvent.form_extra ?? {};
-            onEventEdit?.(sellEvent, { form_extra: { ...extra, [key]: value } });
-          }} onProfileChange={onProfileChange} onExtraChange={(key, value) => onOrderExtraChange?.(sellOrder.order_id, `sell_${key}`, value)} operatorUsername={operatorUsername} /> : null}
-          {creationOrder ? (
-            <Descriptions className="order-detail__meta-table" size="small" bordered column={1}>
-              <Descriptions.Item label="订单备注">
-                <Input
-                  aria-label="编辑订单备注"
-                  value={orderDrafts?.[creationOrder.order_id]?.note ?? creationOrder.note ?? ""}
-                  onChange={(event) => onOrderEdit?.(creationOrder.order_id, { note: event.target.value })}
-                />
-              </Descriptions.Item>
-            </Descriptions>
-          ) : null}
-        </div>
-      </div>
-    );
-  }
-
+  const compact = mobile && !editing;
+  const shared = { account, employees, editing, operatorUsername, onProfileChange, hasSale: Boolean(sellOrder) };
   return (
     <OrderDetailSection className="order-detail__section--delivery" title="交付信息">
       <div className="order-detail__meta">
-        {mobile && <span className="order-detail__delivery-empty">暂无交付信息</span>}
-        <DeliverySubSection title="买号交付" direction="BUY" hasSale={Boolean(sellOrder)} orderType={creationOrder?.order_type} order={creationOrder} account={account} employees={employees} />
-        <DeliverySubSection
-          title="卖号交付"
-          direction="SELL"
-          hasSale={Boolean(sellOrder)}
-          orderType={saleScope}
-          order={sellOrder}
-          saleEvent={sellEvent}
-          account={account}
-          employees={employees}
+        {compact && <span className="order-detail__delivery-empty">暂无交付信息</span>}
+        <DeliverySubSection {...shared} title="买号交付" direction="BUY"
+          orderType={creationOrder?.order_type} order={creationOrder}
+          draft={editing && creationOrder ? orderDrafts?.[creationOrder.order_id] : undefined}
+          onExtraChange={(key, value) => creationOrder && onOrderExtraChange?.(creationOrder.order_id, key, value)}
         />
-        {mobile ? <H5DetailFields fields={creationOrder?.note
+        {(!editing || sellOrder) && <DeliverySubSection {...shared} title="卖号交付" direction="SELL"
+          orderType={saleScope} order={sellOrder} saleEvent={sellEvent}
+          draft={editing && sellOrder ? orderDrafts?.[sellOrder.order_id] : undefined}
+          saleEventDraft={editing && sellEvent ? eventDrafts?.[sellEvent.id] : undefined}
+          onSaleEventExtraChange={(key, value) => {
+            if (!sellEvent) return;
+            const extra = eventDrafts?.[sellEvent.id]?.form_extra ?? sellEvent.form_extra ?? {};
+            onEventEdit?.(sellEvent, { form_extra: { ...extra, [key]: value } });
+          }}
+          onExtraChange={(key, value) => sellOrder && onOrderExtraChange?.(sellOrder.order_id, `sell_${key}`, value)}
+        />}
+        {compact ? <H5DetailFields fields={creationOrder?.note
           ? [{ key: "note", label: "订单备注", value: creationOrder.note, wide: true }] : []} /> : creationOrder ? (
           <OrderDetailDescriptions columns={1}>
-            <Descriptions.Item label="订单备注">{creationOrder.note || "-"}</Descriptions.Item>
+            <Descriptions.Item label="订单备注">
+              {editing ? <Input
+                aria-label="编辑订单备注"
+                value={orderDrafts?.[creationOrder.order_id]?.note ?? creationOrder.note ?? ""}
+                onChange={(event) => onOrderEdit?.(creationOrder.order_id, { note: event.target.value })}
+              /> : creationOrder.note || "-"}
+            </Descriptions.Item>
           </OrderDetailDescriptions>
         ) : null}
       </div>

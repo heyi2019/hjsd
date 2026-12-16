@@ -1,0 +1,83 @@
+/* 编辑控件决定列宽，覆盖桌面编辑表的固定最小宽度和操作明细的百分比列宽。 */
+.h5-order-detail .order-detail--editing .h5-detail-table:is(.order-operation-table, .inventory-execution-table, .cashflow-details-table:has(input)) {
+  & .ant-table-content > table {
+    min-width: 100% !important;
+    table-layout: auto !important;
+  }
+  & .ant-table-cell {
+    width: auto;
+    inset-inline-start: auto;
+  }
+  & .ant-picker { min-width: var(--col-w-200); }
+  /* 短金额紧跟单位；长金额随输入伸展，横滑仍由表格承接。 */
+  & .money-input {
+    width: max-content;
+    padding-inline: var(--space-1);
+    & input.ant-input {
+      width: auto;
+      min-width: 6ch;
+      flex: 1 0 auto;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      @supports (field-sizing: content) {
+        field-sizing: content;
+        /* WebKit 需要额外的光标空间，避免末位数字在聚焦时被裁掉。 */
+        width: calc(100% - var(--fs-caption-1) - var(--space-half));
+      }
+      &::placeholder { text-align: left; }
+    }
+    & .ant-input-suffix {
+      margin-inline-start: var(--space-1);
+      font-size: var(--fs-caption-1);
+      color: var(--color-text-tertiary);
+    }
+  }
+  & .ant-select-multiple {
+    width: 100%;
+    min-width: max-content;
+    & .ant-select-selector { min-width: var(--col-w-120); }
+    & .ant-select-selection-overflow { flex-wrap: nowrap; }
+    & .ant-select-selection-item-content { white-space: nowrap; }
+  }
+}
+
+.h5-order-detail .order-detail--editing .order-operation-table {
+  container-type: inline-size;
+  & td.order-operation-content {
+    /* 首屏留出四字动作名及其两侧留白，内容列随表格宽度与字号调整。 */
+    --operation-content-width: clamp(12rem, 100cqi - 4em - var(--space-2), 17rem);
+    min-width: var(--operation-content-width);
+    width: var(--operation-content-width);
+    & .ant-select { width: 100%; }
+  }
+  & .order-operation-edit-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    & .ant-select { flex: 1 1 var(--col-w-120); }
+    & .money-input { flex: none; min-width: max-content; }
+  }
+  & .order-detail__image-upload { width: 5rem; }
+  @container (max-width: 300px) {
+    & .order-detail__image-card { width: 7rem; }
+    & .order-detail__image-actions { gap: var(--space-1); }
+    & .order-detail__image-upload { width: calc(4em + var(--space-1)); }
+  }
+}
+
+/* 滑到末列时，金额和备注要能并排放进窄屏。 */
+.h5-order-detail .order-detail--editing :is(.inventory-execution-table, .cashflow-details-table) {
+  & td.ant-table-cell > .ant-input, & td.ui-table-note .ant-input { min-width: var(--col-w-140); }
+}
+
+.h5-order-detail .order-detail--editing .inventory-execution-table td.ant-table-cell {
+  min-width: 5em;
+}
+
+.h5-order-detail .order-detail--editing .cashflow-details-table:has(input) {
+  & th.order-cashflow-direction { min-width: 4em; }
+  & td.order-cashflow-time .ant-picker {
+    min-width: calc(12 * var(--field-font-size));
+    padding-inline: var(--space-1);
+  }
+}

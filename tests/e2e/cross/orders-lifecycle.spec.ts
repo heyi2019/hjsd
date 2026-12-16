@@ -56,7 +56,7 @@ test("工作台分润消息在弹窗打开后才已读", async ({ page, request 
   await expect.poll(async () => (await inbox()).find((item) => item.id === notification?.id)?.read_at).not.toBeNull();
 });
 
-test("手机按库存编号查订单并进入详情，桌面仍可展开同一笔订单", { tag: "@core" }, async ({ page, request }) => {
+test("手机按库存编号查订单并进入详情，桌面仍可展开同一笔订单", { tag: "@core" }, async ({ page, request }, testInfo) => {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
@@ -94,6 +94,7 @@ test("手机按库存编号查订单并进入详情，桌面仍可展开同一�
   await expect(detail).toBeVisible();
   await expect(expand).toHaveAttribute("aria-expanded", "true");
   await expect(detail).toHaveCSS("background-image", /^radial-gradient/);
+  await page.screenshot({ path: testInfo.outputPath("tech-black-order-detail-pc.png"), animations: "disabled" });
 
   await page.setViewportSize({ width: 720, height: 900 });
   const scroller = page.locator(".orders-ledger").locator(".ant-table-content").first();

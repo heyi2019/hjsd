@@ -4,7 +4,7 @@
 }
 
 .h5-detail-group,
-.h5-business .h5-order-detail .order-detail:not(.order-detail--read),
+.h5-business .h5-order-detail .order-detail:not(.order-detail--read, .order-detail--editing),
 .h5-contract-drawer .installment-detail-stack,
 .h5-customer-detail > .ant-descriptions .ant-descriptions-view {
   border: var(--h5-detail-divider);
@@ -123,13 +123,9 @@
       var(--tech-panel-light), var(--tech-panel);
   }
 
-  & :is(.h5-business .h5-order-detail .order-detail:not(.order-detail--read), .h5-contract-drawer .installment-detail-stack) {
+  & :is(.h5-business .h5-order-detail .order-detail:not(.order-detail--read, .order-detail--editing), .h5-contract-drawer .installment-detail-stack) {
     background: radial-gradient(ellipse 65% 120px at 0 0,
       color-mix(in srgb, var(--tech-glow) 55%, transparent), transparent), var(--tech-panel);
-  }
-
-  & .h5-order-detail .order-detail__section-heading {
-    border-inline-start-color: var(--tech-cyan);
   }
 
   & .h5-order-detail .order-detail__meta-group-title {

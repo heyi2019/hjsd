@@ -1,6 +1,6 @@
 import { orderParticipant } from "../support/order-participant";
 import { chooseLedgerAction } from "../support/order-ledger";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Request } from "@playwright/test";
 
 // 使用隔离测试库，验证库存和台账共用的返点行内编辑及历史收入保留。
 const API_BASE = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
@@ -84,23 +84,61 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   await expect(summary).toContainText("132.00");
   const updatedRebates = await (await request.get(`${API_BASE}/rebates?source_order_id=${order.id}`, { headers: ADMIN })).json();
   expect(updatedRebates[0].amount).toBe("132.00");
+  const expense = await request.post(`${API_BASE}/orders/${order.id}/cashflows`, {
+    headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
+    data: { pool_id: event.cashflows[0].pool_id, occurred_on: "2026-11-01", direction: "OUT", category: "OTHER",
+      amount: "25.00", note: "手续费", operator_user_ids: [1] },
+  });
+  expect(expense.status(), await expense.text()).toBe(201);
+  const manual = await expense.json();
   await page.setViewportSize({ width: 320, height: 680 });
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await page.getByRole("button", { name: new RegExp(order.order_no) }).click();
-  const flowCard = page.getByRole("table", { name: "资金明细表" }).getByRole("row")
-    .filter({ has: page.getByRole("cell", { name: "收入", exact: true }) });
-  await expect(flowCard).toHaveCount(1);
-  await expect(flowCard).toContainText("132.00");
-  await flowCard.getByRole("button", { name: "编辑" }).click();
-  await flowCard.getByLabel("编辑金额", { exact: true }).fill("133.00");
-  await flowCard.getByRole("button", { name: "取消" }).click();
-  await expect(flowCard.getByText("132.00")).toBeVisible();
-  await flowCard.getByRole("button", { name: "编辑" }).click();
-  await flowCard.getByLabel("编辑金额", { exact: true }).fill("134.00");
-  await flowCard.getByRole("button", { name: "保存" }).click();
-  await expect(flowCard.getByText("134.00")).toBeVisible();
+  const flows = page.getByRole("table", { name: "资金明细表" });
+  const incomeRow = flows.getByRole("row").filter({ has: page.getByRole("cell", { name: "收入", exact: true }) });
+  const expenseRow = flows.getByRole("row").filter({ has: page.getByRole("cell", { name: "支出", exact: true }) });
+  const incomeAmount = incomeRow.getByLabel(`编辑金额 ${event.cashflows[0].flow_no}`, { exact: true });
+  const expenseAmount = expenseRow.getByLabel(`编辑金额 ${manual.flow_no}`, { exact: true });
+  const expenseNote = expenseRow.getByLabel(`编辑收支备注 ${manual.flow_no}`, { exact: true });
+  const writes: Request[] = [];
+  page.on("request", req => {
+    if (req.method() === "PATCH" && (req.url().includes(`/orders/${order.id}/`) || req.url().includes("/rebates/"))) writes.push(req);
+  });
+  async function editInventory() {
+    await page.getByRole("button", { name: "操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+    await expect(incomeAmount).toHaveValue("132.00");
+    await expect(expenseAmount).toHaveValue("25.00");
+    await expect(expenseNote).toHaveValue("手续费");
+    await expect(flows.getByRole("columnheader", { name: "操作", exact: true })).toHaveCount(0);
+    await expect(flows.getByRole("button", { name: /^(编辑|保存|取消)$/ })).toHaveCount(0);
+  }
+  await editInventory();
+  await incomeAmount.fill("133.00");
+  await expenseNote.fill("取消的费用草稿");
+  await page.getByRole("button", { name: /^取\s*消$/ }).click();
+  await expect(incomeRow).toContainText("132.00");
+  await expect(expenseRow).toContainText("手续费");
+  expect(writes).toHaveLength(0);
+  await editInventory();
+  await incomeAmount.fill("134.00");
+  await expenseAmount.fill("26.50");
+  await expenseNote.fill("平台手续费");
+  const saved = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/execution-edit`) && r.request().method() === "PATCH");
+  await page.getByRole("button", { name: "保存修改" }).click();
+  const response = await saved;
+  expect(response.status(), await response.text()).toBe(200);
+  await expect(incomeRow).toContainText("134.00");
+  await expect(expenseRow).toContainText("26.50");
+  await expect(expenseRow).toContainText("平台手续费");
   await expect(summary).toContainText("134.00");
+  await expect(summary).toContainText("26.50");
+  expect(writes).toHaveLength(1);
+  const { cashflows, events } = writes[0].postDataJSON();
+  expect(cashflows).toContainEqual(expect.objectContaining({ flow_no: manual.flow_no, amount: "26.50", note: "平台手续费" }));
+  expect([...cashflows, ...events]).toHaveLength(2);
+  expect([...cashflows, ...events]).toContainEqual(expect.objectContaining({ amount: "134.00" }));
   await page.getByRole("button", { name: "操作", exact: true }).click();
   await page.getByRole("menuitem", { name: "返点", exact: true }).click();
   const rebateCard = table.getByRole("row").filter({ hasText: "买号返点" });

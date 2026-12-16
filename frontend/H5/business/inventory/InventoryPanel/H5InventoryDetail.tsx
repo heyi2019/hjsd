@@ -26,7 +26,7 @@ export type H5InventoryDetailList = Pick<InventoryController["list"],
   "rows" | "listError" | "listLoading" | "displayColumns" | "setError" | "load" | "error"
 >;
 export type H5InventoryDetailState = Pick<InventoryController["detail"],
-  "orderExecutionDetails" | "orderExecutionLoading" | "loadOrderExecution"
+  "orderExecutionDetails" | "orderExecutionLoading" | "loadOrderExecution" | "inlineEditId"
 >;
 
 export function H5InventoryDetail({ orderId, accountId, list, detail, renderDetail, onLeave }: {
@@ -70,7 +70,7 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
     if (list.listError) void list.load();
   };
   return (
-    <H5DetailPage className="inventory-h5-detail h5-order-detail h5-detail-flow" title="库存详情"
+    <H5DetailPage className="inventory-h5-detail h5-order-detail h5-detail-flow" title={detail.inlineEditId === accountId ? "编辑库存" : "库存详情"}
       parent={parent} parentLabel="库存列表" action={renderLedgerActions(columns, row)}
       loading={valid && !row && detail.orderExecutionLoading[orderId] !== false && !list.error}
       error={list.error} onRetry={retry} emptyText="未找到这条库存">

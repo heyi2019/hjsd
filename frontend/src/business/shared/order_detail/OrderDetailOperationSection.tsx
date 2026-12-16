@@ -3,8 +3,9 @@ import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
-import { DataTable, DateField, MoneyInput, PermissionButton, Select } from "../../../shared/ui";
+import { DateField, MoneyInput, PermissionButton, Select } from "../../../shared/ui";
 import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import type { Account } from "../../../shared/api/types/accounts";
@@ -12,11 +13,13 @@ import type { OrderEventDraft, OrderOperationDraft, OrderOperationKey, OrderOper
 import { OrderDetailImageGallery } from "./OrderDetailImageGallery";
 import { useOptionSet } from "../../../shared/lib/optionSets";
 import { formatDateTimeMinute, money } from "../../../shared/lib/format";
-import { OrderDetailSection, OrderSectionHeading, OPERATION_KEY_BY_TYPE, OPERATION_TYPE_BY_KEY, type OrderDetailMeta } from "./OrderDetail.shared";
+import { OrderDetailSection, OPERATION_KEY_BY_TYPE, OPERATION_TYPE_BY_KEY, type OrderDetailMeta } from "./OrderDetail.shared";
 import { defaultOperatorUserIds } from "./editing/editor-utils";
+import { hasOperationEventInput } from "./editing/execution-edit-payload";
 import { currentDevUser } from "../../../shared/api/client";
 import type { ConsignmentListing } from "../operations/consignment-logic";
 import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
+import "@h5/business/shared/order_detail/H5OrderEditTables.css";
 
 const OPERATION_COLUMNS: ColumnsType<OrderOperationRow> = [
   { title: "动作", dataIndex: "action", key: "action", width: 88, className: "order-operation-action" },
@@ -135,6 +138,7 @@ export function OrderDetailOperationSection({
   activeListings?: ConsignmentListing[];
   operatorUsername?: string;
 }) {
+  const mobile = useH5Viewport();
   const platformOptions = useOptionSet("INTERMEDIARY_PLATFORM") ?? [];
   const defaultOperatorIds = defaultOperatorUserIds(employees, operatorUsername) ?? [];
   const rows = useMemo<OrderOperationRow[]>(() => {
@@ -167,18 +171,17 @@ export function OrderDetailOperationSection({
     ];
   }, [account, meta, operationDrafts, operationEvents]);
 
-  if (editing) {
-    return <div className="order-detail__section order-detail__section--operation">
-      <OrderSectionHeading title="运营信息" aside={[
-        <PermissionButton key="list" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("CONSIGNMENT")}>+ 添加上架行</PermissionButton>,
-        <PermissionButton key="unlist" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("UNLIST")}>+ 添加下架行</PermissionButton>,
-      ]} />
-      {orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
-      <DataTable desktopDetail className="ui-detail-table order-operation-table" columns={editableOperationColumns(account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow, onProfileChange, employees, platformOptions, defaultOperatorIds, activeListings)} rows={rows} pagination={false} rowKey="key" size="small" />
-    </div>;
-  }
-  return <OrderDetailSection className="order-detail__section--operation" title="运营信息">
-    <H5DetailTable compact ariaLabel="运营信息" className="order-operation-table" columns={OPERATION_COLUMNS} rows={rows} rowKey="key" />
+  const actions = editing ? [
+    <PermissionButton key="list" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("CONSIGNMENT")}>+ 添加上架行</PermissionButton>,
+    <PermissionButton key="unlist" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("UNLIST")}>+ 添加下架行</PermissionButton>,
+  ] : undefined;
+  const columns = editing ? editableOperationColumns(
+    account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow,
+    onProfileChange, employees, platformOptions, defaultOperatorIds, activeListings, mobile,
+  ) : OPERATION_COLUMNS;
+  return <OrderDetailSection className="order-detail__section--operation" title="运营信息" aside={actions}>
+    {editing && orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
+    <H5DetailTable compact ariaLabel="运营信息" className="order-operation-table" columns={columns} rows={rows} rowKey="key" />
   </OrderDetailSection>;
 }
 
@@ -194,6 +197,7 @@ function editableOperationColumns(
   platformOptions: Array<{ value: string; label: string }>,
   defaultOperatorIds: number[],
   activeListings: ConsignmentListing[],
+  mobile: boolean,
 ): ColumnsType<OrderOperationRow> {
   const isPlatformTaken = buildOperationPlatformUsage(activeListings, operationDrafts ?? {});
   const unlistingOptions = buildUnlistingOptions(activeListings);
@@ -219,7 +223,7 @@ function editableOperationColumns(
           const choices = platformOptionValues(selectedPlatforms).filter((option) => {
             return !isPlatformTaken(option.value, row.event?.id, row.key);
           });
-          return <div className="order-operation-edit-fields"><Select aria-label={`编辑上架平台${row.ariaLabelSuffix ?? ""}`} allowClear value={selectedPlatforms[0]} options={choices} placeholder="选择上架平台" onChange={(next) => { const nextExtra = { ...extra }; if (next) nextExtra.consignment_platforms = [next]; else { delete nextExtra.consignment_platforms; delete nextExtra.consignment_price; } updateExtra(row, nextExtra); }} /><MoneyInput aria-label={`编辑寄售价格${row.ariaLabelSuffix ?? ""}`} value={currentPrice || ""} placeholder="寄售价" onChange={(event) => { const next = event.target.value; if (next && !/^\d+(?:\.\d{0,2})?$/.test(next)) return; const nextExtra = { ...extra }; if (!next) delete nextExtra.consignment_price; else nextExtra.consignment_price = next; updateExtra(row, nextExtra); }} onBlur={(event) => { const next = event.target.value; if (next.endsWith(".")) updateExtra(row, { ...extra, consignment_price: next.slice(0, -1) }); }} /></div>;
+          return <div className="order-operation-edit-fields"><Select aria-label={`编辑上架平台${row.ariaLabelSuffix ?? ""}`} allowClear value={selectedPlatforms[0]} options={choices} placeholder="选择上架平台" onChange={(next) => { const nextExtra = { ...extra }; if (next) nextExtra.consignment_platforms = [next]; else { delete nextExtra.consignment_platforms; delete nextExtra.consignment_price; } updateExtra(row, nextExtra); }} /><MoneyInput htmlSize={currentPrice?.length || 1} aria-label={`编辑寄售价格${row.ariaLabelSuffix ?? ""}`} value={currentPrice || ""} placeholder="寄售价" onChange={(event) => { const next = event.target.value; if (next && !/^\d+(?:\.\d{0,2})?$/.test(next)) return; const nextExtra = { ...extra }; if (!next) delete nextExtra.consignment_price; else nextExtra.consignment_price = next; updateExtra(row, nextExtra); }} onBlur={(event) => { const next = event.target.value; if (next.endsWith(".")) updateExtra(row, { ...extra, consignment_price: next.slice(0, -1) }); }} /></div>;
         }
         const currentPlatforms = platformValues(extra.consignment_platforms);
         if (!row.event) {
@@ -241,7 +245,16 @@ function editableOperationColumns(
     },
     {
       title: "时间", dataIndex: "occurredAt", key: "occurredAt", width: 240,
-      render: (_value: string, row: OrderOperationRow) => { const draft = row.event ? drafts?.[row.event.id] : operationDrafts?.[row.key]; const current = draft?.occurred_at ?? row.event?.occurred_at ?? ""; return <DateField showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} aria-label={`编辑${row.action}时间${row.ariaLabelSuffix ?? ""}`} value={current ? dayjs(current) : null} onChange={(next) => updateOperation(row, { occurred_at: next?.format("YYYY-MM-DDTHH:mm:ss") ?? "" })} />; },
+      render: (_value: string, row: OrderOperationRow) => {
+        const createDraft = row.event ? undefined : operationDrafts?.[row.key];
+        const current = row.event ? drafts?.[row.event.id]?.occurred_at ?? row.event.occurred_at : createDraft?.occurred_at;
+        const missingTime = mobile && createDraft && !current && hasOperationEventInput(createDraft);
+        return <DateField showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1}
+          aria-label={`编辑${row.action}时间${row.ariaLabelSuffix ?? ""}`}
+          {...(missingTime && { "aria-invalid": true, status: "error" as const })}
+          value={current ? dayjs(current) : null}
+          onChange={(next) => updateOperation(row, { occurred_at: next?.format("YYYY-MM-DDTHH:mm:ss") ?? "" })} />;
+      },
     },
     {
       title: "操作人", dataIndex: "operator", key: "operator", width: 120,

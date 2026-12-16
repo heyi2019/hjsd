@@ -29,16 +29,15 @@
 }
 
 .ui-desktop-detail-fields__item[data-span="full"] { grid-column: 1 / -1; }
+.ui-desktop-detail-fields__item > :is(dt, dd) { font: var(--font-body-s); }
 .ui-desktop-detail-fields__item > dt {
   color: var(--color-text-secondary);
-  font: var(--font-body-s);
 }
 
 .ui-desktop-detail-fields__item > dd {
   min-width: 0;
   margin: 0;
   color: var(--color-text-primary);
-  font: var(--font-body-s);
 }
 
 .ui-desktop-detail-fields__item .ui-copyable-value--inline {

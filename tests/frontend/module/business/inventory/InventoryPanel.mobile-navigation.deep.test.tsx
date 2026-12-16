@@ -146,7 +146,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
         <H5InventoryDetail orderId={21} accountId={1} renderDetail={(item) => <span>{item.order_no}</span>} onLeave={vi.fn()}
           list={{ rows: listed ? [row] : [], listError: false, listLoading: false, displayColumns: [],
             setError: vi.fn(), load: vi.fn(), error: null }}
-          detail={{ orderExecutionDetails: {}, orderExecutionLoading: {}, loadOrderExecution: vi.fn() }} />
+          detail={{ inlineEditId: null, orderExecutionDetails: {}, orderExecutionLoading: {}, loadOrderExecution: vi.fn() }} />
       </HashRouter>
     );
     try {

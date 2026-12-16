@@ -48,7 +48,7 @@ function renderOrderParties(
   });
   if (compact) return <H5DetailFields fields={fields} />;
   return <span>{fields.map(({ key, value }, index) => (
-    <span key={key}>{value}{index < fields.length - 1 ? "、" : null}</span>
+    <span className="order-detail__party" key={key}>{value}{index < fields.length - 1 ? "、" : null}</span>
   ))}</span>;
 }
 
@@ -128,7 +128,8 @@ export function OrderDetail({
   desktopSummary?: DesktopOrderDetailSummary;
 }) {
   const { can } = useSession();
-  const compact = useH5Viewport() && !editing;
+  const mobile = useH5Viewport();
+  const compact = mobile && !editing;
   const canReadCustomer = can("customer.read");
   const canReadCounterparty = can("counterparty.read");
   const optionSets = useOptionSetResource("INTERMEDIARY_PLATFORM", Boolean(editing));
@@ -197,7 +198,7 @@ export function OrderDetail({
     <ImageOriginalContext.Provider value={scopedDetail?.image_previews && previewOrderId != null && !editing
       ? (field, index) => ordersApi.executionImage(previewOrderId, field, index, scopedDetail.image_versions?.[field]?.[index]) : null}>
     <ErrorBanner error={optionSets.error} onRetry={optionSets.retry} retrying={optionSets.loading} />
-    {editing ? <ErrorBanner error={saveError} /> : null}
+    {editing && !mobile && <ErrorBanner error={saveError} />}
     <OrderDetailView
       meta={meta}
       detail={scopedDetail}
@@ -225,6 +226,7 @@ export function OrderDetail({
       onSave={onSave}
       onCancel={onCancel}
       saving={saving}
+      saveError={saveError}
       h5EditFooter={h5EditFooter}
       desktopSummary={desktopSummary}
     />

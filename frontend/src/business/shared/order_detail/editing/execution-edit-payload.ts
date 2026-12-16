@@ -75,10 +75,14 @@ export function buildOrderEdits(
   });
 }
 
+export function hasOperationEventInput(draft: OperationEventCreateDraft) {
+  return Boolean(draft.operation_type && (draft.occurred_at || Object.keys(draft.form_extra).length || draft.operator_user_ids?.length));
+}
+
 export function buildOperationEventCreates(
   drafts: Record<string, OperationEventCreateDraft>,
 ): ExecutionOperationCreate[] {
-  return Object.values(drafts).filter((draft) => Boolean(draft.operation_type && (draft.occurred_at || Object.keys(draft.form_extra).length || draft.operator_user_ids?.length))).map((draft) => {
+  return Object.values(drafts).filter(hasOperationEventInput).map((draft) => {
     if (!draft.occurred_at) throw new Error("请填写运营动作时间");
     return {
       operation_type: draft.operation_type!,

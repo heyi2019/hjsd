@@ -1,8 +1,7 @@
-import { Space, Typography } from "antd";
 import type { ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5OrderDisclosure, type OrderSectionTitle } from "@h5/business/shared/order_detail/H5OrderDisclosure";
-import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
+import type { AccountExecutionEvent, AccountExecutionOrder } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { DetailSectionHeading } from "../../../shared/ui/DetailSectionHeading";
 
@@ -125,28 +124,33 @@ export function isEditableCashflowEvent(event: AccountExecutionEvent): boolean {
   return Boolean(event.cashflows?.length && EDITABLE_CASHFLOW_EVENTS.has(event.event_type));
 }
 
-/** 只读详情共用分区。编辑态保留常显标题，避免表单校验定位到收起的内容。 */
-export function OrderDetailSection({ title, className, children, editing }: {
+/** 同一笔交易在资金和操作两处共用金额限制，其余校验由保存事务执行。 */
+export function canEditCashflowAmount(event: AccountExecutionEvent, order?: AccountExecutionOrder): boolean {
+  if (!isEditableCashflowEvent(event)) return false;
+  if (!order) return true;
+  if (!event.is_posted || event.cashflows?.length !== 1 || event.offset_event_id != null
+    || order.events.some(item => item.offset_event_id === event.id)) return false;
+  return event.event_type === "REBATE" || (order.status !== "INSTALLMENT" && !order.rebates?.length);
+}
+
+/** 手机端的操作按钮放在展开区内，避免点击操作时切换折叠状态。 */
+export function OrderDetailSection({ title, label = title, className, aside, children }: {
   title: OrderSectionTitle;
+  label?: string;
   className: string;
+  aside?: ReactNode;
   children: ReactNode;
-  editing?: boolean;
 }) {
   const mobile = useH5Viewport();
   return <div className={`order-detail__section ${className}`}>
-    {mobile && !editing
-      ? <H5OrderDisclosure title={title}>{children}</H5OrderDisclosure>
-      : <><OrderSectionHeading title={title} />{children}</>}
+    {mobile
+      ? <H5OrderDisclosure title={title} label={label}>
+          {aside && <div className="h5-order-section-actions">{aside}</div>}
+          {children}
+        </H5OrderDisclosure>
+      : <><DetailSectionHeading title={label} aside={aside} />{children}</>}
   </div>;
 }
-
-export function OrderSectionHeading({ title, aside }: { title: ReactNode; aside?: ReactNode }) {
-  const mobile = useH5Viewport();
-  if (!mobile) return <DetailSectionHeading title={title} aside={aside} />;
-  const heading = <div className="order-detail__section-heading"><Typography.Text strong>{title}</Typography.Text></div>;
-  return aside ? <Space className="order-detail__section-heading" align="center">{heading}{aside}</Space> : heading;
-}
-
 
 export function missingOrderCustomerRole(order: { order_type: string; customers?: { role: string }[] }): "SELLER" | "CONSIGNOR" | null {
   const role = order.order_type === "HS" ? "SELLER" : order.order_type === "DG" ? "CONSIGNOR" : null;

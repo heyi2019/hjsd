@@ -12,6 +12,7 @@ import { buildEventEdits, buildOperationEventCreates, buildOrderEdits, buildProf
 import type { EventDraft, OrderDraft, PartyAddition, OrderDetailEditor } from "./editor-types";
 import { propagateSharedOrderExtra, sharedOrderIdsForEdit } from "./editor-utils";
 import { editedMoneyError } from "./amount-validation";
+import { buildManualCashflowEdits } from "./cashflow-drafts";
 import { useOperationDrafts } from "./use-operation-drafts";
 import { useOrderEditorReferences } from "./use-order-editor-references";
 import { assertExecutionAccount } from "../execution-account";
@@ -187,7 +188,7 @@ export function useOrderDetailEditor(params: {
         const detail = getOriginalDetail(id);
         const originalEvents = detail?.orders.flatMap((order) => order.events) ?? [];
         const events = buildEventEdits(originalEvents, eventDrafts);
-        if (events.some((item) => editedMoneyError(item.amount))) throw new Error("请填写有效的金额");
+        if (events.some((item) => editedMoneyError(item.amount, item.amount !== item.expected_amount))) throw new Error("请填写有效的金额");
         const new_events = buildOperationEventCreates(operationDrafts);
         const orders = buildOrderEdits(detail?.orders ?? [], orderDrafts);
         const parties = Object.entries(partyDrafts).flatMap(([orderId, additions]) => additions.map(({ display_name: _displayName, ...item }) => ({ order_id: Number(orderId), ...item })));
@@ -198,7 +199,7 @@ export function useOrderDetailEditor(params: {
           expected_profile: expectedProfile,
           events,
           new_events,
-          cashflows: [],
+          cashflows: buildManualCashflowEdits(orderDrafts[sourceOrderId]?.manualCashflows),
           orders,
           parties,
         });

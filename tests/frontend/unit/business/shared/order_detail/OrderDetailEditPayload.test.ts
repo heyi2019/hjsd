@@ -1,12 +1,45 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { buildEventEdits, buildOrderEdits, buildProfileEdits } from "@/business/shared/order_detail/editing/execution-edit-payload";
+import { buildEventEdits, buildOperationEventCreates, buildOrderEdits, buildProfileEdits } from "@/business/shared/order_detail/editing/execution-edit-payload";
 import type { Account } from "@/shared/api/types/accounts";
 import { propagateSharedOrderExtra, sharedOrderIdsForEdit } from "@/business/shared/order_detail/editing/editor-utils";
 import { resolveExecutionPlatform } from "@/business/shared/order_detail/OrderDetail.shared";
 import { mergeLedgerOrderWithDetail } from "@/business/orders/ledger/ledger-order-merge";
+import { buildManualCashflowEdits } from "@/business/shared/order_detail/editing/cashflow-drafts";
 
 describe("详情编辑保存载荷", () => {
+  it("手工收支合并保存只发送变动字段，保留时间精度和每笔原值，拒绝无效输入", () => {
+    const original = { id: 11, flow_no: "ZC00011", kind: "MANUAL" as const, direction: "OUT", pool_id: 8,
+      amount: "15.00", created_at: "2026-12-15T08:30:10.123456", operator_user_ids: [1], operator: "何一", note: "手续费", rebate_id: null };
+    const second = { ...original, id: 12, flow_no: "ZC00012" };
+    const expected = { amount: "15.00", occurred_at: original.created_at, pool_id: 8, operator_user_ids: [1], note: "手续费" };
+    const draft = { original, changes: { amount: "20", operator_user_ids: [] } };
+    expect(buildManualCashflowEdits({
+      ZC00011: draft,
+      ZC00012: { original: second, changes: { amount: "15", note: "平台费" } },
+    })).toEqual([
+      { flow_no: original.flow_no, expected, amount: "20", operator_user_ids: [] },
+      { flow_no: second.flow_no, expected, note: "平台费" },
+    ]);
+    expect(buildManualCashflowEdits({ ZC00011: { original, changes: { amount: "15.0", operator_user_ids: [1] } } })).toEqual([]);
+    for (const changes of [{ amount: "0" }, { amount: "1.234" }, { note: " " }, { occurred_at: "" }]) {
+      expect(() => buildManualCashflowEdits({ ZC00011: { original, changes } })).toThrow();
+    }
+  });
+
+  it("新增运营动作忽略空行，有操作人或平台时必须补齐动作时间", () => {
+    const empty = { operation_type: "CONSIGNMENT" as const, occurred_at: "", form_extra: {} };
+    expect(buildOperationEventCreates({ empty })).toEqual([]);
+    const draft = { ...empty, operator_user_ids: [1] };
+    expect(() => buildOperationEventCreates({ draft })).toThrow("请填写运营动作时间");
+    expect(() => buildOperationEventCreates({ platform: { ...empty, form_extra: { consignment_platforms: ["平台甲"] } } }))
+      .toThrow("请填写运营动作时间");
+    const occurred_at = "2026-12-16T12:00:00";
+    expect(buildOperationEventCreates({ empty, draft: { ...draft, occurred_at } })).toEqual([
+      { operation_type: "CONSIGNMENT", operator_user_ids: [1], occurred_at },
+    ]);
+  });
+
   it("账号编辑只提交变更字段及对应原值，区分账号和表单扩展字段", () => {
     const original = { id: 1, status: "WAITING", cost_amount: "100.00", created_by: "admin", note: "原备注", game_type: "game_01", extra_values: { a: "旧", b: "保留", c: "删除" } } as Account;
     const edited = { ...original, note: "新备注", extra_values: { a: "新", b: "保留" } };

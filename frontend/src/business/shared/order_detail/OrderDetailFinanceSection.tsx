@@ -1,16 +1,29 @@
 import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { Descriptions, Input, Typography } from "antd";
 import { useMemo } from "react";
+import dayjs from "dayjs";
+import type { OrderCashflowDetail } from "../../../shared/api/orderCashflows.api";
+import type { AccountExecutionOrder } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
+import { EmployeeSelectControl } from "../../../shared/forms/ResponsibleEmployeeSelect";
+import { useSession } from "../../../shared/state/session";
+import { DateField } from "../../../shared/ui";
 import { CashflowDetails } from "../../../finance/cashflow/CashflowDetails";
-import { OrderDetailSection, type OrderDetailMeta } from "./OrderDetail.shared";
+import { OrderDetailSection, canEditCashflowAmount, isEditableCashflowEvent, type OrderDetailMeta, type OrderEventDraft } from "./OrderDetail.shared";
+import { OrderDetailMoneyInput } from "./OrderDetailMoneyInput";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
-import type { OrderDraft } from "./editing/editor-types";
+import type { OrderDetailEditor, OrderDraft } from "./editing/editor-types";
+import type { CashflowChanges } from "./editing/cashflow-drafts";
 
 /** 订单详情与资金收支弹窗共用同一笔手工收支和返点明细。 */
 export function OrderDetailFinanceSection({
   orderId,
+  managed,
+  order,
+  eventDrafts,
+  onEventEdit,
+  onOrderEdit,
   orderExtras,
   editing,
   orderDraft,
@@ -21,6 +34,11 @@ export function OrderDetailFinanceSection({
   refreshKey,
 }: {
   orderId?: number | null;
+  managed?: boolean;
+  order?: AccountExecutionOrder;
+  eventDrafts?: Record<number, OrderEventDraft>;
+  onEventEdit?: OrderDetailEditor["updateEventDraft"];
+  onOrderEdit?: OrderDetailEditor["updateOrderDraft"];
   orderExtras: OrderDetailMeta["orderExtras"];
   editing?: boolean;
   orderDraft?: OrderDraft;
@@ -32,7 +50,51 @@ export function OrderDetailFinanceSection({
 }) {
   const financeFields = useMemo(() => orderExtras.filter((field) => field.section === "FINANCE"), [orderExtras]);
   const mobile = useH5Viewport();
-  return <OrderDetailSection className="order-detail__section--finance order-finance-list" title="资金明细" editing={editing}>
+  const { can } = useSession();
+  const linkedEvents = useMemo(() => {
+    const events = new Map<string, AccountExecutionOrder["events"][number]>();
+    for (const event of order?.events ?? []) {
+      if (isEditableCashflowEvent(event) && event.is_posted && event.cashflows?.length === 1) {
+        events.set(event.cashflows[0].flow_no, event);
+      }
+    }
+    return events;
+  }, [order]);
+  function editCells(row: OrderCashflowDetail) {
+    const event = linkedEvents.get(row.flow_no);
+    const manual = row.kind === "MANUAL";
+    if (!order || !onOrderEdit || !onEventEdit) return;
+    if (!manual && (!event || (event.event_type === "REBATE") !== (row.kind === "REBATE"))) return;
+    const draft = orderDraft?.manualCashflows?.[row.flow_no];
+    const original = draft?.original ?? row;
+    const action = event && eventDrafts?.[event.id];
+    const changes = manual ? draft?.changes : action;
+    const change = (patch: CashflowChanges) => {
+      if (manual) {
+        onOrderEdit(order.order_id, { manualCashflows: {
+          ...orderDraft?.manualCashflows, [row.flow_no]: { original, changes: { ...draft?.changes, ...patch } },
+        } });
+      } else if (event) onEventEdit(event, patch);
+    };
+    const note = changes?.note ?? original.note;
+    const invalidNote = Boolean(draft && !note.trim());
+    const time = changes?.occurred_at ?? event?.occurred_at ?? original.created_at;
+    const lockedAmount = event && !canEditCashflowAmount(event, order);
+    return {
+      amount: lockedAmount ? undefined : <OrderDetailMoneyInput label={`编辑金额 ${row.flow_no}`} positive
+        value={changes?.amount ?? original.amount} onChange={amount => change({ amount })} />,
+      created_at: <DateField aria-label={`编辑创建时间 ${row.flow_no}`} showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm"
+        allowClear={false} value={time ? dayjs(time) : null} onChange={date => { if (date) change({ occurred_at: date.format("YYYY-MM-DDTHH:mm:ss") }); }} />,
+      operator: <EmployeeSelectControl aria-label={`编辑操作人 ${row.flow_no}`} mode="multiple" placeholder="选择操作人" employees={employees}
+        value={changes?.operator_user_ids ?? original.operator_user_ids} onChange={ids => change({ operator_user_ids: ids })} />,
+      note: manual ? <>
+        <Input aria-label={`编辑收支备注 ${row.flow_no}`} value={note} aria-invalid={invalidNote} status={invalidNote ? "error" : undefined}
+          onChange={input => change({ note: input.target.value })} />
+        {invalidNote && <Typography.Text type="danger">请输入收支备注</Typography.Text>}
+      </> : undefined,
+    };
+  }
+  return <OrderDetailSection className="order-detail__section--finance order-finance-list" title="资金明细">
     <div className="order-detail__meta">
       {financeFields.length ? <div className="order-detail__meta-group">
         <div className="order-detail__meta-group-title">费用与资金补充信息</div>
@@ -42,7 +104,8 @@ export function OrderDetailFinanceSection({
           </Descriptions.Item>)}
         </OrderDetailDescriptions>}
       </div> : null}
-      {orderId != null ? <CashflowDetails orderId={orderId} scope="all" users={employees} onChanged={() => onCashflowChanged?.()} onBusyChange={onCashflowBusyChange} refreshKey={refreshKey} showTitle={false} h5DetailTable={!editing} />
+      {orderId != null ? <CashflowDetails orderId={orderId} scope="all" users={employees} onChanged={() => onCashflowChanged?.()} onBusyChange={onCashflowBusyChange} refreshKey={refreshKey} showTitle={false} h5DetailTable
+        orderEditor={managed && can("order.update") ? editing ? editCells : "view" : undefined} />
         : <Typography.Text type="secondary">暂无资金明细</Typography.Text>}
     </div>
   </OrderDetailSection>;

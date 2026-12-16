@@ -27,7 +27,7 @@
   .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
     /* 覆盖 antd-adapter 的全站表格留白，日期列按完整日期排版。 */
     padding: var(--space-1-half) var(--space-1) !important;
-    font: var(--font-caption-2);
+    font: var(--h5-detail-table-font, var(--font-caption-2));
     font-variant-numeric: tabular-nums;
     text-align: center;
     vertical-align: middle;

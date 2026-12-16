@@ -63,13 +63,19 @@ export function updateListColumnScope(scope: ListScopeConfig): void {
   emit();
 }
 
+type ListColumnIdentity = { key?: unknown; dataIndex?: unknown };
+
 /** 取列的稳定标识：优先 key，其次字符串 dataIndex，其次路径式 dataIndex。 */
-export function columnKey(column: { key?: unknown; dataIndex?: unknown }): string {
+export function columnKey(column: ListColumnIdentity): string {
   if (column.key !== undefined && column.key !== null && column.key !== "") return String(column.key);
   const index = column.dataIndex;
   if (typeof index === "string") return index;
   if (Array.isArray(index)) return index.join(".");
   return "";
+}
+
+export function visibleColumnKeys(columns: readonly (ListColumnIdentity & { hidden?: boolean })[]) {
+  return new Set(columns.filter((column) => !column.hidden).map(columnKey));
 }
 
 export interface ListViewColumns {

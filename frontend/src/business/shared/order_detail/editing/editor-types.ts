@@ -5,6 +5,7 @@ import type { Account } from "../../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../../shared/api/types/org";
 import type { Pool } from "../../../../shared/api/types/finance";
 import type { NormalizedError } from "../../../../shared/api/client";
+import type { ManualCashflowDraft } from "./cashflow-drafts";
 
 export type EventDraft = {
   id: number;
@@ -19,6 +20,7 @@ export type EventDraft = {
 export type OperationDraft = OrderOperationDraft;
 export type OrderDraft = {
   order_id: number;
+  manualCashflows?: Record<string, ManualCashflowDraft>;
   occurred_at: string;
   note: string;
   form_extra: Record<string, unknown>;

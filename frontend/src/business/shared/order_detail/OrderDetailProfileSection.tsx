@@ -6,7 +6,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import type { OrderDraft } from "./editing/editor-types";
 import {
-  OrderSectionHeading,
+  OrderDetailSection,
   type OrderEmployeeOption,
   type OrderDetailMeta,
 } from "./OrderDetail.shared";
@@ -182,104 +182,88 @@ export function OrderDetailProfileSection({
     label: `${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`,
     display: formatExtraDisplayValue(item.value, extraDefinitions[item.key]?.options) || "-",
   }));
+  const optional = <span className="order-detail__optional">（选填）</span>;
   const secondaryGallery = <OrderDetailImageGallery images={images.secondary} field="secondary_images" altPrefix="二次图片" ownerKey={account?.id} editing={editing} onChange={(next) => onProfileChange?.({ secondary_images: next })} />;
   const walletGallery = <OrderDetailImageGallery images={images.walletRealname} field="wallet_realname_images" altPrefix="钱包实名图片" ownerKey={account?.id} editing={editing} onChange={(next) => onProfileChange?.({ wallet_realname_images: next })} />;
-  function desktopProfileLabel({ key, cfgKey, fallback }: AccountProfileField) {
+  function profileLabel({ key, cfgKey, fallback }: AccountProfileField) {
     const label = fieldLabel(creationConfig, cfgKey, fallback);
-    if (label.replace(/\s/g, "") !== fallback.replace(/\s/g, "")) return label;
-    return key === "gameType" ? "游戏类型" : key === "gameAccount" ? "游戏账号" : label;
+    if ((!mobile && !desktopExpanded) || label.replace(/\s/g, "") !== fallback.replace(/\s/g, "")) return label;
+    return key === "gameType" ? (mobile ? "游戏名称" : "游戏类型") : key === "gameAccount" ? "游戏账号" : label;
   }
-  if (desktopExpanded) {
-    const visible = new Map(visibleAccountProfileFields.map(field => [field.key, field]));
-    const fields: DesktopDetailField[] = DESKTOP_PROFILE_FIELDS.flatMap(key => {
-      const field = visible.get(key);
-      if (!field) return [];
-      const label = desktopProfileLabel(field);
-      const value = field.value !== "-" && COPYABLE_PROFILE_KEYS.has(key)
-        ? <CopyableValue inline maskable={key === "password"} label={label} value={field.value} /> : field.value;
-      return [{ key, label, value }];
-    });
-    if (operatorLabel) fields.push({ key: "operator", label: operatorLabel, value: businessOperator });
-    fields.push(
-      { key: "secondary_images", label: "二次验证附件", value: images.secondary.length ? secondaryGallery : "-", span: 2 },
-      { key: "wallet_realname_images", label: "钱包实名附件", value: images.walletRealname.length ? walletGallery : "-", span: 2 },
-    );
-    const note = visible.get("note");
-    if (note && note.value !== "-") fields.push({ key: note.key, label: desktopProfileLabel(note), value: note.value, span: "full" });
-    return (
-      <div className="order-detail__section order-detail__section--profile">
-        <OrderSectionHeading title={title} />
-        {status}
-        <div className="order-detail__meta">
-          <div className="order-detail__meta-group">
-            <div className="order-detail__meta-group-title">账号资料</div>
-            <DesktopDetailFields fields={fields} />
-          </div>
-          {extraFields.length > 0 && <div className="order-detail__meta-group">
-            <div className="order-detail__meta-group-title">{sectionLabels["ACCOUNT_PRODUCT"] ?? "账号 / 产品补充信息"}</div>
-            <DesktopDetailFields fields={extraFields.map(({ key, label, display }) => ({ key, label, value: display }))} />
-          </div>}
-        </div>
-      </div>
-    );
+  function readProfileValue({ key, value, fallback }: AccountProfileField, label: string) {
+    if (!COPYABLE_PROFILE_KEYS.has(key) || (desktopExpanded && value === "-")) return value;
+    const inline = desktopExpanded || mobile;
+    return <CopyableValue label={desktopExpanded ? label : fallback} value={value} inline={inline} maskable={inline && key === "password"} />;
   }
+  const note = visibleAccountProfileFields.find((field) => field.key === "note");
+  const operator = operatorLabel ? { key: "operator", label: operatorLabel, value: businessOperator } : null;
+
   if (mobile && !editing) {
     const fields: H5DetailField[] = [];
-    const note = visibleAccountProfileFields.find((field) => field.key === "note");
-    for (const { key, cfgKey, value, fallback } of visibleAccountProfileFields) {
+    for (const field of visibleAccountProfileFields) {
+      const { key, value } = field;
       if (key === "note" || (value === "-" && key !== "gameType" && key !== "gameAccount")) continue;
-      const label = fieldLabel(creationConfig, cfgKey, fallback);
-      const standard = label.replace(/\s/g, "") === fallback.replace(/\s/g, "");
-      const compact = key === "gameType" ? "游戏名称" : key === "gameAccount" ? "游戏账号" : label;
-      fields.push({
-        key, label: standard ? compact : label,
-        value: COPYABLE_PROFILE_KEYS.has(key)
-          ? <CopyableValue label={fallback} value={value} inline maskable={key === "password"} /> : value,
-      });
+      const label = profileLabel(field);
+      fields.push({ key, label, value: readProfileValue(field, label) });
     }
-    if (operatorLabel && businessOperator !== "-") fields.push({ key: "operator", label: operatorLabel, value: businessOperator });
+    if (operator && operator.value !== "-") fields.push(operator);
     if (images.secondary.length) fields.push({ key: "secondary_images", label: "二次图片或录屏", value: secondaryGallery, wide: true });
     if (images.walletRealname.length) fields.push({ key: "wallet_realname_images", label: "钱包实名图片或录屏", value: walletGallery, wide: true });
     for (const { key, label, display } of extraFields) fields.push({ key: `extra-${key}`, label, value: display });
-    if (note && note.value !== "-") fields.push({ key: note.key, label: fieldLabel(creationConfig, note.cfgKey, note.fallback), value: note.value, wide: true });
+    if (note && note.value !== "-") fields.push({ key: note.key, label: profileLabel(note), value: note.value, wide: true });
     return <H5OrderProfile title={title} orderNo={meta.sourceOrderNo} fields={fields} status={status} />;
   }
+
+  const desktopFields: DesktopDetailField[] = [];
+  if (desktopExpanded) {
+    const byKey = new Map(visibleAccountProfileFields.map(field => [field.key, field]));
+    for (const key of DESKTOP_PROFILE_FIELDS) {
+      const field = byKey.get(key);
+      if (!field) continue;
+      const label = profileLabel(field);
+      desktopFields.push({ key, label, value: readProfileValue(field, label) });
+    }
+    if (operator) desktopFields.push(operator);
+    desktopFields.push(
+      { key: "secondary_images", label: "二次验证附件", value: images.secondary.length ? secondaryGallery : "-", span: 2 },
+      { key: "wallet_realname_images", label: "钱包实名附件", value: images.walletRealname.length ? walletGallery : "-", span: 2 },
+    );
+    if (note && note.value !== "-") desktopFields.push({ key: note.key, label: profileLabel(note), value: note.value, span: "full" });
+  }
+
   return (
-    <div className="order-detail__section order-detail__section--profile">
-      <OrderSectionHeading title={title} />
+    <OrderDetailSection title="游戏账号信息" label={title}
+      className={mobile ? "order-detail__section--profile h5-detail-group" : "order-detail__section--profile"}>
       {status}
       <div className="order-detail__meta">
         <div className="order-detail__meta-group">
-          <div className="order-detail__meta-group-title">账号资料</div>
-          <OrderDetailDescriptions columns={3}>
-            {visibleAccountProfileFields.map((field) => (
-                <Descriptions.Item key={field.key} label={fieldLabel(creationConfig, field.cfgKey, field.fallback)}>
+          {!mobile && <div className="order-detail__meta-group-title">账号资料</div>}
+          {desktopExpanded ? <DesktopDetailFields fields={desktopFields} /> : <>
+            <OrderDetailDescriptions columns={3}>
+              {visibleAccountProfileFields.map((field) => {
+                const label = profileLabel(field);
+                return <Descriptions.Item key={field.key} label={label}>
                   {editing ? (
                     <EditableProfileField field={field} account={profileAccount} gameTypes={gameTypes} gameTypesUnavailable={gamesLoading || Boolean(gamesError)} onChange={onProfileChange} />
-                  ) : COPYABLE_PROFILE_KEYS.has(field.key) ? (
-                    <CopyableValue label={field.fallback} value={field.value} />
-                  ) : field.value}
-                </Descriptions.Item>
-              ))}
-            {operatorLabel ? (
-              <Descriptions.Item label={operatorLabel}>
-                {businessOperator}
+                  ) : readProfileValue(field, label)}
+                </Descriptions.Item>;
+              })}
+              {operator && <Descriptions.Item label={operator.label}>{operator.value}</Descriptions.Item>}
+            </OrderDetailDescriptions>
+            <Descriptions className="order-detail__meta-table" size="small" bordered column={2}>
+              <Descriptions.Item label={mobile ? <>二次凭证{optional}</> : "二次图片或录屏（选填）"}>
+                {secondaryGallery}
               </Descriptions.Item>
-            ) : null}
-          </OrderDetailDescriptions>
-          <Descriptions className="order-detail__meta-table" size="small" bordered column={2}>
-            <Descriptions.Item label="二次图片或录屏（选填）">
-              {secondaryGallery}
-            </Descriptions.Item>
-            <Descriptions.Item label="钱包实名图片或录屏（选填）">
-              {walletGallery}
-            </Descriptions.Item>
-          </Descriptions>
+              <Descriptions.Item label={mobile ? <>钱包实名凭证{optional}</> : "钱包实名图片或录屏（选填）"}>
+                {walletGallery}
+              </Descriptions.Item>
+            </Descriptions>
+          </>}
         </div>
-        {accountExtraItems.length ? (
+        {extraFields.length > 0 && (
           <div className="order-detail__meta-group">
             <div className="order-detail__meta-group-title">{sectionLabels["ACCOUNT_PRODUCT"] ?? "账号 / 产品补充信息"}</div>
-            <OrderDetailDescriptions columns={3}>
+            {desktopExpanded ? <DesktopDetailFields fields={extraFields.map(({ key, label, display }) => ({ key, label, value: display }))} /> : <OrderDetailDescriptions columns={3}>
               {extraFields.map((item) => (
                 <Descriptions.Item key={item.key} label={item.label}>
                   {editing && item.status === "active" && creationConfig[item.key] ? (
@@ -297,10 +281,10 @@ export function OrderDetailProfileSection({
                   ) : item.display}
                 </Descriptions.Item>
               ))}
-            </OrderDetailDescriptions>
+            </OrderDetailDescriptions>}
           </div>
-        ) : null}
+        )}
       </div>
-    </div>
+    </OrderDetailSection>
   );
 }

@@ -1,5 +1,5 @@
 import type { ColumnsType } from "antd/es/table";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import type { Order } from "@/shared/api/types/orders";
@@ -71,10 +71,6 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
   const canShowDetail = accountId == null || (execution?.account.id === accountId
     && execution.orders.some((item) => item.order_id === orderId));
   const editing = accountId != null && editor.inlineEditId === accountId && canShowDetail;
-  const detailBody = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (editing) detailBody.current?.scrollIntoView({ block: "start", behavior: "instant" });
-  }, [editing]);
   const loadingDetail = editor.ledgerOrderDetailLoading[orderId] !== false;
   const directError = !listed && direct?.id === orderId ? direct.error : undefined;
   const parentLabel = parent.startsWith("/funds") ? "资金明细" : parent.startsWith("/business/collections") ? "分期与回款" : "订单列表";
@@ -93,7 +89,7 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
         <H5DetailContent loadingLabel="正在加载订单详情" loading={!canShowDetail && loadingDetail}
           error={!canShowDetail && !loadingDetail ? { message: "订单执行详情加载失败" } : null}
           onRetry={() => { void editor.loadLedgerDetail(order, true); }}>
-          {canShowDetail && <div className="orders-ledger-h5-detail__body" ref={detailBody}>{renderDetail(order)}</div>}
+          {canShowDetail && <div className="orders-ledger-h5-detail__body">{renderDetail(order)}</div>}
         </H5DetailContent>
         {otherFields.length > 0 && <H5Disclosure key={orderId} defaultOpen className="h5-detail-group" summary="更多订单信息">
           <RecordFields className="h5-detail-fields" fields={otherFields} row={order} index={0} />

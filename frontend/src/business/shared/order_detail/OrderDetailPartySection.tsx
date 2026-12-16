@@ -61,7 +61,7 @@ export function OrderDetailPartySection({
   const sameNameNotice = <div role="status">找到多个同名档案，请按档案编号选择</div>;
 
   return (
-    <OrderDetailSection className="order-detail__section--party" title="参与方信息" editing={editing}>
+    <OrderDetailSection className="order-detail__section--party" title="参与方信息">
       <div className="order-detail__meta">
         {mobile && !editing ? <>
           {meta.orderParties !== "-" && meta.orderParties}

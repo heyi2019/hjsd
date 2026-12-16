@@ -12,6 +12,7 @@ import { InventoryToolbar } from "./InventoryToolbar";
 import { InventoryMetricArt } from "./InventoryMetricArt";
 import { visibleInventoryIdentifiers } from "./InventoryDetailIdentifiers";
 import { DesktopLedger } from "../../shared/DesktopLedger";
+import { visibleColumnKeys } from "@/shared/lib/listColumns";
 import "./InventoryLedger.css";
 
 export function InventoryLedger({ list, detail, actions, createAction }: {
@@ -21,6 +22,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
   createAction?: ReactNode;
 }) {
   const { mobile, displayColumns, rows, page, pageSize, setPage, setPageSize, handleExport, exporting } = list;
+  const visibleColumns = mobile ? undefined : visibleColumnKeys(displayColumns);
   const { expanded, onToggle, collapse } = useListFilterExpansion();
   function filterAge(days?: number) {
     list.setAgeGtDays(days); list.setPage(1);
@@ -126,7 +128,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       saving={savingAccount}
       saveError={detail.saveError}
       h5EditFooter={mobile}
-      desktopSummary={mobile ? undefined : { identifiers: visibleInventoryIdentifiers(displayColumns, row.account.stock_no, row.order_no) }}
+      desktopSummary={visibleColumns && { identifiers: visibleInventoryIdentifiers(visibleColumns, row.account.stock_no, row.order_no) }}
     />
   </>);
   const toolbar = (

@@ -14,6 +14,7 @@ import { canActOnInventory } from "@/shared/lib/inventoryPermissions";
 import { useSession } from "../../../shared/state/session";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { OrderPartyLink } from "./OrderPartyLink";
+import { LedgerOrderStatus } from "./LedgerOrderStatus";
 
 /**
  * 库存与订单字段按台账配置显示；桌面表格、手机摘要和详情使用同一组可见列。
@@ -39,7 +40,7 @@ export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () 
       const profit = getLedgerProfit(order);
       return profit == null ? "-" : `¥${money(profit)}`;
     } },
-    { title: "订单状态", dataIndex: "status", width: "var(--col-w-80)", className: "ledger-status", align: "center", ellipsis: true, render: (v: string) => <StatusTag status={v} optionSet="ORDER_STATUS" color={v === "COMPLETED" ? "green" : v === "ACTIVE" ? "blue" : undefined} /> },
+    { title: "订单状态", dataIndex: "status", width: "var(--col-w-80)", className: "ledger-status", align: "center", ellipsis: true, render: (v: string) => <LedgerOrderStatus status={v} /> },
     { title: "分润状态", dataIndex: "allocation_status", width: "var(--col-w-80)", className: "ledger-status", align: "center", ellipsis: true, render: (_, order) => order.allocation_status ? <StatusTag status={order.allocation_status} label={ALLOCATION_STATUS_LABEL[order.allocation_status]} color={order.allocation_status === "allocated" ? "green" : "orange"} /> : "—" },
     {
       title: "操作",

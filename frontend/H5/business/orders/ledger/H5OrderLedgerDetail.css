@@ -4,5 +4,4 @@
 
 .orders-ledger-h5-detail__body {
   min-width: 0;
-  scroll-margin-block-start: calc(var(--sz-48) + env(safe-area-inset-top));
 }

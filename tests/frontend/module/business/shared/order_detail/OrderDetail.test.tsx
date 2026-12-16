@@ -319,6 +319,53 @@ describe("OrderDetail", () => {
     await settleFieldConfig();
   });
 
+  it("手机详情进入时展开全部资料，同单刷新保留收起选择，切换同账号另一单时重新展开", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    const row = { ...account, game_type: "王者荣耀", game_password: "mobile-pass", camp_account: "68213579" };
+    const view = (id: number) => <OrderDetail row={row} contextOrderId={id} loading={false} detail={{
+      account: row,
+      orders: [{ order_id: id, order_no: `HS000${id}`, order_type: "HS", trade_date: "2026-10-15",
+        status: "ACTIVE", events: [], active_consignments: [], operator: "何一" }],
+      detail_view: { execution_rows: [], operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "", parties: [], extras: [] },
+      finance_summary: { cashflow_income: "0", rebate_income: "0", total_income: "0", total_expense: "0", net_amount: "0" },
+    }} />;
+    const { rerender } = renderLight(view(1), { user: "admin" });
+    const section = (name: string) => screen.getByText(name, { selector: "summary" });
+    const expectExpanded = () => {
+      expect(screen.getByRole("button", { name: "收起资料" })).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByText("68213579")).toBeVisible();
+      for (const title of ["交付信息", "运营信息", "资金明细", "参与方信息", "操作明细"]) {
+        expect(section(title).closest("details")).toHaveAttribute("open");
+      }
+    };
+    await settleFieldConfig();
+    expectExpanded();
+    expect(screen.queryByText(row.game_password)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "复制账号密码" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "显示账号密码" }));
+    expect(screen.getByText(row.game_password)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "隐藏账号密码" }));
+    expect(screen.queryByText(row.game_password)).not.toBeInTheDocument();
+
+    await userEvent.click(section("运营信息"));
+    await userEvent.click(screen.getByRole("button", { name: "收起资料" }));
+    rerender(view(1));
+    await settleFieldConfig();
+    expect(section("运营信息").closest("details")).not.toHaveAttribute("open");
+    expect(section("资金明细").closest("details")).toHaveAttribute("open");
+    expect(screen.getByRole("button", { name: "更多资料" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("68213579")).not.toBeInTheDocument();
+    expect(screen.getByText("acc-1")).toBeVisible();
+    expect(screen.getByRole("button", { name: "查看业务凭证" })).toBeVisible();
+
+    rerender(view(2));
+    await settleFieldConfig();
+    expectExpanded();
+  });
+
   it("编辑账号密码时默认隐藏并允许切换显示", async () => {
     const onChange = vi.fn();
     renderLight(<EditableProfileField field={{ key: "password", fallback: "账号密码", value: "secret" }} account={{ game_password: "secret" } as Account} gameTypes={[]} gameTypesUnavailable={false} onChange={onChange} />);

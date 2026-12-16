@@ -1,6 +1,8 @@
 import { Spin, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { useMemo } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
 import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
@@ -28,21 +30,24 @@ function renderOrderParties(
   onPartyClick?: (party: OrderPartyLink) => void,
   canReadCustomer = false,
   canReadCounterparty = false,
+  compact = false,
 ): React.ReactNode {
   if (!parties.length) return "-";
-  return <span>{parties.map((party, index) => (
-    <span key={`${party.entityType}:${party.id}:${party.role}`}>
-      {onPartyClick && (party.entityType === "customer" ? canReadCustomer : canReadCounterparty) ? <Typography.Link
-        href="#"
-        onClick={(event) => {
+  const fields = parties.map((party) => {
+    const customer = party.entityType === "customer";
+    const label = PARTY_ROLE_LABEL[party.role] ?? party.role;
+    const text = compact ? party.display_name : `${customer ? "客户" : "合作方"}（${label}）：${party.display_name}`;
+    const value = onPartyClick && (customer ? canReadCustomer : canReadCounterparty)
+      ? <Typography.Link href="#" onClick={(event) => {
           event.preventDefault();
           onPartyClick(party);
-        }}
-      >
-        {party.entityType === "customer" ? "客户" : "合作方"}（{PARTY_ROLE_LABEL[party.role] ?? party.role}）：{party.display_name}
-      </Typography.Link> : <span>{party.entityType === "customer" ? "客户" : "合作方"}（{PARTY_ROLE_LABEL[party.role] ?? party.role}）：{party.display_name}</span>}
-      {index < parties.length - 1 ? "、" : null}
-    </span>
+        }}>{text}</Typography.Link>
+      : <span>{text}</span>;
+    return { key: `${party.entityType}:${party.id}:${party.role}`, label, value };
+  });
+  if (compact) return <H5DetailFields fields={fields} />;
+  return <span>{fields.map(({ key, value }, index) => (
+    <span key={key}>{value}{index < fields.length - 1 ? "、" : null}</span>
   ))}</span>;
 }
 
@@ -120,6 +125,7 @@ export function OrderDetail({
   h5EditFooter?: boolean;
 }) {
   const { can } = useSession();
+  const compact = useH5Viewport() && !editing;
   const canReadCustomer = can("customer.read");
   const canReadCounterparty = can("counterparty.read");
   const optionSets = useOptionSetResource("INTERMEDIARY_PLATFORM", Boolean(editing));
@@ -177,9 +183,9 @@ export function OrderDetail({
     imagesAt: formatDateTimeMinute(operationRow("images")?.occurred_at),
     imagesOperator: operationRow("images")?.operator ?? "-",
     accountDescription: accountSnapshot.account_description || "-",
-    orderParties: renderOrderParties((detailView?.parties ?? []).map((party) => ({ ...party, entityType: party.entity_type === "customer" ? "customer" as const : "counterparty" as const })), onPartyClick, canReadCustomer, canReadCounterparty),
+    orderParties: renderOrderParties((detailView?.parties ?? []).map((party) => ({ ...party, entityType: party.entity_type === "customer" ? "customer" as const : "counterparty" as const })), onPartyClick, canReadCustomer, canReadCounterparty, compact),
     orderExtras: detailView?.extras ?? [],
-  }), [accountSnapshot, detailView, contextOrder, sourceOrderNo, onPartyClick, canReadCustomer, canReadCounterparty]);
+  }), [accountSnapshot, detailView, contextOrder, sourceOrderNo, onPartyClick, canReadCustomer, canReadCounterparty, compact]);
 
   if (loading && !detail) return <Spin size="small" />;
 

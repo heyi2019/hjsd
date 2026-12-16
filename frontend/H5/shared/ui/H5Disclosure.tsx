@@ -7,14 +7,15 @@ type DisclosureProps = {
   summary: ReactNode;
   children: ReactNode;
   className?: string;
+  defaultOpen?: boolean;
   desktopOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
 };
 
-// H5 首次渲染时收起。交给原生 details 管理点击和键盘操作，普通重渲染保留用户选择。
-export function H5Disclosure({ summary, children, className, desktopOpen = false, onOpenChange }: DisclosureProps) {
+// 默认收起。初始状态仅在挂载时应用，原生 details 管理键盘和点击，刷新保留用户选择。
+export function H5Disclosure({ summary, children, className, defaultOpen = false, desktopOpen = false, onOpenChange }: DisclosureProps) {
   const mobile = useH5Viewport(desktopOpen);
-  return <details className={className} open={desktopOpen && !mobile}
+  return <details className={className} open={defaultOpen || (desktopOpen && !mobile)}
     onToggle={onOpenChange && (event => onOpenChange(event.currentTarget.open))}>
     <summary className="h5-detail-trigger">{summary}</summary>
     {children}

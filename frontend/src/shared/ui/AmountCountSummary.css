@@ -89,11 +89,15 @@
 }
 
 .ui-amount-count-summary__metric[data-direction="expense"] {
-  border-inline-start: var(--border-w-3) solid var(--color-error);
+  --metric-color: var(--color-error);
 }
 
 .ui-amount-count-summary__metric[data-direction="income"] {
-  border-inline-start: var(--border-w-3) solid var(--color-success);
+  --metric-color: var(--color-success);
+}
+
+.ui-amount-count-summary__metric:has(strong) {
+  border-inline-start: var(--border-w-3) solid var(--metric-color);
 }
 
 .ui-amount-count-summary__metric :is(strong, .ui-money) {

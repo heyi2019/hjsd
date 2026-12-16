@@ -3,6 +3,23 @@ import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayPeriods, defaultDaySchedule } from "../../../frontend/src/shared/lib/daySchedule";
 
+async function checkDetailTable(table: Locator, columns: readonly string[], width: number) {
+  await expect(table.getByRole("columnheader")).toHaveText([...columns]);
+  await expect.poll(() => table.evaluate((node, shouldScroll) => {
+    const content = node.closest<HTMLElement>(".ant-table-content")!;
+    const bounds = content.getBoundingClientRect();
+    const end = content.scrollWidth - content.clientWidth;
+    const headers = node.querySelectorAll("th");
+    content.scrollLeft = end;
+    const last = headers[headers.length - 1].getBoundingClientRect();
+    const atEnd = Math.abs(content.scrollLeft - end) <= 1 && last.right <= Math.min(bounds.right, innerWidth) + 1;
+    content.scrollLeft = 0;
+    const first = headers[0].getBoundingClientRect();
+    return (end > 0) === shouldScroll && ["auto", "scroll"].includes(getComputedStyle(content).overflowX)
+      && atEnd && first.left >= Math.max(bounds.left, 0) - 1;
+  }, width <= 390), { message: `${width}px 下完整显示从${columns[0]}到${columns[columns.length - 1]}的字段，超宽时在表内滑动` }).toBe(true);
+}
+
 /** 模拟软键盘只改变可视区域。输入框必须留在可滚动正文内，提交按钮必须完整可见。 */
 async function checkKeyboardArea(page: Page, field: Locator, submit: Locator, height: number, offsetTop: number) {
   await page.evaluate(({ height, offsetTop }) => {
@@ -2185,7 +2202,11 @@ test.describe("UI visual baseline", () => {
         },
       } }));
       await page.route("**/api/orders/875/cashflow-details?*", (route) => route.fulfill({
-        json: { items: [], summary: { count_in: 0, count_out: 0, total_in: "0.00", total_out: "0.00" } },
+        json: {
+          items: [{ id: 878, kind: "MANUAL", flow_no: "ZC00878", direction: "OUT", amount: "80.00", rebate_id: null,
+            note: "核对寄售费用", created_at: "2026-10-17T10:05:00", operator_user_ids: [1], operator: "种子用户一号" }],
+          summary: { count_in: 0, count_out: 1, total_in: "0.00", total_out: "80.00" },
+        },
       }));
       await page.goto("/#/operations");
       await page.getByRole("tab", { name: "业务分析" }).tap();
@@ -2198,11 +2219,12 @@ test.describe("UI visual baseline", () => {
         const account = dialog.getByText(gameAccount, { exact: true });
         await expect(account).toBeVisible();
         await expect.poll(() => account.evaluate((node) => {
-          const section = node.closest(".ant-descriptions-view")!;
+          const section = node.closest('[data-field-key="gameAccount"]')!;
           return section.scrollWidth <= section.clientWidth + 1;
         })).toBe(true);
         await dialog.getByRole("button", { name: "复制游戏账号 / 产品" }).tap({ trial: true });
         const operations = dialog.getByRole("table", { name: "运营信息" });
+        const finance = dialog.getByRole("table", { name: "资金明细表" });
         const execution = dialog.getByRole("table", { name: "操作明细" });
         const listing = operations.getByRole("row").filter({ hasText: platform });
         const readCellStyle = (cell: Element) => {
@@ -2221,36 +2243,16 @@ test.describe("UI visual baseline", () => {
         await expect(listing.getByRole("cell", { name: "2026-10-17 10:05" })).toBeVisible();
         await expect(executionRow.getByRole("cell", { name: "2026-10-17 10:05" })).toBeVisible();
         await expect(listing.getByRole("cell", { name: "种子用户一号" })).toBeVisible();
-        await expect.poll(() => listing.evaluate((row) => {
-          const content = row.closest(".ant-table-content")!;
-          const container = content.getBoundingClientRect();
-          const clippedCells = Array.from(row.children).flatMap((cell) => {
-            const range = document.createRange();
-            range.selectNodeContents(cell);
-            const text = range.getBoundingClientRect();
-            return text.left >= container.left - 1 && text.right <= Math.min(container.right, innerWidth) + 1
-              ? [] : [cell.textContent];
-          });
-          return { overflow: Math.max(0, content.scrollWidth - content.clientWidth - 1), clippedCells };
-        }), { message: `运营信息在 ${viewport.width}px 下完整可见` }).toEqual({
-          overflow: viewport.width === 320 ? expect.any(Number) : 0,
-          clippedCells: [],
-        });
-        if (viewport.width === 320) {
-          const scroll = await listing.evaluate((row) => {
-            const content = row.closest<HTMLElement>(".ant-table-content")!;
-            content.style.setProperty("max-width", "200px", "important");
-            const available = content.scrollWidth - content.clientWidth;
-            const overflowX = getComputedStyle(content).overflowX;
-            content.scrollLeft = available;
-            const reached = content.scrollLeft;
-            content.scrollLeft = 0;
-            content.style.removeProperty("max-width");
-            return { available, overflowX, reached };
-          });
-          expect(scroll.overflowX).toBe("auto");
-          expect(scroll.available).toBeGreaterThan(0);
-          expect(scroll.reached).toBe(scroll.available);
+        await expect.poll(() => listing.getByRole("cell").evaluateAll(cells =>
+          cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1),
+        ), { message: "长平台名称和操作人可以在各自列内换行" }).toBe(true);
+        await expect(finance.getByRole("button", { name: "编辑", exact: true })).toBeEnabled();
+        for (const [table, columns] of [
+          [operations, ["动作", "内容", "时间", "操作人"]],
+          [finance, ["收支", "金额", "创建时间", "操作人", "收支备注", "操作"]],
+          [execution, ["操作分类", "动作", "平台", "动作时间", "操作人", "金额", "备注"]],
+        ] as const) {
+          await checkDetailTable(table, columns, viewport.width);
         }
         const body = dialog.locator(".ant-modal-body");
         await expect(body).toBeInViewport({ ratio: 1 });
@@ -2639,13 +2641,17 @@ test.describe("UI visual baseline", () => {
 
     test("手机横竖屏可直接查看分期合约并操作期次", async ({ page, browserName }, testInfo) => {
       if (browserName === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      const operators = ["何一", "青岚", "林清远"];
+      await page.route("**/api/users/options", (route) => route.fulfill({ json: operators.map((display_name, index) => ({
+        id: index + 1, username: `operator-${index + 1}`, display_name, is_active: true,
+      })) }));
       await page.route(/\/api\/installments\?/, (route) => route.fulfill({ json: {
         total: 1, items: [{
           id: 1, order_id: 941, inst_no: "HS0001-INS01", status: "ACTIVE", display_status: "OVERDUE",
           order: { id: 941, order_no: "HS0001", order_type: "HS" },
           total_receivable: "100.00", paid_amount: "0.00", remaining_receivable: "100.00",
           next_payment: { period_no: 1, due_on: "2026-10-01", remaining_amount: "100.00", is_overdue: true },
-          operation_operators: [{ operation_key: "CREATE", operator_user_ids: [], occurred_at: "2026-09-01T10:30:00" }],
+          operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1, 2, 3], occurred_at: "2026-09-01T10:30:00" }],
           available_actions: ["pay"], dispositions: [], schedules: [{
             id: 1, period_no: 1, due_on: "2026-10-01", due_amount: "100.00", received_amount: "0.00",
             status: "PENDING", display_status: "OVERDUE", available_actions: ["extend"],
@@ -2695,11 +2701,28 @@ test.describe("UI visual baseline", () => {
       await expect(scheduleStatus.locator("dt")).toBeHidden();
       const extension = detail.getByRole("button", { name: "展期", exact: true });
       const operationDetails = detail.getByRole("table", { name: "动作明细", exact: true });
-      await expect(operationDetails.getByRole("columnheader")).toHaveText(["动作", "操作人", "动作时间"]);
+      await expect(detail.locator(".h5-contract-schedule .ant-pagination")).toHaveCount(0);
       await expect(operationDetails.getByRole("cell", { name: "建单", exact: true })).toBeVisible();
       await expect(operationDetails.getByRole("combobox", { name: "编辑建单操作人" })).toBeVisible();
+      const operatorNames = operationDetails.locator(".ant-select-selection-item-content");
+      await expect(operatorNames).toHaveText(operators);
+      const historyToggle = detail.locator("summary").filter({ hasText: "动作明细" });
+      await historyToggle.tap();
+      await expect(operationDetails).toBeHidden();
+      await historyToggle.tap();
+      await expect(operationDetails).toBeVisible();
       for (const viewport of [{ width: 320, height: 680 }, { width: 375, height: 812 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
+        await checkDetailTable(operationDetails, ["动作", "操作人", "动作时间"], viewport.width);
+        await expect.poll(() => operatorNames.evaluateAll(names => names.every(name =>
+          Math.abs(name.getBoundingClientRect().top - names[0].getBoundingClientRect().top) <= 1
+            && name.scrollWidth <= name.clientWidth + 1,
+        )), { message: "多名操作人同一行显示且姓名完整" }).toBe(true);
+        await expect.poll(() => operationDetails.locator("td.ui-table-date").evaluate(cell => {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return range.getClientRects().length === 1 && cell.scrollWidth <= cell.clientWidth + 1;
+        }), { message: "动作日期和时分在同一行内完整展示" }).toBe(true);
         await expect.poll(async () => {
           const [badge, button] = await Promise.all([overdue.boundingBox(), extension.boundingBox()]);
           return badge && button ? button.x - badge.x - badge.width : 0;

@@ -52,6 +52,30 @@
   font-size: var(--fs-subheadline);
 }
 
+/* 以最长的一组操作人决定列宽，只让明细表横滑。 */
+.h5-contract-drawer .h5-contract-operations {
+  --h5-detail-table-min-width: 100%;
+  & .ant-table-content > table { table-layout: auto !important; }
+  & td.ant-table-cell.ui-table-date { white-space: nowrap; }
+  /* 窄屏横滑时让动作随表格移动，避免遮挡操作人选择器。 */
+  & .ant-table-cell.h5-contract-operation {
+    min-width: 8.5em;
+    inset-inline-start: auto;
+  }
+  & .ant-table-row > td.ant-table-cell.h5-contract-operation {
+    white-space: normal;
+    word-break: keep-all;
+    text-wrap: balance;
+  }
+  & .ant-select-multiple {
+    width: 100%;
+    min-width: max-content;
+    & .ant-select-selector { min-width: var(--col-w-110); }
+    & .ant-select-selection-overflow { flex-wrap: nowrap; }
+    & .ant-select-selection-item-content { white-space: nowrap; }
+  }
+}
+
 .h5-contract-drawer :is(.installment-pending-cancellation__fields, .installment-pending-payment__fields) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

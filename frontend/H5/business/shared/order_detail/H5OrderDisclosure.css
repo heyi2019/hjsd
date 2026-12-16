@@ -1,0 +1,17 @@
+:root[data-h5-period] .h5-order-disclosure > .h5-detail-trigger {
+  min-height: 48px;
+  padding-inline: 0;
+  gap: var(--space-2);
+  font: 600 var(--fs-subheadline)/1.4 var(--font-sans);
+  color: var(--color-text-primary);
+}
+.h5-order-section-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-body);
+  color: var(--color-primary-text);
+  background: var(--h5-accent-soft);
+}

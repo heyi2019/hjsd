@@ -1,15 +1,76 @@
 .h5-detail-table.ui-detail-table {
+  min-width: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 
-  .ant-table-content { overflow-x: auto !important; }
+  /* 横移只发生在 Ant 表体，保留首列的粘性定位和页面纵向滚动。 */
+  .ant-table-content {
+    overflow-x: auto !important;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-text-tertiary) 48%, transparent) transparent;
+  }
   .ant-table-content > table { min-width: var(--h5-detail-table-min-width, 36rem) !important; }
   .ant-table col[style] { width: auto !important; }
   :is(th, td).ant-table-cell { padding-inline: var(--space-1); }
   td.ant-table-cell { white-space: normal; }
   .ant-table-row > td.ant-table-cell:first-child { white-space: nowrap; }
+}
+
+/* 紧凑明细共用字号、行高和表头，业务列只指定阅读宽度。 */
+.h5-detail-table.h5-detail-table--compact {
+  margin-block-start: 0;
+  .ant-table-container { border-radius: var(--radius-xs) var(--radius-xs) 0 0; }
+  .ant-table-thead > tr > th.ant-table-cell,
+  .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+    /* 覆盖 antd-adapter 的全站表格留白，日期列按完整日期排版。 */
+    padding: var(--space-1-half) var(--space-1) !important;
+    font: var(--font-caption-2);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    vertical-align: middle;
+    border-bottom-color: var(--h5-line);
+  }
+  .ant-table-thead > tr > th.ant-table-cell {
+    background: var(--h5-accent-soft);
+    color: var(--h5-brand-ink);
+    font-weight: 600;
+    border-bottom: 0;
+    &::before { display: none; }
+  }
+  .ant-table-row > td.ant-table-cell.ui-table-note {
+    white-space: pre-wrap;
+    text-align: start;
+  }
+  .ui-money { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* 触屏常隐藏原生滚动条，用当前表格的横向滚动进度指示位置。无溢出时时间轴不生效。 */
+@supports (timeline-scope: --detail-x) and (animation-timeline: --detail-x) {
+  @media (pointer: coarse) {
+    .h5-detail-table--compact {
+      timeline-scope: --detail-x;
+      & .ant-table-content { scroll-timeline: --detail-x inline; }
+      &::after {
+        content: "";
+        display: block;
+        width: 16%;
+        height: var(--border-w-3);
+        margin-top: var(--space-1);
+        border-radius: var(--radius-pill);
+        background: var(--color-text-tertiary);
+        opacity: 0;
+        animation: h5-detail-scroll linear both;
+        animation-timeline: --detail-x;
+      }
+    }
+  }
+  @keyframes h5-detail-scroll {
+    from { opacity: 0.45; transform: translateX(0); }
+    to { opacity: 0.45; transform: translateX(525%); }
+  }
 }
 
 :root[data-h5-period][data-dark-surface="black"] .h5-detail-table.ui-detail-table {

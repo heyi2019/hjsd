@@ -2,6 +2,7 @@ import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
 import { Descriptions, Input, Space } from "antd";
 import { useMemo } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
 import type { OrderDraft } from "./editing/editor-types";
 import type { PartyAddition } from "./editing/editor-types";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
@@ -9,7 +10,7 @@ import { ErrorBanner, PermissionButton, Select } from "../../../shared/ui";
 import { getPartySelectionDelta } from "./party-selection";
 import { useOrderDetailParties } from "./useOrderDetailParties";
 import {
-  OrderSectionHeading,
+  OrderDetailSection,
   type OrderDetailMeta,
 } from "./OrderDetail.shared";
 
@@ -60,10 +61,12 @@ export function OrderDetailPartySection({
   const sameNameNotice = <div role="status">找到多个同名档案，请按档案编号选择</div>;
 
   return (
-    <div className="order-detail__section order-detail__section--party">
-      <OrderSectionHeading title="参与方信息" />
+    <OrderDetailSection className="order-detail__section--party" title="参与方信息" editing={editing}>
       <div className="order-detail__meta">
-        <OrderDetailDescriptions columns={4}>
+        {mobile && !editing ? <>
+          {meta.orderParties !== "-" && meta.orderParties}
+          <H5DetailFields fields={displayFields.filter((field) => field.key !== "orderParties")} />
+        </> : <OrderDetailDescriptions columns={4}>
           {displayFields.map((field) => <Descriptions.Item key={field.key} className={field.className} label={field.label}>
             {editing && field.key.startsWith("order-extra-") ? (
               <Input
@@ -73,7 +76,7 @@ export function OrderDetailPartySection({
               />
             ) : field.value}
           </Descriptions.Item>)}
-        </OrderDetailDescriptions>
+        </OrderDetailDescriptions>}
         {editing && meta.orderId != null ? (
           <Space direction="vertical" className="order-detail__party-editor">
             <ErrorBanner error={customersError} onRetry={retryCustomers} />
@@ -181,6 +184,6 @@ export function OrderDetailPartySection({
           </Space>
         ) : null}
       </div>
-    </div>
+    </OrderDetailSection>
   );
 }

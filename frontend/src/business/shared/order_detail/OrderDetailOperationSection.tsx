@@ -12,7 +12,7 @@ import type { OrderEventDraft, OrderOperationDraft, OrderOperationKey, OrderOper
 import { OrderDetailImageGallery } from "./OrderDetailImageGallery";
 import { useOptionSet } from "../../../shared/lib/optionSets";
 import { formatDateTimeMinute, money } from "../../../shared/lib/format";
-import { OrderSectionHeading, OPERATION_KEY_BY_TYPE, OPERATION_TYPE_BY_KEY, type OrderDetailMeta } from "./OrderDetail.shared";
+import { OrderDetailSection, OrderSectionHeading, OPERATION_KEY_BY_TYPE, OPERATION_TYPE_BY_KEY, type OrderDetailMeta } from "./OrderDetail.shared";
 import { defaultOperatorUserIds } from "./editing/editor-utils";
 import { currentDevUser } from "../../../shared/api/client";
 import type { ConsignmentListing } from "../operations/consignment-logic";
@@ -177,10 +177,9 @@ export function OrderDetailOperationSection({
       <DataTable desktopDetail className="ui-detail-table order-operation-table" columns={editableOperationColumns(account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow, onProfileChange, employees, platformOptions, defaultOperatorIds, activeListings)} rows={rows} pagination={false} rowKey="key" size="small" />
     </div>;
   }
-  return <div className="order-detail__section order-detail__section--operation">
-    <OrderSectionHeading title="运营信息" />
-    <H5DetailTable ariaLabel="运营信息" className="order-operation-table" columns={OPERATION_COLUMNS} rows={rows} rowKey="key" />
-  </div>;
+  return <OrderDetailSection className="order-detail__section--operation" title="运营信息">
+    <H5DetailTable compact ariaLabel="运营信息" className="order-operation-table" columns={OPERATION_COLUMNS} rows={rows} rowKey="key" />
+  </OrderDetailSection>;
 }
 
 function editableOperationColumns(

@@ -6,7 +6,9 @@ import type { EmployeeOption } from "../../../shared/api/types/org";
 import { currentDevUser } from "../../../shared/api/client";
 import type { OrderDraft } from "./editing/editor-types";
 import { DeliverySubSection } from "./OrderDetailDeliveryFields";
-import { OrderSectionHeading, type OrderEventDraft, type OrderDetailMeta } from "./OrderDetail.shared";
+import { OrderDetailSection, OrderSectionHeading, type OrderEventDraft, type OrderDetailMeta } from "./OrderDetail.shared";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
 
 const SALE_SCOPES: Record<string, string> = { HS: "SALEREC", TH: "SALETH", DG: "SALEDG" };
 
@@ -42,6 +44,7 @@ export function OrderDetailDeliverySection({
   eventDrafts?: Record<number, OrderEventDraft>;
   onEventEdit?: (event: AccountExecutionEvent, changes: { form_extra?: Record<string, unknown> }) => void;
 }) {
+  const mobile = useH5Viewport();
   const creationOrder = useMemo(
     () => detail?.orders.find((order) => order.order_no === meta.sourceOrderNo),
     [detail, meta.sourceOrderNo],
@@ -81,9 +84,9 @@ export function OrderDetailDeliverySection({
   }
 
   return (
-    <div className="order-detail__section order-detail__section--delivery">
-      <OrderSectionHeading title="交付信息" />
+    <OrderDetailSection className="order-detail__section--delivery" title="交付信息">
       <div className="order-detail__meta">
+        {mobile && <span className="order-detail__delivery-empty">暂无交付信息</span>}
         <DeliverySubSection title="买号交付" direction="BUY" hasSale={Boolean(sellOrder)} orderType={creationOrder?.order_type} order={creationOrder} account={account} employees={employees} />
         <DeliverySubSection
           title="卖号交付"
@@ -95,12 +98,13 @@ export function OrderDetailDeliverySection({
           account={account}
           employees={employees}
         />
-        {creationOrder ? (
+        {mobile ? <H5DetailFields fields={creationOrder?.note
+          ? [{ key: "note", label: "订单备注", value: creationOrder.note, wide: true }] : []} /> : creationOrder ? (
           <Descriptions className="order-detail__meta-table" size="small" bordered column={1}>
             <Descriptions.Item label="订单备注">{creationOrder.note || "-"}</Descriptions.Item>
           </Descriptions>
         ) : null}
       </div>
-    </div>
+    </OrderDetailSection>
   );
 }

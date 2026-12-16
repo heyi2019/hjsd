@@ -1,4 +1,4 @@
-/* 手机详情页随页面滚动；竖屏每行一组字段，横屏两组。 */
+/* 手机详情页随页面滚动。编辑态和历史订单沿用描述表。 */
 .h5-order-detail .order-detail {
   --detail-field-columns: fit-content(min(34%, 108px)) minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
@@ -9,6 +9,119 @@
   overflow: visible;
   scrollbar-gutter: auto;
   padding: var(--space-3);
+}
+.h5-order-detail .order-detail--read {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  gap: var(--space-3);
+  & :is(.order-detail__section, details, .h5-order-sections) {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  & .order-detail__section--profile {
+    gap: 0;
+    padding: var(--space-2) var(--space-3) var(--space-1);
+  }
+  & .h5-order-profile-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+    min-height: var(--ui-control-height);
+    & h3 { margin: 0; font-size: var(--fs-callout); }
+    & h3 > svg { flex: none; width: 24px; color: var(--color-primary-text); }
+    & > .ant-btn {
+      padding-inline: 0;
+      gap: var(--space-1);
+      font: var(--font-caption);
+      color: var(--color-primary-text);
+    }
+  }
+  & .order-detail__section--profile .order-detail__image-card {
+    width: 64px;
+    height: 64px;
+    border-radius: var(--radius-sm);
+    & > .ant-image { width: 100%; height: 100%; }
+  }
+  & .h5-order-proof-files {
+    flex-basis: 100%;
+    min-width: 0;
+    & .ant-space-item, & .ant-btn { min-width: 0; max-width: 100%; }
+    & .ant-btn { height: auto; white-space: normal; overflow-wrap: anywhere; }
+  }
+  & .order-detail__section--profile footer {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    & dl { flex: 1; }
+    & dl > div { border: 0; }
+    & .h5-detail-trigger {
+      width: auto;
+      margin-inline-start: auto;
+      flex: none;
+      font-weight: 500;
+      &::after { margin-inline: var(--space-1) 0; }
+    }
+  }
+  & .h5-order-sections {
+    padding: 0 var(--space-3);
+    & .order-detail__section + .order-detail__section { border-top: var(--h5-detail-divider); }
+    & details[open] { padding-bottom: var(--space-2); }
+    & .order-detail__meta-group-title {
+      display: flex;
+      gap: var(--space-1-half);
+      align-items: center;
+      padding: var(--space-1) 0;
+      font: 600 var(--fs-14)/1.4 var(--font-sans);
+      color: var(--color-text-primary);
+      background: transparent;
+      &::before {
+        content: "";
+        width: var(--border-w-3);
+        height: 0.9em;
+        background: var(--color-primary);
+        border-radius: var(--radius-pill);
+      }
+    }
+    & .order-detail__delivery-empty {
+      font: var(--font-caption);
+      color: var(--color-text-secondary);
+      &:not(:only-child) { display: none; }
+    }
+    & .order-detail__section--party dd a { font-weight: 600; overflow-wrap: anywhere; }
+    & .order-detail__section--party dl > div { border: 0; }
+    & .order-detail__section--party dl > div:first-child + div:last-child {
+      padding-inline-start: var(--space-2);
+      border-inline-start: var(--h5-detail-divider);
+    }
+    & .cashflow-details { margin-block-start: var(--space-1); }
+    & .ui-amount-count-summary__separate { row-gap: 0; margin-bottom: var(--space-3); }
+    & .ui-amount-count-summary__metric {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 var(--space-1-half);
+      font: var(--font-caption);
+      border-inline-start: var(--border-w-3) solid var(--metric-color);
+      padding-block: var(--space-half);
+      & :is(.ui-money, strong) { color: var(--color-text-primary); font-size: var(--fs-14); min-width: 0; }
+    }
+  }
+  @media (max-width: 375px) {
+    & :is(.order-detail__section--profile, .h5-order-sections) { padding-inline: var(--space-2); }
+    & .h5-detail-fields--inline > div { gap: var(--space-1); }
+  }
+  @media (max-width: 350px) {
+    & .h5-detail-fields--inline dd { font-size: var(--fs-caption-2); }
+    & .ui-copyable-value--inline > span { letter-spacing: -0.03em; }
+    & .order-detail__section--delivery .h5-detail-fields--inline {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    }
+  }
 }
 /* 资料、资金和明细表共用详情底板，分组标题与字段对齐。 */
 .h5-order-detail .order-detail :is(.order-detail__meta, .ui-detail-table:where(:not(.h5-detail-table)), .ant-descriptions-view) {
@@ -69,19 +182,45 @@
   max-width: 100%;
 }
 .h5-detail-table.order-operation-table {
-  --h5-detail-table-min-width: 16rem;
-  th.order-operation-action { width: 78px; }
-  th.order-operation-time { width: 94px; }
-  th.order-operation-operator { width: 54px; }
+  --h5-detail-table-min-width: 20.75rem;
+  th.order-operation-action { width: 6.5em; }
+  th.order-operation-time { width: 7.5em; }
+  th.order-operation-operator { width: 6em; }
+  .ant-table-tbody > tr.ant-table-row > td.order-operation-content {
+    text-align: start;
+    word-break: keep-all;
+    text-wrap: balance;
+  }
+  .order-detail__image-card {
+    width: var(--sz-42);
+    height: var(--sz-42);
+    border-radius: var(--radius-xs);
+    & > .ant-image { width: 100%; height: 100%; }
+  }
 }
 .h5-detail-table.cashflow-details-table {
   --h5-detail-table-min-width: 30rem;
   &:has(.h5-table-actions) { --h5-detail-table-min-width: 36rem; }
-  th.order-cashflow-direction { width: 54px; }
-  th.order-cashflow-amount { width: 92px; }
-  th.order-cashflow-time { width: 130px; }
-  th.order-cashflow-operator { width: 76px; }
-  th.h5-table-actions { width: 90px; }
+  th.order-cashflow-direction { width: 4em; }
+  th.order-cashflow-amount { width: 7em; text-align: center !important; }
+  th.order-cashflow-time { width: 12em; }
+  th.order-cashflow-operator { width: 5.5em; }
+  th.h5-table-actions { width: 7.5em; }
+  td.order-cashflow-income { color: var(--color-success); }
+  td.order-cashflow-expense { color: var(--color-error); }
+
+  /* 左右滑动时保留编辑控件的可用宽度，避免时间和操作人被相邻列遮挡。 */
+  &:has(.ant-form-item) {
+    --h5-detail-table-min-width: 52rem;
+    th.order-cashflow-amount { width: 10em; }
+    th.order-cashflow-time { width: 18em; }
+    th.order-cashflow-operator { width: 15em; }
+  }
+}
+.h5-detail-table.inventory-execution-table {
+  /* 竖屏首段显示完整动作时间，滑至末尾时给操作人、金额和备注留足空间。 */
+  --h5-detail-table-min-width: 34.5rem;
+  .ant-table-thead > tr > th.ui-table-date { width: 13em; }
 }
 .h5-order-detail .order-finance-list .cashflow-details { min-width: 0; }
 .h5-order-detail .order-finance-list > .order-detail__meta {

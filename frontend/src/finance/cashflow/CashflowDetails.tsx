@@ -156,9 +156,11 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
   };
   const columns: ColumnsType<OrderCashflowDetail> = [
     ...(!showDetailTable ? [noteColumn] : []),
-    { title: "收支", dataIndex: "direction", width: 54, className: "order-cashflow-direction", render: (value: string) => value === "IN" ? "收入" : "支出" },
+    { title: "收支", dataIndex: "direction", width: 54, className: "order-cashflow-direction",
+      onCell: showDetailTable ? (row) => ({ className: row.direction === "IN" ? "order-cashflow-income" : "order-cashflow-expense" }) : undefined,
+      render: (value: string) => value === "IN" ? "收入" : "支出" },
     { title: "金额", dataIndex: "amount", width: 105, className: "order-cashflow-amount", align: "right", render: (value: string, row) => target?.id === row.id
-      ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : <MoneyText value={value} /> },
+      ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : <MoneyText value={value} yuan={showDetailTable} /> },
     { title: "创建时间", dataIndex: "created_at", width: 165, className: "order-cashflow-time ui-table-date", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="created_at" rules={[{ required: true, message: "请选择创建时间" }]} getValueProps={dateValueProps} getValueFromEvent={(date) => date?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}><DateField aria-label="编辑创建时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" /></Form.Item>
       : dayjs(value).format("YYYY-MM-DD HH:mm") },
@@ -182,14 +184,14 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
   const summary = details?.summary;
   return <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
     {showTitle && (mobile ? <Typography.Text strong>{title}</Typography.Text> : <DetailSectionHeading title={title} />)}
-    {canRead ? <AmountCountSummary status={summaryStatus} separateCounts={mobile} items={[
+    {canRead ? <AmountCountSummary status={summaryStatus} separateCounts={mobile} yuan={showDetailTable} items={[
       { label: "总支出", countLabel: "支出", amount: summary?.total_out, count: summary?.count_out, direction: "expense" },
       { label: "总收入", countLabel: "收入", amount: summary?.total_in, count: summary?.count_in, direction: "income" },
     ]} /> : null}
     {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
     <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
     {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false} disabled={write.pending}>
-      {showDetailTable ? <H5DetailTable {...table} className="cashflow-details-table" />
+      {showDetailTable ? <H5DetailTable {...table} compact className="cashflow-details-table" />
         : <DataTable {...table} desktopDetail className="cashflow-details-table ui-editable-records" pagination={false} size="small"
           h5Summary={["amount", "direction", "created_at", "operator", "note", "actions"]} />}
     </Form> : null}

@@ -21,10 +21,11 @@ function formatCount(count: AmountCountItem["count"]) {
   return `${count != null && Number.isSafeInteger(count) && count >= 0 ? count : "—"} 笔`;
 }
 
-export function AmountCountSummary({ items, status, separateCounts = false, details }: {
+export function AmountCountSummary({ items, status, separateCounts = false, details, yuan }: {
   items: readonly AmountCountItem[];
   status: AmountCountSummaryStatus;
   separateCounts?: boolean;
+  yuan?: boolean;
   details?: readonly { label: string; value: ReactNode }[];
 }) {
   const ready = status === "ready";
@@ -38,8 +39,8 @@ export function AmountCountSummary({ items, status, separateCounts = false, deta
         </div>
       ))}
       {visibleItems.map(({ direction, label, amount }) => (
-        <div className="ui-amount-count-summary__metric" key={`amount-${direction}`}>
-          <span>{label}</span><MoneyText value={amount} emptyText={placeholder} />
+        <div className="ui-amount-count-summary__metric" data-direction={direction} key={`amount-${direction}`}>
+          <span>{label}</span><MoneyText value={amount} yuan={yuan} emptyText={placeholder} />
         </div>
       ))}
     </div> : <div className="ui-amount-count-summary__cards">
@@ -47,7 +48,7 @@ export function AmountCountSummary({ items, status, separateCounts = false, deta
         <div className="ui-amount-count-summary__card" data-direction={direction} key={direction}>
           <span className="ui-amount-count-summary__label">{label}</span>
           <div className="ui-amount-count-summary__amount">
-            {amount == null ? <span className="ui-amount-count-summary__unavailable">{placeholder}</span> : <MoneyText value={amount} />}
+            {amount == null ? <span className="ui-amount-count-summary__unavailable">{placeholder}</span> : <MoneyText value={amount} yuan={yuan} />}
           </div>
           <span className="ui-amount-count-summary__count">{formatCount(count)}</span>
         </div>

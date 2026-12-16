@@ -1,9 +1,10 @@
 import { Space, Typography } from "antd";
 import type { ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { DetailSectionHeading } from "../../../shared/ui/DetailSectionHeading";
+import { H5OrderDisclosure, type OrderSectionTitle } from "@h5/business/shared/order_detail/H5OrderDisclosure";
 import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
+import { DetailSectionHeading } from "../../../shared/ui/DetailSectionHeading";
 
 export const PARTY_ROLE_LABEL: Record<string, string> = {
   SELLER: "卖家",
@@ -132,6 +133,21 @@ const EDITABLE_CASHFLOW_EVENTS = new Set(["BUY", "SELL", "REBATE"]);
 
 export function isEditableCashflowEvent(event: AccountExecutionEvent): boolean {
   return Boolean(event.cashflows?.length && EDITABLE_CASHFLOW_EVENTS.has(event.event_type));
+}
+
+/** 只读详情共用分区。编辑态保留常显标题，避免表单校验定位到收起的内容。 */
+export function OrderDetailSection({ title, className, children, editing }: {
+  title: OrderSectionTitle;
+  className: string;
+  children: ReactNode;
+  editing?: boolean;
+}) {
+  const mobile = useH5Viewport();
+  return <div className={`order-detail__section ${className}`}>
+    {mobile && !editing
+      ? <H5OrderDisclosure title={title}>{children}</H5OrderDisclosure>
+      : <><OrderSectionHeading title={title} />{children}</>}
+  </div>;
 }
 
 export function OrderSectionHeading({ title, aside }: { title: ReactNode; aside?: ReactNode }) {

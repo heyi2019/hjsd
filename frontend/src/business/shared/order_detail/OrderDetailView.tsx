@@ -158,12 +158,10 @@ export function OrderDetailView({
     );
   }
 
-  return (
-    <div className={detailClass}>
-      {meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
-      <OrderDetailProfileSection meta={meta} detail={detail} account={account} />
+  const sections = (
+    <>
       <OrderDetailDeliverySection meta={meta} detail={detail} account={account} employees={employees} operatorUsername={operatorUsername} />
-        <OrderDetailOperationSection meta={meta} account={account} operationEvents={operationEvents} operatorUsername={operatorUsername} />
+      <OrderDetailOperationSection meta={meta} account={account} operationEvents={operationEvents} operatorUsername={operatorUsername} />
       <OrderDetailFinanceSection
         orderId={cashflowOrderId}
         onCashflowChanged={onCashflowChanged}
@@ -173,6 +171,14 @@ export function OrderDetailView({
       />
       <OrderDetailPartySection meta={meta} />
       <OrderDetailExecutionSection rows={executionRows} employees={employees} operatorUsername={operatorUsername} />
+    </>
+  );
+  return (
+    <div className={mobile ? "order-detail order-detail--read" : detailClass}
+      key={mobile ? `${account?.id}:${cashflowOrderId ?? meta.orderId ?? meta.sourceOrderNo}` : undefined}>
+      {!mobile && meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
+      <OrderDetailProfileSection meta={meta} detail={detail} account={account} />
+      {mobile ? <div className="h5-detail-group h5-order-sections">{sections}</div> : sections}
     </div>
   );
 }

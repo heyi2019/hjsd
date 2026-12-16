@@ -76,11 +76,25 @@ describe("InstallmentsPanel：分期合约", () => {
     const view = (key: number) => (
       <MemoryRouter initialEntries={["/business/collections"]}><InstallmentsPanel refreshKey={key} /></MemoryRouter>
     );
+    // 首付加 20 期，最后一期曾需要翻页才能看到。
+    const schedules = Array.from({ length: 21 }, (_, period_no) => ({
+      id: period_no + 1, installment_id: 1, period_no,
+      due_on: new Date(Date.UTC(2026, 9 + period_no, 1)).toISOString().slice(0, 10),
+      due_amount: period_no ? "50.00" : "100.00", received_amount: period_no ? "0.00" : "100.00",
+      status: period_no ? "PENDING" : "PAID",
+    }));
+    installmentListFixture.mockResolvedValueOnce(withBackendActions([{
+      ...installments[0], periods: 20, principal: "1100.00", total_receivable: "1100.00",
+      paid_amount: "100.00", remaining_receivable: "1000.00", schedules,
+    }]));
     const panel = renderLight(view(0), { user: "admin" });
     await userEvent.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
     expect(within(drawer).getByRole("heading", { name: "合约详情" })).toBeVisible();
     expect(within(drawer).getByRole("button", { name: "返回分期与回款" })).toBeVisible();
+    expect(within(drawer).getByText("首付", { selector: "dd" })).toBeVisible();
+    expect(within(drawer).getByText("第 20 期")).toBeVisible();
+    expect(within(drawer).queryByRole("button", { name: "下一页" })).toBeNull();
     installmentListFixture.mockRejectedValueOnce(new Error("刷新失败"));
     panel.rerender(view(1));
     expect(await within(drawer).findByText("合约详情加载失败")).toBeVisible();

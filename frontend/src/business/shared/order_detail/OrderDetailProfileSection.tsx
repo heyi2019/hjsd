@@ -17,6 +17,9 @@ import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../../shared/
 import { fieldLabel, isFieldActive } from "../../../shared/forms/configurable-field/rules";
 import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5OrderProfile } from "@h5/business/shared/order_detail/H5OrderProfile";
+import type { H5DetailField } from "@h5/shared/ui/H5Detail/H5DetailFields";
 import { ErrorBanner } from "../../../shared/ui";
 import { indexEmployeeNames, operatorNamesById } from "../../../shared/lib/operatorDisplay";
 
@@ -104,6 +107,7 @@ export function OrderDetailProfileSection({
   orderDrafts?: Record<number, OrderDraft>;
   employees?: OrderEmployeeOption[];
 }) {
+  const mobile = useH5Viewport();
   const creationOrder = useMemo(
     () => detail?.orders.find((order) => order.order_no === meta.sourceOrderNo),
     [detail, meta.sourceOrderNo],
@@ -160,12 +164,45 @@ export function OrderDetailProfileSection({
     return [...configured, ...existing.filter((item) => !configuredKeys.has(item.key))];
   }, [configReady, creationConfig, extraDefinitions, hasOtherFields, inventoryFields.config, inventoryFields.ready, profileAccount]);
 
-  return (
-    <div className="order-detail__section order-detail__section--profile">
-      <OrderSectionHeading title={sectionLabels["ACCOUNT_PRODUCT"] ?? "游戏账号信息"} />
+  const title = sectionLabels["ACCOUNT_PRODUCT"] ?? "游戏账号信息";
+  const status = <>
       {editing ? <ErrorBanner error={gamesError} retrying={gamesLoading} onRetry={() => void reloadGames()} /> : null}
       {!editing ? <FieldConfigStatus scope="PROFILE" ready={configReady} error={configError} retry={retryConfig} /> : null}
       {configReady && hasOtherFields ? <FieldConfigStatus scope="PROFILE_HISTORY" ready={inventoryFields.ready} error={inventoryFields.error} retry={inventoryFields.retry} /> : null}
+  </>;
+  const operatorLabel = businessOperatorLabel && fieldLabel(creationConfig, "business_responsible_ids", businessOperatorLabel);
+  const extraFields = accountExtraItems.map((item) => ({
+    ...item,
+    label: `${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`,
+    display: formatExtraDisplayValue(item.value, extraDefinitions[item.key]?.options) || "-",
+  }));
+  const secondaryGallery = <OrderDetailImageGallery images={images.secondary} field="secondary_images" altPrefix="二次图片" ownerKey={account?.id} editing={editing} onChange={(next) => onProfileChange?.({ secondary_images: next })} />;
+  const walletGallery = <OrderDetailImageGallery images={images.walletRealname} field="wallet_realname_images" altPrefix="钱包实名图片" ownerKey={account?.id} editing={editing} onChange={(next) => onProfileChange?.({ wallet_realname_images: next })} />;
+  if (mobile && !editing) {
+    const fields: H5DetailField[] = [];
+    const note = visibleAccountProfileFields.find((field) => field.key === "note");
+    for (const { key, cfgKey, value, fallback } of visibleAccountProfileFields) {
+      if (key === "note" || (value === "-" && key !== "gameType" && key !== "gameAccount")) continue;
+      const label = fieldLabel(creationConfig, cfgKey, fallback);
+      const standard = label.replace(/\s/g, "") === fallback.replace(/\s/g, "");
+      const compact = key === "gameType" ? "游戏名称" : key === "gameAccount" ? "游戏账号" : label;
+      fields.push({
+        key, label: standard ? compact : label,
+        value: COPYABLE_PROFILE_KEYS.has(key)
+          ? <CopyableValue label={fallback} value={value} inline maskable={key === "password"} /> : value,
+      });
+    }
+    if (operatorLabel && businessOperator !== "-") fields.push({ key: "operator", label: operatorLabel, value: businessOperator });
+    if (images.secondary.length) fields.push({ key: "secondary_images", label: "二次图片或录屏", value: secondaryGallery, wide: true });
+    if (images.walletRealname.length) fields.push({ key: "wallet_realname_images", label: "钱包实名图片或录屏", value: walletGallery, wide: true });
+    for (const { key, label, display } of extraFields) fields.push({ key: `extra-${key}`, label, value: display });
+    if (note && note.value !== "-") fields.push({ key: note.key, label: fieldLabel(creationConfig, note.cfgKey, note.fallback), value: note.value, wide: true });
+    return <H5OrderProfile title={title} orderNo={meta.sourceOrderNo} fields={fields} status={status} />;
+  }
+  return (
+    <div className="order-detail__section order-detail__section--profile">
+      <OrderSectionHeading title={title} />
+      {status}
       <div className="order-detail__meta">
         <div className="order-detail__meta-group">
           <div className="order-detail__meta-group-title">账号资料</div>
@@ -179,18 +216,18 @@ export function OrderDetailProfileSection({
                   ) : field.value}
                 </Descriptions.Item>
               ))}
-            {businessOperatorLabel ? (
-              <Descriptions.Item label={fieldLabel(creationConfig, "business_responsible_ids", businessOperatorLabel)}>
+            {operatorLabel ? (
+              <Descriptions.Item label={operatorLabel}>
                 {businessOperator}
               </Descriptions.Item>
             ) : null}
           </OrderDetailDescriptions>
           <Descriptions className="order-detail__meta-table" size="small" bordered column={2}>
             <Descriptions.Item label="二次图片或录屏（选填）">
-              <OrderDetailImageGallery images={images.secondary} field="secondary_images" altPrefix="二次图片" ownerKey={account?.id} editing={editing} onChange={(next) => onProfileChange?.({ secondary_images: next })} />
+              {secondaryGallery}
             </Descriptions.Item>
             <Descriptions.Item label="钱包实名图片或录屏（选填）">
-              <OrderDetailImageGallery images={images.walletRealname} field="wallet_realname_images" altPrefix="钱包实名图片" ownerKey={account?.id} editing={editing} onChange={(next) => onProfileChange?.({ wallet_realname_images: next })} />
+              {walletGallery}
             </Descriptions.Item>
           </Descriptions>
         </div>
@@ -198,8 +235,8 @@ export function OrderDetailProfileSection({
           <div className="order-detail__meta-group">
             <div className="order-detail__meta-group-title">{sectionLabels["ACCOUNT_PRODUCT"] ?? "账号 / 产品补充信息"}</div>
             <OrderDetailDescriptions columns={3}>
-              {accountExtraItems.map((item) => (
-                <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>
+              {extraFields.map((item) => (
+                <Descriptions.Item key={item.key} label={item.label}>
                   {editing && item.status === "active" && creationConfig[item.key] ? (
                     <OrderDetailCustomFieldInput
                       label={item.label}
@@ -212,7 +249,7 @@ export function OrderDetailProfileSection({
                         },
                       })}
                     />
-                  ) : formatExtraDisplayValue(item.value, extraDefinitions[item.key]?.options) || "-"}
+                  ) : item.display}
                 </Descriptions.Item>
               ))}
             </OrderDetailDescriptions>

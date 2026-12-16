@@ -1,4 +1,6 @@
 import { OrderDetailDescriptions } from "./OrderDetailDescriptions";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
 import { indexEmployeeNames, operatorNamesById } from "../../../shared/lib/operatorDisplay";
 import { Descriptions, Input } from "antd";
 import { useMemo, type ReactNode } from "react";
@@ -72,6 +74,7 @@ export function DeliverySubSection({
   saleEventDraft?: OrderEventDraft;
   onSaleEventExtraChange?: (key: string, value: unknown) => void;
 }) {
+  const mobile = useH5Viewport();
   const { config, ready, error, retry } = useOrderFormConfig(orderType ?? undefined);
   const platformOptions = useOptionSetWithHistory("INTERMEDIARY_PLATFORM");
   const intermediaryTypeOptions = useOptionSetWithHistory("INTERMEDIARY_TYPE");
@@ -133,16 +136,35 @@ export function DeliverySubSection({
       .map((field) => ({ key: field.field_key, label: field.label, value: "", status: "active" as const }));
     return [...existing, ...configured];
   }, [config, customValues]);
+  const visibleFields = mainFields
+    .filter((field) => isFieldActive(config, field.key) || (editing && field.key === "bound_phone_owner" && (field.value === "-" || field.value === "")))
+    .filter((field) => field.key !== "intermediary_platform_other" || hasOptionBehavior(platformOptions, editableValues.intermediary_platform, "OTHER"))
+    .map((field) => ({ ...field, label: fieldLabel(config, field.key, field.fallback) }));
+  const extraFields = deliveryItems.map((item) => ({
+    ...item,
+    label: `${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`,
+    display: formatExtraDisplayValue(item.value, config[item.key]?.options) || "-",
+  }));
+  const status = <FieldConfigStatus scope={`DELIVERY_${order?.order_id ?? "none"}_${title}`} ready={ready} error={error} retry={retry} />;
+  if (mobile && !editing) {
+    const fields = [
+      ...visibleFields.filter(({ value }) => value !== "-" && value !== ""),
+      ...extraFields.map(({ key, label, display }) => ({ key, label, value: display })),
+    ];
+    if (!fields.length && !error && ready) return null;
+    return <div className="order-detail__meta-group">
+      <div className="order-detail__meta-group-title">{title}</div>
+      {status}
+      <H5DetailFields fields={fields} />
+    </div>;
+  }
   return (
     <div className="order-detail__meta-group">
       <div className="order-detail__meta-group-title">{title}</div>
-      <FieldConfigStatus scope={`DELIVERY_${order?.order_id ?? "none"}_${title}`} ready={ready} error={error} retry={retry} />
+      {status}
       <OrderDetailDescriptions columns={3}>
-        {mainFields
-          .filter((field) => isFieldActive(config, field.key) || (editing && field.key === "bound_phone_owner" && (field.value === "-" || field.value === "")))
-          .filter((field) => field.key !== "intermediary_platform_other" || hasOptionBehavior(platformOptions, editableValues.intermediary_platform, "OTHER"))
-          .map((field) => (
-            <Descriptions.Item key={field.key} label={fieldLabel(config, field.key, field.fallback)}>
+        {visibleFields.map((field) => (
+            <Descriptions.Item key={field.key} label={field.label}>
               {editing && field.key === "delivery_responsible_ids" ? (
                 (() => {
                   const storedIds = Array.isArray(editableValues[field.key]) ? editableValues[field.key] as number[] : [];
@@ -196,8 +218,8 @@ export function DeliverySubSection({
       </OrderDetailDescriptions>
       {deliveryItems.length ? (
         <OrderDetailDescriptions columns={3}>
-          {deliveryItems.map((item) => (
-            <Descriptions.Item key={item.key} label={`${item.label}${item.status === "deleted" ? "（已删除）" : item.status === "inactive" ? "（已停用）" : ""}`}>
+          {extraFields.map((item) => (
+            <Descriptions.Item key={item.key} label={item.label}>
               {editing && item.status === "active" ? (
                 <OrderDetailCustomFieldInput
                   label={item.label}
@@ -207,7 +229,7 @@ export function DeliverySubSection({
                     ? onSaleEventExtraChange?.(item.key, value)
                     : onExtraChange?.(item.key, value)}
                 />
-              ) : formatExtraDisplayValue(item.value, config[item.key]?.options) || "-"}
+              ) : item.display}
             </Descriptions.Item>
           ))}
         </OrderDetailDescriptions>

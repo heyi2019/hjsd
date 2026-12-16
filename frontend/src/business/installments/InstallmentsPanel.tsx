@@ -4,6 +4,7 @@ import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { DesktopLedger } from "../shared/DesktopLedger";
 import { columnKey } from "../../shared/lib/listColumns";
 import { ContractMetricArt } from "./ContractMetricArt";
+import { H5OrderDisclosure } from "@h5/business/shared/order_detail/H5OrderDisclosure";
 import { H5Contracts } from "@h5/business/installments/H5Contracts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
@@ -124,10 +125,42 @@ function ContractTable({
       desktopDetail
       h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "actions"]}
       rows={row.schedules}
+      pagination={mobile ? false : undefined}
       pageSize={20}
       emptyText="暂无期次"
       columns={scheduleColumns.filter((column) => column.key !== "actions" || can("order.update"))}
     />;
+    const operations = operationOperators.length > 0 ? <H5DetailTable compact className="h5-contract-operations"
+      ariaLabel="动作明细"
+      rows={operationOperators}
+      rowKey="operation_key"
+      columns={[
+        { title: "动作", dataIndex: "operation_key", key: "operation_key", className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation) },
+        {
+          title: "操作人",
+          dataIndex: "operator_user_ids",
+          key: "operator_user_ids",
+          render: (ids: number[], operation) => (
+            <div>
+              <ErrorBanner error={operatorError(row.id, operation.operation_key)} />
+              <Select
+                mode="multiple"
+                showSearch
+                optionFilterProp="label"
+                aria-label={`编辑${operationLabel(operation)}操作人`}
+                title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
+                value={ids}
+                labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
+                disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
+                options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
+                onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
+              />
+            </div>
+          ),
+        },
+        { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at", className: "ui-table-date", render: formatDateTimeMinute },
+      ]}
+    /> : null;
     return (
       <div className={mobile ? "installment-detail-stack" : "installment-detail-stack ui-desktop-detail-sections"}>
         {!mobile && row.inst_no && columns.some(column => !column.hidden && columnKey(column) === "inst_no") &&
@@ -140,42 +173,12 @@ function ContractTable({
           <DetailSectionHeading title="分期明细" />
           {schedules}
         </div>}
-        {operationOperators.length > 0 && (
-          <div className={mobile ? "installment-detail__operators" : "installment-detail__operators ui-desktop-detail-section"}>
-            {mobile ? <Typography.Text strong>动作明细</Typography.Text> : <DetailSectionHeading title="动作明细" />}
-            <H5DetailTable
-              ariaLabel="动作明细"
-              rows={operationOperators}
-              rowKey="operation_key"
-              columns={[
-                { title: "动作", dataIndex: "operation_key", key: "operation_key", render: (_value: string, operation) => operationLabel(operation) },
-                {
-                  title: "操作人",
-                  dataIndex: "operator_user_ids",
-                  key: "operator_user_ids",
-                  render: (ids: number[], operation) => (
-                    <div>
-                      <ErrorBanner error={operatorError(row.id, operation.operation_key)} />
-                      <Select
-                        mode="multiple"
-                        showSearch
-                        optionFilterProp="label"
-                        aria-label={`编辑${operationLabel(operation)}操作人`}
-                        title={operation.historical_summary ? "历史汇总无法确定对应的单笔流水" : undefined}
-                        value={ids}
-                        labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
-                        disabled={!can("order.update") || !employeesSettled || employeesLoading || Boolean(employeeError) || Boolean(operation.historical_summary) || isOperatorUpdating(row.id, operation.operation_key)}
-                        options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-                        onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[]); }}
-                      />
-                    </div>
-                  ),
-                },
-                { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at", className: "ui-table-date", render: formatDateTimeMinute },
-              ]}
-            />
-          </div>
-        )}
+        {operations && (mobile
+          ? <H5OrderDisclosure key={row.id} title="动作明细">{operations}</H5OrderDisclosure>
+          : <div className="installment-detail__operators ui-desktop-detail-section">
+              <DetailSectionHeading title="动作明细" />
+              {operations}
+            </div>)}
         {row.dispositions.length > 0 && (
           <Typography.Paragraph className="installment-detail__dispositions">
             处置记录：{row.dispositions.map((item) =>

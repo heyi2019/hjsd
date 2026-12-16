@@ -8,7 +8,7 @@ import type { OrderDraft } from "./editing/editor-types";
 import { DataTable, DateField, MoneyText, Select } from "../../../shared/ui";
 import { OrderDetailMoneyInput } from "./OrderDetailMoneyInput";
 import {
-  OrderSectionHeading,
+  OrderDetailSection,
   OPERATION_CATEGORY_LABEL,
   isEditableCashflowEvent,
   resolveExecutionPlatform,
@@ -176,11 +176,10 @@ export function OrderDetailExecutionSection({
 
   const table = { ariaLabel: "操作明细", columns, rows: sortedRows, rowKey: "key" };
   return (
-    <div className="order-detail__section order-detail__section--execution inventory-execution-list">
-      <OrderSectionHeading title="操作明细" />
+    <OrderDetailSection className="order-detail__section--execution inventory-execution-list" title="操作明细" editing={editing}>
       {editing ? <DataTable {...table} desktopDetail className="ui-detail-table inventory-execution-table" pagination={false} size="small" />
-        : <H5DetailTable {...table} className="inventory-execution-table" />}
-    </div>
+        : <H5DetailTable {...table} compact className="inventory-execution-table" />}
+    </OrderDetailSection>
   );
 }
 

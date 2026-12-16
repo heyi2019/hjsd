@@ -80,7 +80,7 @@ test.describe("手机库存详情", () => {
     await save.tap();
     await expect(save).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole("cell", { name: "库存编辑人员", exact: true })).toBeVisible();
+    await expect(page.getByText("库存编辑人员", { exact: true })).toBeVisible();
     await expect(page.getByRole("img", { name: "钱包实名图片 1" })).toBeVisible();
   });
 
@@ -146,10 +146,10 @@ test.describe("手机库存详情", () => {
     await expect(page.getByRole("heading", { name: "库存详情" })).toBeVisible();
     const detailUrl = page.url();
 
-    const copy = page.getByRole("button", { name: /复制游戏账号/ });
-    const profile = page.getByRole("table").filter({ has: copy }).last();
-    const accountField = profile.getByRole("cell").filter({ has: copy });
-    const gameTypeField = profile.getByRole("cell", { name: "王者荣耀", exact: true });
+    const profile = page.locator(".order-detail__section--profile");
+    const accountField = profile.locator('[data-field-key="gameAccount"]');
+    const gameTypeField = profile.locator('[data-field-key="gameType"]');
+    const copy = accountField.getByRole("button", { name: /复制游戏账号/ });
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);
       for (const [label, value] of [["库存编号", stockNo], ["订单号", orderNo]]) {
@@ -165,16 +165,11 @@ test.describe("手机库存详情", () => {
       await expect(copy).toHaveCSS("width", "24px");
       await expect(copy).toHaveCSS("height", "24px");
       await expect(accountField).toContainText(gameAccount);
+      await expect(gameTypeField).toContainText("王者荣耀");
       await expect.poll(async () => {
         const [gameType, account] = await Promise.all([gameTypeField.boundingBox(), accountField.boundingBox()]);
-        return gameType && account && gameType.y < account.y + account.height && account.y < gameType.y + gameType.height;
-      }, { message: "游戏类型和账号在竖屏分行、横屏并排展示" }).toBe(viewport.width > viewport.height);
-      if (viewport.width < viewport.height) {
-        await expect.poll(async () => {
-          const [gameType, account] = await Promise.all([gameTypeField.boundingBox(), accountField.boundingBox()]);
-          return gameType && account ? Math.abs(gameType.height - account.height) : Infinity;
-        }, { message: "复制按钮不撑高单行账号字段" }).toBeLessThanOrEqual(1);
-      }
+        return gameType && account && Math.abs(gameType.y - account.y) <= 1 && gameType.x + gameType.width <= account.x;
+      }, { message: "游戏名称和账号在横竖屏双列并排，长账号可换行" }).toBe(true);
       await expect.poll(async () => {
         const box = await copy.boundingBox();
         return !!box && box.x >= 0 && box.x + box.width <= viewport.width;
@@ -216,7 +211,7 @@ test.describe("手机库存详情", () => {
     }
     const direct = await page.context().newPage();
     await direct.goto(detailUrl);
-    await expect(direct.getByRole("cell").filter({ has: direct.getByRole("button", { name: /复制游戏账号/ }) })).toContainText(gameAccount);
+    await expect(direct.locator('.order-detail__section--profile [data-field-key="gameAccount"]')).toContainText(gameAccount);
     await expect(direct.getByRole("navigation", { name: "主导航" })).toBeHidden();
     await direct.getByRole("button", { name: "返回库存列表" }).tap();
     await expect(direct.getByRole("searchbox", { name: "搜索库存账号" })).toBeVisible();
@@ -440,9 +435,9 @@ test.describe("手机订单台账", () => {
     }
     await save.tap();
     await expect(editor).toHaveCount(0);
-    await expect(page.getByRole("cell", { name: "台账编辑人员", exact: true })).toBeVisible();
+    await expect(detail.getByText("台账编辑人员", { exact: true })).toBeVisible();
     await page.reload();
-    const accountCell = detail.getByRole("cell").filter({ has: page.getByRole("button", { name: /复制游戏账号/ }) });
+    const accountCell = detail.locator('.order-detail__section--profile [data-field-key="gameAccount"]');
     await expect(accountCell.getByText(gameAccount, { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await actions.tap();

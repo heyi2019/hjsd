@@ -95,7 +95,7 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
           onRetry={() => { void editor.loadLedgerDetail(order, true); }}>
           {canShowDetail && <div className="orders-ledger-h5-detail__body" ref={detailBody}>{renderDetail(order)}</div>}
         </H5DetailContent>
-        {otherFields.length > 0 && <H5Disclosure className="h5-detail-group" summary="更多订单信息">
+        {otherFields.length > 0 && <H5Disclosure key={orderId} defaultOpen className="h5-detail-group" summary="更多订单信息">
           <RecordFields className="h5-detail-fields" fields={otherFields} row={order} index={0} />
         </H5Disclosure>}
       </>}

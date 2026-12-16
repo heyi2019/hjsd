@@ -4,7 +4,7 @@
 }
 
 .h5-detail-group,
-.h5-business .h5-order-detail .order-detail,
+.h5-business .h5-order-detail .order-detail:not(.order-detail--read),
 .h5-contract-drawer .installment-detail-stack,
 .h5-customer-detail > .ant-descriptions .ant-descriptions-view {
   border: var(--h5-detail-divider);
@@ -69,6 +69,29 @@
 
 .h5-detail-group__title { margin: 0 0 var(--space-2); }
 
+.h5-record__fields.h5-detail-fields--inline {
+  gap: 0 var(--space-2);
+  min-width: 0;
+  & > div {
+    min-height: var(--ui-control-height);
+    align-items: center;
+    gap: var(--space-1-half);
+    padding-block: var(--space-1);
+    border-block-end: var(--h5-detail-divider);
+  }
+  & > .h5-detail-field--wide { grid-column: 1 / -1; }
+  & dt { max-width: 6em; font: var(--font-caption-2); }
+  & dd { font-size: var(--fs-footnote); font-weight: 600; white-space: pre-wrap; }
+  & .ui-copyable-value--inline {
+    gap: 0;
+    color: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  & .ui-copyable-value__button { color: var(--color-primary-text); }
+  & .ui-copyable-value__visibility { color: var(--color-text-secondary); }
+  & .ui-copyable-value__mask { white-space: nowrap; overflow: hidden; }
+}
+
 .h5-detail-group > summary + .h5-detail-fields { margin-block-start: var(--space-2); }
 
 .h5-customer-detail > .customer-detail__section-title::before {
@@ -100,7 +123,7 @@
       var(--tech-panel-light), var(--tech-panel);
   }
 
-  & :is(.h5-business .h5-order-detail .order-detail, .h5-contract-drawer .installment-detail-stack) {
+  & :is(.h5-business .h5-order-detail .order-detail:not(.order-detail--read), .h5-contract-drawer .installment-detail-stack) {
     background: radial-gradient(ellipse 65% 120px at 0 0,
       color-mix(in srgb, var(--tech-glow) 55%, transparent), transparent), var(--tech-panel);
   }

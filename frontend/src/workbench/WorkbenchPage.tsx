@@ -25,7 +25,7 @@ import { useWorkbenchSummary } from "./overview/useWorkbenchSummary";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { currentReportPeriod, samePeriod } from "../shared/lib/reportPeriod";
 import { useSession } from "../shared/state/session";
-import { H5PeriodFilterBar } from "@/shared/ui/ListPanelCard";
+import { H5PeriodFilterBar } from "@h5/shared/ui/H5PeriodFilterBar";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 
 const calendarDate = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });

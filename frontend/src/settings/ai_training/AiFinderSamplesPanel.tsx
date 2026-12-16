@@ -3,6 +3,7 @@ import { AiTrainingPanel } from "./AiTrainingPanel";
 import { useTrainingPagination } from "./useTrainingPagination";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { Alert, Card, Form, Input, Popconfirm, Space, Tabs, Empty } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -135,12 +136,12 @@ export function AiFinderSamplesPanel() {
       {mobile ? <PermissionGate permission="option-set.manage">{comparisons.pager}</PermissionGate> : comparisons.pager}
     </section>}
   </>;
-  const phrases = <Card className="glass settings-record-card ai-finder-samples ui-list-card--summary" title={<h3 className="ui-card-heading">找号话术样本<HelpHint label="找号话术样本">
+  const phrases = <ListCard className="settings-record-card ai-finder-samples" headingLevel={3} title={<>找号话术样本<HelpHint label="找号话术样本">
     先去除客户身份和联系方式，再填写原话和正确条件。选择「训练集」后保存即生效，不改变模型参数。
     原话一致时可参考完整答案。同一游戏的相似话术只帮助理解说法，预算、平台和排除条件以本次要求为准。
     验证集和测试集用于独立评测。评测时使用词库，不引用训练样本。
     按组导出已启用样本为 JSONL，历史沿用样本需先启用。导出后请按训练工具要求转换格式，并人工复核跨组近似话术。
-  </HelpHint></h3>} extra={<PermissionButton permission="option-set.manage" id={triggerId("create")} type={mobile ? "default" : "primary"} disabled={loading || !!error || action.pending || batchRunning} onClick={() => open(null)}>新增话术样本</PermissionButton>}>
+  </HelpHint></>} extra={<PermissionButton permission="option-set.manage" id={triggerId("create")} type={mobile ? "default" : "primary"} disabled={loading || !!error || action.pending || batchRunning} onClick={() => open(null)}>新增话术样本</PermissionButton>}>
     {notices}
     <LibraryTransfer example={{ requirement: "王者荣耀预算一千", purpose: "train", expected: { game: "王者荣耀", price_max: 1000 } }}
         title="找号话术" target="phrases" reload={() => void reload()}
@@ -171,7 +172,7 @@ export function AiFinderSamplesPanel() {
       {evaluation?.sample_id === sample.id && <Alert type={evaluation.success ? "info" : "warning"} showIcon message={evaluation.notice || `识别耗时 ${evaluation.elapsed_ms} 毫秒`} description={evaluation.success && evaluation.actual ? Object.entries({ game: "游戏", platform: "平台", region: "区服", price_min: "最低预算", price_max: "最高预算", keywords: "需要包含", exclude_keywords: "需要排除" }).map(([key, label]) => { const field = key as keyof typeof evaluation.fields; const actual = evaluation.actual?.[field]; const expected = evaluation.expected[field]; const show = (v: unknown) => Array.isArray(v) ? v.join("、") || "不限" : v ?? "不限"; return <div key={key}>{label}：{evaluation.fields[field] ? "一致" : `期望 ${show(expected)}，识别为 ${show(actual)}`}</div>; }) : "本次未完成识别"} />}
     </div>)}
     {!mobile && samples.pager}
-  </Card>;
+  </ListCard>;
   const training = <AiTrainingPanel feature="finder" />;
   if (mobile) return <div className="ui-stack">{training}{phrases}</div>;
   return <Tabs className="ai-training-tabs" type="card" items={[

@@ -20,7 +20,7 @@
  *   - 变更落在 `frontend/src/<domain>/` → 跑该 domain 对应的区域（tests/frontend/<kind>/<区域>）
  *   - 变更落在 `tests/frontend/**`       → 已存在的测试文件只跑该文件；删除或非测试文件变更跑所在区域
  *   - 变更落在 `tests/fixtures|config/`  → 夹具/配置影响全部用例，运行完整前端测试
- *   - 变更落在壳层 `frontend/src/app/`、公共层 `frontend/src/shared/` → 运行完整前端测试
+ *   - 本地已登记的列表组件 → 共享用例和依赖该组件的测试；其他公共层、壳层和 CI 共享变更 → 完整前端测试
  *   - 变更落在分层/构建配置（vitest.config.ts、scripts/testing/test-*.mjs、vite.config.ts、
  *     tsconfig*.json、package.json）→ 分层本身变了，运行完整前端测试
  *   - 变更落在仓库根的 package.json、package-lock.json 或 patches/ → 运行完整前端测试
@@ -31,13 +31,12 @@
  * 约束：禁裸 npx（项目纪律），直接调用本地 node_modules/.bin/vitest。
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REPO = resolve(FRONTEND, "..");
-const TESTS_FE = resolve(REPO, "tests", "frontend");
 const KINDS = ["unit", "module"];
 
 /** 这些路径一变，分层/构建前提就变了，按区域选测没有意义。 */
@@ -51,6 +50,7 @@ const STRUCTURAL = new Set([
   "scripts/testing/test-layers.mjs",
   "scripts/testing/test-panel.mjs",
   "scripts/testing/test-changed.mjs",
+  "scripts/testing/shared-ui-impact.mjs",
   "scripts/testing/test-full-sharded.mjs",
 ]);
 const isWorkspaceDependencyChange = (path) =>
@@ -93,7 +93,7 @@ const sep = raw.indexOf("--");
 const head = sep >= 0 ? raw.slice(0, sep) : raw;
 const passthrough = sep >= 0 ? raw.slice(sep + 1) : [];
 const listOnly = head.includes("--list") || head.includes("-l");
-const ci = head.includes("--ci");
+const ci = head.includes("--ci") || process.env.CI === "true";
 const unknownFlags = head.filter((arg) => !["--list", "-l", "--ci", "--help"].includes(arg));
 
 if (head.includes("--help")) {
@@ -102,7 +102,7 @@ if (head.includes("--help")) {
       "用法：node scripts/testing/test-changed.mjs [--list] [--ci] [-- <额外 vitest 参数>]",
       "",
       "按 git 工作区变更自动选择测试文件或区域（tests/frontend/<kind>/<区域>）。",
-      "改动涉及 app/shared、夹具、分层配置或工作区依赖时运行完整前端测试。",
+      "本地列表组件按依赖选测，其他共享层、全局配置及 CI 共享改动运行完整前端测试。",
       "--ci 在无可定位的前端变更时运行 quick 测试。",
     ].join("\n"),
   );
@@ -114,7 +114,7 @@ if (unknownFlags.length > 0) {
   process.exit(1);
 }
 
-/** `git status --short` 的路径列：处理重命名 `old -> new`，取新路径。 */
+/** `git status --short` 的路径列：重命名同时检查原路径，避免遗漏被移除的公共入口。 */
 function changedPaths() {
   // `TEST_CHANGED_PATHS`（逗号分隔，仓库根相对路径）两种合法来源：
   //   ① 本地自测/演练：显式喂路径，验证「无变更 / 选区域 / 降级」三条分支；
@@ -137,7 +137,7 @@ function changedPaths() {
     .split("\n")
     .filter((line) => line.trim().length > 3)
     .map((line) => line.slice(3).trim())
-    .map((path) => (path.includes(" -> ") ? path.split(" -> ").pop().trim() : path))
+    .flatMap((path) => path.split(" -> "))
     .map((path) => path.replace(/^"|"$/g, ""));
 }
 
@@ -153,6 +153,7 @@ if (repoChanges.length === 0 && !ci) {
 
 const regions = new Set();
 const changedTests = new Set();
+const sharedChanges = new Set();
 let globalReason = null;
 
 for (const path of repoChanges) {
@@ -211,8 +212,12 @@ for (const path of repoChanges) {
   }
   const domain = rel.split("/")[1];
   if (!domain) continue;
+  if (domain === "shared" && !ci) {
+    sharedChanges.add(rel);
+    continue;
+  }
   if (GLOBAL_DOMAINS.has(domain)) {
-    globalReason = `src/${domain}/（全站依赖，按区域选测会漏）`;
+    globalReason = `${rel}（全站依赖，按区域选测会漏）`;
     break;
   }
   const region = SRC_DOMAIN_TO_REGION[domain];
@@ -221,6 +226,17 @@ for (const path of repoChanges) {
     break;
   }
   for (const name of Array.isArray(region) ? region : [region]) regions.add(name);
+}
+
+if (!globalReason && sharedChanges.size) {
+  try {
+    const { sharedUiImpact } = await import("./shared-ui-impact.mjs");
+    const suites = sharedUiImpact(REPO, sharedChanges);
+    if (!suites) globalReason = "公共变更无法限定到已验证的列表依赖";
+    else for (const suite of suites) changedTests.add(suite);
+  } catch (error) {
+    globalReason = `公共组件依赖解析失败：${error.message}`;
+  }
 }
 
 /** 区域 → 实际要跑的目录（unit/module 两层，存在才跑）。 */
@@ -240,7 +256,7 @@ if (!bin) {
 
 const runNpm = (script, label, reason) => {
   if (listOnly) {
-    console.log(`\n将执行：npm run ${script}`);
+    console.log(`${reason}\n将执行：npm run ${script}`);
     process.exit(0);
   }
   console.log(`${reason}，运行 ${label}。`);

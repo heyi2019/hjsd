@@ -1,5 +1,6 @@
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { Card, Empty, Skeleton, Space, Typography } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { type ElementRef, useCallback, useRef, useState } from "react";
@@ -49,7 +50,7 @@ export function TrainingLearningLibrary({ feature }: { feature: "artwork" | "des
   const { data, error, loading, reload } = useSettingsResource(load);
   const correcting = usePageCorrection(current, pageSize, loading || error ? undefined : data?.total, setPage);
   const changeStatus = (value: string) => { setStatus(value); setPage(1); };
-  return <Card className="glass settings-record-card ui-list-card--summary" title={<h3 className="ui-card-heading">{title}</h3>}
+  return <ListCard className="settings-record-card" headingLevel={3} title={title}
     extra={<Space wrap>
       <PermissionButton permission="artwork.use" disabled={loading} onClick={reload}>刷新</PermissionButton>
       <Link to={images ? "/workbench/artwork/samples" : "/workbench/artwork/describe/samples"}>管理学习库</Link>
@@ -76,5 +77,5 @@ export function TrainingLearningLibrary({ feature }: { feature: "artwork" | "des
         {renderPager(data.total)}
       </>}
     </div>
-  </Card>;
+  </ListCard>;
 }

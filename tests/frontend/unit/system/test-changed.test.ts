@@ -8,10 +8,12 @@ const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 const execFileAsync = promisify(execFile);
 
 async function selected(paths: string, ...args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync(process.execPath, ["scripts/testing/test-changed.mjs", "--list", ...args], {
+  const envCI = args.includes("CI=true");
+  const command = ["scripts/testing/test-changed.mjs", "--list", ...args.filter(arg => arg !== "CI=true")];
+  const { stdout } = await execFileAsync(process.execPath, command, {
     cwd: frontend,
     encoding: "utf8",
-    env: { ...process.env, TEST_CHANGED_PATHS: paths },
+    env: { ...process.env, CI: String(envCI), TEST_CHANGED_PATHS: paths },
   });
   return stdout;
 }
@@ -94,4 +96,43 @@ describe.concurrent("前端变更选测", () => {
   ])("%s 影响范围不确定时执行所有前端测试", async (changed) => {
     expect(await selected(changed)).toContain("npm run test:full:all");
   });
+});
+
+describe("共享列表本地选测", () => {
+  it("手机期间入口沿依赖选中经营与工作台，保留额外指定的用例", async () => {
+    const extra = "tests/frontend/module/finance/FinancePage.test.tsx";
+    const output = await selected(`frontend/H5/shared/ui/H5PeriodFilterBar.tsx,${extra}`);
+    expect(output).toContain("shared/ui/ListPanelCard.test.tsx");
+    expect(output).toContain("operations/reports/DataCenterPanel.test.tsx");
+    expect(output).toContain("workbench/WorkbenchPage.test.tsx");
+    expect(output).toContain(extra);
+    expect(output).not.toContain("module/business/");
+    expect(output).not.toContain("test:full:all");
+  }, 30000);
+
+  it("列表基础卡片与筛选同时变更时跨域追踪并按文件去重", async () => {
+    const output = await selected("frontend/src/shared/ui/ListCard.tsx,frontend/src/shared/ui/toolbar/ListFilterBar.tsx");
+    const command = output.split("将执行：").pop()!;
+    expect(command).toContain("shared/ui/ui.atoms.test.tsx");
+    expect(command).toContain("business/inventory/InventoryPanel.mobile-navigation.deep.test.tsx");
+    expect(command).not.toContain("business/inventory/InventoryPanel.list.test.tsx");
+    expect(command).toContain("settings/users/TeamsPanel.test.tsx");
+    expect(command).toContain("customers/CustomersPage.test.tsx");
+    expect(command.match(/finance\/FinancePage\.test\.tsx/g)).toHaveLength(1);
+    expect(command.match(/shared\/ui\/ListPanelCard\.test\.tsx/g)).toHaveLength(1);
+    expect(command).not.toContain("test:full:all");
+  }, 30000);
+
+  it("CI、全局样式、未登记组件和选测规则变更仍跑全量", async () => {
+    const card = "frontend/src/shared/ui/ListCard.tsx";
+    expect(await selected(card, "--ci")).toContain("npm run test:full:all");
+    expect(await selected(card, "CI=true")).toContain("npm run test:full:all");
+    for (const path of [
+      "frontend/src/shared/ui/ListPanelCard.css",
+      "frontend/src/shared/ui/antd-adapter.css", "frontend/src/shared/ui/UnknownCard.tsx",
+      "frontend/scripts/testing/shared-ui-impact.mjs",
+    ]) {
+      expect(await selected(`${card},${path}`)).toContain("npm run test:full:all");
+    }
+  }, 30000);
 });

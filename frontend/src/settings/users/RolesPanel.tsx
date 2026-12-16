@@ -1,7 +1,8 @@
 import { actionColumnWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { Alert, Card, Checkbox, Form, Input, Space } from "antd";
+import { Alert, Checkbox, Form, Input, Space } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { useCallback, useEffect, useState } from "react";
 import { rolesApi, type ManagedRole } from "../../shared/api/roles.api";
 import { PERMISSION_LABEL, USER_ROLE_LABEL } from "../../shared/lib/labels";
@@ -77,8 +78,8 @@ export function RolesPanel() {
     setOpen(false);
     await reload();
   });
-  return <Card className={`glass ui-list-card--summary roles-panel settings-record-card${open ? " roles-split" : ""}`}
-    title={<h3 className="ui-card-heading">已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></h3>}
+  return <ListCard className={`roles-panel settings-record-card${open ? " roles-split" : ""}`}
+    headingLevel={3} title={<>已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></>}
     extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)} id={triggerId("create")} onClick={() => begin()}>新增</PermissionButton>}
     loading={loading && !data}>
     <ErrorBanner error={error} onRetry={() => void reload()} />
@@ -128,5 +129,5 @@ export function RolesPanel() {
         </Space>
       </Form>
     </section>}
-  </Card>;
+  </ListCard>;
 }

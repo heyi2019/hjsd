@@ -2,7 +2,8 @@ import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
 import { H5AccountSummary } from "@h5/finance/reconciliation/H5Reconciliation";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ReloadOutlined } from "@ant-design/icons";
-import { Card, Descriptions, Empty, Flex, Skeleton } from "antd";
+import { Descriptions, Empty, Flex, Skeleton } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { reconciliationsApi } from "../../shared/api/reconciliations.api";
@@ -92,5 +93,5 @@ export function AccountCheckPanel({ active }: { active: boolean }) {
     <h2 className="ui-card-heading" aria-label="账户自动核对">账户自动核对<HelpHint label="账户自动核对">{explanation}</HelpHint></h2>
     {period && <span>{period}</span>}
   </div>;
-  return <Card className="account-check-panel glass ui-list-card--summary" title={heading} size="small" extra={check}>{content}</Card>;
+  return <ListCard className="account-check-panel" title={heading} size="small" extra={check}>{content}</ListCard>;
 }

@@ -149,3 +149,13 @@
 }
 .ui-toolbar-tools .ledger-sort-actions .ant-btn { width: 28px; height: 26px; }
 .ui-toolbar-tools .ui-export-button .anticon { font-size: var(--fs-callout); }
+
+.ui-desktop-filter-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+.ui-desktop-filter-fields > .ui-toolbar-period { max-width: 100%; }

@@ -4,6 +4,7 @@ import { AiModelSelection } from "./AiModelSelection";
 import { ArtworkSettings, ArtworkUsage } from "./artwork/ArtworkSettings";
 import { useSession } from "@/shared/state/session";
 import { Card, Tabs } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { WechatCollectorSessionSettings } from "../ai_acquisition/WechatCollectorSessionSettings";
 import { WechatRecognitionSettings } from "../ai_acquisition/WechatRecognitionSettings";
 import { WechatAutoAnalysisSettings } from "../ai_acquisition/WechatAutoAnalysisSettings";
@@ -50,7 +51,7 @@ export function AiSettingsPanel() {
     { key: "training", label: "专项训练", children: <TrainingTabs /> },
     { key: "usage", label: "AI 用量", children: <div className="ui-stack" key={dataOwnerKey}>
       <Card className="glass settings-record-card"><WechatAiUsagePanel /></Card>
-      {can("artwork.usage.read") && <Card className="glass settings-record-card ui-list-card--summary" title="AI 作图与描述用量"><ArtworkUsage /></Card>}
+      {can("artwork.usage.read") && <ListCard className="settings-record-card" title="AI 作图与描述用量"><ArtworkUsage /></ListCard>}
     </div> },
   ]} />;
 }

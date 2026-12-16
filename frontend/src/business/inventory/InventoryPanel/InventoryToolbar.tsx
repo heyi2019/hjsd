@@ -1,7 +1,7 @@
 import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { HelpHint } from "@/shared/ui";
-import { ListFilterBar } from "../../../shared/ui/ListPanelCard";
+import { ListFilterBar } from "@/shared/ui/toolbar/ListFilterBar";
 import { Segmented } from "antd";
 import type { ReactNode } from "react";
 import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";

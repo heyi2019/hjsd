@@ -7,7 +7,8 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../shared/forms/configurable-field/context";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { Alert, Card, Checkbox, Form, Input, Space, Switch } from "antd";
+import { Alert, Checkbox, Form, Input, Space, Switch } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useRef, useState } from "react";
 import { optionSetsApi } from "../../../shared/api/options.api";
@@ -163,7 +164,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
     </Space></PermissionGate> },
   ];
   const submitLabel = `保存${title}`;
-  return <Card className="dictionary-section glass ui-list-card--summary" title={<h3 className="ui-card-heading">已配置{title}{description ? <HelpHint label={title}>{description}</HelpHint> : null}</h3>} extra={
+  return <ListCard className="dictionary-section" headingLevel={3} title={<>已配置{title}{description ? <HelpHint label={title}>{description}</HelpHint> : null}</>} extra={
       !editorOpen && !renameOnly && <PermissionGate permission={permission}>
         <PermissionButton permission={permission} type="primary" htmlType="button" id={triggerId("create")} disabled={!canEdit}
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>
@@ -176,5 +177,5 @@ export function OptionDictionarySection({ code, title, description, linkedField,
       <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit" loading={saving} disabled={editorStale} aria-label={submitLabel} aria-busy={saving}>保存</PermissionButton></Form.Item>
       <Form.Item><PermissionButton permission={permission} disabled={saving} onClick={() => { setEditingValue(null); setEditorStale(false); setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton></Form.Item>
     </BusinessRegistrationForm></FieldConfigScope></div></PermissionGate>
-  </Card>;
+  </ListCard>;
 }

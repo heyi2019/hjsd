@@ -10,6 +10,7 @@ import { useCallback, useRef, useState } from "react";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { TrainingLearningLibrary } from "./TrainingLearningLibrary";
 import { Card, Empty, type InputRef, Space, Tabs, Typography } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { aiTrainingApi, type TrainingFeature, type TrainingLibrary as LibraryData, type TrainingSample, type TrainingStats } from "@/shared/api/aiTraining.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
@@ -121,7 +122,7 @@ function SampleList({ feature, resource, records }: {
   const search = <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"}
     aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked}
     onChange={e => { setQuery(e.target.value); setPage(1); }} />;
-  return <Card className="glass settings-record-card ui-list-card--summary" title={<h3 className="ui-card-heading">{featureNames[feature]}{records ?? "专项样本"}</h3>}
+  return <ListCard className="settings-record-card" headingLevel={3} title={<>{featureNames[feature]}{records ?? "专项样本"}</>}
     extra={<Space wrap>
       <PermissionButton permission={manage} disabled={locked} onClick={() => { action.clearError(); void reload(); }}>刷新</PermissionButton>
       {!records && <PermissionButton permission={manage} type={mobile ? "default" : "primary"} id={triggerId("create")} disabled={locked} onClick={() => setEdit("create")}>新增样本</PermissionButton>}
@@ -190,7 +191,7 @@ function SampleList({ feature, resource, records }: {
       })}
       {pager}
     </div>
-  </Card>;
+  </ListCard>;
 }
 
 function TrainingText({ label, text }: { label: string; text: string }) {

@@ -1,5 +1,5 @@
 import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
-import { Card } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import type { ReactNode } from "react";
 import "./BusinessLedger.css";
 
@@ -15,12 +15,12 @@ export function DesktopLedger({ title, total, className, metrics, createAction, 
   return (
     <div className="desktop-ledger">
       {metrics}
-      <Card className={`glass ui-list-card--summary ledger-list ${className}`} title={<div className="ledger-list-title">
+      <ListCard className={`ledger-list ${className}`} title={<div className="ledger-list-title">
         <h2 className="ui-card-heading">{title}</h2>
         {total != null && <span>共 {total} 条</span>}
       </div>} extra={createAction}>
         <ListFilterFocusScope>{children}</ListFilterFocusScope>
-      </Card>
+      </ListCard>
     </div>
   );
 }

@@ -4,7 +4,8 @@ import { useListViewColumns } from "@/shared/lib/listColumns";
 import type { ColumnsType } from "antd/es/table";
 import { activePoolList } from "@/shared/lib/referenceOptions";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { Card, Form, Input, Space } from "antd";
+import { Form, Input, Space } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { teamsApi, usersApi } from "../../shared/api/org.api";
@@ -152,7 +153,7 @@ export function UsersPanel() {
       { label: "启用人员", kind: "count", amount: rows.filter(user => user.is_active).length },
       { label: "团队数量", kind: "count", amount: teams.length },
     ]} />}
-    <Card className="glass ui-list-card--summary organization-panel settings-record-card" title={<h3 className="ui-card-heading">已配置人员</h3>} extra={createButton}>
+    <ListCard className="organization-panel settings-record-card" headingLevel={3} title="已配置人员" extra={createButton}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
     <DataTable<User> loadFailed={Boolean(loadError)}
       h5Summary={["display_name", "username", "role"]}
@@ -230,5 +231,5 @@ export function UsersPanel() {
     >
       <Form.Item name="password" label="新密码" rules={[{ required: true, min: 8, message: "密码至少 8 位" }]}><Input.Password placeholder="新密码（至少 8 位）" autoComplete="new-password" /></Form.Item>
     </BusinessRegistrationModal>
-  </Card></>;
+  </ListCard></>;
 }

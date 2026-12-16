@@ -6,7 +6,8 @@ import { GameCatalogPanel } from "./GameCatalogPanel";
 import { CfgGroup, CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
 import { appMessage } from "../../../../shared/ui/appFeedback";
-import { Card, Checkbox, Form, Input, Space, Switch } from "antd";
+import { Checkbox, Form, Input, Space, Switch } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { gameTypesApi } from "../../../../shared/api/misc.api";
@@ -207,7 +208,7 @@ export function GameTypeSettingsPanel() {
     <section className="game-type-settings-panel">
       {catalog && <GameCatalogPanel key={catalog.id} game={catalog} close={() => setCatalog(undefined)} />}
       <ErrorBanner error={error} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
-      <Card className="glass ui-list-card--summary game-type-settings__container" title={<h3 className="ui-card-heading">已配置游戏类型</h3>} extra={
+      <ListCard className="game-type-settings__container" headingLevel={3} title="已配置游戏类型" extra={
           !editorOpen && <PermissionGate permission="order-type.manage">
             <PermissionButton permission="order-type.manage" type="primary" htmlType="button" disabled={busy || unavailable}
               id={triggerId("create")} aria-label="新增游戏类型" onClick={() => { setMutationError(null); setEditingId(null); setEditingSnapshot(null); form.resetFields(); setEditorOpen(true); focusEditor(); }}>
@@ -264,7 +265,7 @@ export function GameTypeSettingsPanel() {
           </BusinessRegistrationForm></FieldConfigScope>
         </div>}
       </PermissionGate>
-      </Card>
+      </ListCard>
     </section>
   );
 }

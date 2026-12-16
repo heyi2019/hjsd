@@ -477,6 +477,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "catalog.test.ts":                     "SYS07",
     "client.cache.test.ts":                "SYS07",
     "client.test.ts":                      "SYS07",
+    "ListPanelCard.test.tsx":              "SYS07",
     "ui.atoms.test.tsx":                   "SYS07",
     "ui.containers.test.tsx":              "SYS07",
     "fixtures.test.ts":                    "SYS10",

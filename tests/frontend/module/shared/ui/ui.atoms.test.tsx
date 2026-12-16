@@ -22,7 +22,7 @@ import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
 import { SearchInput } from "@/shared/ui/SearchInput";
-import { ListFilterBar } from "@/shared/ui/ListPanelCard";
+import { ListFilterBar } from "@/shared/ui/toolbar/ListFilterBar";
 import { H5Actions, H5ActionMenu } from "@h5/shared/ui/H5Actions";
 import { Select } from "@/shared/ui/Select";
 import { dateValueFromEvent, dateValueProps } from "@/shared/ui/DateField";

@@ -1,6 +1,7 @@
 import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
 import { DesktopOutlined, MobileOutlined } from "@ant-design/icons";
-import { Card, Typography } from "antd";
+import { Typography } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { useEffect, useState } from "react";
 import projectVersion from "../../../../VERSION?raw";
 import h5Version from "@h5/VERSION?raw";
@@ -50,7 +51,7 @@ export function VersionHistoryPanel() {
 
   return (
     <div className="ui-stack version-history">
-      <Card className="glass settings-record-card ui-list-card--summary" title={<h2 className="ui-card-heading">当前版本</h2>}>
+      <ListCard className="settings-record-card" headingLevel={2} title="当前版本">
         <section className="version-history__current" aria-label="当前版本">
           <div className="version-history__version">
             <DesktopOutlined aria-hidden className="version-device" />
@@ -65,8 +66,8 @@ export function VersionHistoryPanel() {
             <small>手机端独立版本</small>
           </div>
         </section>
-      </Card>
-      <Card className="glass settings-record-card ui-list-card--summary" title={<h2 className="ui-card-heading">发布记录</h2>}>
+      </ListCard>
+      <ListCard className="settings-record-card" headingLevel={2} title="发布记录">
         {awaitingConfirmation && <Typography.Text type="secondary">当前版本的发布记录尚未确认</Typography.Text>}
         {records.length ? <H5DisclosureGroup mobile={mobile} className="version-history__list"
           ghost desktopOpenKey={records[0].version}
@@ -85,7 +86,7 @@ export function VersionHistoryPanel() {
               : <Typography.Text type="secondary">暂无更新说明</Typography.Text>,
           }))}
         /> : <Typography.Text type="secondary">暂无已发布记录</Typography.Text>}
-      </Card>
+      </ListCard>
     </div>
   );
 }

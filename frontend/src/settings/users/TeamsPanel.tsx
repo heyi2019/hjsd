@@ -4,7 +4,8 @@ import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useSession } from "@/shared/state/session";
 import type { ColumnsType } from "antd/es/table";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { Card, Form, Input } from "antd";
+import { Form, Input } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { useCallback, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { teamsApi } from "../../shared/api/org.api";
@@ -60,7 +61,7 @@ export function TeamsPanel() {
           {team.is_active ? "停用" : "启用"}
         </ConfirmButton> },
   ];
-  return <Card className="glass ui-list-card--summary organization-panel settings-record-card" title={<h3 className="ui-card-heading">已配置团队<HelpHint label="团队">维护人员所属团队及其状态。</HelpHint></h3>} extra={createButton}>
+  return <ListCard className="organization-panel settings-record-card" headingLevel={3} title={<>已配置团队<HelpHint label="团队">维护人员所属团队及其状态。</HelpHint></>} extra={createButton}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <DataTable<Team> loadFailed={Boolean(error)}
       h5Summary={["name", "is_active"]}
@@ -77,5 +78,5 @@ export function TeamsPanel() {
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || Boolean(error) || creating}>保存</PermissionButton>
       <PermissionButton permission="user.manage" disabled={creating} onClick={() => { closeEditor(); form.resetFields(); }}>取消</PermissionButton>
     </BusinessRegistrationForm></div>
-  </Card>;
+  </ListCard>;
 }

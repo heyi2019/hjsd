@@ -4,6 +4,7 @@ import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useState } from "react";
 import { Alert, Card, Input, Skeleton } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { PermissionButton, StatusTag } from "@/shared/ui";
 import { artworkWrite, type DescriptionSample } from "@/shared/api/artwork.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
@@ -85,7 +86,7 @@ export function DescriptionTraining() {
       <p>用同一账号的两份文字学习分组顺序、行首符号和分隔符。新描述只使用当前账号的资料。</p>
       <TrainingPair onSaved={() => { setPage(1); setRefresh(n => n + 1); }} />
     </Card>
-    <Card className="ui-list-card--summary" title={`训练样本 · ${data?.total ?? 0}`}>
+    <ListCard glass={false} title={`训练样本 · ${data?.total ?? 0}`}>
       {error && <Alert type="error" message={error} />}
       {action.error && <Alert type="error" message={action.error.message} />}
       {correcting && <Skeleton active />}
@@ -104,6 +105,6 @@ export function DescriptionTraining() {
       </H5Actions>)}
       {!correcting && data && data.total > SAMPLE_PAGE_SIZE && <ListPagination aria-label="训练样本分页" current={page} onChange={setPage} disabled={action.pending}
         total={data.total} pageSize={SAMPLE_PAGE_SIZE} showSizeChanger={false} />}
-    </Card>
+    </ListCard>
   </div>;
 }

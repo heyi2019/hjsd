@@ -2,7 +2,8 @@
 import { ClockCircleOutlined, ProfileOutlined } from "@ant-design/icons";
 import "@h5/operations/reports/data_center/H5DataCenter.css";
 import { validOverview } from "./reportValidation";
-import { H5PeriodFilterBar, ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { H5PeriodFilterBar } from "@h5/shared/ui/H5PeriodFilterBar";
+import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import { useCallback } from "react";
 import { ProfitWaterfall } from "./profit/ProfitWaterfall";
 import { MetricRing } from "../../shared/ui/MetricCharts";

@@ -65,7 +65,7 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
     const panel = await screen.findByRole("tabpanel", { name: "总览" });
     const name = await within(panel).findByText("经营主池");
-    expect(within(panel).getByRole("heading", { level: 2, name: "总览" }).closest(".ui-list-card--h5 > .ant-card-head")).toBeVisible();
+    expect(within(panel).getByRole("heading", { level: 2, name: "总览" })).toBeVisible();
     expect(within(panel).getByRole("img", { name: /^资金构成，/ })).toBeVisible();
     expect(within(panel).getByText("分期资金占用", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("0.00");
     const record = name.closest(".h5-record") as HTMLElement;

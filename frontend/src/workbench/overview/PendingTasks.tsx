@@ -1,4 +1,4 @@
-import { Card } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { ArrowRightOutlined } from "@ant-design/icons";
 
 export function PendingTasks({ inventory, contracts, onInventory, onContracts }: {
@@ -9,7 +9,7 @@ export function PendingTasks({ inventory, contracts, onInventory, onContracts }:
 }) {
   if (inventory == null && contracts == null) return null;
   return (
-    <Card className="glass workbench-tasks ui-list-card--summary" title={<h3 className="ui-card-heading">待处理事项</h3>}>
+    <ListCard className="workbench-tasks" headingLevel={3} title="待处理事项">
       {inventory != null && <div className="task-inventory">
         <svg className="task-art" viewBox="0 0 180 150" aria-hidden="true">
           <ellipse cx="90" cy="123" rx="84" ry="19" fill="#689cff" opacity=".15" />
@@ -30,6 +30,6 @@ export function PendingTasks({ inventory, contracts, onInventory, onContracts }:
       {contracts != null && <button type="button" className="task-contracts" onClick={onContracts}>
         查看逾期合约 <strong data-alert={contracts > 0}>{contracts}</strong><ArrowRightOutlined />
       </button>}
-    </Card>
+    </ListCard>
   );
 }

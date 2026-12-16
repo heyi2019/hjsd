@@ -1,7 +1,8 @@
 import { FilteredListEmpty } from "../../../shared/ui/FilteredListEmpty";
 import { H5InventoryLedger } from "@h5/business/inventory/InventoryPanel/H5InventoryLedger";
 import { Button, Dropdown } from "antd";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useListFilterExpansion } from "@/shared/ui/toolbar/useListFilterExpansion";
 import { DataTable, ExportButton, StatRow } from "../../../shared/ui";
 import { OrderDetail } from "../../shared/order_detail/OrderDetail";
 import { ReferenceDataErrors } from "../../shared/order_detail/editing/ReferenceDataErrors";
@@ -20,12 +21,12 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
   createAction?: ReactNode;
 }) {
   const { mobile, displayColumns, rows, page, pageSize, setPage, setPageSize, handleExport, exporting } = list;
-  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const { expanded, onToggle, collapse } = useListFilterExpansion();
   function filterAge(days?: number) {
     list.setAgeGtDays(days); list.setPage(1);
   }
   function clearQuery() {
-    setFiltersExpanded(false);
+    collapse();
     list.clearQuery();
   }
   const {
@@ -130,7 +131,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
   </>);
   const toolbar = (
     <InventoryToolbar list={list} employees={employees} mobile={mobile} exportAction={exportAction}
-      expanded={filtersExpanded} onToggle={() => setFiltersExpanded((open) => !open)} />
+      expanded={expanded} onToggle={onToggle} />
   );
   if (mobile) return (<>
     <H5InventoryLedger list={list} detail={detail} toolbar={toolbar} stats={<>{filterSummary}{stats}</>} emptyText={emptyText}

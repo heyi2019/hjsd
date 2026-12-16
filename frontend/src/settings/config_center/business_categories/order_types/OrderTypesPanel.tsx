@@ -9,7 +9,8 @@ import { CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
 import "../../shared/SettingsEditModal.css";
 import { appMessage } from "../../../../shared/ui/appFeedback";
-import { Card, Form, Input, Space, Switch, Typography } from "antd";
+import { Form, Input, Space, Switch, Typography } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useState } from "react";
 import { orderTypesApi } from "../../../../shared/api/orders-api/order-types";
@@ -131,8 +132,8 @@ export function OrderTypesPanel() {
 
   return (
     <section className="order-types-panel">
-      <Card className="glass ui-list-card--summary" title={<><h3 className="ui-card-heading">已配置业务类型</h3>
-        {!mobile && loadedRows && <span className="order-type-count">共 {rows.length} 项</span>}</>}
+      <ListCard headingLevel={3} title="已配置业务类型"
+        titleExtra={!mobile && loadedRows && <span className="order-type-count">共 {rows.length} 项</span>}
         extra={!mobile && <span className="order-type-path">业务分类 / 业务类型</span>}>
       <ErrorBanner error={reorderAction.error ?? error} onRetry={() => void reloadPanel()} retrying={loading} />
       <DataTable<OrderType> loadFailed={Boolean(loadError)}
@@ -148,7 +149,7 @@ export function OrderTypesPanel() {
         <InfoCircleOutlined aria-hidden />建单时按此顺序显示业务类型。停用的类型不可用于新订单，已有订单不受影响。
       </div>}
       {!can("order-type.manage") && <Typography.Paragraph type="secondary">当前角色无主数据维护权限，仅可查看。</Typography.Paragraph>}
-      </Card>
+      </ListCard>
       <BusinessRegistrationModal title={editTarget ? `编辑业务类型 · ${editTarget.name}` : "编辑业务类型"} wrapClassName="settings-config-edit" fieldCount={5} open={Boolean(editTarget)} onCancel={() => { if (!editAction.isPending()) { setEditTarget(null); editForm.resetFields(); } }} onOk={() => void editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} okText="保存"
         desktopPresentation={{ icon: <ProductOutlined aria-hidden /> }}
         formProps={{

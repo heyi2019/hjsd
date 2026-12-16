@@ -10,7 +10,9 @@ import { useSession } from "../../../shared/state/session";
 import { ErrorBanner, HelpHint, MoneyText, PermissionButton } from "../../../shared/ui";
 import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
 import type { FilterFocusTarget } from "@/shared/ui/ListFilterResetButton";
-import { ListFilterBar, ListPanelCard } from "../../../shared/ui/ListPanelCard";
+import { ListFilterBar } from "@/shared/ui/toolbar/ListFilterBar";
+import { useListFilterExpansion } from "@/shared/ui/toolbar/useListFilterExpansion";
+import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
 import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
 import { validCommission } from "../reportValidation";
 import { ReportEmpty, type ReportRange, useReport } from "../shared";
@@ -31,7 +33,7 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
   const from = day ?? range.params.from;
   const to = day ?? range.params.to;
   const [personId, setPersonId] = useState(0);
-  const [desktopFiltersExpanded, setDesktopFiltersExpanded] = useState(false);
+  const { expanded, onToggle } = useListFilterExpansion();
   const { data, loading, error, reload } = useReport<CommissionReport>(
     () => reportsApi.commission({ ...(from ? { from } : {}), ...(to ? { to } : {}), ...(teamId != null ? { team_id: teamId } : {}), all_people: true, limit: 1, offset: 0 }), [from, to, teamId],
     validCommission,
@@ -100,8 +102,7 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
   </ListPanelCard> : <ListFilterFocusScope>
     <Card className="commission-ranking-panel glass">
       <ListFilterBar mobile={false} periodControl={range.picker} filters={<>{teamFilter}{personFilter}</>}
-        activeFilterCount={filterCount} collapseDesktopFilters expanded={desktopFiltersExpanded}
-        onToggle={() => setDesktopFiltersExpanded(value => !value)} />
+        activeFilterCount={filterCount} collapseDesktopFilters expanded={expanded} onToggle={onToggle} />
       {content}
     </Card>
   </ListFilterFocusScope>;

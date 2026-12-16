@@ -9,7 +9,8 @@ import { FieldConfigScope } from "../../../../shared/forms/configurable-field/co
 import "../../shared/SettingsEditModal.css";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { BankOutlined } from "@ant-design/icons";
-import { Card, Checkbox, Form, Input, Space, Switch, Typography } from "antd";
+import { Checkbox, Form, Input, Space, Switch, Typography } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useRef, useState } from "react";
 import { poolsApi } from "../../../../shared/api/pools.api";
@@ -196,7 +197,7 @@ export function PoolsPanel() {
             </ConfirmButton></Space> },
   ];
   return (
-    <Card className="glass ui-list-card--summary" title={<h3 className="ui-card-heading">已配置资金账户</h3>} extra={!creatingOpen && <PermissionGate permission="pool.manage">
+    <ListCard headingLevel={3} title="已配置资金账户" extra={!creatingOpen && <PermissionGate permission="pool.manage">
       <PermissionButton permission="pool.manage" type="primary" htmlType="button" disabled={loading || Boolean(error) || writePending}
         id={triggerId("create")} aria-label="新增资金账户" onClick={() => {
           form.resetFields();
@@ -264,6 +265,6 @@ export function PoolsPanel() {
         <CfgItem name="note" label="备注"><Input.TextArea rows={3} /></CfgItem>
         </BusinessRegistrationSection>
       </BusinessRegistrationModal>
-    </Card>
+    </ListCard>
   );
 }

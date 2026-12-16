@@ -2,7 +2,8 @@ import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRef } from "react";
-import { Card, Checkbox, Input, InputNumber, Space, Typography } from "antd";
+import { Checkbox, Input, InputNumber, Space, Typography } from "antd";
+import { ListCard } from "@/shared/ui/ListCard";
 import { DataTable, PermissionButton, PermissionGate } from "../../../../shared/ui";
 import type { SectionManagementRow } from "./OrderFormFieldsPanel.fragments";
 import type { OrderFormFieldsPanelController } from "./useOrderFormFieldsPanelController";
@@ -33,7 +34,7 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
   const { triggerId } = useInlineEditorFocus(mobile,
     addingSection ? "create" : editingSectionValue ? `edit-${editingSectionValue}` : null, sectionSaving || !sectionReady, region);
   return (
-      <Card className="glass order-form-section-management ui-list-card--summary" title={<h3 className="ui-card-heading">已配置板块</h3>} extra={
+      <ListCard className="order-form-section-management" headingLevel={3} title="已配置板块" extra={
         <PermissionGate permission="field-definition.manage">
           <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={!sectionReady} id={triggerId("create")} aria-label="新增板块" onClick={beginAddSection}>新增</PermissionButton>
         </PermissionGate>
@@ -113,6 +114,6 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
             </div>
           ) : null}
         </PermissionGate>
-      </Card>
+      </ListCard>
   );
 }

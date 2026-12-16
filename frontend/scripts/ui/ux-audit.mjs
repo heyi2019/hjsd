@@ -6,14 +6,14 @@
  *
  * 用法：
  *   1) cd frontend && VITE_API_BASE=/api ./node_modules/.bin/vite --port 5180 --strictPort
- *   2) node scripts/ux-audit.mjs
+ *   2) node scripts/ui/ux-audit.mjs
  * 环境变量：UXP_BASE（默认 http://localhost:5180/）、UXP_OUT（默认 /tmp/ux-audit）
  *
  * 注意：PAGES 里的 nav/tab 文本与侧栏、Tab 标签绑定，导航改名需同步本文件。
  */
 import { createRequire } from "node:module";
 import fs from "node:fs";
-const require = createRequire(new URL("../package.json", import.meta.url));
+const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
 
 const BASE = process.env.UXP_BASE ?? "http://localhost:5180/";

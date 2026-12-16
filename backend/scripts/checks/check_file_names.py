@@ -6,7 +6,7 @@ import argparse
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SOURCE_DIRS = ("backend/app", "frontend/src", "frontend/H5", "tests/backend", "tests/frontend", "tests/e2e")
 EXTENSIONS = {".py", ".ts", ".tsx", ".css"}
 VAGUE_NAMES = {"misc", "temp", "new", "final"}

@@ -6,16 +6,16 @@
 # Dockerfile 的某一行，而报错位置看起来总像代码问题。离线包把它们压成一次 docker load。
 #
 # 用法：
-#   bash deploy/scripts/export_images.sh                    # 构建 + 导出到 ~/Desktop
-#   bash deploy/scripts/export_images.sh --no-build         # 只导出本地已有镜像
-#   bash deploy/scripts/export_images.sh --out-dir /tmp/imgs
+#   bash deploy/scripts/local/export_images.sh                    # 构建 + 导出到 ~/Desktop
+#   bash deploy/scripts/local/export_images.sh --no-build         # 只导出本地已有镜像
+#   bash deploy/scripts/local/export_images.sh --out-dir /tmp/imgs
 #
 # 产物（ECS 侧用法见 --help 末尾）：
 #   heijin-images-<VERSION>-amd64.tar.gz          约 90-120 MB
 #   heijin-images-<VERSION>-amd64.tar.gz.sha256
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT"
 
 OUT_DIR="$HOME/Desktop"

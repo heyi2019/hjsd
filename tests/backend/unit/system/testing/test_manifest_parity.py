@@ -67,7 +67,7 @@ def test_file_name_guard_rejects_vague_source_names(tmp_path):
     backend_source = tmp_path / "backend" / "app" / "finance"
     backend_source.mkdir(parents=True)
     (backend_source / "PayrollReport.py").write_text("", encoding="utf-8")
-    script = BACKEND / "scripts" / "check_file_names.py"
+    script = BACKEND / "scripts" / "checks" / "check_file_names.py"
     result = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], capture_output=True, text=True)
     assert result.returncode == 1
     assert "backend/app/finance/PayrollReport.py" in result.stdout
@@ -81,7 +81,7 @@ def test_file_name_guard_rejects_vague_source_names(tmp_path):
 
 
 def test_guard_checks_test_file_placement(tmp_path):
-    from scripts.check_file_names import SOURCE_DIRS, misplaced_tests
+    from scripts.checks.check_file_names import SOURCE_DIRS, misplaced_tests
 
     for folder in SOURCE_DIRS:
         (tmp_path / folder).mkdir(parents=True)
@@ -102,7 +102,7 @@ def test_guard_checks_test_file_placement(tmp_path):
 
 
 def test_file_name_guard_rejects_missing_scan_roots(tmp_path):
-    script = BACKEND / "scripts" / "check_file_names.py"
+    script = BACKEND / "scripts" / "checks" / "check_file_names.py"
     result = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], capture_output=True, text=True)
     assert result.returncode != 0
     assert "backend/app" in result.stdout
@@ -119,7 +119,7 @@ def test_import_contracts_cover_all_application_packages():
 
 def test_import_cycle_guard_detects_absolute_relative_and_package_imports(tmp_path, monkeypatch, capsys):
     """包入口、相对导入和绝对导入构成的环即使改为函数内导入也必须阻断。"""
-    from scripts import check_no_cycles
+    from scripts.checks import check_no_cycles
 
     app = tmp_path / "app"
     package = app / "orders"
@@ -142,7 +142,7 @@ def test_import_cycle_guard_detects_absolute_relative_and_package_imports(tmp_pa
 
 def test_import_cycle_guard_blocks_cross_domain_feedback_without_file_cycle(tmp_path, monkeypatch, capsys):
     """报表只读、通知写入分别在不同文件也不能形成跨业务域回路。"""
-    from scripts import check_no_cycles
+    from scripts.checks import check_no_cycles
 
     app = tmp_path / "app"
     app.mkdir()
@@ -166,7 +166,7 @@ def test_import_cycle_guard_blocks_cross_domain_feedback_without_file_cycle(tmp_
 @pytest.mark.parametrize("parent", ["business", "business/orders"])
 def test_import_cycle_guard_blocks_feedback_between_features(tmp_path, monkeypatch, capsys, parent):
     """同域功能及其内部子包即使文件不成环，跨包双向引用也应报错。"""
-    from scripts import check_no_cycles
+    from scripts.checks import check_no_cycles
 
     app = tmp_path / "app"
     root = app / parent
@@ -189,7 +189,7 @@ def test_import_cycle_guard_blocks_feedback_between_features(tmp_path, monkeypat
 
 def test_import_cycle_guard_rejects_incomplete_scans(tmp_path, monkeypatch):
     """缺少根目录、解析失败、内部路径失效或同名模块遮挡均要拦截。"""
-    from scripts import check_no_cycles
+    from scripts.checks import check_no_cycles
 
     monkeypatch.setattr(check_no_cycles, "APP", tmp_path / "app")
     assert check_no_cycles.main() == 1

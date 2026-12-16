@@ -5,18 +5,18 @@
 # 不走 --env-file 的话 compose 会因变量缺失报错，或者更糟——用占位值起一个新卷。
 #
 # 用法：
-#   bash deploy/scripts/pg_container.sh up       # 启动（幂等）
-#   bash deploy/scripts/pg_container.sh down     # 停止（保留数据卷）
-#   bash deploy/scripts/pg_container.sh status   # 容器 + 归档器 + 三库连接状态
-#   bash deploy/scripts/pg_container.sh logs     # 跟踪日志
-#   bash deploy/scripts/pg_container.sh psql <db>  # 进 psql
+#   bash deploy/scripts/local/pg_container.sh up       # 启动（幂等）
+#   bash deploy/scripts/local/pg_container.sh down     # 停止（保留数据卷）
+#   bash deploy/scripts/local/pg_container.sh status   # 容器 + 归档器 + 三库连接状态
+#   bash deploy/scripts/local/pg_container.sh logs     # 跟踪日志
+#   bash deploy/scripts/local/pg_container.sh psql <db>  # 进 psql
 #
 # 退出码：0 正常 / 2 环境或参数错误。
 
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
 
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 REPO_ROOT="$(pwd)"
 ENV_FILE="${REPO_ROOT}/.env"
 COMPOSE_FILE="${REPO_ROOT}/deploy/container/compose.yaml"

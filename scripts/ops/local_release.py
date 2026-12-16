@@ -294,7 +294,7 @@ def validate_form_review(revision: str, digest: str | None) -> None:
 def audit_production_form_cleanup(revision: str) -> str:
     import importlib.util
 
-    path = ROOT / "scripts/ops/audit_0006_form_config.py"
+    path = ROOT / "scripts/ops/release/audit_0006_form_config.py"
     spec = importlib.util.spec_from_file_location("audit_0006_form_config", path)
     if spec is None or spec.loader is None:
         raise RuntimeError("表单配置审查程序不可用")
@@ -700,7 +700,7 @@ def gate_commands(plan: dict | None = None) -> list[tuple[str, Path, list[str]]]
         ("测试依赖", ROOT, ["python3", "backend/scripts/setup_test_environment.py", "--check"]),
         ("后端静态检查", backend, [str(venv / "python3"), "run_regression.py", "lint"]),
         ("导入分层", backend, [str(venv / "lint-imports")]),
-        ("共享层检查", backend, [str(venv / "python3"), "scripts/check_shared_layer.py"]),
+        ("共享层检查", backend, [str(venv / "python3"), "scripts/checks/check_shared_layer.py"]),
         ("迁移基线", backend, ["bash", "scripts/check_baseline.sh"]),
         backend_test,
         ("前端类型检查", frontend, ["npm", "run", "check"]),
@@ -1262,7 +1262,7 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
     if release.get("version") != version or release.get("commit") != commit:
         raise RuntimeError("服务已更新，但服务器发布记录无法核对；请先检查线上状态")
     try:
-        call([sys.executable, "scripts/ops/record_release_published.py", version, "--at", release["published_at"]])
+        call([sys.executable, "scripts/ops/release/record_release_published.py", version, "--at", release["published_at"]])
     except (subprocess.CalledProcessError, KeyError) as exc:
         raise RuntimeError("服务已更新，但本地发布记录写入失败；请先检查线上状态") from exc
     cleanup = f"import shutil; shutil.rmtree({stage!r})"

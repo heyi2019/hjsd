@@ -4,8 +4,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runParallelJobs } from "../../../../frontend/scripts/test-full-sharded-scheduling.mjs";
-import { fastTests, quickTests } from "../../../../frontend/scripts/test-layers.mjs";
+import { runParallelJobs } from "../../../../frontend/scripts/testing/test-full-sharded-scheduling.mjs";
+import { fastTests, quickTests } from "../../../../frontend/scripts/testing/test-layers.mjs";
 
 describe("全量回归层调度", () => {
   it("fast 与 quick 同时启动，并保留各层完成结果", async () => {
@@ -33,12 +33,12 @@ describe("全量回归层调度", () => {
     it.each(["test:fast", "test:react"])("%s 失败后跳过后续重型层", (failedJob) => {
       const root = mkdtempSync(join(tmpdir(), "heijin-test-scheduling-"));
       try {
-        const scripts = join(root, "frontend/scripts");
+        const scripts = join(root, "frontend/scripts/testing");
         const bin = join(root, "bin");
         mkdirSync(scripts, { recursive: true });
         mkdirSync(bin);
         for (const file of ["test-full-sharded.mjs", "test-full-sharded-scheduling.mjs", "test-layers.mjs"]) {
-          copyFileSync(fileURLToPath(new URL(`../../../../frontend/scripts/${file}`, import.meta.url)), join(scripts, file));
+          copyFileSync(fileURLToPath(new URL(`../../../../frontend/scripts/testing/${file}`, import.meta.url)), join(scripts, file));
         }
         for (const file of [fastTests[0], quickTests[0]]) {
           mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -76,12 +76,12 @@ describe("全量回归层调度", () => {
         try { process.kill(pid, 0); return true; } catch { return false; }
       };
       try {
-        const scripts = join(root, "frontend/scripts");
+        const scripts = join(root, "frontend/scripts/testing");
         const bin = join(root, "bin");
         mkdirSync(scripts, { recursive: true });
         mkdirSync(bin);
         for (const file of ["test-full-sharded.mjs", "test-full-sharded-scheduling.mjs", "test-layers.mjs"]) {
-          const source = fileURLToPath(new URL(`../../../../frontend/scripts/${file}`, import.meta.url));
+          const source = fileURLToPath(new URL(`../../../../frontend/scripts/testing/${file}`, import.meta.url));
           if (file === "test-full-sharded.mjs") {
             writeFileSync(join(scripts, file), readFileSync(source, "utf8").replace("quick: 150_000", "quick: 1_200"));
           } else copyFileSync(source, join(scripts, file));
@@ -160,7 +160,7 @@ fs.writeFileSync(output, JSON.stringify({ testResults: [{ name: 'sample.test.ts'
       writeFileSync(npx, '#!/bin/sh\nexec "$TEST_NODE" "$FAKE_VITEST" "$@"\n');
       chmodSync(npx, 0o755);
       const log = join(root, "args");
-      const script = fileURLToPath(new URL("../../../../frontend/scripts/test-timing.mjs", import.meta.url));
+      const script = fileURLToPath(new URL("../../../../frontend/scripts/testing/test-timing.mjs", import.meta.url));
       const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}`, TEST_NODE: process.execPath,
         FAKE_VITEST: fake, TIMING_ARGS: log, TMPDIR: root };
       const run = (commit: string) => spawnSync(process.execPath, [script, "--project", "fast", "--since", commit],
@@ -199,7 +199,7 @@ fs.writeFileSync(output, JSON.stringify({ testResults: [{ name: 'sample.test.ts'
   it("分析已有报告时保留原始报告和计时信息", () => {
     const root = mkdtempSync(join(tmpdir(), "heijin-existing-timing-"));
     try {
-      const script = fileURLToPath(new URL("../../../../frontend/scripts/test-timing.mjs", import.meta.url));
+      const script = fileURLToPath(new URL("../../../../frontend/scripts/testing/test-timing.mjs", import.meta.url));
       const report = JSON.stringify({ testResults: [{ name: "sample.test.ts", startTime: 1000, endTime: 1010,
         assertionResults: [{ title: "sample", duration: 10, status: "passed" }] }] });
       const withoutExtension = join(root, "report");
@@ -239,7 +239,7 @@ fs.writeFileSync(output, JSON.stringify({ testResults: [{ name: 'sample.test.ts'
       const npx = join(bin, "npx");
       writeFileSync(npx, '#!/bin/sh\nexec "$TEST_NODE" "$FAKE_VITEST" "$@"\n');
       chmodSync(npx, 0o755);
-      const script = fileURLToPath(new URL("../../../../frontend/scripts/test-timing.mjs", import.meta.url));
+      const script = fileURLToPath(new URL("../../../../frontend/scripts/testing/test-timing.mjs", import.meta.url));
       const result = spawnSync(process.execPath, [script, "--project", "fast"], {
         cwd: root,
         env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}`, TEST_NODE: process.execPath, FAKE_VITEST: fake, TMPDIR: root },

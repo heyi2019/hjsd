@@ -374,7 +374,7 @@ jobs:
               echo "::error::生产部署已成功，但部署提交不在当前 main 历史中，未修改发布记录" >&2
               exit 1
             fi
-            python3 scripts/ops/record_release_published.py "$APP_VERSION" --at "$RELEASE_PUBLISHED_AT"
+            python3 scripts/ops/release/record_release_published.py "$APP_VERSION" --at "$RELEASE_PUBLISHED_AT"
             if git diff --quiet -- docs/版本管理.md; then
               echo "发布记录已有发布时间，无需重复提交"
               exit 0

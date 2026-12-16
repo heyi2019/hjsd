@@ -72,7 +72,7 @@ describe("只读按钮守卫", () => {
         "src/business/shared/order_detail/OrderDetailExecutionSection.tsx",
       ];
       const runGuard = () => {
-        const result = spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui_guards.mjs")], { cwd: frontend, encoding: "utf8" });
+        const result = spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui/ui_guards.mjs")], { cwd: frontend, encoding: "utf8" });
         expect(result.status, result.stderr).toBe(0);
         return result.stdout + result.stderr;
       };
@@ -104,7 +104,7 @@ it("允许订单状态筛选标签，但仍提示新增的状态标签", () => {
     cpSync(path.join(REPO, "backend/app/domain/enums.py"), path.join(domain, "enums.py"));
     const file = "src/business/orders/ledger/OrdersLedgerCard.tsx";
     const run = () => {
-      const result = spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui_guards.mjs")], { cwd: frontend, encoding: "utf8" });
+      const result = spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui/ui_guards.mjs")], { cwd: frontend, encoding: "utf8" });
       expect(result.status, result.stderr).toBe(0);
       return result.stdout + result.stderr;
     };
@@ -126,7 +126,7 @@ function withStyleGuard(check: (frontend: string, run: () => { status: number | 
     const domain = path.join(temp, "backend/app/domain");
     mkdirSync(domain, { recursive: true });
     cpSync(path.join(REPO, "backend/app/domain/enums.py"), path.join(domain, "enums.py"));
-    const run = () => spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui_guards.mjs")],
+    const run = () => spawnSync(process.execPath, [path.join(REPO, "frontend/scripts/ui/ui_guards.mjs")],
       { cwd: frontend, encoding: "utf8" });
     check(frontend, run);
   } finally {

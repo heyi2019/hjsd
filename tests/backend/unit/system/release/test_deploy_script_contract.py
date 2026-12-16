@@ -89,8 +89,8 @@ def test_release_workflow_outputs_the_requested_database_mode(tmp_path, version,
     repo.mkdir()
     fake_bin.mkdir()
     scripts = repo / "scripts" / "ops"
-    scripts.mkdir(parents=True)
-    for name in ("auto_release.sh", "bump_version.sh", "release_record_fields.py", "release_reset_requested.py", "ci_test_scope.py"):
+    (scripts / "release").mkdir(parents=True)
+    for name in ("auto_release.sh", "bump_version.sh", "release/release_record_fields.py", "release/release_reset_requested.py", "ci_test_scope.py"):
         source = PROJECT_ROOT / "scripts" / "ops" / name
         if source.exists():
             shutil.copy2(source, scripts / name)

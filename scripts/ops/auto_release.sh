@@ -70,7 +70,7 @@ import re
 import sys
 from pathlib import Path
 
-from scripts.ops.release_record_fields import candidate_migration_revision
+from scripts.ops.release.release_record_fields import candidate_migration_revision
 
 path = Path("docs/版本管理.md")
 if not path.is_file():
@@ -110,7 +110,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from scripts.ops.release_record_fields import with_release_component_versions
+from scripts.ops.release.release_record_fields import with_release_component_versions
 
 root = Path(os.environ["ROOT"])
 base = os.environ["BASE"]

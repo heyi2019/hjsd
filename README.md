@@ -80,7 +80,7 @@ cd ..
 (cd frontend && npm run build)
 ```
 
-`npm run build` 会先跑 `scripts/ui_guards.mjs`：校验后端枚举状态值是否都被
+`npm run build` 会先跑 `scripts/ui/ui_guards.mjs`：校验后端枚举状态值是否都被
 `StatusTag` 覆盖、有无 `any`、可访问性等。新增后端状态枚举时守卫会先变红。
 
 ## 目录结构
@@ -93,7 +93,7 @@ cd ..
 | `backend/alembic/squashed_versions` | **活动迁移链**：`0001_current_schema_baseline` 和 `0002_dictionary_codes`，head = `0002`；新库与既有库均通过 `alembic upgrade head` 按版本升级 |
 | `tests/backend` | 后端测试（pytest，按实际磁盘文件数维护） |
 | `frontend/src` | 按业务域拆分，包含 `workbench`、`business`、`customers`、`finance`、`operations`、`settings`；`app` 为应用外壳，`shared` 为 UI 与 API 基础层 |
-| `frontend/scripts/ui_guards.mjs` | UI 守卫 |
+| `frontend/scripts/ui/ui_guards.mjs` | UI 守卫 |
 | `docs` | 项目文档和 `testing/` 测试资料。`archive/` 集中保存历史文档和审查、测试、UX 证据。全仓文档地图见[文档目录](docs/README.md) |
 | `dependencies` | 本机 Python 依赖及前端依赖入口；不进入 Git 和 Docker 构建上下文 |
 | `runtime/logs`、`runtime/outputs` | 本机运行日志和通用临时产物。临时产物目录目前只有占位文件 |

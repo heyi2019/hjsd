@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { fastTests, matchesAny, quickTests } from "../../../../frontend/scripts/test-layers.mjs";
+import { fastTests, matchesAny, quickTests } from "../../../../frontend/scripts/testing/test-layers.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // HERE = <repo>/tests/frontend/unit/system

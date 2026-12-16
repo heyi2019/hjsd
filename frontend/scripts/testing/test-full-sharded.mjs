@@ -89,7 +89,7 @@ if (allTestFiles.length === 0) {
   process.exit(1);
 }
 if (fastFiles.length === 0 || quickFiles.length === 0) {
-  console.error(`分层清单与实际文件不匹配：fast=${fastFiles.length}，quick=${quickFiles.length}，请核对 scripts/test-layers.mjs 与 vitest.config.ts`);
+  console.error(`分层清单与实际文件不匹配：fast=${fastFiles.length}，quick=${quickFiles.length}，请核对 scripts/testing/test-layers.mjs 与 vitest.config.ts`);
   process.exit(1);
 }
 // 目录在、却一条没收到 = 前缀对不上（比如此前只会静默漏跑）。

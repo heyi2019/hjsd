@@ -8,7 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 KEYS = (
     "order_type_code", "field_key", "label", "field_type", "options", "flow_direction",
     "required", "required_when", "is_active", "sort_order", "locked", "is_custom", "section", "note",
@@ -16,7 +16,7 @@ KEYS = (
 
 
 def audit_0006_form_config(revision: str, *, ssh_prefix: list[str] | None = None) -> str:
-    baseline = json.loads((ROOT / "scripts/ops/0006_form_config_baseline.json").read_text(encoding="utf-8"))
+    baseline = json.loads((ROOT / "scripts/ops/release/0006_form_config_baseline.json").read_text(encoding="utf-8"))
     if not isinstance(baseline, list) or len(baseline) != 22:
         raise ValueError("表单配置基线无效")
     encoded = base64.b64encode(json.dumps(baseline, ensure_ascii=False).encode()).decode("ascii")

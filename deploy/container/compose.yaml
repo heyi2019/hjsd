@@ -6,7 +6,7 @@
 # postgresql.auto.conf。库小、耦合重，所以自建。
 #
 # 用法（不要直接 docker compose up，密码等变量在仓库根 .env 里）：
-#   bash deploy/scripts/pg_container.sh up|down|status|logs
+#   bash deploy/scripts/local/pg_container.sh up|down|status|logs
 #
 # 端口只绑 127.0.0.1，不向局域网暴露。
 # 本地不启用 WAL 时间点恢复；dev 和本地 main 使用每日逻辑备份。

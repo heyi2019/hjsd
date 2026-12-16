@@ -5,10 +5,10 @@
 # 不再明文过网——自签证书已能满足这一点，代价是浏览器首次访问需要点「继续」。
 #
 # 用法：
-#   bash deploy/scripts/gen_selfsigned.sh                 # 用默认 IP 8.155.132.208
-#   bash deploy/scripts/gen_selfsigned.sh 1.2.3.4         # 指定公网 IP
-#   bash deploy/scripts/gen_selfsigned.sh erp.example.com # 未来有域名时可直接用
-#   bash deploy/scripts/gen_selfsigned.sh --force ...     # 覆盖已有证书
+#   bash deploy/scripts/host/gen_selfsigned.sh                 # 用默认 IP 8.155.132.208
+#   bash deploy/scripts/host/gen_selfsigned.sh 1.2.3.4         # 指定公网 IP
+#   bash deploy/scripts/host/gen_selfsigned.sh erp.example.com # 未来有域名时可直接用
+#   bash deploy/scripts/host/gen_selfsigned.sh --force ...     # 覆盖已有证书
 #
 # 产物（写入 deploy/certs/，已被 .gitignore 排除，勿提交）：
 #   server.key  私钥，权限 600
@@ -32,7 +32,7 @@ done
 
 TARGET="${TARGET:-$DEFAULT_IP}"
 
-DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CERT_DIR="$DEPLOY_DIR/certs"
 CRT="$CERT_DIR/server.crt"
 KEY="$CERT_DIR/server.key"

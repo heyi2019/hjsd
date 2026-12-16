@@ -1,5 +1,5 @@
 // 用 TypeScript AST 精确定位 it() 用例区间，避免字符串切分把括号算错。
-// 用法：node scripts/trim-sale-cases.mjs --file <path> [--list] [--drop "标题1,标题2"]
+// 用法：node scripts/testing/trim-sale-cases.mjs --file <path> [--list] [--drop "标题1,标题2"]
 import { readFileSync, writeFileSync } from "node:fs";
 import ts from "typescript";
 

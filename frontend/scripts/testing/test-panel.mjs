@@ -11,10 +11,10 @@
  * 2026-11-04 起测试家在仓库根 tests/frontend/，本脚本以仓库根为基准（vitest 的 root）。
  *
  * 用法：
- *   node scripts/test-panel.mjs business               # 只跑业务中心（unit + module 两层）
- *   node scripts/test-panel.mjs business finance       # 多区域一起跑
- *   node scripts/test-panel.mjs --list                 # 列出可用区域
- *   node scripts/test-panel.mjs business -- --reporter=dot ...  # 「--」之后原样透传给 vitest
+ *   node scripts/testing/test-panel.mjs business               # 只跑业务中心（unit + module 两层）
+ *   node scripts/testing/test-panel.mjs business finance       # 多区域一起跑
+ *   node scripts/testing/test-panel.mjs --list                 # 列出可用区域
+ *   node scripts/testing/test-panel.mjs business -- --reporter=dot ...  # 「--」之后原样透传给 vitest
  *
  * 约束：
  *   - 禁裸 npx（项目纪律）：直接调用本地 node_modules/.bin/vitest。
@@ -26,7 +26,7 @@ import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REPO = resolve(FRONTEND, "..");
 const TESTS = resolve(REPO, "tests", "frontend");
 const KINDS = ["unit", "module"];
@@ -50,8 +50,8 @@ const passthrough = sep >= 0 ? raw.slice(sep + 1) : [];
 
 if (head.length === 0 || head.includes("--list") || head.includes("-l") || head.includes("--help")) {
   console.log("可用区域（tests/frontend/<kind>/<区域>）：\n  " + regions.join("\n  "));
-  console.log("\n用法：node scripts/test-panel.mjs <区域...> [-- <额外 vitest 参数>]");
-  console.log("示例：node scripts/test-panel.mjs business finance");
+  console.log("\n用法：node scripts/testing/test-panel.mjs <区域...> [-- <额外 vitest 参数>]");
+  console.log("示例：node scripts/testing/test-panel.mjs business finance");
   process.exit(0);
 }
 

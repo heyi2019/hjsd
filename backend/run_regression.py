@@ -61,7 +61,7 @@ def run_frontend_files(relpaths: list[str]) -> int:
 
     两个曾踩过的坑：
       1. 旧实现用 `npm run test:fast -- <files>`（即 `--project=fast`），而 fast 项目
-         只覆盖 `scripts/test-layers.mjs` 的清单 —— 不属于 fast 的模块文件会被 vitest
+         只覆盖 `scripts/testing/test-layers.mjs` 的清单 —— 不属于 fast 的模块文件会被 vitest
          直接过滤掉，表现为「跑了但一条没执行」却仍以 0 退出（假绿）。故这里不指定
          project，让 vitest 按文件自行匹配所属项目。
       2. vitest 结果原本无处可去（执行记录器是 pytest 插件），前端用例在报告里永远

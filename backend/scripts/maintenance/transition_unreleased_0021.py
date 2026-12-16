@@ -58,7 +58,7 @@ def main() -> None:
                 raise RuntimeError("旧 0021 仍有外部资金流水，停止过渡")
             if not connection.scalar(text("SELECT count(*) FROM payroll_period_policies")):
                 raise RuntimeError("旧 0021 缺少工资期次规则，停止过渡")
-            step = Path(__file__).resolve().parents[1] / "alembic" / "steps_0011" / "0022_remove_service_revenue.py"
+            step = Path(__file__).resolve().parents[2] / "alembic" / "steps_0011" / "0022_remove_service_revenue.py"
             with Operations.context(MigrationContext.configure(connection)):
                 run_path(str(step))["upgrade"]()
             connection.execute(text("UPDATE alembic_version SET version_num='0011' WHERE version_num='0021'"))

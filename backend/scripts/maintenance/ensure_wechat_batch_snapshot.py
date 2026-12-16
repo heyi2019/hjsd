@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sqlalchemy import Integer, JSON, Text, create_engine, inspect, text
 
-from scripts.ensure_wechat_followups import validate_local_dev_url
+from scripts.maintenance.ensure_wechat_followups import validate_local_dev_url
 
 _COLUMNS = {
     'input_snapshot': (JSON, 'ALTER TABLE wechat_batch_analysis_items ADD COLUMN input_snapshot JSON'),

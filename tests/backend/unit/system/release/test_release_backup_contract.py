@@ -424,10 +424,10 @@ def test_only_explicit_v1_release_request_enables_database_reset(tmp_path):
     """普通发布不清库；只有指定版本和明确的重建标记才选择重建。"""
     import sys
 
-    scripts = tmp_path / "scripts" / "ops"
+    scripts = tmp_path / "scripts" / "ops" / "release"
     scripts.mkdir(parents=True)
     helper = scripts / "release_reset_requested.py"
-    source = PROJECT_ROOT / "scripts" / "ops" / helper.name
+    source = PROJECT_ROOT / "scripts" / "ops" / "release" / helper.name
     if source.exists():
         shutil.copy2(source, helper)
 

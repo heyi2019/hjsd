@@ -76,7 +76,7 @@ services:
       # 站点配置以仓库里的 frontend/nginx.conf 为准，运行时挂载覆盖镜像内副本。
       # 这样改配置（如启用 HTTPS）只需 rsync + 重启容器，不必重建镜像。
       - ../frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      # 自签证书（server.crt / server.key），由 scripts/gen_selfsigned.sh 生成。
+      # 自签证书（server.crt / server.key），由 scripts/host/gen_selfsigned.sh 生成。
       # 只读挂载：私钥不进镜像层，换证书只需重启前端容器。
       - ./certs:/etc/nginx/certs:ro
       # 只公开发布完成后的版本与时间，不挂载备份、环境变量或发布包。

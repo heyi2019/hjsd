@@ -6,7 +6,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, inspect, text
 
 from app.domain.wechat import WechatSyncTask, WechatSyncTaskItem
-from scripts.ensure_wechat_followups import validate_local_dev_url
+from scripts.maintenance.ensure_wechat_followups import validate_local_dev_url
 
 _TABLES = (WechatSyncTask.__table__, WechatSyncTaskItem.__table__)
 

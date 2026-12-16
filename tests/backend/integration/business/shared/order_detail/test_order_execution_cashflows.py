@@ -594,7 +594,7 @@ def test_event_cashflow_order_link_migration_backfills_and_rejects_orphans(seede
     from importlib.util import module_from_spec, spec_from_file_location
     from _repo import REPO_ROOT
 
-    path = REPO_ROOT / "backend/scripts/backfill_event_cashflow_order_id.py"
+    path = REPO_ROOT / "backend/scripts/maintenance/backfill_event_cashflow_order_id.py"
     spec = spec_from_file_location("event_cashflow_migration", path)
     migration = module_from_spec(spec)
     spec.loader.exec_module(migration)

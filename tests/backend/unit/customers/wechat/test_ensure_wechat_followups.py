@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, patch
 
 from sqlalchemy import DateTime, Integer, String, Text
 
-from scripts import ensure_wechat_followups as repair
-from scripts import ensure_wechat_sync_tasks as sync_repair
+from scripts.maintenance import ensure_wechat_followups as repair
+from scripts.maintenance import ensure_wechat_sync_tasks as sync_repair
 
 
 class LocalTargetTests(unittest.TestCase):

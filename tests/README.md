@@ -304,7 +304,7 @@ mock 注册了却没命中被测模块，测试改用真实现照常通过，保
 
 **模块定位只用别名**：`@` → `frontend/src`，`@fixtures` → `tests/fixtures`；禁止 `./` `../`——相对路径搬目录后可能解析到另一个存在的文件，mock 不报错却没命中被测模块，测试改用真实现照常通过，保护静默消失。守卫是 `unit/system/mock-specifier.test.ts`。`vitest.config.ts` 的 `root` 是仓库根，单文件过滤路径要写仓库根相对路径。
 
-新增测试：定层 → 定区域（查 `frontend/scripts/test-changed.mjs` 的 `SRC_DOMAIN_TO_REGION`，未登记先登记）→ 文件名 `<组件>.<关注点>.test.tsx` 唯一 → 核对实际执行层和选测映射。
+新增测试：定层 → 定区域（查 `frontend/scripts/testing/test-changed.mjs` 的 `SRC_DOMAIN_TO_REGION`，未登记先登记）→ 文件名 `<组件>.<关注点>.test.tsx` 唯一 → 核对实际执行层和选测映射。
 
 ### 7.2 `e2e/`（Playwright）
 

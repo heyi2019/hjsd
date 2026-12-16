@@ -11,7 +11,7 @@ import sys
 from importlib.util import resolve_name
 from pathlib import Path
 
-APP = Path(__file__).resolve().parents[1] / "app"
+APP = Path(__file__).resolve().parents[2] / "app"
 
 
 def _module_name(path: Path) -> str:

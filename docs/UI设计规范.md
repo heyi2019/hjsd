@@ -118,7 +118,7 @@
 - 筛选数量只统计限制结果范围的条件，切换时序不增加计数。区分无记录、筛选无匹配和加载失败。客户中心三页共用 [CustomerListEmpty](../frontend/src/customers/shared/CustomerListEmpty.tsx)，筛选无匹配时提供清空入口。加载失败时显示错误和重试，避免同时提示无记录。
 - 1～3 项纵排。4 项及以上的卡片侧栏操作移到摘要下方，4 项排成 2＋2，5 项排成 3＋2，6 项排成 3＋3。业务页可按字段设置列宽、对齐和展开位置。新增列表需核对权限过滤后的数量、长文本、展开收起与窄屏触控。
 - `h5-row-actions` 检查 H5 页面 CSS 中针对行内操作按钮和按钮组的重复样式，包括嵌套选择器。尺寸、颜色和分行规则在共享层维护。
-- `npm run guard`、`check`、`build` 均执行 [H5 守卫](../frontend/scripts/h5_ui_guard.mjs)。`h5-viewport` 检查导航媒体条件，`h5-layout` 检查底栏定位、安全区、横排等宽和禁止通过 CSS 改变入口顺序和两处默认双列声明。`h5-font-size`、`h5-font-token`、`h5-desktop-token` 分别阻断手机独立 CSS 的像素字号、错误字体简写和对 PC 专属变量的依赖。组件测试核对管理员和员工的实际入口顺序，真实布局和交互按 §8 验证。
+- `npm run guard`、`check`、`build` 均执行 [H5 守卫](../frontend/scripts/ui/h5_ui_guard.mjs)。`h5-viewport` 检查导航媒体条件，`h5-layout` 检查底栏定位、安全区、横排等宽和禁止通过 CSS 改变入口顺序和两处默认双列声明。`h5-font-size`、`h5-font-token`、`h5-desktop-token` 分别阻断手机独立 CSS 的像素字号、错误字体简写和对 PC 专属变量的依赖。组件测试核对管理员和员工的实际入口顺序，真实布局和交互按 §8 验证。
 
 ## 1. 视觉方向
 

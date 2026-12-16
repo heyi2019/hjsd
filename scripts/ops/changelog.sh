@@ -74,7 +74,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.ops.release_record_fields import candidate_migration_revision, with_release_component_versions
+from scripts.ops.release.release_record_fields import candidate_migration_revision, with_release_component_versions
 
 root = Path(os.environ["ROOT"])
 base = os.environ["FROM"]

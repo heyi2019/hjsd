@@ -8,7 +8,7 @@ const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 const execFileAsync = promisify(execFile);
 
 async function selected(paths: string, ...args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync(process.execPath, ["scripts/test-changed.mjs", "--list", ...args], {
+  const { stdout } = await execFileAsync(process.execPath, ["scripts/testing/test-changed.mjs", "--list", ...args], {
     cwd: frontend,
     encoding: "utf8",
     env: { ...process.env, TEST_CHANGED_PATHS: paths },

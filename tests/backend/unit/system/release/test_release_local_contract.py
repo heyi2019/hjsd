@@ -40,7 +40,7 @@ def test_0006_audit_rejects_changed_config_or_wrong_revision(monkeypatch):
     import importlib.util
     import json
 
-    path = PROJECT_ROOT / "scripts/ops/audit_0006_form_config.py"
+    path = PROJECT_ROOT / "scripts/ops/release/audit_0006_form_config.py"
     spec = importlib.util.spec_from_file_location("audit_0006", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

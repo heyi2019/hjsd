@@ -13,7 +13,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 // [2026-11-04 结构变更] 前端测试全部迁到仓库根 tests/frontend/<unit|module>/<区域>/，
 // 测试基建迁到 tests/fixtures（夹具/桩）与 tests/config（setup/基线）。
 // 因此 vitest 的 **root 设成仓库根**，include / exclude / setupFiles 一律以仓库根为基准，
-// 与 scripts/test-layers.mjs、test-full-sharded.mjs、manifest-parity.test.ts 同一基准。
+// 与 scripts/testing/test-layers.mjs、test-full-sharded.mjs、manifest-parity.test.ts 同一基准。
 // 前提（缺一即挂，2026-11-04 三条对照实验实测）：
 //   1) 仓库根有 node_modules（npm workspaces + --install-strategy=hoisted，已落地）
 //   2) 配置必须留在本包内（挪到 /tmp 会 @vitejs/plugin-react 解析失败）
@@ -39,9 +39,9 @@ const DEEP_WORKERS = Math.max(2, Math.floor(CPUS / 4));
 //   1. resolve.mainFields forces antd ESM build (antd/es) instead of CJS (antd/lib)
 //   2. resolve.alias stubs rc-motion / rc-resize-observer with zero-motion stand-ins
 //   3. test.server.deps.inline true -> Vite handles CJS->ESM interop (stubs not dropped)
-// fast/quick 清单与 scripts/test-full-sharded.mjs 共用单一事实源（scripts/test-layers.mjs），
+// fast/quick 清单与 scripts/testing/test-full-sharded.mjs 共用单一事实源（scripts/testing/test-layers.mjs），
 // 严禁在本文件另写一份（2026-10-27 实锤：两处漂移致分片脚本 exit 1、test:full 长期不可用）。
-import { fastTests, quickTests } from "./scripts/test-layers.mjs";
+import { fastTests, quickTests } from "./scripts/testing/test-layers.mjs";
 
 export default defineConfig({
   root: REPO,

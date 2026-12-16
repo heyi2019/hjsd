@@ -712,7 +712,7 @@ def wechat_0014_db(migration_db):
 
 
 def test_local_sync_task_repair_is_idempotent_and_preserves_data(wechat_0014_db, tmp_path, monkeypatch):
-    from scripts import ensure_wechat_sync_tasks as repair
+    from scripts.maintenance import ensure_wechat_sync_tasks as repair
     engine, _target, _env = wechat_0014_db
     monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _value: None)
     backup = tmp_path / 'backup.dump'; backup.write_bytes(b'PGDMP-test-only')
@@ -728,7 +728,7 @@ def test_local_sync_task_repair_is_idempotent_and_preserves_data(wechat_0014_db,
 
 
 def test_local_sync_task_repair_rejects_incompatible_table_without_changes(wechat_0014_db, tmp_path, monkeypatch):
-    from scripts import ensure_wechat_sync_tasks as repair
+    from scripts.maintenance import ensure_wechat_sync_tasks as repair
     engine, _target, _env = wechat_0014_db
     monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _value: None)
     backup = tmp_path / 'backup.dump'; backup.write_bytes(b'PGDMP-test-only')
@@ -871,7 +871,7 @@ def test_0014_adds_batch_input_snapshot_without_changing_existing_progress(migra
 
 
 def test_local_batch_snapshot_repair_checks_then_adds_columns_without_changing_tasks(wechat_0014_db, monkeypatch, tmp_path):
-    from scripts import ensure_wechat_batch_snapshot as repair
+    from scripts.maintenance import ensure_wechat_batch_snapshot as repair
     engine, _target, _env = wechat_0014_db
     monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _url: None)
     backup = tmp_path / 'test.dump'
@@ -892,7 +892,7 @@ def test_local_batch_snapshot_repair_checks_then_adds_columns_without_changing_t
 
 
 def test_local_batch_snapshot_repair_rejects_incompatible_existing_column(wechat_0014_db, monkeypatch, tmp_path):
-    from scripts import ensure_wechat_batch_snapshot as repair
+    from scripts.maintenance import ensure_wechat_batch_snapshot as repair
     engine, _target, _env = wechat_0014_db
     monkeypatch.setattr(repair, 'validate_local_dev_url', lambda _url: None)
     backup = tmp_path / 'test.dump'

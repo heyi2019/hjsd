@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 def main() -> None:
     parser = argparse.ArgumentParser(description="记录已验证上线的实际日期和时间")
     parser.add_argument("version", help="项目版本，例如 1.0.0")
-    parser.add_argument("--file", type=Path, default=Path(__file__).resolve().parents[2] / "docs" / "版本管理.md")
+    parser.add_argument("--file", type=Path, default=Path(__file__).resolve().parents[3] / "docs" / "版本管理.md")
     parser.add_argument("--at", help="部署健康检查成功时的 ISO 8601 时间，必须包含时区")
     args = parser.parse_args()
 

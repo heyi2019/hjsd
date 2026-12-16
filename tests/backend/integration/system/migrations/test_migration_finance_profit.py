@@ -706,7 +706,7 @@ def test_legacy_0021_transition_preserves_custom_pool_order(migration_db):
     from pathlib import Path
     from migration_support import BACKEND_DIR
 
-    script = Path(BACKEND_DIR) / "scripts" / "transition_unreleased_0021.py"
+    script = Path(BACKEND_DIR) / "scripts" / "maintenance" / "transition_unreleased_0021.py"
     assert script.exists(), "缺少旧开发库向合并版 0011 的安全过渡程序"
     engine, target, env = migration_db
     from sqlalchemy.orm import Session
@@ -748,7 +748,7 @@ def test_legacy_0021_transition_aborts_with_service_revenue(migration_db):
     from app.domain.trade_models.cashflow import Cashflow
     from app.settings.field_definitions.pools import create_pool
 
-    script = Path(BACKEND_DIR) / "scripts" / "transition_unreleased_0021.py"
+    script = Path(BACKEND_DIR) / "scripts" / "maintenance" / "transition_unreleased_0021.py"
     assert script.exists(), "缺少旧开发库安全过渡程序"
     engine, target, env = migration_db
     with engine.begin() as connection:

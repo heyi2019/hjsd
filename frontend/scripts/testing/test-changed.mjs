@@ -8,10 +8,10 @@
  *   ③全量档   test:ci       = 全量（含 deep），手动 full_suite / 发版收口跑
  *
  * 用法：
- *   node scripts/test-changed.mjs                # 按 git 变更自动跑对应区域
- *   node scripts/test-changed.mjs --list         # 只打印将执行的命令，不跑
- *   node scripts/test-changed.mjs --ci           # 无可定位的前端变更时跑 quick
- *   node scripts/test-changed.mjs -- --reporter=dot   # 「--」之后原样透传 vitest
+ *   node scripts/testing/test-changed.mjs                # 按 git 变更自动跑对应区域
+ *   node scripts/testing/test-changed.mjs --list         # 只打印将执行的命令，不跑
+ *   node scripts/testing/test-changed.mjs --ci           # 无可定位的前端变更时跑 quick
+ *   node scripts/testing/test-changed.mjs -- --reporter=dot   # 「--」之后原样透传 vitest
  *
  * CI（frontend-gate）通过 TEST_CHANGED_PATHS 注入本次 commit diff 作为变更源：
  * checkout 后工作区恒为干净，靠 git status 会误判成「无前端变更」。
@@ -21,7 +21,7 @@
  *   - 变更落在 `tests/frontend/**`       → 已存在的测试文件只跑该文件；删除或非测试文件变更跑所在区域
  *   - 变更落在 `tests/fixtures|config/`  → 夹具/配置影响全部用例，运行完整前端测试
  *   - 变更落在壳层 `frontend/src/app/`、公共层 `frontend/src/shared/` → 运行完整前端测试
- *   - 变更落在分层/构建配置（vitest.config.ts、scripts/test-*.mjs、vite.config.ts、
+ *   - 变更落在分层/构建配置（vitest.config.ts、scripts/testing/test-*.mjs、vite.config.ts、
  *     tsconfig*.json、package.json）→ 分层本身变了，运行完整前端测试
  *   - 变更落在仓库根的 package.json、package-lock.json 或 patches/ → 运行完整前端测试
  *   - 无前端/测试变更                → 直接退出 0
@@ -35,7 +35,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REPO = resolve(FRONTEND, "..");
 const TESTS_FE = resolve(REPO, "tests", "frontend");
 const KINDS = ["unit", "module"];
@@ -48,10 +48,10 @@ const STRUCTURAL = new Set([
   "tsconfig.json",
   "tsconfig.app.json",
   "tsconfig.node.json",
-  "scripts/test-layers.mjs",
-  "scripts/test-panel.mjs",
-  "scripts/test-changed.mjs",
-  "scripts/test-full-sharded.mjs",
+  "scripts/testing/test-layers.mjs",
+  "scripts/testing/test-panel.mjs",
+  "scripts/testing/test-changed.mjs",
+  "scripts/testing/test-full-sharded.mjs",
 ]);
 const isWorkspaceDependencyChange = (path) =>
   path === "package.json" || path === "package-lock.json" || path.startsWith("patches/");
@@ -99,7 +99,7 @@ const unknownFlags = head.filter((arg) => !["--list", "-l", "--ci", "--help"].in
 if (head.includes("--help")) {
   console.log(
     [
-      "用法：node scripts/test-changed.mjs [--list] [--ci] [-- <额外 vitest 参数>]",
+      "用法：node scripts/testing/test-changed.mjs [--list] [--ci] [-- <额外 vitest 参数>]",
       "",
       "按 git 工作区变更自动选择测试文件或区域（tests/frontend/<kind>/<区域>）。",
       "改动涉及 app/shared、夹具、分层配置或工作区依赖时运行完整前端测试。",

@@ -30,7 +30,8 @@ def _release_script_fixture(root, *script_names):
 
     scripts = root / "scripts" / "ops"
     scripts.mkdir(parents=True)
-    for name in (*script_names, "release_record_fields.py"):
+    (scripts / "release").mkdir()
+    for name in (*script_names, "release/release_record_fields.py"):
         shutil.copy2(PROJECT_ROOT / "scripts" / "ops" / name, scripts / name)
     versions = root / "backend" / "alembic" / "release_versions"
     versions.mkdir(parents=True)
@@ -377,7 +378,7 @@ def test_release_time_is_recorded_only_after_confirmed_publication(tmp_path):
         "**发布时间：** 待发布\n**发布状态：** 待发布\n"
         "#### 本次更新内容\n- 用户填写的说明\n",
     )
-    script = PROJECT_ROOT / "scripts" / "ops" / "record_release_published.py"
+    script = PROJECT_ROOT / "scripts" / "ops" / "release" / "record_release_published.py"
     result = subprocess.run(
         [sys.executable, str(script), "2.3.4", "--file", str(notes),
          "--at", "2026-11-21T04:34:56+00:00"], capture_output=True, text=True,
@@ -406,7 +407,7 @@ def test_release_time_rejects_missing_record_or_ambiguous_timestamp(tmp_path, ve
     )
     original = notes.read_text(encoding="utf-8")
     result = subprocess.run(
-        [sys.executable, str(PROJECT_ROOT / "scripts" / "ops" / "record_release_published.py"),
+        [sys.executable, str(PROJECT_ROOT / "scripts" / "ops" / "release" / "record_release_published.py"),
          version, "--file", str(notes), "--at", timestamp], capture_output=True, text=True,
     )
     assert result.returncode != 0
@@ -475,9 +476,9 @@ def test_confirmed_publication_workflow_updates_release_history_in_git(tmp_path)
         "**发布时间：** 待发布\n**发布状态：** 待发布\n"
         "#### 本次更新内容\n- 原有说明\n",
     )
-    helper = source / "scripts" / "ops" / "record_release_published.py"
+    helper = source / "scripts" / "ops" / "release" / "record_release_published.py"
     helper.parent.mkdir(parents=True)
-    shutil.copy2(PROJECT_ROOT / "scripts" / "ops" / helper.name, helper)
+    shutil.copy2(PROJECT_ROOT / "scripts" / "ops" / "release" / helper.name, helper)
 
     def git(*args, cwd=source):
         return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()

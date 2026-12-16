@@ -9,12 +9,12 @@
  * 真实 duration，再补齐墙钟时间与并行度。
  *
  * 用法：
- *   node scripts/test-timing.mjs                    # 跑 react 层并出报告
- *   node scripts/test-timing.mjs --project quick
- *   node scripts/test-timing.mjs --top 50           # 最慢用例取前 50（默认 30）
- *   node scripts/test-timing.mjs --from /tmp/x.json # 不重跑、只读分析已有 json 报告
- *   node scripts/test-timing.mjs --since <commit>   # 只跑指定提交以来变更的测试文件
- *   node scripts/test-timing.mjs -- --maxWorkers=1 src/x.test.tsx   # A/B 对比固定串行
+ *   node scripts/testing/test-timing.mjs                    # 跑 react 层并出报告
+ *   node scripts/testing/test-timing.mjs --project quick
+ *   node scripts/testing/test-timing.mjs --top 50           # 最慢用例取前 50（默认 30）
+ *   node scripts/testing/test-timing.mjs --from /tmp/x.json # 不重跑、只读分析已有 json 报告
+ *   node scripts/testing/test-timing.mjs --since <commit>   # 只跑指定提交以来变更的测试文件
+ *   node scripts/testing/test-timing.mjs -- --maxWorkers=1 src/x.test.tsx   # A/B 对比固定串行
  *
  * 负载口径：机器上常有别的会话在抢 CPU（实测 load 5/8 核时同一份代码墙钟差 20%+），
  * 所以墙钟只在「本次 instrument 内」有意义。跨天/跨会话对比一律看 cpu= 那一项：

@@ -129,7 +129,7 @@ def test_frontend_image_ships_the_security_header_snippet():
 
 def test_host_hardening_script_protects_public_ssh_without_blocking_http():
     project_root = _repo.REPO_ROOT
-    script = (project_root / "deploy/scripts/harden_host.sh").read_text(encoding="utf-8")
+    script = (project_root / "deploy/scripts/host/harden_host.sh").read_text(encoding="utf-8")
 
     assert "authorized_keys" in script
     assert "PasswordAuthentication no" in script

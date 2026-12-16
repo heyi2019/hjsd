@@ -28,12 +28,13 @@ export function MetricBars({ title, help, items }: { title: string; help?: React
   </section>;
 }
 
-export function MetricRing({ title, total, caption, items, money = false, children }: {
+export function MetricRing({ title, help, total, caption, items, money = false, children }: {
   title: string;
   total: number | string;
   caption: string;
   items: Datum[];
   money?: boolean;
+  help?: ReactNode;
   children?: ReactNode;
 }) {
   const base = Number(total);
@@ -50,7 +51,7 @@ export function MetricRing({ title, total, caption, items, money = false, childr
     return { ...item, description, start, share, color: palette[index % palette.length] };
   });
   return <section className="visual-panel metric-composition" aria-label={title}>
-    <h3>{title}</h3>
+    <h3 aria-label={help ? title : undefined}>{title}{help}</h3>
     <div className="visual-ring">
       <div className="visual-ring__dial">
         <svg viewBox="0 0 120 120" aria-hidden>

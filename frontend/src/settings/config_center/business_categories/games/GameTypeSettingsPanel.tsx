@@ -207,7 +207,7 @@ export function GameTypeSettingsPanel() {
     <section className="game-type-settings-panel">
       {catalog && <GameCatalogPanel key={catalog.id} game={catalog} close={() => setCatalog(undefined)} />}
       <ErrorBanner error={error} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
-      <Card className="glass game-type-settings__container" title={<h3 className="ui-card-heading">已配置游戏类型</h3>} extra={
+      <Card className="glass ui-list-card--summary game-type-settings__container" title={<h3 className="ui-card-heading">已配置游戏类型</h3>} extra={
           !editorOpen && <PermissionGate permission="order-type.manage">
             <PermissionButton permission="order-type.manage" type="primary" htmlType="button" disabled={busy || unavailable}
               id={triggerId("create")} aria-label="新增游戏类型" onClick={() => { setMutationError(null); setEditingId(null); setEditingSnapshot(null); form.resetFields(); setEditorOpen(true); focusEditor(); }}>

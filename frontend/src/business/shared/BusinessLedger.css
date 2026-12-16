@@ -125,11 +125,9 @@
 }
 
 .desktop-ledger .ledger-list.ant-card > .ant-card-head {
-  min-height: 62px !important;
   border: 0;
   background: transparent;
 }
-.desktop-ledger .ledger-list.ant-card > .ant-card-body { padding-top: 0 !important; }
 .ledger-list-title {
   display: flex;
   align-items: center;

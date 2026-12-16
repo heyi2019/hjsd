@@ -156,7 +156,9 @@ describe("FinancePage：资金总览", () => {
     expect(period).toHaveTextContent("转入 45.00 元");
     expect(period).toHaveTextContent("2 笔，逐笔绝对值合计 16.00 元");
     expect(ring).toHaveTextContent("押金占用1,200.0012.0%");
-    expect(ring).toHaveTextContent("已剔除重复计入的押金 250.00 元");
+    expect(ring).not.toHaveTextContent("已剔除重复计入的押金");
+    await userEvent.click(within(ring).getByRole("button", { name: "资金构成说明" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("在途成本 650.00 元，库存占用已剔除重复计入的押金 250.00 元。");
     expect(within(overview).getAllByRole("row")).toHaveLength(13);
     expect(overview.querySelector(".ant-pagination")).toBeNull();
   });

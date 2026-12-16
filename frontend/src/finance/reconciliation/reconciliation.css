@@ -44,6 +44,12 @@
   box-shadow: none;
   background: transparent;
 }
+.finance-desktop .account-check-panel .ant-collapse,
+.finance-desktop .account-check-panel .ant-collapse-item:first-child,
+.finance-desktop .account-check-panel .ant-collapse-item:first-child > .ant-collapse-header {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
 .finance-desktop .account-check-panel .ant-collapse-header {
   align-items: center;
   padding: var(--space-2-half) var(--space-4);

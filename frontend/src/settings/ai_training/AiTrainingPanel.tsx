@@ -121,7 +121,7 @@ function SampleList({ feature, resource, records }: {
   const search = <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"}
     aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked}
     onChange={e => { setQuery(e.target.value); setPage(1); }} />;
-  return <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">{featureNames[feature]}{records ?? "专项样本"}</h3>}
+  return <Card className="glass settings-record-card ui-list-card--summary" title={<h3 className="ui-card-heading">{featureNames[feature]}{records ?? "专项样本"}</h3>}
     extra={<Space wrap>
       <PermissionButton permission={manage} disabled={locked} onClick={() => { action.clearError(); void reload(); }}>刷新</PermissionButton>
       {!records && <PermissionButton permission={manage} type={mobile ? "default" : "primary"} id={triggerId("create")} disabled={locked} onClick={() => setEdit("create")}>新增样本</PermissionButton>}

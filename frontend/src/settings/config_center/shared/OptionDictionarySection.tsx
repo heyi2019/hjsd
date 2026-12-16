@@ -163,7 +163,7 @@ export function OptionDictionarySection({ code, title, description, linkedField,
     </Space></PermissionGate> },
   ];
   const submitLabel = `保存${title}`;
-  return <Card className="dictionary-section glass" title={<h3 className="ui-card-heading">已配置{title}{description ? <HelpHint label={title}>{description}</HelpHint> : null}</h3>} extra={
+  return <Card className="dictionary-section glass ui-list-card--summary" title={<h3 className="ui-card-heading">已配置{title}{description ? <HelpHint label={title}>{description}</HelpHint> : null}</h3>} extra={
       !editorOpen && !renameOnly && <PermissionGate permission={permission}>
         <PermissionButton permission={permission} type="primary" htmlType="button" id={triggerId("create")} disabled={!canEdit}
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>

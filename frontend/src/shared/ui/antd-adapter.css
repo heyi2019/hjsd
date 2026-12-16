@@ -42,14 +42,20 @@
   font-weight: 600;
 }
 
+/* 每张卡独立设定默认值，内嵌卡片不继承外层的紧凑间距。 */
+:where(.ant-card) {
+  --card-heading-min-height: var(--sz-52);
+  --card-body-top: var(--space-4);
+}
+
 :where(.ant-card-head) {
-  min-height: var(--sz-52) !important;
+  min-height: var(--card-heading-min-height) !important;
   padding-inline: var(--space-4) !important;
   background: transparent !important;
 }
 
 :where(.ant-card-body) {
-  padding: var(--space-4) !important;
+  padding: var(--card-body-top) var(--space-4) var(--space-4) !important;
 }
 
 /* antd Card 的玻璃表面由 shared/styles/hierarchy.css 统一收口（亮/暗双轨）：

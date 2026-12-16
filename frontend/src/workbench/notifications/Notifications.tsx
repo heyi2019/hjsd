@@ -31,7 +31,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const expanded = !props.mobile || h5Open;
   const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
   const inbox = expanded && (
-      <Card className="glass" title={props.mobile ? undefined : <h3 className="ui-card-heading">{inboxTitle}</h3>}>
+      <Card className="glass ui-list-card--summary" title={props.mobile ? undefined : <h3 className="ui-card-heading">{inboxTitle}</h3>}>
         <Tabs activeKey={category} onChange={(value) => setCategory(value as NotificationCategory)} items={[{ key: "latest", label: "最新消息" }, { key: "sale", label: "售出消息" }, { key: "inventory", label: "库存消息" }, { key: "contract", label: "合约消息" }, { key: "deposit", label: "押金消息" }]} />
         <div ref={scrollRef} className="notifications__scroll" onScroll={(event) => { const el = event.currentTarget; if (el.scrollTop <= 0 && refreshSyncedReminders()) return; if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) void loadMore(); }}>
         {reminderSyncError && category !== "sale" ? <div><Typography.Text type="warning">提醒同步失败。</Typography.Text> <button type="button" onClick={retryReminders}>重试</button></div> : null}

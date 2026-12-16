@@ -85,7 +85,7 @@ export function DescriptionTraining() {
       <p>用同一账号的两份文字学习分组顺序、行首符号和分隔符。新描述只使用当前账号的资料。</p>
       <TrainingPair onSaved={() => { setPage(1); setRefresh(n => n + 1); }} />
     </Card>
-    <Card title={`训练样本 · ${data?.total ?? 0}`}>
+    <Card className="ui-list-card--summary" title={`训练样本 · ${data?.total ?? 0}`}>
       {error && <Alert type="error" message={error} />}
       {action.error && <Alert type="error" message={action.error.message} />}
       {correcting && <Skeleton active />}

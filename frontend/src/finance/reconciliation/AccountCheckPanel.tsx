@@ -92,5 +92,5 @@ export function AccountCheckPanel({ active }: { active: boolean }) {
     <h2 className="ui-card-heading" aria-label="账户自动核对">账户自动核对<HelpHint label="账户自动核对">{explanation}</HelpHint></h2>
     {period && <span>{period}</span>}
   </div>;
-  return <Card className="account-check-panel glass" title={heading} size="small" extra={check}>{content}</Card>;
+  return <Card className="account-check-panel glass ui-list-card--summary" title={heading} size="small" extra={check}>{content}</Card>;
 }

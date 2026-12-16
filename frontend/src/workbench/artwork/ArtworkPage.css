@@ -50,8 +50,9 @@
   border-radius: 16px;
   box-shadow: var(--shadow-soft);
 }
-.page-content--desktop .art-page .ant-card-head { border: none; min-height: 54px; }
-.page-content--desktop .art-page .ant-card-head + .ant-card-body { padding-top: 0; }
+.page-content--desktop .art-page .ant-card-head { border: none; }
+.page-content--desktop .art-page .ant-card:not(.ui-list-card--summary) > .ant-card-head { min-height: 54px; }
+.page-content--desktop .art-page .ant-card:not(.ui-list-card--summary) > .ant-card-head + .ant-card-body { padding-top: 0; }
 .page-content--desktop .art-page :is(.ant-card-head-title,.art-gallery-heading strong) {
   display: flex;
   align-items: center;

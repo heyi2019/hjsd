@@ -77,7 +77,7 @@ export function RolesPanel() {
     setOpen(false);
     await reload();
   });
-  return <Card className={`glass roles-panel settings-record-card${open ? " roles-split" : ""}`}
+  return <Card className={`glass ui-list-card--summary roles-panel settings-record-card${open ? " roles-split" : ""}`}
     title={<h3 className="ui-card-heading">已配置角色<HelpHint label="角色">维护角色及其可使用的操作权限。</HelpHint></h3>}
     extra={!open && <PermissionButton permission="user.manage" type="primary" disabled={action.pending || loading || Boolean(error)} id={triggerId("create")} onClick={() => begin()}>新增</PermissionButton>}
     loading={loading && !data}>

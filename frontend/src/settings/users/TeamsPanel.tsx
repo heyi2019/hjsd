@@ -60,7 +60,7 @@ export function TeamsPanel() {
           {team.is_active ? "停用" : "启用"}
         </ConfirmButton> },
   ];
-  return <Card className="glass organization-panel settings-record-card" title={<h3 className="ui-card-heading">已配置团队<HelpHint label="团队">维护人员所属团队及其状态。</HelpHint></h3>} extra={createButton}>
+  return <Card className="glass ui-list-card--summary organization-panel settings-record-card" title={<h3 className="ui-card-heading">已配置团队<HelpHint label="团队">维护人员所属团队及其状态。</HelpHint></h3>} extra={createButton}>
     <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
     <DataTable<Team> loadFailed={Boolean(error)}
       h5Summary={["name", "is_active"]}

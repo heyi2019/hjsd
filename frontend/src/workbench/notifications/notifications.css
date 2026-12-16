@@ -49,8 +49,6 @@
 .notifications-detail .commission-detail-table tr:last-child td { border-bottom: 0; }
 
 /* 工作台桌面消息区。手机展开列表沿用原排版。 */
-.workbench-page:not(.h5-workbench) .workbench-inbox .ant-card .ant-card-head { min-height: 44px; }
-.workbench-page:not(.h5-workbench) .workbench-inbox .ant-card .ant-card-body { padding-top: 0; }
 .workbench-inbox .notifications__scroll { scrollbar-gutter: stable; }
 .workbench-inbox .notifications__scroll .ant-list-item { padding: 0; }
 .workbench-inbox .notification__message {

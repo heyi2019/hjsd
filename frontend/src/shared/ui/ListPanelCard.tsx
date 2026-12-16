@@ -78,7 +78,7 @@ export function ListPanelCard({ title, titleExtra, help, headingLevel = 2, showH
   return <ListFilterFocusScope>
     {detached === "report" && <div className="desktop-report-bar">{bar}</div>}
     {detached && stats}
-    <Card className={`glass ${className}${mobile ? " ui-list-card--h5" : ""}`} title={showHeader ? <>{heading}{titleExtra}</> : undefined} extra={createAction}>
+    <Card className={`glass ${className}${mobile ? " ui-list-card--h5" : " ui-list-card--summary"}`} title={showHeader ? <>{heading}{titleExtra}</> : undefined} extra={createAction}>
     {notices}
     {detached !== "report" && bar}
     {!detached && stats}

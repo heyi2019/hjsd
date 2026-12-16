@@ -69,7 +69,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   );
   return (
     <>
-      <div hidden={Boolean(h5Selection)}>{!mobile && stats}<ListPanelCard
+      <div hidden={Boolean(h5Selection)}><ListPanelCard desktopLayout="summary"
         className={mobile ? undefined : "profile-list"}
         title={mobile ? "客户档案" : "客户列表"}
         titleExtra={!mobile && rows && !error ? <span className="profile-count">共 {total} 条</span> : null}
@@ -130,9 +130,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         exportAction={
           <ExportButton permission="customer.export" aria-label="导出客户数据" loading={exporting} disabled={Boolean(error) || rows === null} onClick={() => void exportCustomers()} />
         }
-        stats={
-          mobile ? stats : null
-        }
+        stats={stats}
       >
         {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "客户详情"} number={(row) => h5Columns.has("customer_no") ? row.customer_no : ""}
           status={h5Columns.has("status") ? row => <StatusTag status={row.status} optionSet="CUSTOMER_STATUS" /> : undefined}

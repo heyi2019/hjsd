@@ -145,7 +145,7 @@
 .settings-desktop .config-center .order-form-fields__container:first-child { margin-block-start: 0; }
 .settings-desktop .config-center .settings-list-header {
   flex-wrap: wrap;
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--desk-list-heading-gap);
 }
 .settings-desktop .config-center .settings-list-header > .ant-typography:first-child {
   font: var(--font-card-title);

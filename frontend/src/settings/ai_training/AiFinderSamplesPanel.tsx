@@ -135,7 +135,7 @@ export function AiFinderSamplesPanel() {
       {mobile ? <PermissionGate permission="option-set.manage">{comparisons.pager}</PermissionGate> : comparisons.pager}
     </section>}
   </>;
-  const phrases = <Card className="glass settings-record-card ai-finder-samples" title={<h3 className="ui-card-heading">找号话术样本<HelpHint label="找号话术样本">
+  const phrases = <Card className="glass settings-record-card ai-finder-samples ui-list-card--summary" title={<h3 className="ui-card-heading">找号话术样本<HelpHint label="找号话术样本">
     先去除客户身份和联系方式，再填写原话和正确条件。选择「训练集」后保存即生效，不改变模型参数。
     原话一致时可参考完整答案。同一游戏的相似话术只帮助理解说法，预算、平台和排除条件以本次要求为准。
     验证集和测试集用于独立评测。评测时使用词库，不引用训练样本。

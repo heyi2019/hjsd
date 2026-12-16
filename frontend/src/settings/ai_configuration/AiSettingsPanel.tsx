@@ -50,7 +50,7 @@ export function AiSettingsPanel() {
     { key: "training", label: "专项训练", children: <TrainingTabs /> },
     { key: "usage", label: "AI 用量", children: <div className="ui-stack" key={dataOwnerKey}>
       <Card className="glass settings-record-card"><WechatAiUsagePanel /></Card>
-      {can("artwork.usage.read") && <Card className="glass settings-record-card" title="AI 作图与描述用量"><ArtworkUsage /></Card>}
+      {can("artwork.usage.read") && <Card className="glass settings-record-card ui-list-card--summary" title="AI 作图与描述用量"><ArtworkUsage /></Card>}
     </div> },
   ]} />;
 }

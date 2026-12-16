@@ -23,12 +23,10 @@ function FundsComposition({ overview, mobile = false }: { overview: FinanceOverv
     { label: "分期资金占用", value: overview.installment_occupied },
   ];
   if (mobile) return <H5FundsCapital overview={overview} items={items} />;
-  const note = Number(deposit_overlap) > 0 && <p className="muted">
+  const help = Number(deposit_overlap) > 0 && <HelpHint label="资金构成">
     在途成本 {money(in_transit_cost)} 元，库存占用已剔除重复计入的押金 {money(deposit_overlap)} 元。
-  </p>;
-  return <MetricRing title="资金构成" total={total_funds} caption="资金总额（元）" money items={items}>
-    {note}
-  </MetricRing>;
+  </HelpHint>;
+  return <MetricRing title="资金构成" help={help} total={total_funds} caption="资金总额（元）" money items={items} />;
 }
 
 function PeriodSummary({ overview, mobile = false }: { overview: FinanceOverview; mobile?: boolean }) {
@@ -40,11 +38,13 @@ function PeriodSummary({ overview, mobile = false }: { overview: FinanceOverview
     { label: "本期净流入", amount: period.net },
   ];
   if (mobile) return <H5FundsPeriod overview={overview} items={items} />;
-  const note = `统计至 ${period.as_of} · 收支不含内部划转`;
   return <section aria-label="本期资金变化">
     <Flex vertical gap="small">
-      <h3 className="ui-card-heading">本期资金变化</h3>
-      <p className="muted">{period.start} 至 {period.end} · {note}</p>
+      <Flex align="center" gap="small">
+        <h3 className="ui-card-heading">本期资金变化</h3>
+        <HelpHint label="本期资金变化">本期流入和流出均不含内部划转。</HelpHint>
+      </Flex>
+      <p className="muted">{period.start} 至 {period.end} · 统计至 {period.as_of}</p>
       <StatRow illustrations={["wallet", "coins", "list", "chart"]} items={items} />
       <Flex wrap gap="middle" className="finance-period-transfers">
         <strong>本期内部划转</strong>
@@ -134,7 +134,10 @@ export function OverviewTab({ ctrl }: { ctrl: Pick<FinancePageController, "pools
       </> : <>
         <Flex vertical gap="small">
           {overview && <PeriodSummary overview={overview} />}
-          <p className="muted">各账户收入、支出累计至今天，含内部划转。</p>
+          <Flex align="center" gap="small">
+            <h3 className="ui-card-heading">资金账户</h3>
+            <HelpHint label="资金账户">各账户收入、支出累计至今天，含内部划转。</HelpHint>
+          </Flex>
         </Flex>
         {table}
       </>}

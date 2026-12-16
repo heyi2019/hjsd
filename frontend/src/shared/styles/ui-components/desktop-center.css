@@ -1,3 +1,5 @@
+.page-content--desktop, .settings-overlay { --desk-list-heading-gap: var(--space-1-half); }
+
 /* 只在桌面业务面板内提供台账与图表样式。 */
 .desktop-center, .desktop-ledger {
   --desk-card-radius: var(--radius-lg);
@@ -63,6 +65,24 @@
 .desktop-center .ant-card-head { min-height: 58px; border-bottom: none; }
 .desktop-center .ant-card-head-title { white-space: normal; }
 .desktop-center .ant-card-head + .ant-card-body { padding-top: 8px; }
+/* 桌面列表的标题行由内容撑高，保留右侧操作按钮的完整高度。 */
+.page-content--desktop .ant-card.ui-list-card--summary {
+  --card-heading-min-height: 0;
+  --card-body-top: var(--desk-list-heading-gap);
+  & > .ant-card-head {
+    margin-bottom: 0;
+    padding-block: var(--space-3) 0;
+  }
+  & > .ant-card-head .ui-card-heading { margin-block: 0; }
+}
+
+.page-content--desktop .ui-stack.ui-stack--compact-heading {
+  row-gap: var(--desk-list-heading-gap);
+  & > :not(:first-child):not(:last-child) {
+    margin-block-end: calc(var(--space-4) - var(--desk-list-heading-gap));
+  }
+}
+
 .desktop-center .ui-filter-bar { gap: var(--desk-filter-gap) !important; flex-wrap: wrap; }
 .desktop-center .ui-filter-bar :is(.ant-btn:not(.ant-btn-sm),.ant-picker,.ant-select-selector) { border-radius: var(--radius-xs); }
 .desktop-center .ant-input-affix-wrapper input.ant-input:focus { box-shadow: none !important; outline: none !important; }

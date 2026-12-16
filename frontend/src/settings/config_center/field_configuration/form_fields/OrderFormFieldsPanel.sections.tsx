@@ -33,7 +33,7 @@ export function SectionManagementCard({ controller }: { controller: OrderFormFie
   const { triggerId } = useInlineEditorFocus(mobile,
     addingSection ? "create" : editingSectionValue ? `edit-${editingSectionValue}` : null, sectionSaving || !sectionReady, region);
   return (
-      <Card className="glass order-form-section-management" title={<h3 className="ui-card-heading">已配置板块</h3>} extra={
+      <Card className="glass order-form-section-management ui-list-card--summary" title={<h3 className="ui-card-heading">已配置板块</h3>} extra={
         <PermissionGate permission="field-definition.manage">
           <PermissionButton permission="field-definition.manage" type="primary" htmlType="button" disabled={!sectionReady} id={triggerId("create")} aria-label="新增板块" onClick={beginAddSection}>新增</PermissionButton>
         </PermissionGate>

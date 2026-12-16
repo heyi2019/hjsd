@@ -59,8 +59,7 @@ function tabByName(page: Page, label: string) {
  *
  * 坑 1（溢出收纳）：经营中心 Tab 在 1280 视口下总宽超限时，antd 把尾部 Tab
  * 收进「更多 ⌄」下拉——nav 里残留的
- * 元素点击不生效（aria-selected 恒 false）。判定用几何位置：tab 右缘越过视口
- * 右侧预留区（-80px 给 more 按钮留位）即走「更多 → 下拉项」路径。
+ * 元素点击不生效。按标签在导航可视区域中的实际位置判断是否使用更多菜单。
  *
  * 坑 2（点击被吞）：全量跑时机器高负载（实测 load 27），页面数据渲染期间 antd
  * Tabs 重排会吞掉点击——locator 解析成功、click 不报错，但 aria-selected 仍为
@@ -71,9 +70,12 @@ async function clickTab(page: Page, label: string) {
   const tab = tabByName(page, label);
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const box = await tab.boundingBox().catch(() => null);
-    const viewportWidth = page.viewportSize()?.width ?? 1280;
-    const overflowed = !!box && box.x + box.width > viewportWidth - 80;
+    if (await tab.getAttribute("aria-selected") === "true") return;
+    const overflowed = await tab.evaluate(node => {
+      const viewport = node.closest(".ant-tabs-nav-wrap")?.getBoundingClientRect();
+      const rect = node.getBoundingClientRect();
+      return !!viewport && (rect.left < viewport.left - 1 || rect.right > viewport.right + 1);
+    });
 
     const more = tab.locator("xpath=ancestor::*[@role='tablist'][1]").locator(".ant-tabs-nav-more");
     if (overflowed && await more.isVisible()) {
@@ -132,7 +134,7 @@ async function readSettingsTabs(page: Page): Promise<string[]> {
     }
     await page.keyboard.press("Escape");
   }
-  return names;
+  return [...new Set(names)];
 }
 
 for (const center of CENTERS) {
@@ -185,6 +187,12 @@ for (const center of CENTERS) {
         name: new RegExp(`^${label.split("").join("\\s*")}$`),
       });
       await expect(pane).toBeVisible();
+      // 通过完整样式链检查紧凑卡片，防止全局 Card 内边距覆盖页面间距。
+      if (["库存中心", "客户档案", "总览", "经营概况", "审计记录"].includes(label)) {
+        const body = pane.locator(".ui-list-card--summary:visible > .ant-card-body").first();
+        await expect(body).toHaveCSS("padding-top", "6px");
+        await expect(body.locator("..").locator(":scope > .ant-card-head")).toHaveCSS("min-height", "0px");
+      }
       if (center.nav === "经营中心" && ["经营概况", "经营损益"].includes(label)) {
         const filters = pane.getByRole("button", { name: "筛选", exact: true });
         await expect(filters).toHaveAttribute("aria-expanded", "false");

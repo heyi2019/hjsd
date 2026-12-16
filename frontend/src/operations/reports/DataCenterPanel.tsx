@@ -1,10 +1,9 @@
 /** 数据中心：订单、三类成本与利润构成总览；资金明细仍归资金中心负责。 */
 import { ClockCircleOutlined, ProfileOutlined } from "@ant-design/icons";
-import { Card } from "antd";
 import "@h5/operations/H5DataCenter.css";
 import { validOverview } from "./reportValidation";
-import { ListFilterBar } from "@/shared/ui/ListPanelCard";
-import { useCallback, useState } from "react";
+import { H5PeriodFilterBar, ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { useCallback } from "react";
 import { ProfitWaterfall } from "./ProfitWaterfall";
 import { MetricRing } from "../../shared/ui/MetricCharts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -24,7 +23,6 @@ import {
 
 export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; range?: ReportRange }) {
   const mobile = useH5Viewport();
-  const [filtersExpanded, setFiltersExpanded] = useState(false);
   const from = range?.params.from;
   const to = range?.params.to;
   const reportParams = from || to ? { from, to } : undefined;
@@ -75,12 +73,11 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
     { label: "核算收入", amount: summary?.recognized_income ?? "—" },
     { label: "核算支出", amount: summary?.recognized_expense ?? "—" },
   ];
+  const error = <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />;
   const content = (
     <section className={mobile ? "ui-stack h5-data-center" : "ui-stack"}>
-      <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />
-
-      {range?.picker && <ListFilterBar mobile={mobile} periodControl={range.picker} collapseDesktopFilters
-        expanded={filtersExpanded} onToggle={() => setFiltersExpanded(value => !value)} />}
+      {mobile && error}
+      {mobile && range?.picker && <H5PeriodFilterBar periodControl={range.picker} />}
 
       <section className="ui-stack" aria-label="期间经营"
         data-wide-net={mobile && money(summary?.net_profit).length > 10 ? "" : undefined}>
@@ -132,8 +129,9 @@ export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: stri
     </section>
   );
   return mobile ? content : (
-    <Card className="glass report-data-center" title={<h2 className="ui-card-heading">经营总览</h2>}>
+    <ListPanelCard desktopLayout="summary" className="report-data-center" title="经营总览"
+      notices={error} periodControl={range?.picker} collapseDesktopFilters>
       {content}
-    </Card>
+    </ListPanelCard>
   );
 }

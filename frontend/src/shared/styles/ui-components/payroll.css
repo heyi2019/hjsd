@@ -92,14 +92,6 @@
 
 /* 横屏手机也可能宽于 640px，仅桌面使用独立工资面板。 */
 :where(.finance-desktop) {
-  .payroll-panel {
-    padding: 20px;
-    border: 1px solid var(--color-border);
-    border-radius: 16px;
-    background: var(--color-antd-bg-container);
-  }
-
-  .payroll-panel .payroll-panel__title.ui-card-heading { margin-bottom: var(--space-4); }
   .payroll-panel .payroll-toolbar { width: 100%; margin-bottom: var(--space-4); }
   .payroll-panel .payroll-projects .ant-space {
     display: grid;
@@ -117,7 +109,7 @@
   .payroll-panel .payroll-project > span { margin-inline-end: auto; overflow-wrap: anywhere; }
   .payroll-panel .payroll-project > button { flex: none; }
   .payroll-panel .payroll-period { color: var(--color-text-secondary); font-size: var(--fs-14); }
-  .payroll-panel > .ant-alert { margin-bottom: var(--space-4); }
+  .payroll-panel > .ant-card-body > .ant-alert { margin-bottom: var(--space-4); }
   .payroll-panel .payroll-pending-warning { padding: 12px 16px; }
   .payroll-panel .payroll-pending-warning .ant-alert-description { margin-top: 4px; }
   .payroll-panel .payroll-pending-warning summary { color: var(--color-primary-text); cursor: pointer; }

@@ -103,3 +103,7 @@
   border-color: var(--tech-line);
   &:is(:hover, :focus-within) { border-color: var(--tech-edge); }
 }
+
+.settings-overlay .ant-drawer-body:has(> div > .game-catalog__body) {
+  padding-block-start: var(--desk-list-heading-gap);
+}

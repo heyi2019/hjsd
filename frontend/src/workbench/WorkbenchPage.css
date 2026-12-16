@@ -75,8 +75,9 @@
   .workbench-dock button:active .dock-icon { transform: scale(.94); }
 }
 .workbench-page:not(.h5-workbench) .workbench-summary { gap: 18px; grid-template-columns: minmax(0, 1fr); }
-.workbench-page:not(.h5-workbench) .ant-card .ant-card-head { border: none; min-height: 56px; }
-.workbench-page:not(.h5-workbench) .ant-card .ant-card-body { padding-top: 4px; }
+.workbench-page:not(.h5-workbench) .ant-card .ant-card-head { border: none; }
+.workbench-page:not(.h5-workbench) .workbench-overview > .ant-card-head { min-height: 56px; }
+.workbench-page:not(.h5-workbench) .workbench-overview > .ant-card-body { padding-top: 4px; }
 .workbench-page:not(.h5-workbench) .ui-stat-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20%), 1fr));
@@ -171,7 +172,8 @@
   }
   .workbench-inbox:has(.workbench-tasks) { grid-template-columns: minmax(0,1fr); }
   .task-inventory .task-art { max-width: 160px; }
-  .workbench-page:not(.h5-workbench) .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px; padding-block: 10px; }
+  .workbench-page:not(.h5-workbench) .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px; }
+  .workbench-page:not(.h5-workbench) .workbench-overview .ant-card-head-wrapper { padding-block: 10px; }
 }
 .workbench-page:not(.h5-workbench) .ui-stat-row--overview .ui-stat { position: relative; }
 .workbench-secondary .metric-icon { display: none; }

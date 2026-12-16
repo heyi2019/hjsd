@@ -131,7 +131,7 @@ export function OrderTypesPanel() {
 
   return (
     <section className="order-types-panel">
-      <Card className="glass" title={<><h3 className="ui-card-heading">已配置业务类型</h3>
+      <Card className="glass ui-list-card--summary" title={<><h3 className="ui-card-heading">已配置业务类型</h3>
         {!mobile && loadedRows && <span className="order-type-count">共 {rows.length} 项</span>}</>}
         extra={!mobile && <span className="order-type-path">业务分类 / 业务类型</span>}>
       <ErrorBanner error={reorderAction.error ?? error} onRetry={() => void reloadPanel()} retrying={loading} />

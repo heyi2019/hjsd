@@ -223,7 +223,7 @@ export function ListColumnsPanel() {
   </>;
 
   return (
-    <section className="ui-stack list-columns-panel">
+    <section className="ui-stack ui-stack--compact-heading list-columns-panel">
       <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
 
       <div className="list-columns__toolbar" data-testid="list-columns-master">

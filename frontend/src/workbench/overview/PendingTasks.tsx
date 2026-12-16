@@ -9,7 +9,7 @@ export function PendingTasks({ inventory, contracts, onInventory, onContracts }:
 }) {
   if (inventory == null && contracts == null) return null;
   return (
-    <Card className="glass workbench-tasks" title={<h3 className="ui-card-heading">待处理事项</h3>}>
+    <Card className="glass workbench-tasks ui-list-card--summary" title={<h3 className="ui-card-heading">待处理事项</h3>}>
       {inventory != null && <div className="task-inventory">
         <svg className="task-art" viewBox="0 0 180 150" aria-hidden="true">
           <ellipse cx="90" cy="123" rx="84" ry="19" fill="#689cff" opacity=".15" />

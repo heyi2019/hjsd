@@ -375,17 +375,12 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     </section>}
   </>;
   return <>
-    {mobile ? <ListPanelCard className="payroll-panel" title="工资发放"
-      primaryControl={<div className="payroll-range"><CalendarOutlined aria-hidden />{period}</div>}
-      filters={<>{datePicker}{shortcuts}</>} filterClassName="payroll-filters" filterLayout="flex">
+    <ListPanelCard desktopLayout="summary" className="payroll-panel" title="工资发放"
+      help={mobile ? undefined : help}
+      primaryControl={mobile && <div className="payroll-range"><CalendarOutlined aria-hidden />{period}</div>}
+      filters={mobile && <>{datePicker}{shortcuts}</>} filterClassName="payroll-filters" filterLayout="flex">
       {content}
-    </ListPanelCard> :
-      <section className="payroll-panel">
-        <h2 className="ui-card-heading payroll-panel__title" aria-label="工资发放">
-          工资发放<HelpHint label="工资发放">{help}</HelpHint>
-        </h2>
-        {content}
-      </section>}
+    </ListPanelCard>
     <BusinessRegistrationModal fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: projectEdit ? "编辑工资项目" : "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
       desktopPresentation={{
         icon: {

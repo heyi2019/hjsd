@@ -73,9 +73,9 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
         <OrderImportTemplate expanded={templateOnly} preset={{ mode, sections, existing, mapping }} apply={applyPreset}
           disabled={executing || revertingId !== null} />
   </div>;
-  if (templateOnly) return <Card className="glass order-import-panel settings-record-card" title="导入模板">{templateControls}</Card>;
+  if (templateOnly) return <Card className="glass order-import-panel settings-record-card ui-list-card--summary" title="导入模板">{templateControls}</Card>;
   return (
-    <Card className="glass order-import-panel settings-record-card" title={<h2 className="ui-card-heading">订单导入<HelpHint label="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</HelpHint></h2>}>
+    <Card className="glass order-import-panel settings-record-card ui-list-card--summary" title={<h2 className="ui-card-heading">订单导入<HelpHint label="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。</HelpHint></h2>}>
       <div className="ui-stack">
         <div>订单号和库存编号在预检时自动生成。回收填回收价，提号填提号价，代挂两项留空。已售订单填写售卖时间、售卖操作人和售出金额，代挂另填代挂利润。{mode === "details" && "明细表的主表行号填 2 即对应主表第 2 行。"}</div>
         <div className="import-layout">

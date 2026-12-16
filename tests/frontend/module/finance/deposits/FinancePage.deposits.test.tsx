@@ -319,7 +319,7 @@ describe("FinancePage：押金占用", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    expect(screen.getByRole("columnheader", { name: "合作方", exact: true })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "合作方" })).toBeInTheDocument();
     expect(screen.getByText("CP0016")).toBeInTheDocument();
     expect(screen.getByText("#7")).toBeInTheDocument();
     expect(screen.getByText("2026-11-01")).toBeInTheDocument();

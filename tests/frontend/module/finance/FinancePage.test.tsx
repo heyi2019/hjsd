@@ -915,7 +915,7 @@ describe("FinancePage：资金总览", () => {
     await ui.click(screen.getByRole("tab", { name: kind }));
     expect(await screen.findByRole("alert")).toHaveTextContent(`${kind}加载失败`);
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    await waitFor(() => expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("800.00"));
+    await waitFor(() => expect(screen.getByText("总收入").parentElement).toHaveTextContent("800.00"));
     expect(screen.getByRole("combobox", { name: "流水方向" })).toBeEnabled();
   });
 

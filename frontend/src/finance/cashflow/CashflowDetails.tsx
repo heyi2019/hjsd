@@ -11,11 +11,14 @@ import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { isMoneyString } from "../../shared/lib/money";
 import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
+import { AmountCountSummary } from "../../shared/ui/AmountCountSummary";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useSession } from "../../shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
 import "./cashflow-details.css";
+
+const STALE_SUMMARY_ERRORS = new Set(["ORDER_STATUS_CONFLICT", "RESOURCE_NOT_FOUND", "WRITE_RESULT_UNKNOWN"]);
 
 function snapshot(row: OrderCashflowDetail): OrderCashflowSnapshot {
   return { amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note, pool_id: row.pool_id, direction: row.direction };
@@ -42,7 +45,7 @@ function isCompleteSummary(summary: OrderCashflowDetails["summary"] | undefined)
 type CashflowDetailsProps = {
   orderId: number; users: EmployeeOption[]; onChanged: () => void | Promise<void>;
   scope: "all" | "manual";
-  onBusyChange?: (busy: boolean) => void; refreshKey?: unknown; showTitle?: boolean; showSummary?: boolean;
+  onBusyChange?: (busy: boolean) => void; refreshKey?: unknown; showTitle?: boolean;
   h5DetailTable?: boolean;
 };
 
@@ -51,11 +54,13 @@ export function CashflowDetails(props: CashflowDetailsProps) {
   return <OrderCashflowTable key={`${props.orderId}:${props.scope}`} {...props} />;
 }
 
-function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKey, scope, showTitle = true, showSummary = false, h5DetailTable = false }: CashflowDetailsProps) {
+function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKey, scope, showTitle = true, h5DetailTable = false }: CashflowDetailsProps) {
   const { can } = useSession();
-  const showDetailTable = useH5Viewport(h5DetailTable);
+  const mobile = useH5Viewport();
+  const showDetailTable = h5DetailTable && mobile;
   const canRead = can("finance.read");
   const [details, setDetails] = useState<OrderCashflowDetails | null>(null);
+  const [summaryStale, setSummaryStale] = useState(false);
   const rows = details?.items ?? [];
   const [target, setTarget] = useState<OrderCashflowDetail | null>(null);
   const currentTarget = useRef(target);
@@ -87,6 +92,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
     setLoading(true);
     setError(null);
     setDetails(null);
+    setSummaryStale(false);
     setTarget(null);
     void orderCashflowsApi.listDetails(orderId, scope).then((result) => {
       if (!Array.isArray(result?.items) || !result.items.every(isCompleteDetail) || !isCompleteSummary(result.summary)) {
@@ -135,8 +141,11 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
         if (!valid && !request.isCurrent(token)) appMessage.warning(`${target.flow_no} 资金明细返回数据异常，请重新加载`);
         refreshParent(token, target.flow_no);
       } catch (cause) {
-        if (request.isCurrent(token)) setError(normalizeError(cause));
-        else appMessage.error(`${target.flow_no}：${normalizeError(cause).message}`);
+        const failure = normalizeError(cause);
+        if (request.isCurrent(token)) {
+          setError(failure);
+          if (failure.code && STALE_SUMMARY_ERRORS.has(failure.code)) setSummaryStale(true);
+        } else appMessage.error(`${target.flow_no}：${failure.message}`);
       }
     });
   };
@@ -160,15 +169,22 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
       : <Space><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setError(null); form.setFieldsValue({ amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton></Space> },
   ];
 
+  const loadFailed = !details && Boolean(error);
+  const summaryStatus = loading ? "loading" : details && !summaryStale ? "ready" : "unavailable";
   const table = {
     ariaLabel: "资金明细表",
     columns: columns.filter((column) => column.key !== "actions" || (can("order.event.post") && rows.some((row) => row.kind !== "OTHER"))),
-    rows, rowKey: "id", loading, loadFailed: Boolean(error),
-    scroll: { x: 684 }, emptyText: error ? "资金明细加载失败" : "暂无资金明细",
+    rows, rowKey: "id", loading, loadFailed,
+    scroll: { x: 684 }, emptyText: loadFailed ? "资金明细加载失败" : "暂无资金明细",
   };
+  const title = scope === "manual" ? "资金收支明细" : "资金明细";
+  const summary = details?.summary;
   return <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
-    {showTitle ? <Typography.Text strong>{scope === "manual" ? "资金收支明细" : "资金明细"}</Typography.Text> : null}
-    {canRead && showSummary ? <CashflowSummary summary={loading || error ? undefined : details?.summary} /> : null}
+    {showTitle ? <Typography.Text strong>{title}</Typography.Text> : null}
+    {canRead ? <AmountCountSummary status={summaryStatus} separateCounts={mobile} items={[
+      { label: "总支出", countLabel: "支出", amount: summary?.total_out, count: summary?.count_out, direction: "expense" },
+      { label: "总收入", countLabel: "收入", amount: summary?.total_in, count: summary?.count_in, direction: "income" },
+    ]} /> : null}
     {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
     <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
     {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false} disabled={write.pending}>
@@ -177,13 +193,4 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
           h5Summary={["amount", "direction", "created_at", "operator", "note", "actions"]} />}
     </Form> : null}
   </section>;
-}
-
-function CashflowSummary({ summary }: { summary?: OrderCashflowDetails["summary"] }) {
-  return <div className="order-finance-summary">
-    <div className="order-finance-summary__item order-finance-summary__item--expense"><span>支出</span><strong>{summary?.count_out ?? "—"} 笔</strong></div>
-    <div className="order-finance-summary__item order-finance-summary__item--income"><span>收入</span><strong>{summary?.count_in ?? "—"} 笔</strong></div>
-    <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总支出</span>{summary ? <MoneyText value={summary.total_out} /> : "不可用"}</div>
-    <div className="order-finance-summary__item order-finance-summary__item--amount"><span>总收入</span>{summary ? <MoneyText value={summary.total_in} /> : "不可用"}</div>
-  </div>;
 }

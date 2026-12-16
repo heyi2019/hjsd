@@ -273,7 +273,7 @@ describe("FinancePage：资金流水", () => {
     await ui.click(screen.getByTitle("2"));
     expect(await screen.findByText("FLOW-PAGE-2")).toBeInTheDocument();
     expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }));
-    expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("5,000.00");
+    expect(screen.getByText("总收入").parentElement).toHaveTextContent("5,000.00");
     await ui.click(screen.getByRole("combobox", { name: "流水方向" }));
     await ui.click(await screen.findByText("收入", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ direction: "IN", offset: 0 })));
@@ -319,13 +319,18 @@ describe("FinancePage：资金流水", () => {
       total: 5000,
       total_in: "123456.78",
       total_out: "87654.32",
+      count_in: 3200,
+      count_out: 1800,
     }));
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
 
-    await waitFor(() => expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("123,456.78"));
-    expect(screen.getByText("总支出").closest(".ui-stat")).toHaveTextContent("87,654.32");
+    await waitFor(() => expect(screen.getByText("总收入").parentElement).toHaveTextContent("123,456.78"));
+    expect(screen.getByText("总支出").parentElement).toHaveTextContent("87,654.32");
+    expect(screen.getByText("总收入").parentElement).toHaveTextContent("3200 笔");
+    expect(screen.getByText("总支出").parentElement).toHaveTextContent("1800 笔");
+    expect(screen.getByText("当前结果").parentElement).toHaveTextContent("5000");
   });
 
   it("流水支持按订单号、流水号或备注关键词筛选", async () => {
@@ -416,8 +421,8 @@ describe("FinancePage：资金流水", () => {
     await waitFor(() => expect(vi.mocked(cashflowsApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "SELL" })));
     // 本地已收窄到只剩 SELL 一条，但合计不得跟着塌成这一条的 800.00。
     expect(screen.queryByText("ZC00001")).not.toBeInTheDocument();
-    expect((await screen.findByText("总收入")).closest(".ui-stat")).toHaveTextContent("123,456.78");
-    expect(screen.getByText("总支出").closest(".ui-stat")).toHaveTextContent("87,654.32");
+    expect((await screen.findByText("总收入")).parentElement).toHaveTextContent("123,456.78");
+    expect(screen.getByText("总支出").parentElement).toHaveTextContent("87,654.32");
   });
 
   it("流水合计完全由服务端汇总，不按本地收窄重算", async () => {
@@ -440,7 +445,7 @@ describe("FinancePage：资金流水", () => {
     await ui.type(screen.getByLabelText("流水搜索"), "SE");
     await waitFor(() => expect(vi.mocked(cashflowsApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "SE" })));
     expect(screen.queryByText("BUY-C")).not.toBeInTheDocument();
-    expect((await screen.findByText("总收入")).closest(".ui-stat")).toHaveTextContent("1.01");
+    expect((await screen.findByText("总收入")).parentElement).toHaveTextContent("1.01");
   });
 });
 
@@ -467,7 +472,7 @@ describe("FinancePage：资金明细展示与筛选", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    const income = screen.getByText("总收入").closest(".ui-stat") as HTMLElement;
+    const income = screen.getByText("总收入").parentElement as HTMLElement;
     expect(income).toHaveTextContent("-");
     expect(income).not.toHaveTextContent("不可用");
     await act(async () => fail(new Error("流水加载失败")));
@@ -482,7 +487,7 @@ describe("FinancePage：资金明细展示与筛选", () => {
 
     expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
     expect(screen.queryByText("资金流水数据不可用，请点击“重新加载”。")).not.toBeInTheDocument();
-    expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("总收入").parentElement).toHaveTextContent("不可用");
     expect(screen.getByRole("combobox", { name: "流水方向" })).toBeDisabled();
   });
 
@@ -496,11 +501,11 @@ describe("FinancePage：资金明细展示与筛选", () => {
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
 
     expect(await screen.findByText(/资金流水汇总数据不完整/)).toBeInTheDocument();
-    expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("不可用");
-    expect(screen.getByText("总支出").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("总收入").parentElement).toHaveTextContent("不可用");
+    expect(screen.getByText("总支出").parentElement).toHaveTextContent("不可用");
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("ZC00001")).toBeInTheDocument();
-    expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("800.00");
+    expect(screen.getByText("总收入").parentElement).toHaveTextContent("800.00");
   });
 
   it.each([{ total: -1 }, { items: undefined }])("资金流水分页数据无效时显示错误并可重试", async (invalid) => {
@@ -509,7 +514,7 @@ describe("FinancePage：资金明细展示与筛选", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     expect(await screen.findByText(/资金流水数据不完整/)).toBeInTheDocument();
-    expect(screen.getByText("总收入").closest(".ui-stat")).toHaveTextContent("不可用");
+    expect(screen.getByText("总收入").parentElement).toHaveTextContent("不可用");
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("ZC00001")).toBeInTheDocument();
   });
@@ -561,11 +566,12 @@ describe("FinancePage：资金明细展示与筛选", () => {
     await ui.click(await screen.findByText("收入", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ direction: "IN" })));
     expect(screen.getByRole("button", { name: "导出" })).toBeDisabled();
-    await act(async () => { finish(cashflowPage([cashflows[1]], { total_in: "800.00", total_out: "0.00" })); await pending; });
+    await act(async () => { finish(cashflowPage([cashflows[1]], { total_in: "800.00", total_out: "0.00", count_in: 1, count_out: 0 })); await pending; });
     expect(await screen.findByText("SR00001")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "导出" })).toBeEnabled();
     expect(screen.queryByText("ZC00001")).toBeNull();
-    expect(screen.getByText("总支出").closest(".ui-stat")).toHaveTextContent("0.00");
+    expect(screen.getByText("总支出").parentElement).toHaveTextContent("0.00");
+    expect(screen.getByText("总支出").parentElement).toHaveTextContent("0 笔");
   });
 
   it("资金明细不显示操作列", async () => {

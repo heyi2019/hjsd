@@ -1,4 +1,4 @@
-import { h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/H5FinanceReport";
+import { h5FinancePagination } from "@h5/finance/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/H5Cashflow";
 import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
@@ -12,7 +12,8 @@ import { Descriptions, Typography } from "antd";
 import { Link, useLocation } from "react-router-dom";
 import type { ColumnsType } from "antd/es/table";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { DataTable, ErrorBanner, ExportButton, MoneyText, StatRow } from "../../shared/ui";
+import { DataTable, ErrorBanner, ExportButton, MoneyText } from "../../shared/ui";
+import { CashflowListSummary } from "../shared/CashflowListSummary";
 import { columnKey, useListViewColumns } from "../../shared/lib/listColumns";
 import { CopyableValue } from "../../shared/ui/CopyableValue";
 import { formatDateTimeMinute } from "../../shared/lib/format";
@@ -87,6 +88,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   } = ctrl;
   const viewLoading = cashflowLoading || (!cashflowsReady && !cashflowError && !periodState.error);
   const cashflowUnavailable = !cashflowsReady || Boolean(cashflowError);
+  const summaryStatus = viewLoading ? "loading" : cashflowUnavailable ? "unavailable" : "ready";
   const filtersDisabled = Boolean(cashflowError) || (!cashflowsReady && !cashflowLoading);
   const hasFilters = Boolean(periodState.period || cashflowKeyword.trim() || cashflowPoolId || cashflowDirection || cashflowLedgerType || cashflowAttribute || cashflowCategory);
   const { arrange: arrangeCashflowColumns, isVisible } = useListViewColumns("CASHFLOW");
@@ -212,20 +214,12 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
           ) : null}
         </>
       }
-      stats={
-        <StatRow className={mobile ? h5FinanceTotalsClass(cashflowTotals.income, cashflowTotals.expense) : undefined}
-          illustrations={[["wallet", "blue"], ["coins", "orange"], ["list", "purple"]]}
-          items={[
-            { label: "总收入", yuan: mobile && !cashflowUnavailable, tone: mobile ? "income" : "plain",
-              amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.income },
-            { label: "总支出", yuan: mobile && !cashflowUnavailable, tone: mobile ? "expense" : "plain",
-              amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.expense },
-            ...(mobile ? [] : [{ label: "当前结果", kind: "count" as const, amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotal }]),
-          ]}
-        />
-      }
+      stats={<CashflowListSummary mobile={mobile} status={summaryStatus} items={[
+        { label: "总收入", direction: "income", amount: cashflowTotals.income, count: cashflowTotals.incomeCount },
+        { label: "总支出", direction: "expense", amount: cashflowTotals.expense, count: cashflowTotals.expenseCount },
+      ]} total={{ label: "当前结果", count: cashflowTotal }} />}
     >
-      {mobile ? <H5CashflowList title="资金流水" count={viewLoading || cashflowUnavailable ? null : cashflowTotal}
+      {mobile ? <H5CashflowList title="资金流水" count={summaryStatus === "ready" ? cashflowTotal : null}
         descending={cashflowSortDesc} onChange={setCashflowSortDesc}>
         {table}
       </H5CashflowList> : table}

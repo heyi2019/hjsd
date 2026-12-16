@@ -116,6 +116,7 @@
   gap: 14px;
   margin: 0 0 16px;
 }
+.desktop-center .ui-amount-count-summary + .ant-card { margin-block-start: var(--space-4); }
 /* 根据卡片行实际宽度换列，避免四张排成 3+1、三张排成 2+1。 */
 .desktop-center .ui-stat-row:has(.desktop-metric-icon):has(> :nth-child(4):last-child) {
   container: metrics-four / inline-size;

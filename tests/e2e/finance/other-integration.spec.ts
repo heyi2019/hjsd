@@ -378,6 +378,9 @@ test("资金明细展示接口登记的真实流水", async ({ page, request }) 
   const row = page.locator(".ant-table-row").filter({ hasText: flow.flow_no });
   await expect(row).toBeVisible({ timeout: 5000 });
   await expect(row).toContainText(note);
+  const summary = page.locator(".ui-amount-count-summary");
+  await expect(summary.locator('[data-direction="income"] .ui-amount-count-summary__count')).toHaveText("1 笔");
+  await expect(summary.locator('[data-direction="expense"] .ui-amount-count-summary__count')).toHaveText("0 笔");
   const expand = row.locator(".ant-table-row-expand-icon");
   await expect(expand).toHaveAttribute("aria-expanded", "false");
   await expand.click();

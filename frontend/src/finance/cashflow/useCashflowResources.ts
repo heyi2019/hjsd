@@ -26,7 +26,9 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const { sortDesc: cashflowSortDesc, setSortDesc: setCashflowSortDesc, pageSize: defaultPageSize } = useListDefaults("CASHFLOW");
   const [cashflows, setCashflows] = useState<Cashflow[]>([]);
   const [cashflowTotal, setCashflowTotal] = useState(0);
-  const [cashflowTotals, setCashflowTotals] = useState({ income: "0.00", expense: "0.00" });
+  const [cashflowTotals, setCashflowTotals] = useState<{
+    income: string; expense: string; incomeCount?: number; expenseCount?: number;
+  }>({ income: "0.00", expense: "0.00" });
   const [cashflowsReady, setCashflowsReady] = useState(false);
   const [cashflowLoading, setCashflowLoading] = useState(false);
   const [cashflowError, setCashflowError] = useState<{ message: string; code?: string } | null>(null);
@@ -112,6 +114,8 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
       setCashflowTotals({
         income: result.total_in,
         expense: result.total_out,
+        incomeCount: result.count_in,
+        expenseCount: result.count_out,
       });
       setCashflowsReady(true);
     } catch (err) {

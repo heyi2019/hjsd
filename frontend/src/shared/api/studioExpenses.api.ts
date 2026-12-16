@@ -19,6 +19,8 @@ export const studioExpensesApi = {
         expense: string;
         net: string;
         count: number;
+        count_in?: number;
+        count_out?: number;
       }>("/cashflows/studio-summary", { params })
       .then((r) => r.data),
 };

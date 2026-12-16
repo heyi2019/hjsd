@@ -22,9 +22,16 @@ export const cashflowsApi = {
     offset?: number;
     sort_desc?: boolean;
   }) =>
-    // total_in / total_out 由服务端按同一套筛选聚合，不受 limit 影响；前端不再对当页求和。
+    // 收支金额与笔数都由服务端按同一套筛选聚合，不受分页影响。
     api
-      .get<{ items: Cashflow[]; total: number; total_in: string; total_out: string }>("/cashflows", { params })
+      .get<{
+        items: Cashflow[];
+        total: number;
+        total_in: string;
+        total_out: string;
+        count_in?: number;
+        count_out?: number;
+      }>("/cashflows", { params })
       .then((r) => r.data),
   exportCsv: (params?: {
     pool_id?: number;

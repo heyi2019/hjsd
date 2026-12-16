@@ -60,6 +60,8 @@ export type CashflowPage<T> = {
   total: number;
   total_in: string;
   total_out: string;
+  count_in?: number;
+  count_out?: number;
 };
 
 export type PoolBalancesResponse = {
@@ -73,6 +75,8 @@ export type StudioExpenseSummary<T> = {
   expense: string;
   net: string;
   count: number;
+  count_in?: number;
+  count_out?: number;
 };
 
 /** 构造完整分页响应，避免测试用例用数组冒充后端分页契约。 */

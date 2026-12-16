@@ -376,15 +376,18 @@ def test_category_filter_includes_reversals_of_that_category(seeded_client, seed
     rent_reverse = reverse_cashflow(seeded_db, rent.id, reversed_on=TODAY + timedelta(days=1), actor="pytest", reason="冲销房租")
     sale_reverse = reverse_cashflow(seeded_db, sale.id, reversed_on=TODAY + timedelta(days=1), actor="pytest", reason="冲销货款")
 
-    rent_result = _summary(seeded_client, headers, category="房租")
-    assert {item["flow_no"] for item in rent_result["items"]} == {rent.flow_no, rent_reverse.flow_no}
+    rent_result = _summary(seeded_client, headers, category="房租", limit=1)
+    assert [item["flow_no"] for item in rent_result["items"]] == [rent_reverse.flow_no]
     assert rent_result["count"] == 2
+    assert (rent_result["count_in"], rent_result["count_out"]) == (0, 2)
     assert Decimal(rent_result["expense"]) == Decimal("0.00")
     sale_result = _summary(seeded_client, headers, category="货款")
     assert {item["flow_no"] for item in sale_result["items"]} == {sale.flow_no, sale_reverse.flow_no}
+    assert (sale_result["count_in"], sale_result["count_out"]) == (2, 0)
     assert Decimal(sale_result["income"]) == Decimal("0.00")
     next_day = _summary(seeded_client, headers, category="房租", occurred_from=(TODAY + timedelta(days=1)).isoformat())
     assert [item["flow_no"] for item in next_day["items"]] == [rent_reverse.flow_no]
+    assert (next_day["count_in"], next_day["count_out"]) == (0, 1)
     assert Decimal(next_day["expense"]) == Decimal("-100.00")
 
 

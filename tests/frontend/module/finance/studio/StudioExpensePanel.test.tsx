@@ -235,12 +235,16 @@ describe("StudioExpensePanel：工作室支出", () => {
     vi.mocked(studioExpensesApi.summary).mockRejectedValueOnce(new Error("收支加载失败")).mockReturnValueOnce(pending);
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     expect(await screen.findByText("收支加载失败")).toBeInTheDocument();
+    const net = screen.getByText("净额").parentElement!;
+    expect(within(net).getByText("不可用", { exact: true })).toBeVisible();
     const retry = screen.getByRole("button", { name: "重新加载" });
     act(() => { fireEvent.click(retry); fireEvent.click(retry); });
     expect(studioExpensesApi.summary).toHaveBeenCalledTimes(2);
     expect(retry).toHaveClass("ant-btn-loading");
+    expect(within(net).getByText("-", { exact: true })).toBeVisible();
     await act(async () => { finish(studioExpenseSummary(expenseFlows as never)); await pending; });
     expect(await screen.findByText("CF-001")).toBeInTheDocument();
+    expect(within(net).getByText("0.00", { exact: true })).toBeVisible();
   });
 
   it("费用科目尚未返回时，收支汇总仍同时开始加载", async () => {
@@ -387,14 +391,18 @@ describe("StudioExpensePanel：工作室支出", () => {
       expense: "777.77",
       net: "111.11",
       count: 42,
+      count_in: 12,
+      count_out: 30,
     }));
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("房租");
 
-    const statRow = document.querySelector(".ui-stat-row") as HTMLElement;
-    const cardOf = (label: string) => within(statRow).getByText(label).closest(".ui-stat") as HTMLElement;
+    const statRow = screen.getByText("净额").closest(".ui-amount-count-summary") as HTMLElement;
+    const cardOf = (label: string) => within(statRow).getByText(label).parentElement!;
     expect(within(cardOf("收入")).getByText("888.88")).toBeInTheDocument();
     expect(within(cardOf("支出")).getByText("777.77")).toBeInTheDocument();
+    expect(within(cardOf("收入")).getByText("12 笔")).toBeInTheDocument();
+    expect(within(cardOf("支出")).getByText("30 笔")).toBeInTheDocument();
     expect(within(cardOf("净额")).getByText("111.11")).toBeInTheDocument();
     expect(within(cardOf("笔数")).getByText("42")).toBeInTheDocument();
   });

@@ -3,7 +3,6 @@ import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
-import type { Cashflow } from "../../shared/api/types/finance";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEM_SET } from "../../shared/lib/labels";
 import { isDecimalString } from "../../shared/lib/money";
@@ -13,13 +12,7 @@ import { useActiveReload } from "../../shared/reload/useActiveReload";
 
 export function useStudioLedger(periodState: PeriodState, active: boolean, defaultSize = 10) {
   const [sortDesc, setSortDesc] = useState(true);
-  const [summary, setSummary] = useState<{
-    income: string;
-    expense: string;
-    net: string;
-    count: number;
-    items: Cashflow[];
-  } | null>(null);
+  const [summary, setSummary] = useState<Awaited<ReturnType<typeof studioExpensesApi.summary>> | null>(null);
   const expenseResource = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET, periodState.ready && active);
   const incomeResource = useOptionSetResource(STUDIO_INCOME_ITEM_SET, periodState.ready && active);
   const [loading, setLoading] = useState(false);

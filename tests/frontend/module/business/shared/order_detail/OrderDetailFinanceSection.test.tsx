@@ -58,14 +58,44 @@ it.each(["MANUAL", "REBATE"] as const)("编辑 %s 资金明细为零时提示并
 });
 
 it("资金明细加载失败时合计显示不可用", async () => {
-    vi.mocked(orderCashflowsApi.listDetails).mockRejectedValue(new Error("明细加载失败"));
-    renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
-    expect(await screen.findByRole("alert")).toHaveTextContent("明细加载失败");
-    expect(screen.queryByText("资金明细加载失败")).toBeNull();
-    expect(screen.getByRole("button", { name: "重新加载" })).toBeInTheDocument();
-    expect(screen.getByText("总收入").parentElement).toHaveTextContent("不可用");
-    expect(screen.getByText("总支出").parentElement).toHaveTextContent("不可用");
-  });
+  vi.mocked(orderCashflowsApi.listDetails).mockRejectedValueOnce(new Error("明细加载失败"));
+  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
+  const income = screen.getByText("总收入").parentElement!;
+  expect(within(income).getByText("-", { exact: true })).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent("明细加载失败");
+  expect(screen.queryByText("资金明细加载失败")).toBeNull();
+  expect(income).toHaveTextContent("不可用");
+  expect(screen.getByText("总支出").parentElement).toHaveTextContent("不可用");
+  await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+  expect(await within(income).findByText("0.00")).toBeVisible();
+  expect(income).toHaveTextContent("0 笔");
+});
+
+it("资金明细保存被拒绝时保留已读汇总和当前草稿", async () => {
+  const flow = { id: 1, flow_no: "ZC01", kind: "MANUAL" as const, rebate_id: null, note: "测试流水", direction: "OUT", amount: "20.00", created_at: "2026-11-28T09:30:00", operator_user_ids: [], operator: "何一" };
+  vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([flow], { count_out: 1, total_out: "20.00" }));
+  vi.spyOn(orderCashflowsApi, "updateDetail").mockRejectedValueOnce(new Error("暂时无法保存"))
+    .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { code: "ORDER_STATUS_CONFLICT", message: "资金明细已被修改" } } });
+  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
+  const row = within((await screen.findByText(flow.note)).closest("tr")!);
+  await userEvent.click(row.getByRole("button", { name: "编辑" }));
+  const amount = row.getByLabelText("编辑金额");
+  await userEvent.clear(amount);
+  await userEvent.type(amount, "25.00");
+  await userEvent.click(row.getByRole("button", { name: "保存" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("暂时无法保存");
+  expect(amount).toHaveValue("25.00");
+  const expense = screen.getByText("总支出").parentElement;
+  expect(expense).toHaveTextContent("20.00");
+  expect(expense).toHaveTextContent("1 笔");
+  expect(screen.queryByRole("button", { name: "重新加载" })).toBeNull();
+  await userEvent.click(row.getByRole("button", { name: "保存" }));
+  expect(await screen.findByText("资金明细已被修改")).toBeVisible();
+  expect(expense).toHaveTextContent("不可用");
+  expect(amount).toHaveValue("25.00");
+  await userEvent.click(row.getByRole("button", { name: "取消" }));
+  await waitFor(() => expect(expense).toHaveTextContent("20.00"));
+});
 
 it.each([
   ["缺失", null],
@@ -151,6 +181,12 @@ it("没有手填备注时不把流水类别当作备注展示", async () => {
   const row = (await within(table).findByText("123.45")).closest("tr")!;
   expect(within(row).queryByText("返点")).not.toBeInTheDocument();
   expect(within(row).getByText("-")).toBeInTheDocument();
+  const outgoing = screen.getByText("总支出").parentElement!;
+  const incoming = screen.getByText("总收入").parentElement!;
+  expect(outgoing).toHaveTextContent("0.00");
+  expect(outgoing).toHaveTextContent("0 笔");
+  expect(incoming).toHaveTextContent("123.45");
+  expect(incoming).toHaveTextContent("1 笔");
 });
 
 it("订单资金明细展示全部流水并禁止直接编辑业务流水", async () => {

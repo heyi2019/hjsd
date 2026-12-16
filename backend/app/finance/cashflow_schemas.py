@@ -45,17 +45,20 @@ class StudioSummaryOut(BaseModel):
     expense: Decimal = Decimal("0")
     net: Decimal = Decimal("0")
     count: int = Field(ge=0)
+    count_in: int = Field(ge=0)
+    count_out: int = Field(ge=0)
 
 
 class CashflowListOut(BaseModel):
     """资金流水分页响应：返回本页明细与命中总数，便于前端判断是否还有更多。
 
-    `total_in` / `total_out` 是按**同一套筛选条件**在服务端聚合的合计，不受 `limit`
-    影响——前端不再对当页求和，流水超过上限也不会静默少算。
+    分方向的金额和笔数均按同一套筛选条件聚合，不受分页影响。
     """
 
     items: list[CashflowOut]
     total: int = Field(ge=0)
+    count_in: int = Field(ge=0)
+    count_out: int = Field(ge=0)
     total_in: Decimal = Decimal("0")
     total_out: Decimal = Decimal("0")
 

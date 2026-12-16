@@ -137,6 +137,8 @@ def studio_summary(
                 "expense": Decimal("0"),
                 "net": Decimal("0"),
                 "count": 0,
+                "count_in": 0,
+                "count_out": 0,
             }
 
     conditions = [_studio_scope()]

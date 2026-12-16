@@ -270,9 +270,12 @@ test.describe("手机订单台账", () => {
           await expect(summary.locator('[data-field-key="account_status"] dt')).toHaveText("库存状态");
         }
         const finance = detail.getByRole("region", { name: "资金明细" });
-        const cards = finance.locator(".order-finance-summary__item");
+        const cards = finance.locator(".ui-amount-count-summary__separate > .ui-amount-count-summary__metric");
         await expect(cards).toHaveCount(4);
+        await expect(cards.nth(0)).toContainText("1 笔");
+        await expect(cards.nth(1)).toContainText("0 笔");
         await expect(cards.nth(2)).toContainText("4,650.00");
+        await expect(cards.nth(3)).toContainText("0.00");
         const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
           const { top, left, right } = node.getBoundingClientRect();
           return { top, left, right };
@@ -445,6 +448,8 @@ test.describe("手机订单台账", () => {
     await actions.tap();
     await menu.getByRole("menuitem", { name: "资金收支", exact: true }).tap();
     const cashflow = page.getByRole("dialog", { name: /资金收支/ });
+    const manualSummary = cashflow.locator(".ui-amount-count-summary__separate");
+    await expect(manualSummary.locator("strong")).toHaveText(["0 笔", "0 笔"]);
     const saveCashflow = cashflow.getByRole("button", { name: /^保\s*存$/ });
     await expect(saveCashflow).toBeInViewport({ ratio: 1 });
     await expect.poll(async () => {

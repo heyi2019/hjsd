@@ -217,7 +217,7 @@ def test_cashflow_page_uses_one_snapshot_during_correction(committed_finance_cli
 
 
 def test_totals_cover_all_rows_while_items_respect_limit(seeded_client, headers):
-    base_in, base_out, _ = _totals(seeded_client, headers)
+    base_in, base_out, base = _totals(seeded_client, headers)
 
     _create(seeded_client, headers, direction="IN", amount="100.00", note="合计-入1")
     _create(seeded_client, headers, direction="IN", amount="250.50", note="合计-入2")
@@ -228,13 +228,22 @@ def test_totals_cover_all_rows_while_items_respect_limit(seeded_client, headers)
     # limit=1 只回 1 条明细，合计仍覆盖全部命中行。
     assert len(body["items"]) == 1
     assert body["total"] >= 3
+    assert body["count_in"] - base["count_in"] == 2
+    assert body["count_out"] - base["count_out"] == 1
     assert total_in - base_in == Decimal("350.50")
     assert total_out - base_out == Decimal("30.00")
 
     filtered_in, filtered_out, filtered = _totals(seeded_client, headers, direction="IN")
     assert filtered["total"] >= 2
+    assert filtered["count_in"] == body["count_in"]
+    assert filtered["count_out"] == 0
     assert filtered_out == Decimal("0")
     assert filtered_in == total_in
+
+    _, _, empty_page = _totals(seeded_client, headers, offset=body["total"])
+    assert empty_page["items"] == []
+    assert empty_page["count_in"] == body["count_in"]
+    assert empty_page["count_out"] == body["count_out"]
 
 
 def test_keyword_matches_note_and_flow_no_and_totals_follow(seeded_client, headers):

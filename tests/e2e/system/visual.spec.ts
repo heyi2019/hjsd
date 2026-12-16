@@ -440,13 +440,17 @@ test.describe("UI visual baseline", () => {
         amount: "120.00", direction: "IN", occurred_on: "2026-12-04", ledger_type: "BUSINESS", category: "SELL",
       };
       await page.route(/\/api\/cashflows(?:\?|$)/, route => route.fulfill({ json: {
-        total: 1, total_in: "120.00", total_out: "0.00", items: [businessFlow],
+        total: 1, total_in: "120.00", total_out: "0.00", count_in: 1, count_out: 0, items: [businessFlow],
       } }));
-      await page.route(/\/api\/cashflows\/studio-summary(?:\?|$)/, route => route.fulfill({ json: {
-        income: "0.00", expense: "48.60", net: "-48.60", count: 1,
-        items: [{ id: 2, flow_no: "ZC00436", pool_id: 1, occurred_on: "2026-12-04", ledger_type: "STUDIO",
-          accounting_attribute: "OPERATING_EXPENSE", category: "房租", direction: "OUT", amount: "48.60", source_type: "MANUAL" }],
-      } }));
+      let studioUnavailable = false;
+      await page.route(/\/api\/cashflows\/studio-summary(?:\?|$)/, route => {
+        if (studioUnavailable) return route.fulfill({ status: 400, json: { code: "VALIDATION_ERROR", message: "工作室收支读取失败" } });
+        return route.fulfill({ json: {
+          income: "0.00", expense: "48.60", net: "-48.60", count: 1, count_in: 0, count_out: 1,
+          items: [{ id: 2, flow_no: "ZC00436", pool_id: 1, occurred_on: "2026-12-04", ledger_type: "STUDIO",
+            accounting_attribute: "OPERATING_EXPENSE", category: "房租", direction: "OUT", amount: "48.60", source_type: "MANUAL" }],
+        } });
+      });
       await page.route(/\/api\/deposits\/page(?:\?|$)/, route => route.fulfill({ json: {
         total: 1, limit: 10, offset: 0, totals: { held: "350.00", paid: "350.00", returned: "0.00", lost: "0.00" },
         items: [{ id: 1, pool_id: 1, ledger_type: "BUSINESS", counterparty_id: 6, counterparty_no: "CP0006",
@@ -466,16 +470,37 @@ test.describe("UI visual baseline", () => {
       for (const width of [390, 1440]) {
         const mobile = width === 390;
         await page.setViewportSize({ width, height: mobile ? 844 : 960 });
-        await page.goto("/#/funds");
+        if (mobile) await page.goto("/#/funds");
+        else await page.reload();
         await expect(page.locator("html")).toHaveAttribute("data-dark-surface", "black");
         for (const [title, file] of [
           ["资金明细", "cashflow"], ["工作室运营", "studio"], ["工资发放", "payroll"],
           ["押金", "deposits"], ["对账", "reconciliation"],
         ] as const) {
+          studioUnavailable = file === "studio";
           const tab = page.getByRole("tab", { name: title, exact: true });
           await tab.click();
           await expect(tab).toHaveAttribute("aria-selected", "true");
           const panel = page.getByRole("tabpanel", { name: title, exact: true });
+          if (file === "studio") {
+            const summary = panel.locator(mobile ? ".ui-stat-row" : ".ui-amount-count-summary");
+            await expect(summary.getByText("不可用", { exact: true }).first()).toBeVisible();
+            studioUnavailable = false;
+            await panel.getByRole("button", { name: "重新加载" }).click();
+            await expect(summary.getByText("不可用", { exact: true })).toHaveCount(0);
+            await expect(summary.getByText(mobile ? "¥48.60" : "48.60", { exact: true })).toBeVisible();
+          }
+          if (file === "cashflow" || file === "studio") {
+            if (mobile) {
+              await expect(panel.locator(".ui-stat-row .ui-stat")).toHaveCount(file === "cashflow" ? 2 : 3);
+              await expect(panel.locator(".ui-amount-count-summary")).toHaveCount(0);
+            } else {
+              const cards = panel.locator(".ui-amount-count-summary__cards");
+              await expect(cards.locator(".ui-amount-count-summary__count")).toHaveText(file === "cashflow" ? ["1 笔", "0 笔"] : ["0 笔", "1 笔"]);
+              await expect(cards.locator(".ui-amount-count-summary__card").first()).toHaveCSS("border-top-color", /color\(srgb/);
+              await expect(panel.locator(".ui-amount-count-summary + .ant-card")).toHaveCSS("margin-block-start", "16px");
+            }
+          }
           if (!mobile) {
             await expect(tab).toHaveCSS("color", "rgb(89, 229, 255)");
             const header = panel.locator(file === "payroll" ? ".payroll-panel" : ".ant-card.glass > .ant-card-head").first();

@@ -29,10 +29,14 @@ def cashflow_page(
         session=session, **filters,
     ).where(*conditions).cte("matched_flows")
 
+    incoming = matched.c.direction == Direction.IN.value
+    outgoing = matched.c.direction == Direction.OUT.value
     totals = select(
         func.count().label("flow_count"),
-        func.sum(matched.c.amount).filter(matched.c.direction == Direction.IN.value).label("income"),
-        func.sum(matched.c.amount).filter(matched.c.direction == Direction.OUT.value).label("expense"),
+        func.count().filter(incoming).label("count_in"),
+        func.count().filter(outgoing).label("count_out"),
+        func.sum(matched.c.amount).filter(incoming).label("income"),
+        func.sum(matched.c.amount).filter(outgoing).label("expense"),
     ).select_from(matched).subquery("totals")
     order = desc if sort_desc else asc
     page = (
@@ -48,7 +52,7 @@ def cashflow_page(
     # 汇总始终有一行，即使当前页为空也能返回正确的笔数和金额。
     stmt = (
         select(Cashflow, page.c.order_no, is_reversed.label("is_reversed"),
-               totals.c.flow_count, totals.c.income, totals.c.expense)
+               totals.c.flow_count, totals.c.count_in, totals.c.count_out, totals.c.income, totals.c.expense)
         .select_from(totals.outerjoin(page, true()).outerjoin(Cashflow, Cashflow.id == page.c.id))
         .order_by(order(Cashflow.occurred_on), order(Cashflow.id))
         .execution_options(populate_existing=True)
@@ -61,4 +65,8 @@ def cashflow_page(
     summary = rows[0]
     income = to_money_or_zero(summary.income)
     expense = to_money_or_zero(summary.expense)
-    return {"items": items, "count": summary.flow_count, "income": income, "expense": expense, "net": income - expense}
+    return {
+        "items": items, "count": summary.flow_count,
+        "count_in": summary.count_in, "count_out": summary.count_out,
+        "income": income, "expense": expense, "net": income - expense,
+    }

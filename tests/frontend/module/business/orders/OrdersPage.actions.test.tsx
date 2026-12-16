@@ -966,6 +966,9 @@ it("资金收支明细查询入口登记的收支并可行内编辑", async () =
   const table = await screen.findByRole("table", { name: "资金明细表" });
   await within(table).findByText("修图费");
   expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(1, "manual");
+  expect(screen.getByText("总支出").parentElement).toHaveTextContent("25.00");
+  expect(screen.getByText("总支出").parentElement).toHaveTextContent("1 笔");
+  expect(screen.getByText("总收入").parentElement).toHaveTextContent("0 笔");
   expect(within(table).getByRole("columnheader", { name: "创建时间" })).toBeInTheDocument();
   expect(within(table).queryByText("发生日期")).not.toBeInTheDocument();
   const manual = within(table).getByText("修图费").closest("tr")!;

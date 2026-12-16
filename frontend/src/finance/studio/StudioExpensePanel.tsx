@@ -1,4 +1,4 @@
-import { h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/H5FinanceReport";
+import { h5FinancePagination } from "@h5/finance/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/H5Cashflow";
 import { PlusOutlined } from "@ant-design/icons";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
@@ -6,6 +6,7 @@ import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
+import { CashflowListSummary } from "../shared/CashflowListSummary";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/ToolbarSelect";
 /** 工作室收支：在指定资金账户上快速登记日常开销与零星收入（房租 / 日用 / 水电 …）。
@@ -28,7 +29,6 @@ import { DataTable,
   InlineError,
   MoneyText,
   PermissionButton,
-  StatRow,
 } from "../../shared/ui";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { PeriodState } from "../../shared/state/businessPeriod";
@@ -57,9 +57,9 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   // 三个金额与笔数都取服务端（Decimal 聚合 / 全量 COUNT），前端只负责显示。
   const income = summary?.income ?? "0.00";
   const expense = summary?.expense ?? "0.00";
-  const netTotal = summary?.net ?? "0.00";
   const flowCount = summary?.count ?? 0;
-  const summaryUnavailable = loading || Boolean(error) || !summary;
+  const summaryFailed = Boolean(error || periodState.error);
+  const summaryStatus = retrying || loading ? "loading" : summaryFailed ? "unavailable" : summary ? "ready" : "loading";
   const categories = studioCategories(expenseHistory ?? expenseItems, incomeHistory ?? incomeItems);
 
   const { can } = useSession();
@@ -167,19 +167,12 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
             />
           </>
         }
-        stats={
-          <StatRow className={mobile ? h5FinanceTotalsClass(income, expense) : undefined}
-            illustrations={[["wallet", "blue"], ["coins", "orange"], ["chart", "purple"], ["list", "teal"]]}
-            items={[
-              { label: "收入", amount: summaryUnavailable ? null : income, yuan: mobile, tone: mobile ? "income" : "plain" },
-              { label: "支出", amount: summaryUnavailable ? null : expense, yuan: mobile, tone: mobile ? "expense" : "plain" },
-              { label: "净额", amount: summaryUnavailable ? null : netTotal, yuan: mobile, tone: mobile ? "auto" : "plain" },
-              ...(mobile ? [] : [{ label: "笔数", kind: "count" as const, amount: summaryUnavailable ? null : flowCount }]),
-            ]}
-          />
-        }
+        stats={<CashflowListSummary mobile={mobile} status={summaryStatus} items={[
+          { label: "收入", direction: "income", amount: income, count: summary?.count_in },
+          { label: "支出", direction: "expense", amount: expense, count: summary?.count_out },
+        ]} total={{ label: "笔数", count: flowCount }} netAmount={summary?.net ?? "0.00"} />}
       >
-        {mobile ? <H5CashflowList title="收支明细" count={summaryUnavailable ? null : flowCount}
+        {mobile ? <H5CashflowList title="收支明细" count={summaryStatus === "ready" ? flowCount : null}
           descending={sortDesc} onChange={setSortDesc}>
           {table}
         </H5CashflowList> : table}

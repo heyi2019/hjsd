@@ -96,6 +96,7 @@ SOURCE_FILES = {
     "frontend/H5/finance/H5TransferPreview.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/H5/finance/H5TransferPreview.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/src/finance/studio/StudioExpensePanel.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/src/finance/shared/CashflowListSummary.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/src/finance/payroll/PayrollPanel.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/H5/finance/H5Payroll.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/H5/finance/H5Payroll.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),

@@ -95,6 +95,8 @@ def studio_summary(
         expense=result["expense"],
         net=result["net"],
         count=result["count"],
+        count_in=result["count_in"],
+        count_out=result["count_out"],
     )
 
 
@@ -117,7 +119,7 @@ def list_cashflows(
     user: CurrentUser = read_access,
 ) -> CashflowListOut:
     empty = CashflowListOut(
-        items=[], total=0, total_in=Decimal("0"), total_out=Decimal("0")
+        items=[], total=0, total_in=Decimal("0"), total_out=Decimal("0"), count_in=0, count_out=0,
     )
     if visible_pool_ids(user, pool_id=pool_id) == []:
         return empty
@@ -127,6 +129,7 @@ def list_cashflows(
     return CashflowListOut(
         items=_cashflow_outputs(db, page["items"], user=user), total=page["count"],
         total_in=page["income"], total_out=page["expense"],
+        count_in=page["count_in"], count_out=page["count_out"],
     )
 
 

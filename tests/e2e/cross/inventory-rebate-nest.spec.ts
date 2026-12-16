@@ -80,7 +80,7 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   const save = page.waitForResponse((response) => response.url().includes(`/orders/${order.id}/cashflow-details/`) && response.request().method() === "PATCH");
   await rebateRow.getByRole("button", { name: "保存", exact: true }).click();
   expect((await save).status()).toBe(200);
-  const summary = page.locator(".order-finance-summary:visible");
+  const summary = page.getByRole("region", { name: "资金明细", exact: true }).locator(".ui-amount-count-summary:visible");
   await expect(summary).toContainText("132.00");
   const updatedRebates = await (await request.get(`${API_BASE}/rebates?source_order_id=${order.id}`, { headers: ADMIN })).json();
   expect(updatedRebates[0].amount).toBe("132.00");
@@ -88,7 +88,8 @@ test("返点行内编辑保留登记草稿及关联收入", async ({ page, reque
   await page.goto("/#/business/inventory");
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
   await page.getByRole("button", { name: new RegExp(order.order_no) }).click();
-  const flowCard = page.getByRole("table", { name: "资金明细表" }).getByRole("row");
+  const flowCard = page.getByRole("table", { name: "资金明细表" }).getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: "收入", exact: true }) });
   await expect(flowCard).toHaveCount(1);
   await expect(flowCard).toContainText("132.00");
   await flowCard.getByRole("button", { name: "编辑" }).click();

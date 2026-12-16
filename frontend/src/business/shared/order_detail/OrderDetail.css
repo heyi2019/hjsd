@@ -209,12 +209,6 @@
   gap: var(--space-3);
   overflow-x: hidden;
 }
-.order-finance-summary { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
-.order-finance-summary__item { display: grid; min-width: 0; gap: var(--space-half); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-secondary); font: var(--font-caption-2); }
-.order-finance-summary__item--expense { border-inline-start: var(--border-w-3) solid var(--color-error); }
-.order-finance-summary__item--income { border-inline-start: var(--border-w-3) solid var(--color-success); }
-.order-finance-summary__item strong, .order-finance-summary__item--amount .ui-money { color: var(--color-text-primary); font-size: var(--fs-body); font-weight: 700; font-variant-numeric: tabular-nums; }
-@media (max-width: 640px) { .order-finance-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .order-detail {
     width: calc(100% - var(--space-3) * 2);
@@ -418,29 +412,5 @@
   .cashflow-details-table .ant-table-row > td:first-child,
   &:not(.order-detail--editing) .inventory-execution-table .ant-table-row > td:last-child {
     min-width: var(--col-w-200);
-  }
-  .cashflow-details {
-    container-type: inline-size;
-  }
-  .order-finance-summary {
-    /* 笔数卡可让出空间，金额卡优先保留完整数字。 */
-    grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(2, minmax(max-content, 1fr));
-  }
-  .order-finance-summary__item {
-    font: var(--font-caption);
-  }
-  .order-finance-summary__item :is(strong, .ui-money) {
-    font: 600 var(--fs-title-2)/1.2 var(--font-sans);
-    font-variant-numeric: tabular-nums;
-  }
-  @container (max-width: 821px) {
-    .order-finance-summary {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .order-finance-summary__item :is(strong, .ui-money) {
-      font-size: clamp(var(--fs-subheadline), 3.25cqi, var(--fs-title-2));
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
   }
 }

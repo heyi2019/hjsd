@@ -34,10 +34,6 @@
 
 /* 展开行按自身宽度排版，避免长备注或金额撑宽工资主表。 */
 .payroll-detail--desktop {
-  position: sticky;
-  left: 0;
-  width: calc(100cqi - 2 * var(--space-4));
-  max-width: 100%;
   container-type: inline-size;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

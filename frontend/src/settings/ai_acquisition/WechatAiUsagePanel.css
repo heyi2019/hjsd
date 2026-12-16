@@ -3,11 +3,7 @@
   overflow-wrap: anywhere;
 }
 
-.ui-datatable--desktop-details .wechat-ai-usage-details {
-  position: sticky;
-  left: 0;
-  width: calc(100cqi - 2 * var(--space-4));
-  max-width: 100%;
+.ui-table-expanded-content .wechat-ai-usage-details {
   background: var(--color-antd-bg-container);
   border: 1px solid var(--detail-line);
   border-radius: var(--radius-md);

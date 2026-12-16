@@ -143,7 +143,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       {toolbar}
       {filterSummary}
       <DataTable
-        className="ui-datatable--expandable inventory-table"
+        className="inventory-table"
         columns={displayColumns}
         rows={rows}
         loadFailed={Boolean(list.listError)}

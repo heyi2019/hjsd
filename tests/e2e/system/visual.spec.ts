@@ -117,6 +117,33 @@ async function dragMouseSteps(
  * 纯截图基线与样式测量已按 E2E 功能化口径移除。
  */
 test.describe("UI visual baseline", () => {
+  test.describe("PC 表格明细", () => {
+    test.use({ serviceWorkers: "block" });
+
+    test("PC 分润对账默认收起，展开后完整展示右对齐的金额", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const order = { order_id: 875, order_no: "HS0875", profit_base: "-9876543.21" };
+      const detail = { ...order, user_id: 1, user_name: "分润测试人员", rate: "100.00" };
+      await page.route("**/api/reports/commission?*", route => route.fulfill({ json: {
+        total: { order_count: 1, profit_base: order.profit_base }, people_summary: [], pending_order_count: 0,
+        order_groups: [{ ...order, orders: [detail] }],
+      } }));
+      await page.goto("/#/operations");
+      await page.getByRole("tab", { name: "人员业绩", exact: true }).click();
+      await page.getByRole("tab", { name: "分润对账", exact: true }).click();
+      const commission = page.getByRole("tabpanel", { name: "分润对账", exact: true });
+      const desktopRow = commission.locator(".commission-records .ant-table-row").filter({ hasText: order.order_no });
+      const toggle = desktopRow.locator(".ant-table-row-expand-icon");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      const table = commission.locator(".ui-table-expanded-content").getByRole("table", { name: "分润明细" });
+      const amount = table.getByRole("cell", { name: "-9,876,543.21" });
+      await expect(amount).toBeVisible();
+      await expect(amount).toHaveCSS("text-align", "right");
+    });
+  });
+
   test.describe("登录页后台背景", () => {
     test.use({ serviceWorkers: "block" });
 

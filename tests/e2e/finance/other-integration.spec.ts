@@ -367,15 +367,22 @@ test("资金明细展示接口登记的真实流水", async ({ page, request }) 
   } });
   expect(created.status()).toBe(201);
   const flow = await created.json();
+  await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
   await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await navItem(page, "资金中心").click();
   await page.getByRole("tab", { name: "资金明细" }).click();
   await page.getByRole("button", { name: "全部" }).click();
   await page.getByRole("searchbox", { name: "流水搜索" }).fill(note);
   await page.getByRole("searchbox", { name: "流水搜索" }).press("Enter");
-  const row = page.getByRole("row").filter({ hasText: flow.flow_no });
+  const row = page.locator(".ant-table-row").filter({ hasText: flow.flow_no });
   await expect(row).toBeVisible({ timeout: 5000 });
   await expect(row).toContainText(note);
+  const expand = row.locator(".ant-table-row-expand-icon");
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expand.click();
+  await expect(expand).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".ui-table-expanded-content").getByRole("button", { name: "复制流水号" })).toBeVisible();
 });
 
 

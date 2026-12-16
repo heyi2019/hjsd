@@ -160,12 +160,34 @@ export function DataTable<T>(props: {
   });
   const rightExpand = Boolean(recordLayout && props.expandable && props.h5ExpandRight);
   const tableScroll = displayedRows.length > 0 && !recordLayout ? (props.scroll ?? { x: "max-content" }) : undefined;
+  const renderDesktopDetails = mobile ? undefined : props.expandable?.expandedRowRender;
+  let expandable = props.expandable;
+  if (renderDesktopDetails) {
+    // 默认展开入口固定在左侧，显式放置的列由调用方管理。
+    const pinExpandColumn = expandable?.showExpandColumn !== false && !props.rowSelection && !columns.includes(Table.EXPAND_COLUMN);
+    expandable = {
+      columnWidth: 40,
+      ...(pinExpandColumn && { fixed: "left" }),
+      ...expandable,
+      expandedRowRender: (...args) => (
+        <div className="ui-table-expanded-content">{renderDesktopDetails(...args)}</div>
+      ),
+    };
+  } else if (recordLayout && expandable) {
+    expandable = {
+      columnWidth: 36,
+      ...expandable,
+      ...(rightExpand ? { expandIcon: ({ expanded, record, onExpand, expandable }) => expandable ? <H5DisclosureButton
+        className="h5-row-expand" expanded={expanded}
+        onClick={(event) => { event.stopPropagation(); onExpand(record, event); }} /> : null } : {}),
+    };
+  }
 
   return (
     <div className={[
       "ui-table-wrap ui-datatable",
       recordLayout && "ui-datatable--records",
-      !mobile && props.expandable && "ui-datatable--desktop-details",
+      renderDesktopDetails && "ui-datatable--desktop-details",
       props.className,
     ].filter(Boolean).join(" ")}>
       <div ref={tableContent} aria-hidden={refreshing || undefined} aria-busy={loading || undefined}>
@@ -177,13 +199,7 @@ export function DataTable<T>(props: {
           tableLayout={recordLayout ? "fixed" : undefined}
           dataSource={displayedRows}
           rowKey={props.rowKey ?? defaultRowKey}
-          expandable={recordLayout && props.expandable ? {
-            columnWidth: 36,
-            ...props.expandable,
-            ...(rightExpand ? { expandIcon: ({ expanded, record, onExpand, expandable }) => expandable ? <H5DisclosureButton
-              className="h5-row-expand" expanded={expanded}
-              onClick={(event) => { event.stopPropagation(); onExpand(record, event); }} /> : null } : {}),
-          } : props.expandable}
+          expandable={expandable}
           rowSelection={recordLayout && props.rowSelection ? { columnWidth: 36, ...props.rowSelection } : props.rowSelection}
           onRow={props.onRow}
           // 有数据时横向滚动为默认标准；空数据不启用滚动容器，避免 antd 空态被固定高度或

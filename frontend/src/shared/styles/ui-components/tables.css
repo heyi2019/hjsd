@@ -19,68 +19,105 @@
 .ui-datatable .ant-pagination {
   margin-block: var(--space-4) var(--space-1) !important;
 }
-.ui-datatable--expandable .ant-table-tbody > tr.ant-table-expanded-row > td {
-  padding: var(--space-3) var(--space-4) !important;
-  background: transparent !important;
-  border-bottom: 0;
-}
-
-/* 宽表横移时，明细的可用宽度由主表视口决定；子表仍保留自己的列宽与滚动。 */
+/* PC 主表和展开行共用状态色，子表保留自身的列宽和滚动。 */
 .ui-datatable--desktop-details {
   container-type: inline-size;
   min-width: 0;
-  --detail-line: color-mix(in srgb, var(--color-primary) 17%, var(--color-border));
-  --detail-fill: color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container));
-  & .ant-table .ant-table-row-expand-icon {
-    border: 1px solid var(--detail-line);
+  --detail-line: var(--desk-line, var(--color-border));
+  --table-detail-fill: var(--desk-fill, color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container)));
+
+  & .ant-table-thead > tr > .ant-table-row-expand-icon-cell,
+  & .ant-table-row > .ant-table-row-expand-icon-cell {
+    padding-inline: var(--space-2) !important;
+    text-align: center;
+  }
+  & .ant-table .ant-table-row-expand-icon:not(.ant-table-row-expand-icon-spaced) {
+    border-color: transparent;
     color: var(--color-primary-text);
-    background: var(--detail-fill);
+    background: transparent;
     border-radius: var(--radius-xs);
   }
-  & .ant-table .ant-table-row-expand-icon::before { inset-inline: 5px; }
-  & .ant-table .ant-table-row-expand-icon::after { inset-block: 5px; }
-  & .ant-table .ant-table-row-expand-icon:hover { border-color: var(--color-primary); }
+  & .ant-table .ant-table-row-expand-icon::before {
+    inset: 0;
+    width: var(--space-2);
+    height: var(--space-2);
+    margin: auto;
+    box-sizing: border-box;
+    background: none;
+    border: solid currentColor;
+    border-width: 0 var(--border-w-2) var(--border-w-2) 0;
+    transform: translateX(-1px) rotate(-45deg);
+    transition: transform var(--dur-fast);
+  }
+  & .ant-table .ant-table-row-expand-icon::after { content: none; }
+  & .ant-table .ant-table-row-expand-icon:hover:not(.ant-table-row-expand-icon-spaced),
   & .ant-table .ant-table-row-expand-icon[aria-expanded="true"] {
-    color: var(--color-antd-bg-container);
-    border-color: var(--color-primary);
-    background: var(--color-primary);
+    color: var(--color-primary-text);
+    border-color: var(--detail-line);
+    background: var(--table-detail-fill);
   }
+  & .ant-table .ant-table-row-expand-icon[aria-expanded="true"]::before { transform: translateY(-1px) rotate(45deg); }
   & .ant-table .ant-table-row-expand-icon:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
+    outline: var(--border-w-2) solid var(--color-primary);
+    outline-offset: var(--border-w-2);
   }
-  & .ant-table-row:not(.ant-table-row-selected):has(> td .ant-table-row-expand-icon-expanded) > td {
-    background: var(--detail-fill) !important;
+  & .ant-table-row:not(.ant-table-row-selected):has(> td .ant-table-row-expand-icon[aria-expanded="true"]) > td {
+    background: var(--table-detail-fill) !important;
     border-bottom-color: var(--detail-line);
   }
-  & .ant-table-tbody > tr.ant-table-expanded-row > td {
-    padding: var(--space-3) var(--space-4) !important;
-    background: var(--detail-fill) !important;
-    border-bottom: 1px solid var(--detail-line);
+  & .ant-table-expanded-row > td:has(> .ui-table-expanded-content, > .ant-table-expanded-row-fixed > .ui-table-expanded-content) {
+    padding: 0 !important;
+    background: var(--table-detail-fill) !important;
+    border-bottom: var(--border-w) solid var(--detail-line);
     color: var(--color-text-primary);
     white-space: normal;
     text-align: start;
   }
-  & .ant-table-expanded-row .ui-datatable {
+  & .ant-table-expanded-row-fixed:has(> .ui-table-expanded-content) {
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.ui-table-expanded-content {
+  display: flow-root;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+
+  /* 有固定列时复用表格自己的定位，无固定列时把明细固定在当前可视区。 */
+  td > & {
+    position: sticky;
+    inset-inline-start: 0;
+    inline-size: min(100%, 100cqi);
+  }
+  & > .ant-descriptions:not(.ant-descriptions-bordered) {
+    padding: var(--space-2) var(--space-3);
+    border: var(--border-w) solid var(--detail-line);
+    border-radius: var(--radius-md);
+    background: var(--color-antd-bg-container);
+  }
+  & .ui-datatable {
     min-width: 0;
     border-radius: var(--radius-md);
     background: var(--color-antd-bg-container);
-    font-variant-numeric: tabular-nums;
   }
-  & .ant-table-expanded-row .ui-datatable .ant-table {
+  & .ui-datatable .ant-table {
     /* antd 默认按展开按钮列再缩进一次，自带外框的子表会被挤出容器。 */
     margin: 0 !important;
   }
-  & .ant-table-expanded-row .ui-datatable .ant-table-thead > tr > th {
+  & .ui-datatable .ant-table-thead > tr > th {
     font: var(--font-table-header);
     color: var(--color-text-secondary);
-    background: var(--detail-fill) !important;
+    background: var(--table-detail-fill) !important;
   }
+  & .ui-datatable :is(.ui-money, td.ui-table-date) { white-space: nowrap; }
 }
-@media (max-width: 640px) {
-  .ui-datatable--expandable .ant-table-tbody > tr.ant-table-expanded-row > td {
-    padding: var(--space-2) var(--space-3) !important;
-  }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-datatable--desktop-details .ant-table .ant-table-row-expand-icon::before { transition: none; }
 }
 /* 业务中心：把默认 Tab / 表格组合收成一个轻量工作面板。 */
 .page-content .page-enter > .ui-stack > .ant-tabs > .ant-tabs-nav {

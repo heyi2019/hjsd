@@ -21,7 +21,7 @@ import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
 const OPERATION_COLUMNS: ColumnsType<OrderOperationRow> = [
   { title: "动作", dataIndex: "action", key: "action", width: 88, className: "order-operation-action" },
   { title: "内容", dataIndex: "content", key: "content", onCell: () => ({ className: "order-operation-content" }), render: (value: OrderOperationRow["content"]) => value || "-" },
-  { title: "时间", dataIndex: "occurredAt", key: "occurredAt", width: 142, className: "order-operation-time", render: (value: string) => value === "-" ? value : formatDateTimeMinute(value) },
+  { title: "时间", dataIndex: "occurredAt", key: "occurredAt", width: 142, className: "order-operation-time ui-table-date", render: (value: string) => value === "-" ? value : formatDateTimeMinute(value) },
   { title: "操作人", dataIndex: "operator", key: "operator", width: 82, className: "order-operation-operator" },
 ];
 

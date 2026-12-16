@@ -5,17 +5,6 @@
   gap: var(--space-4);
 }
 
-.installment-contract-table {
-  container-type: inline-size;
-}
-
-.installment-contract-table .ant-table-expanded-row .installment-detail-stack {
-  position: sticky;
-  left: 0;
-  width: calc(100cqi - var(--space-4) * 2);
-  max-width: 100%;
-}
-
 .desktop-ledger .installment-detail-stack {
   & > div:has(> .ant-typography > strong) {
     display: grid;

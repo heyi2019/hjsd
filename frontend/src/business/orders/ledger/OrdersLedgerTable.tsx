@@ -46,9 +46,8 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
           list.setInventoryStatusFilter("all"); list.setInventoryOperatorIds([]); list.setSaleOperatorIds([]); list.setMineOrders(false); setPage(1);
         }} /> : "暂无业务订单"}
       pagination={list.loadError ? false : undefined}
-      className="ui-datatable--expandable inventory-table orders-ledger"
+      className="inventory-table orders-ledger"
       expandable={{
-        columnWidth: 40,
         expandedRowKeys: expandedOrderIds,
         expandRowByClick: true,
         onExpand: handleLedgerExpand,

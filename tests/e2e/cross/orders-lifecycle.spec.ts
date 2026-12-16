@@ -82,9 +82,56 @@ test("手机按库存编号查订单并进入详情，桌面仍可展开同一�
   await page.getByRole("button", { name: "返回订单列表" }).click();
   await expect(search).toHaveValue(stockNo);
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "black"));
+  await page.reload();
+  await search.fill(stockNo);
+  await page.getByRole("button", { name: "执行订单搜索" }).click();
   const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
+  const expand = row.locator(".ant-table-row-expand-icon");
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
   await row.getByRole("cell", { name: order.order_no, exact: true }).click();
-  await expect(page.locator(".orders-ledger .order-detail")).toBeVisible();
+  const detail = page.locator(".orders-ledger .order-detail");
+  await expect(detail).toBeVisible();
+  await expect(expand).toHaveAttribute("aria-expanded", "true");
+  await expect(detail).toHaveCSS("background-image", /^radial-gradient/);
+
+  await page.setViewportSize({ width: 720, height: 900 });
+  const scroller = page.locator(".orders-ledger").locator(".ant-table-content").first();
+  await expect.poll(() => scroller.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
+  const detailPosition = () => detail.evaluate(node => {
+    const scroll = node.closest(".ant-table-content")!;
+    const viewport = scroll.getBoundingClientRect();
+    const panel = node.getBoundingClientRect();
+    const arrow = scroll.querySelector('.ant-table-row-expand-icon[aria-expanded="true"]')!.getBoundingClientRect();
+    return {
+      detailVisible: panel.left >= viewport.left - 1 && panel.right <= viewport.right + 1,
+      arrowVisible: arrow.left >= viewport.left - 1 && arrow.right <= viewport.right + 1,
+    };
+  });
+  await expect.poll(detailPosition).toEqual({ detailVisible: true, arrowVisible: true });
+  await scroller.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+  await expect.poll(() => scroller.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+  await expect.poll(detailPosition).toEqual({ detailVisible: true, arrowVisible: true });
+
+  await expand.press("Enter");
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expect(detail).toBeHidden();
+  await expect(expand).toBeFocused();
+  await expand.press("Space");
+  await expect(expand).toHaveAttribute("aria-expanded", "true");
+  await expect(detail).toBeVisible();
+
+  await page.setViewportSize({ width: 641, height: 900 });
+  await page.goto("/#/business/inventory");
+  const inventorySearch = page.getByRole("searchbox", { name: "搜索库存账号" });
+  await inventorySearch.fill(stockNo);
+  await inventorySearch.press("Enter");
+  const stockRow = page.locator(".inventory-table .ant-table-row").filter({ hasText: stockNo });
+  await stockRow.locator(".ant-table-row-expand-icon").click();
+  await expect(page.locator(".inventory-table .ui-table-expanded-content .order-detail")).toBeVisible();
+  await page.setViewportSize({ width: 640, height: 900 });
+  await expect(page.getByRole("navigation", { name: "主导航" })).toBeVisible();
+  await expect(page.locator(".ui-table-expanded-content")).toHaveCount(0);
 });
 
 test("订单台账下架弹窗使用后端当前上架记录", async ({ page, request }) => {

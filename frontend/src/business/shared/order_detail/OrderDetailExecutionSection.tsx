@@ -78,6 +78,7 @@ export function OrderDetailExecutionSection({
       title: "动作时间",
       dataIndex: "occurredAt",
       key: "occurredAt",
+      className: editing ? undefined : "ui-table-date",
       render: (value: string, item) => {
         const event = item.event;
         if (!editing) return value;

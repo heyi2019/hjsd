@@ -166,7 +166,7 @@ function ContractTable({
                     </div>
                   ),
                 },
-                { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at", render: formatDateTimeMinute },
+                { title: "动作时间", dataIndex: "occurred_at", key: "occurred_at", className: "ui-table-date", render: formatDateTimeMinute },
               ]}
             />
           </div>

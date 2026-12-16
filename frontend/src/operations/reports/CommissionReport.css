@@ -67,11 +67,7 @@
   .desktop-center .commission-layout > .ant-card-body:has(.visual-panel) > .ui-datatable { grid-area: 2 / 1; }
 }
 
-/* 子表跟随当前台账可视宽度，右侧人员汇总与主表横向滚动均不改变列配置。 */
-.commission-records.ui-datatable--desktop-details .commission-detail-container {
-  position: sticky;
-  left: 0;
-  width: min(1000px, calc(100cqi - 2 * var(--space-4)));
+.commission-records .ui-table-expanded-content .commission-detail-container {
   max-width: 100%;
   margin: 0;
   padding: 0;

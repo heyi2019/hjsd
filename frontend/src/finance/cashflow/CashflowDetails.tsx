@@ -149,7 +149,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, refreshKe
     { title: "收支", dataIndex: "direction", width: 54, className: "order-cashflow-direction", render: (value: string) => value === "IN" ? "收入" : "支出" },
     { title: "金额", dataIndex: "amount", width: 105, className: "order-cashflow-amount", align: "right", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("金额")}><MoneyInput aria-label="编辑金额" /></Form.Item> : <MoneyText value={value} /> },
-    { title: "创建时间", dataIndex: "created_at", width: 165, className: "order-cashflow-time", render: (value: string, row) => target?.id === row.id
+    { title: "创建时间", dataIndex: "created_at", width: 165, className: "order-cashflow-time ui-table-date", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="created_at" rules={[{ required: true, message: "请选择创建时间" }]} getValueProps={dateValueProps} getValueFromEvent={(date) => date?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}><DateField aria-label="编辑创建时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" /></Form.Item>
       : dayjs(value).format("YYYY-MM-DD HH:mm") },
     { title: "操作人", dataIndex: "operator", width: 125, className: "order-cashflow-operator", render: (value: string, row) => target?.id === row.id

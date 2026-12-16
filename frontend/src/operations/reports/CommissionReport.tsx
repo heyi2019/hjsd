@@ -1,7 +1,7 @@
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { MetricBars } from "../../shared/ui/MetricCharts";
-import { useListDefaults } from "@/shared/lib/listColumns";
+import { MetricBars } from "@/shared/ui/MetricCharts";
+import { useListDefaults, useListViewColumns } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validCommission } from "./reportValidation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
@@ -16,13 +16,16 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { CommissionOrderGroup, CommissionReport, CommissionRow } from "../../shared/api/types/reporting";
 import { normalizeError } from "../../shared/api/client";
-import { useListViewColumns } from "../../shared/lib/listColumns";
-import { DataTable, ErrorBanner, HelpHint, MoneyText, StatRow } from "../../shared/ui";
+import { DataTable, ErrorBanner, HelpHint, MoneyText, StatRow, StatusTag } from "../../shared/ui";
 import { ReportEmpty, type ReportRange, useReport } from "./shared";
 import { ReportExportButton } from "./ReportExportButton";
-import { CommissionDetailsTable } from "./CommissionDetailsTable";
+import { commissionDetailFields, CommissionDetailsTable } from "./CommissionDetailsTable";
 import { useSession } from "../../shared/state/session";
 import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
+
+function pendingLabel(row: CommissionOrderGroup) {
+  return row.allocation_unconfigured ? "未配置" : row.needs_adjustment ? "待调整" : null;
+}
 
 export function Commission({ range, mine: requestedMine = false, onMineChange }: { range: ReportRange; mine?: boolean; onMineChange?: (mine: boolean) => void }) {
   const mobile = useH5Viewport();
@@ -68,18 +71,49 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     .filter((item) => item.user_id != null || personName(item) !== "公司")
     .map(personName))).join("、");
   const dateText = (value?: string | null) => value || "—";
-  const { arrange: arrangeCommission } = useListViewColumns("RPT_COMMISSION");
+  const { arrange: arrangeCommission, isVisible } = useListViewColumns("RPT_COMMISSION");
   const summaryHelp = <HelpHint label="人员分润汇总">仅统计已确认的人员分润，公司分润不包含在内。</HelpHint>;
   const showSummaryChart = !mobile && Boolean(data?.people_summary?.length);
   const columns: ColumnsType<CommissionOrderGroup> = [
-    { title: "订单号", key: "order_no", dataIndex: "order_no", width: 160, render: (value: string, row) => <Button type="link" onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{row.allocation_unconfigured ? `${value}（未配置）` : row.needs_adjustment ? `${value}（待调整）` : value}</Button> },
-    { title: "入库日期", key: "inventory_date", dataIndex: "inventory_date", width: 120, render: (v: string | null) => dateText(v) },
-    { title: "出库日期", key: "outbound_date", dataIndex: "outbound_date", width: 120, render: (v: string | null) => dateText(v) },
+    { title: "订单号", key: "order_no", dataIndex: "order_no", width: 160, render: (value: string, row) => {
+      const status = pendingLabel(row);
+      const label = status ? `${value}（${status}）` : value;
+      // 手机合计列已经提示状态。该列隐藏时，保留订单号旁的提示。
+      const text = mobile && isVisible("profit_base") ? value : label;
+      return <Button type="link" aria-label={label} onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</Button>;
+    } },
+    { title: mobile ? "入库" : "入库日期", key: "inventory_date", dataIndex: "inventory_date", width: 120, render: (v: string | null) => dateText(v) },
+    { title: mobile ? "出库" : "出库日期", key: "outbound_date", dataIndex: "outbound_date", width: 120, render: (v: string | null) => dateText(v) },
     { title: "分润人员", key: "user_name", width: 180, render: (_value, row) => peopleText(row) || "—" },
-    { title: "分润合计", key: "profit_base", dataIndex: "profit_base", align: "right", render: (v: string | null, row) => row.allocation_unconfigured ? "未配置" : row.needs_adjustment ? "待调整" : <MoneyText value={v} /> },
+    { title: "分润合计", key: "profit_base", dataIndex: "profit_base", align: "right", render: (v: string | null, row) => {
+      const status = pendingLabel(row);
+      if (!status) return <MoneyText value={v} />;
+      return mobile ? <StatusTag status={row.allocation_unconfigured ? "UNCONFIGURED" : "NEEDS_ADJUSTMENT"}
+        label={status} color={row.allocation_unconfigured ? "default" : "warning"} /> : status;
+    } },
   ];
+  const renderDetails = (row: CommissionOrderGroup) => <CommissionDetailsTable
+    row={row} personName={personName} className={mobile ? "h5-detail-panel" : undefined} />;
+  const records = <DataTable<CommissionOrderGroup> loadFailed={Boolean(error)}
+     h5Summary={["order_no", "profit_base", "user_name", "inventory_date", "outbound_date"]}
+     h5Details={mobile && commissionDetailFields.some(isVisible) ? renderDetails : undefined}
+     className="ui-datatable--expandable commission-records"
+     columns={arrangeCommission(columns)}
+     rows={data?.order_groups ?? []}
+     loading={loading || correctingPage}
+     controlledPaging
+     page={page}
+     pageSize={pageSize}
+     total={count}
+     rowKey="order_id"
+     expandable={mobile ? undefined : { expandRowByClick: true, expandedRowRender: renderDetails }}
+     emptyText={error ? "分润数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无分润记录" range={range}
+       personFocus={personFocus} clearPerson={!mine && selectedUserId ? () => setSelectedUserId(0) : undefined} />}
+     onPageChange={onPageChange}
+  />;
   return (
-    <ListPanelCard desktopLayout="report" className="commission-layout" filterClassName="commission-filters" stats={<StatRow illustrations={["list", "coins", "clock", "shield"]}
+    <ListPanelCard desktopLayout="report" className="commission-layout" filterClassName="commission-filters" stats={<StatRow illustrations={mobile
+        ? [["list", "blue"], ["coins", "teal"]] : ["list", "coins", "clock", "shield"]}
         items={[
           { label: mine ? "收益订单数" : "订单数", kind: "count", amount: data ? String(data.total.order_count) : null },
           { label: mine ? "我的收益" : "分润合计", amount: data?.total.profit_base ?? "-" },
@@ -124,28 +158,10 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
         }))} /> : <p className="muted">所选范围暂无已确认人员分润</p>}
       </section> : null}
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
-      <DataTable<CommissionOrderGroup> loadFailed={Boolean(error)}
-         h5Summary={["order_no", "profit_base", "user_name", "inventory_date", "outbound_date"]}
-         h5ExpandRight
-         className="ui-datatable--expandable commission-records"
-         columns={arrangeCommission(columns)}
-         rows={data?.order_groups ?? []}
-         loading={loading || correctingPage}
-         controlledPaging
-         page={page}
-         pageSize={pageSize}
-         total={count}
-         rowKey="order_id"
-         expandable={{
-           expandRowByClick: true,
-           expandedRowRender: (row) => (
-             <CommissionDetailsTable row={row} personName={personName} />
-           ),
-         }}
-         emptyText={error ? "分润数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无分润记录" range={range}
-           personFocus={personFocus} clearPerson={!mine && selectedUserId ? () => setSelectedUserId(0) : undefined} />}
-         onPageChange={onPageChange}
-      />
+      {mobile ? <section aria-label="订单分润明细" className="h5-commission-orders">
+        <h3>订单分润明细</h3>
+        {records}
+      </section> : records}
     </ListPanelCard>
   );
 }

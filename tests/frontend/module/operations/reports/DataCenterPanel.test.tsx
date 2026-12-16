@@ -76,6 +76,37 @@ describe("DataCenterPanel：经营指标", () => {
     expect(await screen.findByText("所选期间入库、当前仍在库")).toBeVisible();
   });
 
+  it("手机经营概况区分净利润和经营利润，仅保留按期间查看订单的入口", async () => {
+    const media = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    const ui = userEvent.setup();
+    const onNavigate = vi.fn();
+    const range = { params: { from: "2026-11-16", to: "2026-12-15" }, picker: null };
+    renderLight(<DataCenterPanel range={range} onNavigate={onNavigate} />, { user: "admin" });
+
+    const period = screen.getByRole("region", { name: "期间经营" });
+    await waitFor(() => expect(period).toHaveTextContent(/净利润\s*80\.00/));
+    expect(period).toHaveTextContent(/核算收入\s*180\.00/);
+    expect(period).toHaveTextContent(/核算支出\s*100\.00/);
+    const inventory = screen.getByRole("region", { name: "库存与押金" });
+    expect(inventory).toHaveTextContent(/在途成本\s*70\.00/);
+    expect(inventory).toHaveTextContent(/押金占用\s*50\.00/);
+    const composition = screen.getByRole("region", { name: "利润构成" });
+    expect(composition).toHaveTextContent(/售出成本\s*100\.00/);
+    expect(composition).toHaveTextContent(/工作室成本\s*30\.00/);
+    expect(composition).toHaveTextContent(/订单利润\s*60\.00/);
+    expect(composition).toHaveTextContent(/工作室其他收入\s*20\.00/);
+    expect(composition).toHaveTextContent(/利润\s*50\.00/);
+
+    await ui.click(within(period).getByRole("button", { name: /订单总数.*2/ }));
+    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?trade_date_from=2026-11-16&trade_date_to=2026-12-15");
+    await ui.click(within(period).getByRole("button", { name: /进行中.*1/ }));
+    expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?trade_date_from=2026-11-16&trade_date_to=2026-12-15&status=IN_PROGRESS");
+    expect(within(period).queryByRole("button", { name: /订单利润|经营损益|分润对账/ })).not.toBeInTheDocument();
+  });
+
   it("日期范围只传给经营指标接口", async () => {
     const range = { params: { from: "2026-11-01", to: "2026-11-15" }, picker: null };
     renderLight(<DataCenterPanel range={range} />, { user: "admin" });

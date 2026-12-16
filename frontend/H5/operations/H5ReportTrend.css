@@ -1,0 +1,69 @@
+/* 日、月趋势公用坐标和手势。读数固定在图上方，手指不会遮住数值。 */
+.h5-reports .h5-report-trend {
+  --trend-color: var(--color-primary);
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  column-gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font: var(--font-caption-2);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+  & > :is(.daily-trend__readout, .profit-trend__readout) { grid-column: 1 / -1; }
+  & .h5-report-trend__axis {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: space-between;
+    align-items: end;
+    height: 125px;
+    margin-block-start: 25px;
+    line-height: 0;
+  }
+  & svg {
+    display: block;
+    width: 100%;
+    height: 175px;
+    color: var(--trend-color);
+    touch-action: pan-y;
+    cursor: crosshair;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: visible;
+    &:focus-visible { outline: 2px solid currentColor; border-radius: var(--radius-sm); }
+  }
+  & text { fill: var(--color-text-secondary); font: var(--font-caption-2); }
+  & .h5-report-trend__line, & .h5-report-trend__grid { vector-effect: non-scaling-stroke; }
+  & .h5-report-trend__line { stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
+  & .h5-report-trend__grid { stroke: var(--h5-line); }
+  & .h5-report-trend__grid:not([stroke-dasharray]) { stroke: var(--color-text-tertiary); opacity: .7; }
+  & .daily-trend__cursor { stroke: currentColor; stroke-dasharray: 3 3; opacity: .62; }
+  & .h5-report-trend__dot { stroke: currentColor; stroke-width: 2; fill: var(--color-antd-bg-container); }
+  & .h5-report-trend__dot[data-selected] {
+    fill: currentColor;
+    stroke: var(--color-antd-bg-container);
+    filter: drop-shadow(0 1px 3px color-mix(in srgb, currentColor 45%, transparent));
+  }
+}
+.h5-reports :is(.h5-report-trend__single, .daily-trend__readout, .profit-trend__readout) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  margin-block-start: var(--space-1-half);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  & [aria-live] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-half);
+  }
+  & strong { font: 680 var(--fs-title-3)/1.25 var(--font-sans); color: var(--color-primary-text); }
+  & small { font-size: var(--fs-footnote); font-weight: 550; }
+  & .h5-report-trend__hint { font: var(--font-caption-2); }
+  @container (width < 310px) {
+    & .h5-report-trend__hint { display: none; }
+  }
+}

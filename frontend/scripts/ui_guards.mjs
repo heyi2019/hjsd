@@ -117,7 +117,7 @@ const READ_ONLY_BUTTONS = new Map([
     '<Button type="link" size="small" aria-label={`重试${label}`} onClick={() => void resource.reload()}>重试</Button>',
   ]],
   ["src/operations/reports/CommissionReport.tsx", [
-    '<Button type="link" onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{row.allocation_unconfigured ? `${value}（未配置）` : row.needs_adjustment ? `${value}（待调整）` : value}</Button>',
+    '<Button type="link" aria-label={label} onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</Button>',
   ]],
   ["src/operations/reports/OrderProfitReport.tsx", [
     '<Button type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</Button>',

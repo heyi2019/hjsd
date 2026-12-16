@@ -50,7 +50,9 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
     },
   ];
   return (
-    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={["list", "wallet", "coins", "chart"]}
+    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
+        ? [["list", "blue"], ["wallet", "blue"], ["coins", "orange"], ["chart", "teal"]]
+        : ["list", "wallet", "coins", "chart"]}
         items={[
           { label: "已核算订单数", kind: "count", amount: data?.total.order_count == null ? "—" : String(data.total.order_count), hint: "按利润核算日期统计" },
           { label: "主营收入", amount: data?.total.main_income ?? "-" },

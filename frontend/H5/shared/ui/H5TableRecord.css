@@ -17,7 +17,7 @@
 }
 
 /* Ant 的嵌套表用左缩进、负右边距对齐桌面列。手机展开区需用足本行宽度。 */
-.ui-datatable--records .ant-table-expanded-row .ui-datatable--records .ant-table {
+.ui-datatable--records :is(.ant-table-expanded-row, .h5-detail-panel) .ui-datatable--records .ant-table {
   margin: 0 !important;
 }
 
@@ -53,7 +53,7 @@
 .h5-record__fields .ui-money { font-variant-numeric: tabular-nums; }
 /* 独立详情行与字段展开共用底板，行内编辑器保留表单布局。 */
 .ui-datatable--records .ant-table-expanded-row > td.ant-table-cell:has(> :is(
-  .commission-detail-container, .wechat-sync-history__detail, .wechat-ai-usage-details
+  .wechat-sync-history__detail, .wechat-ai-usage-details
 )) {
   padding: var(--space-1) !important;
 
@@ -73,7 +73,7 @@
 }
 :root[data-h5-period] .h5-detail-panel,
 .ui-datatable--records .ant-table-expanded-row > td > :is(
-  .commission-detail-container, .wechat-sync-history__detail, .wechat-ai-usage-details
+  .wechat-sync-history__detail, .wechat-ai-usage-details
 ),
 .h5-record-collapse.ant-collapse .ant-collapse-content .ant-collapse-content-box,
 .h5-record > .h5-record__fields:not(:first-child) {

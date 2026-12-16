@@ -1,332 +1,196 @@
-.h5-reports .report-data-center .ui-entry-card__desc {
-  display: none;
-}
-
-.h5-reports .report-data-center .ui-entry-card {
-  min-width: 0;
-  justify-content: center;
-  padding: var(--space-2);
-  border: var(--border-w) solid transparent;
-  border-radius: var(--radius-md);
-  background: var(--h5-accent-soft);
-  box-shadow: none;
-}
-.h5-reports .report-data-center .ui-entry-card__title {
-  display: flex;
-  align-items: center;
-  min-height: var(--ui-control-height-sm);
-  font-size: var(--fs-footnote);
-}
-.h5-reports .ui-entry-card:not(.ui-entry-card--disabled) .ui-entry-card__title::after {
-  content: "";
-  width: var(--space-2);
-  height: var(--space-2);
-  border-block-start: var(--border-w) solid;
-  border-inline-end: var(--border-w) solid;
-  margin-inline: auto var(--space-1);
-  transform: rotate(45deg);
-  color: var(--color-primary-text);
-}
-.h5-reports .report-data-center .ui-entry-card:not(.ui-entry-card--disabled):active {
-  border-color: var(--color-primary);
-}
-.h5-reports .report-data-center .ui-entry-card__value {
-  font-size: var(--fs-title-3);
-  color: var(--color-primary-text);
-  overflow-wrap: anywhere;
-}
-
-.h5-reports .report-data-center .ui-stat:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
-/* 内容区只保留外层卡片，各节与标题同宽。 */
-.h5-reports :is(
-  .report-data-center section[aria-label], .daily-trend, .daily-report__details,
-  .profit-trend, .commission-layout section[aria-label="人员分润汇总"]
-) {
-  min-width: 0;
-  padding: 0;
-}
-.h5-reports :is(.report-data-center section[aria-label] + section[aria-label], .daily-report__details) {
-  border-top: var(--border-w) solid var(--h5-line);
-  padding-top: var(--space-3);
-}
-.h5-reports :is(
-  .report-data-center section[aria-label], .daily-trend__header, .daily-report__details,
-  .profit-trend, .commission-layout section[aria-label="人员分润汇总"], .commission-ranking-panel section
-) > h3 {
-  font: var(--font-card-title);
-  overflow-wrap: anywhere;
-}
-.h5-reports .report-data-center section[aria-label] { gap: var(--space-2); }
-.h5-reports :is(.report-data-center section[aria-label], .commission-layout section[aria-label="人员分润汇总"]) .ui-stat-row {
-  padding: 0;
-  border: 0;
-}
-.h5-reports :is(.data-center-profit, .commission-layout section[aria-label="人员分润汇总"]) .ui-stat {
-  min-width: 0;
-  padding: var(--space-2);
-  overflow-wrap: anywhere;
-}
-.h5-reports .commission-layout section[aria-label="人员分润汇总"] .ui-stat:only-child {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-flow: row wrap;
-  align-items: baseline;
-  gap: var(--space-1);
-}
-.h5-reports :is(.data-center-profit, .commission-layout section[aria-label="人员分润汇总"]) .ui-money {
-  white-space: normal;
-}
-.h5-reports .report-data-center section[aria-label="期间经营"] > .ant-space { gap: var(--space-1) !important; }
-.h5-reports .report-data-center section[aria-label="期间经营"] > .ant-space .ant-btn {
-  padding-inline: var(--space-2);
-  font-size: var(--fs-caption-2);
-}
-
-/* 每日明细：日期作为入口，四项核心数据紧凑排列，其余字段按需展开。 */
-.h5-reports :is(.daily-trend, .profit-trend, .commission-layout section[aria-label="人员分润汇总"]) {
-  margin: var(--space-3) 0;
-}
-.h5-reports :is(.daily-report__details, .profit-trend, .commission-layout section[aria-label="人员分润汇总"]) > h3 {
-  margin-bottom: var(--space-2);
-}
-.h5-reports .daily-report .daily-trend__header {
-  gap: var(--space-2);
-}
-.h5-reports .daily-report .daily-trend__readout {
-  margin-block: var(--space-2);
-  color: var(--color-primary-text);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.h5-reports .daily-trend__line {
-  stroke: var(--color-primary);
-  stroke-linejoin: round;
-}
-.h5-reports .daily-trend__point { fill: var(--color-primary); }
-.h5-reports .daily-trend__cursor { stroke: var(--color-text-secondary); }
-.h5-reports .daily-trend__zero { stroke: var(--color-border); }
-.h5-reports .daily-report .daily-trend__chart,
-.h5-reports .daily-report .daily-trend__dates {
-  padding-inline-start: 64px;
-}
-.h5-reports .daily-report .daily-trend__chart svg {
-  height: 160px;
-  touch-action: pan-y;
-}
-/* 月度图按 600×175 绘制，窄屏下只补偿文字与圆点被压缩的宽度，不改变坐标。 */
-.h5-reports .profit-trend { container-type: inline-size; }
-.h5-reports .profit-trend > svg {
-  height: 175px;
-  & :is(text, .profit-trend__point) {
-    transform-box: fill-box;
-    transform-origin: center;
-    transform: scaleX(tan(atan2(600px, 100cqi)));
-  }
-  & text[text-anchor="start"] { transform-origin: left center; }
-  & text[text-anchor="end"] { transform-origin: right center; }
-}
-.h5-reports .daily-report :is(.daily-trend__max, .daily-trend__min) {
-  max-width: 60px;
-  overflow-wrap: anywhere;
-  line-height: 1.2;
-}
-.h5-reports :is(.daily-records, .monthly-records) .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
-  padding: var(--space-1) 0 !important;
-}
-.h5-reports :is(.daily-records, .monthly-records, .analysis-records, .business-pnl-records, .order-profit-records) {
-  & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell:has(> .h5-record > .h5-record__fields:not(:first-child)) {
-    padding-block-end: var(--space-1) !important;
-  }
-  & .h5-record:has(> .h5-record__fields:not(:first-child)) { padding-block-end: 0; }
-}
-.h5-reports :is(.daily-records, .monthly-records, .analysis-records, .business-pnl-records) .h5-record > .h5-record__fields:not(:first-child) {
-  margin-inline: var(--space-1);
-}
-.h5-reports :is(.daily-records, .monthly-records) .h5-record__fields {
-  gap: 2px var(--space-1);
-}
-.h5-reports .daily-records .h5-record > .h5-record__summary {
-  grid-template-columns: 36% minmax(0, 1fr);
-  /* 小屏优先给千分位金额留足宽度，计数较长时仍允许换行。 */
-  @media (max-width: 360px) {
-    grid-template-columns: 30% minmax(0, 1fr);
-  }
-}
-.h5-reports :is(.daily-records, .monthly-records, .order-profit-records, .analysis-records, .business-pnl-records)
-  .h5-record > .h5-record__fields:not(:first-child) > div { flex-wrap: wrap; }
-.h5-reports .monthly-records .h5-record > .h5-record__fields:first-child > div:first-child {
-  grid-column: auto;
-}
-.h5-reports .daily-records [data-field-key="date"] button {
-  min-height: 36px;
-  height: auto;
-  padding: 0;
-  font-size: var(--fs-14);
-  font-weight: 650;
-}
-.h5-reports :is(.daily-records, .monthly-records, .order-profit-records) .h5-record__toggle {
-  position: static;
-  grid-area: 1 / 2;
-  align-self: center;
-  height: 40px;
-}
-.h5-reports :is(.daily-records, .monthly-records, .order-profit-records) .h5-record:has(.h5-record__toggle) {
-  grid-template-columns: minmax(0, 1fr) 36px;
-  column-gap: 0;
-  align-items: center;
-}
-.h5-reports :is(.daily-records, .monthly-records, .order-profit-records) .h5-record:has(.h5-record__toggle) > .h5-record__fields:first-child {
-  grid-area: 1 / 1;
-  padding-inline-end: 0;
-}
-.h5-reports :is(.daily-records, .monthly-records, .order-profit-records) .h5-record > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
-
-.h5-reports .h5-record > .h5-record__summary > [data-field-key="order_no"] button {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-/* 人员与金额同行，条形图独占一行，长姓名和负数仍有足够空间。 */
-.h5-reports .commission-ranking-panel .commission-ranking-chart {
-  margin-block: var(--space-3);
-  padding-inline-start: 1.75rem;
-}
-.h5-reports .commission-ranking-panel .commission-ranking-chart li {
-  padding-block: var(--space-3);
-  border-bottom: var(--border-w) solid var(--h5-line);
-}
-.h5-reports .commission-ranking-panel .commission-ranking-chart li::marker {
-  color: var(--color-primary-text);
-  font-weight: 650;
-}
-.h5-reports .commission-ranking-panel .commission-ranking-chart__row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-2);
-}
-.h5-reports .commission-ranking-panel .commission-ranking-chart__row svg {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  height: 18px;
-  border-radius: var(--radius-2xs);
-  background: var(--h5-accent-soft);
-}
-.h5-reports .commission-ranking-panel .commission-ranking-chart__row > span:last-child {
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  white-space: normal;
-}
-
-.h5-reports .order-profit-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
-  padding: 5px var(--space-1) !important;
-}
-
-.h5-reports .order-profit-records .h5-record {
-  padding-block: 0;
-  min-height: 48px;
-}
-
-.h5-reports .order-profit-records .h5-record > .h5-record__summary {
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 2px var(--space-2);
-  align-items: center;
-}
-
-.h5-reports .order-profit-records .h5-record__summary { --h5-summary-field-gap: var(--space-1); }
-
-.h5-reports .order-profit-records .h5-record > .h5-record__summary > [data-field-key="order_no"] { grid-area: 1 / 1; }
-.h5-reports .order-profit-records [data-field-key="status"] { grid-area: 1 / 2; justify-self: end; }
-.h5-reports .order-profit-records [data-field-key="net_profit"] { grid-area: 2 / 1; }
-.h5-reports .order-profit-records [data-field-key="trade_date"] { grid-area: 2 / 2; justify-self: end; }
-
-.h5-reports .order-profit-records [data-field-key="order_no"] button {
-  height: 26px;
-  padding: 0;
-}
-
-.h5-reports .commission-records .h5-record > .h5-record__summary:has(> [data-field-key="order_no"]) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-}
-.h5-reports .commission-records .h5-record > .h5-record__summary > :is([data-field-key="order_no"], [data-field-key="profit_base"]) {
-  flex: 1 1 calc(50% - var(--space-1));
-}
-.h5-reports .commission-records .h5-record > .h5-record__summary > :is([data-field-key="user_name"], [data-field-key="inventory_date"], [data-field-key="outbound_date"]) {
-  min-width: 0;
-  max-width: 100%;
-}
-.h5-reports .commission-records [data-field-key="order_no"] button { height: 26px; padding: 0; }
-.h5-reports .commission-records :is([data-field-key="inventory_date"], [data-field-key="outbound_date"]) dt {
-  font-size: 0;
-}
-.h5-reports .commission-records [data-field-key="inventory_date"] dt::after { content: "入库"; font: var(--font-caption-2); }
-.h5-reports .commission-records [data-field-key="outbound_date"] dt::after { content: "出库"; font: var(--font-caption-2); }
-.h5-reports .commission-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
-  padding: var(--space-1) !important;
-}
-.h5-reports .commission-records .ant-table-row-expand-icon-cell { vertical-align: middle; }
-.h5-reports .commission-records .h5-record { padding-block: 0; }
-.h5-reports .commission-detail-container {
-  inset-inline-start: 0;
-  width: auto;
-  margin-block: 0;
+/* 列表壳继续管理筛选、导出和刷新，汇总、趋势与明细各自沿用经营概况的表面。 */
+:root[data-h5-period] .page-content .h5-reports .ant-card.ui-list-card--h5 {
+  --report-pad: clamp(var(--space-3), 4.1vw, var(--space-px20));
+  --report-line: var(--border-w) solid var(--h5-line);
   border: 0;
   box-shadow: none;
-}
-.h5-reports .commission-detail-table .h5-record > .h5-record__fields:first-child {
-  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr) minmax(85px, 1fr);
-  gap: 0;
-}
-.h5-reports .commission-detail-table .h5-record > .h5-record__fields:first-child > div:first-child {
-  grid-column: auto;
-}
-.h5-reports .commission-detail-table .h5-record > .h5-record__fields:first-child > div { gap: 0 2px; }
-.h5-reports .commission-detail-table .h5-record__fields dt { white-space: nowrap; }
-.h5-reports .commission-detail-table .h5-record__fields :is(dd, [data-field-key="rate"] dt) { font: var(--font-caption) !important; }
-.h5-reports .commission-detail-table .ant-table { font: var(--font-caption); background: transparent; }
-.h5-reports .commission-detail-table .h5-record__fields .ui-money { font-size: inherit; }
-.h5-reports .commission-detail-table :is([data-field-key="user_name"], [data-field-key="profit_base"]) dt { font-size: 0; }
-.h5-reports .commission-detail-table [data-field-key="user_name"] dt::after { content: "人员"; font: var(--font-caption); }
-.h5-reports .commission-detail-table [data-field-key="profit_base"] dt::after { content: "金额"; font: var(--font-caption); }
-.h5-reports .commission-records [data-field-key="user_name"] dt { white-space: nowrap; }
-/* 分析报表沿用两列摘要，金额和数量紧随各自的标签。 */
-.h5-reports :is(.analysis-records, .business-pnl-records) {
-  & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
-    padding: var(--space-2) 0 !important;
+  /* 深色玻璃主题也让筛选栏下方透出页面底色。 */
+  background: transparent !important;
+
+  /* 二级页签已显示报表名，保留标题供读屏和定位。有帮助入口的标题仍可见。 */
+  & > .ant-card-head:not(:has(button)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
   }
-  & .h5-record__fields {
-    gap: var(--space-1) var(--space-4);
-    & dd {
-      font-size: var(--fs-14);
-      font-variant-numeric: tabular-nums;
+  & > .ant-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: 0 !important;
+    &::before, &::after { display: none; }
+    & > .ui-h5-list-query { margin-block-end: var(--space-negative-1); }
+    & > .ui-filter-bar { margin: 0; }
+    & > :where(.ui-filter-bar, .ui-stat-row, section, .ui-datatable:not(.analysis-records), .ui-table-loading),
+    & .analysis-records :is(.h5-record, .ant-table-placeholder > .ant-table-cell) {
+      min-width: 0;
+      margin: 0;
+      padding: var(--space-3) var(--report-pad);
+      border: 0;
+      border-radius: var(--radius-lg);
+      background: var(--color-antd-bg-container);
+      box-shadow: var(--h5-panel-shadow);
     }
-    & [data-field-key="name"] {
+    & .analysis-records .ant-table-placeholder { background: transparent; }
+    & > .ui-datatable:not(.analysis-records) { padding-block: var(--space-1) var(--space-2); }
+    & > .ui-stat-row {
+      gap: 0;
+      padding: var(--space-half) 0;
+      & > .ui-stat {
+        position: relative;
+        column-gap: var(--space-half);
+        padding: var(--space-2) var(--report-pad) var(--space-3);
+        background: transparent !important;
+        border: 0;
+        box-shadow: none;
+        &:nth-child(even)::after {
+          content: "";
+          position: absolute;
+          inset: var(--space-4) auto var(--space-4) 0;
+          border-inline-start: var(--report-line);
+        }
+        &:nth-child(n+3)::before {
+          content: "";
+          position: absolute;
+          inset: 0 var(--report-pad) auto 0;
+          border-block-start: var(--report-line);
+        }
+        &:nth-child(3)::before { inset-inline: var(--report-pad) 0; }
+        @container (width < 135px) {
+          & > svg[data-kind] { width: var(--sz-24); height: var(--sz-24); }
+        }
+      }
+      & .ui-stat__label {
+        font-size: clamp(var(--fs-caption-1), 9.4cqi, var(--fs-14));
+        & .ant-btn-icon-only { width: 1.6em; padding: 0; }
+      }
+      & .ui-stat__value { font-size: clamp(var(--fs-subheadline), 13.6cqi, var(--fs-title-3)); }
+    }
+  }
+  & :is(.daily-trend__header, section) > h3 {
+    margin: 0;
+    font: var(--font-card-title);
+    overflow-wrap: anywhere;
+  }
+  & .daily-trend__header {
+    gap: var(--space-1);
+    & .ant-select { width: min(100%, 8.5em); }
+    & .ant-select-selector { background: var(--h5-accent-soft); border-color: transparent; }
+  }
+  & .h5-record__summary dd { font-variant-numeric: tabular-nums; }
+  & .h5-record__summary dt { font-size: var(--report-caption, var(--fs-footnote)); }
+  & .h5-record__summary :is([data-field-key="net_profit"], [data-field-key="main_profit"], [data-field-key="outbound_profit"]) .ui-money {
+    font-size: var(--fs-subheadline);
+  }
+  & .h5-record__summary [data-field-key="order_no"] button {
+    padding: 0;
+    height: auto;
+    min-height: var(--sz-28);
+    font-size: var(--fs-subheadline);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.h5-reports :is(.daily-records, .monthly-records, .order-profit-records, .business-pnl-records, .commission-records) {
+  & .h5-record__toggle {
+    position: static;
+    grid-area: 1 / 2;
+    align-self: center;
+    height: var(--sz-40);
+  }
+  & .h5-record:has(> .h5-record__toggle) {
+    grid-template-columns: minmax(0, 1fr) var(--ui-control-height);
+    column-gap: 0;
+    align-items: center;
+    & > .h5-record__summary { grid-area: 1 / 1; padding-inline-end: 0; }
+    & > .h5-detail-panel { grid-column: 1 / -1; }
+    & > .h5-record__fields:not(:first-child) {
       grid-column: 1 / -1;
-      gap: var(--space-1) var(--space-2);
-      margin-block-end: var(--space-1);
-      & dt {
-        padding-inline: var(--space-1);
-        border-radius: var(--radius-2xs);
-        background: var(--h5-accent-soft);
-        color: var(--color-primary-text);
-      }
-      & dd {
-        font-size: var(--fs-subheadline);
-        font-weight: 650;
+      margin-block-start: var(--space-1);
+      & > div {
+        flex-wrap: wrap;
+        & dt, & dd { max-width: 100%; }
       }
     }
   }
 }
-.h5-reports .business-pnl-records .h5-record > .h5-record__fields:first-child > div:first-child {
-  grid-column: auto;
+
+.h5-reports :is(.daily-records, .monthly-records, .order-profit-records, .business-pnl-records) {
+  & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell { padding: var(--space-2-half) 0 !important; }
+  & .h5-record { padding-block: 0; }
+  & .h5-record > .h5-record__summary:first-child {
+    gap: var(--space-1) var(--space-2);
+    & > div:first-child:not([data-field-key="date"]) { grid-column: auto; }
+    & > [data-field-key="date"] { grid-column: 1 / -1; }
+  }
 }
-.h5-reports .commission-records :is(
-  [data-field-key="order_no"] button, [data-field-key="profit_base"] dd,
-  [data-field-key="inventory_date"] dd, [data-field-key="outbound_date"] dd
-) {
-  font-size: var(--fs-14);
-  line-height: 1.5;
+
+/* 触屏轻点展开后，使用共享箭头和明细底色标识展开态，避免悬停底色残留。 */
+@media (hover: none) {
+  .h5-reports .ui-datatable--records .ant-table-tbody > tr.ant-table-row:not(.ant-table-row-selected) {
+    &:hover { background: transparent; }
+    &:hover > td, & > td.ant-table-cell-row-hover { background: transparent !important; }
+  }
+}
+
+/* 日期为当天分润排行入口。金额沿用共享摘要间距，超长数字可换行。 */
+.h5-reports .daily-records {
+  margin-block-start: var(--space-1);
+  & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell { padding-block: var(--space-1) var(--space-2) !important; }
+  & .h5-record > .h5-record__summary {
+    grid-template-columns: 35% minmax(0, 1fr);
+    & [data-field-key="date"] button {
+      min-height: var(--ui-control-height);
+      height: auto;
+      padding: 0;
+      font-size: var(--fs-subheadline);
+      font-weight: 650;
+    }
+    & :is([data-field-key="inbound_occupied"], [data-field-key="outbound_profit"]) {
+      justify-self: start;
+      & dd { margin-inline-start: auto; max-width: 100%; text-align: end; }
+      & .ui-money { display: inline-block; overflow-wrap: anywhere; }
+    }
+  }
+}
+.h5-reports .monthly-records .h5-record > .h5-record__summary {
+  grid-template-columns: 46% minmax(0, 1fr);
+  & [data-field-key="month"] dd { font-size: var(--fs-subheadline); }
+}
+.h5-reports .monthly-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+  padding-block: var(--space-4) !important;
+}
+.h5-reports .order-profit-records .h5-record > .h5-record__summary {
+  align-items: center;
+  & [data-field-key="order_no"] { grid-area: 1 / 1; }
+  & [data-field-key="status"] { grid-area: 1 / 2; justify-self: end; }
+  & [data-field-key="net_profit"] { grid-area: 2 / 1; }
+  & [data-field-key="trade_date"] { grid-area: 2 / 2; justify-self: end; }
+}
+.h5-reports .business-pnl-records .h5-record > .h5-record__summary:first-child {
+  gap: var(--space-2) var(--space-3);
+  & > div > dt { max-width: 100%; }
+  & dd { font-size: var(--fs-subheadline); }
+  & :is([data-field-key="business_mode"], [data-field-key="order_type"]) {
+    align-items: center;
+    & dt {
+      padding: var(--space-half) var(--space-1-half);
+      border-radius: var(--radius-2xs);
+      background: var(--h5-accent-soft);
+      color: var(--color-primary-text);
+    }
+    & dd { font-weight: 650; }
+  }
+}
+@container (width < 324px) {
+  .h5-reports :is(.monthly-records, .business-pnl-records) .h5-record > .h5-record__summary:first-child {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    & > div { flex-direction: column; align-items: start; gap: 0; }
+    & dd { max-width: 100%; }
+  }
+  .h5-reports .h5-record__summary { --report-caption: var(--fs-caption-1); }
 }

@@ -4,7 +4,13 @@ import { useListViewColumns } from "../../shared/lib/listColumns";
 import { DataTable, MoneyText } from "../../shared/ui";
 import "./CommissionReport.css";
 
-export function CommissionDetailsTable({ row, personName }: { row: CommissionOrderGroup; personName?: (detail: CommissionRow) => string }) {
+export const commissionDetailFields = ["user_name", "profit_base", "rate"] as const;
+
+export function CommissionDetailsTable({ row, personName, className = "ui-table-wrap commission-detail-container" }: {
+  row: CommissionOrderGroup;
+  personName?: (detail: CommissionRow) => string;
+  className?: string;
+}) {
   const name = personName ?? ((detail: CommissionRow) => detail.user_id == null ? "公司" : detail.user_name || `人员${detail.user_id}`);
   const { arrange } = useListViewColumns("RPT_COMMISSION");
   const columns: ColumnsType<CommissionRow & { detail_key: string }> = [
@@ -13,10 +19,10 @@ export function CommissionDetailsTable({ row, personName }: { row: CommissionOrd
     { title: "费率", dataIndex: "rate", width: 120, align: "right", render: (value: string) => row.needs_adjustment || row.allocation_unconfigured ? "—" : `${value}%` },
   ];
   return (
-    <div className="ui-table-wrap commission-detail-container">
+    <div className={className}>
       <div className="commission-detail-table">
         <DataTable<CommissionRow & { detail_key: string }>
-          h5Summary={["user_name", "profit_base", "rate"]}
+          h5Summary={commissionDetailFields}
           ariaLabel="分润明细"
           columns={arrange(columns)}
           rows={row.orders.map((detail, index) => ({ ...detail, detail_key: `${row.order_id}-${index}` }))}

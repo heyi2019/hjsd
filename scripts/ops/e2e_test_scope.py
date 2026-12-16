@@ -44,6 +44,9 @@ FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/
 AUTH_SPECS = ("tests/e2e/system/auth-login.spec.ts", "tests/e2e/system/role-switch.spec.ts")
 WECHAT_SPECS = ("tests/e2e/customers/wechat-association.spec.ts",)
 VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
+REPORT_SPECS = (VISUAL_SPEC, "tests/e2e/system/navigation-leaves.spec.ts")
+# 两张明细报表还被订单、资金写入流程用来核对结果。
+REPORT_DETAIL_SPECS = (*REPORT_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", "tests/e2e/cross/finance-write-ui.spec.ts")
 MOBILE_INVENTORY_SPECS = ("tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 MOBILE_ORDER_LEDGER_SPECS = (
     "tests/e2e/cross/orders-lifecycle.spec.ts", "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC,
@@ -60,6 +63,8 @@ SOURCE_PREFIXES = (
     ("frontend/src/business/shared/operations/", ORDER_SPECS),
     ("frontend/H5/business/shared/order-create/", (*ORDER_SPECS, VISUAL_SPEC)),
     ("frontend/H5/workbench/", (VISUAL_SPEC,)),
+    ("frontend/H5/operations/", REPORT_SPECS),
+    ("frontend/src/operations/", REPORT_SPECS),
     ("frontend/src/business/shared/order-create/", (*ORDER_SPECS, VISUAL_SPEC)),
     ("frontend/H5/business/shared/order_detail/", MOBILE_ORDER_DETAIL_SPECS),
     ("frontend/H5/business/shared/", MOBILE_ORDER_LEDGER_SPECS),
@@ -92,12 +97,10 @@ SOURCE_FILES = {
     "frontend/src/business/inventory/InventoryPanel/InventoryLedger.tsx": MOBILE_INVENTORY_SPECS,
     "frontend/src/customers/profiles/CustomerCreateModal.tsx": (VISUAL_SPEC,),
     "frontend/src/customers/profiles/CustomerPanel.tsx": (VISUAL_SPEC,),
-    "frontend/src/operations/ReportsPage.tsx": (VISUAL_SPEC,),
-    "frontend/src/operations/reports/OrderProfitReport.tsx": (VISUAL_SPEC,),
-    "frontend/src/operations/reports/BusinessPnlReport.tsx": (VISUAL_SPEC,),
-    "frontend/src/operations/reports/MonthlyPnlReport.tsx": (VISUAL_SPEC,),
-    "frontend/src/operations/reports/OperatingPnlReport.tsx": (VISUAL_SPEC,),
-    "frontend/src/operations/reports/ReportExportButton.tsx": (VISUAL_SPEC,),
+    "frontend/src/operations/reports/OrderProfitReport.tsx": (
+        *REPORT_DETAIL_SPECS, "tests/e2e/cross/business-write.spec.ts", "tests/e2e/finance/other-integration.spec.ts",
+    ),
+    "frontend/src/operations/reports/CommissionReport.tsx": (*REPORT_DETAIL_SPECS, "tests/e2e/cross/orders-lifecycle.spec.ts"),
     "frontend/src/settings/SettingsPage.tsx": (VISUAL_SPEC,),
     "frontend/src/settings/configCatalog.ts": (VISUAL_SPEC,),
     "frontend/src/settings/panels/panelRegistry.tsx": (VISUAL_SPEC,),

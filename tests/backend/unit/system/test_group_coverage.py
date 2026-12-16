@@ -352,12 +352,35 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/business/installments/InstallmentsPanel.tsx",
         "frontend/src/business/installments/InstallmentsPanel.css",
         "frontend/src/business/installments/contractColumns.tsx",
+    )),
+    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts") for path in (
         "frontend/src/operations/ReportsPage.tsx",
+        "frontend/H5/operations/H5DataCenter.css",
+        "frontend/H5/operations/H5ReportTrend.css",
+        "frontend/H5/operations/H5Commission.css",
+        "frontend/src/operations/reports/DataCenterPanel.tsx",
+        "frontend/src/operations/reports/AnalysisReport.tsx",
+        "frontend/src/operations/reports/CommissionRankingReport.tsx",
+        "frontend/src/operations/reports/DailyTrendChart.tsx",
+        "frontend/src/operations/reports/ProfitTrendChart.tsx",
+        "frontend/src/operations/reports/ReportTrendChart.tsx",
         "frontend/src/operations/reports/OperatingPnlReport.tsx",
         "frontend/src/operations/reports/MonthlyPnlReport.tsx",
         "frontend/src/operations/reports/BusinessPnlReport.tsx",
         "frontend/src/operations/reports/ReportExportButton.tsx",
     )),
+    (
+        "frontend/src/operations/reports/OrderProfitReport.tsx", "false", "selected",
+        "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
+        "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,"
+        "tests/e2e/cross/business-write.spec.ts,tests/e2e/finance/other-integration.spec.ts",
+    ),
+    (
+        "frontend/src/operations/reports/CommissionReport.tsx", "false", "selected",
+        "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
+        "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,"
+        "tests/e2e/cross/orders-lifecycle.spec.ts",
+    ),
     (
         "frontend/H5/business/shared/order-create/MobileCreateBusinessModal.css", "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts",

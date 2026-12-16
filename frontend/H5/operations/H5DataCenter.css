@@ -1,0 +1,189 @@
+/* 筛选条与三张概况卡共用外边距，明细报表仍沿用原列表壳。 */
+:root[data-h5-period] .h5-reports .h5-data-center {
+  --overview-pad: clamp(var(--space-3), 4.1vw, var(--space-px20));
+  --overview-line: var(--border-w) solid var(--h5-line);
+  gap: var(--space-3);
+  color: var(--color-text-primary);
+
+  & .ui-h5-list-query {
+    margin-block-end: var(--space-negative-1);
+  }
+  & .ui-filter-bar { margin: 0; }
+
+  & > section {
+    min-width: 0;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--overview-pad);
+    border-radius: var(--radius-lg);
+    background: var(--color-antd-bg-container);
+    box-shadow: var(--h5-panel-shadow);
+    container-type: inline-size;
+  }
+  & h3 {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    font: 650 var(--fs-headline)/1.35 var(--font-sans);
+  }
+  & .ant-btn-icon-only {
+    color: var(--color-text-secondary);
+    vertical-align: middle;
+  }
+
+  /* 每项独立换行，超长金额保留符号和小数。 */
+  & > section[aria-label] .ui-stat-row {
+    padding: 0;
+    border: 0;
+    gap: 0;
+    & > .ui-stat {
+      position: relative;
+      padding: 0;
+      gap: var(--space-1);
+      border-radius: 0;
+      background: transparent;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    & > .ui-stat:nth-child(even) { padding-inline-start: var(--overview-pad); }
+    & > .ui-stat:nth-child(odd):not(:last-child) { padding-inline-end: var(--space-2); }
+    & > .ui-stat:nth-child(even)::before {
+      content: "";
+      position: absolute;
+      inset: 12% auto 12% 0;
+      border-left: var(--overview-line);
+    }
+  }
+  & .ui-stat__label, & .ui-entry-card__title, & .h5-data-center__net > span:first-child {
+    font: 450 var(--fs-14)/1.45 var(--font-sans);
+    color: var(--color-text-secondary);
+  }
+  & .ui-stat__value {
+    font-size: clamp(var(--fs-14), 5.55cqi, var(--fs-title-3));
+    font-weight: 650;
+  }
+  & .ui-money {
+    font-variant-numeric: tabular-nums;
+    white-space: normal;
+    word-break: break-all;
+    text-wrap: balance;
+  }
+
+  & > [aria-label="期间经营"] {
+    padding-bottom: var(--space-1);
+    background:
+      url("./ProfitGrowth.svg") right var(--space-2) top var(--space-2) / min(43%, 162px) auto no-repeat,
+      radial-gradient(ellipse at 90% 0%, color-mix(in srgb, var(--chart-2) 17%, transparent), transparent 62%),
+      var(--color-antd-bg-container);
+  }
+  & .h5-data-center__net {
+    display: grid;
+    gap: var(--space-1);
+    width: 58%;
+    min-height: clamp(62px, 20cqi, 82px);
+    align-content: center;
+    font: 700 clamp(var(--fs-title-1), 10cqi, var(--fs-large-title))/1.2 var(--font-sans);
+    letter-spacing: var(--ls-tight);
+  }
+  /* 金额过长时插画退到标题行，留出完整一行给净利润。 */
+  & > [data-wide-net] {
+    background-size: 72px auto, auto, auto;
+    & .h5-data-center__net {
+      width: 100%;
+      font-size: clamp(var(--fs-title-3), 7.6cqi, var(--fs-large-title));
+    }
+  }
+  & .h5-data-center__flows {
+    margin-block: var(--space-1);
+    & .ui-stat__label { display: flex; align-items: center; gap: var(--space-1-half); }
+    & .ui-stat__label::before {
+      content: "";
+      width: 0.5em;
+      height: 0.5em;
+      border-radius: 50%;
+      background: var(--chart-2);
+    }
+    & .ui-stat:last-child .ui-stat__label::before { background: var(--chart-amber); }
+    & .ui-stat__value { font-size: clamp(var(--fs-headline), 6.5cqi, var(--fs-title-2)); }
+  }
+  & .ui-entry-row {
+    gap: var(--space-4);
+    border-top: var(--overview-line);
+  }
+  & .ui-entry-card {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-1);
+    min-height: var(--sz-48);
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    &:active { background: var(--h5-accent-soft); }
+    &:not(.ui-entry-card--disabled)::after {
+      content: "";
+      width: var(--space-2);
+      height: var(--space-2);
+      border-block-start: var(--border-w) solid;
+      border-inline-end: var(--border-w) solid;
+      margin-inline-start: auto;
+      transform: rotate(45deg);
+      color: var(--color-text-secondary);
+    }
+  }
+  & .ui-entry-card__title {
+    display: flex;
+    align-items: center;
+    & > .anticon {
+      color: var(--color-primary);
+      font-size: var(--fs-headline);
+      margin-inline-end: var(--space-1-half);
+    }
+  }
+  & .ui-entry-card__value {
+    color: var(--color-primary-text);
+    font-size: var(--fs-title-3);
+    overflow-wrap: anywhere;
+  }
+  & [aria-label="库存与押金"] .ui-stat__label::after {
+    content: "";
+    position: absolute;
+    inset: 0 var(--space-2) auto auto;
+    width: clamp(var(--sz-24), 10cqi, var(--sz-40));
+    aspect-ratio: 1;
+    pointer-events: none;
+    background: url("./InventoryBox.svg") center / contain no-repeat;
+    filter: drop-shadow(0 3px 4px color-mix(in srgb, var(--chart-2) 18%, transparent));
+  }
+  & [aria-label="库存与押金"] .ui-stat:last-child .ui-stat__label::after {
+    right: 0;
+    background-image: url("./DepositShield.svg");
+  }
+  & [aria-label="利润构成"] .ui-stat-row {
+    & .ui-stat:nth-child(n+3) {
+      margin-top: var(--space-2-half);
+      padding-top: var(--space-2-half);
+      border-top: var(--overview-line);
+    }
+    & .ui-stat:last-child {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0;
+      align-items: baseline;
+      & .ui-stat__label { font: var(--font-card-title); color: var(--color-text-primary); }
+      & .ui-stat__value {
+        padding-inline-start: var(--overview-pad);
+        font-size: clamp(var(--fs-headline), 6.5cqi, var(--fs-title-2));
+      }
+    }
+  }
+  @container (width < 300px) {
+    & .ui-entry-row { gap: var(--space-1); }
+    & .ui-entry-card { padding-inline: 0 var(--space-1); }
+    & .ui-entry-card__title > .anticon { display: none; }
+    & [aria-label="库存与押金"] .ui-stat__label::after { width: var(--sz-24); }
+  }
+}

@@ -77,15 +77,15 @@ function Ranking({ day, range, teamId, teamFilter, teamFocus, clearDay, clearTea
         const end = known ? position(person.amount) : zero;
         const readout = `第 ${person.rank} 名 · ${person.user_name} · ${person.order_count} 单 · ${known ? money(person.profit_base) + " 元" : "暂无金额"}`;
         const row = <div className="commission-ranking-chart__row" tabIndex={mobile ? undefined : 0}>
-          <span>{person.user_name}{mobile ? `（${person.order_count} 单）：` : <span className="commission-ranking-chart__orders">（{person.order_count} 单）：</span>}</span>
+          <span>{person.user_name}<small className="commission-ranking-chart__orders">（{person.order_count} 单）{!mobile && "："}</small></span>
           {known ? <svg role="img" aria-label={`${person.user_name} 分润 ${person.profit_base}`} viewBox="0 0 1000 24" preserveAspectRatio="none">
-            <rect x={Math.min(zero, end)} y="5" width={Math.abs(end - zero)} height="14" rx={mobile ? 0 : 6} className={person.amount < 0 ? "commission-ranking-chart__negative" : "commission-ranking-chart__positive"} />
+            <rect x={Math.min(zero, end)} y="5" width={Math.abs(end - zero)} height="14" rx="6" className={person.amount < 0 ? "commission-ranking-chart__negative" : "commission-ranking-chart__positive"} />
             <line x1={zero} x2={zero} y1="0" y2="24" className="commission-ranking-chart__zero" />
           </svg> : <span className="muted">暂无金额</span>}
           <MoneyText value={known ? person.profit_base : null} tone={mobile ? "auto" : "plain"} strong={!mobile} />
         </div>;
         return <li key={person.user_id} value={person.rank}>
-          {mobile ? row : <Tooltip title={readout} trigger={["hover", "focus"]}>{row}</Tooltip>}
+          {mobile ? <><span className="analysis-rank" data-rank={person.rank} aria-label={`第 ${person.rank} 名`}>{person.rank}</span>{row}</> : <Tooltip title={readout} trigger={["hover", "focus"]}>{row}</Tooltip>}
         </li>;
       })}
     </ol> : !error && (mobile ? <p className="muted">{empty}</p> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}

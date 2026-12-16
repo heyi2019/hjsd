@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 133" fill="none">
+  <defs>
+    <linearGradient id="glass" x2=".16" y2="1">
+      <stop stop-color="#88c6ff"/><stop offset=".28" stop-color="#459cff"/>
+      <stop offset=".63" stop-color="#99ccff"/><stop offset=".94" stop-color="#f0fbff" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#70b3ff"/>
+    </linearGradient>
+    <linearGradient id="side" x2=".25" y2="1">
+      <stop stop-color="#066be9"/><stop offset=".55" stop-color="#6fafff"/>
+      <stop offset="1" stop-color="#d2f0ff"/>
+    </linearGradient>
+    <linearGradient id="glint">
+      <stop stop-color="#fff"/><stop offset=".15" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".74" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="surface" x2=".5" y2="1">
+      <stop stop-color="#66adff"/><stop offset=".65" stop-color="#c4e2ff"/><stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="arrow" x2="1" y2=".22">
+      <stop stop-color="#abcfff" stop-opacity="0"/><stop offset=".5" stop-color="#7fc3ff"/><stop offset="1" stop-color="#0b78ff"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".45" y2="1">
+      <stop stop-color="#fffadd"/><stop offset=".45" stop-color="#ffd56f"/><stop offset="1" stop-color="#f0991f"/>
+    </linearGradient>
+    <radialGradient id="water">
+      <stop stop-color="#5ba8ff" stop-opacity=".42"/><stop offset="1" stop-color="#72aeff" stop-opacity="0"/>
+    </radialGradient>
+    <g id="coin">
+      <ellipse cy="2" rx="11" ry="5.5" fill="#dd851e"/>
+      <ellipse rx="11" ry="5.5" fill="url(#gold)" stroke="#fff1c6"/>
+      <ellipse rx="8.5" ry="4" stroke="#fff2bd" stroke-width=".8"/>
+    </g>
+    <g id="top" stroke-linejoin="round">
+      <path d="M0 0 10-6 34-4 24 3Z" fill="url(#surface)" stroke="#6ba8fc"/>
+      <path d="M0 0 24 3 34-4" stroke="white"/>
+    </g>
+  </defs>
+  <ellipse cx="93" cy="106" rx="92" ry="27" fill="url(#water)"/>
+  <g stroke="#fff" stroke-opacity=".65">
+    <ellipse cx="97" cy="109" rx="73" ry="14"/>
+    <ellipse cx="97" cy="109" rx="85" ry="19"/>
+  </g>
+  <path d="M13 96 48 84 166 91V99L134 112 13 104Z" fill="url(#glass)" stroke="#76acfe"/>
+  <path d="M13 96 47 81 166 91 134 104Z" fill="url(#surface)" stroke="#fff"/>
+  <ellipse cx="91" cy="95" rx="70" ry="11" fill="url(#water)"/>
+  <g stroke="#569af3" stroke-width=".8" stroke-linejoin="round">
+    <path d="M33 70V94L57 97V73Z M72 49V97L96 100V52Z M111 27V99L135 102V30Z" fill="url(#glass)"/>
+    <path d="M57 73V97L67 90V66Z M96 52V100L106 93V45Z M135 30V102L145 95V23Z" fill="url(#side)"/>
+  </g>
+  <g opacity=".68">
+    <path d="M33 70V94L57 97V73Z" fill="url(#glint)"/>
+    <path d="M72 49V97L96 100V52Z" fill="url(#glint)"/>
+    <path d="M111 27V99L135 102V30Z" fill="url(#glint)"/>
+  </g>
+  <path d="M57 73V97M96 52V100M135 30V97" stroke="#fff"/>
+  <use href="#top" x="33" y="70"/><use href="#top" x="72" y="49"/><use href="#top" x="111" y="27"/>
+  <path d="M15 60Q77 46 106 14L101 11 121 2 114 22 110 18Q75 51 15 60Z" fill="url(#arrow)" stroke="#fff" stroke-width=".8"/>
+  <use href="#coin" x="146" y="92"/><use href="#coin" x="146" y="89"/>
+  <use href="#coin" transform="translate(130 98) rotate(-26)"/>
+</svg>

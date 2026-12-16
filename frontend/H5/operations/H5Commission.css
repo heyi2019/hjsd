@@ -1,0 +1,121 @@
+/* 用实际名次显示奖牌，人员筛选或翻页不改变名次。 */
+.h5-reports .analysis-rank {
+  display: inline-grid;
+  position: relative;
+  flex: none;
+  place-items: center;
+  min-width: var(--sz-24);
+  height: var(--sz-24);
+  border-radius: var(--radius-sm);
+  background: var(--h5-accent-soft);
+  color: var(--color-primary-text);
+  font: 650 var(--fs-14)/1 var(--font-sans);
+  &[data-rank="1"] { --metal: #ffb021; --engraving: #823b02; }
+  &[data-rank="2"] { --metal: #b3c8e1; --engraving: #344765; }
+  &[data-rank="3"] { --metal: #ea9869; --engraving: #71351e; }
+  &:is([data-rank="1"], [data-rank="2"], [data-rank="3"]) {
+    margin-bottom: var(--space-1);
+    color: var(--engraving);
+    border-radius: 50%;
+    background: linear-gradient(140deg, white, var(--metal) 66%, white);
+    border: 2px solid var(--metal);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 70%), 0 2px 4px color-mix(in srgb, var(--metal) 34%, transparent);
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 100% 0 auto;
+      height: var(--space-2);
+      background: var(--metal);
+      clip-path: polygon(18% 0, 49% 24%, 82% 0, 100% 78%, 76% 65%, 62% 100%, 50% 41%, 38% 100%, 22% 65%, 0 78%);
+    }
+  }
+}
+.h5-reports .commission-ranking-panel .commission-ranking-chart {
+  padding: 0;
+  margin: var(--space-2) 0 0;
+  & li {
+    position: relative;
+    padding: var(--space-3) 0 var(--space-3) calc(var(--sz-24) + var(--space-2));
+    list-style: none;
+    &:not(:last-child) { border-bottom: var(--border-w) solid var(--h5-line); }
+    & > .analysis-rank { position: absolute; left: 0; top: var(--space-3); }
+  }
+  & .commission-ranking-chart__row {
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
+    gap: var(--space-2);
+    font-size: var(--fs-subheadline);
+    font-weight: 600;
+    & svg {
+      grid-area: 2 / 1 / auto / -1;
+      height: var(--space-3);
+      border-radius: var(--radius-pill);
+      background: var(--h5-accent-soft);
+    }
+    & .commission-ranking-chart__orders { font: var(--font-caption); color: var(--color-text-secondary); }
+    & .commission-ranking-chart__negative { fill: var(--color-success); }
+    & > .ui-money {
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      white-space: normal;
+    }
+  }
+}
+.h5-reports .commission-layout section[aria-label="人员分润汇总"] {
+  & .ui-stat-row {
+    padding: var(--space-2) 0 0;
+    border: 0;
+    gap: var(--space-2);
+  }
+  & .ui-stat {
+    padding: var(--space-2) var(--space-2-half);
+    &:only-child {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-flow: row wrap;
+      align-items: baseline;
+      gap: var(--space-2);
+    }
+  }
+  & .ui-stat__label { font: var(--font-caption); white-space: normal; overflow-wrap: anywhere; }
+  & .ui-stat__value { font-size: var(--fs-headline); }
+  & .ui-money { white-space: normal; font-variant-numeric: tabular-nums; }
+}
+
+/* 分润人员独占一行，姓名长短不改变下方入库、出库的列位置。 */
+.h5-reports .h5-commission-orders .commission-records {
+  margin-block-start: var(--space-1);
+  & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell { padding: var(--space-2) 0 !important; }
+  & .h5-record { padding-block: 0; }
+  & .h5-record:not(:where(.commission-detail-table *)) > .h5-record__summary:first-child {
+    gap: var(--space-1) var(--space-2);
+    align-items: baseline;
+    & > :is([data-field-key="order_no"], [data-field-key="profit_base"]) { grid-column: auto; }
+    & > [data-field-key="order_no"]:not(:has(~ [data-field-key="profit_base"])),
+    & > [data-field-key="profit_base"]:first-child { grid-column: 1 / -1; }
+    & [data-field-key="profit_base"] .ui-money { font-size: var(--fs-subheadline); }
+    & > [data-field-key="user_name"] { grid-column: 1 / -1; }
+    & :is([data-field-key="inventory_date"], [data-field-key="outbound_date"]) dd {
+      font: var(--font-caption);
+      font-variant-numeric: tabular-nums;
+      color: var(--color-text-secondary);
+    }
+  }
+}
+.h5-reports .commission-detail-table {
+  /* 明细只占实际显示的列。姓名再长也不会把金额、费率挤去下一行。 */
+  & .h5-record > .h5-record__fields:first-child {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(0, .85fr);
+    gap: var(--space-1);
+    &:has(> :first-child + :last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    &:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+    & > div:first-child { grid-column: auto; }
+    & > div { display: grid; align-content: start; gap: var(--space-half); }
+    & dt { max-width: 100%; font-size: var(--fs-caption-2); }
+    & dd { font: var(--font-caption); }
+    & [data-field-key="profit_base"] .ui-money { font-size: inherit; font-weight: 650; }
+  }
+  /* 深色主题也沿用共享展开区底色，避免嵌套表格再叠一层深色底板。 */
+  & .ant-table { font: var(--font-caption); background: transparent !important; }
+  & .ant-table-container { border-radius: 0; }
+  & .ant-table-row > td.ant-table-cell { background: transparent; }
+}

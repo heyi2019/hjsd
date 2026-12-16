@@ -1,13 +1,15 @@
-import { PermissionButton } from "@/shared/ui/PermissionButton";
-import { validOverview } from "./reportValidation";
 /** 数据中心：订单、三类成本与利润构成总览；资金明细仍归资金中心负责。 */
+import { ClockCircleOutlined, ProfileOutlined } from "@ant-design/icons";
 import { Card, Space } from "antd";
+import "@h5/operations/H5DataCenter.css";
+import { validOverview } from "./reportValidation";
 import { H5PeriodFilterBar } from "@/shared/ui/ListPanelCard";
 import { useCallback } from "react";
 import { ProfitWaterfall } from "./ProfitWaterfall";
 import { MetricRing } from "../../shared/ui/MetricCharts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { reportsApi } from "../../shared/api/reports.api";
+import { money } from "../../shared/lib/format";
 import type { DataCenterSummary } from "../../shared/api/types/reporting";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
 import { type ReportRange, useReport } from "./shared";
@@ -16,10 +18,11 @@ import {
   EntryRow,
   ErrorBanner,
   HelpHint,
+  MoneyText,
   StatRow,
 } from "../../shared/ui";
 
-export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onOpenReport?: (tab: "profit" | "pnl" | "commission") => void; range?: ReportRange }) {
+export function DataCenterPanel({ onNavigate, range }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; range?: ReportRange }) {
   const mobile = useH5Viewport();
   const from = range?.params.from;
   const to = range?.params.to;
@@ -49,80 +52,88 @@ export function DataCenterPanel({ onNavigate, onOpenReport, range }: { onNavigat
   };
 
   const orderLinks = (
-      <EntryRow>
-        <EntryCard
-          title="订单总数"
-          value={summary === null ? unavailableValue : String(summary.order_count)}
-          disabled={orderCardsUnavailable}
-          onClick={() => openOrders()}
-        />
-        <EntryCard
-          title="进行中"
-          value={summary === null ? unavailableValue : String(summary.active_order_count)}
-          help="属于全部订单"
-          disabled={orderCardsUnavailable}
-          onClick={() => openOrders(true)}
-        />
-      </EntryRow>
-
+    <EntryRow>
+      <EntryCard
+        title="订单总数"
+        icon={mobile && <ProfileOutlined aria-hidden />}
+        value={summary === null ? unavailableValue : String(summary.order_count)}
+        disabled={orderCardsUnavailable}
+        onClick={() => openOrders()}
+      />
+      <EntryCard
+        title="进行中"
+        icon={mobile && <ClockCircleOutlined aria-hidden />}
+        value={summary === null ? unavailableValue : String(summary.active_order_count)}
+        help="属于全部订单"
+        disabled={orderCardsUnavailable}
+        onClick={() => openOrders(true)}
+      />
+    </EntryRow>
   );
-  return (
-    <Card className="glass report-data-center" title={mobile ? undefined : <h2 className="ui-card-heading">经营总览</h2>}>
-    <section className="ui-stack">
+  const flows = [
+    { label: "核算收入", amount: summary?.recognized_income ?? "—" },
+    { label: "核算支出", amount: summary?.recognized_expense ?? "—" },
+  ];
+  const content = (
+    <section className={mobile ? "ui-stack h5-data-center" : "ui-stack"}>
       <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />
 
       {range?.picker && (mobile
         ? <H5PeriodFilterBar periodControl={range.picker} />
         : <Space className="ui-filter-bar">{range.picker}</Space>)}
 
-      <section className="ui-stack" aria-label="期间经营">
-      <h3>期间经营<HelpHint label="期间经营">核算收入 − 核算支出 = 净利润；排除押金和内部划转，包含符合利润口径的非现金项目。</HelpHint></h3>
-      {mobile && orderLinks}
-      <StatRow illustrations={["wallet", "coins", "chart"]} items={[
-        { label: "核算收入", amount: summary?.recognized_income ?? "—" },
-        { label: "核算支出", amount: summary?.recognized_expense ?? "—" },
-        { label: "净利润", amount: summary?.net_profit ?? "—", tone: "auto" },
-      ]} />
-      {!mobile && <div className="desktop-visuals">
-        <ProfitWaterfall summary={summary} />
-        <MetricRing title="期间订单" caption="全部订单" total={summary?.order_count ?? unavailableValue} items={summary ? [
-          { label: "进行中订单", value: summary.active_order_count },
-          { label: "其他订单", value: summary.order_count - summary.active_order_count },
-        ] : []}>
+      <section className="ui-stack" aria-label="期间经营"
+        data-wide-net={mobile && money(summary?.net_profit).length > 10 ? "" : undefined}>
+        <h3>期间经营<HelpHint label="期间经营">核算收入 − 核算支出 = 净利润；排除押金和内部划转，包含符合利润口径的非现金项目。</HelpHint></h3>
+        {mobile ? <>
+          <div className="h5-data-center__net">
+            <span>净利润</span>
+            <MoneyText value={summary?.net_profit} tone="auto" emptyText="—" />
+          </div>
+          <StatRow className="h5-data-center__flows" items={flows} />
           {orderLinks}
-        </MetricRing>
-      </div>}
-      {mobile && onOpenReport ? <Space wrap className="h5-report-links">
-        <PermissionButton aria-label="查看订单利润" permission="report.read" onClick={() => onOpenReport("profit")}>订单利润</PermissionButton>
-        <PermissionButton aria-label="查看经营损益" permission="report.read" onClick={() => onOpenReport("pnl")}>经营损益</PermissionButton>
-        <PermissionButton aria-label="查看分润对账" permission="report.read" onClick={() => onOpenReport("commission")}>分润对账</PermissionButton>
-      </Space> : null}
+        </> : <>
+          <StatRow illustrations={["wallet", "coins", "chart"]} items={[
+            ...flows, { label: "净利润", amount: summary?.net_profit ?? "—", tone: "auto" },
+          ]} />
+          <div className="desktop-visuals">
+            <ProfitWaterfall summary={summary} />
+            <MetricRing title="期间订单" caption="全部订单" total={summary?.order_count ?? unavailableValue} items={summary ? [
+              { label: "进行中订单", value: summary.active_order_count },
+              { label: "其他订单", value: summary.order_count - summary.active_order_count },
+            ] : []}>
+              {orderLinks}
+            </MetricRing>
+          </div>
+        </>}
       </section>
 
       <section className="ui-stack" aria-label="库存与押金">
         <h3>库存与押金</h3>
-        <StatRow illustrations={["wallet", "shield"]} items={[
+        <StatRow illustrations={mobile ? undefined : ["wallet", "shield"]} items={[
           { label: "在途成本", amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库、当前仍在库" },
           { label: "押金占用", amount: summary?.deposit_held ?? "—", hint: "截至今日；部分押金可能已包含在在途成本中" },
         ]} />
       </section>
 
-      {mobile ? <section className="ui-stack data-center-profit" aria-label="利润构成">
+      {mobile ? <section className="ui-stack" aria-label="利润构成">
         <h3>利润构成<HelpHint label="利润构成">订单利润 + 工作室其他收入 − 工作室成本 = 经营利润。净利润包含符合条件的其他独立收支，并排除押金和内部划转；与经营利润的统计范围不同。</HelpHint></h3>
-        <StatRow
-        items={[
+        <StatRow items={[
           { label: "售出成本", amount: summary?.sold_cost ?? "—" },
           { label: "工作室成本", amount: summary?.studio_cost ?? "—" },
-          { label: "订单利润", amount: summary?.account_sale_profit ?? "—", tone: "auto" },
-          { label: "工作室其他收入", amount: summary?.studio_other_income ?? "—", tone: "auto" },
+          { label: "订单利润", amount: summary?.account_sale_profit ?? "—" },
+          { label: "工作室其他收入", amount: summary?.studio_other_income ?? "—" },
           { label: "利润", amount: summary?.profit ?? "—", tone: "auto" },
-        ]}
-        />
+        ]} />
       </section> : <StatRow items={[
         { label: "售出成本", amount: summary?.sold_cost ?? "—", hint: "辅助指标；订单利润已按订单全部收支计算，请勿重复扣减" },
       ]} />}
 
     </section>
+  );
+  return mobile ? content : (
+    <Card className="glass report-data-center" title={<h2 className="ui-card-heading">经营总览</h2>}>
+      {content}
     </Card>
   );
 }

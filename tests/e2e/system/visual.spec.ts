@@ -370,10 +370,7 @@ test.describe("UI visual baseline", () => {
       async function measure(path: string, selectedTab: string) {
         await page.goto(`/#/${path}`);
         if (path === "operations") {
-          const entry = page.getByRole("button", { name: "查看经营损益" });
-          const existing = page.getByRole("tabpanel", { name: selectedTab, exact: true });
-          await expect(entry.or(existing).first()).toBeVisible();
-          if (await entry.isVisible()) await entry.click();
+          await page.getByRole("tab", { name: selectedTab, exact: true }).click();
         }
         const panel = page.getByRole("tabpanel", { name: selectedTab, exact: true });
         const card = panel.locator(".ant-card").first();
@@ -588,6 +585,93 @@ test.describe("UI visual baseline", () => {
       await expect(business.getByPlaceholder("结束日期")).toHaveValue(to);
     });
 
+    test("手机经营四组报表切换后日期和金额完整，分润明细可展开", async ({ page }) => {
+      const profit = "-9876543.21";
+      await page.route("**/api/reports/analysis?*dimension=efficiency*", route => route.fulfill({ json: [{
+        key: "HS", name: "HS", count: 1, cost: "9876543.21", income: "0.00", profit,
+        average: profit, losses: 1, rate: "-100.00", days: "12.00",
+      }] }));
+      const ranking = ["甲", "乙", "丙", "长姓名测试人员丁"].map((name, index) => {
+        const amount = (400 - index * 100).toFixed(2);
+        return { key: String(index + 1), name, count: 1, income: amount, cost: "0.00", profit: amount,
+          average: amount, losses: 0, rate: "100.00" };
+      });
+      await page.route("**/api/reports/analysis?*dimension=ranking*", route => route.fulfill({ json: ranking }));
+      const person = { user_id: 1, user_name: "长姓名测试人员甲", order_count: 1, profit_base: profit };
+      await page.route("**/api/reports/commission?*", route => {
+        const params = new URL(route.request().url()).searchParams;
+        const order = { order_id: 875, order_no: "HS0875", profit_base: profit,
+          inventory_date: params.get("from"), outbound_date: params.get("to") };
+        return route.fulfill({ json: {
+          total: { order_count: 2, profit_base: profit }, people_summary: [person], pending_order_count: 1,
+          order_groups: [
+            { ...order, orders: [{ ...order, ...person, rate: "100.00" }] },
+            { ...order, order_id: 876, order_no: "HS0876", needs_adjustment: true, profit_base: null, orders: [] },
+          ],
+        } });
+      });
+      await page.goto("/#/operations");
+      await page.getByRole("button", { name: "上期", exact: true }).tap();
+      for (const [group, tab] of [
+        ["经营总览", "经营损益"], ["业务分析", "业务类型"], ["资金与库存", "资金效率"],
+        ["人员业绩", "人员排名"], ["人员业绩", "分润对账"],
+      ]) {
+        await page.getByRole("tab", { name: group, exact: true }).tap();
+        await page.getByRole("tab", { name: tab, exact: true }).tap();
+        const panel = page.getByRole("tabpanel", { name: tab, exact: true });
+        await expect(panel.getByRole("button", { name: "上期", exact: true })).toHaveAttribute("aria-pressed", "true");
+        const amounts = panel.locator(".ui-stat .ui-money, .h5-record__summary .ui-money");
+        await expect(amounts.first()).toHaveText(/\d\.\d{2}$/);
+        if (tab === "资金效率" || tab === "分润对账") await expect(amounts.filter({ hasText: "-9,876,543.21" }).first()).toBeVisible();
+        await panel.getByRole("button", { name: /^筛选/ }).tap();
+        const dates = panel.getByPlaceholder(/^(开始|结束)日期$/);
+        for (const width of [320, 390]) {
+          await page.setViewportSize({ width, height: 844 });
+          await expect.poll(() => dates.evaluateAll(inputs => inputs.length === 2 && inputs.every(input =>
+            /^\d{4}-\d{2}-\d{2}$/.test((input as HTMLInputElement).value)
+            && input.clientWidth > 0 && input.scrollWidth <= input.clientWidth + 1)), { message: `${tab} ${width}px 日期` }).toBe(true);
+          if (tab === "人员排名") {
+            const ranks = panel.locator(".analysis-rank");
+            await expect(ranks).toHaveText(["1", "2", "3", "4"]);
+            await expect.poll(() => ranks.evaluateAll(nodes => nodes.every(node => {
+              const box = node.getBoundingClientRect();
+              return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth + 1
+                && node.scrollWidth <= node.clientWidth + 1;
+            })), { message: `${width}px 名次完整显示` }).toBe(true);
+          }
+          if (tab === "分润对账") {
+            const pending = panel.getByRole("button", { name: "HS0876（待调整）" });
+            await expect(pending).toHaveText("HS0876");
+            await expect(panel.locator(".commission-records").getByText("待调整", { exact: true })).toBeVisible();
+            const order = panel.locator(".commission-records .h5-record").filter({ hasText: "HS0875" });
+            const toggle = order.getByRole("button", { name: "展开详情" });
+            await expect(toggle).toHaveAttribute("aria-expanded", "false");
+            await order.getByText("分润合计", { exact: true }).tap();
+            await expect(toggle).toHaveAttribute("aria-expanded", "false");
+            await toggle.tap();
+            await expect(order.getByRole("button", { name: "收起详情" })).toHaveAttribute("aria-expanded", "true");
+            await expect(panel.getByText("100.00%", { exact: true })).toBeVisible();
+            const detail = order.locator(".h5-detail-panel");
+            const headings = detail.locator(".h5-record__summary dt");
+            await expect(headings).toHaveText(["分润人员", "分润金额", "费率"]);
+            await expect.poll(() => detail.evaluate(node => {
+              const box = node.getBoundingClientRect();
+              const cells = Array.from(node.querySelectorAll("dt, dd"), cell => cell.getBoundingClientRect());
+              return cells.length === 6 && cells.every(cell => cell.left >= box.left - 1 && cell.right <= box.right + 1)
+                && cells.filter((_, i) => i % 2 === 0).every(cell => Math.abs(cell.top - cells[0].top) <= 1);
+            }), { message: `${width}px 分润明细三列对齐且内容完整` }).toBe(true);
+          }
+          await expect.poll(() => amounts.evaluateAll(nodes => nodes.length > 0 && nodes.every(node => {
+            const box = node.closest(".ui-stat, [data-field-key]")!.getBoundingClientRect();
+            const text = document.createRange();
+            text.selectNodeContents(node);
+            return Array.from(text.getClientRects()).every(r => r.left >= box.left - 1 && r.right <= box.right + 1);
+          })), { message: `${tab} ${width}px 金额` }).toBe(true);
+          if (tab === "分润对账") await panel.getByRole("button", { name: "收起详情" }).tap();
+        }
+      }
+    });
+
     test("手机损益报表可以切换月度时序并在各自筛选中导出", async ({ page }) => {
       await page.goto("/#/operations");
       await page.getByRole("tab", { name: "经营总览" }).click();
@@ -754,14 +838,32 @@ test.describe("UI visual baseline", () => {
     test("手机数据卡每行两张，长金额保留在卡片内", async ({ page }) => {
       await page.route("**/api/reports/data-center*", (route) => route.fulfill({ json: {
         order_count: 10, active_order_count: 2, recognized_income: "9876543212345.67", sold_cost: "100.00",
+        recognized_expense: "125.00", net_profit: "9876543212220.67",
+        account_sale_profit: "37500.00", studio_cost: "6380.00", studio_other_income: "1300.00", profit: "32420.00",
       } }));
       await page.goto("/#/operations");
       await page.getByRole("tab", { name: "经营总览", exact: true }).click();
       const panel = page.getByRole("tabpanel", { name: "经营总览" });
-      const amount = panel.locator(".ui-money").first();
+      const amount = panel.locator(".ui-stat").filter({ hasText: "核算收入" }).locator(".ui-money");
+      const net = panel.getByText("9,876,543,212,220.67", { exact: true });
+      const breakdown = panel.getByRole("region", { name: "利润构成" });
+      const total = breakdown.getByText("32,420.00", { exact: true });
+      const studioIncome = breakdown.getByText("1,300.00", { exact: true });
       await expect(amount).toContainText("345.67");
-      for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
+      await expect(net).toBeVisible();
+      await expect(panel.getByRole("button", { name: /订单利润|经营损益|分润对账/ })).toHaveCount(0);
+      for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
+        await expect.poll(async () => {
+          const [profit, income] = await Promise.all([total.boundingBox(), studioIncome.boundingBox()]);
+          return profit && income ? Math.abs(profit.x - income.x) : Infinity;
+        }, { message: "利润与工作室其他收入的金额左侧对齐" }).toBeLessThanOrEqual(1);
+        await expect.poll(() => net.evaluate(node => {
+          const box = node.parentElement!.getBoundingClientRect();
+          const flows = node.closest("section")!.querySelector(".ui-stat-row")!.getBoundingClientRect();
+          return box.bottom <= flows.top && node.scrollWidth <= box.width + 1
+            && node.getBoundingClientRect().height <= parseFloat(getComputedStyle(node).lineHeight) + 1;
+        })).toBe(true);
         for (const selector of [".ui-entry-row", ".ui-stat-row"]) {
           const cards = panel.locator(selector).locator(":scope > *");
           await expect.poll(() => cards.evaluateAll((nodes) => {

@@ -285,8 +285,22 @@ test.describe("每日经营手机布局", () => {
           && field.querySelector(".ui-money")!.getClientRects().length === 1;
       }))).toBe(true);
     }
+    const readout = daily.locator(".daily-trend__readout");
+    await trend.focus();
+    await expect(readout).toContainText(day);
+    await trend.press("ArrowLeft");
+    await expect(readout).not.toContainText(day);
+    await trend.press("End");
+    await expect(readout).toContainText(day);
     await trend.tap({ position: { x: 20, y: 60 } });
-    await expect(daily.locator(".daily-trend__readout")).toContainText(/\d{4}-\d{2}-\d{2}：/);
+    await expect(readout).not.toContainText(day);
+    const chosen = await readout.innerText();
+    // 纵向滑动由浏览器接管时，恢复用户上一次选中的读数。
+    const touch = { pointerType: "touch", pointerId: 7, clientX: await trend.evaluate(el => el.getBoundingClientRect().right - 1) };
+    await trend.dispatchEvent("pointerdown", touch);
+    await expect(readout).toContainText(day);
+    await trend.dispatchEvent("pointercancel", touch);
+    await expect(readout).toHaveText(chosen, { useInnerText: true });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("daily-trend-320.png"), fullPage: true });
     await record.scrollIntoViewIfNeeded();

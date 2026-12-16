@@ -1,4 +1,5 @@
 import { useListDefaults } from "@/shared/lib/listColumns";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { validMonthly } from "./reportValidation";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** MonthlyPnl：从 ReportsPage.tsx 拆出的单个报表视图。 */
@@ -14,6 +15,7 @@ import { ReportExportButton } from "./ReportExportButton";
 import { ProfitTrendChart } from "./ProfitTrendChart";
 
 export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; showPicker?: boolean }) {
+  const mobile = useH5Viewport();
   const { params, picker } = range;
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_MONTHLY_PNL");
   const { data, loading, error, reload } = useReport<MonthlyPnlReport>(
@@ -39,7 +41,7 @@ export function MonthlyPnl({ range, showPicker = true }: { range: ReportRange; s
     },
   ];
   return (
-    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={["wallet", "chart"]}
+    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile ? [["wallet", "blue"], ["chart", "teal"]] : ["wallet", "chart"]}
         items={[
           { label: "订单收入", amount: data?.total.sales_income ?? "-" },
           { label: "当期净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },

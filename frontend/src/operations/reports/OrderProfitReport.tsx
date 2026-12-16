@@ -1,4 +1,5 @@
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validOrderProfit } from "./reportValidation";
@@ -19,6 +20,7 @@ import { ReportExportButton } from "./ReportExportButton";
 import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetailDialog";
 
 export function OrderProfit({ range }: { range: ReportRange }) {
+  const mobile = useH5Viewport();
   const { params, picker } = range;
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
@@ -48,11 +50,13 @@ export function OrderProfit({ range }: { range: ReportRange }) {
     },
   ];
   return (
-    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={["wallet", "coins", "coins", "chart"]}
+    <ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
+        ? [["wallet", "blue"], ["coins", "orange"], ["pie", "blue"], ["chart", "teal"]]
+        : ["wallet", "coins", "coins", "chart"]}
         items={[
           { label: "收入合计", amount: data?.total.income ?? "-" },
           { label: "成本合计", amount: data?.total.cost ?? "-" },
-          { label: "返点合计（其中项）", amount: data?.total.rebate ?? "-" },
+          { label: mobile ? "返点（其中项）" : "返点合计（其中项）", amount: data?.total.rebate ?? "-" },
           { label: "净利合计", amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
       />} title="订单利润明细" periodControl={picker}

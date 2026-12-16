@@ -3,6 +3,7 @@
  * 统计周期与工作台共享。 */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/operations/H5Reports.css";
+import "@h5/operations/H5Commission.css";
 import "./ReportsPage.css";
 import "@h5/operations/H5ReportNavigation.css";
 import { Tabs } from "antd";
@@ -52,7 +53,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   };
   const groups = [
     { key: "overview", label: "经营总览", tabs: [
-      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onNavigate={onNavigate} onOpenReport={(tab) => { if (tab === "commission") setMyEarnings(false); setActiveTab(tab); }} range={reportRange} /> },
+      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onNavigate={onNavigate} range={reportRange} /> },
       { key: "daily", label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
       { key: "pnl", label: "经营损益", render: () => <OperatingPnl range={reportRange} /> },
     ] },

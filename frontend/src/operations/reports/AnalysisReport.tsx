@@ -1,4 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5AnalysisLabel } from "@h5/operations/H5AnalysisLabel";
 import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "@/shared/api/reports.api";
 import type { AnalysisDimension, AnalysisRow } from "@/shared/api/types/reporting";
@@ -52,17 +53,21 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
   const money = (title: string, key: "profit" | "cost" | "income" | "average") => ({
     title, key, dataIndex: key, align: "right" as const,
     render: (value: string | null) => <MoneyText value={value}
-      tone={key === "profit" || (mobile && key === "average") ? "auto" : "plain"}
-      strong={key === "profit" || (!mobile && inventory && key === "cost")} />,
+      tone={key === "profit" ? "auto" : "plain"}
+      strong={key === "profit" || (inventory && key === "cost")} />,
   });
   const numericAlign = mobile ? undefined : "right";
   const columns: ColumnsType<AnalysisRow> = [
-    { title: heading, dataIndex: "name", key: "name", render: (_, row, index) => mobile ? label(row) :
-      <span className="analysis-label">{dimension === "ranking" && <span className="analysis-rank">{index + 1}</span>}{label(row)}</span> },
+    { title: heading, dataIndex: "name", key: "name", render: (_, row, index) => mobile
+      ? <H5AnalysisLabel dimension={dimension} name={label(row)} index={index} />
+      : <span className="analysis-label">{dimension === "ranking" && <span className="analysis-rank">{index + 1}</span>}{label(row)}</span> },
   ];
   for (const [key, caption] of metrics) {
     if (key === "rate") {
       columns.push({ title: caption, key, dataIndex: key, align: numericAlign, render: (v: string | null) => v == null ? "—" : v + "%" });
+    } else if (mobile && key === "days") {
+      columns.push({ title: inventory ? "平均库龄" : "平均周期", key, dataIndex: key,
+        render: (days: string | null) => days == null || days === "" ? "—" : `${days} 天` });
     } else if (key === "count" || key === "days" || key === "overdue" || key === "losses") {
       columns.push({ title: caption, key, dataIndex: key, align: numericAlign });
     } else {
@@ -74,7 +79,7 @@ export function AnalysisReport({ dimension, range }: { dimension: AnalysisDimens
     periodControl={picker} primaryControl={mobile ? <HelpHint label={title}>{help}</HelpHint> : undefined}
     exportAction={can("report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} params={mobile ? params : { ...params, desktop_columns: true }} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
-    <DataTable<AnalysisRow> loadFailed={Boolean(error)} className="analysis-records" columns={arrange(columns)} rows={data ?? []} rowKey="key" loading={loading}
+    <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}`} columns={arrange(columns)} rows={data ?? []} rowKey="key" loading={loading}
       h5Summary={columns.map(col => String(col.key))} resetKey={JSON.stringify([dimension, params])}
       pagination={false}
       emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message="所选区间暂无记录" />} />

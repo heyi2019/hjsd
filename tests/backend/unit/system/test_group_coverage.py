@@ -400,8 +400,25 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "backend/app/business/orders/creation/create.py,frontend/src/finance/cashflow/CashflowTab.tsx",
         "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,"
-        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts",
+        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,"
+        "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts",
     ),
+    *((path, "false", "selected",
+       "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,"
+       "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,"
+       "tests/e2e/system/navigation-leaves.spec.ts") for path in (
+        "frontend/H5/finance/H5Cashflow.tsx", "frontend/H5/finance/H5Cashflow.css",
+        "frontend/H5/finance/H5FinanceReport.tsx", "frontend/H5/finance/H5FinanceReport.css",
+    )),
+    *((path, "false", "selected",
+       "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/other-integration.spec.ts,"
+       "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts") for path in (
+        "frontend/src/finance/studio/StudioExpensePanel.tsx",
+        "frontend/src/finance/payroll/PayrollPanel.tsx",
+        "frontend/H5/finance/H5Payroll.tsx", "frontend/H5/finance/H5Payroll.css",
+        "frontend/src/finance/deposits/DepositSection.tsx",
+        "frontend/H5/finance/H5Deposits.tsx", "frontend/H5/finance/H5Deposits.css",
+    )),
     (
         "frontend/src/business/shared/operations/offsale-modal.tsx", "false", "selected",
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts",

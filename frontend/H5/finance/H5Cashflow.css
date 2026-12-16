@@ -1,0 +1,71 @@
+/* 搜索、筛选按钮和日期区间沿用 H5 列表工具栏。 */
+:root[data-h5-period] .page-content .h5-finance :is(.finance-cashflow, .studio-expense-shell).ui-list-card--h5 {
+  & :is(.finance-cashflow-filters, .studio-expense-filters) {
+    & > .ui-toolbar-period { flex: 1 1 100%; max-width: 100%; }
+    & > .ui-toolbar-select { flex: 1 1 45%; }
+  }
+}
+
+:root[data-h5-period] .page-content .h5-finance .studio-expense-shell.ui-list-card--h5 {
+  & .ui-h5-list-query > .ant-btn-primary { justify-self: start; padding-inline: var(--space-3); }
+  & .h5-detail-panel > [data-field-key="source"] { grid-column: 1 / -1; }
+}
+
+.h5-finance .h5-cashflow-list {
+  /* 收支和金额以内容宽度并排，账户、订单与日期从下一行开始。 */
+  & .h5-record > .h5-record__summary:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    align-content: center;
+    min-height: 45px;
+    padding: 0;
+    gap: 0 var(--space-1);
+    &::after { content: ""; order: 1; flex-basis: 100%; }
+    & > div { max-width: 100%; }
+    & > div:first-child dd { font: 600 var(--fs-callout)/1.45 var(--font-sans); }
+    & > [data-field-key="amount"] dd {
+      font: 650 var(--fs-18)/1.4 var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      & .ui-money { font: inherit; }
+    }
+    & > :is([data-field-key="pool_name"], [data-field-key="order_no"], [data-field-key="occurred_on"]) {
+      order: 2;
+      color: var(--color-text-secondary);
+      font: var(--font-caption);
+      & dd { font: inherit; }
+      & a { font-weight: 600; }
+      & time { font-variant-numeric: tabular-nums; }
+    }
+    & > :is([data-field-key="pool_name"], [data-field-key="order_no"])
+      + :is([data-field-key="order_no"], [data-field-key="occurred_on"])::before { content: "·"; }
+  }
+
+  & .h5-record > .h5-detail-panel.h5-record__fields {
+    grid-column: 1 / -1;
+    gap: 0 var(--space-2);
+    margin: var(--space-half) 0;
+    padding: var(--space-1-half) var(--space-2);
+    border-radius: var(--radius-control);
+    & > div {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-1);
+    }
+    & dt { flex: none; }
+    @container (width < 310px) {
+      padding-inline: var(--space-1);
+      column-gap: var(--space-1);
+      & > div { gap: var(--space-half); }
+    }
+    @container (width < 255px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & > :is([data-field-key="flow_no"], [data-field-key="order_no"]) { align-items: center; }
+    & > [data-field-key="flow_no"] { order: -2; }
+    & > :is([data-field-key="order_no"], [data-field-key="operator_user_ids"]) { order: -1; }
+    & > :is([data-field-key="occurred_at"], [data-field-key="note"]) { grid-column: 1 / -1; order: 1; }
+    & .ui-copyable-value--inline, & .ui-copyable-value__button { color: var(--color-primary-text); }
+    & .ui-copyable-value--inline { gap: 0; font-weight: 550; }
+  }
+}

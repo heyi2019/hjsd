@@ -44,7 +44,9 @@ FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/
 AUTH_SPECS = ("tests/e2e/system/auth-login.spec.ts", "tests/e2e/system/role-switch.spec.ts")
 WECHAT_SPECS = ("tests/e2e/customers/wechat-association.spec.ts",)
 VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
-REPORT_SPECS = (VISUAL_SPEC, "tests/e2e/system/navigation-leaves.spec.ts")
+NAVIGATION_SPEC = "tests/e2e/system/navigation-leaves.spec.ts"
+CASHFLOW_SPECS = (*FINANCE_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
+REPORT_SPECS = (VISUAL_SPEC, NAVIGATION_SPEC)
 # 两张明细报表还被订单、资金写入流程用来核对结果。
 REPORT_DETAIL_SPECS = (*REPORT_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", "tests/e2e/cross/finance-write-ui.spec.ts")
 MOBILE_INVENTORY_SPECS = ("tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
@@ -79,6 +81,18 @@ SOURCE_PREFIXES = (
     ("backend/app/settings/users/", AUTH_SPECS),
 )
 SOURCE_FILES = {
+    "frontend/src/finance/cashflow/CashflowTab.tsx": CASHFLOW_SPECS,
+    "frontend/src/finance/studio/StudioExpensePanel.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/src/finance/payroll/PayrollPanel.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5Payroll.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5Payroll.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/src/finance/deposits/DepositSection.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5Deposits.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5Deposits.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5FinanceReport.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5FinanceReport.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5Cashflow.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "frontend/H5/finance/H5Cashflow.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/customers/wechat_contact_identity.py": WECHAT_SPECS,
     "backend/app/business/shared/recovered_sale.py": (*FINANCE_SPECS, *ORDER_SPECS),
     "frontend/src/customers/CustomersPage.tsx": WECHAT_SPECS,

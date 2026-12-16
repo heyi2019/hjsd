@@ -85,6 +85,44 @@ beforeEach(() => {
 });
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it("手机工作室营业期间和科目收在筛选中，展开后仅手工流水可编辑删除", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([
+      { ...expenseFlows[0], note: "十月房租", operator: "何一" },
+      { ...expenseFlows[1], category: "工资", entry_source: "PAYROLL" },
+      { ...expenseFlows[1], id: 53, flow_no: "CF-003", category: "历史记录", is_reversed: true },
+    ] as never, { income: "0.00", expense: "3100.00", net: "-3100.00" }));
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    const row = within((await screen.findByText("房租")).closest("tr")!);
+    expect(screen.getByRole("button", { name: "记一笔" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "本期" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "工作室收支科目" })).not.toBeInTheDocument();
+    expect(screen.getByText("净额").parentElement).toHaveTextContent("-3,100.00");
+    expect(row.getByText("经营主池")).toBeVisible();
+    expect(row.getByText("3,000.00").parentElement).toHaveTextContent("-¥3,000.00");
+    expect(row.queryByRole("button", { name: /编辑|删除/ })).not.toBeInTheDocument();
+    await ui.click(row.getByRole("button", { name: "展开详情" }));
+    expect(row.getByText("十月房租")).toBeVisible();
+    expect(row.getByRole("button", { name: "复制流水号" })).toBeEnabled();
+    for (const name of ["编辑", "删除"]) expect(row.getByRole("button", { name })).toBeEnabled();
+    await ui.click(row.getByRole("button", { name: "收起详情" }));
+    for (const category of ["工资", "历史记录"]) {
+      const other = within(screen.getByText(category).closest("tr")!);
+      await ui.click(other.getByRole("button", { name: "展开详情" }));
+      expect(other.queryByRole("button", { name: /编辑|删除/ })).not.toBeInTheDocument();
+    }
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
+    expect(screen.getByRole("combobox", { name: "工作室收支科目" })).toBeEnabled();
+    expect(screen.getByText("全部科目")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "上期" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "上期" })).toHaveAttribute("aria-pressed", "true"));
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
+    expect(screen.queryByRole("button", { name: "上期" })).not.toBeInTheDocument();
+  });
+
   it("筛选无工作室流水时可清空筛选恢复列表", async () => {
     vi.mocked(studioExpensesApi.summary).mockImplementation(async (params) =>
       params?.category ? studioExpenseSummary([]) : studioExpenseSummary(expenseFlows as never));
@@ -233,8 +271,10 @@ describe("StudioExpensePanel：工作室支出", () => {
 
     try {
       expect(await screen.findByText(/选项词典加载失败/)).toBeInTheDocument();
+      expect(optionSetsApi.list).toHaveBeenCalledTimes(1);
       await ui.click(screen.getByRole("button", { name: "重新加载" }));
       expect(await screen.findByText("CF-NEW")).toBeInTheDocument();
+      expect(optionSetsApi.list).toHaveBeenCalledTimes(2);
     } finally {
       await act(async () => {
         finishOld(studioExpenseSummary(expenseFlows as never));

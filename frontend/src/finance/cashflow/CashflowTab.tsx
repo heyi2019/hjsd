@@ -1,3 +1,5 @@
+import { h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/H5FinanceReport";
+import { H5CashflowList, h5CashflowLayout } from "@h5/finance/H5Cashflow";
 import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { studioCategories } from "../shared/studioCategories";
@@ -87,7 +89,7 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
   const cashflowUnavailable = !cashflowsReady || Boolean(cashflowError);
   const filtersDisabled = Boolean(cashflowError) || (!cashflowsReady && !cashflowLoading);
   const hasFilters = Boolean(periodState.period || cashflowKeyword.trim() || cashflowPoolId || cashflowDirection || cashflowLedgerType || cashflowAttribute || cashflowCategory);
-  const { arrange: arrangeCashflowColumns } = useListViewColumns("CASHFLOW");
+  const { arrange: arrangeCashflowColumns, isVisible } = useListViewColumns("CASHFLOW");
   // 类别筛选使用工作室收支科目配置及历史选项。
   // value 用 category 原文，与后端精确匹配（Cashflow.category == category）对齐。
   const studioExpenseItems = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
@@ -112,7 +114,11 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
       if (row.ledger_type === "STUDIO" && row.source_type === "MANUAL" && row.entry_source !== "PAYROLL") {
         return studio.label(v, row.direction) ?? CASHFLOW_CATEGORY_LABEL[v] ?? v;
       }
-      return CASHFLOW_CATEGORY_LABEL[v] ?? v;
+      const label = CASHFLOW_CATEGORY_LABEL[v] ?? v;
+      if (mobile && isVisible("direction") && ["BUY", "SELL", "REBATE"].includes(v)) {
+        return label + (row.direction === "IN" ? "收入" : "支出");
+      }
+      return label;
     } },
     {
       title: "核算属性",
@@ -142,15 +148,37 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
     ].flatMap(item => item ? [{
       key: item.key, label: item.label, children: <CopyableValue inline label={item.label} value={item.value} />,
     }] : []);
-    return items.length > 0 ? <Descriptions size="small" colon={false} column={mobile ? 1 : 2} items={items} /> : null;
+    return items.length > 0 ? <Descriptions size="small" colon={false} column={2} items={items} /> : null;
   };
+  const table = (
+    <DataTable<Cashflow>
+      {...(mobile ? h5CashflowLayout(columns) : { columns })}
+      expandable={!mobile && (canCopyFlowNo || canCopyOrderNo)
+        ? { rowExpandable: hasIdentifiers, expandedRowRender: renderIdentifiers } : undefined}
+      rows={cashflowUnavailable ? [] : cashflows}
+      page={cashflowPage}
+      pageSize={cashflowPageSize}
+      total={cashflowUnavailable ? 0 : cashflowTotal}
+      pagination={mobile ? h5FinancePagination(cashflowPage, cashflowPageSize, cashflowTotal) : undefined}
+      controlledPaging
+      loadFailed={Boolean(cashflowError)}
+      emptyText={cashflowUnavailable ? "资金流水数据不可用，请点击重新加载" : hasFilters ? <FilteredListEmpty compact={mobile}
+        subject="资金流水" clearLabel="清空资金流水筛选条件" onClear={() => {
+          periodState.useAllPeriods(); setCashflowKeyword(""); setCashflowPoolId(undefined); setCashflowDirection(undefined);
+          setCashflowLedgerType(""); setCashflowAttribute(""); setCashflowCategory("");
+        }} /> : "暂无资金流水"}
+      loading={viewLoading}
+      onPageChange={setCashflowPage}
+    />
+  );
   return (
-    <ListPanelCard desktopLayout="summary" title="资金明细" className="finance-cashflow" showH5Title filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="flex"
+    <ListPanelCard desktopLayout="summary" title="资金明细" className="finance-cashflow"
+      filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="flex"
       activeFilterCount={[periodState.period, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory].filter(Boolean).length}
       primaryControl={
         <SearchInput aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={() => ctrl.submitCashflowSearch()} value={cashflowKeyword} title="搜索订单号 / 流水号 / 类别 / 备注 / 金额" placeholder={mobile ? "搜索资金流水" : "搜单号、类别或金额"} onChange={(event) => setCashflowKeyword(event.target.value)} />
       }
-      sortAction={<TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />}
+      sortAction={!mobile && <TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />}
       filters={
         <>
           <BusinessPeriodPicker label="流水日期区间" state={periodState} />
@@ -185,35 +213,22 @@ export function CashflowTab({ ctrl, periodState }: { ctrl: CashflowTabResources;
         </>
       }
       stats={
-        <StatRow illustrations={[["wallet", "blue"], ["coins", "orange"], ["list", "purple"]]}
+        <StatRow className={mobile ? h5FinanceTotalsClass(cashflowTotals.income, cashflowTotals.expense) : undefined}
+          illustrations={[["wallet", "blue"], ["coins", "orange"], ["list", "purple"]]}
           items={[
-            { label: "总收入", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.income },
-            { label: "总支出", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.expense },
-            { label: "当前结果", kind: "count", amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotal },
+            { label: "总收入", yuan: mobile && !cashflowUnavailable, tone: mobile ? "income" : "plain",
+              amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.income },
+            { label: "总支出", yuan: mobile && !cashflowUnavailable, tone: mobile ? "expense" : "plain",
+              amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotals.expense },
+            ...(mobile ? [] : [{ label: "当前结果", kind: "count" as const, amount: viewLoading ? null : cashflowUnavailable ? "不可用" : cashflowTotal }]),
           ]}
         />
       }
     >
-      <DataTable<Cashflow>
-        h5Summary={["flow_no", "amount", "order_no", "direction", "occurred_on"]}
-        h5Details={mobile && (canCopyFlowNo || canCopyOrderNo) ? renderIdentifiers : undefined}
-        expandable={!mobile && (canCopyFlowNo || canCopyOrderNo)
-          ? { rowExpandable: hasIdentifiers, expandedRowRender: renderIdentifiers } : undefined}
-        columns={columns}
-        rows={cashflowUnavailable ? [] : cashflows}
-        page={cashflowPage}
-        pageSize={cashflowPageSize}
-        total={cashflowUnavailable ? 0 : cashflowTotal}
-        controlledPaging
-        loadFailed={Boolean(cashflowError)}
-        emptyText={cashflowUnavailable ? "资金流水数据不可用，请点击重新加载" : hasFilters ? <FilteredListEmpty compact={mobile}
-          subject="资金流水" clearLabel="清空资金流水筛选条件" onClear={() => {
-            periodState.useAllPeriods(); setCashflowKeyword(""); setCashflowPoolId(undefined); setCashflowDirection(undefined);
-            setCashflowLedgerType(""); setCashflowAttribute(""); setCashflowCategory("");
-          }} /> : "暂无资金流水"}
-        loading={viewLoading}
-        onPageChange={setCashflowPage}
-      />
+      {mobile ? <H5CashflowList title="资金流水" count={viewLoading || cashflowUnavailable ? null : cashflowTotal}
+        descending={cashflowSortDesc} onChange={setCashflowSortDesc}>
+        {table}
+      </H5CashflowList> : table}
     </ListPanelCard>
   );
 }

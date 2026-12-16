@@ -317,6 +317,134 @@ test.describe("UI visual baseline", () => {
       }
     });
 
+    test("科技黑下两端资金中心的五个列表页签", async ({ page }, testInfo) => {
+      await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const businessFlow = {
+        id: 1, flow_no: "SR00531", order_id: 1, order_no: "HS0001", pool_id: 1,
+        amount: "120.00", direction: "IN", occurred_on: "2026-12-04", ledger_type: "BUSINESS", category: "SELL",
+      };
+      await page.route(/\/api\/cashflows(?:\?|$)/, route => route.fulfill({ json: {
+        total: 1, total_in: "120.00", total_out: "0.00", items: [businessFlow],
+      } }));
+      await page.route(/\/api\/cashflows\/studio-summary(?:\?|$)/, route => route.fulfill({ json: {
+        income: "0.00", expense: "48.60", net: "-48.60", count: 1,
+        items: [{ id: 2, flow_no: "ZC00436", pool_id: 1, occurred_on: "2026-12-04", ledger_type: "STUDIO",
+          accounting_attribute: "OPERATING_EXPENSE", category: "房租", direction: "OUT", amount: "48.60", source_type: "MANUAL" }],
+      } }));
+      await page.route(/\/api\/deposits\/page(?:\?|$)/, route => route.fulfill({ json: {
+        total: 1, limit: 10, offset: 0, totals: { held: "350.00", paid: "350.00", returned: "0.00", lost: "0.00" },
+        items: [{ id: 1, pool_id: 1, ledger_type: "BUSINESS", counterparty_id: 6, counterparty_no: "CP0006",
+          customer_id: 2, customer_no: "KH0002", customer_name: "测试客户",
+          paid_amount: "350.00", returned_amount: "0.00", remaining_amount: "350.00", lost_amount: "0.00",
+          action_history: [{ flow_no: "ZC00437", action: "HOLD", amount: "350.00", occurred_on: "2026-12-04",
+            operator: "admin", operator_user_ids: [1] }],
+          paid_on: "2026-12-04", status: "PAID", available_actions: ["EDIT", "RETURN", "LOSS"] }],
+      } }));
+      await page.route(/\/api\/reconciliations\/page(?:\?|$)/, route => route.fulfill({ json: {
+        total: 1, limit: 10, offset: 0,
+        items: [{ id: 1, pool_id: 1, reconciled_on: "2026-12-04", system_balance: "100.00",
+          statement_balance: "80.00", difference: "-20.00", status: "OPEN" }],
+      } }));
+
+      for (const width of [390, 1440]) {
+        const mobile = width === 390;
+        await page.setViewportSize({ width, height: mobile ? 844 : 960 });
+        await page.goto("/#/funds");
+        await expect(page.locator("html")).toHaveAttribute("data-dark-surface", "black");
+        for (const [title, file] of [
+          ["资金明细", "cashflow"], ["工作室运营", "studio"], ["工资发放", "payroll"],
+          ["押金", "deposits"], ["对账", "reconciliation"],
+        ] as const) {
+          const tab = page.getByRole("tab", { name: title, exact: true });
+          await tab.click();
+          await expect(tab).toHaveAttribute("aria-selected", "true");
+          const panel = page.getByRole("tabpanel", { name: title, exact: true });
+          if (!mobile) {
+            await expect(tab).toHaveCSS("color", "rgb(89, 229, 255)");
+            const header = panel.locator(file === "payroll" ? ".payroll-panel" : ".ant-card.glass > .ant-card-head").first();
+            await expect(header).toHaveCSS("background-image", /radial-gradient\(/);
+          }
+          if (file === "payroll") {
+            await expect(panel.locator(".payroll-period")).toHaveText(/\d{4}-\d{2}-\d{2} 至 \d{4}-\d{2}-\d{2}/);
+            if (mobile) await expect(panel.locator(".payroll-totals")).toHaveCSS("background-image", /radial-gradient\(/);
+          } else {
+            const records = mobile && file === "deposits" ? panel.locator(".h5-record") : panel.getByRole("row");
+            const row = records.filter({ hasText: {
+              cashflow: mobile ? businessFlow.order_no : businessFlow.flow_no,
+              studio: "房租", deposits: "CP0006", reconciliation: "2026-12-04",
+            }[file] });
+            await expect(row).toBeVisible();
+            if (file === "reconciliation") await expect(row.getByText("未核销", { exact: true })).toBeVisible();
+            if (mobile) {
+              const ledger = file === "cashflow" || file === "studio" || file === "deposits";
+              const toggle = row.getByRole("button", { name: ledger ? "展开详情" : "更多字段", exact: true });
+              if (file === "deposits") {
+                await expect(panel.locator(".ui-stat-row .ui-stat__value")).toHaveText(["¥350.00", "¥350.00", "¥0.00", "¥0.00"]);
+                await expect(panel.locator(".h5-finance-heading")).toContainText(/1\s*笔/);
+                await expect(toggle).toHaveAttribute("aria-expanded", "false");
+                await expect(row.getByRole("button", { name: /^(编辑|释放|登记损失)$/ })).toHaveCount(0);
+                const summary = row.locator(".h5-record__summary");
+                await expect(summary.locator('[data-field-key="status"] dd')).toBeVisible();
+                await expect(summary.locator('[data-field-key="ledger_type"] dd')).toContainText("业务");
+                await expect(summary.locator('[data-field-key="counterparty"] dd')).toContainText("CP0006");
+                await expect(summary.locator('[data-field-key="customer"] dd')).toContainText("测试客户");
+                for (const key of ["paid_amount", "remaining"]) {
+                  const field = summary.locator(`[data-field-key="${key}"]`);
+                  await expect(field.locator("dd")).toHaveText("¥350.00");
+                  await expect.poll(() => field.evaluate(node => {
+                    const text = document.createRange();
+                    text.selectNodeContents(node.querySelector("dt")!);
+                    const label = text.getBoundingClientRect();
+                    text.selectNodeContents(node.querySelector("dd")!);
+                    const amount = text.getBoundingClientRect();
+                    return amount.top < label.bottom && label.top < amount.bottom
+                      && Math.abs(amount.left - label.right - 4) <= 1;
+                  }), { message: `押金 ${key} 金额紧跟标签` }).toBe(true);
+                }
+              }
+              if (file === "studio") {
+                await expect(panel.getByText(/1\s*笔/).first()).toBeVisible();
+                await expect(row.getByRole("button", { name: /^(编辑|删除)$/ })).toHaveCount(0);
+                await expect(row.locator('[data-field-key="amount"] dd')).toHaveText(/[-−]¥48\.60/);
+                await expect.poll(() => row.evaluate(node => {
+                  const text = document.createRange();
+                  text.selectNodeContents(node.querySelector('[data-field-key="category"] dd')!);
+                  const category = text.getBoundingClientRect();
+                  text.selectNodeContents(node.querySelector('[data-field-key="amount"] dd')!);
+                  const amount = text.getBoundingClientRect();
+                  return amount.top < category.bottom && category.top < amount.bottom
+                    && Math.abs(amount.left - category.right - 4) <= 1;
+                }), { message: "工作室收支金额紧跟科目" }).toBe(true);
+              }
+              await toggle.click();
+              const details = row.locator(ledger ? ".h5-detail-panel" : ".h5-record > .h5-record__fields:not(:first-child)");
+              await expect(details).toHaveCSS("background-image", /radial-gradient\(/);
+              if (file === "deposits") {
+                const history = details.getByRole("table", { name: "动作明细", exact: true });
+                await expect(history).toBeVisible();
+                await expect(history.getByRole("row").filter({ hasText: "占用" })).toContainText("350.00");
+              }
+              if (file === "studio" || file === "deposits") {
+                for (const name of file === "studio" ? ["编辑", "删除"] : ["编辑", "释放", "登记损失"]) {
+                  await expect(details.getByRole("button", { name, exact: true })).toBeEnabled();
+                }
+              }
+            } else {
+              if (file === "deposits") await expect(row.getByRole("button", { name: "登记损失", exact: true })).toBeEnabled();
+              await expect(panel.locator(".ui-datatable .ant-table-thead th").first()).toHaveCSS("background-color", /color\(srgb/);
+            }
+          }
+          await page.screenshot({ path: testInfo.outputPath(`tech-black-funds-${file}-${width}.png`), animations: "disabled" });
+          if (mobile && file === "deposits") {
+            await panel.getByRole("button", { name: "收起详情", exact: true }).click();
+            await expect(panel.getByRole("table", { name: "动作明细", exact: true })).toBeHidden();
+            await expect(panel.getByRole("button", { name: "登记损失", exact: true })).toBeHidden();
+          }
+        }
+      }
+    });
+
     test("科技黑下两端的 AI 作图和描述共用主题样式", async ({ page }, testInfo) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem("heijin-theme-mode")) localStorage.setItem("heijin-theme-mode", "black");
@@ -2028,11 +2156,17 @@ test.describe("UI visual baseline", () => {
     });
 
     test("手机资金和经营记录的金额与日期紧跟标签", async ({ page }) => {
+      await page.clock.setFixedTime(new Date(2026, 11, 16, 12));
       const amounts = { income: "9876543.21", cost: "0.00", net_profit: "9876543.21", rebate: "0.00" };
       await page.route(/\/api\/cashflows(?:\?|$)/, (route) => route.fulfill({ json: {
-        total: 1, total_in: amounts.income, total_out: amounts.cost, items: [{
-          id: 1, flow_no: "SR00531", order_id: 1, order_no: "HS0001",
-          amount: amounts.income, direction: "IN", occurred_on: "2026-12-04", pool_id: 1,
+        total: 2, total_in: amounts.income, total_out: "1200.00", items: [{
+          id: 2, flow_no: "ZC00126", order_id: 2, order_no: "HS0065", pool_id: 1,
+          amount: "1200.00", direction: "OUT", category: "BUY", occurred_on: "2026-12-16",
+          ledger_type: "BUSINESS", accounting_attribute: "SELF_DIRECT_COST", source: "ORDER",
+          operator: "何一", note: "王者荣耀账号回收", occurred_at: "2026-12-16T10:28:00",
+        }, {
+          id: 1, flow_no: "SR00531", order_id: 1, order_no: "HS0001", pool_id: 1,
+          amount: amounts.income, direction: "IN", category: "SELL", occurred_on: "2026-12-16", ledger_type: "BUSINESS",
         }],
       } }));
       await page.route(/\/api\/reports\/order-profit(?:\?|$)/, (route) => route.fulfill({ json: {
@@ -2068,9 +2202,53 @@ test.describe("UI visual baseline", () => {
           return row && badge ? Math.abs(row.y + row.height / 2 - badge.y - badge.height / 2) : Infinity;
         }).toBeLessThanOrEqual(1);
         await page.getByRole("tab", { name: "资金明细", exact: true }).click();
-        const cashflow = page.locator(".finance-cashflow");
-        await expectCompactFields(cashflow, ["amount", "occurred_on"]);
-        await expect(cashflow.locator(".h5-record__toggle").first()).toHaveAttribute("aria-expanded", "false");
+        const cashflow = page.getByRole("tabpanel", { name: "资金明细", exact: true });
+        await expect(cashflow.locator(".ui-stat__label")).toHaveText(["总收入", "总支出"]);
+        await expect(cashflow.locator(".ui-stat__value")).toHaveText([/9,876,543\.21/, /1,200\.00/]);
+        await expect.poll(() => cashflow.locator(".ui-stat__value .ui-money").evaluateAll(nodes =>
+          nodes.map(node => node.getClientRects().length)), { message: "收支汇总金额各占一行" }).toEqual([1, 1]);
+        await expect(cashflow.getByText(/2\s*笔/).first()).toBeVisible();
+        const rowFor = (order: string) => cashflow.getByRole("row").filter({ has: page.getByRole("link", { name: order }) });
+        for (const [order, category, amount, tone] of [
+          ["HS0065", "买入支出", /[-−]¥1,200\.00/, "green"], ["HS0001", "售出收入", /\+¥9,876,543\.21/, "red"],
+        ] as const) {
+          const row = rowFor(order);
+          await expect(row.getByRole("button", { name: "展开详情" })).toHaveAttribute("aria-expanded", "false");
+          await expect(row.locator('[data-field-key="category"] dd')).toHaveText(category);
+          await expect(row.locator('[data-field-key="amount"] dd')).toHaveText(amount);
+          await expect.poll(() => row.locator('[data-field-key="amount"] .ui-money').evaluate(node => {
+            const [r, g, b] = getComputedStyle(node).color.match(/\d+/g)!.map(Number);
+            return r > Math.max(g, b) ? "red" : g > Math.max(r, b) ? "green" : "other";
+          })).toBe(tone);
+          await expect(row.locator('[data-field-key="occurred_on"] dd')).toHaveText("12月16日");
+          // 测真实文字边界，避免只测两格之间的间隙，漏掉格内金额靠右的情况。
+          await expect.poll(() => row.evaluate(node => {
+            const textBox = (key: string) => {
+              const range = document.createRange();
+              range.selectNodeContents(node.querySelector(`[data-field-key="${key}"] dd`)!);
+              return range.getBoundingClientRect();
+            };
+            const label = textBox("category"), value = textBox("amount");
+            const pool = textBox("pool_name"), order = textBox("order_no"), date = textBox("occurred_on");
+            const arrow = node.querySelector("button[aria-expanded]")!.getBoundingClientRect();
+            return Math.abs(value.left - label.right - 4) <= 1 && value.top < label.bottom && label.top < value.bottom
+              && pool.width > 0 && pool.right <= order.left && order.right <= date.left
+              && Math.max(pool.top, order.top, date.top) < Math.min(pool.bottom, order.bottom, date.bottom)
+              && Math.max(value.right, date.right) <= arrow.left + 1;
+          }), { message: `${viewport.width}px ${order} 资金摘要两行紧凑且不遮挡展开按钮` }).toBe(true);
+        }
+        const purchase = rowFor("HS0065");
+        await expect(purchase).not.toContainText("ZC00126");
+        await purchase.getByRole("button", { name: "展开详情" }).tap();
+        await expect(purchase.getByRole("button", { name: "收起详情" })).toHaveAttribute("aria-expanded", "true");
+        for (const text of ["ZC00126", "回收成本", "何一", "王者荣耀账号回收"]) {
+          await expect(purchase.getByText(text, { exact: true })).toBeVisible();
+        }
+        for (const name of ["复制流水号", "复制关联订单号"]) {
+          await purchase.getByRole("button", { name, exact: true }).tap({ trial: true });
+        }
+        await purchase.getByRole("button", { name: "收起详情" }).tap();
+        await expect(purchase).not.toContainText("ZC00126");
         await page.goto("/#/operations");
         await page.getByRole("tab", { name: "业务分析", exact: true }).click();
         await page.getByRole("tab", { name: "订单利润", exact: true }).click();
@@ -2092,49 +2270,105 @@ test.describe("UI visual baseline", () => {
         const panel = page.getByRole("tabpanel", { name: tab, exact: true });
         const toggle = panel.getByRole("button", { name: /^筛选/ });
         const metric = panel.getByText(stat, { exact: true }).first();
-        if (path.endsWith("funds")) await expect(panel.locator(".ant-card-head-title")).toHaveText(tab);
+        const funds = path === "/#/funds";
         await expect(toggle).toHaveAttribute("aria-expanded", "false");
         await expect(panel.getByPlaceholder("开始日期")).toHaveCount(0);
         await expect(panel.getByRole("button", { name: /导出/ })).toBeHidden();
         await expect(metric).toBeVisible();
         await expectStatsAbove(panel);
-        if (tab === "资金明细") {
-          await expect(panel.getByRole("button", { name: "本期", exact: true })).toHaveCount(0);
+        await expect(metric).toBeInViewport();
+        if (funds) {
+          await expect(page.getByRole("heading", { name: "资金中心", exact: true })).toBeVisible();
+          await expect(panel.locator(".ant-card-head")).toHaveCount(0);
+          await expect(panel.locator(".ui-toolbar-presets")).toHaveCount(0);
+          if (tab === "资金明细") {
+            await expect(panel.getByRole("searchbox", { name: "流水搜索" })).toBeVisible();
+            const search = await panel.locator(".ui-h5-list-query > .ui-filter-search").boundingBox();
+            const button = await toggle.boundingBox();
+            expect(search).toBeTruthy();
+            expect(button).toBeTruthy();
+            expect(Math.abs(search!.y - button!.y)).toBeLessThanOrEqual(1);
+            expect(Math.abs(search!.height - button!.height)).toBeLessThanOrEqual(1);
+            expect(search!.x + search!.width).toBeLessThanOrEqual(button!.x);
+          } else {
+            await expect(panel.getByRole("button", { name: "记一笔", exact: true })).toBeEnabled();
+            await expect(panel.getByText("全部科目", { exact: true })).toHaveCount(0);
+            await expect(panel.getByRole("heading", { name: "收支明细", exact: true })).toBeVisible();
+          }
+          await expect(panel.getByRole("button", { name: "最旧在前" })).toBeVisible();
         } else {
           await expect(panel.getByRole("button", { name: "本期", exact: true })).toBeVisible();
-          await expect(metric).toBeInViewport();
         }
         await toggle.click();
         const filterBar = panel.locator(".ui-filter-bar");
         await expect(filterBar.getByPlaceholder("开始日期")).toBeVisible();
-        await expect(filterBar.getByRole("button", { name: "本期", exact: true })).toHaveCount(tab === "资金明细" ? 1 : 0);
+        await expect(panel.getByRole("button", { name: "本期", exact: true })).toHaveCount(1);
         await expect(panel.getByRole("button", { name: "最旧在前" })).toBeVisible();
         if (tab !== "工作室运营") {
           await expect(panel.locator(".ui-filter-bar").getByRole("button", { name: /导出/ })).toBeVisible();
+        } else {
+          await expect(filterBar.getByText("全部科目", { exact: true })).toBeVisible();
+        }
+        if (funds) {
+          await expect(filterBar.getByRole("button", { name: "全部", exact: true })).toBeVisible();
+          const previous = filterBar.getByRole("button", { name: "上期", exact: true });
+          await previous.tap();
+          await expect(previous).toHaveAttribute("aria-pressed", "true");
+          await toggle.tap();
+          await expect(panel.locator(".ui-toolbar-presets")).toHaveCount(0);
+          await toggle.tap();
+          await expect(previous).toHaveAttribute("aria-pressed", "true");
+          await toggle.tap();
+          await panel.getByRole("button", { name: "最旧在前" }).tap();
+          await expect(panel.getByRole("button", { name: "最新在前" })).toBeVisible();
         }
       }
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto("/#/funds");
       for (const [tab, title, action] of [
         ["总览", "总览", "划转"], ["工作室运营", "工作室运营", "记一笔"],
-        ["押金", "押金占用", "新增占用"], ["对账", "资金对账", "新增对账"],
+        ["押金", "押金明细", "新增占用"], ["对账", "资金对账", "新增对账"],
       ]) {
         await page.getByRole("tab", { name: tab, exact: true }).click();
         const panel = page.getByRole("tabpanel", { name: tab, exact: true });
-        const head = panel.locator(".ant-card-head").filter({
+        const studio = tab === "工作室运营";
+        const deposits = tab === "押金";
+        const head = panel.locator(studio ? ".ui-h5-list-query" : deposits ? ".h5-finance-heading" : ".ant-card-head").filter({
           has: page.getByRole("button", { name: action, exact: true }),
         });
         await expect(head).toBeVisible();
-        await expect(head.locator(".ant-card-head-title")).toHaveText(title);
-        await expect(head).toHaveCSS("border-bottom-style", "solid");
-        await expect(head).toHaveCSS("border-bottom-width", "1px");
+        if (deposits) {
+          await expect(head.getByRole("heading", { name: title, exact: true })).toBeVisible();
+          await expectStatsAbove(panel, ".h5-finance-heading");
+        } else if (!studio) {
+          await expect(head.locator(".ant-card-head-title")).toHaveText(title);
+          await expect(head).toHaveCSS("border-bottom-style", "solid");
+          await expect(head).toHaveCSS("border-bottom-width", "1px");
+        }
         await expect(panel.getByRole("button", { name: action, exact: true })).toHaveCount(1);
-        const button = head.locator(".ant-card-extra").getByRole("button", { name: action, exact: true });
+        const button = (studio || deposits ? head : head.locator(".ant-card-extra")).getByRole("button", { name: action, exact: true });
         await expect(button).toBeEnabled();
         for (const viewport of [{ width: 320, height: 640 }, { width: 844, height: 390 }]) {
           await page.setViewportSize(viewport);
-          // 对账记录在自动核对卡片下方，滚到第二张卡片后检查横竖屏可操作性。
-          if (tab === "对账") await head.scrollIntoViewIfNeeded();
+          // 对账记录在自动核对卡片下方，横屏押金明细在统计卡下方。
+          if (tab === "对账" || (deposits && viewport.height === 390)) await head.scrollIntoViewIfNeeded();
+          if (deposits) {
+            const heading = head.getByRole("heading", { name: title, exact: true });
+            await expect.poll(async () => {
+              const [label, create] = await Promise.all([heading.boundingBox(), button.boundingBox()]);
+              return label && create && label.x + label.width <= create.x
+                && label.y < create.y + create.height && create.y < label.y + label.height;
+            }, { message: `${viewport.width}px 押金明细与新增占用同排且不重叠` }).toBe(true);
+          }
+          if (studio) {
+            const filter = head.getByRole("button", { name: /^筛选/ });
+            await expect(filter).toBeInViewport({ ratio: 0.999 });
+            await expect.poll(async () => {
+              const [create, toggle] = await Promise.all([button.boundingBox(), filter.boundingBox()]);
+              return create && toggle && create.x + create.width <= toggle.x
+                && Math.abs(create.y - toggle.y) <= 1 && Math.abs(create.height - toggle.height) <= 1;
+            }, { message: `${viewport.width}px 记一笔与筛选同排且不重叠` }).toBe(true);
+          }
           // WebKit 在小数像素上可能把完全可见的元素报告成 0.9998；同时验证实际触控可达。
           await expect(button).toBeInViewport({ ratio: 0.999 });
           await button.tap({ trial: true });

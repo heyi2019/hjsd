@@ -345,10 +345,12 @@ test.describe("手机订单台账", () => {
     await search.press("Enter");
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 844 });
-      const record = panel.locator(".ant-table-row").filter({ hasText: flow.flow_no });
+      // 流水号可以搜索，手机端在展开后才显示可复制的编号。
+      const record = panel.locator(".ant-table-row").filter({ hasText: width === 390 ? order.order_no : flow.flow_no });
       await expect(record).toBeVisible();
       await expect(panel.getByRole("button", { name: "复制流水号", exact: true })).toHaveCount(0);
       await record.getByRole("button", { name: /expand|展开/i }).click();
+    await panel.getByRole("button", { name: /^筛选/ }).tap();
       for (const [label, value] of [["流水号", flow.flow_no], ["关联订单号", order.order_no]]) {
         const copy = panel.getByRole("button", { name: "复制" + label, exact: true });
         await expect(copy).toHaveCSS("width", "24px");
@@ -358,6 +360,7 @@ test.describe("手机订单台账", () => {
           await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(value);
         }
       }
+      await expect(panel.getByText(flow.flow_no, { exact: true }).last()).toBeVisible();
       await record.getByRole("button", { expanded: true }).click();
     }
   });

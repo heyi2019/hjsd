@@ -8,6 +8,7 @@ import { FinancePage } from "@/finance/FinancePage";
 import { useFinanceResources } from "@/finance/controller/useFinanceResources";
 import { useCashflowResources } from "@/finance/cashflow/useCashflowResources";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { OPTION_SET_SEED } from "@fixtures/optionSetsSeed";
@@ -31,6 +32,13 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
+
+function mockMobileLayout() {
+  const media = window.matchMedia("");
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    ...media, media: query, matches: query.includes("max-width: 640px"),
+  }));
+}
 
 describe("FinancePage：资金流水", () => {
   it("筛选无流水时说明当前条件并能清空筛选恢复列表", async () => {
@@ -86,23 +94,70 @@ describe("FinancePage：资金流水", () => {
   });
 
   it("手机资金明细直接显示收支金额，展开后可查看流水备注", async () => {
-    const media = window.matchMedia("");
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      ...media, media: query, matches: query.includes("max-width: 640px"),
-    }));
+    mockMobileLayout();
     vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([
       { ...cashflows[0], order_id: 42, order_no: "HS0042", note: "平台核账凭证" },
     ]));
     renderLight(<MemoryRouter initialEntries={["/funds?tab=cashflows"]}><FinancePage /></MemoryRouter>, { user: "admin" });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     const panel = screen.getByRole("tabpanel", { name: "资金明细" });
-    expect(await within(panel).findByText("ZC00001")).toBeVisible();
     const orderLink = await within(panel).findByRole("link", { name: "HS0042" });
     expect(orderLink).toHaveAttribute("href", "/business/ledger/42");
-    expect(within(panel).getByText("支出", { exact: true })).toBeVisible();
-    expect(within(panel).getByText("500.00", { exact: true })).toBeVisible();
-    await ui.click(within(panel).getByRole("button", { name: /更多字段/ }));
-    expect(within(panel).getByText("平台核账凭证")).toBeVisible();
+    const filter = within(panel).getByRole("button", { name: /^筛选/ });
+    expect(within(panel).getByRole("searchbox", { name: "流水搜索" })).toBeVisible();
+    expect(within(panel).queryAllByRole("button", { name: /^(本期|上期|全部)$/ })).toHaveLength(0);
+    await ui.click(filter);
+    for (const preset of ["本期", "上期", "全部"]) {
+      expect(within(panel).getByRole("button", { name: preset })).toBeVisible();
+    }
+    await ui.click(filter);
+    expect(within(panel).queryByRole("button", { name: "上期" })).not.toBeInTheDocument();
+    const record = within(orderLink.closest("tr")!);
+    expect(record.getByText("买入支出")).toBeVisible();
+    expect(record.getByText("经营主池")).toBeVisible();
+    expect(record.getByText("500.00").parentElement).toHaveTextContent("-¥500.00");
+    expect(record.queryByText("ZC00001")).not.toBeInTheDocument();
+    await ui.click(record.getByRole("button", { name: "展开详情" }));
+    expect(record.getByText("ZC00001")).toBeVisible();
+    expect(record.getByRole("button", { name: "复制流水号" })).toBeEnabled();
+    expect(record.getByRole("button", { name: "复制关联订单号" })).toBeEnabled();
+    expect(record.getByText("平台核账凭证")).toBeVisible();
+    await ui.click(record.getByRole("button", { name: "收起详情" }));
+    expect(record.queryByText("平台核账凭证")).not.toBeInTheDocument();
+  });
+
+  it("手机资金流水的收支符号和复制入口遵循隐藏列配置", async () => {
+    mockMobileLayout();
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{
+      code: "CASHFLOW", label: "资金流水",
+      columns: ["flow_no", "order_no", "direction", "pool_name"].map((key, sort_order) =>
+        ({ key, label: key, locked: false, is_visible: false, sort_order })),
+    }]);
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    const panel = within(screen.getByRole("tabpanel", { name: "资金明细" }));
+    const row = await panel.findByRole("row", { name: /买入/ });
+    expect(row).toHaveTextContent("¥500.00");
+    expect(row).not.toHaveTextContent(/支出|[+-]¥|经营主池|HS0001/);
+    await ui.click(within(row).getByRole("button", { name: "展开详情" }));
+    expect(row).toHaveTextContent("回收成本");
+    expect(row).not.toHaveTextContent(/ZC00001|HS0001|经营主池/);
+    expect(within(row).queryByRole("button", { name: /复制/ })).not.toBeInTheDocument();
+  });
+
+  it("手机资金明细仅保留流水号时仍可直接复制", async () => {
+    mockMobileLayout();
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{
+      code: "CASHFLOW", label: "资金流水",
+      columns: ["ledger_type", "pool_name", "order_no", "occurred_on", "occurred_at", "category",
+        "accounting_attribute", "direction", "amount", "source", "operator", "note"].map((key, sort_order) =>
+        ({ key, label: key, locked: false, is_visible: false, sort_order })),
+    }]);
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    const row = await screen.findByRole("row", { name: /ZC00001/ });
+    expect(within(row).getByRole("button", { name: "复制流水号" })).toBeEnabled();
+    expect(within(row).queryByRole("button", { name: "展开详情" })).not.toBeInTheDocument();
   });
 
   it("进入总览不请求流水，打开资金明细后才加载", async () => {

@@ -1,38 +1,3 @@
-/* 经营中心各页签共用顶栏，保留二级页的返回热区与时段背景。 */
-:root[data-h5-period] .main:has(.page-enter .h5-reports) .topbar:has(.topbar__page) {
-  min-height: calc(env(safe-area-inset-top) + clamp(52px, 9dvh, 88px));
-  &::after {
-    background-position: center, right 68%;
-    background-size: auto, min(100%, 144dvh, 480px) auto;
-    mask-image: linear-gradient(to right, transparent 6%, black 58% 73%, rgb(0 0 0 / 40%));
-    @media (orientation: landscape) {
-      background-size: auto, 320px auto;
-      background-position: center, right 81%;
-      mask-image: linear-gradient(to left, transparent, black 130px, transparent 320px);
-    }
-  }
-  & .ui-page-header__title { font-size: var(--fs-title-3); }
-  & .topbar__brand { color: var(--h5-brand-ink); }
-}
-
-:root[data-h5-period] .page-content .h5-reports > .ui-center-tabs > .ant-tabs-nav {
-  background: transparent;
-  box-shadow: none;
-  border-radius: 0;
-  & .ant-tabs-tab-active { background: transparent; }
-  & .ant-tabs-ink-bar { display: none; }
-  & .ant-tabs-tab-active::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    margin: auto;
-    width: var(--sz-28);
-    height: var(--space-1);
-    border-radius: var(--radius-pill);
-    background: var(--color-primary);
-  }
-}
-
 :root[data-h5-period] .h5-reports .report-subtabs > .ant-tabs-nav .ant-tabs-nav-list {
   border-radius: var(--radius-14);
   background: color-mix(in srgb, var(--color-antd-bg-container) 82%, transparent);

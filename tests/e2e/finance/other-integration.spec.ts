@@ -15,12 +15,53 @@ test("工资发放在桌面与窄屏切换时沿用同一期次和服务端合�
   const panel = page.getByRole("tabpanel", { name: "工资发放" });
   const amounts = [summary.payable, summary.paid, summary.remaining].map((value: string) =>
     value.replace(/\B(?=(\d{3})+\.)/g, ","));
-  for (const width of [1440, 720, 641, 640, 480, 390, 360, 1440]) {
+  for (const width of [1440, 720, 641, 640, 480, 390, 360, 320, 1440]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(panel.getByText(`${period_start} 至 ${period_end}`)).toBeVisible();
-    const values = panel.locator(width <= 640 ? ".payroll-totals .ant-space-item" : ".ui-stat__value");
-    await expect(values).toContainText(amounts);
+    const mobile = width <= 640;
+    const period = panel.locator(".payroll-period");
+    await expect(period).toBeVisible();
+    await expect(period).toHaveText(`${period_start} 至 ${period_end}`);
+    const values = panel.locator(mobile ? ".payroll-totals .ui-stat__value" : ".ui-stat__value");
+    await expect(values).toHaveText(mobile ? amounts.map(value => `¥${value}`) : amounts);
     await expect(panel.getByRole("button", { name: "发薪日设置" })).toBeEnabled();
+    if (width === 390) {
+      const filter = panel.locator(".ui-filter-toggle");
+      const date = panel.getByLabel("选择工资期次日期");
+      await expect(filter).toHaveAttribute("aria-expanded", "false");
+      await expect(date).toBeHidden();
+      await expect(panel.getByRole("button", { name: "登记奖金/扣款", exact: true })).toBeVisible();
+      await expect(panel.getByRole("button", { name: "新增工资项目", exact: true })).toBeVisible();
+      await filter.click();
+      await expect(date).toHaveValue(period_start);
+      for (const name of ["本期", "上一期", "下一期"]) {
+        await expect(panel.getByRole("button", { name, exact: true })).toBeEnabled();
+      }
+      await filter.click();
+      await expect(date).toBeHidden();
+      await expect(period).toBeVisible();
+
+      const row = panel.locator(".h5-record").filter({ hasText: "未登记" }).first();
+      const expand = row.getByRole("button", { name: "展开详情" });
+      const bonus = row.getByRole("button", { name: "奖金/扣款", exact: true });
+      await expect(expand).toHaveAttribute("aria-expanded", "false");
+      await expect(bonus).toBeHidden();
+      await expect.poll(() => row.evaluate(record => {
+        const bounds = (key: string, tag = "dd") => {
+          const range = document.createRange();
+          range.selectNodeContents(record.querySelector(`[data-field-key="${key}"] ${tag}`)!);
+          return range.getBoundingClientRect();
+        };
+        const sameLine = (a: DOMRect, b: DOMRect) => a.top < b.bottom && b.top < a.bottom && a.right <= b.left;
+        const name = bounds("user_name"), status = bounds("status");
+        const payable = bounds("payable"), remaining = bounds("remaining");
+        return sameLine(name, status) && sameLine(payable, remaining) && payable.top > name.top
+          && ["payable", "remaining"].every(key => Math.abs(bounds(key).left - bounds(key, "dt").right - 4) <= 1);
+      }), { message: "员工与状态同排，第二行工资金额紧跟标签" }).toBe(true);
+      await expand.click();
+      await expect(bonus).toBeEnabled();
+      await row.getByRole("button", { name: "收起详情" }).click();
+      await expect(bonus).toBeHidden();
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   }
 });

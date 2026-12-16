@@ -2,6 +2,7 @@
  * 各报表视图拆到 ./reports/*.tsx（导出按钮在各自页内），本文件只留 Tab 壳。
  * 统计周期与工作台共享。 */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import "@h5/shared/ui/H5ReportLayout.css";
 import "@h5/operations/H5Reports.css";
 import "@h5/operations/H5Commission.css";
 import "./ReportsPage.css";
@@ -83,7 +84,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
 
   return (
     <ReportsActiveContext.Provider value={active && entryReady}>
-    <section className={mobile ? "ui-stack h5-reports" : "ui-stack desktop-center operations-desktop"}>
+    <section className={mobile ? "ui-stack h5-reports h5-report-layout" : "ui-stack desktop-center operations-desktop"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       {preparing ? <div role="status">正在准备报表…</div> : null}
       <Tabs className="ui-center-tabs" activeKey={current.key}

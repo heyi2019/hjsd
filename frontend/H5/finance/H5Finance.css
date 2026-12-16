@@ -58,13 +58,13 @@
   & .ui-stat__hint { display: none; }
 
   /* 资金记录的摘要和展开区域 */
-  & .ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell {
+  & .ui-datatable--records .ant-table-tbody > tr > td.ant-table-cell:not(:where(.h5-detail-table *)) {
     padding: var(--space-half) var(--space-1) !important;
     &:has(.h5-record--secondary-actions .h5-record__toggle) { padding-inline-end: 0 !important; }
   }
 
   /* 首尾有状态或操作的列表借用卡片内边距，按钮与金额仍在卡片内。 */
-  & :is(.finance-overview-records, .finance-deposit-records, .payroll-panel > .ant-card-body > .ui-datatable--records) {
+  & .finance-overview-records {
     width: calc(100% + 2 * var(--space-2));
     max-width: none;
     margin-inline: calc(-1 * var(--space-2));
@@ -133,174 +133,9 @@
     justify-content: flex-end;
   }
 
-  & .finance-deposit-records .h5-record__fields [data-field-key="operation_operators"] {
-    grid-column: 1 / -1;
-    align-items: start;
-  }
-
   & .h5-record__controls .ant-space-item { display: flex; }
   & .h5-record__controls .ant-btn {
     min-width: 48px;
-  }
-
-  /* 操作沿用右侧纵排，摘要给较长的账簿名留出空间。 */
-  & .finance-deposit-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
-    padding-block: 5px !important;
-  }
-  & .finance-deposit-records .h5-record {
-    & > .h5-record__fields:first-child {
-      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-      @media (max-width: 360px) {
-        grid-template-columns: minmax(0, 1fr) 64px;
-      }
-      & > div:first-child dd { font-size: var(--fs-subheadline); }
-      /* 对齐标签内的文字，包含标签的内边距和边框。 */
-      & > [data-field-key="customer"] { padding-inline-start: var(--space-2); }
-      & > [data-field-key="remaining"] { grid-column: 1 / -1; }
-    }
-  }
-
-  & .studio-expense-shell .h5-record--secondary-actions > .h5-record__fields:first-child {
-    grid-template-columns: minmax(0, .55fr) minmax(0, 1.45fr);
-  }
-  & .studio-expense-shell .h5-record__fields dt { font: var(--font-caption-2); }
-  & .studio-expense-shell .h5-record__fields dd,
-  & .studio-expense-shell .h5-record > .h5-record__fields:first-child > div:first-child dd { font-size: var(--fs-14); }
-
-  /* 工资摘要分为员工与状态、应付与待发两列，操作与两行文字对齐。 */
-  & .payroll-panel .h5-record > .h5-record__summary {
-    grid-template-columns: minmax(5em, 1fr) minmax(0, 1.8fr);
-    font-size: var(--fs-caption-2);
-    min-height: 0;
-    row-gap: 0;
-    & > [data-field-key="user_name"] dd {
-      font-size: var(--fs-subheadline);
-      line-height: 1.4;
-    }
-    & > [data-field-key="status"] {
-      grid-area: 2 / 1;
-      color: var(--color-text-secondary);
-      font-size: var(--fs-caption-2);
-    }
-    & > :is([data-field-key="payable"], [data-field-key="remaining"]) { grid-column: 2; }
-  }
-  & .payroll-panel .payroll-toolbar {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: var(--space-1);
-    margin-bottom: var(--space-2);
-  }
-  & .payroll-toolbar > .ant-space-item { grid-column: span 2; min-width: 0; }
-  & .payroll-toolbar > .ant-space-item:has(:is(.ant-picker, .payroll-period)) { grid-column: span 3; }
-  & .payroll-toolbar :is(.ant-picker, .ant-btn) { width: 100%; }
-  & .payroll-toolbar .ant-btn {
-    padding-inline: var(--space-half);
-    font-size: var(--fs-caption-1);
-    line-height: 1.25;
-    white-space: normal;
-  }
-  & .payroll-period {
-    display: block;
-    color: var(--color-text-secondary);
-    font-size: var(--fs-caption-1);
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-  }
-  & .payroll-panel .h5-record > .payroll-detail {
-    grid-column: 1 / -1;
-    margin: 0;
-  }
-  & .payroll-panel .h5-record--secondary-actions > .payroll-detail { margin-inline-end: var(--space-1); }
-  & .payroll-detail > div { margin-bottom: var(--space-2); overflow-wrap: anywhere; }
-  & .payroll-detail > .ui-section-heading {
-    margin-block: var(--space-2) var(--space-1);
-    font: var(--font-caption) !important;
-    font-weight: 600 !important;
-  }
-  & .payroll-detail > :first-child { margin-block-start: 0; }
-  & .payroll-detail > :last-child { margin-block-end: 0; }
-  & .payroll-detail > .ant-alert-warning {
-    margin-bottom: 0;
-    padding: var(--space-2) 0;
-    border: 0;
-    border-bottom: var(--border-w) solid var(--h5-line) !important;
-    border-radius: 0;
-    background: transparent !important;
-    & .ant-alert-message { font: var(--font-caption); }
-  }
-  & .payroll-panel > .ant-card-body > .ant-alert + .ant-alert { margin-block-start: var(--space-2); }
-  & .payroll-pending-warning { padding: 10px 12px; }
-  & .payroll-pending-warning .ant-alert-message { font-size: var(--fs-14); line-height: 1.5; }
-  & .payroll-pending-warning .ant-alert-description { margin-top: 4px; font-size: var(--fs-caption-1); }
-  & .payroll-pending-warning summary { color: var(--color-primary-text); }
-  & .payroll-pending-warning .h5-detail-panel {
-    display: grid;
-    gap: var(--space-1);
-  }
-  & .payroll-totals {
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-    margin-block: var(--space-2);
-    padding: var(--space-2);
-    color: var(--color-text-secondary);
-    font-size: var(--fs-caption-1);
-    background: var(--h5-accent-soft);
-    border-radius: var(--radius-sm);
-  }
-  & :is(.payroll-totals, .payroll-projects) .ant-space-item { min-width: 0; overflow-wrap: anywhere; }
-  & .payroll-totals .ui-money { font-weight: 650; white-space: normal; overflow-wrap: anywhere; }
-  & .payroll-panel .payroll-projects {
-    margin-top: var(--space-3);
-    padding: var(--space-3) 0 0;
-    border: 0;
-    border-top: var(--border-w) solid var(--h5-line);
-    border-radius: 0;
-  }
-  & .payroll-projects .ui-section-heading { margin-top: 0; }
-  & .payroll-projects > .ant-space { display: grid; }
-  & .payroll-project {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    & > .ant-space { flex: none; }
-  }
-
-  /* 流水号、关联订单、收支和金额 */
-  & .finance-cashflow-filters {
-    & > .ui-toolbar-period,
-    & > .ui-toolbar-period > .ant-space-item:has(.ant-picker-range) {
-      flex: 1 1 100%;
-      max-width: 100%;
-    }
-    & > .ui-toolbar-select { flex: 0 1 calc(50% - var(--space-1)); }
-    & > .ui-toolbar-select:has(+ .ui-time-order) { flex: 1 1 100px; }
-  }
-  & .studio-expense-filters > .ui-toolbar-select { flex: 1 1 auto; }
-  & .finance-cashflow .h5-record > .h5-record__fields > [data-field-key] :is(dt, dd) {
-    font-size: var(--fs-caption-2);
-  }
-
-  & .finance-cashflow .h5-record > .h5-record__fields :is([data-field-key="order_no"], [data-field-key="flow_no"]) dd {
-    font-size: var(--fs-14);
-    font-variant-numeric: tabular-nums;
-  }
-
-  & .h5-record > .h5-record__summary:has([data-field-key="flow_no"]):has([data-field-key="order_no"]) {
-    grid-template-columns: minmax(0, max-content) max-content minmax(0, 1fr);
-
-    & > [data-field-key="flow_no"] { grid-column: 1 / 3; }
-    & > :is([data-field-key="amount"], [data-field-key="occurred_on"]) { grid-column: 3; }
-    & > [data-field-key="order_no"] { grid-column: 1; }
-    & > [data-field-key="direction"] { grid-column: 2; }
-    & > [data-field-key="direction"]::before {
-      content: "·";
-      margin-inline-end: var(--space-1);
-    }
   }
 
   /* 自动核对直接使用外层面板，账户与余额、流水笔数与状态分别对齐。 */

@@ -93,8 +93,9 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
     retryInFlight.current = true;
     const request = retrySequence.start();
     setRetrying(true);
+    // 收入和支出使用同一份全量词典，一次刷新即可同时恢复两组科目。
     if (expenseResource.error) expenseResource.retry();
-    if (incomeResource.error) incomeResource.retry();
+    else if (incomeResource.error) incomeResource.retry();
     void load().finally(() => {
       if (!retrySequence.isCurrent(request)) return;
       retryInFlight.current = false;

@@ -1,5 +1,6 @@
-/** 资金中心：总览 / 资金明细 / 工作室运营 / 对账 / 押金。
+/** 资金中心：总览 / 资金明细 / 工作室运营 / 工资发放 / 押金 / 对账。
  *  逻辑层见 useFinancePageController；视图和弹窗按所属功能分目录。 */
+import "@h5/shared/ui/H5ReportLayout.css";
 import "@h5/finance/H5Finance.css";
 import "./FinancePage.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -36,10 +37,12 @@ export function FinancePage({ active = true, initialFundsTab, initialCashflowKey
     if (initialFundsTab) setActiveTab(initialFundsTab);
   }, [initialFundsTab]);
   const ctrl = useFinancePageController(active, periodState, active && activeTab === "cashflows", initialCashflowKeyword);
-  const waitingForPeriod = active && !periodState.ready && !periodState.error && ["cashflows", "studio-operations"].includes(activeTab);
+  const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
+  const reportLayout = cashflowTab || activeTab === "payroll" || activeTab === "deposits";
+  const waitingForPeriod = active && !periodState.ready && !periodState.error && cashflowTab;
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
-    <section className={mobile ? "ui-stack h5-finance" : "ui-stack desktop-center finance-desktop"}>
+    <section className={mobile ? `ui-stack h5-finance${reportLayout ? " h5-report-layout" : ""}` : "ui-stack desktop-center finance-desktop"}>
       <ErrorBanner error={ctrl.fundsError} onRetry={() => void ctrl.reloadFunds()} retrying={ctrl.fundsLoading} />
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       <Tabs

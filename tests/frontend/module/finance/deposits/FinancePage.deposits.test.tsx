@@ -14,6 +14,7 @@ import { appMessage } from "@/shared/ui/appFeedback";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
 import { employeesApi } from "@/shared/api/org.api";
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -62,6 +63,82 @@ async function changeAndFlushPartySearch(input: HTMLElement, value: string) {
 }
 
 describe("FinancePage：押金占用", () => {
+  describe("手机押金明细", () => {
+    beforeEach(() => {
+      const original = vi.mocked(window.matchMedia).getMockImplementation()!;
+      const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+        ...original(query), matches: query.includes("max-width: 640px"),
+      }));
+      onTestFinished(() => { media.mockRestore(); });
+    });
+
+    it("手机押金使用全账簿汇总，展开后按流水展示操作人和可用操作", async () => {
+      vi.mocked(depositsApi.page).mockResolvedValue({
+        items: [{ ...deposits[0], operator: "登记甲", customer_no: "KH0012", customer_name: "清川",
+          action_history: [
+            { action: "HOLD", flow_no: "ZC00042", amount: "500.00", occurred_on: "2026-10-01", operator: "登记甲", operator_user_ids: [] },
+            { action: "RETURN", flow_no: "SR00043", amount: "200.00", occurred_on: "2026-10-02", operator: "录入乙", operator_user_ids: [2, 1] },
+          ],
+          operation_operators: [
+            { operation_key: "RELEASE", occurred_at: "2026-10-02T09:00:00", operator_user_ids: [2] },
+            { operation_key: "UPDATE", occurred_at: "2026-10-03T09:00:00", operator_user_ids: [1] },
+          ],
+        }],
+        total: 31, limit: 10, offset: 0,
+        totals: { held: "7300.00", paid: "8800.00", returned: "1400.00", lost: "100.00" },
+      });
+      renderLight(<FinancePage />, { user: "finance" });
+      await ui.click(screen.getByRole("tab", { name: "押金" }));
+      const record = (await screen.findByText("CP0016")).closest(".h5-record") as HTMLElement;
+      const row = within(record);
+      expect(screen.getByText("31 笔")).toBeVisible();
+      for (const amount of ["¥7,300.00", "¥8,800.00", "¥1,400.00", "¥100.00"]) {
+        expect(screen.getByText(amount)).toBeVisible();
+      }
+      expect(record).toHaveTextContent("剩余¥300.00");
+      expect(record).toHaveTextContent("KH0012 · 清川");
+      expect(row.queryByRole("button", { name: /释放|登记损失/ })).toBeNull();
+      await ui.click(row.getByRole("button", { name: "展开详情" }));
+      expect(record).toHaveTextContent("登记人登记甲");
+      const history = within(row.getByRole("table", { name: "动作明细" }));
+      expect(history.getAllByRole("row")).toHaveLength(4);
+      expect(history.getByText("ZC00042").closest("tr")).toHaveTextContent("历史操作人未留存");
+      const release = history.getByText("SR00043").closest("tr");
+      expect(release).toHaveTextContent("财务、管理员");
+      expect(release).toHaveTextContent("¥200.00");
+      expect(history.getByText("最后编辑")).toBeVisible();
+      expect(row.getByRole("button", { name: /编\s*辑/ })).toBeDisabled();
+      expect(row.getByRole("button", { name: "登记损失" })).toBeEnabled();
+      await ui.click(row.getByRole("button", { name: /释\s*放/ }));
+      expect(await screen.findByRole("dialog", { name: "押金释放" })).toBeVisible();
+    });
+
+    it("手机押金遵循后台隐藏列，结清的工作室押金仍能补关联", async () => {
+      vi.mocked(listColumnsApi.all).mockResolvedValue([{
+        code: "DEPOSITS", label: "押金占用",
+        columns: ["operation_operators", "paid_amount", "status", "customer", "operator"].map((key, sort_order) =>
+          ({ key, label: key, locked: false, is_visible: false, sort_order })),
+      }]);
+      vi.mocked(depositRows).mockResolvedValue([{
+        ...deposits[0], ledger_type: "STUDIO", source_order_id: null, counterparty_id: null, counterparty_no: null,
+        customer_name: "不可显示的姓名", status: "RETURNED", returned_amount: "500.00", remaining_amount: "0.00",
+        available_actions: [], operator: "历史登记人",
+        operation_operators: [{ operation_key: "CREATE", occurred_at: "2026-10-01T09:00:00", operator_user_ids: [1] }],
+      }]);
+      renderLight(<FinancePage />, { user: "admin" });
+      await ui.click(screen.getByRole("tab", { name: "押金" }));
+      const record = (await screen.findByText("工作室运营押金")).closest(".h5-record") as HTMLElement;
+      const row = within(record);
+      expect(record).toHaveTextContent("剩余¥0.00");
+      expect(record).not.toHaveTextContent(/不可显示的姓名|已退|500.00/);
+      await ui.click(row.getByRole("button", { name: "展开详情" }));
+      expect(record).not.toHaveTextContent(/不可显示的姓名|历史登记人|动作明细/);
+      expect(row.getByRole("button", { name: "补关联" })).toBeEnabled();
+      expect(row.getByRole("button", { name: /释\s*放/ })).toBeDisabled();
+      expect(row.getByRole("button", { name: "登记损失" })).toBeDisabled();
+    });
+  });
+
   it("手机按编号查询、重新加载并选中押金来源订单", async () => {
     const original = vi.mocked(window.matchMedia).getMockImplementation()!;
     const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...original(query), matches: query.includes("max-width: 640px") }));

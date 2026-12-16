@@ -1,0 +1,107 @@
+:root[data-h5-period] .topbar .h5-finance-title { padding-inline-start: var(--space-px14); }
+
+:root[data-h5-period] .page-content .h5-finance :is(.finance-cashflow, .studio-expense-shell, .payroll-panel, .deposit-panel).ui-list-card--h5 {
+  & > .ant-card-body > .ui-stat-row .ui-stat__value {
+    font-size: clamp(var(--fs-footnote), var(--finance-total-size, 14.5cqi), var(--fs-title-2));
+    line-height: 1.2;
+  }
+  & .h5-finance-totals--compact { --finance-total-size: 12.5cqi; }
+  & .h5-finance-totals--long { --finance-total-size: 11cqi; }
+  & > .ant-card-body > .ui-stat-row {
+    /* 奇数末项与超长的汇总金额使用整行，保留千分位和小数。 */
+    &.h5-finance-totals--stacked { grid-template-columns: minmax(0, 1fr); }
+    &.h5-finance-totals--stacked > .ui-stat,
+    & > .ui-stat:last-child:nth-child(odd) {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: var(--space-1);
+      min-height: var(--sz-42);
+      padding-block: var(--space-2);
+      &::after { display: none; }
+      &:not(:first-child)::before {
+        content: "";
+        position: absolute;
+        inset: 0 var(--report-pad) auto;
+        border-block-start: var(--report-line);
+      }
+      & > svg { order: 1; margin-inline-start: auto; width: var(--sz-24); height: var(--sz-24); }
+      & .ui-stat__value { font-size: var(--fs-headline); }
+    }
+    &.h5-finance-totals--wide > .ui-stat {
+      display: grid;
+      & .ui-stat__value { font-size: clamp(var(--fs-footnote), 6cqi, var(--fs-headline)); }
+    }
+  }
+  & > .ant-card-body > .h5-finance-list { padding-block: 0 var(--space-2); }
+}
+
+.h5-finance-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 46px;
+  border-bottom: var(--report-line);
+  font: var(--fs-14)/1.4 var(--font-sans);
+  color: var(--color-text-secondary);
+  & h2 { margin: 0; font: var(--font-card-title); color: var(--color-text-primary); }
+  & .ui-time-order {
+    margin-inline-start: auto;
+    min-height: var(--ui-control-height);
+    padding: 0;
+    gap: var(--space-half);
+    color: inherit;
+    font: inherit;
+  }
+}
+
+.h5-finance .h5-finance-list {
+  & > .ui-datatable { margin: 0; container-type: inline-size; }
+  & .ui-datatable--records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell:has(> .h5-record) {
+    padding: var(--space-2) 0 !important;
+  }
+  /* 仅收紧已展开项下方的留白，点开时保持当前记录的位置。 */
+  & .ui-datatable--records .ant-table-tbody > tr:has(.h5-detail-panel) ~ tr.ant-table-row > td.ant-table-cell:has(> .h5-record) {
+    padding-block: var(--space-1) !important;
+  }
+  & .h5-record:has(> .h5-record__toggle) {
+    grid-template-columns: minmax(0, 1fr) var(--ui-control-height);
+    align-items: center;
+    & > .h5-record__toggle {
+      grid-area: 1 / 2;
+      position: static;
+      width: var(--ui-control-height);
+      height: var(--ui-control-height);
+    }
+  }
+  & .h5-record > .h5-record__summary:first-child { padding: 0; }
+}
+
+.h5-finance :is(.h5-payroll-list, .h5-deposit-list) {
+  /* 两列等宽，较长的金额和标签一起换到整行。 */
+  & .h5-record > .h5-record__summary:first-child, & .payroll-breakdown {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-2);
+    & > div {
+      flex: 1 0 max-content;
+      min-width: calc(50% - var(--space-1));
+      max-width: 100%;
+    }
+  }
+  & .h5-record > .h5-record__summary:first-child {
+    align-items: center;
+    row-gap: var(--space-half);
+    & > :is([data-field-key="user_name"], [data-field-key="ledger_type"], [data-field-key="status"]) { flex-basis: calc(50% - var(--space-1)); }
+    & > :is([data-field-key="user_name"], [data-field-key="ledger_type"]) dd { font: 600 var(--fs-callout)/1.45 var(--font-sans); }
+    & > [data-field-key="status"] {
+      justify-content: flex-end;
+      /* 统一状态宽度，额外给常规标签的内边距留出空间。 */
+      & .ui-status-tag { margin-inline-end: var(--space-1); width: calc(var(--status-width, 5em) + var(--space-4)); }
+    }
+    & > :is([data-field-key="payable"], [data-field-key="paid_amount"], [data-field-key="remaining"]) {
+      & dt { font: var(--font-caption); }
+      & .ui-money { font-size: var(--fs-subheadline); }
+    }
+  }
+}

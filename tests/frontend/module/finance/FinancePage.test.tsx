@@ -296,12 +296,14 @@ describe("FinancePage：资金总览", () => {
     const text = await screen.findByText(tab === "押金" ? "CP0016" : "房租");
     if (tab === "押金") expect(text.closest('[data-field-key="counterparty"]')).toHaveTextContent("合作方CP0016");
     const row = text.closest("tr") as HTMLElement;
-    await ui.click(within(row).getByRole("button", { name: "更多字段" }));
+    await ui.click(within(row).getByRole("button", { name: "展开详情" }));
     expect(within(row).queryByText("操作")).not.toBeInTheDocument();
-    const collapse = within(row).getByRole("button", { name: "收起字段" });
+    expect(within(row).queryByRole("button", { name: /编辑|删除|释放|登记损失|补关联/ })).not.toBeInTheDocument();
+    if (tab === "工作室运营") expect(within(row).getByText("STUDIO-51")).toBeVisible();
+    const collapse = within(row).getByRole("button", { name: "收起详情" });
     expect(collapse).toHaveAttribute("aria-expanded", "true");
     await ui.click(collapse);
-    expect(within(row).getByRole("button", { name: "更多字段" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(row).getByRole("button", { name: "展开详情" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("押金及对账历史动作显示中文，未知动作保留原值", async () => {

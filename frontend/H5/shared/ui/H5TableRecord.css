@@ -149,6 +149,27 @@
   }
 }
 .h5-record__actions > dd { margin: 0; }
+/* 展开的详情占满整行，操作放在字段下方，触区与摘要旁的紧凑按钮分开。 */
+:root[data-h5-period] .h5-record > .h5-detail-panel.h5-record__fields > .h5-record__actions,
+:root[data-h5-period] .h5-record > .h5-detail-panel > .h5-record__fields > .h5-record__actions {
+  order: 2;
+  margin-top: var(--space-1-half);
+  padding-top: var(--space-1);
+  border-top: var(--border-w) solid var(--h5-line);
+  & > dd { width: 100%; }
+  & .ant-space {
+    display: flex;
+    justify-content: flex-end;
+    flex-flow: row wrap;
+    gap: var(--space-3) !important;
+  }
+  & .ant-btn:not(.ant-btn-link, [type="submit"]) {
+    min-height: var(--ui-control-height) !important;
+    min-width: var(--sz-52);
+    font-size: var(--fs-14);
+    border-radius: var(--radius-control);
+  }
+}
 .h5-record__fields .ant-space { max-width: 100%; flex-wrap: wrap; }
 .h5-record__fields .ant-space-item { min-width: 0; max-width: 100%; }
 

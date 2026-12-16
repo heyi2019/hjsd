@@ -1,4 +1,6 @@
-import { GroupedToolbar } from "@/shared/ui/DesktopToolbar";
+import { H5FinanceList, h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/H5FinanceReport";
+import { h5PayrollLayout } from "@h5/finance/H5Payroll";
+import { DesktopToolbar } from "@/shared/ui/DesktopToolbar";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useSession } from "@/shared/state/session";
@@ -210,10 +212,10 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const mobile = useH5Viewport();
   const canManage = can("payroll.manage");
   const canPay = can("payroll.pay");
-  const showActions = mobile || canManage || canPay;
+  const showActions = canManage || canPay;
   const payable = (row: PayrollDisplayRow) => Number(row.payable) > 0 && Number(row.remaining) > 0;
   const canSettleRow = (row: PayrollDisplayRow) => !row.placeholder && !row.locked_at && Number(row.payable) === 0;
-  const actionWidth = mobile ? 250 : actionColumnWidth(displayRows, row => [
+  const actionWidth = mobile ? undefined : actionColumnWidth(displayRows, row => [
     canManage && !row.locked_at && 76, canPay && payable(row) && 72, canManage && canSettleRow(row) && 72,
   ]);
   const desktopPayment = !mobile && action === "payment";
@@ -225,38 +227,38 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   }[action];
   const { arrange, view: listView } = useListViewColumns("PAYROLL", !mobile);
   const moneyCell = { align: "right" as const, render: (value: string) => <MoneyText value={value} /> };
+  const summaryMoney = { ...moneyCell, render: (value: string) => <MoneyText value={value} yuan={mobile} /> };
   const columns: ColumnsType<PayrollDisplayRow> = [
-    { title: "员工", dataIndex: "user_name", fixed: mobile ? "left" : undefined },
+    { title: "员工", dataIndex: "user_name" },
     { title: "分润", dataIndex: "profit", ...moneyCell },
     { title: "奖金", dataIndex: "bonus", ...moneyCell },
     { title: "扣款", dataIndex: "deduction", ...moneyCell },
     { title: "上期结转", dataIndex: "carry", ...moneyCell },
     { title: "扣款前工资", dataIndex: "gross", ...moneyCell },
-    { title: "应付实发", dataIndex: "payable", ...moneyCell },
+    { title: mobile ? "应发" : "应付实发", dataIndex: "payable", ...summaryMoney },
     { title: "已发", dataIndex: "paid", ...moneyCell },
-    { title: "待发", dataIndex: "remaining", ...moneyCell },
+    { title: "待发", dataIndex: "remaining", ...summaryMoney },
     { title: "状态", dataIndex: "status", render: (value: PayrollRow["status"], row) => {
       const label = row.placeholder ? "未登记" : row.pending_orders.length ? "分润待处理" : STATUS[value];
-      if (mobile) return label;
       const color = row.placeholder ? "default" : row.pending_orders.length ? "warning"
         : value === "PAID" ? "success" : value === "PARTIAL" || value === "UNPAID" ? "processing" : "default";
       return <StatusTag status={value} color={color} label={label} />;
     } },
-    { title: "操作", key: "actions", fixed: mobile ? "right" : undefined, width: actionWidth, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap size={8}>
+    { title: "操作", key: "actions", width: actionWidth, render: (_: unknown, row: PayrollDisplayRow) => <Space wrap size={8}>
       {!row.locked_at && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked} onClick={() => open("item", row)}>奖金/扣款</PermissionButton>}
       {payable(row) && <PermissionButton permission="payroll.pay" size="small" type="primary" disabled={!fundsReady || actionsBlocked || (!row.locked_at && Boolean(row.pending_orders.length || unknownOrders.length))} onClick={() => open("payment", row)}>登记发放</PermissionButton>}
       {canSettleRow(row) && <PermissionButton permission="payroll.manage" size="small" disabled={actionsBlocked || Boolean(row.pending_orders.length || unknownOrders.length)} onClick={() => void execute(() => payrollApi.settle(month, row.user_id))} loading={write.pending}>确认结算</PermissionButton>}
     </Space> },
   ];
 
-  const renderDetails = (row: PayrollDisplayRow) => <div className={mobile ? "payroll-detail h5-detail-panel" : "payroll-detail payroll-detail--desktop"}>
+  const renderDetails = (row: PayrollDisplayRow) => <div className={mobile ? "payroll-history" : "payroll-detail payroll-detail--desktop"}>
     {mobile && !row.pending_orders.length && !row.orders.length && !row.items.length && !row.payments.length &&
       <div className="muted">本期暂无工资明细</div>}
     {row.pending_orders.map(item => <Alert key={item.order_id} type="warning" showIcon message={<>订单 {item.order_no ?? item.order_id} 分润{item.reason}，<a href={`#/business/ledger?allocation_order_id=${item.order_id}`}>前往处理</a>。</>} />)}
     <PayrollDetailGroup title="订单分润" mobile={mobile}>
       {row.orders.map(item => {
         const rule = profitRuleLabel(item.rule, item.direction);
-        return mobile ? <div key={item.order_id}>订单 {item.order_no} · {rule} · <MoneyText value={item.amount} /></div> : (
+        return mobile ? <div key={item.order_id}>订单 {item.order_no} · {rule} <MoneyText value={item.amount} yuan /></div> : (
           <div key={item.order_id} className="payroll-detail__entry">
             <div>订单 {item.order_no}<small>{rule}</small></div>
             <strong><MoneyText value={item.amount} /></strong>
@@ -268,7 +270,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       {row.items.map(item => {
         const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
         const remove = !row.locked_at && <ConfirmButton permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" okText="确认删除" onConfirm={() => execute(() => payrollApi.removeItem(item.id))}>删除</ConfirmButton>;
-        return mobile ? <H5Actions as="div" key={item.id}>{item.name} · {amount} · {item.note || "无备注"} {remove}</H5Actions> : (
+        return mobile ? <H5Actions as="div" key={item.id}>
+          {item.name} {amount}{item.note && <span className="payroll-detail__note"> · {item.note}</span>} {remove}
+        </H5Actions> : (
           <div key={item.id} className="payroll-detail__entry">
             <div>{item.name}<small>{item.note || "无备注"}</small></div>
             <strong>{amount}</strong>
@@ -278,7 +282,11 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       })}
     </PayrollDetailGroup>
     <PayrollDetailGroup title="发放记录" mobile={mobile}>
-      {row.payments.map(item => mobile ? <div key={item.id}>{item.occurred_on} · {poolName(item.pool_id)} · <MoneyText value={item.amount} /> · 流水 {item.flow_no} · {item.operator} {item.note && `· ${item.note}`} {item.voided_at ? "（历史已撤销）" : "（已锁定）"}</div> : (
+      {row.payments.map(item => mobile ? <div key={item.id}>
+        {item.occurred_on} · {poolName(item.pool_id)} <MoneyText value={item.amount} yuan />
+        <div className="payroll-detail__note">流水 {item.flow_no} · 操作人 {item.operator} · {item.voided_at ? "历史已撤销" : "已锁定"}</div>
+        {item.note && <div className="payroll-detail__note">{item.note}</div>}
+      </div> : (
         <div key={item.id} className="payroll-detail__entry payroll-detail__payment">
           <div>{item.occurred_on}<small>流水 {item.flow_no}</small></div>
           <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
@@ -288,7 +296,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         </div>
       ))}
     </PayrollDetailGroup>
-    {row.locked_at && <div className="payroll-detail__locked">锁定时间：{mobile ? row.locked_at : formatDateTimeMinute(row.locked_at)}</div>}
+    {row.locked_at && <div className="payroll-detail__locked">锁定时间：{formatDateTimeMinute(row.locked_at)}</div>}
   </div>;
 
   const choosingEmployee = action === "item" && !target;
@@ -299,21 +307,30 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {payday && `每月 ${payday} 日发薪，当月没有这一天时按月末计算。每期结束后的首个发薪日起提醒，直至该期结清。`}
     工资按系统业务期次核算。请填写员工实得金额，系统不会自动转账。
   </>;
+  const period = <span className="payroll-period">{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>;
+  const datePicker = <DateField className={mobile ? undefined : "ui-control-width-140"} value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />;
+  const shortcuts = <>
+    <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
+    <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
+    <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod()}>本期</PermissionButton>
+  </>;
+  const tools = <>
+    <PermissionButton type="primary" permission="payroll.manage" disabled={!month || actionsBlocked} onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
+    <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
+    <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
+  </>;
+  const visibleColumns = arrange(showActions ? columns : columns.filter(column => column.key !== "actions"));
+  const pageSize = listView?.page_size ?? 20;
+  const table = (!mobile || !error || displayRows.length > 0) && <DataTable<PayrollDisplayRow>
+    key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows}
+    loadFailed={Boolean(error)} emptyText={error ? "工资数据不可用，请点击重试" : undefined}
+    pageSize={pageSize} pagination={mobile ? h5FinancePagination(1, pageSize, displayRows.length) : undefined}
+    {...(mobile ? h5PayrollLayout(visibleColumns, renderDetails) : {
+      columns: visibleColumns, expandable: { expandedRowRender: renderDetails },
+    })} />;
   const content = <>
-    <GroupedToolbar mobile={mobile} mobileClassName="ui-filter-bar payroll-toolbar" className="payroll-toolbar"
-      criteria={<>
-        <DateField className={mobile ? undefined : "ui-control-width-140"} value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />
-        <span className="payroll-period">{month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}</span>
-        <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
-        <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
-        <PermissionButton permission="payroll.read" disabled={periodLocked} onClick={() => void selectPeriod()}>本期</PermissionButton>
-      </>}
-      tools={<>
-        <PermissionButton type={mobile ? "default" : "primary"} permission="payroll.manage" disabled={!month || actionsBlocked} onClick={() => open("item")}>{isHistorical ? "登记历史工资" : "登记奖金/扣款"}</PermissionButton>
-        <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("project")}>新增工资项目</PermissionButton>
-        <PermissionButton permission="payroll.manage" disabled={actionsBlocked} onClick={() => open("settings")}>发薪日设置</PermissionButton>
-      </>}
-    />
+    {mobile ? canManage && <div className="payroll-toolbar">{tools}</div> :
+      <DesktopToolbar className="payroll-toolbar" criteria={<>{datePicker}{period}{shortcuts}</>} tools={tools} />}
     {payday === null && <Typography.Paragraph type="secondary">尚未设置发薪日。</Typography.Paragraph>}
     {isHistorical && <Typography.Paragraph type="secondary">历史期次手工登记工资，发放后才生成资金流水。</Typography.Paragraph>}
     {summary?.payment_due ? <Alert type="info" showIcon message="所选期次已到发薪日，请核对工资并登记发放或确认结算。" /> : null}
@@ -330,16 +347,18 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         </Space>
       </H5Disclosure>
     } />}
-    {summary && !loading && !error && !mobile && <StatRow illustrations={[["wallet", "blue"], ["coins", "green"], ["clock", "orange"]]} items={[
-      { label: "应发", amount: summary.payable },
-      { label: "已发", amount: summary.paid },
-      { label: "待发", amount: summary.remaining },
-    ]} />}
-    {summary && !loading && !error && mobile && <Space wrap className="payroll-totals"><span>应发 <MoneyText value={summary.payable} /></span><span>已发 <MoneyText value={summary.paid} /></span><span>待发 <MoneyText value={summary.remaining} /></span></Space>}
-    {(!mobile || !error || displayRows.length > 0) && <DataTable<PayrollDisplayRow> loadFailed={Boolean(error)} key={month} rowKey={row => String(row.user_id)} loading={loading} rows={displayRows} columns={arrange(showActions ? columns : columns.filter(column => column.key !== "actions"))}
-      emptyText={error ? "工资数据不可用，请点击重试" : undefined}
-      pageSize={listView?.page_size ?? 20} h5Summary={["user_name", "payable", "remaining", "status"]}
-      h5Details={renderDetails} expandable={mobile ? undefined : { expandedRowRender: renderDetails }} />}
+    {summary && !loading && !error && <StatRow
+      className={mobile ? `payroll-totals ${h5FinanceTotalsClass(summary.payable, summary.paid) ?? ""}` : undefined}
+      illustrations={[["wallet", "blue"], ["coins", "green"], ["clock", "orange"]]} items={[
+        { label: "应发", amount: summary.payable, yuan: mobile },
+        { label: "已发", amount: summary.paid, yuan: mobile },
+        { label: "待发", amount: summary.remaining, yuan: mobile },
+      ]} />}
+    {mobile ? <H5FinanceList className="h5-payroll-list" title="工资明细" unit="人"
+      count={loading || !salary || error ? null : displayRows.length}
+      extra={<HelpHint label="工资发放">{help}</HelpHint>}>
+      {table}
+    </H5FinanceList> : table}
     {(!mobile || projects.length > 0) && <section className="payroll-projects">
       <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
       {!mobile && !loading && !error && projects.length === 0 && <Typography.Text type="secondary">暂无工资项目</Typography.Text>}
@@ -350,13 +369,17 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         </>;
         return <span key={project.id} className="payroll-project">
           <span>{project.name}（{project.kind === "BONUS" ? "奖金" : "扣款"}{project.active ? "" : "，已停用"}）</span>
-          {mobile ? <H5Actions wrap={false}>{buttons}</H5Actions> : buttons}
+          {mobile ? <H5Actions as="span">{buttons}</H5Actions> : buttons}
         </span>;
       })}</Space>
     </section>}
   </>;
   return <>
-    {mobile ? <ListPanelCard className="payroll-panel" title="工资发放" help={help}>{content}</ListPanelCard> :
+    {mobile ? <ListPanelCard className="payroll-panel" title="工资发放"
+      primaryControl={<div className="payroll-range"><CalendarOutlined aria-hidden />{period}</div>}
+      filters={<>{datePicker}{shortcuts}</>} filterClassName="payroll-filters" filterLayout="flex">
+      {content}
+    </ListPanelCard> :
       <section className="payroll-panel">
         <h2 className="ui-card-heading payroll-panel__title" aria-label="工资发放">
           工资发放<HelpHint label="工资发放">{help}</HelpHint>
@@ -393,10 +416,11 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
         </>
       )}
     >
-      {target && (desktopPayment ? (
+      {target && (action === "payment" ? (
         <div className="payroll-payment-summary">
           <div><strong>{target.user_name}</strong><span>{month} 至 {periodEnd}</span></div>
           <div><span>待发金额</span><strong>¥ <MoneyText value={target.remaining} /></strong></div>
+          {mobile && <span>仅登记发放，不自动转账</span>}
         </div>
       ) : <Typography.Paragraph>{target.user_name} · {month} 工资</Typography.Paragraph>)}
       <BusinessRegistrationSection title="工资信息">

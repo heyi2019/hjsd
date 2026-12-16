@@ -64,6 +64,7 @@
   [data-field-key="pool"], [data-field-key="status"]
 ) > dt,
 .h5-finance .payroll-panel .h5-record__summary > [data-field-key="user_name"] > dt,
+.h5-finance .h5-cashflow-list .h5-record__summary > :is([data-field-key="pool_name"], [data-field-key="amount"], [data-field-key="occurred_on"]) > dt,
 .h5-reports .daily-records .h5-record__summary > [data-field-key="date"] > dt,
 .h5-reports .order-profit-records .h5-record__summary > [data-field-key="status"] > dt,
 .h5-settings .master-data-records dl:first-child > div:not([data-field-key="sort_order"]) dt,
@@ -79,8 +80,7 @@
 
 /* 窄屏保留完整日期和原有操作区。 */
 @media (max-width: 360px) {
-  .h5-reports .order-profit-records .h5-record__summary > [data-field-key="trade_date"] > dt,
-  .h5-finance .h5-record__summary:has(> [data-field-key="flow_no"]):has(> [data-field-key="order_no"]) > [data-field-key="occurred_on"] > dt {
+  .h5-reports .order-profit-records .h5-record__summary > [data-field-key="trade_date"] > dt {
     position: absolute;
     width: 1px;
     height: 1px;

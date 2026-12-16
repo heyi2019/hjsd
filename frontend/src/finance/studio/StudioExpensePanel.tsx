@@ -1,3 +1,6 @@
+import { h5FinancePagination, h5FinanceTotalsClass } from "@h5/finance/H5FinanceReport";
+import { H5CashflowList, h5CashflowLayout } from "@h5/finance/H5Cashflow";
+import { PlusOutlined } from "@ant-design/icons";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -42,8 +45,10 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const mobile = useH5Viewport();
   const { arrange, view: listView } = useListViewColumns("STUDIO_CASHFLOW", !mobile);
   const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent } = useStudioLedger(periodState, ctrl?.active ?? true, listView?.page_size ?? 10);
-  const expenseHistory = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
-  const incomeHistory = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET);
+  // 与账簿同时读取历史及当前科目，共用一次词典请求和失败重试。
+  const loadCategories = periodState.ready && (ctrl?.active ?? true);
+  const expenseHistory = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET, loadCategories);
+  const incomeHistory = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET, loadCategories);
   const actions = useStudioActions({ pools, fundsReady: ctrl?.fundsReady, refreshLedger: reloadCurrent, refreshFunds: ctrl?.load });
   const { registerOpen, registerForm, write, openRegister, openEdit } = actions;
   const deleteActions = useStudioDeleteActions({ write, refreshAfterWrite: actions.refreshAfterWrite });
@@ -103,35 +108,55 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
     },
   ];
 
+  const visibleColumns = arrange(columns.filter(column => column.key !== "actions" || can("deposit.post")));
+  const register = (
+    <PermissionButton
+      permission="deposit.post"
+      type="primary"
+      icon={mobile ? <PlusOutlined aria-hidden /> : undefined}
+      disabled={loading || Boolean(error) || (ctrl ? !ctrl.fundsReady : false)}
+      onClick={() => {
+        openRegister();
+        registerForm.setFieldValue("category", expenseItems.find((item) => item.is_default && !item.disabled)?.value);
+      }}
+    >
+      记一笔
+    </PermissionButton>
+  );
+  const table = (
+    <DataTable<Cashflow>
+      {...(mobile ? h5CashflowLayout(visibleColumns) : { columns: visibleColumns })}
+      rows={error ? [] : flows}
+      page={page}
+      pageSize={pageSize}
+      total={flowCount}
+      controlledPaging
+      loadFailed={Boolean(error)}
+      emptyText={error ? "工作室收支数据不可用，请点击重新加载" : category || periodState.period ? <FilteredListEmpty compact={mobile}
+        subject="工作室收支" clearLabel="清空工作室筛选条件" onClear={() => { setCategory(undefined); periodState.useAllPeriods(); }} /> : "暂无工作室收支"}
+      loading={loading}
+      pagination={error ? false : mobile ? h5FinancePagination(page, pageSize, flowCount) : undefined}
+      onPageChange={onPageChange}
+    />
+  );
+
   return (
     <>
-      <ListPanelCard desktopLayout="summary" className="studio-expense-shell" title="工作室运营" showH5Title filterClassName="studio-expense-filters" filterLayout="flex"
-        activeFilterCount={Number(Boolean(category))}
-        createAction={
-          <PermissionButton
-            permission="deposit.post"
-            type="primary"
-            disabled={loading || Boolean(error) || (ctrl ? !ctrl.fundsReady : false)}
-            onClick={() => {
-              openRegister();
-              registerForm.setFieldValue("category", expenseItems.find((item) => item.is_default && !item.disabled)?.value);
-            }}
-          >
-            记一笔
-          </PermissionButton>
-        }
+      <ListPanelCard desktopLayout="summary" className="studio-expense-shell" title="工作室运营"
+        filterClassName="studio-expense-filters" filterLayout="flex"
+        activeFilterCount={Number(Boolean(category)) + Number(mobile && Boolean(periodState.period))}
+        createAction={!mobile && register}
+        primaryControl={mobile && register}
         notices={
           <>
             <ErrorBanner error={error} onRetry={retry} retrying={retrying} />
             {!registerOpen && !deleteTarget && <InlineError error={write.error} />}
           </>
         }
-        periodControl={
-          <BusinessPeriodPicker label="工作室支出日期区间" state={periodState} />
-        }
-        sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
+        sortAction={!mobile && <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
         filters={
           <>
+            <BusinessPeriodPicker label="工作室支出日期区间" state={periodState} />
             <ToolbarSelect
               aria-label="工作室收支科目"
               allowClear
@@ -143,33 +168,21 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           </>
         }
         stats={
-          <StatRow illustrations={[["wallet", "blue"], ["coins", "orange"], ["chart", "purple"], ["list", "teal"]]}
+          <StatRow className={mobile ? h5FinanceTotalsClass(income, expense) : undefined}
+            illustrations={[["wallet", "blue"], ["coins", "orange"], ["chart", "purple"], ["list", "teal"]]}
             items={[
-              // 失败态一律显示「—」（amount: null），不把未知状态当成可信 0
-              { label: "收入", amount: summaryUnavailable ? null : income },
-              { label: "支出", amount: summaryUnavailable ? null : expense },
-              { label: "净额", amount: summaryUnavailable ? null : netTotal },
-              { label: "笔数", kind: "count", amount: summaryUnavailable ? null : flowCount },
+              { label: "收入", amount: summaryUnavailable ? null : income, yuan: mobile, tone: mobile ? "income" : "plain" },
+              { label: "支出", amount: summaryUnavailable ? null : expense, yuan: mobile, tone: mobile ? "expense" : "plain" },
+              { label: "净额", amount: summaryUnavailable ? null : netTotal, yuan: mobile, tone: mobile ? "auto" : "plain" },
+              ...(mobile ? [] : [{ label: "笔数", kind: "count" as const, amount: summaryUnavailable ? null : flowCount }]),
             ]}
           />
         }
       >
-        <DataTable<Cashflow>
-          h5Summary={["category", "amount", "direction", "occurred_on"]}
-          columns={arrange(columns.filter((column) => column.key !== "actions" || can("deposit.post")))}
-          rows={error ? [] : flows}
-          page={page}
-          pageSize={pageSize}
-          total={flowCount}
-          controlledPaging
-          loadFailed={Boolean(error)}
-          emptyText={error ? "工作室收支数据不可用，请点击重新加载" : category || periodState.period ? <FilteredListEmpty compact={mobile}
-            subject="工作室收支" clearLabel="清空工作室筛选条件" onClear={() => { setCategory(undefined); periodState.useAllPeriods(); }} /> : "暂无工作室收支"}
-          loading={loading}
-          pagination={error ? false : undefined}
-          onPageChange={onPageChange}
-        />
-
+        {mobile ? <H5CashflowList title="收支明细" count={summaryUnavailable ? null : flowCount}
+          descending={sortDesc} onChange={setSortDesc}>
+          {table}
+        </H5CashflowList> : table}
       </ListPanelCard>
 
       {/* 按字段数量采用标准分栏，保留工作室收支弹窗的专属样式。 */}

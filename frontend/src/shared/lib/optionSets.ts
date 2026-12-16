@@ -71,8 +71,8 @@ export function useOptionSet(code: string): OptionItem[] | null {
 }
 
 /** 历史单据需要展示已删除选项，编辑时这些选项不可重新选择。 */
-export function useOptionSetWithHistory(code: string): OptionItem[] | null {
-  const { map } = useOptionSets(true);
+export function useOptionSetWithHistory(code: string, enabled = true): OptionItem[] | null {
+  const { map } = useOptionSets(enabled);
   return useMemo(() => {
     if (!map) return null;
     const current = map[code] ?? [];

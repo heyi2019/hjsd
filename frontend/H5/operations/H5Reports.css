@@ -1,74 +1,4 @@
-/* 列表壳继续管理筛选、导出和刷新，汇总、趋势与明细各自沿用经营概况的表面。 */
 :root[data-h5-period] .page-content .h5-reports .ant-card.ui-list-card--h5 {
-  --report-pad: clamp(var(--space-3), 4.1vw, var(--space-px20));
-  --report-line: var(--border-w) solid var(--h5-line);
-  border: 0;
-  box-shadow: none;
-  /* 深色玻璃主题也让筛选栏下方透出页面底色。 */
-  background: transparent !important;
-
-  /* 二级页签已显示报表名，保留标题供读屏和定位。有帮助入口的标题仍可见。 */
-  & > .ant-card-head:not(:has(button)) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-    overflow: hidden;
-  }
-  & > .ant-card-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: 0 !important;
-    &::before, &::after { display: none; }
-    & > .ui-h5-list-query { margin-block-end: var(--space-negative-1); }
-    & > .ui-filter-bar { margin: 0; }
-    & > :where(.ui-filter-bar, .ui-stat-row, section, .ui-datatable:not(.analysis-records), .ui-table-loading),
-    & .analysis-records :is(.h5-record, .ant-table-placeholder > .ant-table-cell) {
-      min-width: 0;
-      margin: 0;
-      padding: var(--space-3) var(--report-pad);
-      border: 0;
-      border-radius: var(--radius-lg);
-      background: var(--color-antd-bg-container);
-      box-shadow: var(--h5-panel-shadow);
-    }
-    & .analysis-records .ant-table-placeholder { background: transparent; }
-    & > .ui-datatable:not(.analysis-records) { padding-block: var(--space-1) var(--space-2); }
-    & > .ui-stat-row {
-      gap: 0;
-      padding: var(--space-half) 0;
-      & > .ui-stat {
-        position: relative;
-        column-gap: var(--space-half);
-        padding: var(--space-2) var(--report-pad) var(--space-3);
-        background: transparent !important;
-        border: 0;
-        box-shadow: none;
-        &:nth-child(even)::after {
-          content: "";
-          position: absolute;
-          inset: var(--space-4) auto var(--space-4) 0;
-          border-inline-start: var(--report-line);
-        }
-        &:nth-child(n+3)::before {
-          content: "";
-          position: absolute;
-          inset: 0 var(--report-pad) auto 0;
-          border-block-start: var(--report-line);
-        }
-        &:nth-child(3)::before { inset-inline: var(--report-pad) 0; }
-        @container (width < 135px) {
-          & > svg[data-kind] { width: var(--sz-24); height: var(--sz-24); }
-        }
-      }
-      & .ui-stat__label {
-        font-size: clamp(var(--fs-caption-1), 9.4cqi, var(--fs-14));
-        & .ant-btn-icon-only { width: 1.6em; padding: 0; }
-      }
-      & .ui-stat__value { font-size: clamp(var(--fs-subheadline), 13.6cqi, var(--fs-title-3)); }
-    }
-  }
   & :is(.daily-trend__header, section) > h3 {
     margin: 0;
     font: var(--font-card-title);
@@ -125,14 +55,6 @@
     gap: var(--space-1) var(--space-2);
     & > div:first-child:not([data-field-key="date"]) { grid-column: auto; }
     & > [data-field-key="date"] { grid-column: 1 / -1; }
-  }
-}
-
-/* 触屏轻点展开后，使用共享箭头和明细底色标识展开态，避免悬停底色残留。 */
-@media (hover: none) {
-  .h5-reports .ui-datatable--records .ant-table-tbody > tr.ant-table-row:not(.ant-table-row-selected) {
-    &:hover { background: transparent; }
-    &:hover > td, & > td.ant-table-cell-row-hover { background: transparent !important; }
   }
 }
 

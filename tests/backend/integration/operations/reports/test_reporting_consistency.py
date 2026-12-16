@@ -7,6 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
+from integration.shared.query_counts import count_selects
 
 from app.business.orders.event_processing import events
 from app.business.orders.creation.create import create_order
@@ -21,6 +22,29 @@ from app.operations.reports.commission import commission_reconciliation
 from app.finance.cashflow.writes.create import create_cashflow
 
 TODAY = date(2026, 10, 17)
+
+
+@pytest.mark.parametrize("report", ["data_center", "daily_pnl", "commission"])
+def test_report_reuses_order_queries_within_request(seeded_db, report):
+    account = create_account(seeded_db, game_account="report-batch", business_mode="SELF",
+                             inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, account_id=account.id, actor="pytest")
+    for kind, amount in [("BUY", "100.00"), ("SELL", "160.01")]:
+        events.post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=TODAY, actor="pytest")
+    set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "20"}])
+    with count_selects(seeded_db) as queries:
+        if report == "data_center":
+            result = data_center_summary(seeded_db, from_date=TODAY, to_date=TODAY)
+            assert result["account_sale_profit"] == result["profit"] == Decimal("60.01")
+        elif report == "daily_pnl":
+            day = daily_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY, user=None)["items"][0]
+            assert (day["recognized_order_count"], day["outbound_profit"]) == (1, Decimal("60.01"))
+        else:
+            result = commission_reconciliation(seeded_db, from_date=TODAY, to_date=TODAY)
+            assert result["order_groups"][0]["outbound_date"] == TODAY
+            assert result["total"]["profit_base"] == Decimal("60.01")
+    assert queries.total() > 0
+    assert queries.total() - len(queries) == 0
 
 
 def test_cross_month_order_profit_is_grouped_by_sale_date(seeded_db):

@@ -11,8 +11,7 @@ from app.domain.foundation import AuditLog
 from app.domain.users import User
 
 
-def actor_display_names(session: Session, usernames: Sequence[str]) -> dict[str, str]:
-    """批量解析登记账号；无法匹配时由调用方保留原值。"""
+def _actor_matches(session: Session, usernames: Sequence[str]) -> dict[str, dict[int, str]]:
     if not usernames:
         return {}
     names = select(cast(User.id, String).label("user_key"), User.username.label("username"))\
@@ -23,7 +22,23 @@ def actor_display_names(session: Session, usernames: Sequence[str]) -> dict[str,
     matches: dict[str, dict[int, str]] = {}
     for name, user_id, display_name in rows:
         matches.setdefault(name, {})[user_id] = display_name
+    return matches
+
+
+def actor_display_names(session: Session, usernames: Sequence[str]) -> dict[str, str]:
+    """批量解析登记账号；无法匹配时由调用方保留原值。"""
+    matches = _actor_matches(session, usernames)
     return {name: next(iter(users.values())) for name, users in matches.items() if len(users) == 1}
+
+
+def user_ids_for_actors(session: Session, usernames: Sequence[str]) -> dict[str, int]:
+    """当前和历史登录名批量匹配。重名冲突沿用单人查询的判定。"""
+    result = {}
+    for name, users in _actor_matches(session, usernames).items():
+        user_id = next(iter(users)) if len(users) == 1 else user_id_for_actor(session, name)
+        if user_id is not None:
+            result[name] = user_id
+    return result
 
 
 def _former_usernames():

@@ -10,7 +10,8 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -45,10 +46,29 @@ from .._shared import (
     _validate_date_range,
 )
 
+
+@dataclass(frozen=True)
+class PeriodPnl:
+    """单次查询的报表和内部统计，保留无流水订单的核算笔数。"""
+    items: list[dict[str, Any]]
+    total: dict[str, Decimal]
+    recognized_counts: Counter[str]
+    studio_cost: Decimal
+
+
 def monthly_pnl_report(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, group_by_day: bool = False, owner_ids: set[int] | None = None,
 ) -> dict[str, Any]:
+    pnl = period_pnl(session, from_date=from_date, to_date=to_date, user=user,
+                     group_by_day=group_by_day, owner_ids=owner_ids)
+    return {"items": pnl.items, "total": pnl.total}
+
+
+def period_pnl(
+    session: Session, *, from_date: date | None = None, to_date: date | None = None,
+    user: CurrentUser | None = None, group_by_day: bool = False, owner_ids: set[int] | None = None,
+) -> PeriodPnl:
     """月度经营损益：订单收支按资金明细，期间费用/返点单列。"""
     _validate_date_range(from_date, to_date)
     bucket_key = (lambda value: value.isoformat()) if group_by_day else _month_key
@@ -62,17 +82,20 @@ def monthly_pnl_report(
     )
     if owner_ids is not None:
         orders_stmt = orders_stmt.where(Order.owner_id.in_(owner_ids))
-    sale_dates = {order_id: sold_on for order_id, sold_on in session.execute(orders_stmt)}
-    totals = cashflow_totals_by_order(session, order_ids=sale_dates)
+    order_periods = {order_id: bucket_key(sold_on) for order_id, sold_on in session.execute(orders_stmt)}
+    recognized_counts = Counter(order_periods.values())
+    totals = cashflow_totals_by_order(session, order_ids=order_periods)
+    net_profit: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for order_id, (income, expense, _account_cost) in totals.items():
-        month = bucket_key(sale_dates[order_id])
+        month = order_periods[order_id]
         revenue[month] += income
         cost[month] += expense
+        net_profit[month] += income - expense
 
     # 返点是收入其中项；单列按订单核算月份汇总，不再次计入经营利润。
     rebate_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    for order_id, amount in active_rebate_totals_by_order(session, sale_dates).items():
-        rebate_income[bucket_key(sale_dates[order_id])] += amount
+    for order_id, amount in active_rebate_totals_by_order(session, order_periods).items():
+        rebate_income[order_periods[order_id]] += amount
 
     # 原支出和跨期冲销共用费用范围。冲销按发生日入账，原流水不受当期日期限制。
     independent_flow = and_(
@@ -133,19 +156,15 @@ def monthly_pnl_report(
     studio_totals = {} if owner_ids is not None else studio_totals_by_date(
         session, occurred_from=from_date, occurred_to=to_date, user=user,
     )
+    studio_cost = ZERO
     for occurred_on, (income, expense) in studio_totals.items():
+        studio_cost += expense
         studio_income[bucket_key(occurred_on)] += income
         operating[bucket_key(occurred_on)] += expense
 
     # 当期净利润：已售订单按售出月归期，其他收支按实际发生月；押金和内部划转排除。
-    net_profit: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    recognized_income: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    recognized_expense: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    for order_id, (income, expense, _account_cost) in totals.items():
-        month = bucket_key(sale_dates[order_id])
-        net_profit[month] += income - expense
-        recognized_income[month] += income
-        recognized_expense[month] += expense
+    recognized_income = revenue.copy()
+    recognized_expense = cost.copy()
 
     excluded = (CashflowSourceType.DEPOSIT.value, CashflowSourceType.TRANSFER.value)
     unlinked_filters = [Cashflow.order_id.is_(None)]
@@ -154,7 +173,7 @@ def monthly_pnl_report(
     if to_date is not None:
         unlinked_filters.append(Cashflow.occurred_on <= to_date)
     all_flows = session.scalars(select(Cashflow).where(
-        or_(Cashflow.order_id.in_(sale_dates), and_(*unlinked_filters)),
+        or_(Cashflow.order_id.in_(order_periods), and_(*unlinked_filters)),
         Cashflow.deleted_at.is_(None),
     )).all()
     reversal_ids = {flow.source_id for flow in all_flows
@@ -172,7 +191,7 @@ def monthly_pnl_report(
             # 订单总额已经含押金占用/退回，只需把这部分从净利润中移除。
             if is_excluded and (flow.accounting_attribute != AccountingAttribute.DEPOSIT.value
                                 or flow.direction == Direction.IN.value or flow.category == "DEPOSIT_HOLD"):
-                month = bucket_key(sale_dates[flow.order_id])
+                month = order_periods[flow.order_id]
                 net_profit[month] -= signed
                 if flow.direction == Direction.IN.value:
                     recognized_income[month] -= to_money_or_zero(flow.amount)
@@ -220,9 +239,9 @@ def monthly_pnl_report(
                 "operating_profit": income + studio_income[month] - month_cost - op,
             }
         )
-    return {
-        "items": items,
-        "total": {
+    return PeriodPnl(
+        items=items, recognized_counts=recognized_counts, studio_cost=studio_cost,
+        total={
             "net_profit": _sum_report_field(items, "net_profit"),
             "recognized_income": _sum_report_field(items, "recognized_income"),
             "recognized_expense": _sum_report_field(items, "recognized_expense"),
@@ -233,7 +252,7 @@ def monthly_pnl_report(
             "rebate_income": _sum_report_field(items, "rebate_income"),
             "operating_profit": _sum_report_field(items, "operating_profit"),
         },
-    }
+    )
 
 
 # --------------------------------------------------------------------- 运营费用

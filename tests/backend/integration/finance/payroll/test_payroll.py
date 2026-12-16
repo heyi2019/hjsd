@@ -7,6 +7,34 @@ from app.business.inventory.account_create import create_account
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.profit_allocation.write import set_allocations
+from app.finance.payroll.reading import period_commissions
+from integration.shared.query_counts import count_selects
+
+
+def test_period_commissions_batches_eligibility_and_pending_people(seeded_db):
+    day = date(2026, 11, 17)
+    ids = []
+    counts = []
+    for i in range(4):
+        account = create_account(seeded_db, game_account=f"payroll-batch-{i}", business_mode="SELF",
+                                 inventory_type="RECOVERY", actor="pytest")
+        order = create_order(seeded_db, order_type="HS", owner_id=1, trade_date=day,
+                             actor="pytest", account_id=account.id)
+        for kind, amount in [("BUY", "100"), ("SELL", "150")]:
+            post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
+                       actor=f"seeduser{i + 2}", pool_id=1)
+        ids.append(order.id)
+        if i in (0, 3):
+            with count_selects(seeded_db) as queries:
+                result = period_commissions(seeded_db, "2026-11-16")
+            assert [row["order_id"] for row in result["unidentified_pending_orders"]] == ids
+            pending = {row["user_id"]: [item["order_id"] for item in row["pending_orders"]]
+                       for row in result["items"]}
+            assert pending == {uid: [order_id] for uid, order_id in enumerate(ids, start=2)}
+            counts.append(queries.total())
+    assert counts[0] > 0
+    assert counts[1] <= counts[0]
+    assert queries.total() == len(queries)
 
 
 def test_monthly_payroll_uses_confirmed_order_distribution(seeded_client, seeded_db, headers):

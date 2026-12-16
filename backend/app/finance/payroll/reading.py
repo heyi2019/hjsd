@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.rule_distribution import distribution_for_rule
-from app.business.profit_allocation.candidates import allocation_candidates
+from app.business.profit_allocation.candidates import allocation_candidates_by_order
 from app.business.profit_allocation.rules import rules_for_orders
 from app.business.profit_allocation.terms import company_rate_for_order
 from app.domain.trade_models.cashflow import Cashflow, OrderProfitAllocation
@@ -16,11 +16,11 @@ from app.domain.payroll import PayrollItem, PayrollOrderLock, PayrollPayment, Pa
 from app.domain.users import User
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 from app.shared.orders.order_sale import order_sale_dates, recognized_sale_date_expression
-from app.shared.orders.profit_allocation import order_allocation_block_reason
+from app.shared.orders.profit_allocation import allocation_block_reasons
 from app.shared.reminder_config import read_reminder_config
 
 from .calculation import PAYROLL_START_DATE, calculate_payroll, payroll_summary
-from .periods import payroll_period, period_bounds
+from .periods import commission_period
 
 
 def payroll_overview(session: Session, period: str) -> dict:
@@ -34,7 +34,7 @@ def payroll_overview(session: Session, period: str) -> dict:
 
 
 def period_commissions(session: Session, period: str) -> dict:
-    start, end = period_bounds(session, period)
+    start, end, first_period_start = commission_period(session, period)
     sale_date = recognized_sale_date_expression()
     locked_in_month = select(PayrollOrderLock.order_id).where(PayrollOrderLock.month == start)
     locked_elsewhere = select(PayrollOrderLock.order_id).where(PayrollOrderLock.month != start)
@@ -42,7 +42,13 @@ def period_commissions(session: Session, period: str) -> dict:
         (sale_date >= max(start, PAYROLL_START_DATE)) & (sale_date < end) & Order.id.not_in(locked_elsewhere),
         Order.id.in_(locked_in_month),
     )).order_by(Order.id)))
-    ids = [order.id for order in orders]
+    # 锁定订单只读取发薪快照，不再按当前的合约和分润规则重算。
+    locked = {row.order_id: row for row in session.scalars(select(PayrollOrderLock).where(
+        PayrollOrderLock.order_id.in_([order.id for order in orders])))} if orders else {}
+    unlocked = [order for order in orders if order.id not in locked]
+    blocked = allocation_block_reasons(session, unlocked)
+    eligible = [order for order in unlocked if blocked[order.id] is None]
+    ids = [order.id for order in eligible]
     rows = defaultdict(list)
     if ids:
         for row in session.scalars(select(OrderProfitAllocation).where(
@@ -51,14 +57,13 @@ def period_commissions(session: Session, period: str) -> dict:
     profits = order_cashflow_profit_by_order(session, order_ids=ids) if ids else {}
     sale_dates = order_sale_dates(session, ids)
     profit_start = read_reminder_config(session)["profit_start_date"]
-    rules = rules_for_orders(session, orders, sale_dates=sale_dates, profits=profits)
-    locked = {row.order_id: row for row in session.scalars(select(PayrollOrderLock).where(
-        PayrollOrderLock.order_id.in_(ids)))} if ids else {}
+    rules = rules_for_orders(session, eligible, sale_dates=sale_dates, profits=profits)
     amounts = defaultdict(lambda: Decimal("0.00"))
     order_ids = defaultdict(set)
     details = defaultdict(list)
     pending = defaultdict(list)
     unidentified = []
+    issues = []
     for order in orders:
         if order.id in locked:
             for uid, amount in locked[order.id].snapshot["amounts"].items():
@@ -67,7 +72,7 @@ def period_commissions(session: Session, period: str) -> dict:
                 details[int(uid)].append({"order_id": order.id, "order_no": order.order_no,
                                           "amount": amount, "rule": locked[order.id].snapshot["rule_type"]})
             continue
-        if order_allocation_block_reason(session, order):
+        if blocked[order.id] is not None:
             continue
         configured = rows[order.id]
         profit = profits.get(order.id, Decimal("0.00"))
@@ -78,28 +83,32 @@ def period_commissions(session: Session, period: str) -> dict:
                 continue
             reason = "待调整" if needs_adjustment else "未配置"
             people = {row.user_id for row in configured if row.user_id is not None}
-            if not people:
-                people = {uid for group in allocation_candidates(session, order).values() for uid in group}
-            issue = {"order_id": order.id, "order_no": order.order_no, "reason": reason}
-            for uid in people:
-                pending[uid].append(issue)
-            # 未配置时尚不能断定最终收益人员；不能按候选人推断其他员工无关。
-            if not people or not configured or rate is None:
-                unidentified.append(issue)
+            issues.append((order, reason, people, not configured or rate is None))
             continue
+        by_person = defaultdict(lambda: Decimal("0.00"))
         for row in configured:
             if row.user_id is not None:
-                amounts[row.user_id] += distribution[row.id]
-                order_ids[row.user_id].add(order.id)
-        for uid in {row.user_id for row in configured if row.user_id is not None}:
-            value = sum((distribution[row.id] for row in configured if row.user_id == uid), Decimal("0.00"))
+                by_person[row.user_id] += distribution[row.id]
+        for uid, value in by_person.items():
+            amounts[uid] += value
+            order_ids[uid].add(order.id)
             details[uid].append({"order_id": order.id, "order_no": order.order_no,
                                  "amount": str(value), "rule": rules[order.id].rule_type})
+
+    candidates = allocation_candidates_by_order(session, [order for order, _, people, _ in issues if not people])
+    for order, reason, people, unresolved in issues:
+        if not people:
+            people = {uid for group in candidates[order.id].values() for uid in group}
+        issue = {"order_id": order.id, "order_no": order.order_no, "reason": reason}
+        for uid in people:
+            pending[uid].append(issue)
+        # 未配置时尚不能断定最终收益人员，不能按候选人推断其他员工无关。
+        if not people or unresolved:
+            unidentified.append(issue)
     statements = list(session.scalars(select(PayrollStatement).where(PayrollStatement.month <= start)
                                       .order_by(PayrollStatement.month.desc())))
     current = {row.user_id: row for row in statements if row.month == start}
     prior = {}
-    first_period_start = payroll_period(session, PAYROLL_START_DATE)[0]
     for statement in statements:
         if first_period_start <= statement.month < start and statement.locked_at and statement.user_id not in prior:
             prior[statement.user_id] = statement

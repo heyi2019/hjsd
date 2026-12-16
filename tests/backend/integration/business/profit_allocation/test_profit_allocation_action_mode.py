@@ -111,8 +111,8 @@ def test_action_actors_load_with_bounded_user_queries(seeded_db):
         assert resolve_action_actor_ids(seeded_db, order) == {"BUY": [1], "SELL": [1]}
     finally:
         event.remove(connection, "before_cursor_execute", capture)
-    # BUY 表单负责人 + SELL 事件操作人，users 各查一次，无 N+1。
-    assert len(statements) == 2
+    # 表单负责人和历史操作人共用一次查询，只有表单负责人要求在职。
+    assert len(statements) == 1
     from app.domain.users import User
     seeded_db.get(User, 1).is_active = False
     seeded_db.flush()

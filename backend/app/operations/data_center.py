@@ -13,13 +13,12 @@ from app.domain.enums import AccountStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
-from app.finance.cashflow.reads.studio import studio_totals_by_date
 from app.finance.deposits.reads import deposit_held_total
 from app.business.orders.querying.query_summaries import order_status_counts
 from app.business.inventory.inventory import in_transit_cost_by_entry_date
 
-from .reports.monthly_pnl import monthly_pnl_report
-from ._shared import ZERO, _apply_order_scope, _validate_date_range, cashflow_totals_by_order, profit_report_filters
+from .reports.monthly_pnl import period_pnl
+from ._shared import ZERO, _apply_order_scope, _validate_date_range, profit_report_filters
 
 
 def data_center_summary(
@@ -48,7 +47,7 @@ def data_center_summary(
         status_counts.get(status, 0)
         for status in ("ACTIVE", "INSTALLMENT")
     )
-    sale_date = recognized_profit_date_expression()
+    # 售出成本包含尚未完成的分期，不能使用利润核算的订单范围。
     sold_orders_stmt = _apply_order_scope(
         select(Order.id, Account.status, Account.cost_amount)
         .outerjoin(Account, Account.id == Order.account_id)
@@ -57,37 +56,21 @@ def data_center_summary(
         session,
     )
     sold_orders = session.execute(sold_orders_stmt).all()
-    sold_order_ids = list(session.scalars(_apply_order_scope(
-        select(Order.id).where(*profit_report_filters(sale_date, from_date, to_date)), user, session,
-    )))
-    cashflow_totals = cashflow_totals_by_order(
-        session,
-        order_ids=sold_order_ids,
-    )
     sold_cost = sum(
         (to_money_or_zero(cost) for _, status, cost in sold_orders if status == AccountStatus.SOLD.value),
         ZERO,
     )
-    account_sale_profit = sum(
-        (income - expense for income, expense, _buy in cashflow_totals.values()),
-        ZERO,
-    )
-
     in_transit_cost = in_transit_cost_by_entry_date(
         session,
         date_from=from_date,
         date_to=to_date,
         user=user,
     )
-    studio = studio_totals_by_date(
-        session,
-        occurred_from=from_date,
-        occurred_to=to_date,
-        user=user,
-    )
-    studio_other_income = to_money(sum((income for income, _expense in studio.values()), ZERO))
-    studio_cost = to_money(sum((expense for _income, expense in studio.values()), ZERO))
-    monthly_total = monthly_pnl_report(session, from_date=from_date, to_date=to_date, user=user)["total"]
+    pnl = period_pnl(session, from_date=from_date, to_date=to_date, user=user)
+    monthly_total = pnl.total
+    account_sale_profit = monthly_total["sales_income"] - monthly_total["cost"]
+    studio_other_income = to_money(monthly_total["studio_other_income"])
+    studio_cost = to_money(pnl.studio_cost)
 
     return {
         "order_count": order_count,

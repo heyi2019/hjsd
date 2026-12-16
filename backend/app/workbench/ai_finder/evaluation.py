@@ -14,7 +14,7 @@ from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE
 from app.domain.options import OptionSet
-from app.shared.ai_usage import finder_usage
+from app.shared.ai.ai_usage import finder_usage
 from app.settings.ai_model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
 from app.settings.auth.session import require_permissions
 from app.workbench.ai_finder import glossary, requirements, samples

@@ -10,7 +10,7 @@ from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, EventType, I
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.forms.form_field_rules import validate_form_extra
 from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn
 from app.business.orders.event_processing.events import post_event as orders_post_event
 from app.business.shared.cancellation_model import cancel_order as orders_cancel_order

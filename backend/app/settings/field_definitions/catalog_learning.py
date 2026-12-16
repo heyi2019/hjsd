@@ -10,9 +10,9 @@ from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.schemas import DatabaseId, RequestModel
 from app.core.security import CurrentUser, PERM_ORDER_TYPE_MANAGE
 from app.settings.ai_training.access import can_contribute
-from app.shared.ai_training import Feature
+from app.shared.ai.ai_training import Feature
 from app.shared.audit import record_audit
-from app.shared.game_knowledge import active_entries
+from app.shared.games.game_knowledge import active_entries
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 from .game_catalog import CatalogDraft, Kind, list_entries, save_entry
 from .game_types import _get_game_type_or_404, _lock_game_types

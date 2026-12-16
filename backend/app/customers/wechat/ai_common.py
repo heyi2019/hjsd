@@ -3,8 +3,8 @@ from cryptography.fernet import InvalidToken
 from sqlalchemy import select
 from app.core.errors import PermissionDenied, Validation
 from app.domain.options import OptionSet
-from app.shared.ai_training import training_hint
-from app.shared.game_terms import term_hint
+from app.shared.ai.ai_training import training_hint
+from app.shared.games.game_terms import term_hint
 from app.settings.ai_model_selection import resolve
 from app.settings.ai_configuration import CODE, cipher
 

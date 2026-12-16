@@ -125,7 +125,7 @@ def set_action_allocations(
                 details={"total": str(total), "items": len(items)},
             )
     else:
-        from app.shared.order_amounts import order_amounts
+        from app.shared.orders.order_amounts import order_amounts
 
         profit = to_money(order_amounts(session, order.id)["PROFIT"])
         validate_amount_directions(amounts, profit)

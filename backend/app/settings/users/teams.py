@@ -10,7 +10,7 @@ from app.shared.audit import record_audit
 from app.core.errors import Validation
 from app.domain.enums import AuditAction
 from app.domain.users import Team
-from app.shared.option_codes import allocate_option_code
+from app.shared.options.option_codes import allocate_option_code
 from app.settings.auth.account_validation import required_text
 from app.settings.users._validation import (
     _TEAM_MUTABLE_FIELDS,

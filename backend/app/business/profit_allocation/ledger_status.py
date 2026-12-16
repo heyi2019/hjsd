@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session, defer
 
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment
-from app.shared.profit_allocation import allocation_block_reason
+from app.shared.orders.profit_allocation import allocation_block_reason
 from app.domain.trade_models.order import Order
-from app.shared.order_amounts import order_cashflow_profit_by_order
-from app.shared.order_sale import order_sale_dates
+from app.shared.orders.order_amounts import order_cashflow_profit_by_order
+from app.shared.orders.order_sale import order_sale_dates
 from app.shared.reminder_config import read_reminder_config
 from .rule_distribution import distribution_for_rule
 from .rules import rules_for_orders

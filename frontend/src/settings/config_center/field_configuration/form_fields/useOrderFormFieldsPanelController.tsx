@@ -7,7 +7,7 @@ import { orderFormFieldsApi } from "../../../../shared/api/orders-api/order-form
 import type { OrderFormField } from "../../../../shared/api/types/forms";
 import { normalizeError } from "../../../../shared/api/client";
 import { useOptionSet } from "../../../../shared/lib/optionSets";
-import { buildGroupedScopeOptions, useFormScopes } from "../../shared/formScopes";
+import { buildGroupedScopeOptions, useFormScopes } from "./formScopes";
 import { distinguishFieldLabels } from "../../shared/fieldOptionLabels";
 import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
 import {

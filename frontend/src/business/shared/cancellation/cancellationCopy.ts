@@ -1,6 +1,6 @@
 /** 分期售出取消后，回收和提号账号均回到库存。 */
-import { money } from "./format";
-import { compareMoney } from "./money";
+import { money } from "@/shared/lib/format";
+import { compareMoney } from "@/shared/lib/money";
 
 /** 取消成功的提示：含退款金额与账号归宿。 */
 export function cancelRefundSuccess(

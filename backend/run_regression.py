@@ -533,7 +533,7 @@ def _groups_for_source_path(path: str) -> set[str]:
             "backend/app/business/orders/creation/initial_costs.py",
             "backend/app/business/shared/cancellation_model.py",
             "backend/app/business/shared/consignment_return_validation.py",
-            "backend/app/business/shared/system_offsale_metadata.py",
+            "backend/app/business/orders/system_offsale_metadata.py",
         )
         or path.startswith("backend/app/business/orders/actions/")
         or path.startswith("backend/app/business/orders/event_processing/")
@@ -544,7 +544,7 @@ def _groups_for_source_path(path: str) -> set[str]:
         "backend/app/business/orders/actions/inventory_offsale.py",
         "backend/app/business/orders/mutations.py",
         "backend/app/business/shared/consignment_return_validation.py",
-        "backend/app/business/shared/system_offsale_metadata.py",
+        "backend/app/business/orders/system_offsale_metadata.py",
         "backend/app/business/orders/editing/events.py",
         "backend/app/business/orders/editing/orders.py",
         "backend/app/business/orders/editing/system_offsale_time.py",

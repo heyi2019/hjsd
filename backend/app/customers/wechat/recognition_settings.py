@@ -11,7 +11,7 @@ from app.domain.enums import AuditAction
 from app.domain.options import OptionSet
 from app.settings.auth.session import get_current_user, require_permissions
 from app.shared.audit import record_audit
-from app.shared.fixed_option_codes import WECHAT_RECOGNITION_SETTINGS_CODE
+from app.shared.options.fixed_option_codes import WECHAT_RECOGNITION_SETTINGS_CODE
 
 router = APIRouter(tags=['微信识别设置'])
 

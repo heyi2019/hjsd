@@ -35,7 +35,7 @@ def test_finder_retries_are_recorded_as_one_business_operation(seeded_db, monkey
     import json
     from sqlalchemy.orm import Session
     from app.domain.wechat_ai import WechatAiUsage
-    from app.shared.ai_usage import finder_usage
+    from app.shared.ai.ai_usage import finder_usage
     from app.workbench.ai_finder import model_client
     monkeypatch.setattr(model_client, '_load_llm', lambda db: ('secret', 'deepseek-flash', 'https://api.deepseek.com'))
     class Reply:

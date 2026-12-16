@@ -11,7 +11,7 @@ from app.domain import parties
 from app.domain.options import OptionSet
 from app.domain.wechat import WechatFollowup
 from app.settings.options.schemas import OptionItem
-from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
+from app.shared.options.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 
 _REGISTERED_MODELS = (parties,)  # 注册客户外键
 

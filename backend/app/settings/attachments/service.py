@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
-from app.shared.game_knowledge import CATALOG_IMAGE
+from app.shared.games.game_knowledge import CATALOG_IMAGE
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.core.time import now_second
 from app.core.security import CurrentUser, PERM_ORDER_CREATE

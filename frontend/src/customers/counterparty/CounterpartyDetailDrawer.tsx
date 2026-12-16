@@ -1,3 +1,4 @@
+import { PARTY_ROLE_LABEL } from "@/shared/lib/labels";
 import type { PartyDetailSelection } from "../shared/usePartyDetailSelection";
 import { partyContactDescriptions } from "../shared/partyContactDescriptions";
 import { OverlayTitle } from "@/shared/ui/OverlayTitle";
@@ -19,7 +20,6 @@ import { orderTypeLabel } from "../../shared/lib/labels";
 import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
-import { PARTY_ROLE_LABEL } from "@/business/shared/order_detail/OrderDetail.shared";
 import "@h5/customers/H5CustomerDetail.css";
 
 async function fetchDetail(id: number) {

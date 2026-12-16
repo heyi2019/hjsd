@@ -16,7 +16,7 @@ from app.domain.enums import AuditAction
 from app.domain.options import OptionSet
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
-from app.shared.fixed_option_codes import WECHAT_LEAD_RULES_CODE
+from app.shared.options.fixed_option_codes import WECHAT_LEAD_RULES_CODE
 
 router = APIRouter(tags=['微信获客规则'])
 _CODE = re.compile(r'^[A-Z][A-Z0-9_]{0,31}$')

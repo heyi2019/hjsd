@@ -16,7 +16,7 @@ from app.domain.enums import (
     ScheduleStatus)
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
-from app.shared.installment_amounts import total_receivable
+from app.shared.orders.installment_amounts import total_receivable
 from app.business.installments import overdue as inst_overdue
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.waive import waive_schedule as inst_waive

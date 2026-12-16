@@ -15,7 +15,7 @@ from app.domain.options import CUSTOM_DICTIONARY_REGISTRY, OptionSet
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.option_sequences import RETIRED_SEQUENCE_KEYS, sync_editable_option_sequences
 from app.settings.field_definitions.value_labels import CASHFLOW_VALUE_LABELS, NESTED_VALUE_LABELS, PARTY_STATUS_LABELS
-from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_STATUS_CODE
+from app.shared.options.fixed_option_codes import WECHAT_FOLLOWUP_STATUS_CODE
 
 SALE_PAYMENT_METHOD_OPTIONS = [
     {"value": "FULL", "label": "全款"},

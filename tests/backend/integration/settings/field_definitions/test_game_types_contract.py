@@ -23,7 +23,7 @@ def test_game_type_delete_participates_in_caller_transaction(seeded_db):
     from sqlalchemy import event, select
     from app.domain.foundation import AuditLog, GameTypeOption
     from app.domain.options import OptionSet
-    from app.shared.game_references import GAME_REFERENCE_ARCHIVE
+    from app.shared.games.game_references import GAME_REFERENCE_ARCHIVE
     from app.settings.field_definitions.routers.game_types_router import delete_game_type
 
     item = create_game_type(seeded_db, name="事务删除测试", actor="pytest")
@@ -247,7 +247,7 @@ def test_catalog_learning_publishes_once_without_overwriting_managed_data(
     from sqlalchemy import select
 
     from app.domain.foundation import AuditLog
-    from app.shared.game_terms import catalog_terms
+    from app.shared.games.game_terms import catalog_terms
 
     game, other = list_game_types(seeded_db)
     path = f"/api/game-types/{game.id}/catalog"

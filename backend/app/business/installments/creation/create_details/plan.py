@@ -121,7 +121,7 @@ def _assert_service_fee_reconciliation(
     """每期服务费勾稽：显式提供了每期服务费时，须与总额一致。
 
     `per_period_service_fee` 是纯展示字段，总账以 `service_fee` 总额为准；应收公式
-    （`shared/installment_amounts.py::total_receivable`）不包含服务费字段。前端会自动把
+    （`shared/orders/installment_amounts.py::total_receivable`）不包含服务费字段。前端会自动把
     每期服务费回填为「总额 / 期数（四舍五入到分）」，但允许手动修改——此守卫在
     「每期服务费 × 期数」与总额明显脱节时拒绝，避免展示值与总账矛盾。
 

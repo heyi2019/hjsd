@@ -8,7 +8,7 @@ import json
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
-from app.shared.rebate_links import REBATE_CORRECTION_REASON
+from app.shared.orders.rebate_links import REBATE_CORRECTION_REASON
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.business.orders.router_outputs.detail_schema import OrderAuditOut, OrderCashflowOut, OrderDetailOut, OrderInstallmentCancelTarget, OrderInstallmentOut, OrderRebateOut, OrderScheduleOut

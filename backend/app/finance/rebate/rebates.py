@@ -16,7 +16,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.operation_operators import validate_optional_operator_ids
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.forms.form_field_rules import validate_form_extra
 from app.finance.rebate.rebate_lock import LockedRebate, lock_rebate_links
 
 

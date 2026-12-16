@@ -12,7 +12,7 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE
 from app.shared.numbering import ORDER_NUMBER_PATTERN, match_sequence_number
-from app.shared.form_field_rules import validate_business_responsible
+from app.shared.forms.form_field_rules import validate_business_responsible
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
 

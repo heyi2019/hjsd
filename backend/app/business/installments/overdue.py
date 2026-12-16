@@ -11,7 +11,7 @@ from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
-from app.shared.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
+from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
 from app.shared.scope import owner_scope_filter
 
 

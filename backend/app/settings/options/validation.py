@@ -7,7 +7,7 @@ from app.settings.field_definitions.catalog_seed import accounting_attribute_opt
 from app.settings.options import schemas
 from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories
 from app.shared.business_period import PERIOD_CONFIG_CODE
-from app.shared.fixed_option_codes import REMINDER_CODE, WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
+from app.shared.options.fixed_option_codes import REMINDER_CODE, WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 from app.shared.reminder_config import validate_reminder_options
 
 MANAGED_OPTION_CODES = frozenset({

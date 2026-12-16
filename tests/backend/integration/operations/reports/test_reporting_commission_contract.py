@@ -54,7 +54,7 @@ from app.business.profit_allocation import write as policy_allocations
 from app.operations.reports.commission import commission_reconciliation
 
 
-from app.shared.order_amounts import order_amounts
+from app.shared.orders.order_amounts import order_amounts
 
 D = date(2026, 10, 4)        # 主测试日（与 m4 一致）
 

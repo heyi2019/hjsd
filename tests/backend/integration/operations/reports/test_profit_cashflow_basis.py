@@ -27,7 +27,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
-from app.shared.order_amounts import (
+from app.shared.orders.order_amounts import (
     event_totals,
     order_amounts,
     order_cashflow_profit_by_order,
@@ -352,7 +352,7 @@ def test_recovery_valuation_is_assigned_to_each_orders_sale_month(seeded_db):
     ))
     seeded_db.flush()
 
-    from app.shared.order_noncash import recovery_valuation_income_rows
+    from app.shared.orders.order_noncash import recovery_valuation_income_rows
     assert recovery_valuation_income_rows(seeded_db, order_ids=[original_id], from_date=date(2026, 11, 1)) == [
         (original_id, date(2026, 11, 1), Decimal("40.00")),
     ]

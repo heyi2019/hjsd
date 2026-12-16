@@ -18,7 +18,7 @@ from app.domain.parties import Customer
 from app.domain.wechat import WechatConversation, WechatConversationCustomer, WechatFollowup
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
-from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
+from app.shared.options.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 from app.shared.idempotency import reserve_idempotency
 from app.shared.scope import owner_scope_filter
 

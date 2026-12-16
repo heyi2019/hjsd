@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, Validation
 from app.domain.options import OptionSet
-from app.shared.fixed_option_codes import WORKBENCH_DAY_IMAGE_CODES
-from app.shared.option_store import ensure_locked
+from app.shared.options.fixed_option_codes import WORKBENCH_DAY_IMAGE_CODES
+from app.shared.options.option_store import ensure_locked
 
 _FORMATS = ("JPEG", "PNG", "WEBP")
 _MAX_BYTES = 5 * 1024 * 1024

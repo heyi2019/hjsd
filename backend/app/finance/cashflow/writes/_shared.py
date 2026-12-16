@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Conflict, NotFound
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
-from app.shared.order_access import get_order, lock_order_reference
+from app.shared.orders.order_access import get_order, lock_order_reference
 
 
 def _get_cashflow(session: Session, cashflow_id: int, user: CurrentUser | None = None) -> Cashflow:

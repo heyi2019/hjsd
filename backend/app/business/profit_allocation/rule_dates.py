@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.shared.order_amounts import order_cashflow_profit_by_order
+from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
 
 def in_period(day: date, starts_on: date | None, ends_on: date | None) -> bool:

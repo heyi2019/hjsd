@@ -20,7 +20,7 @@ from app.domain.enums import EventType, OperationType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 from app.business.orders.event_processing.events import post_event as _post_event
 from app.business.shared.listing_state import active_listings
 

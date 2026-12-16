@@ -11,7 +11,7 @@ from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
-from app.shared.order_sale import order_sale_date_expression
+from app.shared.orders.order_sale import order_sale_date_expression
 
 from .rule_dates import in_period, rule_dates
 

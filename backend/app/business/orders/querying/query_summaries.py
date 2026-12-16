@@ -9,7 +9,7 @@ from app.core.security import CurrentUser
 from app.domain.parties import Customer
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.shared.order_filters import mine_order_condition, order_customer_ids
+from app.shared.orders.order_filters import mine_order_condition, order_customer_ids
 from app.shared.scope import owner_scope_filter
 from .filters import order_list_statement
 

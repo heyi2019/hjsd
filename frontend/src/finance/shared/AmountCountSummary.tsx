@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MoneyText } from "./MoneyText";
+import { MoneyText } from "@/shared/ui/MoneyText";
 import "./AmountCountSummary.css";
 
 export type AmountCountItem = {

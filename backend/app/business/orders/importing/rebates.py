@@ -16,7 +16,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.shared.rebate_links import active_rebate_filter
+from app.shared.orders.rebate_links import active_rebate_filter
 
 from .date_values import parse_date_only, parse_optional_local_time
 from .parser import ImportTable

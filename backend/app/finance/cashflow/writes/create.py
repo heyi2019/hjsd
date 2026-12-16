@@ -28,8 +28,8 @@ from app.finance.attributes import (
     normalize_cashflow_category,
 )
 from app.settings.field_definitions.pools import assert_pool_usable
-from app.shared.order_access import get_order
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.orders.order_access import get_order
+from app.shared.forms.form_field_rules import validate_form_extra
 from app.finance._common import _text
 from app.finance.cashflow.writes.studio import _normalize_studio_cashflow_fields, _validate_studio_category_enabled
 from app.shared.operation_operators import validate_optional_operator_ids as _validate_operator_user_ids

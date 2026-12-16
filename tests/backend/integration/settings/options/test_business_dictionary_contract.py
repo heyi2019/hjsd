@@ -175,8 +175,8 @@ def test_recreated_dictionary_does_not_reuse_archived_initial_code(client, heade
     assert added.json()["options"][0]["value"] == "recycle_source_02"
 
 def test_archived_option_with_colon_keeps_historical_label(seeded_db):
-    from app.shared.option_archive import archive_option_items
-    from app.shared.option_snapshots import option_label_maps
+    from app.shared.options.option_archive import archive_option_items
+    from app.shared.options.option_snapshots import option_label_maps
 
     archive_option_items(seeded_db, "CUSTOMER_SOURCE", [{"value": "source:partner", "label": "旧来源"}], actor="pytest")
     seeded_db.flush()
@@ -478,7 +478,7 @@ def test_business_reminder_configuration_rejects_invalid_switches(client, header
 
 def test_disabled_intermediary_option_allows_history_but_rejects_new_selection(seeded_db):
     from app.core.errors import Validation
-    from app.shared.form_field_rules import validate_form_extra
+    from app.shared.forms.form_field_rules import validate_form_extra
     seed_catalog(seeded_db, actor="pytest")
     row = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_PLATFORM"))
     row.options = [{"value": "platform_disabled", "label": "旧平台", "disabled": True}]

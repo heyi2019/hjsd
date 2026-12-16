@@ -7,7 +7,7 @@ import pytest
 def test_openai_network_no_replay_after_send(monkeypatch):
     from contextlib import nullcontext
     from urllib.request import Request
-    from app.shared import openai_network as network
+    from app.shared.ai import openai_network as network
 
     state = {"mode": "DEVICE", "devices": {"approved": "pc"}}
     monkeypatch.setattr(network, "get_session_factory", lambda: nullcontext)
@@ -46,7 +46,7 @@ def test_openai_tls_through_authorized_desktop(tmp_path, monkeypatch):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
-    from app.shared import openai_channel as channel, openai_network as network
+    from app.shared.ai import openai_channel as channel, openai_network as network
     from desktop.customers.wechat_collector import openai_network as assistant
 
     key = ec.generate_private_key(ec.SECP256R1())

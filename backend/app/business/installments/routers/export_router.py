@@ -22,7 +22,7 @@ from app.settings.lists.scopes import UI_ONLY_KEYS
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
 from app.shared.audit import record_audit
-from app.shared.game_references import game_reference_labels
+from app.shared.games.game_references import game_reference_labels
 from app.shared.scope import owner_scope_filter
 from ._access import read_access
 from ._filters import installment_filters

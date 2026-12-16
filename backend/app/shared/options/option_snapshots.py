@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.options import OptionSet
 from app.domain.trade_models.form_config import OrderFormField
-from app.shared.option_archive import OPTION_ITEM_ARCHIVE
+from app.shared.options.option_archive import OPTION_ITEM_ARCHIVE
 
 _GROUPS = {
     "intermediary_platform": "INTERMEDIARY_PLATFORM",

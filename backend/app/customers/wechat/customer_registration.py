@@ -16,7 +16,7 @@ from app.domain.foundation import AuditLog
 from app.domain.options import OptionSet
 from app.domain.parties import Customer
 from app.domain.wechat import WechatConversation, WechatConversationCustomer, WechatMessage
-from app.shared.fixed_option_codes import WECHAT_BATCH_ANALYSIS_SETTINGS_CODE
+from app.shared.options.fixed_option_codes import WECHAT_BATCH_ANALYSIS_SETTINGS_CODE
 
 RegistrationMode = Literal['OFF', 'ALL', 'LOW', 'MEDIUM', 'HIGH']
 LEVEL = {'LOW': 1, 'MEDIUM': 2, 'HIGH': 3}

@@ -352,7 +352,7 @@ def test_cancel_completed_sale_returns_account_to_inventory(seeded_db, order_typ
 def test_cancel_sale_with_partial_refund_returns_inventory(seeded_client, seeded_db, headers, order_type, cancellation_profit_rule):
     from app.business.profit_allocation.write import set_allocations
     from app.operations.reports.commission import commission_reconciliation
-    from app.shared.order_amounts import order_cashflow_profit_by_order
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
     order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"partial-sale-{order_type}"))
     operators = list(seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id).limit(2)))
     operator, previous_operator = operators
@@ -409,7 +409,7 @@ def test_cancel_sale_with_partial_refund_returns_inventory(seeded_client, seeded
 def test_partial_sale_refund_resale_profit_counts_cost_once_and_last_sale_month(seeded_client, seeded_db, headers):
     from app.operations.reports.profit import order_profit_detail
     from app.operations.reports.monthly_pnl import monthly_pnl_report
-    from app.shared.order_amounts import order_cashflow_profit_by_order
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
     order = create_order(seeded_db, order_type="HS", trade_date=D, actor="pytest", account_snapshot=_snapshot("resale-profit-month"))
     post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
@@ -453,7 +453,7 @@ def test_cancelled_sale_resold_on_installment_excludes_old_allocation_until_sett
     from app.business.profit_allocation.write import set_allocations
     from app.operations.reports.commission import commission_reconciliation, personal_commission_total
     from app.core.security import CurrentUser
-    from app.shared.profit_allocation import order_allocation_block_reason
+    from app.shared.orders.profit_allocation import order_allocation_block_reason
 
     order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"resale-unsettled-{order_type}"))
     post_event(seeded_db, order.id, event_type="BUY", amount=Decimal("100"), occurred_on=D, actor="pytest")
@@ -487,7 +487,7 @@ def test_cancelled_sale_resold_on_installment_excludes_old_allocation_until_sett
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
 def test_sale_cancel_without_refund_returns_stock_and_preserves_sale_receipt(seeded_client, seeded_db, headers, order_type):
     from app.operations.reports.profit import order_profit_detail
-    from app.shared.order_amounts import order_cashflow_profit_by_order
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
     from app.domain.trade_models.cashflow import Cashflow
 
     order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest", account_snapshot=_snapshot(f"zero-sale-refund-{order_type}"))

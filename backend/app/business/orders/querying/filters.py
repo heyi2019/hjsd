@@ -19,8 +19,8 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.shared.amount_search import amount_keyword
-from app.shared.game_references import matching_game_references
-from app.shared.order_filters import latest_sale_operator_matches, scope_orders
+from app.shared.games.game_references import matching_game_references
+from app.shared.orders.order_filters import latest_sale_operator_matches, scope_orders
 
 
 def _order_price_matches(amount: Decimal):

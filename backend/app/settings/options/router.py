@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, PermissionDenied, Validation
 from app.shared.business_period import PERIOD_CONFIG_CODE, schedule_payroll_period_change
-from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE, WECHAT_FOLLOWUP_STATUS_CODE
+from app.shared.options.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE, WECHAT_FOLLOWUP_STATUS_CODE
 from app.core.security import (
     PERM_OPTION_SET_MANAGE,
     PERM_WECHAT_READ,
@@ -22,9 +22,9 @@ from app.core.security import (
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
 from app.domain.options import BUSINESS_DICTIONARY_TEXT, CUSTOM_DICTIONARY_REGISTRY, OptionSet
-from app.shared.option_codes import allocate_option_code
-from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items, archived_option_values
-from app.shared.game_references import GAME_REFERENCE_ARCHIVE
+from app.shared.options.option_codes import allocate_option_code
+from app.shared.options.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items, archived_option_values
+from app.shared.games.game_references import GAME_REFERENCE_ARCHIVE
 from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
 from app.settings.options import schemas
 from app.settings.options.internal_codes import PRIVATE_CODES

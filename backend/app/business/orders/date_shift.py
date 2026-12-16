@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.errors import Conflict
-from app.shared.order_sale import latest_sale_event
+from app.shared.orders.order_sale import latest_sale_event
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord

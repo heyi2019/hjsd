@@ -13,7 +13,7 @@ from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.users import User
 from app.shared.notification_writes import create_notifications
-from app.shared.profit_allocation import order_allocation_block_reason
+from app.shared.orders.profit_allocation import order_allocation_block_reason
 from app.shared.reminder_config import read_reminder_config
 from app.shared.user_identity import user_id_for_actor
 

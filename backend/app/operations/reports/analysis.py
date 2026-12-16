@@ -14,7 +14,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.shared.order_profit_recognition import recognized_profit_date_expression
+from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from .._shared import ZERO, _apply_order_scope, _validate_date_range, cashflow_totals_by_order, profit_report_filters
 
 Dimension = Literal["game", "channel", "customer", "efficiency", "stock", "age", "risk", "ranking", "performance"]
@@ -97,7 +97,7 @@ def analysis_report(session, dimension: Dimension, from_date, to_date, user):
 def analysis_csv(session, dimension: Dimension, rows, *, desktop_columns: bool = False):
     """固定维度的汇总表，只导出当前维度可见的统计项。"""
     from app.core.report_csv import report_csv
-    from app.shared.game_references import game_reference_labels
+    from app.shared.games.game_references import game_reference_labels
 
     from app.settings.lists.scopes import ANALYSIS_SCOPES
     from app.settings.lists.services.configs import get_config

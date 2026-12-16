@@ -11,8 +11,8 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
 from app.settings.field_definitions.option_sequences import RETIRED_SEQUENCE_KEYS, sync_editable_option_sequences
 from app.shared.numbering import allocate_number
-from app.shared.option_archive import OPTION_ITEM_ARCHIVE
-from app.shared.option_codes import normalize_option_prefix, option_sequence_key
+from app.shared.options.option_archive import OPTION_ITEM_ARCHIVE
+from app.shared.options.option_codes import normalize_option_prefix, option_sequence_key
 
 
 def initialize_editable_option_sequences(session: Session) -> None:

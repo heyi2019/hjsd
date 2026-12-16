@@ -21,7 +21,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.forms.form_field_rules import validate_form_extra
 
 from .._common import _text
 from .flows import new_deposit_flow

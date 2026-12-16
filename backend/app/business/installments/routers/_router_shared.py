@@ -15,7 +15,7 @@ from app.domain.trade_models.order import Order
 from app.business.installments.output_schema import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
 from app.business.installments import queries as inst_queries
 from app.business.installments import action_availability as actions
-from app.shared.installment_overdue import COLLECTIBLE_STATUSES, overdue_contract_condition, period_is_overdue
+from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, overdue_contract_condition, period_is_overdue
 from app.shared.operation_operators import (
     list_operation_operators_bulk,
 )

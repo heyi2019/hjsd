@@ -15,7 +15,7 @@ from app.finance.cashflow.writes.create import create_cashflow as finance_create
 from app.finance.cashflow.writes.studio import delete_cashflow as finance_delete_cashflow, update_cashflow as finance_update_cashflow
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import confirmed_response, reserve_idempotency, complete_idempotency
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 
 router = APIRouter(tags=["资金流水"])
 post_deposit = require_permissions(PERM_DEPOSIT_POST)

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.foundation import GameTypeOption
-from app.shared.ai_training import approved_examples, format_training_hint
+from app.shared.ai.ai_training import approved_examples, format_training_hint
 from app.workbench.ai_finder import glossary, samples
 from app.workbench.ai_finder.schemas import FinderFilters
 

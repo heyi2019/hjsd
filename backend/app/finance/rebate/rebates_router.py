@@ -21,9 +21,9 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.finance.rebate.rebate_access import get_rebate as finance_get_rebate, list_rebates as finance_list_rebates
 from app.finance.rebate.rebate_create import create_rebate as finance_create_rebate
 from app.finance.rebate.rebates import update_rebate as finance_update_rebate
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 from app.shared.idempotency import confirmed_response, reserve_idempotency, complete_idempotency
-from app.shared.rebate_links import active_rebate_filter, rebate_timestamps
+from app.shared.orders.rebate_links import active_rebate_filter, rebate_timestamps
 from app.shared.operator_display import OperatorDisplay
 
 from app.core.actor import actor_name as _actor

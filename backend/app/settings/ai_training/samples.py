@@ -12,11 +12,11 @@ from app.domain.options import OptionSet
 from app.settings.ai_training.schemas import (
     CreateSample, EvaluateSample, ReviewSample, SampleImport, SampleOut, UpdateSample,
 )
-from app.shared.ai_training import Feature
+from app.shared.ai.ai_training import Feature
 from app.shared.audit import record_audit
-from app.shared.fixed_option_codes import AI_TRAINING_CODES
+from app.shared.options.fixed_option_codes import AI_TRAINING_CODES
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
-from app.shared.option_store import ensure_locked, lock_existing
+from app.shared.options.option_store import ensure_locked, lock_existing
 
 _LABELS = {"finder": "找号", "artwork": "作图", "description": "描述", "acquisition": "获客"}
 

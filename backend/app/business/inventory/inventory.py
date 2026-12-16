@@ -15,8 +15,8 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.amount_search import amount_keyword
-from app.shared.order_amounts import business_cashflow_filter
-from app.shared.game_references import matching_game_references
+from app.shared.orders.order_amounts import business_cashflow_filter
+from app.shared.games.game_references import matching_game_references
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from ._common import (
     AGE_WARNING_MAX_DAYS,

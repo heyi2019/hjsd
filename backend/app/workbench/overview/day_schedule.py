@@ -10,8 +10,8 @@ from app.core.security import CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.options import OptionSet
 from app.shared.audit import record_audit
-from app.shared.fixed_option_codes import WORKBENCH_DAY_IMAGE_CODES, WORKBENCH_DAY_SCHEDULE_CODE
-from app.shared.option_store import ensure_locked
+from app.shared.options.fixed_option_codes import WORKBENCH_DAY_IMAGE_CODES, WORKBENCH_DAY_SCHEDULE_CODE
+from app.shared.options.option_store import ensure_locked
 from app.workbench.overview.day_schedule_images import replace_images
 
 PeriodKey = Literal["predawn", "morning", "noon", "afternoon", "evening"]

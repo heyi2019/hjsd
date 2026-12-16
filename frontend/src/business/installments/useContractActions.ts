@@ -7,7 +7,7 @@ import type { Installment } from "../../shared/api/types/installments";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import { today } from "../../shared/lib/format";
-import { cancelRefundSuccess } from "../../shared/lib/cancellationCopy";
+import { cancelRefundSuccess } from "@/business/shared/cancellation/cancellationCopy";
 import { formExtraOrUndefined } from "../../shared/lib/formExtra";
 import type { useContractModalState } from "./useContractModalState";
 

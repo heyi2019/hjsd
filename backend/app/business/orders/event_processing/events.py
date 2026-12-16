@@ -17,7 +17,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 from app.shared.business_numbering import event_no as next_event_no
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 
 from .delivery import post_delivery
 from .events_form import _build_event_form_context, _build_event_form_extra

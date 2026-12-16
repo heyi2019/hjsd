@@ -494,7 +494,7 @@ def test_order_section_layout_survives_rename(seeded_client, headers):
 
 
 def test_text_copy_length_and_combined_conditions(seeded_db, seeded_client, headers):
-    from app.shared.form_field_value import field_is_required, validate_field_value
+    from app.shared.forms.form_field_value import field_is_required, validate_field_value
 
     _seed_dependency(seeded_db)
     source = field_writes.create_order_form_field(
@@ -523,7 +523,7 @@ def test_text_copy_length_and_combined_conditions(seeded_db, seeded_client, head
 
 
 def test_number_input_rules_and_readonly(seeded_db, seeded_client, headers):
-    from app.shared.form_field_value import validate_field_value, validate_field_value_for_edit
+    from app.shared.forms.form_field_value import validate_field_value, validate_field_value_for_edit
 
     _seed_dependency(seeded_db)
     body = {"order_type_code": "HS", "field_key": "score_custom", "field_type": "NUMBER",

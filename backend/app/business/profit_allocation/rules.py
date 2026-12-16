@@ -12,7 +12,7 @@ from app.core.errors import Validation
 from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
-from app.shared.order_sale import order_sale_dates
+from app.shared.orders.order_sale import order_sale_dates
 
 from .rule_dates import RuleDate, in_period, rule_dates
 from .terms import MatchedRule, order_profit_of

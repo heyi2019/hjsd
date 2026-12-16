@@ -96,7 +96,7 @@ class TestInstallmentsApi:
         assert contract.status == InstallmentStatus.CLOSED.value
 
     def test_recovery_with_manual_cost_creates_separate_non_cash_inventory(self, seeded_client, seeded_db, headers):
-        from app.shared.order_amounts import order_cashflow_profit_by_order
+        from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
         account = _account(seeded_db, "overdue-recovery-manual-cost")
         account.note = "原库存备注"
@@ -174,7 +174,7 @@ class TestInstallmentsApi:
         assert any(row["action"] == "RESELL" and row["related_order_id"] == new_order_id for row in dispositions)
 
     def test_recovered_inventory_can_be_resold_on_new_installment(self, seeded_client, seeded_db, headers):
-        from app.shared.order_amounts import order_cashflow_profit_by_order
+        from app.shared.orders.order_amounts import order_cashflow_profit_by_order
         account = _account(seeded_db, "overdue-installment-resale")
         order = _order(seeded_db, order_type="HS", account_id=account.id, owner_id=1)
         _buy(seeded_db, order.id, amount="800")

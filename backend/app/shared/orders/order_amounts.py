@@ -38,7 +38,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
-from app.shared.order_noncash import noncash_profit_flow_rows
+from app.shared.orders.order_noncash import noncash_profit_flow_rows
 
 ZERO = Decimal("0.00")
 

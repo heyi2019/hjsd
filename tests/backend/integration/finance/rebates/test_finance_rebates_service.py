@@ -190,7 +190,7 @@ def test_edit_rebate_time_updates_its_event_and_cashflow_without_changing_creati
 def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):
     from app.operations.reports.profit import order_profit_detail
     from app.operations.reports.monthly_pnl import monthly_pnl_report
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     order_id = _order_with_sell(seeded_db)
     baseline = order_cashflow_profit(seeded_db, order_id)
@@ -485,7 +485,7 @@ def test_update_rebate_syncs_event_and_flow(seeded_db):
 
 @pytest.mark.parametrize("corrupt", ["event_amount", "flow_amount", "flow_category", "missing_link_and_amount", "missing_link_and_category"])
 def test_rebate_inconsistent_direct_link_blocks_profit_until_repaired(seeded_db, corrupt):
-    from app.shared.order_amounts import order_amounts
+    from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
@@ -509,7 +509,7 @@ def test_rebate_inconsistent_direct_link_blocks_profit_until_repaired(seeded_db,
 
 def test_incomplete_rebate_audit_is_read_once_before_rejecting(seeded_db):
     from sqlalchemy import event as sql_event
-    from app.shared.order_amounts import order_amounts
+    from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=TODAY, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
@@ -532,7 +532,7 @@ def test_incomplete_rebate_audit_is_read_once_before_rejecting(seeded_db):
 
 def test_audit_with_flow_number_but_missing_event_number_blocks_duplicate_income(seeded_db):
     from app.domain.foundation import AuditLog
-    from app.shared.order_amounts import order_amounts
+    from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=TODAY, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == record.rebate_no))
@@ -559,7 +559,7 @@ def test_update_rebate_restores_missing_event_link_from_creation_audit(seeded_db
     )
     event.source_id = None  # 拆掉 source_id 回指
     seeded_db.flush()
-    from app.shared.order_amounts import order_amounts
+    from app.shared.orders.order_amounts import order_amounts
     assert order_amounts(seeded_db, order_id)["PROFIT"] == Decimal("-200")
     updated = rebates.update_rebate(
         seeded_db, record.id, actor="pytest", amount=Decimal("300"),
@@ -586,7 +586,7 @@ def test_update_rebate_restores_missing_flow_link_from_creation_audit(seeded_db)
 
 def test_update_rebate_restores_missing_event_source_type(seeded_db):
     from app.domain.foundation import AuditLog
-    from app.shared.order_amounts import order_amounts
+    from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
                                    amount=Decimal("800"), collected_on=TODAY, actor="pytest")
@@ -602,7 +602,7 @@ def test_update_rebate_restores_missing_event_source_type(seeded_db):
 
 def test_rebate_edit_rejects_missing_links_without_proof(seeded_db):
     from app.domain.foundation import AuditLog
-    from app.shared.order_amounts import order_amounts
+    from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY",
                                    amount=Decimal("800"), collected_on=TODAY, actor="pytest")
@@ -636,7 +636,7 @@ def test_rebate_edit_rejects_audit_link_pointing_to_another_rebate(seeded_db):
 
 
 def test_rebate_event_without_flow_keeps_income_and_blocks_edit(seeded_db):
-    from app.shared.order_amounts import order_amounts
+    from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == record.rebate_no))
@@ -650,7 +650,7 @@ def test_rebate_event_without_flow_keeps_income_and_blocks_edit(seeded_db):
 
 
 def test_standalone_rebate_does_not_conflict_with_other_proven_rebate(seeded_db):
-    from app.shared.order_amounts import order_amounts
+    from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
     create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount=Decimal("800"), collected_on=TODAY, actor="pytest")
     seeded_db.add(RebateRecord(rebate_no="HS0001-RB99", source_order_id=order_id, rebate_type="BUY", amount=Decimal("200"), collected_on=TODAY, created_by="pytest", updated_by="pytest"))
@@ -660,7 +660,7 @@ def test_standalone_rebate_does_not_conflict_with_other_proven_rebate(seeded_db)
 
 def test_standalone_rebate_does_not_reread_its_missing_audit(seeded_db):
     from sqlalchemy import event as sql_event
-    from app.shared.order_amounts import order_amounts
+    from app.shared.orders.order_amounts import order_amounts
     order_id = _order_with_buy(seeded_db)
     seeded_db.add(RebateRecord(rebate_no="HS0001-RB99", source_order_id=order_id, rebate_type="BUY", amount=Decimal("200"), collected_on=TODAY, created_by="pytest", updated_by="pytest"))
     seeded_db.flush()
@@ -677,7 +677,7 @@ def test_standalone_rebate_does_not_reread_its_missing_audit(seeded_db):
 
 
 def test_other_month_audited_rebate_does_not_make_standalone_rebate_ambiguous(seeded_db):
-    from app.shared.order_amounts import order_profit_flow_by_order
+    from app.shared.orders.order_amounts import order_profit_flow_by_order
     order_id = _order_with_buy(seeded_db)
     seeded_db.add(RebateRecord(rebate_no="HS0001-RB99", source_order_id=order_id, rebate_type="BUY", amount=Decimal("200"), collected_on=TODAY, created_by="pytest", updated_by="pytest"))
     other = create_rebate(seeded_db, source_order_id=order_id, rebate_type="BUY", amount="100", collected_on=date(2026, 11, 1), actor="pytest")

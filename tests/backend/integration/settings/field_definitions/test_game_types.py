@@ -86,7 +86,7 @@ def test_update_game_type_writes_channel_regions(seeded_db):
 @pytest.mark.parametrize("sequence_exists", [False, True])
 def test_new_channel_skips_existing_and_archived_codes_when_sequence_is_stale(seeded_db, sequence_exists):
     from app.shared.numbering import ensure_sequence
-    from app.shared.game_references import archive_game_references
+    from app.shared.games.game_references import archive_game_references
     game = list_game_types(seeded_db)[0]
     game.channel_regions = [{"value": "channel_14", "label": "旧渠道"}]
     archive_game_references(seeded_db, [{"value": "channel_21", "label": "已删除渠道"}], actor="pytest")
@@ -114,7 +114,7 @@ def test_game_type_delete_is_an_enumerated_audited_action(seeded_db):
 
 
 def test_removed_game_and_channel_keep_historical_labels(seeded_db):
-    from app.shared.game_references import game_reference_labels
+    from app.shared.games.game_references import game_reference_labels
     game = create_game_type(seeded_db, name="历史游戏", actor="pytest", channel_regions=[{"label": "历史渠道"}])
     game_value = game.value
     channel_value = game.channel_regions[0]["value"]
@@ -183,7 +183,7 @@ def test_encoding_migration_archives_unconfigured_channel_and_preserves_financia
     from app.domain.foundation import Pool
     from app.domain.users import Team
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.shared.game_references import game_reference_labels
+    from app.shared.games.game_references import game_reference_labels
     migrate_codes = _dictionary_migration().migrate_codes
 
     game = list_game_types(seeded_db)[0]
@@ -385,7 +385,7 @@ def test_game_knowledge_scopes_attributes_owner_and_skin_values(seeded_db):
     from app.core.errors import Conflict
     from app.core.security import CurrentUser
     from app.settings.field_definitions.game_catalog import CatalogDraft, list_entries, save_entry
-    from app.shared.game_knowledge import active_entries
+    from app.shared.games.game_knowledge import active_entries
     from app.workbench.artwork import skin_values
 
     game, other = list_game_types(seeded_db)
@@ -431,7 +431,7 @@ def test_game_knowledge_scopes_attributes_owner_and_skin_values(seeded_db):
 def test_industry_terms_isolate_games_and_prevent_stale_overwrite(seeded_db):
     from app.core.errors import Conflict
     from app.settings.field_definitions.game_catalog import CatalogDraft, list_entries, save_entry
-    from app.shared.game_knowledge import active_entries
+    from app.shared.games.game_knowledge import active_entries
 
     game, other = list_game_types(seeded_db)
 

@@ -16,7 +16,7 @@ from app.customers._common import to_customer_out
 from app.customers.counterparty.counterparties import assert_counterparty_usable, create_counterparty, set_counterparty_status
 from app.customers.profiles.customer_merge import assert_customer_usable, duplicate_candidates, merge_customers
 from app.customers.profiles.customer_ops.writes import create_customer, set_customer_status, update_customer
-from app.shared.form_values import set_extra_values
+from app.shared.forms.form_values import set_extra_values
 
 CUSTOMERS = "/api/customers"
 COUNTERPARTIES = "/api/counterparties"

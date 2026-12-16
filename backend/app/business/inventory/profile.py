@@ -13,8 +13,8 @@ from app.domain.enums import (
     AuditAction,
 )
 from app.domain.trade_models.account import Account
-from app.shared.form_values import _validate_required_extras, set_extra_values
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.forms.form_values import _validate_required_extras, set_extra_values
+from app.shared.forms.form_field_rules import validate_form_extra
 from ._common import (
     ACCOUNT_FORM_SCOPE,
     _UNSET,

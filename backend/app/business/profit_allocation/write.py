@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, Validation
 from app.core.money import to_money
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.forms.form_field_rules import validate_form_extra
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
@@ -19,8 +19,8 @@ from app.domain.trade_models.order import OrderEvent
 from app.domain.payroll import PayrollOrderLock
 from app.business.profit_allocation.schemas import ProfitAllocationItem
 
-from app.shared.order_access import get_order
-from app.shared.profit_allocation import order_allocation_block_reason
+from app.shared.orders.order_access import get_order
+from app.shared.orders.profit_allocation import order_allocation_block_reason
 from .candidates import allocation_override_flags, resolve_action_actor_ids
 from .action import set_action_allocations
 from .action_rows import expand_action_form_rows

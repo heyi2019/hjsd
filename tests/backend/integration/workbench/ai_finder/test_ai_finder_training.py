@@ -286,7 +286,7 @@ def test_finder_release_training_merges_once_and_respects_withdrawal(db):
     from app.settings.ai_training import samples as feedback
     from app.settings.ai_training.schemas import ReviewSample
     from app.settings.field_definitions.game_types import create_game_type
-    from app.shared.ai_training import load_training
+    from app.shared.ai.ai_training import load_training
     from app.workbench.ai_finder import release_training as release, samples
 
     game = create_game_type(db, name="王者荣耀", actor="pytest")

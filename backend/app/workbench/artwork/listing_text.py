@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-from app.shared.game_catalog_names import catalog_name_key
+from app.shared.games.game_catalog_names import catalog_name_key
 
 
 def listing_parts(text):

@@ -10,9 +10,9 @@ from app.shared.numbering import allocate_number
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, CustomerStatus, EntityType, SequenceKey
 from app.domain.parties import Customer
-from app.shared.option_status import reject_disabled_options
+from app.shared.options.option_status import reject_disabled_options
 from app.customers._common import CONTACT_FIELDS, _normalize_extra_values, _validate_owner_id
-from app.shared.form_values import _validate_extra_values, _validate_required_extras, set_extra_values
+from app.shared.forms.form_values import _validate_extra_values, _validate_required_extras, set_extra_values
 from .queries import get_customer
 
 def _validate_customer_source(session: Session, source: str | None) -> None:

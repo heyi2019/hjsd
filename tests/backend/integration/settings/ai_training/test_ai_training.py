@@ -5,7 +5,7 @@ def test_training_review_edit_and_withdraw_gate_corrected_example(client, db, he
     """业务人员反馈与修改直接生效，撤回、启用与评测受权限和版本约束。"""
     from sqlalchemy import select
     from app.domain.foundation import AuditLog
-    from app.shared.ai_training import training_hint
+    from app.shared.ai.ai_training import training_hint
 
     path = "/api/ai-training/finder"
     draft = {"feedback": "correct", "input": "找号预算一千", "output": "预算一万", "correction": "预算1000元"}
@@ -43,8 +43,8 @@ def test_training_review_edit_and_withdraw_gate_corrected_example(client, db, he
 def test_new_feedback_does_not_activate_pending_history(client, db, headers):
     """保留历史待启用状态，只有显式启用或修改该条才可参与调用。"""
     from app.domain.options import OptionSet
-    from app.shared.ai_training import training_hint
-    from app.shared.fixed_option_codes import AI_TRAINING_CODES
+    from app.shared.ai.ai_training import training_hint
+    from app.shared.options.fixed_option_codes import AI_TRAINING_CODES
 
     old = {"id": "old", "version": 1, "status": "pending", "accurate": None, "game_id": None,
            "feedback": "sample", "input": "旧需求", "output": "旧样本", "correction": "",
@@ -64,7 +64,7 @@ def test_new_feedback_does_not_activate_pending_history(client, db, headers):
 
 def test_training_feedback_permissions_rates_and_private_dictionaries(client, headers, viewer_headers):
     """四类数据经专用接口隔离，人工评测和采纳率使用独立分母。"""
-    from app.shared.fixed_option_codes import AI_TRAINING_CODES, GAME_KNOWLEDGE_CODE
+    from app.shared.options.fixed_option_codes import AI_TRAINING_CODES, GAME_KNOWLEDGE_CODE
 
     base = "/api/ai-training/"
     for code in [GAME_KNOWLEDGE_CODE, *AI_TRAINING_CODES.values()]:
@@ -102,7 +102,7 @@ def test_training_feedback_permissions_rates_and_private_dictionaries(client, he
 def test_training_hints_respect_enabled_game_and_feature(client, db, headers):
     """显式游戏、从文本识别的唯一游戏都要匹配，歧义或游戏停用后不再引用。"""
     from app.domain.foundation import GameTypeOption
-    from app.shared.ai_training import training_hint
+    from app.shared.ai.ai_training import training_hint
 
     game = GameTypeOption(name="游戏甲")
     other = GameTypeOption(name="游戏乙")

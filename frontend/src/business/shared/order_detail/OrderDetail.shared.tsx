@@ -6,16 +6,6 @@ import type { AccountExecutionEvent } from "../../../shared/api/types/account-ex
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { DetailSectionHeading } from "../../../shared/ui/DetailSectionHeading";
 
-export const PARTY_ROLE_LABEL: Record<string, string> = {
-  SELLER: "卖家",
-  BUYER: "买家",
-  CONSIGNOR: "寄售方",
-  PEER: "同行",
-  SUPPLIER: "供货方",
-  PLATFORM: "平台",
-  INSTALLMENT_CUSTOMER: "分期客户",
-};
-
 export type OrderOperationRow = {
   key: string;
   operationKey?: OrderOperationKey;

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.foundation import GameTypeOption
 from app.domain.options import OptionSet
-from app.shared.fixed_option_codes import AI_TRAINING_CODES
+from app.shared.options.fixed_option_codes import AI_TRAINING_CODES
 
 Feature = Literal["finder", "acquisition", "artwork", "description"]
 

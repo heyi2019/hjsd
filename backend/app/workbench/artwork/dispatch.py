@@ -10,9 +10,9 @@ from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.time import now_second
 from app.domain.artwork import ArtworkCall, ArtworkConfig, ArtworkJob
 from app.shared.audit import record_audit
-from app.shared.ai_training import training_hint
-from app.shared.game_terms import term_hint
-from app.shared.game_knowledge import active_skin_values
+from app.shared.ai.ai_training import training_hint
+from app.shared.games.game_terms import term_hint
+from app.shared.games.game_knowledge import active_skin_values
 from app.workbench.artwork.description_training import apply_training
 from app.workbench.artwork.description import account_description, profile_facts
 from app.workbench.artwork.assets import save_asset

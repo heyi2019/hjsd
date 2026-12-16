@@ -13,15 +13,15 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
-from app.shared.installment_overdue import COLLECTIBLE_STATUSES, installment_display_status, period_is_overdue
+from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, installment_display_status, period_is_overdue
 from app.domain.enums import OrderStatus
 from app.domain.foundation import AuditLog
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.order_amounts import order_cashflow_profit_by_order
-from app.shared.order_profit_recognition import recognized_profit_date_expression
-from app.shared.installment_amounts import remaining_receivable, total_receivable
+from app.shared.orders.order_amounts import order_cashflow_profit_by_order
+from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
+from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
 
 from app.customers.profiles.customer_ops.queries import get_customer
 

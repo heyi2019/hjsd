@@ -1,9 +1,9 @@
 import { Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
-import { InstallmentRefundFields } from "../../../shared/forms/InstallmentRefundFields";
+import { InstallmentRefundFields } from "@/business/shared/cancellation/InstallmentRefundFields";
 import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import { DateField, MoneyInput, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
-import { cancelRefundIntro } from "../../../shared/lib/cancellationCopy";
+import { cancelRefundIntro } from "@/business/shared/cancellation/cancellationCopy";
 import type { ContractTableController } from "../useContractTableController";
 import { InstallmentActionModal } from "./_shared";
 

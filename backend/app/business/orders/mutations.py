@@ -7,16 +7,16 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 from app.shared.audit import record_audit
-from app.shared.option_snapshots import update_option_label_snapshot
+from app.shared.options.option_snapshots import update_option_label_snapshot
 from app.core.security import CurrentUser
-from app.shared.form_field_rules import validate_form_extra
-from app.shared.order_access import get_order
+from app.shared.forms.form_field_rules import validate_form_extra
+from app.shared.orders.order_access import get_order
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.domain.trade_models.order import Order
 from app.domain.enums import AuditAction, CONSIGNMENT_ORDER_TYPE
-from app.business.shared.system_offsale_metadata import SYSTEM_OFFSALE_METADATA_KEYS, validate_system_offsale_metadata_edit
+from app.business.orders.system_offsale_metadata import SYSTEM_OFFSALE_METADATA_KEYS, validate_system_offsale_metadata_edit
 
 from .date_shift import shift_accounting_dates
 

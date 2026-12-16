@@ -5,8 +5,8 @@ from collections.abc import Collection
 
 from sqlalchemy.orm import Session
 
-from app.shared.game_references import game_reference_labels
-from app.shared.option_snapshots import option_label_maps
+from app.shared.games.game_references import game_reference_labels
+from app.shared.options.option_snapshots import option_label_maps
 from app.settings.lists.scopes import get_scope
 from app.settings.lists.services._shared import _current_field_option_labels, _custom_rows_for_scope
 

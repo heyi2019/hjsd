@@ -3,7 +3,7 @@ from app.core.security import (
     CurrentUser, PERM_ARTWORK_USE, PERM_OPTION_SET_MANAGE, PERM_ORDER_CREATE,
     PERM_WECHAT_MANAGE, PERM_WECHAT_READ,
 )
-from app.shared.ai_training import Feature
+from app.shared.ai.ai_training import Feature
 
 
 def can_contribute(feature: Feature, user: CurrentUser) -> bool:

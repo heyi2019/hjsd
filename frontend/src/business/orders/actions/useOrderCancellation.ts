@@ -11,7 +11,7 @@ import type { Order } from "../../../shared/api/types/orders";
 import { currentDevUser, currentUser, normalizeError } from "../../../shared/api/client";
 import { money, today } from "../../../shared/lib/format";
 import { compareMoney, isMoneyString } from "../../../shared/lib/money";
-import { cancelRefundSuccess } from "../../../shared/lib/cancellationCopy";
+import { cancelRefundSuccess } from "@/business/shared/cancellation/cancellationCopy";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";

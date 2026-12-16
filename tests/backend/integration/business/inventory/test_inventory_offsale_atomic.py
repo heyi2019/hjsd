@@ -619,7 +619,7 @@ def test_fully_refunded_consignment_can_exit_inventory_without_changing_finance(
     from app.business.shared.cancellation_model import cancel_order
     from app.business.shared.listing_state import active_listings
     from app.domain.foundation import AuditLog
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"refunded-offsale-{uuid4().hex}"})
@@ -660,7 +660,7 @@ def test_fully_refunded_consignment_can_exit_inventory_without_changing_finance(
 def test_fully_refunded_consignment_offsale_preserves_rebate_expense_and_profit(seeded_db):
     from app.finance.cashflow.writes.create import create_cashflow
     from app.finance.rebate.rebate_create import create_rebate
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": "refunded-offsale-with-profit"})
@@ -693,7 +693,7 @@ def test_finalized_consignment_sale_can_offsale_with_retained_income(seeded_db, 
     from app.finance.cashflow.writes.create import create_cashflow
     from app.finance.rebate.rebate_create import create_rebate
     from app.operations.reports.profit import order_profit_detail
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"finalized-sale-{refund_amount}"})
@@ -859,7 +859,7 @@ def test_cancelled_consignment_offsale_accepts_valid_returned_sale_history(
     from app.finance.cashflow.writes.create import create_cashflow
     from app.finance.rebate.rebate_create import create_rebate
     from app.operations.reports.profit import order_profit_detail
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     order = create_order(seeded_db, order_type="DG", trade_date=date(2026, 11, 1), actor="pytest",
                          account_snapshot={"game_account": f"cancelled-valid-sale-{refund}"})
@@ -1052,7 +1052,7 @@ def test_recovery_offsale_unlists_and_reverses_buy(seeded_db):
 
 def test_recovery_cancellation_with_partial_refund_exits_inventory(seeded_db):
     from app.business.orders.router_outputs.list_payload import order_list_payload
-    from app.shared.order_amounts import order_cashflow_profit_by_order
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": "partial-cancel", "game_type": "王者荣耀"})
     buy, _ = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")
     seeded_db.add_all([
@@ -1077,7 +1077,7 @@ def test_recovery_cancellation_with_partial_refund_exits_inventory(seeded_db):
 
 @pytest.mark.parametrize("has_buy", [False, True])
 def test_unsold_cancellation_without_refund_keeps_existing_finance(seeded_db, has_buy):
-    from app.shared.order_amounts import order_cashflow_profit_by_order
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
     order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest", account_snapshot={"game_account": f"zero-cancel-{has_buy}", "game_type": "王者荣耀"})
     if has_buy:
         post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=date(2026, 11, 1), actor="pytest")

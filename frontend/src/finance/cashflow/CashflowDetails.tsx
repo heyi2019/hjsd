@@ -11,7 +11,7 @@ import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { isMoneyString } from "../../shared/lib/money";
 import { DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../shared/ui";
-import { AmountCountSummary } from "../../shared/ui/AmountCountSummary";
+import { AmountCountSummary } from "@/finance/shared/AmountCountSummary";
 import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useSession } from "../../shared/state/session";

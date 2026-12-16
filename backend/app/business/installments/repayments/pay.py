@@ -22,7 +22,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from ..queries import last_payment_pools
 from .._shared import _merge_form_extra, _restore_when_overdue_cleared, get_installment
-from app.shared.installment_amounts import remaining_receivable, total_receivable
+from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
 
 
 def receipt_pool_id(session: Session, contract_number: str, selected: int | None) -> int:

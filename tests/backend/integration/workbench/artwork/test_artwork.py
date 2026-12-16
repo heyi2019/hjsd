@@ -620,7 +620,7 @@ def test_catalog_shared_by_images_and_listing(seeded_db, picture, monkeypatch):
 def test_description_specialty_layout_scope_review_and_legacy_tiebreak(client, db, headers):
     """无模型时专项只学排版。撤回后按同分优先级回到原排版库或通用样本，不回改作品。"""
     from app.domain.foundation import GameTypeOption
-    from app.shared.ai_training import training_hint
+    from app.shared.ai.ai_training import training_hint
     from app.workbench.artwork.jobs import game_id
 
     game = game_id(db)

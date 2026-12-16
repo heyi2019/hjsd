@@ -681,7 +681,7 @@ def test_system_offsale_time_changes_select_order_funds_and_reporting_regression
     "backend/app/business/shared/consignment_return_validation.py",
     "backend/app/business/orders/editing/events.py",
     "backend/app/business/orders/editing/orders.py",
-    "backend/app/business/shared/system_offsale_metadata.py",
+    "backend/app/business/orders/system_offsale_metadata.py",
 ])
 def test_system_offsale_changes_select_order_funds_and_reporting_regressions(path):
     assert {"orders", "finance", "reporting"}.issubset(rr.groups_for_changes([path]))
@@ -734,8 +734,8 @@ def test_recovered_sale_selects_both_order_and_installment_tests():
 
 
 @pytest.mark.parametrize("path", [
-    "backend/app/shared/order_amounts.py",
-    "backend/app/shared/order_profit_recognition.py",
+    "backend/app/shared/orders/order_amounts.py",
+    "backend/app/shared/orders/order_profit_recognition.py",
 ])
 def test_shared_order_amounts_are_structural_for_test_selection(path):
     assert rr.is_structural_change([path])

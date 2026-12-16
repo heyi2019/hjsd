@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from urllib.request import HTTPSHandler, ProxyHandler, build_opener
 
-from app.shared.openai_network import open_model
+from app.shared.ai.openai_network import open_model
 
 
 _context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)

@@ -164,8 +164,8 @@ def test_missing_builtin_enum_cannot_be_recreated_with_arbitrary_values(client, 
 
 def test_seed_catalog_batches_lookups_and_preserves_existing_configuration(seeded_db):
     from app.domain.foundation import DocumentSequence
-    from app.shared.option_archive import archive_option_items
-    from app.shared.option_codes import option_sequence_key
+    from app.shared.options.option_archive import archive_option_items
+    from app.shared.options.option_codes import option_sequence_key
 
     seed_catalog(seeded_db, actor="pytest")
     dictionary = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "CUSTOMER_SOURCE"))
@@ -335,8 +335,8 @@ def test_filter_by_group_and_editable(client, headers):
 
 @pytest.mark.parametrize("archive_kind", ["option", "game"])
 def test_history_archives_cannot_be_edited_via_option_api(seeded_db, seeded_client, headers, archive_kind):
-    from app.shared.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
-    from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items
+    from app.shared.games.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
+    from app.shared.options.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items
 
     if archive_kind == "option":
         code = OPTION_ITEM_ARCHIVE

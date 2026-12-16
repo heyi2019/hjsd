@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.domain.trade_models.order import OrderEvent
 
 from app.shared.audit import record_audit
-from app.shared.option_snapshots import option_label_maps
+from app.shared.options.option_snapshots import option_label_maps
 from .events import EventEdit
 
 

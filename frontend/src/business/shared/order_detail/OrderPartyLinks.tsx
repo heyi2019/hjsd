@@ -1,9 +1,9 @@
+import { PARTY_ROLE_LABEL } from "@/shared/lib/labels";
 import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
 import { Fragment } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "@/shared/state/session";
-import { PARTY_ROLE_LABEL } from "./OrderDetail.shared";
 import { partyDetailPath } from "@/shared/lib/partyNavigation";
 
 type Party = { id?: number; name: string; role?: string };

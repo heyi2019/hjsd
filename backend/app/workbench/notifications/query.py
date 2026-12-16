@@ -32,7 +32,7 @@ def visibility_filter(session: Session, user: CurrentUser):
     visible_orders = select(Order.order_no)
     if order_scope is not None:
         visible_orders = visible_orders.where(order_scope)
-    from app.shared.order_sale import order_sale_date_expression
+    from app.shared.orders.order_sale import order_sale_date_expression
     cutoff = read_reminder_config(session)["profit_start_date"]
     pending_orders = visible_orders
     if cutoff is not None:

@@ -10,8 +10,8 @@ from app.domain.artwork import ArtworkValue
 from app.domain.attachments import Attachment
 from app.domain.foundation import GameCatalogEntry as Entry, GameTypeOption
 from app.domain.options import OptionSet
-from app.shared.fixed_option_codes import GAME_KNOWLEDGE_CODE
-from app.shared.game_catalog_names import catalog_name_key
+from app.shared.options.fixed_option_codes import GAME_KNOWLEDGE_CODE
+from app.shared.games.game_catalog_names import catalog_name_key
 
 CATALOG_IMAGE = "game_catalog"
 

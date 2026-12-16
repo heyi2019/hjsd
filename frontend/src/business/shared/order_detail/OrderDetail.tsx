@@ -1,3 +1,4 @@
+import { PARTY_ROLE_LABEL } from "@/shared/lib/labels";
 import { Spin, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { useMemo } from "react";
@@ -20,7 +21,6 @@ import {
   type OrderOperationDraft,
   type OrderDetailMeta,
   type OrderPartyLink,
-  PARTY_ROLE_LABEL,
   OPERATION_TYPE_BY_KEY,
 } from "./OrderDetail.shared";
 import type { OrderDraft } from "./editing/editor-types";

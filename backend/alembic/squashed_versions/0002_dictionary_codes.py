@@ -29,10 +29,10 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.users import Team
 from app.shared.audit import record_audit
-from app.shared.game_references import archive_game_references
+from app.shared.games.game_references import archive_game_references
 from app.shared.numbering import allocate_number, ensure_sequence
-from app.shared.option_codes import allocate_option_code, sync_option_sequence
-from app.shared.option_snapshots import option_label_maps
+from app.shared.options.option_codes import allocate_option_code, sync_option_sequence
+from app.shared.options.option_snapshots import option_label_maps
 from app.business.shared.listing_state import active_listings_from_events
 
 revision = "0002"

@@ -8,9 +8,9 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 from app.core.security import CurrentUser
-from app.shared.installment_overdue import period_is_overdue
+from app.shared.orders.installment_overdue import period_is_overdue
 from app.shared.scope import owner_scope_filter
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.forms.form_field_rules import validate_form_extra
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import NotFound, Validation
@@ -21,7 +21,7 @@ from app.domain.trade_models.order import Order
 from app.domain.enums import InstallmentStatus
 from app.domain.foundation import Pool
 from app.domain.trade_models.form_config import OrderFormField
-from app.shared.form_field_value import field_is_required, has_field_value
+from app.shared.forms.form_field_value import field_is_required, has_field_value
 
 SCHEDULE_CLOSED_STATUSES = frozenset({
     InstallmentStatus.CANCELLED.value,

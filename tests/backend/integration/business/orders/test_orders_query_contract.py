@@ -21,7 +21,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 from app.business.shared.cancellation_model import cancel_order
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event

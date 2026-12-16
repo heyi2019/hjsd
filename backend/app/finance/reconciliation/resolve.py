@@ -10,7 +10,7 @@ from app.domain.enums import AuditAction, ReconciliationStatus
 from app.domain.trade_models.cashflow import Reconciliation
 from app.finance._common import _text
 from app.shared.audit import record_audit
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.forms.form_field_rules import validate_form_extra
 from app.shared.operation_operators import upsert_operation_operators
 
 

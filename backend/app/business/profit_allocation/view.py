@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import OrderProfitAllocation
-from app.shared.order_access import get_order
-from app.shared.profit_allocation import order_allocation_block_reason
+from app.shared.orders.order_access import get_order
+from app.shared.orders.profit_allocation import order_allocation_block_reason
 from .rule_distribution import distribution_for_rule
 from .candidates import allocation_candidates, allocation_override_flags
 from .listing import allocation_form_rows, summarize_allocations_by_type

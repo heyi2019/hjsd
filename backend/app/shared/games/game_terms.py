@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.foundation import GameTypeOption
-from app.shared.game_knowledge import active_entries
+from app.shared.games.game_knowledge import active_entries
 
 
 def catalog_terms(db: Session, game_id: int | None = None) -> list[dict]:

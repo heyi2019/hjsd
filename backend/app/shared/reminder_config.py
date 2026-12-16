@@ -12,8 +12,8 @@ from app.domain.options import OptionSet
 from app.domain.trade_models.form_config import OrderFormField
 from app.core.errors import Validation
 from app.core.money import to_money
-from app.shared.fixed_option_codes import REMINDER_CODE
-from app.shared.form_field_value import field_is_required
+from app.shared.options.fixed_option_codes import REMINDER_CODE
+from app.shared.forms.form_field_value import field_is_required
 
 UNSET_INVENTORY_AGING_DAYS = "UNSET"
 

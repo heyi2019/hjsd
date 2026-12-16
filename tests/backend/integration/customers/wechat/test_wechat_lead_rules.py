@@ -139,7 +139,7 @@ def test_concurrent_rule_updates_have_one_winner(v1_engine):
     from app.domain.base import Base
     from app.domain.foundation import AuditLog
     from app.domain.options import OptionSet
-    from app.shared.fixed_option_codes import WECHAT_LEAD_RULES_CODE
+    from app.shared.options.fixed_option_codes import WECHAT_LEAD_RULES_CODE
 
     schema = 'wx_rule_race_' + uuid4().hex[:12]
     with v1_engine.begin() as conn:

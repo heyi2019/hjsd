@@ -23,7 +23,7 @@ from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.profit_allocation import write as policy_allocations
 from app.operations.reports.business_pnl import business_pnl_report
-from app.shared.order_amounts import order_amounts
+from app.shared.orders.order_amounts import order_amounts
 
 
 @pytest.mark.parametrize("report", [

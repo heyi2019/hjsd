@@ -11,7 +11,7 @@ from app.settings.auth.session import get_current_user
 from app.settings.field_definitions.catalog_seed import builtin_option_set_policy
 from app.settings.options import schemas
 from app.settings.options.internal_codes import PRIVATE_CODES
-from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_STATUS_CODE
+from app.shared.options.fixed_option_codes import WECHAT_FOLLOWUP_STATUS_CODE
 from app.settings.options.output import option_set_output
 from app.settings.options.usage import STUDIO_CATEGORY_DIRECTIONS, used_counterparty_types, used_studio_categories, used_wechat_followup_statuses
 

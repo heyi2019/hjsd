@@ -9,11 +9,11 @@ from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, PoolStatus, PoolType
 from app.domain.foundation import Pool
-from app.shared.option_status import reject_disabled_options
+from app.shared.options.option_status import reject_disabled_options
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.order import OrderEvent
-from app.shared.option_codes import allocate_option_code
+from app.shared.options.option_codes import allocate_option_code
 from app.shared.scope import visible_pool_ids
 from ._common import _NOT_PROVIDED, _required_name, _required_pool_type, _snapshot, apply_master_order
 # --------------------------------------------------------------------- 资金账户

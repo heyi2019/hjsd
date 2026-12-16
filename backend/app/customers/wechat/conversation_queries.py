@@ -11,7 +11,7 @@ from app.customers.wechat.schemas import MAX_BATCH_CONVERSATIONS, ConversationFi
 from app.domain.options import OptionSet
 from app.domain.wechat import WechatConversation, WechatConversationCustomer, WechatFollowup, WechatMessage
 from app.domain.wechat_ai import WechatAnalysis, WechatImage, WechatVoice
-from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
+from app.shared.options.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 
 
 _LAST_MESSAGE = (

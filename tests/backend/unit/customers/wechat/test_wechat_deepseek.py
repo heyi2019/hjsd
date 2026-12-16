@@ -27,7 +27,7 @@ def test_usage_observer_records_response_even_when_analysis_validation_fails():
 
 def test_usage_counts_cache_and_reports_unknown_instead_of_guessing():
     from decimal import Decimal
-    from app.shared.ai_usage import token_usage, estimate_cost
+    from app.shared.ai.ai_usage import token_usage, estimate_cost
     usage = token_usage({'usage': {'prompt_tokens': 1000, 'completion_tokens': 500, 'total_tokens': 1500, 'prompt_cache_hit_tokens': 400, 'prompt_cache_miss_tokens': 600}})
     assert usage == {'input': 1000, 'output': 500, 'total': 1500, 'cached': 400, 'uncached': 600}
     assert estimate_cost('deepseek-flash', usage) == Decimal('0.00521600')

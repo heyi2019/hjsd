@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.shared.installment_overdue import overdue_contract_condition
+from app.shared.orders.installment_overdue import overdue_contract_condition
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import InstallmentStatus
 from app.domain.trade_models.cashflow import Cashflow

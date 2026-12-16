@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 from app.shared.audit import record_audit
 from app.customers.counterparty.counterparties import assert_counterparty_usable
 from app.customers.profiles.customer_merge import assert_customer_usable

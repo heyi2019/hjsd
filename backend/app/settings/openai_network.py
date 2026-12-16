@@ -15,9 +15,9 @@ from app.core.schemas import RequestModel
 from app.core.security import CurrentUser, PERM_ARTWORK_CONFIGURE, PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ
 from app.domain.options import OptionSet
 from app.settings.auth.session import require_permissions
-import app.shared.openai_channel as openai_channel
+import app.shared.ai.openai_channel as openai_channel
 from app.shared.audit import record_audit
-from app.shared.openai_network import CODE, policy
+from app.shared.ai.openai_network import CODE, policy
 
 router = APIRouter(prefix="/openai-network")
 assistant_router = APIRouter(prefix="/wechat/openai-network")

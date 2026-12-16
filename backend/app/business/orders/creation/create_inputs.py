@@ -15,9 +15,9 @@ from app.core.errors import Validation
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.account import Account
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
-from app.shared.form_field_rules import validate_business_responsible, validate_compensation_required, validate_form_extra
-from app.shared.game_references import game_reference_labels
-from app.shared.form_field_value import field_is_required, has_field_value
+from app.shared.forms.form_field_rules import validate_business_responsible, validate_compensation_required, validate_form_extra
+from app.shared.games.game_references import game_reference_labels
+from app.shared.forms.form_field_value import field_is_required, has_field_value
 
 
 def _normalize_account_snapshot(snapshot: dict[str, Any], *, allow_missing_account: bool = False) -> dict[str, Any]:

@@ -16,9 +16,9 @@ from app.finance.cashflow.writes.create import create_cashflow
 from app.settings.field_definitions.pools import assert_pool_usable, require_default_pool
 from app.shared.audit import record_audit
 from app.shared.business_numbering import rebate_no as order_rebate_no
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.forms.form_field_rules import validate_form_extra
 from app.shared.operation_operators import validate_optional_operator_ids
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 
 
 def create_rebate(

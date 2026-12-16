@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.shared.order_sale import latest_sale_event
+from app.shared.orders.order_sale import latest_sale_event
 from app.business.shared.listing_state import active_listings_from_events
 
 from ..timestamps import business_timestamp

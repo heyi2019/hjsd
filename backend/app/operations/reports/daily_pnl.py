@@ -16,8 +16,8 @@ from app.domain.parties import Customer, CustomerLead
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.shared.order_amounts import business_cashflow_filter
-from app.shared.order_profit_recognition import recognized_profit_date_expression
+from app.shared.orders.order_amounts import business_cashflow_filter
+from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.shared.scope import owner_scope_filter, team_member_ids
 from .._shared import ZERO, _apply_order_scope, cashflow_totals_by_order, profit_report_filters
 from .monthly_pnl import monthly_pnl_report

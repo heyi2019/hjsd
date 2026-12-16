@@ -585,7 +585,7 @@ def test_rebate_event_and_cashflow_are_imported_once_together_from_export(seeded
     from app.domain.trade_models.order import Order, OrderEvent
     from app.domain.trade_models.deposit_rebate import RebateRecord
     from app.finance.rebate.rebate_create import create_rebate
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest")
     create_rebate(seeded_db, source_order_id=original.id, rebate_type="SELL", amount="12.50",
@@ -703,7 +703,7 @@ def test_exported_sale_cancellation_imports_with_original_event_reference(seeded
     from app.business.orders.event_processing.events import post_event
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": "cancel-source"})
@@ -753,7 +753,7 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
     from app.business.orders.event_processing.events import post_event
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": "zero-refund-source"})

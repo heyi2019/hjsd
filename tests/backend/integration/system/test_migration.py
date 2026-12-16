@@ -126,7 +126,7 @@ def test_migration_template_names_are_unique_across_sessions():
 
 @pytest.mark.parametrize("existing", [False, True])
 def test_income_options_upgrade_preserves_existing_configuration(migration_db, existing):
-    from app.shared.option_codes import option_sequence_key
+    from app.shared.options.option_codes import option_sequence_key
     engine, _target, env = migration_db
     with engine.begin() as connection:
         connection.execute(text("DELETE FROM option_sets WHERE code = 'STUDIO_INCOME_ITEM'"))
@@ -150,7 +150,7 @@ def test_income_options_upgrade_preserves_existing_configuration(migration_db, e
 
 
 def test_income_sequence_upgrade_covers_archived_codes_without_decreasing(migration_db):
-    from app.shared.option_codes import option_sequence_key
+    from app.shared.options.option_codes import option_sequence_key
     engine, _target, env = migration_db
     key = option_sequence_key("option-set:STUDIO_INCOME_ITEM")
     with engine.begin() as connection:
@@ -169,7 +169,7 @@ def test_income_sequence_upgrade_covers_archived_codes_without_decreasing(migrat
 
 
 def test_counterparty_type_upgrade_preserves_existing_options(migration_db):
-    from app.shared.option_codes import option_sequence_key
+    from app.shared.options.option_codes import option_sequence_key
     engine, _target, env = migration_db
     with engine.begin() as connection:
         options = connection.execute(text("SELECT options FROM option_sets WHERE code = 'COUNTERPARTY_TYPE'")).scalar_one()
@@ -192,7 +192,7 @@ def test_counterparty_type_upgrade_preserves_existing_options(migration_db):
 @pytest.mark.parametrize("code", ["POOL_TYPE", "LEAD_TYPE", "CUSTOMER_SOURCE", "SUPPLIER_SOURCE",
                                   "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE", "COMPENSATION_TYPE", "STUDIO_EXPENSE_ITEM"])
 def test_editable_dictionary_sequence_exists_before_first_custom_item(migration_db, code):
-    from app.shared.option_codes import option_sequence_key
+    from app.shared.options.option_codes import option_sequence_key
     engine, _target, _env = migration_db
     with engine.connect() as connection:
         current = connection.execute(text("SELECT current_value FROM document_sequences WHERE sequence_key = :key"),

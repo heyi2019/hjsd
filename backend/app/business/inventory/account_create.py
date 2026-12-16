@@ -10,7 +10,7 @@ from app.core.errors import Validation
 from app.domain.enums import AccountStatus, AuditAction, InstallmentContractType, SequenceKey
 from app.domain.trade_models.account import Account
 from app.shared.audit import record_audit
-from app.shared.form_values import set_extra_values
+from app.shared.forms.form_values import set_extra_values
 from app.shared.numbering import STOCK_NUMBER_PATTERN, allocate_number, match_sequence_number
 from ._common import (
     ACCOUNT_FORM_SCOPE,

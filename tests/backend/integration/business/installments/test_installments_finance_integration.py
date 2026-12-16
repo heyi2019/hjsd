@@ -28,7 +28,7 @@ from app.domain.trade_models.order import Order
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import return_deposit
 from app.finance.rebate.rebate_create import create_rebate
-from app.shared.installment_amounts import total_receivable
+from app.shared.orders.installment_amounts import total_receivable
 from app.business.installments.creation import create as inst_create
 from app.business.installments import delivery as inst_delivery
 from app.business.installments import overdue as inst_overdue

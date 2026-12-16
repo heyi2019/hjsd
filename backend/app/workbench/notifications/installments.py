@@ -12,7 +12,7 @@ from app.domain.enums import InstallmentContractType
 from app.domain.notifications import Notification
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.shared.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
+from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
 from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
 from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE

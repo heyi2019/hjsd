@@ -16,9 +16,9 @@ from app.domain.enums import AuditAction, InstallmentStatus
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.installment import Installment, InstallmentSchedule, PendingInstallmentPayment
 from app.shared.audit import record_audit
-from app.shared.form_field_rules import validate_form_extra
-from app.shared.form_field_value import field_is_required
-from app.shared.installment_amounts import remaining_receivable
+from app.shared.forms.form_field_rules import validate_form_extra
+from app.shared.forms.form_field_value import field_is_required
+from app.shared.orders.installment_amounts import remaining_receivable
 from app.shared.operation_operators import validate_optional_operator_ids
 
 

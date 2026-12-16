@@ -15,7 +15,7 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.core.security import CurrentUser
 from app.domain.enums import AccountingAttribute, AuditAction, CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.forms.form_field_rules import validate_form_extra
 from app.settings.field_definitions.pools import assert_pool_usable
 
 

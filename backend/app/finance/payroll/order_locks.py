@@ -12,8 +12,8 @@ from app.core.errors import Validation
 from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.order import Order
-from app.shared.order_amounts import order_cashflow_profit_by_order
-from app.shared.order_sale import order_sale_dates
+from app.shared.orders.order_amounts import order_cashflow_profit_by_order
+from app.shared.orders.order_sale import order_sale_dates
 
 
 def lock_orders(session: Session, order_ids: list[int], *, month, actor: str) -> None:

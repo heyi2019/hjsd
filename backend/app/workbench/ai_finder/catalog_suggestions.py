@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.schemas import DatabaseId, RequestModel
 from app.domain.foundation import GameTypeOption
-from app.shared.game_knowledge import active_entries
+from app.shared.games.game_knowledge import active_entries
 from app.workbench.ai_finder import model_client
 
 

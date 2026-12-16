@@ -26,7 +26,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.installment import Installment, InstallmentDisposition
 from app.domain.trade_models.order import OrderEvent
-from app.shared.order_amounts import (
+from app.shared.orders.order_amounts import (
     ZERO,
     event_contribution,
     event_totals,

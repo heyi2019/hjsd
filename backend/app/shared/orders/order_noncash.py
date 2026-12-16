@@ -14,7 +14,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import OrderEvent
-from app.shared.rebate_links import rebate_audit_evidence
+from app.shared.orders.rebate_links import rebate_audit_evidence
 
 ZERO = Decimal("0.00")
 

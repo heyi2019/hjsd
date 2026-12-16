@@ -13,10 +13,10 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.options import OptionSet
-from app.shared.ai_training import training_input_key
+from app.shared.ai.ai_training import training_input_key
 from app.shared.audit import record_audit
-from app.shared.fixed_option_codes import AI_FINDER_SAMPLES_CODE as CODE
-from app.shared.option_store import ensure_locked, lock_existing
+from app.shared.options.fixed_option_codes import AI_FINDER_SAMPLES_CODE as CODE
+from app.shared.options.option_store import ensure_locked, lock_existing
 from app.workbench.ai_finder.schemas import FinderFilters
 
 MAX_SAMPLES = 2000

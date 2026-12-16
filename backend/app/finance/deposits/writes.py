@@ -29,9 +29,9 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.pools import assert_pool_usable
-from app.shared.order_access import get_order
-from app.shared.form_field_rules import merge_form_extra_for_edit, validate_form_extra
-from app.shared.form_field_value import field_is_required
+from app.shared.orders.order_access import get_order
+from app.shared.forms.form_field_rules import merge_form_extra_for_edit, validate_form_extra
+from app.shared.forms.form_field_value import field_is_required
 from app.customers.counterparty.counterparties import assert_counterparty_usable
 from app.customers.profiles.customer_merge import assert_customer_usable
 from app.finance.deposits.deposit_schemas import DepositCounterpartyInput, DepositCustomerInput

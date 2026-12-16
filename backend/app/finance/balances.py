@@ -17,7 +17,7 @@ from app.domain.enums import CashflowSourceType, Direction, ReconciliationStatus
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import CalibrationCorrection, Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.shared.order_amounts import business_cashflow_filter
+from app.shared.orders.order_amounts import business_cashflow_filter
 
 
 def cashflow_totals_query(pool_ids, *, as_of: date | None = None, period_start: date | None = None):

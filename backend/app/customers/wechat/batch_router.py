@@ -26,7 +26,7 @@ from app.domain.wechat import WechatConversation, WechatMessage
 from app.domain.wechat_ai import WechatAnalysis, WechatBatchAnalysis, WechatBatchAnalysisItem
 from app.settings.auth.session import get_current_user, require_permissions
 from app.shared.audit import record_audit
-from app.shared.fixed_option_codes import WECHAT_BATCH_ANALYSIS_SETTINGS_CODE
+from app.shared.options.fixed_option_codes import WECHAT_BATCH_ANALYSIS_SETTINGS_CODE
 from app.shared.idempotency import reserve_idempotency
 
 router = APIRouter(tags=['微信批量分析'])

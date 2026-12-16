@@ -439,7 +439,7 @@ def test_historical_import_handles_zero_cost_and_unsold_orders(seeded_client, se
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import create_pool
-    from app.shared.order_amounts import order_cashflow_profit_by_order
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
     create_pool(seeded_db, name="零成本默认账户", actor="pytest", is_default=True)
     seeded_db.commit()
@@ -590,7 +590,7 @@ def test_add_inventory_to_existing_orders_without_recreating_financial_records(s
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent
     from app.settings.field_definitions.pools import create_pool
-    from app.shared.order_amounts import order_cashflow_profit_by_order
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
     create_pool(seeded_db, name="补库存测试账户", actor="pytest", is_default=True)
     seeded_db.commit()

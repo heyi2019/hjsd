@@ -85,7 +85,7 @@ def set_person_allocations(
 
     amounts = [to_money(item.get("allocation_amount") or 0) for item in items]
     if any(amount != 0 for amount in amounts):
-        from app.shared.order_amounts import order_amounts
+        from app.shared.orders.order_amounts import order_amounts
 
         profit = order_amounts(session, order.id)["PROFIT"]
         validate_amount_directions(amounts, profit)

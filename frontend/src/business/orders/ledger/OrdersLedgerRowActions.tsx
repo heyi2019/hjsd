@@ -4,7 +4,7 @@ import type { Order } from "../../../shared/api/types/orders";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import { PermissionButton } from "../../../shared/ui";
 import { inventoryTypeOfOrder } from "../../inventory/InventoryPanel/types";
-import { canSellInventory } from "../../shared/inventory/inventory-logic";
+import { canSellInventory } from "@/shared/lib/inventoryPermissions";
 import { H5ActionMenu, type H5Action } from "@h5/shared/ui/H5Actions";
 import { authorizedOrderOperationItems, orderOperationMenuItems } from "../../shared/operations/menu";
 

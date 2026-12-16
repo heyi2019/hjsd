@@ -10,7 +10,7 @@ from app.settings.field_definitions.pools import require_default_pool
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.form_config import OrderFormField
-from app.shared.form_field_value import field_is_required, has_field_value
+from app.shared.forms.form_field_value import field_is_required, has_field_value
 from app.domain.parties import Counterparty, Customer
 from app.business.orders.creation.create import create_order
 from app.business.orders.creation.create_schema import OrderCreate

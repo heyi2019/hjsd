@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { buildGroupedScopeOptions } from "@/settings/config_center/shared/formScopes";
+import { buildGroupedScopeOptions } from "@/settings/config_center/field_configuration/form_fields/formScopes";
 import { normalizeOptionItems } from "@/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel.fragments";
 
 const scopes = [

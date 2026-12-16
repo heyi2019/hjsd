@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.core.errors import Validation
 from app.domain.artwork import ArtworkJob
-from app.shared.ai_training import approved_examples
+from app.shared.ai.ai_training import approved_examples
 
 KIND = "DESCRIPTION_SAMPLE"
 # 不能让示例中的数字、商品名、承诺或联系方式成为输出模板。

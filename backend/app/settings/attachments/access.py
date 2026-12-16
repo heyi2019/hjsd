@@ -17,7 +17,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.scope import owner_scope_filter
-from app.shared.game_knowledge import CATALOG_IMAGE
+from app.shared.games.game_knowledge import CATALOG_IMAGE
 
 ENTITY_TYPES = frozenset({"order", "order_event", "cashflow", "installment", CATALOG_IMAGE})
 

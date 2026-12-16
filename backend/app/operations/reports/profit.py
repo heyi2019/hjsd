@@ -14,8 +14,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 from app.core.security import CurrentUser
-from app.shared.order_extra_values import merged_order_extra_values
-from app.shared.order_profit_recognition import recognized_profit_date_expression
+from app.shared.orders.order_extra_values import merged_order_extra_values
+from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.account import Account

@@ -12,10 +12,10 @@ from app.domain.parties import CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.form_config import OrderFormField
 from app.shared.audit import record_audit
-from app.shared.form_values import set_extra_values
+from app.shared.forms.form_values import set_extra_values
 from app.shared.operation_operators import upsert_operation_operators
 from app.shared.scope import owner_scope_filter
-from app.shared.form_field_value import field_is_required, has_field_value
+from app.shared.forms.form_field_value import field_is_required, has_field_value
 
 from ..profiles.customer_merge import assert_customer_usable
 from .leads_queries import get_lead

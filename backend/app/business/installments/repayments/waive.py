@@ -16,7 +16,7 @@ from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule, PendingInstallmentPayment
 from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, configured_reason, get_installment
-from app.shared.installment_amounts import total_receivable
+from app.shared.orders.installment_amounts import total_receivable
 
 def waive_schedule(
     session: Session,

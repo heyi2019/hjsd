@@ -15,7 +15,7 @@ from app.core.settings import get_settings
 from app.domain.foundation import AuditLog, GameTypeOption
 from app.settings.ai_training import samples as feedback
 from app.settings.ai_training.schemas import SampleImport as FeedbackImport
-from app.shared.ai_training import load_training
+from app.shared.ai.ai_training import load_training
 from app.shared.audit import record_audit
 from app.workbench.ai_finder import samples
 

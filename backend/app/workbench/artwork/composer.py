@@ -5,7 +5,7 @@ import re
 
 from PIL import Image, ImageDraw, ImageOps
 
-from app.shared.game_catalog_names import catalog_name_key
+from app.shared.games.game_catalog_names import catalog_name_key
 
 
 def encode(image):

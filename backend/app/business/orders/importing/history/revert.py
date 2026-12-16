@@ -16,7 +16,7 @@ from app.domain.notifications import Notification
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
-from app.shared.order_access import assert_orders_visible
+from app.shared.orders.order_access import assert_orders_visible
 from app.shared.user_identity import actor_display_names
 from .batches import _CREATE, _ENTITY, _REVERT, _view
 from .snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders

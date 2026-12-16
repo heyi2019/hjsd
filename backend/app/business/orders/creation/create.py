@@ -10,8 +10,8 @@ from typing import Any
 
 from app.shared.numbering import ORDER_NUMBER_PATTERN, match_sequence_number
 from app.shared.audit import record_audit
-from app.shared.game_references import game_reference_labels
-from app.shared.option_snapshots import option_label_maps, update_option_label_snapshot
+from app.shared.games.game_references import game_reference_labels
+from app.shared.options.option_snapshots import option_label_maps, update_option_label_snapshot
 from app.core.security import CurrentUser
 from app.domain.users import User
 from app.settings.field_definitions.order_types import get_order_type_by_code

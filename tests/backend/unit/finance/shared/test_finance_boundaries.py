@@ -9,7 +9,7 @@ import pytest
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.finance.deposits._shared import _status_after_loss, _status_after_return
 from app.finance.cashflow_schemas import CashflowCreate
-from app.shared.order_amounts import is_deposit_loss_flow
+from app.shared.orders.order_amounts import is_deposit_loss_flow
 
 
 def test_finance_router_only_exposes_the_composed_router() -> None:

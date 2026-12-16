@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound
 from app.core.security import CurrentUser
 from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.shared.rebate_links import active_rebate_filter
+from app.shared.orders.rebate_links import active_rebate_filter
 from app.shared.scope import owner_scope_filter
 
 

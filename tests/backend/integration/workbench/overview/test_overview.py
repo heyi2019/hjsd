@@ -160,7 +160,7 @@ def test_summary_rejects_missing_personal_earnings_state():
 def test_inventory_cost_alert_only_above_limit(seeded_db, seeded_client, headers):
     from sqlalchemy import select
     from app.domain.options import OptionSet
-    from app.shared.fixed_option_codes import REMINDER_CODE
+    from app.shared.options.fixed_option_codes import REMINDER_CODE
     from app.business.orders.creation.create import create_order
     from app.business.orders.event_processing.events import post_event
 
@@ -185,7 +185,7 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     """总量与本人操作量口径不同，但不应重复扫描订单。"""
     from sqlalchemy import event, select
 
-    from app.shared.order_filters import mine_order_condition
+    from app.shared.orders.order_filters import mine_order_condition
     from app.business.orders.querying.query_summaries import workbench_order_counts
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order, OrderEvent
@@ -407,7 +407,7 @@ def test_workbench_day_schedule_images_invalid_batch_is_atomic(client, headers, 
     from PIL import Image
     from sqlalchemy import select
     from app.domain.options import OptionSet
-    from app.shared.fixed_option_codes import WORKBENCH_DAY_IMAGE_CODES
+    from app.shared.options.fixed_option_codes import WORKBENCH_DAY_IMAGE_CODES
 
     valid = _schedule_image_data("PNG", (60, 20), "blue")
     initial = client.put(_SCHEDULE_URL, headers=headers, json={

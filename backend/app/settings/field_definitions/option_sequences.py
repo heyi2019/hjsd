@@ -5,9 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.domain.options import BUSINESS_DICTIONARY_TEXT, OptionSet
 from app.shared.business_period import PERIOD_CONFIG_CODE
-from app.shared.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
-from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archived_values_from
-from app.shared.option_codes import normalize_option_prefix, sync_option_sequence
+from app.shared.options.fixed_option_codes import COMPANY_PROFIT_CODE, REMINDER_CODE
+from app.shared.options.option_archive import OPTION_ITEM_ARCHIVE, archived_values_from
+from app.shared.options.option_codes import normalize_option_prefix, sync_option_sequence
 
 RETIRED_SEQUENCE_KEYS = frozenset({"ATTACHMENT", "QUALITY_ISSUE", "IMPORT", "INSTALLMENT"})
 

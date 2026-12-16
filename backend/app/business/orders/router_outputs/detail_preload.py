@@ -18,7 +18,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.profit_allocation.terms import MatchedRule
-from app.shared.rebate_links import rebate_timestamps
+from app.shared.orders.rebate_links import rebate_timestamps
 from app.business.orders.router_outputs._shared import _operator_names
 
 

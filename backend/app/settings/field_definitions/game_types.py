@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from app.core.input_validation import required_bool
 from app.shared.audit import record_audit
 from app.shared.numbering import MAX_SEQUENCE_VALUE, allocate_number, ensure_sequence
-from app.shared.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
-from app.shared.game_knowledge import attributes, industry_terms
+from app.shared.games.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
+from app.shared.games.game_knowledge import attributes, industry_terms
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.artwork import ArtworkJob, ArtworkValue
 from app.domain.enums import AuditAction

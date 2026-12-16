@@ -4,7 +4,7 @@ import sqlalchemy as sa
 
 from app.domain.lists import ListViewPreference
 from app.domain.trade_models.cashflow import CalibrationCorrection, Cashflow
-from app.shared.order_amounts import business_cashflow_filter
+from app.shared.orders.order_amounts import business_cashflow_filter
 
 revision = "0017"
 down_revision = "0016"

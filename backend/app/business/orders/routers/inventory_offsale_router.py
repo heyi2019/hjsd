@@ -9,7 +9,7 @@ from app.core.errors import PermissionDenied
 from app.core.security import PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, CurrentUser
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
-from app.shared.order_access import get_order as orders_get_order
+from app.shared.orders.order_access import get_order as orders_get_order
 from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn, InventoryOffsaleOut
 from app.business.orders.actions.inventory_offsale import execute_inventory_offsale
 

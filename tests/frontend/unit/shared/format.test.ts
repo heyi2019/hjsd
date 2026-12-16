@@ -7,7 +7,7 @@ import {
   today,
 } from "@/shared/lib/format";
 import { ACCOUNT_STATUS_LABEL, INSTALLMENT_STATUS_LABEL, ORDER_STATUS_LABEL } from "@/shared/lib/labels";
-import { cancelRefundIntro, cancelRefundSuccess } from "@/shared/lib/cancellationCopy";
+import { cancelRefundIntro, cancelRefundSuccess } from "@/business/shared/cancellation/cancellationCopy";
 
 afterEach(() => {
   vi.useRealTimers();

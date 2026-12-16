@@ -8,16 +8,16 @@
 3. 只依赖 core（技术底座）与 domain（ORM），不反向依赖任何业务域。
 
 现存成员与原归位：
-- `order_amounts`：订单收入/支出/利润归集口径。原在 `app/orders/amounts.py`，
+- `orders.order_amounts`：订单收入/支出/利润归集口径。原在 `app/orders/amounts.py`，
   被 orders / reporting / finance / customer_center / policy / installments 六域引用，
   放在 orders 下导致 customer_center、policy 反向依赖 orders（形成环）。归位后
   `orders ↔ customer_center`、`orders ↔ policy` 两条双向边同时断开。
   **权威口径不变**：利润仍以本模块 `order_cashflow_profit` 为唯一权威。
-- `form_values`：实体扩展字段（form_extra）的读写与校验。原在 `app/customer_center/fields.py`，
+- `forms.form_values`：实体扩展字段（form_extra）的读写与校验。原在 `app/customer_center/fields.py`，
   被 orders / field_definitions / stocks / finance / reporting / installments 引用，
   放在 customer_center 下导致这六个域全部横向依赖 customer_center。归位后这些边全部指向 shared。
-- `order_access`：按负责人范围读取订单及锁定订单引用。
-- `order_filters`：订单日期、可见范围与操作人筛选，以及关联客户去重查询；
+- `orders.order_access`：按负责人范围读取订单及锁定订单引用。
+- `orders.order_filters`：订单日期、可见范围与操作人筛选，以及关联客户去重查询；
   订单、工作台和客户列表直接复用同一口径。
 
 禁止事项：

@@ -35,9 +35,9 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.shared.consignment_return_validation import can_offsale_after_returned_sales
-from app.shared.form_field_rules import validate_form_extra
+from app.shared.forms.form_field_rules import validate_form_extra
 
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 
 
 def cancellable_by_event(events: list[OrderEvent]) -> dict[int, Decimal]:

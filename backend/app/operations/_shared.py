@@ -15,7 +15,7 @@ from app.shared.scope import owner_scope_filter
 from sqlalchemy import Select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order
-from app.shared.order_amounts import cashflow_buckets_by_order
+from app.shared.orders.order_amounts import cashflow_buckets_by_order
 
 ZERO = Decimal("0")
 REPORT_NAMES = frozenset(
@@ -70,7 +70,7 @@ def cashflow_totals_by_order(
     `business_cashflow_filter` 排除，与订单利润明细 `order_cashflow_profit_by_order` 同源。
     调用方传入的 order_ids 必须已过权限范围。
     """
-    # 聚合口径唯一原语在 shared/order_amounts；报表与分润基数从同一 bucket 投影。
+    # 聚合口径唯一原语在 shared/orders/order_amounts；报表与分润基数从同一 bucket 投影。
     return cashflow_buckets_by_order(
         session, order_ids=order_ids, from_date=from_date, to_date=to_date
     )

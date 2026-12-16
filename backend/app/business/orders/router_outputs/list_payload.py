@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from app.shared.order_profit_recognition import recognized_profit_date_expression
-from app.shared.order_sale import latest_sale_event
+from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
+from app.shared.orders.order_sale import latest_sale_event
 from app.shared.reminder_config import read_reminder_config
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -19,15 +19,15 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.shared.installment_overdue import installment_display_status, overdue_contract_condition
-from app.shared.option_snapshots import option_label_maps
-from app.shared.order_extra_values import merged_order_extra_values
+from app.shared.orders.installment_overdue import installment_display_status, overdue_contract_condition
+from app.shared.options.option_snapshots import option_label_maps
+from app.shared.orders.order_extra_values import merged_order_extra_values
 from app.business.orders.router_outputs.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
 from app.business.orders.amount_summaries import order_amount_summaries
 from app.business.profit_allocation.candidates import operation_operator_ids
 from app.business.profit_allocation.ledger_status import confirmed_allocation_ids
 from app.business.profit_allocation.rules import rules_for_orders
-from app.shared.profit_allocation import allocation_block_reason
+from app.shared.orders.profit_allocation import allocation_block_reason
 from app.business.orders.router_outputs._shared import _operator_names
 from app.business.orders.querying.outbound_time import outbound_time_expression
 from app.business.shared.order_detail.timestamps import sale_timestamp

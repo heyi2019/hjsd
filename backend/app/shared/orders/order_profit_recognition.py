@@ -5,7 +5,7 @@ from app.domain.enums import AccountStatus, CONSIGNMENT_ORDER_TYPE, InstallmentS
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
-from app.shared.order_sale import recognized_sale_date_expression
+from app.shared.orders.order_sale import recognized_sale_date_expression
 
 
 def recognized_profit_date_expression(*, include_unfinished_installments: bool = False):

@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.domain.trade_models.order import Order
-from app.shared.order_amounts import order_cashflow_profit_by_order
-from app.shared.order_profit_recognition import recognized_profit_date_expression
+from app.shared.orders.order_amounts import order_cashflow_profit_by_order
+from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.shared.scope import owner_scope_filter
 
 

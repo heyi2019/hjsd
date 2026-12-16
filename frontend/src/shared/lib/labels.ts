@@ -388,3 +388,13 @@ export const ACCOUNT_STATUS_LABEL: Record<string, string> = {
   SOLD: "已售",
   VOID: "失效",
 };
+
+export const PARTY_ROLE_LABEL: Record<string, string> = {
+  SELLER: "卖家",
+  BUYER: "买家",
+  CONSIGNOR: "寄售方",
+  PEER: "同行",
+  SUPPLIER: "供货方",
+  PLATFORM: "平台",
+  INSTALLMENT_CUSTOMER: "分期客户",
+};

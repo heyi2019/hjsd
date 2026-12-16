@@ -7,8 +7,8 @@ import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } fr
 import { DateField, MoneyInput, Select, BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { executionActionLabel, money } from "../../../shared/lib/format";
-import { cancelRefundIntro } from "../../../shared/lib/cancellationCopy";
-import { InstallmentRefundFields } from "../../../shared/forms/InstallmentRefundFields";
+import { cancelRefundIntro } from "@/business/shared/cancellation/cancellationCopy";
+import { InstallmentRefundFields } from "@/business/shared/cancellation/InstallmentRefundFields";
 import { requiredMoneyRules } from "../../../shared/lib/validators";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
 import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";

@@ -104,8 +104,8 @@ def test_concurrent_first_archive_preserves_both_entries(v1_engine, archive_kind
     from uuid import uuid4
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
-    from app.shared.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
-    from app.shared.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items
+    from app.shared.games.game_references import GAME_REFERENCE_ARCHIVE, archive_game_references
+    from app.shared.options.option_archive import OPTION_ITEM_ARCHIVE, archive_option_items
 
     name = f"archive_race_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -165,7 +165,7 @@ def test_option_set_write_uses_current_locked_values(v1_engine, action):
     from app.domain.foundation import AuditLog
     from app.settings.options.router import create_option_item, delete_option_set, update_option_set
     from app.settings.options.schemas import OptionItemCreate, OptionSetUpdate
-    from app.shared.option_archive import OPTION_ITEM_ARCHIVE
+    from app.shared.options.option_archive import OPTION_ITEM_ARCHIVE
 
     name = f"option_stale_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")

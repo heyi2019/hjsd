@@ -117,7 +117,7 @@ class TestNumberingGuards:
     def test_order_type_is_the_single_source_for_business_codes(self):
         """业务类型 HS/TH/DG 只有 OrderType 一处定义（2026-11-29 消除散落硬编码）。"""
         from app.domain.enums import OrderType
-        from app.shared.form_field_rules import BUSINESS_RESPONSIBLE_ORDER_TYPES
+        from app.shared.forms.form_field_rules import BUSINESS_RESPONSIBLE_ORDER_TYPES
 
         assert OrderType.values() == ("HS", "TH", "DG")
         assert set(OrderType.values()) == BUSINESS_RESPONSIBLE_ORDER_TYPES

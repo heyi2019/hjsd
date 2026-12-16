@@ -1,4 +1,4 @@
-"""shared.installment_amounts：分期总应收与剩余应收口径。
+"""shared.orders.installment_amounts：分期总应收与剩余应收口径。
 
 原在 `app/installments/_shared.py::total_receivable`，被 installments
 与 customer_center 两个域直接引用。放在 installments 下导致 customer_center 反向依赖 installments

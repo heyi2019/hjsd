@@ -9,9 +9,9 @@ from app.core.errors import Conflict, Validation
 from app.core.schemas import RequestModel
 from app.domain.foundation import GameCatalogEntry as Entry
 from app.shared.audit import record_audit
-from app.shared.fixed_option_codes import GAME_KNOWLEDGE_CODE
-from app.shared.game_knowledge import attributes, image_ids, industry_terms
-from app.shared.option_store import ensure_locked
+from app.shared.options.fixed_option_codes import GAME_KNOWLEDGE_CODE
+from app.shared.games.game_knowledge import attributes, image_ids, industry_terms
+from app.shared.options.option_store import ensure_locked
 from .game_types import _get_game_type_or_404, _lock_game_types
 
 

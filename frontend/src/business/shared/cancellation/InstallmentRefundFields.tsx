@@ -1,10 +1,10 @@
 import { activePoolList } from "@/shared/lib/referenceOptions";
 import { Typography } from "antd";
-import { poolsApi } from "../api/pools.api";
-import { useReferenceList } from "../hooks/useReferenceList";
-import { compareMoney } from "../lib/money";
-import { MoneyInput, Select } from "../ui";
-import { CfgItem } from "./configurable-field/items";
+import { poolsApi } from "@/shared/api/pools.api";
+import { useReferenceList } from "@/shared/hooks/useReferenceList";
+import { compareMoney } from "@/shared/lib/money";
+import { MoneyInput, Select } from "@/shared/ui";
+import { CfgItem } from "@/shared/forms/configurable-field/items";
 
 /** 分期终止的实际退款，两个入口共用同一组金额和账户校验。 */
 export function InstallmentRefundFields({ paidAmount }: { paidAmount: string }) {

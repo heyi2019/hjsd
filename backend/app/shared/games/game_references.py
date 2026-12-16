@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.foundation import GameTypeOption
 from app.domain.options import OptionSet
-from app.shared.option_archive import lock_archive
+from app.shared.options.option_archive import lock_archive
 
 GAME_REFERENCE_ARCHIVE = "GAME_REFERENCE_ARCHIVE"
 

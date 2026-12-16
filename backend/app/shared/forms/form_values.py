@@ -19,7 +19,7 @@ from app.domain.enums import OrderType
 from app.domain.parties import Counterparty, Customer, CustomerLead
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.form_config import OrderFormField
-from app.shared.form_field_value import field_is_required, has_field_value, validate_field_value, validate_field_value_for_edit
+from app.shared.forms.form_field_value import field_is_required, has_field_value, validate_field_value, validate_field_value_for_edit
 
 # 每种实体的模型、字段作用域和展示名称在同一处维护。
 _EXTRA_ENTITIES: dict[str, tuple[type, tuple[str, ...], str]] = {

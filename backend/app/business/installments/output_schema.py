@@ -4,8 +4,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, computed_field
-from app.shared.installment_amounts import remaining_receivable, total_receivable
-from app.shared.installment_overdue import COLLECTIBLE_STATUSES, installment_display_status
+from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
+from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, installment_display_status
 
 
 class InstallmentTotalsOut(BaseModel):
@@ -167,7 +167,7 @@ class InstallmentOut(BaseModel):
     def total_receivable(self) -> Decimal:
         """总应收（口径唯一来源，前端只读不再自行计算）。
 
-        与 shared.installment_amounts 同源（直接调用，不再复制公式）：
+        与 shared.orders.installment_amounts 同源（直接调用，不再复制公式）：
         首付 + 每期 × 期数 + 末期调整 − 减免。
         """
         return total_receivable(self)

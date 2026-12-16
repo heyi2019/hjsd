@@ -1,7 +1,7 @@
 """AI 找号从游戏知识库检索词条，用于需求解析和匹配阶段的同义词扩展。"""
 from sqlalchemy.orm import Session
 
-from app.shared.game_terms import catalog_terms
+from app.shared.games.game_terms import catalog_terms
 
 PROMPT_LIMIT = 50
 GAME_ALIASES = {

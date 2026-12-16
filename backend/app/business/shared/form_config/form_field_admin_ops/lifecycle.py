@@ -6,7 +6,7 @@ from app.domain.enums import AuditAction
 from app.domain.form_scopes import FORM_SCOPES, GROUP_SYSTEM, REQUIRED_CORE_FIELDS
 from app.domain.trade_models.form_config import OrderFormField
 from app.shared.audit import record_audit
-from app.shared.form_field_rules import reject_retired_form_config_access
+from app.shared.forms.form_field_rules import reject_retired_form_config_access
 from .guards import _reject_if_dependent, _assert_dependency_active
 from .audit import field_audit_snapshot
 

@@ -12,7 +12,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.shared.order_profit_recognition import recognized_profit_date_expression
+from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 from app.finance.deposits.reads import deposit_held_total
 from app.business.orders.querying.query_summaries import order_status_counts

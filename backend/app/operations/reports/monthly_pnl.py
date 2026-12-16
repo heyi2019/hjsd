@@ -29,7 +29,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
-from app.shared.order_profit_recognition import recognized_profit_date_expression
+from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.shared.scope import visible_pool_ids
 from app.finance.cashflow.reads.studio import studio_totals_by_date
 

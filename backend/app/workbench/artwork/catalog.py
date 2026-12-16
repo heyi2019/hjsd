@@ -3,8 +3,8 @@ from collections import defaultdict
 
 from sqlalchemy.orm import Session
 
-from app.shared.game_catalog_names import catalog_name_key
-from app.shared.game_terms import catalog_terms
+from app.shared.games.game_catalog_names import catalog_name_key
+from app.shared.games.game_terms import catalog_terms
 
 
 def catalog_index(db: Session, game_id: int | None) -> tuple[dict[str, str], dict[str, str]]:

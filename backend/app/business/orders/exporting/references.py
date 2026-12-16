@@ -19,7 +19,7 @@ from app.settings.lists.services import labels as list_labels
 def _detail_value_labels(db: Session) -> dict[str, dict[str, str]]:
     """订单详情的动态字典，供导出和回流核对使用。"""
     from app.domain.options import OptionSet
-    from app.shared.game_references import game_reference_labels
+    from app.shared.games.game_references import game_reference_labels
     codes = ("COMPENSATION_TYPE", "INTERMEDIARY_PLATFORM", "INTERMEDIARY_TYPE")
     labels = list_labels.option_labels_by_code(db, codes)
     result = {code.lower(): labels[code] for code in codes if code in labels}

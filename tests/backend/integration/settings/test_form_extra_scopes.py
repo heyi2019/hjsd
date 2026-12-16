@@ -21,8 +21,8 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.catalog_seed import seed_catalog
 from app.domain.form_scopes import FORM_SCOPES
-from app.shared.form_field_rules import validate_business_responsible, validate_form_extra
-from app.shared.form_field_value import has_field_value
+from app.shared.forms.form_field_rules import validate_business_responsible, validate_form_extra
+from app.shared.forms.form_field_value import has_field_value
 from app.business.inventory.profile import update_account_profile
 
 

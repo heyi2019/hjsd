@@ -36,7 +36,7 @@ TODAY = date(2026, 10, 12)
     ("0", "0", "CANCELLED", "0.00"),
 ])
 def test_shared_remaining_receivable(seeded_db, paid, bad_debt, status, expected):
-    from app.shared.installment_amounts import remaining_receivable
+    from app.shared.orders.installment_amounts import remaining_receivable
 
     contract = _contract(seeded_db)
     contract.paid_amount = Decimal(paid)

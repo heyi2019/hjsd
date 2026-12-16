@@ -5,7 +5,7 @@ from threading import Event, Thread
 from app.core.database import get_session_factory
 from app.domain.artwork import ArtworkAsset, ArtworkConfig
 from app.settings.ai_configuration import cipher
-from app.shared.openai_network import NetworkUnavailable, open_model
+from app.shared.ai.openai_network import NetworkUnavailable, open_model
 from app.workbench.artwork import assets, dispatch, vision
 
 log = logging.getLogger(__name__)

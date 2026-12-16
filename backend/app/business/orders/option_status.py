@@ -3,7 +3,7 @@ from collections.abc import Iterable
 
 from sqlalchemy.orm import Session
 
-from app.shared.option_status import reject_disabled_options
+from app.shared.options.option_status import reject_disabled_options
 
 
 def validate_enabled_options(session: Session, code: str, values: Iterable[str], *, field: str) -> None:

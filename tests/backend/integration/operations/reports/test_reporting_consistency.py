@@ -172,7 +172,7 @@ def test_system_offsale_profit_keeps_valid_historical_local_times(seeded_db, loc
 @pytest.mark.parametrize("inconsistent_state", ["returned", "stock_flag", "void_account", "wrong_type", "missing_type"])
 def test_consignment_sale_profit_requires_sold_inventory_state(seeded_db, seeded_client, headers, inconsistent_state):
     from app.domain.trade_models.account import Account
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     order = create_order(seeded_db, order_type="DG", trade_date=TODAY, actor="pytest",
                          account_snapshot={"game_account": f"inconsistent-sale-{inconsistent_state}"})

@@ -190,7 +190,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     from app.domain.foundation import AuditLog
     from app.domain.trade_models.order import OrderEvent
     from app.domain.trade_models.deposit_rebate import RebateRecord
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     order_id = _active_order(seeded_db)
     if kind == "MANUAL":

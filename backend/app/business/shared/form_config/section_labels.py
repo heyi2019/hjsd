@@ -11,7 +11,7 @@ from app.core.errors import Validation
 from app.domain.enums import AuditAction
 from app.domain.trade_models.form_config import OrderFormField, OrderFormSectionLabel
 
-from app.shared.form_field_rules import (
+from app.shared.forms.form_field_rules import (
     FIELD_SECTIONS,
     ORDER_TYPE_CODE_PATTERN,
     _validate_section,

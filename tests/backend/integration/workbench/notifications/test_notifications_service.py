@@ -39,7 +39,7 @@ def _make_unread(seeded_db, *, recipient_user_id=2, notification_type="SYSTEM", 
 
 def test_inventory_reminder_uses_default_for_noncanonical_or_out_of_range_days(seeded_db):
     from app.domain.options import OptionSet
-    from app.shared.fixed_option_codes import REMINDER_CODE
+    from app.shared.options.fixed_option_codes import REMINDER_CODE
     from app.shared.reminder_config import read_reminder_config
 
     setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
@@ -120,7 +120,7 @@ def test_list_notifications_unread_only_filters(seeded_db, seeded_client):
 ])
 def test_latest_visibility_and_pinning_are_independent_of_category(seeded_db, group, category, kind):
     from app.domain.options import OptionSet
-    from app.shared.fixed_option_codes import REMINDER_CODE
+    from app.shared.options.fixed_option_codes import REMINDER_CODE
 
     setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
     if setting is None:
@@ -218,7 +218,7 @@ def test_pending_profit_target_uses_exact_order_and_owner_scope(seeded_client, s
 def test_inventory_reminder_respects_calendar_threshold_and_changes(seeded_db, monkeypatch):
     from app.domain.options import OptionSet
     from app.workbench.notifications import inventory
-    from app.shared.fixed_option_codes import REMINDER_CODE
+    from app.shared.options.fixed_option_codes import REMINDER_CODE
 
     class FixedDate(date):
         @classmethod
@@ -313,7 +313,7 @@ def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seede
 def test_unset_inventory_reminder_does_not_generate_alerts(seeded_db):
     from app.business.inventory.inventory import dashboard_inventory_summary
     from app.domain.options import OptionSet
-    from app.shared.fixed_option_codes import REMINDER_CODE
+    from app.shared.options.fixed_option_codes import REMINDER_CODE
     from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
 
     setting = seeded_db.scalar(select(OptionSet).where(OptionSet.code == REMINDER_CODE))
@@ -335,7 +335,7 @@ def test_unset_inventory_reminder_does_not_generate_alerts(seeded_db):
 def test_inventory_type_days_and_repeat_after_read(seeded_db, monkeypatch):
     from app.business.inventory.inventory import dashboard_inventory_summary
     from app.domain.options import OptionSet
-    from app.shared.fixed_option_codes import REMINDER_CODE
+    from app.shared.options.fixed_option_codes import REMINDER_CODE
     from app.shared.reminder_config import read_reminder_config
     from app.workbench.notifications import inventory
 

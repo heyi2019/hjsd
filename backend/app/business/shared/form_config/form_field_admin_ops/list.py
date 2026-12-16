@@ -4,7 +4,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.form_scopes import REQUIRED_CORE_FIELDS
-from app.shared.form_field_rules import reject_retired_form_config_access
+from app.shared.forms.form_field_rules import reject_retired_form_config_access
 
 def list_order_form_fields(
     session: Session, *, order_type_code: str, include_inactive: bool = True

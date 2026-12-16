@@ -10,7 +10,7 @@ from app.domain.payroll import PayrollOrderLock
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.profit_rule import ProfitAllocationRule
-from app.shared.order_amounts import order_cashflow_profit_by_order
+from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
 from .rule_distribution import allocation_copies, original_company_rate, rescale_staff_shares
 from .rule_impact import RuleImpact

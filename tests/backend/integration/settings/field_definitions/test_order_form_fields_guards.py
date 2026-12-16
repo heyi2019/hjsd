@@ -21,7 +21,7 @@ import app.business.shared.form_config.form_field_admin_ops.writes as field_writ
 import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_lifecycle
 import app.business.shared.form_config.section_labels as sections
 from app.business.shared.form_config.schemas import OrderFormFieldCreate, SectionLabelsSaveIn
-from app.shared.form_field_rules import validate_compensation_required, validate_form_extra
+from app.shared.forms.form_field_rules import validate_compensation_required, validate_form_extra
 
 
 # --------------------------------------------------------------------------- #

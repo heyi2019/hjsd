@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode
 from app.domain.options import OptionSet
 from app.shared.audit import record_audit
-from app.shared.fixed_option_codes import REMINDER_CODE
+from app.shared.options.fixed_option_codes import REMINDER_CODE
 
 
 def read_start_date(db: Session) -> date | None:

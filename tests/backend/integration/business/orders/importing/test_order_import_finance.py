@@ -227,7 +227,7 @@ def test_import_generates_historical_cashflows_with_default_pool(seeded_client, 
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent
     from app.settings.field_definitions.pools import create_pool
-    from app.shared.order_amounts import order_cashflow_profit_by_order
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 
     pool = create_pool(seeded_db, name="历史导入默认账户", actor="pytest", is_default=True)
     create_pool(seeded_db, name="其他账户", actor="pytest")
@@ -782,7 +782,7 @@ def test_buy_sell_and_their_cashflows_import_once_as_linked_facts(seeded_client,
     from app.domain.foundation import Pool
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     book = Workbook()
     main = book.active
@@ -835,7 +835,7 @@ def test_event_split_between_multiple_accounts_imports_without_double_counting(s
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.trade_models.order import Order, OrderEvent
     from app.finance.cashflow.writes.create import create_cashflow
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
     other_pool = Pool(code="split-import", name="分账测试", created_by="pytest", updated_by="pytest")
     seeded_db.add(other_pool)
     seeded_db.flush()

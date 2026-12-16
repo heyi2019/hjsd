@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from app.domain.wechat import WechatConversation, WechatConversationCustomer, WechatMessage, WechatFollowup, WechatSyncTask, WechatSyncTaskItem
 from app.domain.options import OptionSet
-from app.shared.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
+from app.shared.options.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 from app.domain.wechat_ai import WechatAnalysis, WechatVoice, WechatImage, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatAiUsage
 from app.customers.wechat.attachment_cleanup import remove_attachment_table
 

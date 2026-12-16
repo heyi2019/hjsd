@@ -5,12 +5,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
-from app.shared.option_codes import allocate_option_code
+from app.shared.options.option_codes import allocate_option_code
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.domain.enums import AuditAction
 from app.domain.form_scopes import FORM_SCOPES, GROUP_SYSTEM, REQUIRED_CORE_FIELDS
 from app.domain.trade_models.form_config import OrderFormField
-from app.shared.form_field_rules import (
+from app.shared.forms.form_field_rules import (
     FIELD_TYPES, FIELD_KEY_PATTERN, ORDER_TYPE_CODE_PATTERN, _UNSET,
     _validate_section, _normalize_required_when, _normalize_field_options, reject_retired_form_config_access,
 )

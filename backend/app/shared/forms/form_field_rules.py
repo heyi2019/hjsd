@@ -1,4 +1,4 @@
-"""shared.form_field_rules：表单字段的枚举常量、键格式校验与 form_extra 规则校验。"""
+"""shared.forms.form_field_rules：表单字段的枚举常量、键格式校验与 form_extra 规则校验。"""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -13,7 +13,7 @@ from app.domain.enums import OrderType
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.users import User
 from app.domain.form_scopes import RETIRED_FORM_SCOPES, SCOPE_CODES
-from app.shared.form_field_value import field_is_required, has_field_value, validate_field_value, validate_field_value_for_edit
+from app.shared.forms.form_field_value import field_is_required, has_field_value, validate_field_value, validate_field_value_for_edit
 
 FIELD_TYPES = ("TEXT", "NUMBER", "DATE", "BOOLEAN", "SELECT", "MULTI_SELECT")
 

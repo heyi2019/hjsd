@@ -1,4 +1,4 @@
-import { canSellInventory } from "../../business/shared/inventory/inventory-logic";
+import { canSellInventory } from "@/shared/lib/inventoryPermissions";
 
 export const defaultLayout = { metrics: [] as string[], hidden: [] as string[] };
 export type WorkbenchLayout = typeof defaultLayout;

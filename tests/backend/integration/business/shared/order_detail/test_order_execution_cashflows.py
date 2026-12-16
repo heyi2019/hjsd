@@ -383,7 +383,7 @@ def test_order_detail_rebate_amount_edit_synchronizes_all_records(seeded_client,
     from app.domain.foundation import AuditLog
     from app.domain.trade_models.deposit_rebate import RebateRecord
     from app.finance.rebate.rebate_create import create_rebate
-    from app.shared.order_amounts import order_cashflow_profit
+    from app.shared.orders.order_amounts import order_cashflow_profit
 
     day = date(2026, 10, 1)
     account = create_account(seeded_db, game_account=f"edit-rebate-amount-{entry}", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")

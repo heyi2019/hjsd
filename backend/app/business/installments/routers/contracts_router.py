@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 
 from app.shared.idempotency import reserve_idempotency, complete_idempotency
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 from app.core.database import get_db
 from app.core.schemas import PageOut
 from app.core.errors import NotFound, PermissionDenied, Validation

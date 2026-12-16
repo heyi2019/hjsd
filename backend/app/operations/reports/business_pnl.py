@@ -21,7 +21,7 @@ from app.settings.field_definitions.classification import classification_for_ord
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.domain.trade_models.order import Order
-from app.shared.order_profit_recognition import recognized_profit_date_expression
+from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 
 from .._shared import (
     ZERO,

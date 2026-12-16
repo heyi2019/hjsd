@@ -12,7 +12,7 @@ from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE, IN_STOCK_ORDER_TYPES
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.order_amounts import ZERO, event_totals, order_cashflow_profit_by_order
+from app.shared.orders.order_amounts import ZERO, event_totals, order_cashflow_profit_by_order
 
 
 def sale_amount(order_type: str, events: list[OrderEvent]) -> Decimal | None:

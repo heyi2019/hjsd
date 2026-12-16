@@ -15,7 +15,7 @@ from app.core.security import CurrentUser
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 
 
 @dataclass(frozen=True)
@@ -59,7 +59,7 @@ def company_rate_for_order(
 
 def order_profit_of(session: Session, order: Order) -> Decimal:
     """订单总利润（orders/amounts 同源）。"""
-    from app.shared.order_amounts import order_amounts
+    from app.shared.orders.order_amounts import order_amounts
 
     return to_money(order_amounts(session, order.id)["PROFIT"])
 

@@ -121,7 +121,7 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows)
     if event_changes or payload.cashflows:
         from app.business.profit_allocation.rules import assign_sale_rule
-        from app.shared.order_sale import order_sale_dates
+        from app.shared.orders.order_sale import order_sale_dates
 
         db.flush()
         sale_date = order_sale_dates(db, [order.id]).get(order.id)

@@ -16,7 +16,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.shared.operator_display import OperatorDisplay
-from app.shared.order_amounts import is_deposit_loss_flow
+from app.shared.orders.order_amounts import is_deposit_loss_flow
 from app.business.shared.cancellation_model import cancellable_by_event
 
 from .execution_schemas import ExecutionCashflowOut, ExecutionEventOut

@@ -34,7 +34,7 @@ from app.domain.trade_models.installment import InstallmentDisposition, PendingI
 from app.domain.trade_models.order import Order, OrderEvent
 
 from ._shared import _merge_form_extra, get_installment, prepare_overdue_action
-from app.shared.installment_amounts import total_receivable
+from app.shared.orders.installment_amounts import total_receivable
 from app.business.inventory.account_create import create_account
 from app.settings.field_definitions.order_types import require_order_type_by_code
 from app.settings.field_definitions.sequences import next_order_no

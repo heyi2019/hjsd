@@ -10,7 +10,7 @@ import { hasLedgerPrimary, renderLedgerRowActions, type LedgerActionContext } fr
 import { inventoryTypeOfOrder } from "../../inventory/InventoryPanel/types";
 import { ACCOUNT_STATUS_LABEL, BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL } from "../../../shared/lib/labels";
 import { ALLOCATION_STATUS_LABEL, formatOrderAmount, getLedgerProfit } from "../helpers";
-import { canActOnInventory } from "../../shared/inventory/inventory-logic";
+import { canActOnInventory } from "@/shared/lib/inventoryPermissions";
 import { useSession } from "../../../shared/state/session";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { OrderPartyLink } from "./OrderPartyLink";

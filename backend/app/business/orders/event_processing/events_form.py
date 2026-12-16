@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from app.domain.enums import EventType, OrderType
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.order import Order
-from app.shared.form_field_rules import validate_compensation_required, validate_form_extra
-from app.shared.option_snapshots import option_label_maps
+from app.shared.forms.form_field_rules import validate_compensation_required, validate_form_extra
+from app.shared.options.option_snapshots import option_label_maps
 
 from ..sale_snapshot import apply_sale_snapshot
 

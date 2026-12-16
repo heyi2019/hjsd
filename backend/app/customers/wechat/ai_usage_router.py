@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import CurrentUser, PERM_OPTION_SET_MANAGE, PERM_WECHAT_READ
-from app.shared.ai_usage import PRICE_VERSION
+from app.shared.ai.ai_usage import PRICE_VERSION
 from app.domain.wechat_ai import WechatAiUsage
 from app.domain.users import User
 from app.settings.auth.session import require_permissions

@@ -22,7 +22,7 @@ from app.domain.enums import (
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.business.installments import _shared as inst__shared
-from app.shared.installment_amounts import total_receivable
+from app.shared.orders.installment_amounts import total_receivable
 from app.business.installments import queries as inst_queries
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
@@ -533,7 +533,7 @@ def test_cancelled_installment_can_be_replaced_without_losing_history(seeded_cli
 def test_cancel_installment_then_resell_in_installments(seeded_client, seeded_db, headers, order_type):
     from sqlalchemy import event
     from app.business.orders.router_outputs.list_payload import order_list_payload
-    from app.shared.order_amounts import order_cashflow_profit_by_order
+    from app.shared.orders.order_amounts import order_cashflow_profit_by_order
     from app.business.inventory.account_create import create_account
     account = create_account(seeded_db, game_account=f"repeat-installment-{order_type}", business_mode="SELF" if order_type == "HS" else "DISTRIBUTION", inventory_type="RECOVERY" if order_type == "HS" else "PICKUP", actor="pytest")
     order = _order(seeded_db, order_type=order_type, account_id=account.id)

@@ -19,8 +19,8 @@ from app.core.money import to_money_or_zero
 from app.business.profit_allocation.rule_distribution import distribution_for_rule
 from app.business.profit_allocation.terms import company_rate_for_order
 from app.business.profit_allocation.rules import rules_for_orders
-from app.shared.order_sale import recognized_sale_date_expression, order_sale_dates
-from app.shared.profit_allocation import allocation_block_reasons
+from app.shared.orders.order_sale import recognized_sale_date_expression, order_sale_dates
+from app.shared.orders.profit_allocation import allocation_block_reasons
 from app.shared.scope import team_member_ids
 from .._shared import (
     ZERO,

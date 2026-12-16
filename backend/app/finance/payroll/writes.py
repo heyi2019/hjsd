@@ -16,7 +16,7 @@ from app.domain.users import User
 from app.core.security import CurrentUser
 from app.finance.cashflow.writes.create import create_cashflow
 from app.shared.audit import record_audit
-from app.shared.order_sale import recognized_sale_date_expression
+from app.shared.orders.order_sale import recognized_sale_date_expression
 
 from .order_locks import lock_orders
 from .calculation import PAYROLL_START_DATE

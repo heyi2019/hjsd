@@ -369,7 +369,7 @@ def test_catalog_reference_images_are_private_validated_and_deduplicated(seeded_
     from app.core.security import PERM_ORDER_TYPE_MANAGE
     from app.settings.field_definitions.game_catalog import CatalogDraft, list_entries, save_entry
     from app.settings.field_definitions.game_types import list_game_types
-    from app.shared.game_knowledge import active_entries
+    from app.shared.games.game_knowledge import active_entries
 
     monkeypatch.setattr(svc, "get_settings", lambda: _Settings(tmp_path))
     game, other = list_game_types(seeded_db)

@@ -14,7 +14,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import CashflowLedgerType, DepositStatus
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.deposit_amounts import outstanding_deposit_amount
-from app.shared.order_access import lock_order_reference
+from app.shared.orders.order_access import lock_order_reference
 
 
 # ------------------------------------------------------------ 押金派生规则（单一来源）

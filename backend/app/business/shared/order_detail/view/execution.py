@@ -13,7 +13,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.domain.users import User
-from app.shared.order_access import get_order
+from app.shared.orders.order_access import get_order
 from app.business.inventory.profile import get_account
 from app.business.inventory.router_output import _account_outputs
 from app.business.inventory.schemas import AccountOut

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.money import to_money_or_zero
 from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.shared.rebate_links import active_rebate_filter
+from app.shared.orders.rebate_links import active_rebate_filter
 
 
 def active_rebate_totals_by_order(session: Session, order_ids: Iterable[int]) -> dict[int, Decimal]:

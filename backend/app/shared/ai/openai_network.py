@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.core.database import get_session_factory
 from app.domain.options import OptionSet
-import app.shared.openai_channel as openai_channel
+import app.shared.ai.openai_channel as openai_channel
 
 CODE = "OPENAI_NETWORK"
 HOST = "api.openai.com"

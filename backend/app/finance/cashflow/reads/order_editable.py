@@ -8,8 +8,8 @@ from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.order import OrderEvent
-from app.shared.order_access import get_order
-from app.shared.rebate_links import rebate_audit_evidence, rebate_links_match
+from app.shared.orders.order_access import get_order
+from app.shared.orders.rebate_links import rebate_audit_evidence, rebate_links_match
 
 
 def editable_rows(session: Session, order_id: int, user: CurrentUser) -> list[tuple[Cashflow, RebateRecord | None]]:

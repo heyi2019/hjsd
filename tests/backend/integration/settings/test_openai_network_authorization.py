@@ -4,7 +4,7 @@ from app.core.security import CurrentUser
 
 def test_openai_network_approval_revision_and_revocation(client, headers, monkeypatch):
     from app.core.tokens import build_access_token
-    from app.shared import openai_channel as channel
+    from app.shared.ai import openai_channel as channel
 
     user = CurrentUser(id=828281, username="assistant", roles=("EMPLOYEE",))
     auth = {"Authorization": "Bearer " + build_access_token(user, client="wechat_collector")}

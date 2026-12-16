@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.shared.option_snapshots import update_option_label_snapshot
+from app.shared.options.option_snapshots import update_option_label_snapshot
 from ..shared.delivery_fields import DELIVERY_FIELDS
 
 

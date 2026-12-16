@@ -689,7 +689,7 @@ def test_category_used_after_page_load_cannot_be_deleted(seeded_db, seeded_clien
 def test_deleted_studio_category_rejects_new_flows_but_keeps_history(seeded_db, direction, attribute, code):
     from app.core.errors import Validation
     from app.domain.options import OptionSet
-    from app.shared.option_archive import archive_option_items
+    from app.shared.options.option_archive import archive_option_items
     from app.finance.cashflow.writes.studio import update_cashflow
     historical = _flow(seeded_db, direction=direction, attribute=attribute, amount="12", category="old_item_01")
     seeded_db.add(OptionSet(code=code, label="科目", group="FUND", editable=True, options=[], created_by="pytest", updated_by="pytest"))

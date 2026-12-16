@@ -20,7 +20,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.user_identity import actor_names
 from app.shared.amount_search import amount_keyword
-from app.shared.order_amounts import business_cashflow_filter
+from app.shared.orders.order_amounts import business_cashflow_filter
 
 
 def ledger_total_amount():

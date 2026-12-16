@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from app.domain.options import OptionSet
 from app.settings.ai_configuration import cipher
 from app.settings.ai_model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
-from app.shared.ai_usage import finder_event
-from app.shared.openai_network import URLS, open_model
+from app.shared.ai.ai_usage import finder_event
+from app.shared.ai.openai_network import URLS, open_model
 
 LLM_MAX_ATTEMPTS = 3
 DEFAULT_MAX_TOKENS = 500

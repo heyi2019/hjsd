@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from app.customers.wechat.deepseek_client import observe_usage
-from app.shared.ai_usage import make_observer
+from app.shared.ai.ai_usage import make_observer
 
 
 @contextmanager

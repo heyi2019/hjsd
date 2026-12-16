@@ -13,7 +13,7 @@ from app.settings.ai_training.schemas import (
     CreateSample, EvaluateSample, ReviewSample, SampleImport, SampleOut, UpdateSample,
 )
 from app.settings.auth.session import get_current_user
-from app.shared.ai_training import Feature, load_training
+from app.shared.ai.ai_training import Feature, load_training
 
 router = APIRouter(prefix="/ai-training/{feature}", tags=["AI 专项训练"])
 DB = Annotated[Session, Depends(get_db)]

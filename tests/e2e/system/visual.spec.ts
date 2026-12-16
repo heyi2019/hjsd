@@ -117,6 +117,94 @@ async function dragMouseSteps(
  * 纯截图基线与样式测量已按 E2E 功能化口径移除。
  */
 test.describe("UI visual baseline", () => {
+  test.describe("登录页后台背景", () => {
+    test.use({ serviceWorkers: "block" });
+
+    test("登录页两端同步后台时段、换图和恢复默认", async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "black"));
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.clock.setFixedTime(new Date(2026, 11, 16, 8));
+
+      const morning = "a".repeat(64);
+      const replacement = "b".repeat(64);
+      const noon = "c".repeat(64);
+      let morningImage: string | undefined = morning;
+      let noonImage: string | undefined = noon;
+      const requestedImages: string[] = [];
+      await page.route("**/api/workbench/login-background", route => route.fulfill({ json: { schedule: {
+        predawn: { start: "00:00" }, morning: { start: "07:00", image: morningImage },
+        noon: { start: "10:00", image: noonImage }, afternoon: { start: "13:00" }, evening: { start: "18:00" },
+      } } }));
+      await page.route("**/api/workbench/login-background/images/**", route => {
+        const request = route.request();
+        expect(request.headers().authorization).toBeUndefined();
+        requestedImages.push(new URL(request.url()).pathname);
+        const asset = request.url().endsWith(replacement) ? "LakeEvening.webp" : "LakeMorning.webp";
+        return route.fulfill({ body: readFileSync(resolve(__dirname, `../../../frontend/src/shared/styles/landscape/${asset}`)), contentType: "image/webp" });
+      });
+
+      await page.goto("/");
+      await page.getByRole("button", { name: "退出登录" }).click();
+      await page.getByRole("button", { name: /^退\s*出$/ }).click();
+      const login = page.locator(".login-shell--scene");
+      const brand = login.locator(".login-aside");
+      const paint = () => brand.evaluate(node => getComputedStyle(node, "::before").backgroundImage);
+      await expect(login).toHaveAttribute("data-lake", "morning");
+      await expect.poll(paint).toContain("blob:");
+      expect(requestedImages).toContain(`/api/workbench/login-background/images/morning/${morning}`);
+      await expect(brand.getByText("让经营更清晰。", { exact: true })).toBeVisible();
+      await expect(brand.getByText("让经营更清晰。", { exact: true })).toHaveCSS("color", "rgb(10, 99, 216)");
+      await expect(brand.getByText("让每一步更从容。", { exact: true })).toHaveCount(0);
+
+      for (const [width, height] of [[1440, 900], [1180, 760], [390, 760], [320, 640]]) {
+        await page.setViewportSize({ width, height });
+        const mobile = width <= 640;
+        const card = login.locator(".login-card");
+        const submit = login.getByRole("button", { name: "登录", exact: true });
+        await expect(card).toHaveCSS("background-color", "rgb(255, 255, 255)");
+        await expect(submit).toBeInViewport();
+        await expect(submit).toHaveCSS("height", "36px");
+        await expect(login.getByLabel("用户名", { exact: true })).toHaveCSS("height", "36px");
+        await expect(brand.locator(".login-brand-mark")).toHaveCSS("width", mobile ? "38px" : "46px");
+        if (mobile) {
+          await expect(card).toHaveCSS("border-radius", "22px");
+          await expect.poll(async () => {
+            const [scene, form] = await Promise.all([brand.boundingBox(), card.boundingBox()]);
+            return scene && form ? Math.round(scene.y + scene.height - form.y) : null;
+          }).toBe(35);
+        } else {
+          await expect(login.locator(".login-layout")).toHaveCSS("border-radius", "28px");
+          await expect.poll(() => submit.evaluate(node => Math.round(node.getBoundingClientRect().width))).toBe(346);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        if (width === 1180 || width === 390) {
+          await page.screenshot({ path: testInfo.outputPath(`login-scene-${width}.png`), animations: "disabled" });
+        }
+      }
+
+      const refresh = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      const originalPaint = await paint();
+      morningImage = replacement;
+      await refresh();
+      await expect.poll(() => requestedImages.includes(`/api/workbench/login-background/images/morning/${replacement}`)).toBe(true);
+      await expect.poll(async () => {
+        const current = await paint();
+        return current.includes("blob:") && current !== originalPaint;
+      }).toBe(true);
+
+      await page.clock.setFixedTime(new Date(2026, 11, 16, 10, 1));
+      await refresh();
+      await expect(login).toHaveAttribute("data-lake", "noon");
+      await expect.poll(() => requestedImages.includes(`/api/workbench/login-background/images/noon/${noon}`)).toBe(true);
+      await expect.poll(paint).toContain("blob:");
+      noonImage = undefined;
+      await refresh();
+      await expect.poll(paint).toContain("LakeNoon");
+      await expect(login.getByRole("heading", { name: "登录工作台", exact: true })).toBeVisible();
+    });
+  });
+
   test.describe("双端深色插画", () => {
     test.use({ serviceWorkers: "block" });
 

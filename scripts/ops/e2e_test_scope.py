@@ -44,6 +44,7 @@ FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/
 AUTH_SPECS = ("tests/e2e/system/auth-login.spec.ts", "tests/e2e/system/role-switch.spec.ts")
 WECHAT_SPECS = ("tests/e2e/customers/wechat-association.spec.ts",)
 VISUAL_SPEC = "tests/e2e/system/visual.spec.ts"
+LOGIN_SPECS = (*AUTH_SPECS, VISUAL_SPEC)
 NAVIGATION_SPEC = "tests/e2e/system/navigation-leaves.spec.ts"
 CASHFLOW_SPECS = (*FINANCE_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 REPORT_SPECS = (VISUAL_SPEC, NAVIGATION_SPEC)
@@ -118,6 +119,16 @@ SOURCE_FILES = {
     "frontend/src/settings/SettingsPage.tsx": (VISUAL_SPEC,),
     "frontend/src/settings/configCatalog.ts": (VISUAL_SPEC,),
     "frontend/src/settings/panels/panelRegistry.tsx": (VISUAL_SPEC,),
+    "frontend/src/settings/auth/LoginPage.tsx": LOGIN_SPECS,
+    "frontend/src/settings/auth/LoginAside.tsx": LOGIN_SPECS,
+    "frontend/src/settings/auth/LoginPage.css": LOGIN_SPECS,
+    "frontend/H5/settings/auth/H5Login.css": LOGIN_SPECS,
+    "frontend/src/settings/auth/useLoginBackground.ts": LOGIN_SPECS,
+    "frontend/src/shared/api/loginBackground.api.ts": LOGIN_SPECS,
+    "frontend/src/shared/hooks/useDayImage.ts": (VISUAL_SPEC,),
+    "backend/app/workbench/overview/day_schedule.py": (VISUAL_SPEC,),
+    "backend/app/workbench/overview/day_schedule_images.py": (VISUAL_SPEC,),
+    "backend/app/workbench/overview/router.py": (VISUAL_SPEC,),
     "frontend/src/settings/auth/LogoutButton.tsx": (*AUTH_SPECS, VISUAL_SPEC),
     "frontend/src/settings/auth/useLogoutToWorkbench.ts": (*AUTH_SPECS, VISUAL_SPEC),
 }

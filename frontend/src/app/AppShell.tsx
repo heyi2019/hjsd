@@ -56,7 +56,7 @@ export function AppShell() {
       root.style.removeProperty("--day-scene-image");
     };
   }, [signedIn, period, image]);
-  // H5 的布局标记仍只在手机和窄窗启用。登录前保留原有的内置品牌图。
+  // H5 的布局标记只在手机和窄窗启用。登录页的场景在页面自身读取和渲染。
   useLayoutEffect(() => {
     if (!mobile) return;
     document.documentElement.dataset.h5Period = period;

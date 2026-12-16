@@ -1,11 +1,12 @@
 import { Button, Card, Form, Input } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   checkBackendHealth,
   errorMessage,
 } from "../../shared/api/client";
 import { useSession } from "../../shared/state/session";
 import { LoginAside } from "./LoginAside";
+import { useLoginBackground } from "./useLoginBackground";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import h5Version from "@h5/VERSION?raw";
 import projectVersion from "../../../../VERSION?raw";
@@ -13,6 +14,13 @@ import projectVersion from "../../../../VERSION?raw";
 /** 登录页只提供账号密码登录；账号需先在「设置-用户」中由管理员创建。 */
 export function LoginPage() {
   const version = useH5Viewport() ? h5Version : projectVersion;
+  const { period, imageUrl } = useLoginBackground();
+  const loginShell = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const style = loginShell.current?.style;
+    if (imageUrl) style?.setProperty("--login-scene-image", `url("${imageUrl}")`);
+    else style?.removeProperty("--login-scene-image");
+  }, [imageUrl]);
   const { login, sessionError } = useSession();
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -46,34 +54,36 @@ export function LoginPage() {
     }
   };
 
+  const errorText = error || sessionError;
+  const errorId = errorText ? "login-error" : undefined;
   return (
-    <main className="login-shell">
-      <LoginAside />
-      <Card className="login-card" variant="borderless">
-        <div className="login-card-head">
-          <p className="login-kicker">欢迎回来</p>
-          <h2>登录工作台</h2>
-          <p className="login-sub">请输入账号和密码，开始今天的工作。</p>
-        </div>
-        {error || sessionError ? <div id="login-error" className="error" role="alert">{error || sessionError}</div> : null}
-        <div className="login-actions">
-              <Form layout="vertical" onFinish={submit}>
-                <Form.Item name="username" label="用户名" rules={[{ required: true, message: "请输入用户名" }]}>
-                  <Input autoComplete="username" placeholder="请输入用户名" aria-describedby={error || sessionError ? "login-error" : undefined} />
-                </Form.Item>
-                <Form.Item
-                  name="password"
-                  label="密码"
-                  rules={[{ required: !import.meta.env.DEV, message: "请输入密码" }]}
-                >
-                  <Input.Password autoComplete="current-password" placeholder="请输入密码" aria-describedby={error || sessionError ? "login-error" : undefined} />
-                </Form.Item>
-                <Button type="primary" htmlType="submit" block loading={submitting}>登录</Button>
-              </Form>
-        </div>
-
-        <div className="login-card-foot"><p>账号由管理员创建，如需帮助请联系管理员</p><span>V{version.trim()}</span></div>
-      </Card>
+    <main ref={loginShell} className="login-shell login-shell--scene" data-lake={period}>
+      <div className="login-layout">
+        <LoginAside scene />
+        <Card className="login-card" variant="borderless">
+          <div className="login-card-head">
+            <h1>登录工作台</h1>
+            <p className="login-sub">使用管理员分配的账号登录</p>
+          </div>
+          {errorText && <div id={errorId} className="error" role="alert">{errorText}</div>}
+          <div className="login-actions">
+            <Form layout="vertical" requiredMark={false} onFinish={submit}>
+              <Form.Item name="username" label="用户名" rules={[{ required: true, message: "请输入用户名" }]}>
+                <Input autoComplete="username" placeholder="请输入用户名" aria-describedby={errorId} />
+              </Form.Item>
+              <Form.Item
+                name="password"
+                label="密码"
+                rules={[{ required: !import.meta.env.DEV, message: "请输入密码" }]}
+              >
+                <Input.Password autoComplete="current-password" placeholder="请输入密码" aria-describedby={errorId} />
+              </Form.Item>
+              <Button type="primary" htmlType="submit" block loading={submitting}>登录</Button>
+            </Form>
+          </div>
+          <div className="login-card-foot"><p>如需帮助，请联系管理员</p><span>V{version.trim()}</span></div>
+        </Card>
+      </div>
     </main>
   );
 }

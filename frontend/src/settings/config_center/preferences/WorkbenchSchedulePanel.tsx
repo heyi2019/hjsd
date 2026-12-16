@@ -93,7 +93,7 @@ function ScheduleSettings() {
     title={<h3 className="ui-card-heading">欢迎语与背景</h3>}>
     <ErrorBanner error={error} onRetry={refresh} retrying={loading} />
     {schedule && baseline && <>
-      <p className="workbench-schedule-intro">点选时段换图。所有账号登录后共用这组顶栏背景，深色模式自动调暗。欢迎语显示在工作台。</p>
+      <p className="workbench-schedule-intro">点选时段换图。已保存的背景会显示在登录页和系统顶栏，登录后的深色模式会自动调暗。欢迎语显示在工作台。</p>
       <ScheduleEditor schedule={schedule} images={images} name={displayName?.trim() || username} issue={issue}
         busy={busy || loading} reading={upload.pending} onChange={setDraft} onUpload={replace}
         onRestore={id => {

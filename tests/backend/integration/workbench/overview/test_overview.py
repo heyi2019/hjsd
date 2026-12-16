@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 _SCHEDULE_URL = "/api/workbench/day-schedule"
+_LOGIN_BACKGROUND_URL = "/api/workbench/login-background"
 _DEFAULT_SCHEDULE = {
     "predawn": {"start": "00:00", "greeting": "凌晨好"},
     "morning": {"start": "06:00", "greeting": "上午好"},
@@ -66,7 +67,7 @@ def test_workbench_day_schedule_requires_login_and_admin_even_for_dictionary_man
 
 
 def test_workbench_day_schedule_validates_image_target_and_checks_current_digest(client, headers, viewer_headers):
-    """图片仅限登录后按当前时段和哈希读取，直接指定哈希不能绕过上传。"""
+    """工作台图片接口要求登录，不能以直接提交哈希代替上传。"""
     digest = "a" * 64
     url = f"{_SCHEDULE_URL}/images/morning/{digest}"
     assert client.get(url).status_code == 401
@@ -431,3 +432,54 @@ def test_workbench_day_schedule_images_invalid_batch_is_atomic(client, headers, 
     assert client.get(_SCHEDULE_URL, headers=headers).json()["schedule"] == saved
     assert client.get(noon, headers=headers).status_code == 200
     assert db.scalar(select(OptionSet.id).where(OptionSet.code == WORKBENCH_DAY_IMAGE_CODES["morning"])) is None
+
+
+def test_login_background_exposes_only_current_configured_images_and_periods(client, headers, viewer_headers):
+    """登录前只能读公开时段及其现用图片，替换或恢复默认后旧图片地址失效。"""
+    from base64 import b64encode
+
+    defaults = {key: {"start": period["start"]} for key, period in _DEFAULT_SCHEDULE.items()}
+    initial = client.get(_LOGIN_BACKGROUND_URL)
+    assert initial.status_code == 200, initial.text
+    assert initial.headers["cache-control"] == "no-store"
+    assert initial.json() == {"schedule": defaults}
+
+    updated = {**_DEFAULT_SCHEDULE, "morning": {"start": "06:20", "greeting": "内部欢迎语"}}
+
+    def save(schedule, expected, image):
+        result = client.put(_SCHEDULE_URL, headers=headers, json={
+            "schedule": schedule, "expected_schedule": expected, "images": {"morning": image},
+        })
+        assert result.status_code == 200, result.text
+        return result.json()["schedule"]
+
+    first = save(updated, _DEFAULT_SCHEDULE, b64encode(_schedule_image_data("PNG", (60, 20), "blue")).decode("ascii"))
+    old_digest = first["morning"]["image"]
+    first_path = f"{_LOGIN_BACKGROUND_URL}/images/morning/{old_digest}"
+    image = client.get(first_path)
+    assert image.status_code == 200, image.text
+    assert image.headers["content-type"] == "image/webp"
+    assert image.headers["cache-control"] == "private, no-store"
+    assert image.headers["x-content-type-options"] == "nosniff"
+    assert client.get(f"{_LOGIN_BACKGROUND_URL}/images/noon/{old_digest}").status_code == 404
+
+    second = save(first, first, b64encode(_schedule_image_data("PNG", (60, 20), "cyan")).decode("ascii"))
+    new_digest = second["morning"]["image"]
+    assert client.get(_LOGIN_BACKGROUND_URL).json() == {"schedule": {
+        **defaults, "morning": {"start": "06:20", "image": new_digest},
+    }}
+    assert client.get(first_path).status_code == 404
+    second_path = f"{_LOGIN_BACKGROUND_URL}/images/morning/{new_digest}"
+    assert client.get(second_path).status_code == 200
+    assert client.get(_SCHEDULE_URL).status_code == 401
+    assert client.get(f"{_SCHEDULE_URL}/images/morning/{new_digest}").status_code == 401
+    payload = {"schedule": second, "expected_schedule": second, "images": {"morning": None}}
+    assert client.put(_LOGIN_BACKGROUND_URL, json=payload).status_code == 405
+    assert client.put(_SCHEDULE_URL, json=payload).status_code == 401
+    assert client.put(_SCHEDULE_URL, headers=viewer_headers, json=payload).status_code == 403
+
+    save(second, second, None)
+    assert client.get(_LOGIN_BACKGROUND_URL).json() == {"schedule": {
+        **defaults, "morning": {"start": "06:20"},
+    }}
+    assert client.get(second_path).status_code == 404

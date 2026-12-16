@@ -1,8 +1,8 @@
-/* 登录与首次改密沿用独立的浅色卡片，时段只改变页首景色。 */
-:root[data-h5-period] .login-shell {
+/* 首次改密沿用独立的浅色卡片和内置品牌背景。 */
+:root[data-h5-period] .login-shell:not(.login-shell--scene) {
   background: linear-gradient(var(--h5-sky) 0, #f3f7ff 220px);
 }
-:root[data-h5-period] .login-shell::before {
+:root[data-h5-period] .login-shell:not(.login-shell--scene)::before {
   inset: var(--space-3) 0 auto auto;
   width: min(60%, 300px);
   height: 64px;
@@ -11,7 +11,7 @@
   background: url("../../shared/ui/H5Mountains.svg"), var(--h5-scene);
   background-size: 100% 100%;
 }
-:root[data-h5-period] .login-shell .login-card.ant-card {
+:root[data-h5-period] .login-shell:not(.login-shell--scene) .login-card.ant-card {
   border-radius: var(--radius-lg);
   box-shadow: 0 8px 24px rgb(20 56 102 / 10%);
 }
@@ -20,4 +20,65 @@
   min-height: 100dvh;
   padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-3);
   background: linear-gradient(var(--h5-sky), var(--h5-mist) 220px);
+}
+
+:root[data-h5-period] .login-shell--scene {
+  --login-card-gutter: var(--space-px20);
+  --login-form-padding: 23px;
+  display: block;
+  padding: 0;
+  background: linear-gradient(#eaf1fa, #f5f8fd 80%);
+
+  & .login-layout {
+    display: block;
+    width: 100%;
+    min-height: 100dvh;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  & .login-layout .login-aside {
+    height: clamp(212px, 32dvh, 285px);
+    padding: max(26px, env(safe-area-inset-top)) max(var(--space-5), env(safe-area-inset-right)) 0 max(var(--space-5), env(safe-area-inset-left));
+    overflow: hidden;
+  }
+  & .login-aside::before {
+    inset: 0;
+    background-size: auto max(107%, 33.334vw);
+    background-position: 72% 66%;
+    mask-image: linear-gradient(180deg, #0007, #000 38%, #000 81%, transparent);
+  }
+  & .login-aside::after { background: linear-gradient(180deg, #edf3fbee 0%, #f1f5fb66 25%, transparent 56%); }
+  & :is(.login-aside__content, .login-aside__capabilities) { display: none; }
+  & .login-layout .login-aside__topline { gap: var(--space-2-half); }
+  & .login-layout .login-aside__topline .login-brand-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: var(--radius-control);
+    font-size: calc(var(--fs-title-2) + .0588rem);
+  }
+  & .login-layout .login-aside__brand { font-size: var(--fs-19); }
+  & .login-layout .login-aside__brand small { margin-inline-start: var(--space-px5); font-size: var(--fs-icon-xs); }
+  & .login-layout .login-card.ant-card {
+    width: min(calc(100% - 2 * var(--login-card-gutter)), 520px);
+    margin: -35px auto max(var(--space-5), env(safe-area-inset-bottom));
+    border: var(--border-w) solid #dce5ef;
+    border-radius: calc((var(--radius-20) + var(--radius-xl)) / 2);
+    box-shadow: 0 13px 33px rgb(27 67 101 / .1), 0 2px 6px rgb(37 66 99 / .04);
+  }
+  & .login-layout .login-card .ant-card-body { width: 100%; padding: 27px var(--login-form-padding) 21px !important; }
+  & .login-card-head { gap: 7px; }
+  & .login-card-head h1 { font-size: calc(var(--fs-title-1) + .0588rem); }
+  & .login-actions { margin-block-start: 25px; }
+  & .login-card .ant-form { gap: 17px; }
+  & .login-card :is(.ant-input:not(.ant-input-affix-wrapper .ant-input), .ant-input-affix-wrapper) { font-size: var(--fs-callout); }
+  & .login-card-foot { margin-block-start: 23px; padding-block-start: 15px; }
+}
+
+@media (max-width: 360px) {
+  :root[data-h5-period] .login-shell--scene {
+    --login-card-gutter: var(--space-px14);
+    --login-form-padding: var(--space-px18);
+  }
 }

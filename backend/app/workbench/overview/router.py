@@ -12,6 +12,32 @@ from app.settings.auth.session import get_current_user
 from app.workbench.overview import day_schedule, day_schedule_images, schemas, service
 
 router = APIRouter(tags=["工作台"])
+_BACKGROUND_IMAGE_RESPONSES = {200: {"content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}}
+
+
+@router.get("/workbench/login-background", response_model_exclude_none=True)
+def get_login_background(response: Response, db: Session = Depends(get_db)) -> day_schedule.LoginBackgroundOut:
+    response.headers["Cache-Control"] = "no-store"
+    return day_schedule.read_login_background(db)
+
+
+def _read_current_day_image(db: Session, period: day_schedule.PeriodKey, digest: str) -> Response:
+    schedule = day_schedule.read_schedule(db).schedule
+    if getattr(schedule, period).image != digest:
+        raise NotFound("工作台欢迎背景不存在")
+    return day_schedule_images.read_image(db, period, digest)
+
+
+@router.get(
+    "/workbench/login-background/images/{period}/{digest}",
+    response_class=Response, responses=_BACKGROUND_IMAGE_RESPONSES,
+)
+def get_login_background_image(
+    period: day_schedule.PeriodKey,
+    digest: str,
+    db: Session = Depends(get_db),
+) -> Response:
+    return _read_current_day_image(db, period, digest)
 
 
 @router.get("/workbench/day-schedule", response_model_exclude_none=True)
@@ -25,8 +51,8 @@ def get_day_schedule(
 
 
 @router.get(
-    "/workbench/day-schedule/images/{period}/{digest}", response_class=Response,
-    responses={200: {"content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}},
+    "/workbench/day-schedule/images/{period}/{digest}",
+    response_class=Response, responses=_BACKGROUND_IMAGE_RESPONSES,
 )
 def get_day_schedule_image(
     period: day_schedule.PeriodKey,
@@ -34,10 +60,7 @@ def get_day_schedule_image(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
 ) -> Response:
-    schedule = day_schedule.read_schedule(db).schedule
-    if getattr(schedule, period).image != digest:
-        raise NotFound("工作台欢迎背景不存在")
-    return day_schedule_images.read_image(db, period, digest)
+    return _read_current_day_image(db, period, digest)
 
 
 @router.put("/workbench/day-schedule", response_model_exclude_none=True)

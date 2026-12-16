@@ -42,6 +42,15 @@ class DayScheduleOut(BaseModel, extra="forbid"):
     schedule: DaySchedule
 
 
+class LoginBackgroundPeriod(BaseModel, extra="forbid"):
+    start: str
+    image: str | None = None
+
+
+class LoginBackgroundOut(BaseModel, extra="forbid"):
+    schedule: dict[PeriodKey, LoginBackgroundPeriod]
+
+
 class DayScheduleUpdate(DayScheduleOut):
     expected_schedule: DaySchedule
     images: dict[PeriodKey, str | None] = Field(default_factory=dict)
@@ -65,6 +74,14 @@ def read_schedule(db: Session) -> DayScheduleOut:
         OptionSet.code == WORKBENCH_DAY_SCHEDULE_CODE, OptionSet.group == "SYSTEM", OptionSet.editable.is_(False),
     ))
     return DayScheduleOut(schedule=_stored(options))
+
+
+def read_login_background(db: Session) -> LoginBackgroundOut:
+    schedule = read_schedule(db).schedule
+    return LoginBackgroundOut(schedule={
+        key: LoginBackgroundPeriod(start=period.start, image=period.image)
+        for key, period in schedule
+    })
 
 
 def save_schedule(db: Session, user: CurrentUser, payload: DayScheduleUpdate) -> DayScheduleOut:
